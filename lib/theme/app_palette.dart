@@ -1,0 +1,64 @@
+import 'package:flutter/material.dart';
+
+/// Raw color tokens. ONLY the theme files may import this.
+/// Widgets read colors from `Theme.of(context)`, never from here.
+///
+/// Every text pairing is WCAG AA (>= 4.5:1). See
+/// test/theme/contrast_test.dart, which fails the build if one regresses.
+abstract final class AppPalette {
+  static const seed = Color(0xFF3B4CCA);
+
+  // ---------- Light ----------
+  static const lightPrimary = Color(0xFF3B4CCA);
+  static const lightOnPrimary = Color(0xFFFFFFFF);
+  static const lightPrimaryContainer = Color(0xFFDEE0FF);
+  static const lightOnPrimaryContainer = Color(0xFF0E1660);
+
+  static const lightSurface = Color(0xFFFAF8F3); // warm paper
+  static const lightSurfaceLowest = Color(0xFFFFFFFF);
+  static const lightSurfaceLow = Color(0xFFF5F2EB);
+  static const lightSurfaceContainer = Color(0xFFF0ECE4);
+  static const lightSurfaceHigh = Color(0xFFEBE6DD);
+  static const lightSurfaceHighest = Color(0xFFE6E1D7);
+  static const lightOnSurface = Color(0xFF1D1F2A);
+  static const lightOnSurfaceVariant = Color(0xFF4A4D5C);
+  static const lightOutline = Color(0xFF767988);
+  static const lightOutlineVariant = Color(0xFFCFCAC0);
+
+  static const lightCorrection = Color(0xFF8A5300);
+  static const lightOnCorrection = Color(0xFFFFFFFF);
+  static const lightCorrectionContainer = Color(0xFFFFE0B2);
+  static const lightOnCorrectionContainer = Color(0xFF2E1A00);
+
+  static const lightSuccess = Color(0xFF2E7D5B);
+  static const lightOnSuccess = Color(0xFFFFFFFF);
+  static const lightSuccessContainer = Color(0xFFCDEEDC);
+  static const lightOnSuccessContainer = Color(0xFF062616);
+
+  // ---------- Dark ----------
+  static const darkPrimary = Color(0xFFB7C0FF);
+  static const darkOnPrimary = Color(0xFF1A237E);
+  static const darkPrimaryContainer = Color(0xFF2C3699);
+  static const darkOnPrimaryContainer = Color(0xFFDEE0FF);
+
+  static const darkSurface = Color(0xFF12141C); // night blue, not pure black
+  static const darkSurfaceLowest = Color(0xFF0D0F15);
+  static const darkSurfaceLow = Color(0xFF181A23);
+  static const darkSurfaceContainer = Color(0xFF1C1F29);
+  static const darkSurfaceHigh = Color(0xFF262935);
+  static const darkSurfaceHighest = Color(0xFF323543);
+  static const darkOnSurface = Color(0xFFE6E7EF);
+  static const darkOnSurfaceVariant = Color(0xFFB9BBC8);
+  static const darkOutline = Color(0xFF8D90A0);
+  static const darkOutlineVariant = Color(0xFF3E4150);
+
+  static const darkCorrection = Color(0xFFF5B95C);
+  static const darkOnCorrection = Color(0xFF2E1A00);
+  static const darkCorrectionContainer = Color(0xFF5C3A00);
+  static const darkOnCorrectionContainer = Color(0xFFFFE0B2);
+
+  static const darkSuccess = Color(0xFF74CFA3);
+  static const darkOnSuccess = Color(0xFF00391F);
+  static const darkSuccessContainer = Color(0xFF0F4D33);
+  static const darkOnSuccessContainer = Color(0xFFCDEEDC);
+}
