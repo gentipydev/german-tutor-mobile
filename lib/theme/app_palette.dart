@@ -35,6 +35,12 @@ abstract final class AppPalette {
   static const lightSuccessContainer = Color(0xFFCDEEDC);
   static const lightOnSuccessContainer = Color(0xFF062616);
 
+  // Lesson backdrop: a warm studio glow behind the tutor, on a paper wash
+  // that's a touch brighter at the top, as if lit from above.
+  static const lightAmbientGlow = Color(0xFFF3D7AE); // cream-amber
+  static const lightAmbientWashTop = Color(0xFFFCFBF8);
+  static const lightAmbientWashBottom = Color(0xFFF3EEE5);
+
   // ---------- Dark ----------
   static const darkPrimary = Color(0xFFB7C0FF);
   static const darkOnPrimary = Color(0xFF1A237E);
@@ -61,4 +67,8 @@ abstract final class AppPalette {
   static const darkOnSuccess = Color(0xFF00391F);
   static const darkSuccessContainer = Color(0xFF0F4D33);
   static const darkOnSuccessContainer = Color(0xFFCDEEDC);
+
+  static const darkAmbientGlow = Color(0xFF2C346B); // soft indigo
+  static const darkAmbientWashTop = Color(0xFF171A27);
+  static const darkAmbientWashBottom = Color(0xFF0E1016);
 }

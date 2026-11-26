@@ -44,7 +44,10 @@ class TutorOrb extends StatefulWidget {
       OrbState.listening => (fill: tutor.orbListening, icon: tutor.onSuccess),
       // White on primary at 60 % is too faint in light mode, so the icon
       // uses the dark ink of the primary container instead.
-      OrbState.thinking => (fill: tutor.orbThinking, icon: scheme.onPrimaryContainer),
+      OrbState.thinking => (
+        fill: tutor.orbThinking,
+        icon: scheme.onPrimaryContainer,
+      ),
       OrbState.speaking => (fill: tutor.orbSpeaking, icon: scheme.onPrimary),
     };
   }
@@ -53,10 +56,13 @@ class TutorOrb extends StatefulWidget {
   State<TutorOrb> createState() => _TutorOrbState();
 }
 
-class _TutorOrbState extends State<TutorOrb> with SingleTickerProviderStateMixin {
+class _TutorOrbState extends State<TutorOrb>
+    with SingleTickerProviderStateMixin {
   late final AnimationController _pulse = AnimationController(vsync: this);
-  late final Animation<double> _scale = Tween<double>(begin: 1, end: OrbSize.pulseScale)
-      .animate(CurvedAnimation(parent: _pulse, curve: AppMotion.curve));
+  late final Animation<double> _scale = Tween<double>(
+    begin: 1,
+    end: OrbSize.pulseScale,
+  ).animate(CurvedAnimation(parent: _pulse, curve: AppMotion.curve));
 
   @override
   void didChangeDependencies() {
@@ -73,7 +79,8 @@ class _TutorOrbState extends State<TutorOrb> with SingleTickerProviderStateMixin
   bool _pulsing = false;
 
   void _syncPulse() {
-    final shouldPulse = widget.state == OrbState.listening && !context.reduceMotion;
+    final shouldPulse =
+        widget.state == OrbState.listening && !context.reduceMotion;
     if (shouldPulse == _pulsing) return;
     _pulsing = shouldPulse;
 
@@ -96,7 +103,11 @@ class _TutorOrbState extends State<TutorOrb> with SingleTickerProviderStateMixin
 
   @override
   Widget build(BuildContext context) {
-    final colors = TutorOrb.colorsFor(widget.state, context.colors, context.tutorColors);
+    final colors = TutorOrb.colorsFor(
+      widget.state,
+      context.colors,
+      context.tutorColors,
+    );
     const shape = CircleBorder();
 
     return Semantics(

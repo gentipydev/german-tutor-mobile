@@ -3,6 +3,7 @@ import 'package:rive/rive.dart';
 
 import 'screens/lesson_screen.dart';
 import 'theme/app_theme.dart';
+import 'theme/theme_mode_scope.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -15,13 +16,15 @@ class TutorApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'German Tutor',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
-      themeMode: ThemeMode.system,
-      home: const LessonScreen(),
+    return ThemeModeScope(
+      builder: (context, mode) => MaterialApp(
+        title: 'German Tutor',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeMode: mode,
+        home: const LessonScreen(),
+      ),
     );
   }
 }

@@ -12,7 +12,8 @@ abstract final class AppTheme {
   static final ThemeData light = _build(_lightScheme());
   static final ThemeData dark = _build(_darkScheme());
 
-  static ColorScheme _lightScheme() => ColorScheme.fromSeed(
+  static ColorScheme _lightScheme() =>
+      ColorScheme.fromSeed(
         seedColor: AppPalette.seed,
         brightness: Brightness.light,
         dynamicSchemeVariant: DynamicSchemeVariant.tonalSpot,
@@ -33,7 +34,8 @@ abstract final class AppTheme {
         outlineVariant: AppPalette.lightOutlineVariant,
       );
 
-  static ColorScheme _darkScheme() => ColorScheme.fromSeed(
+  static ColorScheme _darkScheme() =>
+      ColorScheme.fromSeed(
         seedColor: AppPalette.seed,
         brightness: Brightness.dark,
         dynamicSchemeVariant: DynamicSchemeVariant.tonalSpot,
@@ -57,7 +59,9 @@ abstract final class AppTheme {
   static ThemeData _build(ColorScheme scheme) {
     final base = ThemeData(useMaterial3: true, colorScheme: scheme);
     final text = buildTextTheme(base.textTheme);
-    const shapeMd = RoundedRectangleBorder(borderRadius: BorderRadius.all(Radii.md));
+    const shapeMd = RoundedRectangleBorder(
+      borderRadius: BorderRadius.all(Radii.md),
+    );
 
     return base.copyWith(
       scaffoldBackgroundColor: scheme.surface,
@@ -114,7 +118,10 @@ abstract final class AppTheme {
       inputDecorationTheme: InputDecorationThemeData(
         filled: true,
         fillColor: scheme.surfaceContainerHigh,
-        contentPadding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.md),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: Space.md,
+          vertical: Space.md,
+        ),
         border: const OutlineInputBorder(
           borderRadius: BorderRadius.all(Radii.md),
           borderSide: BorderSide.none,
@@ -136,11 +143,17 @@ abstract final class AppTheme {
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         backgroundColor: scheme.inverseSurface,
-        contentTextStyle: text.bodyMedium?.copyWith(color: scheme.onInverseSurface),
+        contentTextStyle: text.bodyMedium?.copyWith(
+          color: scheme.onInverseSurface,
+        ),
         shape: shapeMd,
       ),
 
-      dividerTheme: DividerThemeData(color: scheme.outlineVariant, thickness: 1, space: 1),
+      dividerTheme: DividerThemeData(
+        color: scheme.outlineVariant,
+        thickness: 1,
+        space: 1,
+      ),
     );
   }
 }

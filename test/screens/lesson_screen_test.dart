@@ -36,7 +36,10 @@ Widget app(
 
 void main() {
   group('golden', () {
-    for (final (name, theme) in [('light', AppTheme.light), ('dark', AppTheme.dark)]) {
+    for (final (name, theme) in [
+      ('light', AppTheme.light),
+      ('dark', AppTheme.dark),
+    ]) {
       testWidgets('lesson screen, $name', (tester) async {
         usePhoneSize(tester);
         await tester.pumpWidget(app(const LessonScreen(), theme: theme));
@@ -53,24 +56,43 @@ void main() {
       tester.view.devicePixelRatio = 2;
       addTearDown(tester.view.reset);
       const sample = 'ä ö ü Ä Ö Ü ß ẞ – Geschäftsführerin';
-      await tester.pumpWidget(app(Builder(builder: (context) {
-        final text = Theme.of(context).textTheme;
-        return Scaffold(
-          body: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(sample, style: text.titleLarge), // Nunito 700
-                Text(sample, style: text.bodyLarge), // Atkinson 400
-                Text(sample, style: text.bodyLarge!.copyWith(fontWeight: FontWeight.w700)),
-                Text(sample, style: text.bodyLarge!.copyWith(fontStyle: FontStyle.italic)),
-              ],
-            ),
+      await tester.pumpWidget(
+        app(
+          Builder(
+            builder: (context) {
+              final text = Theme.of(context).textTheme;
+              return Scaffold(
+                body: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(sample, style: text.titleLarge), // Nunito 700
+                      Text(sample, style: text.bodyLarge), // Atkinson 400
+                      Text(
+                        sample,
+                        style: text.bodyLarge!.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        sample,
+                        style: text.bodyLarge!.copyWith(
+                          fontStyle: FontStyle.italic,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
           ),
-        );
-      })));
-      await expectLater(find.byType(Scaffold), matchesGoldenFile('goldens/glyphs.png'));
+        ),
+      );
+      await expectLater(
+        find.byType(Scaffold),
+        matchesGoldenFile('goldens/glyphs.png'),
+      );
     });
   });
 
@@ -84,113 +106,144 @@ void main() {
     expect(tester.takeException(), isNull);
   }
 
-  testWidgets('no overflow at 200 % text size, in every demo step', (tester) async {
+  testWidgets('no overflow at 200 % text size, in every demo step', (
+    tester,
+  ) async {
     usePhoneSize(tester);
     await tester.pumpWidget(app(const LessonScreen(), textScale: 2));
     await tester.pumpAndSettle();
     await expectNoOverflowInAnyStep(tester);
   });
 
-  testWidgets('no overflow at 200 % on a small phone (320 x 568), in every demo step',
-      (tester) async {
-    tester.view.physicalSize = const Size(640, 1136);
-    tester.view.devicePixelRatio = 2;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(app(const LessonScreen(), textScale: 2));
-    await tester.pumpAndSettle();
-    await expectNoOverflowInAnyStep(tester);
-  });
+  testWidgets(
+    'no overflow at 200 % on a small phone (320 x 568), in every demo step',
+    (tester) async {
+      tester.view.physicalSize = const Size(640, 1136);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(app(const LessonScreen(), textScale: 2));
+      await tester.pumpAndSettle();
+      await expectNoOverflowInAnyStep(tester);
+    },
+  );
 
   group('orb motion', () {
     testWidgets('pulses while listening', (tester) async {
-      await tester.pumpWidget(app(const Center(child: TutorOrb(state: OrbState.listening))));
+      await tester.pumpWidget(
+        app(const Center(child: TutorOrb(state: OrbState.listening))),
+      );
       await tester.pump(const Duration(seconds: 2));
       expect(tester.hasRunningAnimations, isTrue);
     });
 
     testWidgets('does not pulse with reduce motion on', (tester) async {
-      await tester.pumpWidget(app(
-        const Center(child: TutorOrb(state: OrbState.listening)),
-        disableAnimations: true,
-      ));
+      await tester.pumpWidget(
+        app(
+          const Center(child: TutorOrb(state: OrbState.listening)),
+          disableAnimations: true,
+        ),
+      );
       await tester.pump();
       expect(tester.hasRunningAnimations, isFalse);
     });
 
-    testWidgets('stops pulsing when the student stops speaking', (tester) async {
-      await tester.pumpWidget(app(const Center(child: TutorOrb(state: OrbState.listening))));
+    testWidgets('stops pulsing when the student stops speaking', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        app(const Center(child: TutorOrb(state: OrbState.listening))),
+      );
       await tester.pump(const Duration(seconds: 1));
-      await tester.pumpWidget(app(const Center(child: TutorOrb(state: OrbState.thinking))));
-      await tester.pumpAndSettle(); // would time out if the pulse kept repeating
+      await tester.pumpWidget(
+        app(const Center(child: TutorOrb(state: OrbState.thinking))),
+      );
+      await tester
+          .pumpAndSettle(); // would time out if the pulse kept repeating
       expect(tester.hasRunningAnimations, isFalse);
     });
   });
 
   testWidgets(
-      'tapping the orb steps through every expression and wraps around; '
-      'screen readers get the orb state as a live, tappable button', (tester) async {
-    final handle = tester.ensureSemantics();
-    usePhoneSize(tester);
-    await tester.pumpWidget(app(const LessonScreen()));
+    'tapping the orb steps through every expression and wraps around; '
+    'screen readers get the orb state as a live, tappable button',
+    (tester) async {
+      final handle = tester.ensureSemantics();
+      usePhoneSize(tester);
+      await tester.pumpWidget(app(const LessonScreen()));
 
-    for (final step in [...TutorExpression.values, TutorExpression.values.first]) {
-      // The status line names the expression playing...
-      expect(find.text(step.label), findsOneWidget);
-      // ...but isn't read: screen readers hear only the orb, which follows
-      // its own state.
-      expect(find.bySemanticsLabel(step.label), findsNothing);
-      expect(
-        tester.getSemantics(find.bySemanticsLabel(step.orb.label)),
-        isSemantics(
-          label: step.orb.label,
-          isButton: true,
-          isLiveRegion: true,
-          hasTapAction: true,
-        ),
-      );
-      expect(find.bySemanticsLabel(step.orb.label), findsOneWidget);
-      await tester.tap(find.byType(TutorOrb));
-      await tester.pump(const Duration(seconds: 1));
-    }
-    handle.dispose();
-  });
+      for (final step in [
+        ...TutorExpression.values,
+        TutorExpression.values.first,
+      ]) {
+        // The status line names the expression playing...
+        expect(find.text(step.label), findsOneWidget);
+        // ...but isn't read: screen readers hear only the orb, which follows
+        // its own state.
+        expect(find.bySemanticsLabel(step.label), findsNothing);
+        expect(
+          tester.getSemantics(find.bySemanticsLabel(step.orb.label)),
+          isSemantics(
+            label: step.orb.label,
+            isButton: true,
+            isLiveRegion: true,
+            hasTapAction: true,
+          ),
+        );
+        expect(find.bySemanticsLabel(step.orb.label), findsOneWidget);
+        await tester.tap(find.byType(TutorOrb));
+        await tester.pump(const Duration(seconds: 1));
+      }
+      handle.dispose();
+    },
+  );
 
   test('the demo shows every mood and every gesture the face has', () {
     final moods = {for (final step in TutorExpression.values) step.mood};
-    final gestures = {for (final step in TutorExpression.values) ...step.gestures};
+    final gestures = {
+      for (final step in TutorExpression.values) ...step.gestures,
+    };
     expect(moods, containsAll(TutorMood.values));
     expect(gestures, containsAll(TutorGesture.values));
   });
 
-  testWidgets('each step sends the face its gestures; Greeting greets with its own mood',
-      (tester) async {
+  testWidgets(
+    'each step sends the face its gestures; Greeting greets with its own mood',
+    (tester) async {
+      usePhoneSize(tester);
+      await tester.pumpWidget(app(const LessonScreen()));
+      final face = tester.widget<TutorCharacter>(find.byType(TutorCharacter));
+      final received = <TutorGesture>[];
+      final subscription = face.gestures!.listen(received.add);
+      addTearDown(subscription.cancel);
+
+      final sent = <TutorExpression, List<TutorGesture>>{};
+      for (final step in [
+        ...TutorExpression.values.skip(1),
+        TutorExpression.values.first,
+      ]) {
+        received.clear();
+        await tester.tap(find.byType(TutorOrb));
+        await tester.pump();
+        expect(find.text(step.label), findsOneWidget);
+        sent[step] = [...received];
+      }
+
+      for (final step in TutorExpression.values) {
+        expect(sent[step], step.gestures, reason: step.label);
+      }
+      expect(TutorExpression.greeting.mood, TutorMood.greeting);
+      expect(TutorExpression.greeting.talking, isFalse);
+      expect(sent[TutorExpression.greeting], isEmpty);
+    },
+  );
+
+  testWidgets('auto-advance steps through the expressions on its own', (
+    tester,
+  ) async {
     usePhoneSize(tester);
-    await tester.pumpWidget(app(const LessonScreen()));
-    final face = tester.widget<TutorCharacter>(find.byType(TutorCharacter));
-    final received = <TutorGesture>[];
-    final subscription = face.gestures!.listen(received.add);
-    addTearDown(subscription.cancel);
-
-    final sent = <TutorExpression, List<TutorGesture>>{};
-    for (final step in [...TutorExpression.values.skip(1), TutorExpression.values.first]) {
-      received.clear();
-      await tester.tap(find.byType(TutorOrb));
-      await tester.pump();
-      expect(find.text(step.label), findsOneWidget);
-      sent[step] = [...received];
-    }
-
-    for (final step in TutorExpression.values) {
-      expect(sent[step], step.gestures, reason: step.label);
-    }
-    expect(TutorExpression.greeting.mood, TutorMood.greeting);
-    expect(TutorExpression.greeting.talking, isFalse);
-    expect(sent[TutorExpression.greeting], isEmpty);
-  });
-
-  testWidgets('auto-advance steps through the expressions on its own', (tester) async {
-    usePhoneSize(tester);
-    await tester.pumpWidget(app(const LessonScreen(autoAdvance: Duration(seconds: 3))));
+    await tester.pumpWidget(
+      app(const LessonScreen(autoAdvance: Duration(seconds: 3))),
+    );
     for (final step in TutorExpression.values.take(3)) {
       expect(find.text(step.label), findsOneWidget);
       await tester.pump(const Duration(seconds: 3));

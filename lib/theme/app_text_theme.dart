@@ -11,23 +11,27 @@ abstract final class AppFonts {
 /// change. Colors are applied later by ThemeData, so none are set here.
 TextTheme buildTextTheme(TextTheme base) {
   TextStyle display(TextStyle? s, double size, double height) => s!.copyWith(
-        fontFamily: AppFonts.display,
-        fontFamilyFallback: AppFonts.fallback,
-        fontSize: size,
-        fontWeight: FontWeight.w700,
-        height: height,
-        letterSpacing: 0,
-      );
+    fontFamily: AppFonts.display,
+    fontFamilyFallback: AppFonts.fallback,
+    fontSize: size,
+    fontWeight: FontWeight.w700,
+    height: height,
+    letterSpacing: 0,
+  );
 
-  TextStyle reading(TextStyle? s, double size, FontWeight weight, double height) =>
-      s!.copyWith(
-        fontFamily: AppFonts.reading,
-        fontFamilyFallback: AppFonts.fallback,
-        fontSize: size,
-        fontWeight: weight,
-        height: height,
-        letterSpacing: 0, // M3 defaults are tuned for Roboto
-      );
+  TextStyle reading(
+    TextStyle? s,
+    double size,
+    FontWeight weight,
+    double height,
+  ) => s!.copyWith(
+    fontFamily: AppFonts.reading,
+    fontFamilyFallback: AppFonts.fallback,
+    fontSize: size,
+    fontWeight: weight,
+    height: height,
+    letterSpacing: 0, // M3 defaults are tuned for Roboto
+  );
 
   // Apply the reading family to everything first, then override the scale.
   final b = base.apply(
@@ -40,7 +44,12 @@ TextTheme buildTextTheme(TextTheme base) {
     headlineMedium: display(b.headlineMedium, 28, 1.25),
     titleLarge: display(b.titleLarge, 22, 1.3),
     titleMedium: reading(b.titleMedium, 16, FontWeight.w700, 1.4),
-    bodyLarge: reading(b.bodyLarge, 18, FontWeight.w400, 1.5), // live transcript
+    bodyLarge: reading(
+      b.bodyLarge,
+      18,
+      FontWeight.w400,
+      1.5,
+    ), // live transcript
     bodyMedium: reading(b.bodyMedium, 16, FontWeight.w400, 1.5),
     bodySmall: reading(b.bodySmall, 14, FontWeight.w400, 1.45),
     labelLarge: reading(b.labelLarge, 16, FontWeight.w700, 1.2),

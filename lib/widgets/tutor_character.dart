@@ -45,7 +45,10 @@ class _TutorCharacterState extends State<TutorCharacter> {
 
   static const _settleSeconds = 10.0;
 
-  late final FileLoader _loader = FileLoader.fromAsset(_asset, riveFactory: Factory.rive);
+  late final FileLoader _loader = FileLoader.fromAsset(
+    _asset,
+    riveFactory: Factory.rive,
+  );
 
   RiveWidgetController? _controller;
   ViewModelInstanceBoolean? _isTalking;
@@ -80,10 +83,19 @@ class _TutorCharacterState extends State<TutorCharacter> {
     _controller = state.controller;
     _isTalking = vmi?.boolean('isTalking');
     _mood = vmi?.enumerator('mood');
-    _triggers = {for (final gesture in TutorGesture.values) gesture: vmi?.trigger(gesture.name)};
-    assert(_isTalking != null, 'The Rive file has no "isTalking" view model property.');
+    _triggers = {
+      for (final gesture in TutorGesture.values)
+        gesture: vmi?.trigger(gesture.name),
+    };
+    assert(
+      _isTalking != null,
+      'The Rive file has no "isTalking" view model property.',
+    );
     assert(_mood != null, 'The Rive file has no "mood" view model property.');
-    assert(!_triggers.containsValue(null), 'The Rive file is missing a gesture trigger.');
+    assert(
+      !_triggers.containsValue(null),
+      'The Rive file is missing a gesture trigger.',
+    );
     _sync();
     _syncMotion();
   }
@@ -141,7 +153,10 @@ class _TutorCharacterState extends State<TutorCharacter> {
         dataBind: DataBind.auto(),
         onLoaded: _onLoaded,
         builder: (context, state) => switch (state) {
-          RiveLoaded(:final controller) => RiveWidget(controller: controller, fit: Fit.contain),
+          RiveLoaded(:final controller) => RiveWidget(
+            controller: controller,
+            fit: Fit.contain,
+          ),
           RiveLoading() || RiveFailed() => const SizedBox.expand(),
         },
       ),
@@ -150,8 +165,13 @@ class _TutorCharacterState extends State<TutorCharacter> {
 }
 
 final class _FaceController extends RiveWidgetController {
-  _FaceController(super.file, {super.artboardSelector, super.stateMachineSelector});
+  _FaceController(
+    super.file, {
+    super.artboardSelector,
+    super.stateMachineSelector,
+  });
 
   @override
-  bool advance(double elapsedSeconds) => super.advance(active ? elapsedSeconds : 0);
+  bool advance(double elapsedSeconds) =>
+      super.advance(active ? elapsedSeconds : 0);
 }
