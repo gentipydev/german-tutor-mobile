@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:rive/rive.dart';
 
 import 'screens/lesson_screen.dart';
+import 'screens/tutor_expression.dart';
 import 'theme/app_theme.dart';
 import 'theme/theme_mode_scope.dart';
 
@@ -22,6 +23,9 @@ class _ExpressionTour extends StatelessWidget {
     defaultValue: 3,
   );
 
+  /// Step to start on, by enum name, e.g. `--dart-define=TOUR_START=loudness`.
+  static const _start = String.fromEnvironment('TOUR_START');
+
   @override
   Widget build(BuildContext context) {
     return ThemeModeScope(
@@ -37,7 +41,13 @@ class _ExpressionTour extends StatelessWidget {
                 child: child!,
               )
             : child!,
-        home: const LessonScreen(autoAdvance: Duration(seconds: _stepSeconds)),
+        home: LessonScreen(
+          autoAdvance: const Duration(seconds: _stepSeconds),
+          initialStep: TutorExpression.values.firstWhere(
+            (step) => step.name == _start,
+            orElse: () => TutorExpression.neutral,
+          ),
+        ),
       ),
     );
   }

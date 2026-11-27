@@ -4,6 +4,9 @@ import 'package:flutter/widgets.dart';
 import 'package:rive/rive.dart';
 
 import '../theme/theme_context.dart';
+import 'tutor_lip_sync.dart';
+
+export 'tutor_lip_sync.dart' show TutorLipSync, TutorViseme;
 
 enum TutorMood {
   neutral,
@@ -28,11 +31,15 @@ class TutorCharacter extends StatefulWidget {
     required this.talking,
     this.mood = TutorMood.neutral,
     this.gestures,
+    this.lipSync,
   });
 
   final bool talking;
   final TutorMood mood;
   final Stream<TutorGesture>? gestures;
+
+  /// Live mouth shape and openness (Phase 3). Null keeps the mood's own mouth.
+  final TutorLipSync? lipSync;
 
   @override
   State<TutorCharacter> createState() => _TutorCharacterState();
@@ -53,6 +60,8 @@ class _TutorCharacterState extends State<TutorCharacter> {
   RiveWidgetController? _controller;
   ViewModelInstanceBoolean? _isTalking;
   ViewModelInstanceEnum? _mood;
+  ViewModelInstanceEnum? _viseme;
+  ViewModelInstanceNumber? _mouthOpen;
   Map<TutorGesture, ViewModelInstanceTrigger?> _triggers = const {};
   StreamSubscription<TutorGesture>? _gestureSubscription;
 
@@ -60,6 +69,7 @@ class _TutorCharacterState extends State<TutorCharacter> {
   void initState() {
     super.initState();
     _gestureSubscription = widget.gestures?.listen(_play);
+    widget.lipSync?.addListener(_syncLipSync);
   }
 
   @override
@@ -75,6 +85,10 @@ class _TutorCharacterState extends State<TutorCharacter> {
       _gestureSubscription?.cancel();
       _gestureSubscription = widget.gestures?.listen(_play);
     }
+    if (widget.lipSync != oldWidget.lipSync) {
+      oldWidget.lipSync?.removeListener(_syncLipSync);
+      widget.lipSync?.addListener(_syncLipSync);
+    }
     _sync();
   }
 
@@ -83,6 +97,8 @@ class _TutorCharacterState extends State<TutorCharacter> {
     _controller = state.controller;
     _isTalking = vmi?.boolean('isTalking');
     _mood = vmi?.enumerator('mood');
+    _viseme = vmi?.enumerator('viseme');
+    _mouthOpen = vmi?.number('mouthOpen');
     _triggers = {
       for (final gesture in TutorGesture.values)
         gesture: vmi?.trigger(gesture.name),
@@ -92,6 +108,10 @@ class _TutorCharacterState extends State<TutorCharacter> {
       'The Rive file has no "isTalking" view model property.',
     );
     assert(_mood != null, 'The Rive file has no "mood" view model property.');
+    assert(
+      _viseme != null && _mouthOpen != null,
+      'The Rive file has no "viseme" / "mouthOpen" view model property.',
+    );
     assert(
       !_triggers.containsValue(null),
       'The Rive file is missing a gesture trigger.',
@@ -105,7 +125,27 @@ class _TutorCharacterState extends State<TutorCharacter> {
     final changed = _isTalking?.value != widget.talking || _mood?.value != mood;
     _isTalking?.value = widget.talking;
     _mood?.value = mood;
-    if (changed && context.reduceMotion) _settle();
+    final lipChanged = _applyLipSync();
+    if ((changed || lipChanged) && context.reduceMotion) _settle();
+  }
+
+  void _syncLipSync() {
+    if (!mounted) return;
+    if (_applyLipSync() && context.reduceMotion) _settle();
+  }
+
+  /// Writes the lip-sync input to Rive; returns whether anything changed.
+  /// With reduce motion on, only held poses (a drill's rounded mouth) show:
+  /// live loudness would be continuous motion.
+  bool _applyLipSync() {
+    final lipSync = widget.lipSync;
+    final show = lipSync != null && (lipSync.held || !context.reduceMotion);
+    final viseme = show ? lipSync.viseme.name : TutorViseme.rest.name;
+    final level = show ? lipSync.level : 0.0;
+    final changed = _viseme?.value != viseme || _mouthOpen?.value != level;
+    _viseme?.value = viseme;
+    _mouthOpen?.value = level;
+    return changed;
   }
 
   void _play(TutorGesture gesture) {
@@ -119,6 +159,7 @@ class _TutorCharacterState extends State<TutorCharacter> {
     final active = !context.reduceMotion;
     if (controller.active == active) return;
     controller.active = active;
+    _applyLipSync();
     if (!active) _settle();
   }
 
@@ -134,6 +175,7 @@ class _TutorCharacterState extends State<TutorCharacter> {
   @override
   void dispose() {
     _gestureSubscription?.cancel();
+    widget.lipSync?.removeListener(_syncLipSync);
     _loader.dispose();
     super.dispose();
   }

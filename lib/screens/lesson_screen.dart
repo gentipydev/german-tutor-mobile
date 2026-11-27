@@ -9,12 +9,20 @@ import '../widgets/ambient_backdrop.dart';
 import '../widgets/theme_toggle_button.dart';
 import '../widgets/tutor_character.dart';
 import '../widgets/tutor_orb.dart';
+import 'lip_sync_demo.dart';
 import 'tutor_expression.dart';
 
 class LessonScreen extends StatefulWidget {
-  const LessonScreen({super.key, this.autoAdvance});
+  const LessonScreen({
+    super.key,
+    this.autoAdvance,
+    this.initialStep = TutorExpression.neutral,
+  });
 
   final Duration? autoAdvance;
+
+  /// The demo step shown first.
+  final TutorExpression initialStep;
 
   @override
   State<LessonScreen> createState() => _LessonScreenState();
@@ -23,9 +31,12 @@ class LessonScreen extends StatefulWidget {
 class _LessonScreenState extends State<LessonScreen> {
   static const _characterScale = 0.75;
 
-  TutorExpression _step = TutorExpression.values.first;
+  late TutorExpression _step = widget.initialStep;
   final _gestures = StreamController<TutorGesture>.broadcast();
   Timer? _autoAdvance;
+  final _lipSync = TutorLipSync();
+  Timer? _lipSyncTimer;
+  final _lipSyncClock = Stopwatch();
 
   @override
   void initState() {
@@ -34,6 +45,7 @@ class _LessonScreenState extends State<LessonScreen> {
     if (interval != null) {
       _autoAdvance = Timer.periodic(interval, (_) => _advance());
     }
+    _startLipSyncDemo();
   }
 
   void _advance() {
@@ -41,11 +53,30 @@ class _LessonScreenState extends State<LessonScreen> {
     for (final gesture in _step.gestures) {
       _gestures.add(gesture);
     }
+    _startLipSyncDemo();
+  }
+
+  /// Drives the face's lip sync for the demo steps that need it, at ~30 Hz,
+  /// about the rate a voice stream would report its level.
+  void _startLipSyncDemo() {
+    _lipSyncTimer?.cancel();
+    _lipSyncTimer = null;
+    final demo = _step.lipSync;
+    _lipSyncClock
+      ..reset()
+      ..start();
+    demo.apply(_lipSync, 0);
+    if (demo == LipSyncDemo.none || demo == LipSyncDemo.roundHold) return;
+    _lipSyncTimer = Timer.periodic(const Duration(milliseconds: 33), (_) {
+      demo.apply(_lipSync, _lipSyncClock.elapsedMicroseconds / 1e6);
+    });
   }
 
   @override
   void dispose() {
     _autoAdvance?.cancel();
+    _lipSyncTimer?.cancel();
+    _lipSync.dispose();
     _gestures.close();
     super.dispose();
   }
@@ -81,6 +112,7 @@ class _LessonScreenState extends State<LessonScreen> {
                                   talking: _step.talking,
                                   mood: _step.mood,
                                   gestures: _gestures.stream,
+                                  lipSync: _lipSync,
                                 ),
                               ),
                             ),

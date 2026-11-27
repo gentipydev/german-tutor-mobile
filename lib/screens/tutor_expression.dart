@@ -1,4 +1,5 @@
 import '../widgets/tutor_character.dart';
+import 'lip_sync_demo.dart';
 import '../widgets/tutor_orb.dart';
 
 enum TutorExpression {
@@ -61,13 +62,32 @@ enum TutorExpression {
     TutorMood.neutral,
     gestures: [TutorGesture.bounce],
   ),
-  tilt('Tilt', OrbState.idle, TutorMood.neutral, gestures: [TutorGesture.tilt]);
+  tilt('Tilt', OrbState.idle, TutorMood.neutral, gestures: [TutorGesture.tilt]),
+  loudness(
+    'Lip-sync (loudness)',
+    OrbState.speaking,
+    TutorMood.neutral,
+    lipSync: LipSyncDemo.loudness,
+  ),
+  visemes(
+    'Mouth shapes',
+    OrbState.speaking,
+    TutorMood.neutral,
+    lipSync: LipSyncDemo.visemes,
+  ),
+  roundedMouth(
+    'Rounded mouth (ü/ö)',
+    OrbState.idle,
+    TutorMood.neutral,
+    lipSync: LipSyncDemo.roundHold,
+  );
 
   const TutorExpression(
     this.label,
     this.orb,
     this.mood, {
     this.gestures = const [],
+    this.lipSync = LipSyncDemo.none,
   });
 
   final String label;
@@ -77,6 +97,9 @@ enum TutorExpression {
   final TutorMood mood;
 
   final List<TutorGesture> gestures;
+
+  /// Made-up lip-sync input for this step (Phase 3).
+  final LipSyncDemo lipSync;
 
   bool get talking => orb == OrbState.speaking;
 
