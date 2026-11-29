@@ -1,12 +1,16 @@
 import 'dart:async';
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:rive/rive.dart';
 
 import '../theme/theme_context.dart';
 import 'tutor_lip_sync.dart';
+import 'tutor_look.dart';
 
-export 'tutor_lip_sync.dart' show TutorLipSync, TutorViseme;
+export 'tutor_lip_sync.dart'
+    show TutorLipSync, TutorViseme, VisemeSpan, germanVisemes, visemesForSound;
+export 'tutor_look.dart' show TutorLook, TutorLookSource;
 
 enum TutorMood {
   neutral,
@@ -21,9 +25,34 @@ enum TutorMood {
   amused,
   proud,
   greeting,
+
+  /// Meeting someone for the first time (the sign-in screen), set the moment
+  /// the face notices them: a brow flash, a smile that grows, "Hal-lo!",
+  /// then the smile settles slowly back to rest behind a relaxed blink. A
+  /// 4.6 s one-shot that ends on the neutral pose, so returning to
+  /// [neutral] afterwards changes nothing on screen.
+  hello,
+
+  /// Welcoming a learner who just signed in: delighted's eyes, brows and
+  /// head, but the lips stay closed in a smile (no open grin). The corners
+  /// sit exactly where the lip-sync `wide` shape puts them, so a welcome
+  /// spoken into that shape hands the mouth over without a jump, and
+  /// returning to [neutral] only relaxes the corners.
+  welcome,
 }
 
-enum TutorGesture { nod, browFlash, wink, doubleBlink, bounce, tilt }
+enum TutorGesture {
+  nod,
+  browFlash,
+  wink,
+  doubleBlink,
+  bounce,
+  tilt,
+
+  /// One natural blink, e.g. with a large gaze shift (people blink as their
+  /// eyes and head turn far). Restarts the idle blink pattern.
+  blink,
+}
 
 class TutorCharacter extends StatefulWidget {
   const TutorCharacter({
@@ -32,6 +61,9 @@ class TutorCharacter extends StatefulWidget {
     this.mood = TutorMood.neutral,
     this.gestures,
     this.lipSync,
+    this.look,
+    this.followTouch = false,
+    this.onTapReact = false,
   });
 
   final bool talking;
@@ -41,11 +73,24 @@ class TutorCharacter extends StatefulWidget {
   /// Live mouth shape and openness (Phase 3). Null keeps the mood's own mouth.
   final TutorLipSync? lipSync;
 
+  /// Head turn (Phase 5): idle glances, touch, device tilt and UI events.
+  /// Null keeps the head facing forward.
+  final TutorLook? look;
+
+  /// Turn toward taps and drags on the face. Needs [look].
+  final bool followTouch;
+
+  /// React to a tap on the face with a friendly gesture (brow flash, wink,
+  /// nod in turn), at most every 3 s and never while talking. Needs
+  /// [followTouch].
+  final bool onTapReact;
+
   @override
   State<TutorCharacter> createState() => _TutorCharacterState();
 }
 
-class _TutorCharacterState extends State<TutorCharacter> {
+class _TutorCharacterState extends State<TutorCharacter>
+    with SingleTickerProviderStateMixin {
   static const _asset = 'assets/rive/tutor_character.riv';
   static const _artboard = ArtboardNamed('Character ');
   static const _stateMachine = StateMachineNamed('State Machine 1');
@@ -62,14 +107,45 @@ class _TutorCharacterState extends State<TutorCharacter> {
   ViewModelInstanceEnum? _mood;
   ViewModelInstanceEnum? _viseme;
   ViewModelInstanceNumber? _mouthOpen;
+  ViewModelInstanceNumber? _mouthWide;
+  ViewModelInstanceNumber? _mouthAxisOpen;
+  ViewModelInstanceNumber? _lookX;
+  ViewModelInstanceNumber? _lookY;
+  ViewModelInstanceNumber? _gazeX;
+  ViewModelInstanceNumber? _gazeY;
+
+  final _tap = TutorTapReaction();
+
+  /// Share of the gaze range left by moods whose own pose moves the irises
+  /// (Rive: up to 3 px up, 4.5 px aside, 4 px down with the lids following;
+  /// the moods use up to 2.8 / 4, never down). They don't look down: their
+  /// irises sit higher, so the following lids would cover too much of them.
+  static const _eyeBudget = {
+    TutorMood.thinking: (x: 0.3, up: 0.1, down: 0.0),
+    TutorMood.explaining: (x: 0.4, up: 0.6, down: 0.0),
+    TutorMood.asking: (x: 1.0, up: 0.65, down: 0.0),
+    TutorMood.amused: (x: 0.5, up: 0.65, down: 0.0),
+  };
+  late final Ticker _lookTicker = createTicker(_tickLook);
+  Duration _lastTick = Duration.zero;
   Map<TutorGesture, ViewModelInstanceTrigger?> _triggers = const {};
   StreamSubscription<TutorGesture>? _gestureSubscription;
+  StreamSubscription<void>? _cueSubscription;
+
+  /// "Look at this" ([TutorLook.present]) starts with a brow lift.
+  void _listenCues() {
+    _cueSubscription?.cancel();
+    _cueSubscription = widget.look?.cues.listen(
+      (_) => _play(TutorGesture.browFlash),
+    );
+  }
 
   @override
   void initState() {
     super.initState();
     _gestureSubscription = widget.gestures?.listen(_play);
     widget.lipSync?.addListener(_syncLipSync);
+    _listenCues();
   }
 
   @override
@@ -89,6 +165,11 @@ class _TutorCharacterState extends State<TutorCharacter> {
       oldWidget.lipSync?.removeListener(_syncLipSync);
       widget.lipSync?.addListener(_syncLipSync);
     }
+    if (widget.look != oldWidget.look) {
+      oldWidget.look?.reset();
+      _listenCues();
+      _syncLookTicker();
+    }
     _sync();
   }
 
@@ -99,6 +180,12 @@ class _TutorCharacterState extends State<TutorCharacter> {
     _mood = vmi?.enumerator('mood');
     _viseme = vmi?.enumerator('viseme');
     _mouthOpen = vmi?.number('mouthOpen');
+    _mouthWide = vmi?.number('mouthWide');
+    _mouthAxisOpen = vmi?.number('mouthAxisOpen');
+    _lookX = vmi?.number('lookX');
+    _lookY = vmi?.number('lookY');
+    _gazeX = vmi?.number('gazeX');
+    _gazeY = vmi?.number('gazeY');
     _triggers = {
       for (final gesture in TutorGesture.values)
         gesture: vmi?.trigger(gesture.name),
@@ -116,8 +203,71 @@ class _TutorCharacterState extends State<TutorCharacter> {
       !_triggers.containsValue(null),
       'The Rive file is missing a gesture trigger.',
     );
+    assert(
+      _lookX != null && _lookY != null && _mouthWide != null,
+      'The Rive file has no Phase 5 "lookX" / "lookY" / "mouthWide" property.',
+    );
     _sync();
     _syncMotion();
+  }
+
+  /// Eases the head turn every frame while a [TutorLook] is attached and
+  /// motion is allowed; stops when it has settled.
+  void _syncLookTicker() {
+    // Only once the face has loaded: without it there's nothing to turn,
+    // and an endless ticker would keep tests from settling.
+    final run =
+        widget.look != null && _controller != null && !context.reduceMotion;
+    if (run && !_lookTicker.isActive) {
+      _lastTick = Duration.zero;
+      _lookTicker.start();
+    } else if (!run && _lookTicker.isActive) {
+      _lookTicker.stop();
+    }
+    if (!run) _writeLook(0, 0);
+  }
+
+  void _tickLook(Duration elapsed) {
+    final look = widget.look;
+    if (look == null) return;
+    final dt = elapsed - _lastTick;
+    _lastTick = elapsed;
+    look.advance(dt);
+    _writeLook(look.x, look.y, look.eyeX, look.eyeY);
+  }
+
+  void _writeLook(double x, double y, [double? eyeX, double? eyeY]) {
+    if (_lookX?.value != x) _lookX?.value = x;
+    if (_lookY?.value != y) _lookY?.value = y;
+    // Older assets have no gaze inputs; the eyes then just stay put.
+    // Moods that already move the eyes leave less room, so the two never
+    // stack into an iris cut at the corner or rolled under the lid.
+    final budget = _eyeBudget[widget.mood] ?? (x: 1.0, up: 1.0, down: 1.0);
+    final ex = (eyeX ?? x).clamp(-budget.x, budget.x);
+    final ey = (eyeY ?? y).clamp(-budget.down, budget.up);
+    if (_gazeX?.value != ex) _gazeX?.value = ex;
+    if (_gazeY?.value != ey) _gazeY?.value = ey;
+  }
+
+  void _onPointerDown(PointerDownEvent e, Size size) {
+    final look = widget.look;
+    if (look == null) return;
+    _tap.down(e.localPosition, DateTime.now());
+    if (widget.followTouch) look.touch(e.localPosition, size);
+  }
+
+  void _onPointerMove(PointerMoveEvent e, Size size) {
+    if (widget.followTouch) widget.look?.touch(e.localPosition, size);
+  }
+
+  void _onPointerUp(PointerUpEvent e) {
+    if (!widget.onTapReact || widget.look == null) return;
+    final gesture = _tap.up(
+      e.localPosition,
+      DateTime.now(),
+      talking: widget.talking,
+    );
+    if (gesture != null) _play(gesture);
   }
 
   void _sync() {
@@ -141,10 +291,18 @@ class _TutorCharacterState extends State<TutorCharacter> {
     final lipSync = widget.lipSync;
     final show = lipSync != null && (lipSync.held || !context.reduceMotion);
     final viseme = show ? lipSync.viseme.name : TutorViseme.rest.name;
-    final level = show ? lipSync.level : 0.0;
-    final changed = _viseme?.value != viseme || _mouthOpen?.value != level;
+    final level = show ? lipSync.opening : 0.0;
+    final wide = show ? lipSync.width : 0.0;
+    final axis = show ? lipSync.axisOpen : 0.0;
+    final changed =
+        _viseme?.value != viseme ||
+        _mouthOpen?.value != level ||
+        _mouthWide?.value != wide ||
+        _mouthAxisOpen?.value != axis;
     _viseme?.value = viseme;
     _mouthOpen?.value = level;
+    _mouthWide?.value = wide;
+    _mouthAxisOpen?.value = axis;
     return changed;
   }
 
@@ -154,6 +312,7 @@ class _TutorCharacterState extends State<TutorCharacter> {
   }
 
   void _syncMotion() {
+    _syncLookTicker();
     final controller = _controller;
     if (controller == null) return;
     final active = !context.reduceMotion;
@@ -175,7 +334,9 @@ class _TutorCharacterState extends State<TutorCharacter> {
   @override
   void dispose() {
     _gestureSubscription?.cancel();
+    _cueSubscription?.cancel();
     widget.lipSync?.removeListener(_syncLipSync);
+    _lookTicker.dispose();
     _loader.dispose();
     super.dispose();
   }
@@ -184,23 +345,37 @@ class _TutorCharacterState extends State<TutorCharacter> {
   Widget build(BuildContext context) {
     if (!RiveNative.isInitialized) return const SizedBox.expand();
 
-    return ExcludeSemantics(
-      child: RiveWidgetBuilder(
-        fileLoader: _loader,
-        controller: (file) => _FaceController(
-          file,
-          artboardSelector: _artboard,
-          stateMachineSelector: _stateMachine,
+    final face = RiveWidgetBuilder(
+      fileLoader: _loader,
+      controller: (file) => _FaceController(
+        file,
+        artboardSelector: _artboard,
+        stateMachineSelector: _stateMachine,
+      ),
+      dataBind: DataBind.auto(),
+      onLoaded: _onLoaded,
+      builder: (context, state) => switch (state) {
+        RiveLoaded(:final controller) => RiveWidget(
+          controller: controller,
+          fit: Fit.contain,
         ),
-        dataBind: DataBind.auto(),
-        onLoaded: _onLoaded,
-        builder: (context, state) => switch (state) {
-          RiveLoaded(:final controller) => RiveWidget(
-            controller: controller,
-            fit: Fit.contain,
-          ),
-          RiveLoading() || RiveFailed() => const SizedBox.expand(),
-        },
+        RiveLoading() || RiveFailed() => const SizedBox.expand(),
+      },
+    );
+
+    // The same tree around the face whatever the flags, so changing them
+    // never rebuilds the face itself (it would reload and lose its
+    // expression), e.g. when another page takes it over (TutorPresence).
+    // Without a look, or with neither flag, the handlers do nothing.
+    return ExcludeSemantics(
+      child: LayoutBuilder(
+        builder: (context, constraints) => Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: (e) => _onPointerDown(e, constraints.biggest),
+          onPointerUp: _onPointerUp,
+          onPointerMove: (e) => _onPointerMove(e, constraints.biggest),
+          child: face,
+        ),
       ),
     );
   }
@@ -216,4 +391,46 @@ final class _FaceController extends RiveWidgetController {
   @override
   bool advance(double elapsedSeconds) =>
       super.advance(active ? elapsedSeconds : 0);
+}
+
+/// Decides whether a pointer-up is a tap that earns a gesture (Phase 5b,
+/// after the 2.5D example's tap listener): short and nearly still, at most
+/// one every [throttle], never while talking. Gestures take turns.
+class TutorTapReaction {
+  static const gestures = [
+    TutorGesture.browFlash,
+    TutorGesture.wink,
+    TutorGesture.nod,
+  ];
+  static const throttle = Duration(seconds: 3);
+  static const maxTapTime = Duration(milliseconds: 250);
+  static const maxTapMove = 12.0;
+
+  int _next = 0;
+  DateTime? _last;
+  Offset? _downAt;
+  DateTime? _downTime;
+
+  void down(Offset position, DateTime time) {
+    _downAt = position;
+    _downTime = time;
+  }
+
+  /// The gesture to play for this pointer-up, or null.
+  TutorGesture? up(Offset position, DateTime time, {required bool talking}) {
+    final downAt = _downAt, downTime = _downTime;
+    _downAt = null;
+    _downTime = null;
+    if (talking || downAt == null || downTime == null) return null;
+    final isTap =
+        time.difference(downTime) < maxTapTime &&
+        (position - downAt).distance < maxTapMove;
+    if (!isTap) return null;
+    final last = _last;
+    if (last != null && time.difference(last) < throttle) return null;
+    _last = time;
+    final gesture = gestures[_next];
+    _next = (_next + 1) % gestures.length;
+    return gesture;
+  }
 }

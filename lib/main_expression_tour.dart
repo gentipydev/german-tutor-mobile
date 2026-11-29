@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:rive/rive.dart';
 
+import 'config/env.dart';
 import 'screens/lesson_screen.dart';
 import 'screens/tutor_expression.dart';
 import 'theme/app_theme.dart';
@@ -9,23 +10,14 @@ import 'theme/theme_mode_scope.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await RiveNative.init();
+  await Env.load();
   runApp(const _ExpressionTour());
 }
 
 class _ExpressionTour extends StatelessWidget {
   const _ExpressionTour();
 
-  static const _reduceMotion = bool.fromEnvironment('REDUCE_MOTION');
-
-  /// Seconds per step; raise it (e.g. `--dart-define=TOUR_SECONDS=10`) to see a mood's whole loop.
-  static const _stepSeconds = int.fromEnvironment(
-    'TOUR_SECONDS',
-    defaultValue: 3,
-  );
-
-  /// Step to start on, by enum name, e.g. `--dart-define=TOUR_START=loudness`.
-  static const _start = String.fromEnvironment('TOUR_START');
-
+  /// REDUCE_MOTION, TOUR_SECONDS and TOUR_START come from `.env` (see [Env]).
   @override
   Widget build(BuildContext context) {
     return ThemeModeScope(
@@ -35,16 +27,16 @@ class _ExpressionTour extends StatelessWidget {
         theme: AppTheme.light,
         darkTheme: AppTheme.dark,
         themeMode: mode,
-        builder: (context, child) => _reduceMotion
+        builder: (context, child) => Env.reduceMotion
             ? MediaQuery(
                 data: MediaQuery.of(context).copyWith(disableAnimations: true),
                 child: child!,
               )
             : child!,
         home: LessonScreen(
-          autoAdvance: const Duration(seconds: _stepSeconds),
+          autoAdvance: Duration(seconds: Env.tourSeconds),
           initialStep: TutorExpression.values.firstWhere(
-            (step) => step.name == _start,
+            (step) => step.name == Env.tourStart,
             orElse: () => TutorExpression.neutral,
           ),
         ),

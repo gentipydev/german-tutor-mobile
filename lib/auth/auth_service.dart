@@ -1,0 +1,155 @@
+import 'dart:io' show Platform;
+
+import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../config/env.dart';
+import 'sign_in_provider.dart';
+
+/// Sign-in: Google or Facebook proves who the learner is, and Supabase turns
+/// that into a session whose access token the backend accepts.
+///
+/// The Supabase and Google settings come from `.env` (see [Env]).
+class AuthService {
+  AuthService._();
+
+  static final instance = AuthService._();
+
+  static const _scopes = ['email', 'profile'];
+
+  /// Where Supabase sends the browser back after a Facebook sign-in. The
+  /// URL must be listed in Supabase under Authentication → URL
+  /// Configuration → Redirect URLs.
+  static const _callbackScheme = 'app.germantutor.mobile';
+  static const _callbackUrl = '$_callbackScheme://login-callback';
+
+  /// Restores a saved session, if any. Call once before `runApp`, after
+  /// [Env.load].
+  static Future<void> initialize() => Supabase.initialize(
+    url: Env.supabaseUrl,
+    publishableKey: Env.supabasePublishableKey,
+    // The Facebook sign-in reads its own callback (signInWithFacebook), so
+    // Supabase shouldn't also try to read it as an incoming link.
+    authOptions: const FlutterAuthClientOptions(detectSessionInUri: false),
+  );
+
+  GoTrueClient get _auth => Supabase.instance.client.auth;
+  Future<void>? _google;
+
+  Session? get session => _auth.currentSession;
+  Stream<AuthState> get changes => _auth.onAuthStateChange;
+
+  /// The signed-in learner's first name from their Google or Facebook
+  /// profile, for a greeting. Null when signed out or when it gave no name.
+  String? get firstName => firstNameOf(_auth.currentUser?.userMetadata);
+
+  /// The first word of the profile's `full_name` (or `name`), at most 60
+  /// characters: the same rule as the backend's `first_name()`.
+  static String? firstNameOf(Map<String, dynamic>? metadata) {
+    final name = metadata?['full_name'] ?? metadata?['name'];
+    if (name is! String) return null;
+    final words = name.trim().split(RegExp(r'\s+'));
+    final first = words.first;
+    if (first.isEmpty) return null;
+    return first.length > 60 ? first.substring(0, 60) : first;
+  }
+
+  /// Signs in with [provider]. Returns false if the learner backed out.
+  Future<bool> signIn(SignInProvider provider) => switch (provider) {
+    SignInProvider.google => signInWithGoogle(),
+    SignInProvider.facebook => signInWithFacebook(),
+  };
+
+  /// Opens Facebook's sign-in in the system's secure browser sheet, through
+  /// Supabase's OAuth, and signs in with the code it sends back. Returns
+  /// false if the learner closed the sheet or said "Not now".
+  ///
+  /// No Facebook SDK: Supabase holds the Facebook app's secret and talks to
+  /// Facebook itself. It asks for the learner's email by default.
+  Future<bool> signInWithFacebook() async {
+    final oauth = await _auth.getOAuthSignInUrl(
+      provider: OAuthProvider.facebook,
+      redirectTo: _callbackUrl,
+    );
+    final String callback;
+    try {
+      callback = await FlutterWebAuth2.authenticate(
+        url: oauth.url,
+        callbackUrlScheme: _callbackScheme,
+      );
+    } on PlatformException catch (e) {
+      if (e.code == 'CANCELED') return false;
+      rethrow;
+    }
+    try {
+      await _auth.getSessionFromUrl(Uri.parse(callback));
+    } on AuthException catch (e) {
+      if (e.code == 'access_denied') return false;
+      rethrow;
+    }
+    return true;
+  }
+
+  /// Shows Google's account picker and signs in. Returns false if the
+  /// learner closed it.
+  Future<bool> signInWithGoogle() async {
+    await _initGoogle();
+    final google = GoogleSignIn.instance;
+    try {
+      final account = await google.authenticate(scopeHint: _scopes);
+      final idToken = account.authentication.idToken;
+      if (idToken == null) {
+        throw const AuthException('Google did not return an ID token.');
+      }
+      // Supabase checks the ID token's access-token hash, when it has one,
+      // against this.
+      final authz =
+          await account.authorizationClient.authorizationForScopes(_scopes) ??
+          await account.authorizationClient.authorizeScopes(_scopes);
+      await _auth.signInWithIdToken(
+        provider: OAuthProvider.google,
+        idToken: idToken,
+        accessToken: authz.accessToken,
+      );
+      return true;
+    } on GoogleSignInException catch (e) {
+      if (e.code == GoogleSignInExceptionCode.canceled) return false;
+      rethrow;
+    }
+  }
+
+  Future<void> signOut() async {
+    try {
+      await _initGoogle();
+      await GoogleSignIn.instance.signOut();
+    } catch (_) {
+      // Best effort: the Supabase session is what the app runs on.
+    }
+    try {
+      await _auth.signOut();
+    } catch (_) {
+      // The local session is already gone; only the server call failed.
+    }
+  }
+
+  /// A current access token for the backend, refreshed first if it has
+  /// expired. Null when signed out.
+  Future<String?> accessToken() async {
+    var session = _auth.currentSession;
+    if (session == null) return null;
+    if (session.isExpired) {
+      session = (await _auth.refreshSession()).session;
+    }
+    return session?.accessToken;
+  }
+
+  /// On iOS the Google SDK must get a client ID: without one it throws a
+  /// native exception Dart can't catch, and the app dies. [Env.load] refuses
+  /// to start without GOOGLE_IOS_CLIENT_ID, so it's always set here.
+  Future<void> _initGoogle() => _google ??= GoogleSignIn.instance.initialize(
+    clientId: Platform.isIOS ? Env.googleIosClientId : null,
+    serverClientId: Env.googleWebClientId,
+  );
+}

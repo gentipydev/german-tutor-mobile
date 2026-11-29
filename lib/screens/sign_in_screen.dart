@@ -1,0 +1,975 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:lottie/lottie.dart';
+import 'package:sensors_plus/sensors_plus.dart';
+
+import '../auth/sign_in_provider.dart';
+import '../live/viseme_track.dart';
+import '../live/voice_clip.dart';
+import '../theme/app_tokens.dart';
+import '../theme/theme_context.dart';
+import '../widgets/ambient_backdrop.dart';
+import '../widgets/app_toast.dart';
+import '../widgets/rise.dart';
+import '../widgets/sign_in_button.dart';
+import '../widgets/tutor_character.dart';
+import '../widgets/tutor_presence.dart';
+import '../widgets/tutor_stage.dart';
+import '../widgets/tutor_tilt.dart';
+import 'greetings.dart';
+
+/// The first thing a new learner sees: Nico notices you, says hello and
+/// invites you in, and the two ways in, round Google and Facebook buttons,
+/// come in as he names them.
+///
+/// The intro plays once, at the pace of his speech:
+/// - the warm glow blooms, and Nico fades in busy, glancing up and aside as
+///   if reading;
+/// - he looks around the room the other way, blinking as his eyes travel;
+/// - he suddenly sees you: his eyes snap over and his head follows, a beat,
+///   then the `hello` mood: a quick eyebrow flash and a smile that grows;
+/// - he says the greeting out loud in his live voice, then "Ich bin Nico."
+///   and "Melde dich mit Google oder Facebook an, dann können wir
+///   sprechen.", his mouth shaping each sound (timed by hand: see
+///   greetings.dart). The greeting and "Ich bin Nico." arrive as he says
+///   them, like captions;
+/// - just before "Google" he looks down to where the buttons come in, and
+///   the round "G" pops in under his gaze as he says it. As he says
+///   "Facebook" the row opens: the "f" slides out from behind the "G", the
+///   pair staying centred. After "an," his eyes come back to you, then his
+///   head, for "dann können wir sprechen".
+///
+/// Everything his words time runs off the recording's own position, so it
+/// stays with his voice. Without his voice the page keeps fixed times and
+/// is in place after about 4 s.
+///
+/// Then a finger anywhere aims him (his glow drifts the same way), a tap on
+/// his face gets a gesture, and tilting the phone gives a subtle parallax.
+/// The greeting follows the time of day. With reduce motion everything is in
+/// place at once, and he says it straight away.
+///
+/// Once the learner has signed in, the greeting rolls over to "Herzlich
+/// willkommen!" as he says it ([Welcome]), his mouth following his voice as
+/// before; "Ich bin Nico." and the buttons fade as it rolls in, so the
+/// welcome stands alone. A beat after he's said it, the words leave too, and
+/// the page hands Nico, still smiling, to the next one ([onWelcomed]): he
+/// stays exactly where and as he is ([TutorPresence], [TutorStage]).
+class SignInScreen extends StatefulWidget {
+  const SignInScreen({
+    super.key,
+    required this.onSignIn,
+    this.onWelcomed,
+    this.presence,
+    this.clock,
+    this.tiltEvents,
+    this.voice,
+  });
+
+  /// Signs in with the provider tapped; resolves to false if the learner
+  /// backed out.
+  final Future<bool> Function(SignInProvider provider) onSignIn;
+
+  /// Called once Nico has welcomed a learner who just signed in and the
+  /// page has cleared its words away, leaving only him: the moment for the
+  /// next page to take him over, in the same frame.
+  final VoidCallback? onWelcomed;
+
+  /// Nico, shared with the page he's handed to; null keeps him to this page.
+  /// The same one for the page's whole life.
+  final TutorPresence? presence;
+
+  /// The time that picks the first greeting; null uses the device clock.
+  final DateTime Function()? clock;
+
+  /// Device tilt for the parallax; null uses the accelerometer. Tests pass
+  /// an empty stream, so no sensor plugin starts.
+  final Stream<AccelerometerEvent>? tiltEvents;
+
+  /// Makes the clips Nico speaks with (the greeting, then the [Welcome]),
+  /// from the asset path, his mouth and the clip's mouth track; null plays
+  /// the recordings ([VoiceClip]). Tests pass silent ones.
+  final VoiceClip Function(
+    String asset,
+    TutorLipSync lipSync, {
+    VisemeTrack? track,
+  })?
+  voice;
+
+  @override
+  State<SignInScreen> createState() => _SignInScreenState();
+}
+
+enum _Phase { ready, busy, welcome }
+
+class _SignInScreenState extends State<SignInScreen>
+    with TickerProviderStateMixin {
+  // The intro's timeline, in ms after the screen opens.
+  static const _introMs = 2500; // the glow, Nico and the greeting word
+  static const _glanceMs = 950; // looks around the other way
+  static const _noticeMs = 1550; // sees you
+  static const _helloMs = 1670; // a beat later: the hello
+
+  /// He starts talking 0.3 s into the hello, so his voice takes the mouth
+  /// over just before the hello's own silent "Ha-" (0.45 s in).
+  static const _speakMs = 1970;
+
+  // How far ahead of his words their moments come. Captions and buttons
+  // lead his voice a little, as captions do. The row opens a little
+  // earlier, so the "f" is out as he says "Facebook". His eyes go to the
+  // buttons before he names them, as people look at what they're about to
+  // name.
+  static const _captionLeadMs = 100;
+  static const _rowLeadMs = 150;
+  static const _lookLeadMs = 350;
+
+  /// If his voice stalls, what it times comes anyway, this much late.
+  static const _stallMs = 500;
+
+  /// Without his voice (not loaded in time, or it can't play), the page
+  /// keeps these times: "Ich bin Nico.", the "G", the row, and where he'd
+  /// have finished.
+  static const _wordsMs = 2400;
+  static const _leadMs = 3150;
+  static const _rowMs = 3600;
+  static const _quietEndMs = 5300;
+
+  /// The others take taps once they're mostly out from behind the first.
+  static const _othersReadyMs = 300;
+
+  /// Once he's finished: idle life (glances, tilt) a moment later, so he
+  /// keeps his eyes on you until then, and later, if nobody has touched
+  /// anything, the nudge.
+  static const _settleMs = 1000;
+  static const _nudgeMs = 4000;
+
+  /// How long he holds his look at the buttons while he names them: from
+  /// his look down to the end of "an,", less the nudge [TutorLook.present]
+  /// starts with.
+  static final _namingDwell =
+      Duration(
+        milliseconds: Invitation.lookBack - Invitation.google + _lookLeadMs,
+      ) -
+      TutorLook.presentNudge;
+
+  /// Where Nico looks before he notices you: up and aside, as if reading,
+  /// then across the room the other way.
+  static const _readingAt = Offset(0.55, 0.32);
+  static const _aroundAt = Offset(-0.6, 0.12);
+
+  /// How long Nico welcomes a learner who just signed in, when his voice
+  /// can't say it.
+  static const _welcomeTime = Duration(milliseconds: 1600);
+
+  /// A beat after he has said "Herzlich willkommen!", smiling, before the
+  /// page moves on.
+  static const _afterWelcomeMs = 500;
+
+  /// Moving on, the welcome's words drift up and fade this long; then only
+  /// Nico is left, to hand over.
+  static const _clearTime = Duration(milliseconds: 400);
+
+  /// How long Nico stays reassuring after a failed sign-in.
+  static const _comfortTime = Duration(seconds: 3);
+
+  static const _failedTitle = 'Hoppla!';
+  static const _failed = "Sign-in didn't work. Please try again.";
+
+  late final _intro = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: _introMs),
+  );
+  late final _glowIn = _span(0, 900);
+  late final _nicoIn = _span(150, 850);
+  // The greeting rises as he says it ("Ha-" starts 0.45 s into the hello).
+  late final _greetingIn = _span(2050, 2500);
+
+  /// "Ich bin Nico.", a word every 0.1 s. Started when he gets to it, so
+  /// it has its own clock (see [_speak]).
+  late final _captions = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 600),
+  );
+  late final _wordsIn = [
+    for (var i = 0; i < 3; i++)
+      CurvedAnimation(
+        parent: _captions,
+        curve: Interval(
+          i * 100 / 600,
+          (i * 100 + 400) / 600,
+          curve: AppMotion.curveEnter,
+        ),
+      ),
+  ];
+
+  /// The first button pops in as he says its name.
+  late final _lead = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 400),
+  );
+  late final _leadIn = CurvedAnimation(
+    parent: _lead,
+    curve: AppMotion.curveEnter,
+  );
+
+  /// The row opens as he says the second: on the curve the label pill used
+  /// to grow on, the others fading in as they come out from behind the
+  /// first.
+  late final _row = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 450),
+  );
+  late final _rowOpen = CurvedAnimation(parent: _row, curve: AppMotion.curve);
+  late final _othersIn = CurvedAnimation(
+    parent: _row,
+    curve: const Interval(0, 350 / 450, curve: AppMotion.curveEnter),
+  );
+
+  /// The one-time "go on" nudge: the buttons breathe once.
+  late final _nudge = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 600),
+  );
+  late final _nudgeScale = _nudge.drive(
+    TweenSequence([
+      TweenSequenceItem(
+        tween: Tween(
+          begin: 1.0,
+          end: 1.03,
+        ).chain(CurveTween(curve: AppMotion.curve)),
+        weight: 1,
+      ),
+      TweenSequenceItem(
+        tween: Tween(
+          begin: 1.03,
+          end: 1.0,
+        ).chain(CurveTween(curve: AppMotion.curve)),
+        weight: 1,
+      ),
+    ]),
+  );
+
+  /// The page's words leaving once the welcome is over (see [_moveOn]).
+  late final _clear = AnimationController(vsync: this, duration: _clearTime);
+  late final _wordsStay = ReverseAnimation(
+    CurvedAnimation(parent: _clear, curve: AppMotion.curve),
+  );
+
+  /// Nico: his face, gaze, mouth and glow, handed on to the next page.
+  late final TutorPresence _nico = widget.presence ?? TutorPresence();
+  TutorLook get _look => _nico.look;
+
+  /// Nico's mouth, while his voice has it.
+  TutorLipSync get _lipSync => _nico.lipSync;
+
+  late final _tilt = TutorTilt(_look, events: widget.tiltEvents);
+  final _gestures = StreamController<TutorGesture>.broadcast();
+  final _faceKey = GlobalKey();
+  final _rowKey = GlobalKey();
+  final _timers = <Timer>[];
+
+  late final _greeting = greetingFor((widget.clock ?? DateTime.now)());
+
+  /// Nico saying [_greeting], "Ich bin Nico." and the [Invitation], and
+  /// whether it loaded (null while loading).
+  late final VoiceClip _voice = (widget.voice ?? VoiceClip.new)(
+    _greeting.clip,
+    _lipSync,
+    track: _greeting.mouth,
+  );
+  bool? _voiceLoaded;
+
+  /// Nico saying "Herzlich willkommen!", ready before anyone has signed in,
+  /// and whether it loaded (null while loading).
+  late final VoiceClip _welcomeVoice = (widget.voice ?? VoiceClip.new)(
+    Welcome.clip,
+    _lipSync,
+    track: Welcome.mouth,
+  );
+  bool? _welcomeLoaded;
+
+  _Phase _phase = _Phase.ready;
+  bool _started = false;
+  final _ready = <SignInProvider>{}; // it's there: taps sign in
+  SignInProvider? _busyWith; // the sign-in running
+  bool _rowOpening = false; // the row has started to open
+  bool _said = false; // he has said it all, or stopped
+  bool _settled = false; // the intro is over
+  bool _touched = false; // the learner has touched the screen
+  bool _movedOn = false; // the welcome is over
+
+  /// A mood over the resting one: the hello (until anything else happens;
+  /// it ends on the rest pose), comfort.
+  TutorMood? _beat;
+  Timer? _beatTimer;
+
+  /// The "sign-in didn't work" toast, while it shows.
+  ToastHandle? _toast;
+
+  Animation<double> _span(
+    int fromMs,
+    int toMs, {
+    Curve curve = AppMotion.curveEnter,
+  }) => CurvedAnimation(
+    parent: _intro,
+    curve: Interval(fromMs / _introMs, toMs / _introMs, curve: curve),
+  );
+
+  TutorMood get _mood => switch (_phase) {
+    _Phase.busy => TutorMood.thinking,
+    // Delighted's face with closed, smiling lips: his words end in that
+    // smile, so the mouth never jumps to an open grin and back.
+    _Phase.welcome => TutorMood.welcome,
+    _Phase.ready => _beat ?? TutorMood.neutral,
+  };
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // A build always follows, so these set fields without setState.
+    if (!_started) {
+      _started = true;
+      _start();
+    } else if (context.reduceMotion) {
+      _finishIntro();
+    } else if (_settled) {
+      _tilt.start();
+    }
+  }
+
+  void _start() {
+    // A Nico handed back by another page (after signing out) starts afresh,
+    // still out of sight: looking ahead, quiet, and without idle glances
+    // until he has finished.
+    _look
+      ..reset()
+      ..autoGlances = false;
+    _lipSync.stop();
+    _nico.handedOverMood = null;
+    _welcomeVoice.load().then((loaded) {
+      if (mounted) _welcomeLoaded = loaded;
+    });
+    final loading = _voice.load()
+      ..then((loaded) {
+        if (mounted) _voiceLoaded = loaded;
+      });
+    if (context.reduceMotion) {
+      _finishIntro();
+      // No intro to wait for: he says it as soon as he can.
+      loading.then((loaded) {
+        if (loaded && mounted && _phase == _Phase.ready) _voice.play();
+      });
+      return;
+    }
+    // Busy as he fades in: up and aside, as if reading...
+    _look.lookAt(
+      _readingAt,
+      duration: const Duration(milliseconds: _glanceMs + 100),
+    );
+    _intro.forward();
+    // ...then he looks around the room the other way. People blink with a
+    // large gaze shift, so he does too, as his eyes set off...
+    _at(_glanceMs, () {
+      _gestures.add(TutorGesture.blink);
+      _look.lookAt(
+        _aroundAt,
+        duration: const Duration(milliseconds: _noticeMs - _glanceMs + 100),
+      );
+    });
+    // ...and suddenly sees you: his eyes snap over, his head follows.
+    _at(_noticeMs, _look.notice);
+    // A beat later, the hello. It ends on the rest pose and stays there
+    // until something else happens, so nothing hands back to neutral.
+    _at(
+      _helloMs,
+      () => setState(() {
+        _beatTimer?.cancel();
+        _beat = TutorMood.hello;
+      }),
+    );
+    _at(_speakMs, _speak);
+  }
+
+  /// He says it all, and what his words time comes as he gets to it, read
+  /// off the player: "Ich bin Nico.", his look down at the buttons, the "G"
+  /// with "Google", the row with "Facebook". Without his voice (not loaded
+  /// yet, or it can't play) the page keeps its own times.
+  void _speak() {
+    if (_voiceLoaded != true || _phase != _Phase.ready) {
+      _keepTime();
+      return;
+    }
+    final greeting = _greeting;
+    final timed = [
+      (
+        Duration(milliseconds: greeting.introAt - _captionLeadMs),
+        _showIntroduction,
+      ),
+      (greeting.invitationAt(Invitation.google - _captionLeadMs), _showLead),
+      (greeting.invitationAt(Invitation.facebook - _rowLeadMs), _openRow),
+      (greeting.invitationAt(Invitation.end), _saidIt),
+    ];
+    _voice.play(
+      cues: [
+        for (final (at, run) in timed) ClipCue(at, run),
+        ClipCue(
+          greeting.invitationAt(Invitation.google - _lookLeadMs),
+          () => _lookAtButtons(_namingDwell),
+        ),
+      ],
+    );
+    // If his voice stalls, the page doesn't wait for it.
+    for (final (at, run) in timed) {
+      _at(at.inMilliseconds + _stallMs, run);
+    }
+  }
+
+  /// The page's own times, when his voice can't set them.
+  void _keepTime() {
+    int fromNow(int ms) => ms - _speakMs;
+    _at(fromNow(_wordsMs), _showIntroduction);
+    _at(
+      fromNow(_leadMs - _lookLeadMs),
+      () => _lookAtButtons(TutorLook.presentDwell),
+    );
+    _at(fromNow(_leadMs), _showLead);
+    _at(fromNow(_rowMs), _openRow);
+    _at(fromNow(_quietEndMs), _saidIt);
+  }
+
+  /// "Ich bin Nico." comes in (once: a cue and its stall timer may both
+  /// ask, and a second start would re-time it).
+  void _showIntroduction() {
+    if (_captions.status == AnimationStatus.dismissed) _captions.forward();
+  }
+
+  /// The first button pops in and takes taps (once: a cue and its stall
+  /// timer may both ask).
+  void _showLead() {
+    final first = SignInProvider.values.first;
+    if (_ready.contains(first)) return;
+    setState(() => _ready.add(first));
+    _lead.forward();
+  }
+
+  /// The row opens, the others sliding out from behind the first; they
+  /// take taps once they're mostly out.
+  void _openRow() {
+    if (_rowOpening) return;
+    _rowOpening = true;
+    _showLead();
+    _row.forward();
+    _at(
+      _othersReadyMs,
+      () => setState(() => _ready.addAll(SignInProvider.values)),
+    );
+  }
+
+  /// He looks down at the buttons and holds it for [dwell], then his eyes
+  /// come back to you, then his head ([TutorLook.present]). No brow lift:
+  /// brows lower when looking down.
+  void _lookAtButtons(Duration dwell) {
+    if (_phase != _Phase.ready || context.reduceMotion) return;
+    _look.presentToward(
+      _rowKey,
+      faceKey: _faceKey,
+      dwell: dwell,
+      browLift: false,
+    );
+  }
+
+  /// He has said it all, or stopped: idle life a little later, then maybe
+  /// the nudge.
+  void _saidIt() {
+    if (_said) return;
+    _said = true;
+    _at(_settleMs, _settle);
+    _at(_nudgeMs, _nudgeOnce);
+  }
+
+  /// Everything in place at once (reduce motion, also if turned on mid-way).
+  void _finishIntro() {
+    _intro.value = 1;
+    _captions.value = 1;
+    _lead.value = 1;
+    _row.value = 1;
+    _rowOpening = true;
+    _tilt.stop();
+    _ready.addAll(SignInProvider.values);
+    _settled = true;
+  }
+
+  /// Idle life (glances, tilt) starts once he has finished, so he keeps his
+  /// eyes on you until then.
+  void _settle() {
+    setState(() => _settled = true);
+    _look.autoGlances = _phase == _Phase.ready;
+    if (!context.reduceMotion) _tilt.start();
+  }
+
+  /// If nobody has touched anything, one gentle "go on": a brow flash and
+  /// the buttons breathe once.
+  void _nudgeOnce() {
+    if (_touched || _phase != _Phase.ready || context.reduceMotion) return;
+    _gestures.add(TutorGesture.browFlash);
+    _nudge.forward(from: 0);
+  }
+
+  /// Runs [action] [ms] from now (from the start, when called by [_start]).
+  void _at(int ms, VoidCallback action) => _timers.add(
+    Timer(Duration(milliseconds: ms), () {
+      if (mounted) action();
+    }),
+  );
+
+  /// Call inside setState.
+  void _setBeat(TutorMood mood, Duration hold) {
+    _beatTimer?.cancel();
+    _beat = mood;
+    _beatTimer = Timer(hold, () {
+      if (mounted) setState(() => _beat = null);
+    });
+  }
+
+  /// Any touch on the screen aims him, measured from his face, so the top
+  /// corners mean "up-left" / "up-right".
+  void _pointAt(Offset position) {
+    _touched = true;
+    final box = _faceKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final face = box.localToGlobal(Offset.zero) & box.size;
+    _look.pointAt(position, face, MediaQuery.sizeOf(context));
+  }
+
+  Future<void> _signIn(SignInProvider provider) async {
+    if (_phase != _Phase.ready) return;
+    _touched = true;
+    setState(() {
+      _phase = _Phase.busy;
+      _busyWith = provider;
+      _beatTimer?.cancel();
+      _beat = null;
+    });
+    _toast?.dismiss();
+    // He stops mid-sentence to think with you. What his words were still
+    // to bring comes now, and his look at the buttons ends.
+    unawaited(_voice.stop());
+    _openRow();
+    _saidIt();
+    _look.release();
+    // The "thinking" mood moves his eyes itself.
+    _look.autoGlances = false;
+    try {
+      final signedIn = await widget.onSignIn(provider);
+      if (!mounted) return;
+      if (signedIn) {
+        _welcomeIn();
+      } else {
+        setState(() => _phase = _Phase.ready);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _phase = _Phase.ready;
+        _setBeat(TutorMood.reassuring, _comfortTime);
+      });
+      _toast = showToast(
+        context,
+        tone: ToastTone.error,
+        title: _failedTitle,
+        message: kDebugMode ? '$_failed\n$e' : _failed,
+      );
+    } finally {
+      if (mounted && _phase == _Phase.ready) _look.autoGlances = _settled;
+    }
+  }
+
+  /// "Herzlich willkommen!" rolls in as he says it; a beat after he has
+  /// said it, the page moves on. Without his voice it's a silent welcome of
+  /// [_welcomeTime].
+  void _welcomeIn() {
+    final voiced = _welcomeLoaded == true;
+    setState(() => _phase = _Phase.welcome);
+    if (!voiced) {
+      _at(_welcomeTime.inMilliseconds, _moveOn);
+      return;
+    }
+    _welcomeVoice.play(
+      cues: [
+        ClipCue(
+          const Duration(milliseconds: Welcome.end),
+          () => _at(_afterWelcomeMs, _moveOn),
+        ),
+      ],
+    );
+    // If his voice stalls, the page doesn't wait for it.
+    _at(Welcome.end + _stallMs + _afterWelcomeMs, _moveOn);
+  }
+
+  /// The welcome is over (once: his voice and its stall timer may both ask):
+  /// the words drift up and fade, then the page hands Nico over.
+  void _moveOn() {
+    if (_movedOn) return;
+    _movedOn = true;
+    _clear
+        .animateTo(1, duration: context.motion(_clearTime))
+        .whenComplete(_handOver);
+  }
+
+  /// Only Nico is left: the next page takes him over as he is, in the mood
+  /// the welcome left him in, so his face doesn't change as it does. His
+  /// mouth goes over at rest (it is, unless his voice stalled mid-word).
+  void _handOver() {
+    if (!mounted) return;
+    unawaited(_welcomeVoice.stop());
+    _lipSync.stop();
+    _nico.handedOverMood = _mood;
+    widget.onWelcomed?.call();
+  }
+
+  @override
+  void dispose() {
+    for (final timer in _timers) {
+      timer.cancel();
+    }
+    _beatTimer?.cancel();
+    _toast?.dismiss();
+    _tilt.dispose();
+    _gestures.close();
+    unawaited(_voice.dispose());
+    unawaited(_welcomeVoice.dispose());
+    if (widget.presence == null) {
+      _nico.dispose();
+    } else {
+      // He lives on on the next page: not with his mouth stuck mid-word.
+      _lipSync.stop();
+    }
+    _intro.dispose();
+    _captions.dispose();
+    _lead.dispose();
+    _row.dispose();
+    _nudge.dispose();
+    _clear.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final welcome = _phase == _Phase.welcome;
+    // The welcome stands alone: the introduction and the buttons fade as it
+    // rolls in, keeping their space so nothing shifts.
+    Widget fadeForWelcome(Widget child) => AnimatedOpacity(
+      opacity: welcome ? 0 : 1,
+      duration: context.motion(_GreetingWord._roll),
+      curve: AppMotion.curve,
+      child: child,
+    );
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (e) => _pointAt(e.position),
+      onPointerMove: (e) => _pointAt(e.position),
+      child: TutorStage(
+        faceKey: _faceKey,
+        nico: AmbientGlow(
+          drift: _nico.glowDrift,
+          reveal: _glowIn,
+          child: Rise(
+            progress: _nicoIn,
+            rise: 20,
+            child: TutorCharacter(
+              key: _nico.face,
+              talking: false,
+              mood: _mood,
+              gestures: _gestures.stream,
+              look: _look,
+              lipSync: _lipSync,
+              // The whole screen tracks touches (above), so the face itself
+              // only reacts to taps.
+              onTapReact: true,
+            ),
+          ),
+        ),
+        // Moving on, the words leave the way the greeting's old word does
+        // when the welcome rolls in: up and out.
+        band: Rise(
+          progress: _wordsStay,
+          rise: -6,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Rise(
+                  progress: _greetingIn,
+                  rise: 8,
+                  fromScale: 0.96,
+                  child: _GreetingWord(
+                    text: welcome ? Welcome.text : _greeting.text,
+                  ),
+                ),
+                const SizedBox(height: Space.xs),
+                fadeForWelcome(_Introduction(words: _wordsIn)),
+                const SizedBox(height: Space.xl),
+                // The buttons give way to confetti under the welcome. It
+                // takes no layout of its own, so the band keeps its height.
+                Stack(
+                  alignment: Alignment.center,
+                  clipBehavior: Clip.none,
+                  children: [
+                    if (welcome && !context.reduceMotion)
+                      const _WelcomeConfetti(),
+                    fadeForWelcome(
+                      _SignInRow(
+                        key: _rowKey,
+                        open: _rowOpen,
+                        children: [
+                          for (final (i, provider)
+                              in SignInProvider.values.indexed)
+                            ScaleTransition(
+                              scale: _nudgeScale,
+                              child: Rise(
+                                progress: i == 0 ? _leadIn : _othersIn,
+                                fromScale: i == 0 ? 0.6 : 0.8,
+                                child: IgnorePointer(
+                                  ignoring: !_ready.contains(provider),
+                                  child: SignInButton(
+                                    provider: provider,
+                                    // One sign-in at a time: the other dims.
+                                    onPressed: _phase == _Phase.ready
+                                        ? () => _signIn(provider)
+                                        : null,
+                                    busy:
+                                        _phase == _Phase.busy &&
+                                        _busyWith == provider,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: Space.xl),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A soft burst of confetti where the sign-in buttons were, under
+/// "Herzlich willkommen!". It plays once from the moment it's built, paints
+/// over the space around the row without taking any, and leaves with the
+/// page's words. The colours are the app's soft palette, baked into the
+/// asset (see pubspec.yaml).
+class _WelcomeConfetti extends StatelessWidget {
+  const _WelcomeConfetti();
+
+  static const asset = 'assets/lottie/welcome_confetti.json';
+
+  /// The burst's width as a share of the screen's; its height follows the
+  /// animation's 16:9 frame.
+  static const widthFactor = 0.8;
+
+  @override
+  Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width * widthFactor;
+    return IgnorePointer(
+      child: ExcludeSemantics(
+        child: SizedBox.shrink(
+          child: OverflowBox(
+            minWidth: width,
+            maxWidth: width,
+            minHeight: width * 9 / 16,
+            maxHeight: width * 9 / 16,
+            child: RepaintBoundary(
+              child: Lottie.asset(asset, repeat: false, fit: BoxFit.contain),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// German text for screen readers, so it's read with a German voice.
+AttributedString _german(String text) => AttributedString(
+  text,
+  attributes: [
+    LocaleStringAttribute(
+      range: TextRange(start: 0, end: text.length),
+      locale: const Locale('de'),
+    ),
+  ],
+);
+
+/// The greeting, big and in the accent colour. When it changes to the
+/// welcome, the new words roll in like an odometer: the old word up and out,
+/// the new one up from below.
+class _GreetingWord extends StatelessWidget {
+  const _GreetingWord({required this.text});
+
+  final String text;
+
+  static const _roll = Duration(milliseconds: 380);
+
+  @override
+  Widget build(BuildContext context) {
+    final style = context.text.displaySmall?.copyWith(
+      color: context.colors.primary,
+    );
+    return Semantics(
+      attributedLabel: _german(text),
+      excludeSemantics: true,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minWidth: double.infinity,
+          minHeight: OrbSize.minTapTarget,
+        ),
+        child: ClipRect(
+          child: AnimatedSwitcher(
+            duration: context.motion(_roll),
+            switchInCurve: AppMotion.curve,
+            switchOutCurve: AppMotion.curve,
+            // A new builder each build, so the outgoing word is rebuilt with
+            // it and leaves upward.
+            transitionBuilder: (child, animation) {
+              final incoming = child.key == ValueKey(text);
+              return SlideTransition(
+                position: animation.drive(
+                  Tween(
+                    begin: Offset(0, incoming ? 0.7 : -0.7),
+                    end: Offset.zero,
+                  ),
+                ),
+                child: FadeTransition(opacity: animation, child: child),
+              );
+            },
+            child: FittedBox(
+              key: ValueKey(text),
+              fit: BoxFit.scaleDown,
+              child: Text(text, maxLines: 1, softWrap: false, style: style),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "Ich bin Nico.", arriving word by word like a caption.
+class _Introduction extends StatelessWidget {
+  const _Introduction({required this.words});
+
+  final List<Animation<double>> words;
+
+  static const _text = ['Ich', 'bin', 'Nico.'];
+
+  @override
+  Widget build(BuildContext context) {
+    final style = context.text.headlineMedium;
+    final space =
+        MediaQuery.textScalerOf(context).scale(style?.fontSize ?? 28) * 0.27;
+    return Semantics(
+      attributedLabel: _german(_text.join(' ')),
+      excludeSemantics: true,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: space,
+          children: [
+            for (var i = 0; i < _text.length; i++)
+              Rise(
+                progress: words[i],
+                rise: 6,
+                child: Text(_text[i], style: style),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The sign-in buttons side by side. The first appears in the middle on its
+/// own; as [open] runs 0 → 1 the others slide out from behind it, and the
+/// row stays centred the whole time.
+class _SignInRow extends StatelessWidget {
+  const _SignInRow({super.key, required this.open, required this.children});
+
+  final Animation<double> open;
+
+  /// The buttons, each [SignInButton.size] square; the first leads.
+  final List<Widget> children;
+
+  static const _gap = Space.lg;
+  static const _step = SignInButton.size + _gap;
+
+  /// Two buttons closer than this overlap.
+  static const _overlap = SignInButton.size;
+
+  @override
+  Widget build(BuildContext context) {
+    final count = children.length;
+    // As wide as the open row, so every button takes taps where it ends up.
+    return SizedBox(
+      width: count * SignInButton.size + (count - 1) * _gap,
+      height: SignInButton.size,
+      child: AnimatedBuilder(
+        animation: open,
+        builder: (context, _) => Stack(
+          alignment: Alignment.center,
+          clipBehavior: Clip.none,
+          children: [
+            // Last to first, so the first is on top and the others come out
+            // from behind it.
+            for (var i = count - 1; i >= 0; i--)
+              Transform.translate(
+                offset: Offset((i - (count - 1) / 2) * _step * open.value, 0),
+                // The first's glass is see-through, so while another is
+                // still partly behind it, only the part that's out shows.
+                // (The first gets no clipper: one limits taps even when it
+                // doesn't clip.)
+                child: ClipPath(
+                  clipper: i > 0 ? _OutsideOf(-i * _step * open.value) : null,
+                  clipBehavior: i > 0 && i * _step * open.value < _overlap
+                      ? Clip.antiAlias
+                      : Clip.none,
+                  child: children[i],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Everything except a sign-in button's circle [dx] to the side: the part of
+/// a button that's out from behind its neighbour.
+class _OutsideOf extends CustomClipper<Path> {
+  const _OutsideOf(this.dx);
+
+  final double dx;
+
+  @override
+  Path getClip(Size size) => Path.combine(
+    PathOperation.difference,
+    Path()..addRect((Offset.zero & size).inflate(size.width)),
+    Path()..addOval(
+      Rect.fromCircle(
+        center: size.center(Offset(dx, 0)),
+        radius: SignInButton.size / 2,
+      ),
+    ),
+  );
+
+  @override
+  bool shouldReclip(_OutsideOf oldClipper) => oldClipper.dx != dx;
+}

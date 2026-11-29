@@ -42,12 +42,23 @@ enum TutorExpression {
   amused('Amused', OrbState.idle, TutorMood.amused),
   proud('Proud', OrbState.idle, TutorMood.proud),
   greeting('Greeting', OrbState.idle, TutorMood.greeting),
+
+  /// The sign-in screen's first meeting (the screen adds the looking around
+  /// before it): brow flash, the smile grows, "Hal-lo!", a slow settle.
+  hello('Hello (first meeting)', OrbState.idle, TutorMood.hello),
+  welcome('Welcome (after sign-in)', OrbState.idle, TutorMood.welcome),
   nod('Nod', OrbState.idle, TutorMood.neutral, gestures: [TutorGesture.nod]),
   browFlash(
     'Brow flash',
     OrbState.idle,
     TutorMood.neutral,
     gestures: [TutorGesture.browFlash],
+  ),
+  blink(
+    'Blink',
+    OrbState.idle,
+    TutorMood.neutral,
+    gestures: [TutorGesture.blink],
   ),
   wink('Wink', OrbState.idle, TutorMood.neutral, gestures: [TutorGesture.wink]),
   doubleBlink(
@@ -69,6 +80,12 @@ enum TutorExpression {
     TutorMood.neutral,
     lipSync: LipSyncDemo.loudness,
   ),
+  audioClip(
+    'Lip-sync (real voice)',
+    OrbState.speaking,
+    TutorMood.neutral,
+    lipSync: LipSyncDemo.audio,
+  ),
   visemes(
     'Mouth shapes',
     OrbState.speaking,
@@ -80,6 +97,38 @@ enum TutorExpression {
     OrbState.idle,
     TutorMood.neutral,
     lipSync: LipSyncDemo.roundHold,
+  ),
+  lookAround(
+    'Look around',
+    OrbState.idle,
+    TutorMood.neutral,
+    look: LookDemo.glances,
+  ),
+  lookToward(
+    'Look at this',
+    OrbState.listening,
+    TutorMood.attentive,
+    look: LookDemo.present,
+  ),
+  lookDown('Look down', OrbState.idle, TutorMood.neutral, look: LookDemo.down),
+  followTouch(
+    'Follow touch / tilt',
+    OrbState.idle,
+    TutorMood.neutral,
+    look: LookDemo.touch,
+  ),
+  newMouthShapes(
+    'New mouth shapes',
+    OrbState.speaking,
+    TutorMood.neutral,
+    lipSync: LipSyncDemo.newVisemes,
+  ),
+  smoothMouth(
+    'Continuous mouth',
+    OrbState.speaking,
+    TutorMood.neutral,
+    lipSync: LipSyncDemo.smooth,
+    look: LookDemo.glances,
   );
 
   const TutorExpression(
@@ -88,6 +137,7 @@ enum TutorExpression {
     this.mood, {
     this.gestures = const [],
     this.lipSync = LipSyncDemo.none,
+    this.look = LookDemo.none,
   });
 
   final String label;
@@ -101,7 +151,32 @@ enum TutorExpression {
   /// Made-up lip-sync input for this step (Phase 3).
   final LipSyncDemo lipSync;
 
+  /// What turns the head in this step (Phase 5).
+  final LookDemo look;
+
   bool get talking => orb == OrbState.speaking;
 
   TutorExpression get next => values[(index + 1) % values.length];
+}
+
+/// What a demo step feeds the head turn (Phase 5).
+enum LookDemo {
+  /// Facing forward: the steps from before Phase 5 look exactly as they did.
+  none,
+
+  /// Idle glances, as in the app's resting state.
+  glances,
+
+  /// "Look at this": a word card pops up in a corner and the tutor presents
+  /// it (brow lift, eyes first, head nudge, hold, eyes back first), as the
+  /// lesson will for new cards.
+  present,
+
+  /// Looks down at something below the face, as at the sign-in buttons
+  /// (eyes first, the lids following, the head dipping after), holds it,
+  /// then comes back.
+  down,
+
+  /// Follows taps and drags on the face, and the device's tilt.
+  touch,
 }

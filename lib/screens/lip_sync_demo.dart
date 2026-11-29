@@ -15,12 +15,24 @@ enum LipSyncDemo {
   visemes,
 
   /// The rounded *ü / ö* mouth, held for the student to copy.
-  roundHold;
+  roundHold,
+
+  /// The Phase 5 shapes, as in "Fisch, Wolle, Tal, Liebe, schön".
+  newVisemes,
+
+  /// Loudness with the continuous mouth on (Phase 5): the jaw follows the
+  /// level inside each band and the width breathes slowly.
+  smooth,
+
+  /// Loudness from a real recording (`assets/audio`). The lesson screen
+  /// drives it with `AudioLipSyncPlayer`, so [apply] leaves it alone.
+  audio;
 
   /// Writes the input for [t] seconds into the step to [lipSync].
   void apply(TutorLipSync lipSync, double t) {
     switch (this) {
       case none:
+        lipSync.smooth = false;
         lipSync.stop();
       case loudness:
         lipSync.set(
@@ -33,6 +45,21 @@ enum LipSyncDemo {
         lipSync.set(viseme: viseme, level: level, held: false);
       case roundHold:
         lipSync.set(viseme: TutorViseme.round, level: 0.6, held: true);
+      case newVisemes:
+        lipSync.smooth = false;
+        lipSync.width = 0;
+        final (viseme, level) = syllable(t, _newScript, _newScriptLength);
+        lipSync.set(viseme: viseme, level: level, held: false);
+      case smooth:
+        lipSync.smooth = true;
+        lipSync.width = 0.35 * math.sin(2 * math.pi * 0.6 * t);
+        lipSync.set(
+          viseme: TutorViseme.open,
+          level: speechLevel(t),
+          held: false,
+        );
+      case audio:
+        break;
     }
   }
 
@@ -72,10 +99,45 @@ enum LipSyncDemo {
 
   static final double _scriptLength = _script.fold(0, (sum, s) => sum + s.$3);
 
+  /// "Fisch, Wol-le, Tal, Lie-be, schön": the Phase 5 shapes in context.
+  static const _newScript = [
+    (TutorViseme.fv, 0.35, 0.16),
+    (TutorViseme.ee, 0.5, 0.18),
+    (TutorViseme.sh, 0.55, 0.26),
+    (TutorViseme.open, 0.0, 0.30),
+    (TutorViseme.fv, 0.4, 0.14),
+    (TutorViseme.round, 0.6, 0.20),
+    (TutorViseme.tongue, 0.45, 0.14),
+    (TutorViseme.wide, 0.4, 0.18),
+    (TutorViseme.open, 0.0, 0.30),
+    (TutorViseme.tongue, 0.5, 0.14),
+    (TutorViseme.open, 0.85, 0.24),
+    (TutorViseme.tongue, 0.4, 0.16),
+    (TutorViseme.open, 0.0, 0.30),
+    (TutorViseme.tongue, 0.45, 0.12),
+    (TutorViseme.ee, 0.55, 0.22),
+    (TutorViseme.bmp, 0.0, 0.12),
+    (TutorViseme.wide, 0.4, 0.18),
+    (TutorViseme.open, 0.0, 0.30),
+    (TutorViseme.sh, 0.5, 0.18),
+    (TutorViseme.round, 0.55, 0.26),
+    (TutorViseme.tongue, 0.35, 0.14),
+    (TutorViseme.open, 0.0, 0.50),
+  ];
+
+  static final double _newScriptLength = _newScript.fold(
+    0,
+    (sum, s) => sum + s.$3,
+  );
+
   /// The scripted syllable at [t], with the level shaped like a syllable.
-  static (TutorViseme, double) syllable(double t) {
-    var at = t % _scriptLength;
-    for (final (viseme, peak, length) in _script) {
+  static (TutorViseme, double) syllable(
+    double t, [
+    List<(TutorViseme, double, double)> script = _script,
+    double? scriptLength,
+  ]) {
+    var at = t % (scriptLength ?? _scriptLength);
+    for (final (viseme, peak, length) in script) {
       if (at < length) {
         final shape = math.sin(math.pi * at / length);
         return (viseme, peak * (0.45 + 0.55 * shape));

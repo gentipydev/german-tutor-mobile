@@ -283,4 +283,15 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
     }
   });
+
+  testWidgets('every step can be the first one (no MediaQuery in initState)', (
+    tester,
+  ) async {
+    for (final step in TutorExpression.values) {
+      await tester.pumpWidget(app(LessonScreen(initialStep: step)));
+      await tester.pump();
+      expect(tester.takeException(), isNull, reason: step.name);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
 }

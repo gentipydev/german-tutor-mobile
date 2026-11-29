@@ -1,4 +1,4 @@
-package com.example.german_tutor_mobile
+package app.germantutor.mobile
 
 import io.flutter.embedding.android.FlutterActivity
 

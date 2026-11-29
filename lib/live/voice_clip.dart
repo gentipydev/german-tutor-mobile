@@ -1,0 +1,279 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+import '../widgets/tutor_lip_sync.dart';
+import 'viseme_estimator.dart';
+import 'viseme_track.dart';
+import 'voice_analyzer.dart';
+
+/// Something to do when a clip's playback reaches [at]: a caption, a look,
+/// a button, timed to a word of a recording whose words are known.
+class ClipCue {
+  const ClipCue(this.at, this.run);
+
+  final Duration at;
+  final VoidCallback run;
+}
+
+/// A clip's [ClipCue]s, fired in time order as playback passes them.
+class CueSheet {
+  CueSheet(Iterable<ClipCue> cues)
+    : _cues = [...cues]..sort((a, b) => a.at.compareTo(b.at));
+
+  final List<ClipCue> _cues;
+  int _next = 0;
+
+  /// Fires every cue up to [position] not fired yet; every one left when
+  /// [position] is null.
+  void reach(Duration? position) {
+    while (_next < _cues.length &&
+        (position == null || _cues[_next].at <= position)) {
+      _cues[_next++].run();
+    }
+  }
+
+  /// Drops the cues not fired yet.
+  void cancel() => _next = _cues.length;
+}
+
+/// A recorded line in Nico's voice (a mono PCM16 WAV under `assets/`),
+/// played with his mouth following it, read at the player's position.
+///
+/// The mouth's shapes come from the clip's hand-timed [track] when it has
+/// one; otherwise they're guessed from the sound as in a live session (the
+/// same [VoiceAnalyzer] and [VisemeEstimator]). Either way, how far it opens
+/// follows the voice's loudness.
+///
+/// [play]'s cues run off the same position, so whatever is timed to his
+/// words stays with his voice even when the sound starts late.
+///
+/// It respects the silent switch and mixes with other audio (iOS's ambient
+/// category): a recorded line shouldn't sound off in a meeting or stop the
+/// learner's music.
+class VoiceClip {
+  VoiceClip(this.asset, this.lipSync, {this.track});
+
+  /// The path under `assets/`, e.g. `audio/greetings/hallo.wav`.
+  final String asset;
+
+  final TutorLipSync lipSync;
+
+  /// The clip's mouth shapes, timed by hand to its words; null guesses them.
+  final VisemeTrack? track;
+
+  /// The mouth runs this many frames ahead of the sound, as in a live
+  /// session: real mouths shape a sound slightly before it's heard.
+  static const _leadFrames = 4;
+
+  AudioPlayer? _player;
+  List<VoiceFrame> _frames = const [];
+  final _visemes = VisemeEstimator();
+  CueSheet? _cues;
+  StreamSubscription<void>? _complete;
+  Timer? _tick;
+  final _clock = Stopwatch();
+  Duration _lastTick = Duration.zero;
+  int _next = 0;
+  double _level = 0;
+  bool _polling = false;
+  bool _played = false;
+  bool _disposed = false;
+  int _run = 0;
+
+  /// Reads and analyses the clip, and readies the player. False if it
+  /// can't play.
+  Future<bool> load() async {
+    try {
+      final data = await rootBundle.load('assets/$asset');
+      final frames = await compute(
+        analyse,
+        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+      );
+      if (_disposed) return false;
+      _frames = frames;
+      final player = _player = AudioPlayer();
+      await player.setAudioContext(
+        AudioContextConfig(respectSilence: true).build(),
+      );
+      await player.setReleaseMode(ReleaseMode.stop);
+      await player.setSource(AssetSource(asset));
+      return !_disposed;
+    } catch (e, s) {
+      debugPrint('VoiceClip: loading $asset failed: $e\n$s');
+      return false;
+    }
+  }
+
+  /// Plays the clip from the start, the mouth following it, and hands the
+  /// mouth back to the mood when it ends. Each of [cues] runs when the
+  /// player gets to it; any left run when the clip ends or can't play, and
+  /// none after [stop].
+  Future<void> play({List<ClipCue> cues = const []}) async {
+    final player = _player;
+    if (player == null || _disposed) return;
+    final run = _halt();
+    _cues?.cancel();
+    _cues = CueSheet(cues);
+    _next = 0;
+    _level = 0;
+    _visemes.reset();
+    _complete = player.onPlayerComplete.listen((_) => _finish(run));
+    _clock
+      ..reset()
+      ..start();
+    _lastTick = Duration.zero;
+    _tick = Timer.periodic(
+      const Duration(milliseconds: 16),
+      (_) => _onTick(run),
+    );
+    try {
+      if (_played) await player.seek(Duration.zero);
+      _played = true;
+      await player.resume();
+    } catch (e, s) {
+      debugPrint('VoiceClip: playing $asset failed: $e\n$s');
+      _finish(run);
+    }
+  }
+
+  Future<void> _onTick(int run) async {
+    if (_polling) return;
+    _polling = true;
+    Duration? pos;
+    try {
+      pos = await _player?.getCurrentPosition();
+    } catch (_) {
+      pos = null;
+    } finally {
+      _polling = false;
+    }
+    if (run != _run || pos == null) return;
+    final now = _clock.elapsed;
+    final dt = now - _lastTick;
+    _lastTick = now;
+    follow(pos, dt);
+  }
+
+  /// Moves the mouth to [position] in the clip, [elapsed] after the last
+  /// call: walks the frames up to the position plus the lead, as the live
+  /// session's face loop does, and runs the cues it has reached. The
+  /// player's tick calls it; tests call it directly, after setting [frames]
+  /// (and [cues]).
+  @visibleForTesting
+  void follow(Duration position, Duration elapsed) {
+    final lead = VoiceAnalyzer.frame * _leadFrames;
+    final target =
+        position.inMicroseconds ~/ VoiceAnalyzer.frame.inMicroseconds +
+        _leadFrames;
+    while (_next <= target && _next < _frames.length) {
+      final ahead = _frames.sublist(
+        _next + 1,
+        math.min(_frames.length, _next + 7),
+      );
+      _visemes.next(_frames[_next], ahead);
+      _level = _frames[_next].level;
+      _next++;
+    }
+    lipSync
+      ..smooth = true
+      ..set(viseme: track?.at(position + lead) ?? _visemes.current, held: false)
+      ..pushLoudness(_level, elapsed);
+    _cues?.reach(position);
+  }
+
+  /// The clip's voice frames, normally from [load].
+  @visibleForTesting
+  set frames(List<VoiceFrame> frames) => _frames = frames;
+
+  /// The cues [follow] runs, normally from [play].
+  @visibleForTesting
+  set cues(List<ClipCue> cues) => _cues = CueSheet(cues);
+
+  void _finish(int run) {
+    if (run != _run) return;
+    _halt();
+    lipSync.stop();
+    // What the clip didn't get to (it ended early, or couldn't play) still
+    // happens, so nothing waits on it.
+    _cues?.reach(null);
+  }
+
+  /// Ends the run in progress (its tick and completion); returns the next.
+  int _halt() {
+    _tick?.cancel();
+    _tick = null;
+    _complete?.cancel();
+    _complete = null;
+    _clock.stop();
+    return ++_run;
+  }
+
+  /// Stops playing, drops the cues not reached yet and gives the mouth back
+  /// to the mood.
+  Future<void> stop() async {
+    if (_disposed) return;
+    _cues?.cancel();
+    _halt();
+    lipSync.stop();
+    try {
+      await _player?.stop();
+    } catch (_) {}
+  }
+
+  /// Releases the player. Leaves [lipSync] alone: its owner may be
+  /// disposing it too.
+  Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
+    _cues?.cancel();
+    _halt();
+    final player = _player;
+    _player = null;
+    await player?.dispose();
+  }
+
+  /// The clip's voice frames, from WAV [bytes]. Runs off the UI isolate
+  /// (see [load]).
+  static List<VoiceFrame> analyse(Uint8List bytes) {
+    final (rate, pcm) = pcm16MonoFromWav(bytes);
+    return VoiceAnalyzer(sampleRate: rate).addBytes(pcm);
+  }
+}
+
+/// The sample rate and the PCM16 samples of a mono 16-bit PCM WAV.
+(int, Uint8List) pcm16MonoFromWav(Uint8List bytes) {
+  final b = ByteData.sublistView(bytes);
+  String tag(int at) => String.fromCharCodes(bytes.sublist(at, at + 4));
+  if (bytes.length < 12 || tag(0) != 'RIFF' || tag(8) != 'WAVE') {
+    throw const FormatException('Not a WAV file');
+  }
+  int? rate;
+  Uint8List? data;
+  var at = 12;
+  while (at + 8 <= bytes.length) {
+    final id = tag(at);
+    final size = b.getUint32(at + 4, Endian.little);
+    final body = at + 8;
+    if (id == 'fmt ') {
+      final format = b.getUint16(body, Endian.little);
+      final channels = b.getUint16(body + 2, Endian.little);
+      final bits = b.getUint16(body + 14, Endian.little);
+      if (format != 1 || channels != 1 || bits != 16) {
+        throw const FormatException('Need a mono 16-bit PCM WAV');
+      }
+      rate = b.getUint32(body + 4, Endian.little);
+    } else if (id == 'data') {
+      final end = math.min(body + size, bytes.length);
+      data = Uint8List.sublistView(bytes, body, end - (end - body) % 2);
+    }
+    at = body + size + (size.isOdd ? 1 : 0);
+  }
+  if (rate == null || data == null) {
+    throw const FormatException('WAV has no format or no data');
+  }
+  return (rate, data);
+}

@@ -4,8 +4,6 @@ import '../theme/app_tokens.dart';
 import '../theme/theme_context.dart';
 import '../theme/theme_mode_scope.dart';
 
-/// Switches the app between light and dark. The icon shows the theme it
-/// switches to; screen readers hear the tooltip.
 class ThemeToggleButton extends StatelessWidget {
   const ThemeToggleButton({super.key});
 
