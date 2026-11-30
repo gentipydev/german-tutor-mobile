@@ -1,7 +1,14 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../config/env.dart';
+import '../learner/learner_api.dart';
+import '../learner/learner_profile.dart';
 import '../screens/live_tutor_screen.dart';
+import '../screens/onboarding_screen.dart';
 import '../screens/sign_in_screen.dart';
 import '../widgets/ambient_backdrop.dart';
 import '../widgets/page_switch.dart';
@@ -9,19 +16,25 @@ import '../widgets/tutor_presence.dart';
 import 'auth_service.dart';
 import 'sign_in_provider.dart';
 
-/// Shows the sign-in screen until there is a session, then the tutor.
+/// Shows the sign-in screen until there is a session, then onboarding for a
+/// learner who hasn't answered its questions yet, then the tutor.
 ///
 /// A sign-in started on the sign-in screen holds it until Nico has said
 /// "Herzlich willkommen!" ([SignInScreen.onWelcomed]), so the auth stream's
-/// "signed in" can't cut the welcome short. A saved session goes straight to the
-/// tutor.
+/// "signed in" can't cut the welcome short. While he says it, the gate asks
+/// the backend whether the learner has done onboarding ([LearnerApi]); if
+/// not (or the backend can't say), onboarding comes next. A saved session
+/// waits for that answer (at most [_launchWait]) and goes to the tutor if
+/// none comes. `ONBOARDING_ALWAYS` in `.env` shows onboarding every time.
 ///
-/// Both screens show the same Nico ([TutorPresence]) in the same place
+/// All three screens show the same Nico ([TutorPresence]) in the same place
 /// (`TutorStage`). After the welcome the sign-in screen clears its words
-/// away and hands him over: the tutor screen takes its place in the same
-/// frame, with his face exactly as it was, and only the tutor's controls
-/// come in. Any other change (signing out, a welcome that ended without a
-/// session) fades one screen out and the next in, over the same wash.
+/// away and hands him over: the next screen takes its place in the same
+/// frame, with his face exactly as it was, and only its own words and
+/// controls come in. Onboarding hands him to the tutor the same way. Any
+/// other change (signing out, a welcome that ended without a session, a
+/// saved session opening) fades one screen out and the next in, over the
+/// same wash.
 class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
 
@@ -30,7 +43,11 @@ class AuthGate extends StatefulWidget {
 }
 
 class _AuthGateState extends State<AuthGate> {
+  /// How long a saved session waits to hear whether onboarding is needed.
+  static const _launchWait = Duration(seconds: 2);
+
   final _auth = AuthService.instance;
+  final _learners = LearnerApi();
 
   /// Nico, on whichever screen shows.
   final _nico = TutorPresence();
@@ -44,15 +61,68 @@ class _AuthGateState extends State<AuthGate> {
   /// session after all.
   int _attempt = 0;
 
-  /// The sign-in screen has cleared itself away for the tutor: the switch
+  /// The screen showing has cleared itself away for the next: the switch
   /// this brings about hands Nico over at once.
   bool _handOver = false;
+
+  /// Whether the signed-in learner has answered the onboarding questions:
+  /// null until the backend says, or if it couldn't.
+  bool? _onboarded;
+  Future<void>? _checking;
+
+  /// Onboarding shows.
+  bool _onboarding = false;
+
+  /// A saved session is waiting to hear whether onboarding is needed.
+  bool _waiting = false;
+  Timer? _waitTimer;
+
+  /// Answers the backend hasn't taken yet, and the save under way.
+  LearnerProfile? _unsaved;
+  Future<void>? _saving;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_auth.session != null) {
+      _waiting = true;
+      _waitTimer = Timer(_launchWait, _decideAtLaunch);
+      unawaited(_check().whenComplete(_decideAtLaunch));
+    }
+  }
+
+  /// Asks the backend, once per sign-in, whether the learner has done
+  /// onboarding.
+  Future<void> _check() => _checking ??= () async {
+    try {
+      final onboarded = await _learners.onboarded();
+      if (mounted) setState(() => _onboarded = onboarded);
+    } catch (e) {
+      debugPrint('AuthGate: asking about onboarding failed: $e');
+    }
+  }();
+
+  /// A saved session: onboarding if the backend said it's not done (or
+  /// it's always wanted), else the tutor.
+  void _decideAtLaunch() {
+    _waitTimer?.cancel();
+    if (!mounted || !_waiting) return;
+    setState(() {
+      _waiting = false;
+      _onboarding = Env.alwaysOnboard || _onboarded == false;
+    });
+  }
 
   Future<bool> _signIn(SignInProvider provider) async {
     setState(() => _welcoming = true);
     try {
       final signedIn = await _auth.signIn(provider);
-      if (!signedIn && mounted) setState(() => _welcoming = false);
+      if (signedIn) {
+        // During the welcome, so the answer is there when it ends.
+        unawaited(_check());
+      } else if (mounted) {
+        setState(() => _welcoming = false);
+      }
       return signedIn;
     } catch (_) {
       if (mounted) setState(() => _welcoming = false);
@@ -66,15 +136,71 @@ class _AuthGateState extends State<AuthGate> {
       if (_auth.session == null) {
         _attempt++;
       } else {
+        // If the backend can't say, he asks: three quick questions do no
+        // harm.
+        _onboarding = Env.alwaysOnboard || _onboarded != true;
         _handOver = true;
       }
     });
-    // Only this switch hands over; any later one fades.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _handOver = false);
+    _endHandOver();
+  }
+
+  /// Onboarding is over: its answers go to the backend, and Nico on to the
+  /// tutor, as he is.
+  void _onboardingDone(LearnerProfile profile) {
+    if (kDebugMode) {
+      debugPrint('AuthGate: onboarding answers ${profile.toJson()}');
+    }
+    _unsaved = profile;
+    _saving = _save();
+    setState(() {
+      _onboarding = false;
+      _onboarded = true;
+      _handOver = true;
+    });
+    _endHandOver();
+  }
+
+  /// Only the switch this frame brings about hands over; any later one
+  /// fades.
+  void _endHandOver() =>
+      WidgetsBinding.instance.addPostFrameCallback((_) => _handOver = false);
+
+  Future<void> _save() async {
+    final profile = _unsaved;
+    if (profile == null) return;
+    try {
+      await _learners.saveOnboarding(profile);
+      if (identical(_unsaved, profile)) _unsaved = null;
+    } catch (e) {
+      debugPrint('AuthGate: saving the onboarding answers failed: $e');
+    }
+  }
+
+  /// Before a conversation connects: the answers must be saved first, as
+  /// the backend builds the tutor's prompt from them. One more try if they
+  /// didn't go through.
+  Future<void> _beforeConnect() async {
+    await _saving;
+    if (_unsaved != null) await (_saving = _save());
+  }
+
+  Future<void> _signOut() async {
+    await _auth.signOut();
+    if (!mounted) return;
+    setState(() {
+      _onboarded = null;
+      _checking = null;
+      _onboarding = false;
+      _unsaved = null;
+      _saving = null;
+    });
   }
 
   @override
   void dispose() {
+    _waitTimer?.cancel();
+    _learners.close();
     _nico.dispose();
     super.dispose();
   }
@@ -85,22 +211,32 @@ class _AuthGateState extends State<AuthGate> {
       stream: _auth.changes,
       builder: (context, snapshot) {
         final session = snapshot.data?.session ?? _auth.session;
+        final Widget page;
+        if (session == null || _welcoming) {
+          page = SignInScreen(
+            key: ValueKey('sign-in-$_attempt'),
+            presence: _nico,
+            onSignIn: _signIn,
+            onWelcomed: _welcomed,
+          );
+        } else if (_waiting) {
+          page = const SizedBox.expand(key: ValueKey('waiting'));
+        } else if (_onboarding) {
+          page = OnboardingScreen(
+            key: const ValueKey('onboarding'),
+            presence: _nico,
+            onDone: _onboardingDone,
+          );
+        } else {
+          page = LiveTutorScreen(
+            key: const ValueKey('tutor'),
+            presence: _nico,
+            onSignOut: _signOut,
+            beforeConnect: _beforeConnect,
+          );
+        }
         return AmbientWash(
-          child: PageSwitch(
-            handOver: _handOver,
-            child: session == null || _welcoming
-                ? SignInScreen(
-                    key: ValueKey('sign-in-$_attempt'),
-                    presence: _nico,
-                    onSignIn: _signIn,
-                    onWelcomed: _welcomed,
-                  )
-                : LiveTutorScreen(
-                    key: const ValueKey('tutor'),
-                    presence: _nico,
-                    onSignOut: _auth.signOut,
-                  ),
-          ),
+          child: PageSwitch(handOver: _handOver, child: page),
         );
       },
     );

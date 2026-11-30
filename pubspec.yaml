@@ -14,6 +14,8 @@ dependencies:
   flutter_pcm_sound: ^3.3.3
   flutter_web_auth_2: ^6.1.0
   google_sign_in: ^7.2.0
+  # REST calls to the backend (the learner profile, /v1/me).
+  http: ^1.6.0
   lottie: ^3.8.2
   record: ^7.2.0
   rive: ^0.14.11
@@ -39,6 +41,9 @@ flutter:
     # Nico's sign-in greetings, spoken by GPT-Live in the live voice
     # (german-tutor-backend/scripts/record_greetings.py).
     - assets/audio/greetings/
+    # Nico's onboarding questions, his replies to the answers and the closing
+    # lines, recorded the same way.
+    - assets/audio/onboarding/
     # The confetti under "Herzlich willkommen!" after sign-in: a LottieFiles
     # burst recoloured to the app's soft palette (periwinkle, lavender,
     # apricot, honey, sage, mist blue), at about 1.6–1.85:1 on the paper wash.

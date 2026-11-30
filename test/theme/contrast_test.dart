@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/theme/tutor_colors.dart';
+import 'package:german_tutor_mobile/theme/app_tokens.dart';
+import 'package:german_tutor_mobile/widgets/answer_chip.dart';
+import 'package:german_tutor_mobile/widgets/orb_waves.dart';
 import 'package:german_tutor_mobile/widgets/tutor_orb.dart';
 
 double contrast(Color a, Color b) {
@@ -78,6 +81,99 @@ void main() {
             final painted = Color.alphaBlend(c.fill, background);
             expect(contrast(c.icon, painted), greaterThanOrEqualTo(3.0));
           });
+        }
+      }
+
+      // The orb's light passes behind the words near it: the line under it
+      // and the captions over it, a small gap from its edge. Check them at
+      // its strongest there, on the part of the wash they sit on.
+      double strongest(Iterable<OrbLight> lights) => lights
+          .expand(
+            (light) => [
+              for (var past = Space.sm; past <= OrbSize.waveReach; past++)
+                light.alphaAt(past),
+            ],
+          )
+          .reduce((a, b) => a > b ? a : b);
+
+      // Any moment of the loop, with an answer's wave at any moment on top.
+      Iterable<OrbLight> inviting(double glow) => [
+        for (var t = 0.0; t <= 1; t += 0.02)
+          for (var answer = 0.0; answer <= 1; answer += 0.02)
+            OrbLight.at(t: t, inviting: 1, answer: answer, glow: glow),
+      ];
+      Iterable<OrbLight> hearing(double glow) => [
+        for (var level = 0.0; level <= 1; level += 0.05)
+          OrbLight.at(hearing: 1, level: level, glow: glow),
+      ];
+
+      for (final (name, lights, inks) in [
+        (
+          'inviting beside the last captions',
+          inviting(OrbLight.besideWords),
+          {'onSurface': s.onSurface, 'onSurfaceVariant': s.onSurfaceVariant},
+        ),
+        (
+          'inviting beside an error',
+          inviting(OrbLight.besideError),
+          {'error': s.error},
+        ),
+        (
+          'answering a tap, over "Connecting…"',
+          [for (var a = 0.0; a <= 1; a += 0.02) OrbLight.at(answer: a)],
+          {'onSurfaceVariant': s.onSurfaceVariant},
+        ),
+        (
+          'hearing the learner, beside the captions and the hint',
+          hearing(1),
+          {'onSurface': s.onSurface, 'onSurfaceVariant': s.onSurfaceVariant},
+        ),
+        (
+          'hearing the learner, beside an error',
+          hearing(OrbLight.besideError),
+          {'error': s.error},
+        ),
+      ]) {
+        inks.forEach((ink, color) {
+          test('orb $name: $ink over its light >= 4.5', () {
+            final alpha = strongest(lights);
+            for (final wash in [
+              Color.lerp(t.ambientWashTop, t.ambientWashBottom, 0.6)!,
+              t.ambientWashBottom,
+            ]) {
+              final lit = Color.alphaBlend(
+                t.orbListening.withValues(alpha: alpha),
+                wash,
+              );
+              expect(
+                contrast(color, lit),
+                greaterThanOrEqualTo(4.5),
+                reason: 'alpha ${alpha.toStringAsFixed(3)}',
+              );
+            }
+          });
+        });
+      }
+
+      // The onboarding's answer chips sit on the wash, their glass fill
+      // translucent. Their words are text (4.5:1) on the fill as painted;
+      // a picked one's edge is what marks it picked (3:1 on the wash).
+      for (final selected in [false, true]) {
+        final which = selected ? 'picked' : 'unpicked';
+        final c = AnswerChip.colorsFor(selected: selected, scheme: s);
+        for (final (name, wash) in [
+          ('ambientWashTop', t.ambientWashTop),
+          ('ambientWashBottom', t.ambientWashBottom),
+        ]) {
+          test('$which chip words / fill on $name >= 4.5', () {
+            final painted = Color.alphaBlend(c.fill, wash);
+            expect(contrast(c.ink, painted), greaterThanOrEqualTo(4.5));
+          });
+          if (selected) {
+            test('picked chip edge / $name >= 3.0', () {
+              expect(contrast(c.edge, wash), greaterThanOrEqualTo(3.0));
+            });
+          }
         }
       }
     });

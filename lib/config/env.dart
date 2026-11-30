@@ -39,6 +39,26 @@ abstract final class Env {
   /// address, not localhost.
   static String get backendUrl => dotenv.get('BACKEND_URL');
 
+  /// The same backend for plain HTTP calls (the learner's profile): the
+  /// WebSocket URL with `ws` → `http` and `wss` → `https`.
+  static Uri get backendHttpUrl => httpUrlFor(backendUrl);
+
+  /// [url] (a backend WebSocket base URL) for HTTP.
+  static Uri httpUrlFor(String url) {
+    final uri = Uri.parse(url);
+    return switch (uri.scheme) {
+      'ws' => uri.replace(scheme: 'http'),
+      'wss' => uri.replace(scheme: 'https'),
+      _ => uri,
+    };
+  }
+
+  /// Show the onboarding questions every time (after each sign-in, and when
+  /// the app opens with a saved session), even to a learner who has
+  /// answered them, e.g. to see them again while working on them.
+  static bool get alwaysOnboard =>
+      dotenv.getBool('ONBOARDING_ALWAYS', fallback: false);
+
   static String get supabaseUrl => dotenv.get('SUPABASE_URL');
   static String get supabasePublishableKey =>
       dotenv.get('SUPABASE_PUBLISHABLE_KEY');

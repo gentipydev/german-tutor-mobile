@@ -49,4 +49,19 @@ void main() {
       expect(Env.tourStart, 'loudness');
     });
   });
+
+  test('the backend\'s HTTP URL is its WebSocket one, ws → http', () {
+    expect(
+      Env.httpUrlFor('ws://localhost:8000').toString(),
+      'http://localhost:8000',
+    );
+    expect(
+      Env.httpUrlFor('wss://api.example.com/tutor').toString(),
+      'https://api.example.com/tutor',
+    );
+    expect(
+      Env.httpUrlFor('http://10.0.2.2:8000').toString(),
+      'http://10.0.2.2:8000',
+    );
+  });
 }

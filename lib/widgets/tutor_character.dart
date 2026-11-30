@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:rive/rive.dart';
 
 import '../theme/theme_context.dart';
+import 'tutor_life.dart';
 import 'tutor_lip_sync.dart';
 import 'tutor_look.dart';
 
@@ -66,6 +67,10 @@ class TutorCharacter extends StatefulWidget {
     this.onTapReact = false,
   });
 
+  /// The Rive artboard's size: the face is drawn to fit its box at this
+  /// aspect, centred (`Fit.contain`).
+  static const artboard = Size(400, 584);
+
   final bool talking;
   final TutorMood mood;
   final Stream<TutorGesture>? gestures;
@@ -113,6 +118,12 @@ class _TutorCharacterState extends State<TutorCharacter>
   ViewModelInstanceNumber? _lookY;
   ViewModelInstanceNumber? _gazeX;
   ViewModelInstanceNumber? _gazeY;
+  ViewModelInstanceBoolean? _appBlinks;
+
+  final _blinks = TutorBlinks();
+
+  /// Extra mouth width while he speaks in a warm mood ([speakingSmile]).
+  double _smile = 0;
 
   final _tap = TutorTapReaction();
 
@@ -170,6 +181,7 @@ class _TutorCharacterState extends State<TutorCharacter>
       _listenCues();
       _syncLookTicker();
     }
+    if (widget.mood != oldWidget.mood) _blinks.took(widget.mood);
     _sync();
   }
 
@@ -186,6 +198,7 @@ class _TutorCharacterState extends State<TutorCharacter>
     _lookY = vmi?.number('lookY');
     _gazeX = vmi?.number('gazeX');
     _gazeY = vmi?.number('gazeY');
+    _appBlinks = vmi?.boolean('appBlinks');
     _triggers = {
       for (final gesture in TutorGesture.values)
         gesture: vmi?.trigger(gesture.name),
@@ -224,7 +237,12 @@ class _TutorCharacterState extends State<TutorCharacter>
     } else if (!run && _lookTicker.isActive) {
       _lookTicker.stop();
     }
-    if (!run) _writeLook(0, 0);
+    // The Rive file blinks only while nothing here does.
+    if (_appBlinks?.value != run) _appBlinks?.value = run;
+    if (!run) {
+      _smile = 0;
+      _writeLook(0, 0);
+    }
   }
 
   void _tickLook(Duration elapsed) {
@@ -234,7 +252,42 @@ class _TutorCharacterState extends State<TutorCharacter>
     _lastTick = elapsed;
     look.advance(dt);
     _writeLook(look.x, look.y, look.eyeX, look.eyeY);
+    _tickLife(dt);
   }
+
+  /// Random blinks, and the smile that stays while he talks.
+  void _tickLife(Duration dt) {
+    final blink = _blinks.advance(
+      dt,
+      talking: widget.talking,
+      hold: _blinksItself.contains(widget.mood),
+    );
+    // Older assets have no "appBlinks": there the Rive pattern blinks.
+    if (blink != null && _appBlinks != null) {
+      _triggers[blink.twice ? TutorGesture.doubleBlink : TutorGesture.blink]
+          ?.trigger();
+    }
+    final lipSync = widget.lipSync;
+    final viseme = lipSync?.viseme ?? TutorViseme.rest;
+    final smile = easeSmile(_smile, speakingSmile(widget.mood, viseme), dt);
+    if (smile == _smile) return;
+    _smile = smile;
+    _mouthWide?.value = _width(lipSync);
+  }
+
+  /// Moods whose own pose closes the eyes: a random blink on top would
+  /// stutter.
+  static const _blinksItself = {
+    TutorMood.thinking,
+    TutorMood.delighted,
+    TutorMood.amused,
+    TutorMood.proud,
+    TutorMood.greeting,
+    TutorMood.hello,
+  };
+
+  double _width(TutorLipSync? lipSync) =>
+      ((lipSync?.width ?? 0) + _smile).clamp(-1.0, 1.0);
 
   void _writeLook(double x, double y, [double? eyeX, double? eyeY]) {
     if (_lookX?.value != x) _lookX?.value = x;
@@ -292,7 +345,7 @@ class _TutorCharacterState extends State<TutorCharacter>
     final show = lipSync != null && (lipSync.held || !context.reduceMotion);
     final viseme = show ? lipSync.viseme.name : TutorViseme.rest.name;
     final level = show ? lipSync.opening : 0.0;
-    final wide = show ? lipSync.width : 0.0;
+    final wide = show ? _width(lipSync) : 0.0;
     final axis = show ? lipSync.axisOpen : 0.0;
     final changed =
         _viseme?.value != viseme ||
@@ -308,6 +361,12 @@ class _TutorCharacterState extends State<TutorCharacter>
 
   void _play(TutorGesture gesture) {
     if (!mounted || context.reduceMotion) return;
+    if (gesture
+        case TutorGesture.blink ||
+            TutorGesture.doubleBlink ||
+            TutorGesture.wink) {
+      _blinks.played();
+    }
     _triggers[gesture]?.trigger();
   }
 

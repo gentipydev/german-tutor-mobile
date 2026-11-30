@@ -7,6 +7,7 @@ import '../live/live_tutor_session.dart';
 import '../theme/app_tokens.dart';
 import '../theme/theme_context.dart';
 import '../widgets/ambient_backdrop.dart';
+import '../widgets/orb_waves.dart';
 import '../widgets/rise.dart';
 import '../widgets/theme_toggle_button.dart';
 import '../widgets/tutor_character.dart';
@@ -16,20 +17,34 @@ import '../widgets/tutor_stage.dart';
 import 'lesson_screen.dart';
 
 /// Talking with Nico: he stands where the sign-in page left him
-/// ([TutorStage]), with the mic orb and its hint under him and a toolbar
-/// along the top.
+/// ([TutorStage]), with the mic orb under him and a toolbar along the top.
 ///
 /// Taking him over from the sign-in page ([presence]), the page changes
 /// nothing on him: the same face in the same place, still smiling the
 /// welcome's smile ([TutorPresence.handedOverMood]). Only the page's own
-/// controls come in: the orb grows in, its hint follows, then the toolbar.
-/// A moment later his smile relaxes on its own, and from then on the
-/// conversation sets his face.
+/// controls come in: the orb grows in, then the toolbar. A moment later his
+/// smile relaxes on its own, and from then on the conversation sets his face.
+///
+/// No words ask for the tap that starts a conversation: the orb does, by
+/// itself ([OrbState.inviting]). If no tap comes for a while, Nico glances
+/// down at it and it answers with a wave of light, a few times, further and
+/// further apart. Words come under the orb once there is something to say
+/// (connecting, whose turn it is, an error), in a line it always keeps free,
+/// so neither it nor Nico moves for them.
 class LiveTutorScreen extends StatefulWidget {
-  const LiveTutorScreen({super.key, this.onSignOut, this.presence});
+  const LiveTutorScreen({
+    super.key,
+    this.onSignOut,
+    this.presence,
+    this.beforeConnect,
+  });
 
   /// Shown as a button while no conversation is running.
   final Future<void> Function()? onSignOut;
+
+  /// Runs before each conversation connects (`LiveTutorSession`), e.g. to
+  /// finish saving the onboarding answers it's personalised from.
+  final Future<void> Function()? beforeConnect;
 
   /// Nico, shared with the page that handed him over; null gives the page
   /// its own. The same one for the page's whole life.
@@ -41,8 +56,8 @@ class LiveTutorScreen extends StatefulWidget {
 
 class _LiveTutorScreenState extends State<LiveTutorScreen>
     with SingleTickerProviderStateMixin {
-  /// The controls' entrance, in ms after the page opens: the orb, the hint
-  /// under it, then the toolbar.
+  /// The controls' entrance, in ms after the page opens: the orb, then the
+  /// toolbar.
   static const _enterMs = 700;
 
   /// How long the mood he's handed over in (the welcome's smile) stays once
@@ -51,6 +66,20 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// its own, not with the page.
   static const _carryTime = Duration(milliseconds: 1000);
 
+  /// Nico glances at the orb when nothing has happened for this long: first
+  /// after the page opens (or a conversation ends), then after each glance.
+  static const _glanceWaits = [
+    Duration(seconds: 5),
+    Duration(seconds: 12),
+    Duration(seconds: 25),
+  ];
+
+  /// How long a glance rests on the orb.
+  static const _glanceDwell = Duration(milliseconds: 1000);
+
+  /// How long into a glance the orb answers: his eyes have arrived.
+  static const _glanceAnswer = Duration(milliseconds: 350);
+
   late final TutorPresence _nico = widget.presence ?? TutorPresence();
   TutorLook get _look => _nico.look;
 
@@ -58,6 +87,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   late final _session = LiveTutorSession(
     lipSync: _nico.lipSync,
     director: _director,
+    beforeConnect: widget.beforeConnect,
   );
   ConversationPhase _lastPhase = ConversationPhase.idle;
 
@@ -66,7 +96,6 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     duration: const Duration(milliseconds: _enterMs),
   );
   late final _orbIn = _span(0, 450);
-  late final _hintIn = _span(100, 550);
   late final _barIn = _span(200, 700);
   bool _entered = false;
 
@@ -74,6 +103,18 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// director's.
   TutorMood? _carried;
   Timer? _carryTimer;
+
+  /// Nico's glances at the orb, and its answers to them.
+  final _orbKey = GlobalKey(debugLabel: 'orb');
+  final _ripples = StreamController<void>.broadcast();
+  Timer? _glanceTimer;
+  Timer? _answerTimer;
+  int _glances = 0;
+  bool _wasInviting = false;
+
+  bool get _inviting =>
+      _session.status == LiveStatus.offline ||
+      _session.status == LiveStatus.error;
 
   Animation<double> _span(int fromMs, int toMs) => CurvedAnimation(
     parent: _enter,
@@ -100,6 +141,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     } else {
       _look.autoGlances = true;
     }
+    _syncInviting();
   }
 
   @override
@@ -124,7 +166,59 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// A conversation starting ends the welcome's smile at once.
   void _onSession() {
     if (_session.status != LiveStatus.offline) _letGo();
+    _syncInviting();
     setState(() {});
+  }
+
+  /// He glances at the orb only while it invites: a conversation starting
+  /// brings his eyes back, and its end starts the waits afresh.
+  void _syncInviting() {
+    if (_inviting == _wasInviting) return;
+    _wasInviting = _inviting;
+    _answerTimer?.cancel();
+    if (_inviting) {
+      _glances = 0;
+      _awaitGlance();
+    } else {
+      _glanceTimer?.cancel();
+      _look.release();
+    }
+  }
+
+  /// Starts the wait for the next glance, or starts it over.
+  void _awaitGlance() {
+    _glanceTimer?.cancel();
+    if (!_inviting || _glances >= _glanceWaits.length) return;
+    _glanceTimer = Timer(_glanceWaits[_glances], _glanceAtOrb);
+  }
+
+  /// A touch anywhere has his attention: a glance lets go, and the wait for
+  /// the next one starts over.
+  void _touched() {
+    if (!_inviting) return;
+    _answerTimer?.cancel();
+    _look.release();
+    _awaitGlance();
+  }
+
+  /// Nico looks down at the orb, as he does at the sign-in buttons (no brow
+  /// lift: his brows lower on a look down), and it answers.
+  void _glanceAtOrb() {
+    final app = WidgetsBinding.instance.lifecycleState;
+    final seen =
+        (ModalRoute.of(context)?.isCurrent ?? true) &&
+        (app == null || app == AppLifecycleState.resumed);
+    if (seen && _carried == null && !context.reduceMotion) {
+      _glances++;
+      _look.presentToward(
+        _orbKey,
+        faceKey: _nico.face,
+        dwell: _glanceDwell,
+        browLift: false,
+      );
+      _answerTimer = Timer(_glanceAnswer, () => _ripples.add(null));
+    }
+    _awaitGlance();
   }
 
   /// Eye contact while the learner talks; idle glances otherwise (never
@@ -159,7 +253,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   }
 
   OrbState get _orb => switch (_session.status) {
-    LiveStatus.offline || LiveStatus.error => OrbState.idle,
+    LiveStatus.offline || LiveStatus.error => OrbState.inviting,
     LiveStatus.connecting => OrbState.thinking,
     LiveStatus.live => switch (_director.phase) {
       ConversationPhase.speaking => OrbState.speaking,
@@ -169,10 +263,19 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     },
   };
 
+  /// The orb's light turns down beside words: an error under it, or the last
+  /// conversation's captions over it.
+  double get _orbGlow {
+    if (_session.error != null) return OrbLight.besideError;
+    final captions =
+        _session.tutorCaption.isNotEmpty || _session.studentCaption.isNotEmpty;
+    return _inviting && captions ? OrbLight.besideWords : 1;
+  }
+
+  /// What to say under the orb: nothing while it invites by itself.
   String get _hint => switch (_session.status) {
-    LiveStatus.offline => 'Tap the mic to start talking with Nico',
+    LiveStatus.offline || LiveStatus.error => '',
     LiveStatus.connecting => 'Connecting…',
-    LiveStatus.error => 'Tap the mic to try again',
     LiveStatus.live => switch (_director.phase) {
       ConversationPhase.speaking => 'Tap to interrupt',
       ConversationPhase.thinking => 'Nico is thinking',
@@ -184,6 +287,9 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   @override
   void dispose() {
     _carryTimer?.cancel();
+    _glanceTimer?.cancel();
+    _answerTimer?.cancel();
+    _ripples.close();
     _session.removeListener(_onSession);
     _director.removeListener(_onDirector);
     _session.dispose();
@@ -196,70 +302,110 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   @override
   Widget build(BuildContext context) {
     final live = _session.status == LiveStatus.live;
-    return TutorStage(
-      top: Rise(
-        progress: _barIn,
-        child: _TopBar(
-          live: live,
-          muted: _session.muted,
-          onMute: () => _session.setMuted(!_session.muted),
-          onStop: _session.stop,
-          onSignOut: widget.onSignOut,
-          onTour: () => Navigator.of(
-            context,
-          ).push(MaterialPageRoute<void>(builder: (_) => const LessonScreen())),
-        ),
-      ),
-      nico: AmbientGlow(
-        level: _session.glow,
-        drift: _nico.glowDrift,
-        child: TutorCharacter(
-          key: _nico.face,
-          talking: _director.talking,
-          mood: _mood,
-          gestures: _director.gestures,
-          lipSync: _nico.lipSync,
-          look: _look,
-          followTouch: true,
-          onTapReact: true,
-        ),
-      ),
-      band: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _Captions(
-            tutor: _session.tutorCaption,
-            student: _session.studentCaption,
-          ),
-          if (live) _LessonButtons(onEvent: _session.lessonEvent),
-          const SizedBox(height: Space.sm),
-          Rise(
-            progress: _orbIn,
-            rise: 12,
-            fromScale: 0.85,
-            child: TutorOrb(state: _orb, onTap: _onOrb),
-          ),
-          const SizedBox(height: Space.sm),
-          Rise(
-            progress: _hintIn,
-            rise: 6,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-              child: Text(
-                _session.error ?? _hint,
-                textAlign: TextAlign.center,
-                maxLines: 4,
-                overflow: TextOverflow.ellipsis,
-                style: context.text.bodyMedium?.copyWith(
-                  color: _session.error != null
-                      ? context.colors.error
-                      : context.colors.onSurfaceVariant,
-                ),
-              ),
+    return Listener(
+      onPointerDown: (_) => _touched(),
+      child: TutorStage(
+        top: Rise(
+          progress: _barIn,
+          child: _TopBar(
+            live: live,
+            muted: _session.muted,
+            onMute: () => _session.setMuted(!_session.muted),
+            onStop: _session.stop,
+            onSignOut: widget.onSignOut,
+            onTour: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const LessonScreen()),
             ),
           ),
-          const SizedBox(height: Space.md),
-        ],
+        ),
+        nico: AmbientGlow(
+          level: _session.glow,
+          drift: _nico.glowDrift,
+          child: TutorCharacter(
+            key: _nico.face,
+            talking: _director.talking,
+            mood: _mood,
+            gestures: _director.gestures,
+            lipSync: _nico.lipSync,
+            look: _look,
+            followTouch: true,
+            onTapReact: true,
+          ),
+        ),
+        band: Column(
+          mainAxisSize: MainAxisSize.min,
+          // From the bottom up, so the orb is painted first and its light
+          // passes behind every word near it.
+          verticalDirection: VerticalDirection.up,
+          children: [
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: Space.sm),
+                Rise(
+                  progress: _orbIn,
+                  rise: 12,
+                  fromScale: 0.85,
+                  child: TutorOrb(
+                    key: _orbKey,
+                    state: _orb,
+                    onTap: _onOrb,
+                    level: _session.micLevel,
+                    ripples: _ripples.stream,
+                    glow: _orbGlow,
+                  ),
+                ),
+                const SizedBox(height: Space.sm),
+                _Hint(_session.error ?? _hint, error: _session.error != null),
+                const SizedBox(height: Space.md),
+              ],
+            ),
+            if (live) _LessonButtons(onEvent: _session.lessonEvent),
+            _Captions(
+              tutor: _session.tutorCaption,
+              student: _session.studentCaption,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The line under the orb. Empty, it keeps its height; its words fade in and
+/// out, in the room of the ones showing now.
+class _Hint extends StatelessWidget {
+  const _Hint(this.text, {required this.error});
+
+  final String text;
+  final bool error;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+      child: AnimatedSwitcher(
+        duration: context.motion(AppMotion.standard),
+        layoutBuilder: (current, previous) => Stack(
+          clipBehavior: Clip.none,
+          children: [
+            for (final gone in previous)
+              Positioned(top: 0, left: 0, right: 0, child: gone),
+            SizedBox(width: double.infinity, child: current),
+          ],
+        ),
+        child: Text(
+          text,
+          key: ValueKey(text),
+          textAlign: TextAlign.center,
+          maxLines: 4,
+          overflow: TextOverflow.ellipsis,
+          style: context.text.bodyMedium?.copyWith(
+            color: error
+                ? context.colors.error
+                : context.colors.onSurfaceVariant,
+          ),
+        ),
       ),
     );
   }

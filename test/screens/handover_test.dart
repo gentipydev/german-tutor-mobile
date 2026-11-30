@@ -5,10 +5,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/live/viseme_track.dart';
 import 'package:german_tutor_mobile/live/voice_clip.dart';
+import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/screens/greetings.dart';
 import 'package:german_tutor_mobile/screens/live_tutor_screen.dart';
+import 'package:german_tutor_mobile/screens/onboarding_lines.dart';
+import 'package:german_tutor_mobile/screens/onboarding_screen.dart';
 import 'package:german_tutor_mobile/screens/sign_in_screen.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
+import 'package:german_tutor_mobile/widgets/answer_chip.dart';
+import 'package:german_tutor_mobile/widgets/orb_waves.dart';
 import 'package:german_tutor_mobile/widgets/page_switch.dart';
 import 'package:german_tutor_mobile/widgets/sign_in_button.dart';
 import 'package:german_tutor_mobile/widgets/tutor_character.dart';
@@ -52,13 +57,19 @@ VoiceClip _voice(String asset, TutorLipSync lipSync, {VisemeTrack? track}) =>
     _SilentVoice(asset, lipSync, track: track);
 
 /// Stands in for the auth gate: the sign-in page until its welcome is over,
-/// then the tutor page, both showing one Nico ([presence]), through a
-/// [PageSwitch] that hands over after the welcome and fades otherwise.
+/// then onboarding if [onboard], then the tutor page, all showing one Nico
+/// ([presence]), through a [PageSwitch] that hands over after the welcome
+/// and after onboarding, and fades otherwise.
 class _Gate extends StatefulWidget {
-  const _Gate({required this.presence, this.signedIn = false});
+  const _Gate({
+    required this.presence,
+    this.signedIn = false,
+    this.onboard = false,
+  });
 
   final TutorPresence presence;
   final bool signedIn;
+  final bool onboard;
 
   @override
   State<_Gate> createState() => _GateState();
@@ -66,35 +77,58 @@ class _Gate extends StatefulWidget {
 
 class _GateState extends State<_Gate> {
   late bool _signedIn = widget.signedIn;
+  late bool _onboarding = false;
   bool _handOver = false;
+  final answers = <LearnerProfile>[];
 
   void signOut() => setState(() {
     _signedIn = false;
     _handOver = false;
   });
 
+  void _handOn(VoidCallback change) {
+    setState(() {
+      change();
+      _handOver = true;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _handOver = false);
+  }
+
   @override
   Widget build(BuildContext context) => PageSwitch(
     handOver: _handOver,
-    child: _signedIn
-        ? LiveTutorScreen(
-            key: const ValueKey('tutor'),
-            presence: widget.presence,
-          )
-        : SignInScreen(
+    child: !_signedIn
+        ? SignInScreen(
             key: const ValueKey('sign-in'),
             presence: widget.presence,
             onSignIn: (_) async => true,
-            onWelcomed: () => setState(() {
+            onWelcomed: () => _handOn(() {
               _signedIn = true;
-              _handOver = true;
+              _onboarding = widget.onboard;
             }),
             clock: () => DateTime(2026, 11, 29, 14),
             tiltEvents: const Stream.empty(),
             voice: _voice,
+          )
+        : _onboarding
+        ? OnboardingScreen(
+            key: const ValueKey('onboarding'),
+            presence: widget.presence,
+            onDone: (profile) => _handOn(() {
+              answers.add(profile);
+              _onboarding = false;
+            }),
+            voice: _voice,
+          )
+        : LiveTutorScreen(
+            key: const ValueKey('tutor'),
+            presence: widget.presence,
           ),
   );
 }
+
+Finder _chip(String label) =>
+    find.byWidgetPredicate((w) => w is AnswerChip && w.label == label);
 
 /// [home] on a phone-sized view (iPhone 17 Pro Max), with the learner's
 /// text at [textScale].
@@ -125,6 +159,29 @@ Finder get _nico => find.byType(TutorCharacter);
 
 TutorCharacter _face(WidgetTester tester) =>
     tester.widget<TutorCharacter>(_nico);
+
+TutorOrb _orb(WidgetTester tester) =>
+    tester.widget<TutorOrb>(find.byType(TutorOrb));
+
+/// The words that used to ask for the tap that starts a conversation.
+Finder get _askForTap => find.textContaining('Tap the mic');
+
+/// What glows around the orb now.
+OrbLight _light(WidgetTester tester) => tester
+    .widgetList<CustomPaint>(
+      find.descendant(
+        of: find.byType(TutorOrb),
+        matching: find.byType(CustomPaint),
+      ),
+    )
+    .map((w) => w.painter)
+    .whereType<OrbWavesPainter>()
+    .single
+    .light();
+
+/// Whether an answer's wave, brighter than any of the orb's own, is out.
+bool _answering(WidgetTester tester) =>
+    _light(tester).waves.any((w) => w.strength > 1);
 
 /// How far [finder] has faded in (its least faded-in ancestor).
 double _opacity(WidgetTester tester, Finder finder) => tester
@@ -189,21 +246,20 @@ void main() {
     expect(_pageOpacity(tester), 1);
     expect(presence.handedOverMood, isNull);
 
-    // Only the tutor's controls come in: the orb, then its hint and the
-    // toolbar.
+    // Only the tutor's controls come in: the orb, then the toolbar. The orb
+    // asks for the tap by itself, with no words.
     final orb = find.byType(TutorOrb);
-    final hint = find.text('Tap the mic to start talking with Nico');
     final toolbar = find.byTooltip('Expression tour');
     expect(_opacity(tester, orb), 0);
-    expect(_opacity(tester, hint), 0);
     expect(_opacity(tester, toolbar), 0);
+    expect(_orb(tester).state, OrbState.inviting);
     await tester.pump(const Duration(milliseconds: 300));
-    expect(_opacity(tester, orb), greaterThan(_opacity(tester, hint)));
-    expect(_opacity(tester, hint), greaterThan(_opacity(tester, toolbar)));
+    expect(_opacity(tester, orb), greaterThan(_opacity(tester, toolbar)));
+    expect(_askForTap, findsNothing);
     await tester.pump(const Duration(milliseconds: 400));
     expect(_opacity(tester, orb), 1);
-    expect(_opacity(tester, hint), 1);
     expect(_opacity(tester, toolbar), 1);
+    expect(_askForTap, findsNothing);
     expect(tester.getRect(_nico), place);
 
     // He smiles on, eyes on the learner, past the controls' entrance...
@@ -215,6 +271,118 @@ void main() {
     expect(presence.look.autoGlances, isTrue);
     expect(tester.state(_nico), same(face));
   });
+
+  for (final brief in const [false, true]) {
+    testWidgets('a learner new to onboarding '
+        '(${brief ? 'only their level' : 'all three questions'}): it takes '
+        'Nico over after the welcome, as he is, with no mic under him; after '
+        'it the tutor page takes him over, smiling, and brings the mic in', (
+      tester,
+    ) async {
+      final presence = TutorPresence();
+      addTearDown(presence.dispose);
+      await _show(tester, _Gate(presence: presence, onboard: true));
+      await tester.pump(const Duration(seconds: 7)); // the intro
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.byType(SignInButton).first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: Welcome.end + 550));
+      await tester.pump(const Duration(milliseconds: 300));
+      final face = tester.state(_nico);
+      final place = tester.getRect(_nico);
+      final gate = tester.state<_GateState>(find.byType(_Gate));
+      final orb = find.byType(TutorOrb);
+
+      // The welcome's words are gone: onboarding takes over in the same
+      // frame.
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(find.byType(SignInScreen), findsNothing);
+      expect(find.byType(OnboardingScreen), findsOneWidget);
+      expect(_nico, findsOneWidget);
+      expect(tester.state(_nico), same(face));
+      expect(tester.getRect(_nico), place);
+      expect(_face(tester).mood, TutorMood.welcome);
+      expect(_pageOpacity(tester), 1);
+
+      // A frame at a time (the page moves on as its words leave). On every
+      // one: the same Nico in the same place, no words asking for a tap, and
+      // no mic until the answers are handed over.
+      Future<void> frames(int ms) async {
+        for (var t = 0; t < ms; t += 16) {
+          await tester.pump(const Duration(milliseconds: 16));
+          expect(tester.state(_nico), same(face));
+          expect(tester.getRect(_nico), place);
+          expect(_askForTap, findsNothing);
+          if (gate.answers.isEmpty) expect(orb, findsNothing);
+        }
+      }
+
+      // A breath, still in the welcome's smile; then the bridge.
+      await frames(880);
+      expect(_opacity(tester, find.text(OnboardingLine.bridge.text)), 0);
+      expect(_face(tester).mood, TutorMood.welcome);
+      await frames(2200);
+      expect(_opacity(tester, find.text(OnboardingLine.bridge.text)), 1);
+      await tester.tap(_chip(brief ? 'Nur kurz mein Niveau' : 'Klar, gerne!'));
+      await frames(1800);
+      expect(find.text(OnboardingLine.level.text), findsOneWidget);
+      // He replies to each answer, wrapping up with the last: the same Nico
+      // all the while, and still no mic.
+      Future<void> replies(OnboardingLine line) async {
+        await frames(420 + line.end + 550 + 400);
+        expect(find.byType(OnboardingScreen), findsOneWidget);
+        expect(gate.answers, isEmpty);
+      }
+
+      await tester.tap(_chip('B1 · Alltag & Gespräche'));
+      if (!brief) {
+        await replies(OnboardingLine.levelB1);
+        await frames(1800);
+        await tester.tap(_chip('Leben & Alltag'));
+        await frames(500);
+        await tester.tap(find.text('Weiter'));
+        await replies(OnboardingLine.goalsReplyB);
+        await frames(1800);
+        await tester.tap(_chip('Klare Erklärungen'));
+        await frames(500);
+        await tester.tap(find.text('Weiter'));
+      }
+      // His reply to the last answer is the closing line; a beat, then his
+      // words leave...
+      final closing = brief ? OnboardingLine.closingB1 : OnboardingLine.closing;
+      await frames(420 + closing.end + 650 + 250);
+      expect(find.byType(OnboardingScreen), findsOneWidget);
+      expect(_face(tester).mood, TutorMood.welcome);
+      expect(gate.answers, isEmpty);
+
+      // ...and the tutor page takes him over, in the same frame, still
+      // smiling; only then does the mic come in, inviting.
+      for (var t = 0; gate.answers.isEmpty && t < 400; t += 16) {
+        await frames(16);
+      }
+      expect(find.byType(OnboardingScreen), findsNothing);
+      expect(find.byType(LiveTutorScreen), findsOneWidget);
+      expect(gate.answers, [
+        LearnerProfile(
+          cefrLevel: CefrLevel.b1,
+          goals: [if (!brief) LearningGoal.dailyLife],
+          learningStyles: [if (!brief) LearningStyle.clearExplanations],
+        ),
+      ]);
+      expect(_face(tester).mood, TutorMood.welcome);
+      expect(_pageOpacity(tester), 1);
+      expect(_opacity(tester, orb), lessThan(0.2)); // not there yet
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(_opacity(tester, orb), inExclusiveRange(0.0, 1.0));
+      expect(_orb(tester).state, OrbState.inviting);
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(_opacity(tester, orb), 1);
+      expect(_askForTap, findsNothing);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(_face(tester).mood, TutorMood.neutral);
+      expect(tester.getRect(_nico), place);
+    });
+  }
 
   testWidgets('signing out fades the tutor page out, then the sign-in page '
       'in: never both, never two Nicos', (tester) async {
@@ -266,9 +434,279 @@ void main() {
     expect(_opacity(tester, find.byTooltip('Expression tour')), 1);
   });
 
+  group('the invitation to talk', () {
+    /// Answers the microphone's permission question when told to.
+    Completer<bool> askPermission() {
+      final answer = Completer<bool>();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            _recorder,
+            (call) async =>
+                call.method == 'hasPermission' ? answer.future : null,
+          );
+      return answer;
+    }
+
+    /// [ms] of time, also on Nico's own clock (his face, which keeps it,
+    /// never loads in tests).
+    Future<void> pass(WidgetTester tester, TutorLook look, int ms) async {
+      for (var t = 0; t < ms; t += 50) {
+        await tester.pump(const Duration(milliseconds: 50));
+        look.advance(const Duration(milliseconds: 50));
+      }
+    }
+
+    /// A Nico who never glances about by himself, so any look is the page's.
+    Future<TutorLook> open(WidgetTester tester) async {
+      final presence = TutorPresence();
+      addTearDown(presence.dispose);
+      await _show(tester, LiveTutorScreen(presence: presence));
+      presence.look.autoGlances = false;
+      return presence.look;
+    }
+
+    bool glancing(TutorLook look) => look.target.dy < -0.5;
+
+    /// Whether he glances at the orb at some point in the next [ms].
+    Future<bool> glances(WidgetTester tester, TutorLook look, int ms) async {
+      var seen = false;
+      for (var t = 0; t < ms; t += 50) {
+        await pass(tester, look, 50);
+        seen |= glancing(look);
+      }
+      return seen;
+    }
+
+    testWidgets('neither the orb nor Nico moves as it gives way to words and '
+        'comes back', (tester) async {
+      final permission = askPermission();
+      await open(tester);
+      await tester.pump(const Duration(seconds: 1));
+      final orb = tester.getRect(find.byType(TutorOrb));
+      final nico = tester.getRect(_nico);
+      expect(_askForTap, findsNothing);
+      expect(_orb(tester).glow, 1);
+
+      await tester.tap(find.byType(TutorOrb));
+      for (var t = 0; t < 600; t += 20) {
+        await tester.pump(const Duration(milliseconds: 20));
+        expect(tester.getRect(_nico), nico);
+        expect(
+          tester.getCenter(find.byType(TutorOrb)),
+          offsetMoreOrLessEquals(orb.center, epsilon: 0.01),
+        );
+      }
+      expect(_orb(tester).state, OrbState.thinking);
+      expect(find.text('Connecting…'), findsOneWidget);
+      expect(_opacity(tester, find.text('Connecting…')), 1);
+
+      // It fails: the words say why, and the orb invites again, by itself.
+      permission.complete(false);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.textContaining('Microphone permission'), findsOneWidget);
+      expect(find.text('Connecting…'), findsNothing);
+      expect(_orb(tester).state, OrbState.inviting);
+      expect(_orb(tester).glow, OrbLight.besideError);
+      expect(_askForTap, findsNothing);
+      expect(tester.getRect(_nico), nico);
+    });
+
+    testWidgets('its light passes behind the words around it', (tester) async {
+      askPermission().complete(false);
+      await open(tester);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.byType(TutorOrb));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      // Painted in this order: the orb, the words under it, then (the next
+      // blocks up, in a column that runs upwards) the captions over it.
+      final band = find.byWidgetPredicate(
+        (w) => w is Column && w.verticalDirection == VerticalDirection.up,
+      );
+      final column = tester.widget<Column>(band);
+      expect('${column.children.last.runtimeType}', '_Captions');
+      final order = find
+          .descendant(
+            of: find.byWidget(column.children.first),
+            matching: find.byWidgetPredicate((w) => w is TutorOrb || w is Text),
+          )
+          .evaluate()
+          .map((e) => e.widget)
+          .toList();
+      expect(order.first, isA<TutorOrb>());
+      expect(
+        order.whereType<Text>().single.data,
+        contains('Microphone permission'),
+      );
+      // And it's still at the bottom, the captions' room over it.
+      expect(
+        tester.getBottomLeft(find.byWidget(column.children.first)).dy,
+        tester.getBottomLeft(band).dy,
+      );
+      expect(
+        tester.getBottomLeft(find.byWidget(column.children.last)).dy,
+        tester.getTopLeft(find.byWidget(column.children.first)).dy,
+      );
+    });
+
+    testWidgets('untapped, Nico glances down at the orb and it answers: '
+        'after 5 s, 12 s and 25 s, then no more', (tester) async {
+      final look = await open(tester);
+      var now = 0;
+      Future<void> until(int ms) async {
+        await pass(tester, look, ms - now);
+        now = ms;
+      }
+
+      for (final glance in [5000, 17000, 42000]) {
+        await until(glance - 50);
+        expect(glancing(look), isFalse, reason: '$glance');
+        expect(_answering(tester), isFalse);
+        await until(glance + 50);
+        expect(glancing(look), isTrue, reason: '$glance');
+        expect(look.target.dx.abs(), lessThan(0.05));
+        await until(glance + 300);
+        expect(_answering(tester), isFalse); // his eyes are still on the way
+        await until(glance + 600);
+        expect(_answering(tester), isTrue);
+        expect(glancing(look), isTrue);
+        // His eyes come back to the learner first, then his head.
+        await until(glance + 1500);
+        expect(look.target, Offset.zero);
+        expect(look.headTarget.dy, lessThan(-0.5));
+        await until(glance + 1800);
+        expect(look.headTarget, Offset.zero);
+      }
+      for (var i = 0; i < 60; i++) {
+        await pass(tester, look, 1000);
+        expect(glancing(look), isFalse);
+      }
+      expect(_orb(tester).state, OrbState.inviting); // it still invites
+      expect(tester.hasRunningAnimations, isTrue);
+    });
+
+    testWidgets('a touch ends a glance, and starts the wait for the next '
+        'one over', (tester) async {
+      final look = await open(tester);
+      await pass(tester, look, 4000);
+      await tester.tapAt(const Offset(220, 620)); // under him, over the orb
+      await pass(tester, look, 4000);
+      expect(glancing(look), isFalse);
+      await pass(tester, look, 1200);
+      expect(glancing(look), isTrue);
+
+      await tester.tapAt(const Offset(220, 620));
+      expect(glancing(look), isFalse);
+      await pass(tester, look, 600);
+      expect(_answering(tester), isFalse); // nothing left to answer
+    });
+
+    testWidgets('a conversation starting ends a glance and the waits; its '
+        'end starts them afresh', (tester) async {
+      final permission = askPermission();
+      final look = await open(tester);
+      await pass(tester, look, 5100);
+      expect(glancing(look), isTrue);
+      await tester.tap(find.byType(TutorOrb));
+      await tester.pump();
+      expect(_orb(tester).state, OrbState.thinking);
+      expect(glancing(look), isFalse);
+      expect(await glances(tester, look, 30000), isFalse);
+      permission.complete(false);
+      await pass(tester, look, 50);
+      expect(_orb(tester).state, OrbState.inviting);
+      expect(await glances(tester, look, 4800), isFalse);
+      expect(await glances(tester, look, 300), isTrue);
+    });
+
+    testWidgets('a conversation started without a touch (a screen reader) '
+        'ends a glance too', (tester) async {
+      askPermission();
+      final look = await open(tester);
+      await pass(tester, look, 5100);
+      expect(glancing(look), isTrue);
+      _orb(tester).onTap!();
+      await tester.pump();
+      expect(_orb(tester).state, OrbState.thinking);
+      expect(glancing(look), isFalse);
+      await pass(tester, look, 600);
+      expect(_answering(tester), isFalse);
+    });
+
+    testWidgets('a glance lifts no brows: they lower on a look down', (
+      tester,
+    ) async {
+      final look = await open(tester);
+      var lifts = 0;
+      final cues = look.cues.listen((_) => lifts++);
+      addTearDown(cues.cancel);
+      await pass(tester, look, 5500);
+      expect(glancing(look), isTrue);
+      expect(lifts, 0);
+    });
+
+    testWidgets('the orb hears the learner', (tester) async {
+      await open(tester);
+      expect(_orb(tester).level, isNotNull);
+    });
+
+    testWidgets('no glance while another page covers this one', (tester) async {
+      final look = await open(tester);
+      await tester.pump(const Duration(seconds: 1));
+      Navigator.of(tester.element(find.byType(LiveTutorScreen)))
+          .push(MaterialPageRoute<void>(builder: (_) => const Scaffold()));
+      await tester.pump();
+      expect(await glances(tester, look, 12000), isFalse);
+      Navigator.of(
+        tester.element(find.byType(Scaffold, skipOffstage: false).last),
+      ).pop();
+      expect(await glances(tester, look, 5400), isTrue);
+    });
+
+    testWidgets('no glance while the app is in the background', (tester) async {
+      final look = await open(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      addTearDown(
+        () => tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        ),
+      );
+      expect(await glances(tester, look, 12000), isFalse);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      expect(await glances(tester, look, 5200), isTrue);
+    });
+
+    testWidgets('no glances and no waves with reduce motion', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      final look = await open(tester);
+      for (var i = 0; i < 60; i++) {
+        await pass(tester, look, 1000);
+        expect(glancing(look), isFalse);
+        expect(_light(tester).waves, isEmpty);
+      }
+      expect(_orb(tester).state, OrbState.inviting);
+      expect(_light(tester).haloStrength, greaterThan(0));
+    });
+
+    testWidgets('the page going away in the middle of a glance leaves '
+        'nothing behind', (tester) async {
+      final look = await open(tester);
+      await pass(tester, look, 5100);
+      expect(glancing(look), isTrue);
+      // A timer left running would fail the test.
+      await tester.pumpWidget(const SizedBox());
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   for (final size in const [Size(440, 956), Size(375, 667), Size(390, 844)]) {
     for (final textScale in const [1.0, 1.3, 2.0]) {
-      testWidgets('Nico stands in the same place on both pages '
+      testWidgets('Nico stands in the same place on all three pages '
           '(${size.width.toInt()}×${size.height.toInt()}, text ×$textScale)', (
         tester,
       ) async {
@@ -286,6 +724,17 @@ void main() {
         await tester.pump(const Duration(seconds: 7));
         await tester.pump(const Duration(seconds: 1));
         final signIn = tester.getRect(_nico);
+
+        await _show(
+          tester,
+          OnboardingScreen(onDone: (_) {}, voice: _voice),
+          size: size,
+          textScale: textScale,
+        );
+        await tester.pump(const Duration(seconds: 2));
+        expect(tester.getRect(_nico), signIn);
+        expect(tester.takeException(), isNull);
+        await tester.pump(const Duration(seconds: 8));
 
         await _show(
           tester,

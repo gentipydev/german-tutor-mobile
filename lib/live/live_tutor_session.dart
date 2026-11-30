@@ -80,6 +80,7 @@ class LiveTutorSession extends ChangeNotifier {
     required this.lipSync,
     required this.director,
     Future<String?> Function()? accessToken,
+    this._beforeConnect,
   }) : _accessToken = accessToken ?? AuthService.instance.accessToken;
 
   final TutorLipSync lipSync;
@@ -88,11 +89,25 @@ class LiveTutorSession extends ChangeNotifier {
   /// The signed-in learner's token for the backend; null when signed out.
   final Future<String?> Function() _accessToken;
 
+  /// Runs before each connection, e.g. to finish saving the learner's
+  /// onboarding answers: the backend builds the tutor's prompt from their
+  /// profile as the session starts. If it fails, the session starts anyway.
+  final Future<void> Function()? _beforeConnect;
+
   /// Slow voice level for the tutor's `AmbientGlow`.
   final glow = ValueNotifier<double>(0);
 
-  /// Learner mic level, 0–1, for the orb.
+  /// The learner's voice, 0–1, for the orb: their mic level, smoothed, with
+  /// the room's noise left out ([voiceShare]). 0 while muted, and while he
+  /// talks and the mic is gated.
   final micLevel = ValueNotifier<double>(0);
+
+  /// Mic level up to this is the room, not the learner.
+  static const _roomLevel = 0.12;
+
+  /// What [level], a raw mic level (0–1), says about the learner's voice.
+  static double voiceShare(double level, {required bool muted}) =>
+      muted ? 0 : ((level - _roomLevel) / (1 - _roomLevel)).clamp(0.0, 1.0);
 
   /// Mono PCM16 LE both ways; must match the backend's SAMPLE_RATE.
   static const _rate = 24000;
@@ -146,6 +161,7 @@ class LiveTutorSession extends ChangeNotifier {
   Duration _studentQuietSince = Duration.zero;
 
   final _vad = MicVad();
+  double _micRaw = 0;
   double _echoRatio = 1.0;
   Duration _bargeAbove = Duration.zero;
   bool _bargedIn = false;
@@ -179,6 +195,11 @@ class LiveTutorSession extends ChangeNotifier {
       if (!await _recorder.hasPermission()) {
         _fail('Microphone permission is needed to talk to the tutor.');
         return;
+      }
+      try {
+        await _beforeConnect?.call();
+      } catch (e) {
+        debugPrint('LiveTutorSession: before connecting: $e');
       }
       final token = await _accessToken();
       if (token == null) {
@@ -251,6 +272,7 @@ class LiveTutorSession extends ChangeNotifier {
     await _playback?.dispose();
     _playback = null;
     _vad.reset();
+    _micRaw = 0;
     if (_disposed) return;
     lipSync.stop();
     glow.value = 0;
@@ -471,7 +493,7 @@ class LiveTutorSession extends ChangeNotifier {
     }
 
     final vadChanged = gate ? false : _vad.add(rms, dt);
-    micLevel.value = gate ? 0 : _vad.level;
+    _micRaw = gate ? 0 : _vad.level;
     if (vadChanged) _onVad();
 
     if (!muted) {
@@ -594,6 +616,12 @@ class LiveTutorSession extends ChangeNotifier {
       }
     }
     _wasSpeaking = speaking;
+
+    micLevel.value = _smooth(
+      micLevel.value,
+      voiceShare(_micRaw, muted: muted),
+      dt,
+    );
 
     // The learner: mic activity, or their words still arriving.
     final textRecent =
