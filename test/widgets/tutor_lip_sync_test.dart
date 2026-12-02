@@ -37,13 +37,10 @@ void main() {
     test('a shape\'s cap limits the opening; a new shape lifts it', () {
       final schwa = germanVisemes('bitte').last;
       final lipSync = TutorLipSync()
-        ..smooth = true
         ..set(viseme: schwa.viseme, maxLevel: schwa.maxLevel, level: 0.9);
       expect(lipSync.viseme, TutorViseme.open);
       expect(lipSync.level, 0.9);
       expect(lipSync.opening, VisemeSpan.schwaLevel);
-      // The jaw sits low in the middle band, not high in the top one.
-      expect(lipSync.axisOpen, lessThan(0));
 
       // The loudness moves under the cap; the shape keeps it.
       lipSync.set(level: 0.2);

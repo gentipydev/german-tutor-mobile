@@ -20,10 +20,6 @@ enum LipSyncDemo {
   /// The Phase 5 shapes, as in "Fisch, Wolle, Tal, Liebe, schön".
   newVisemes,
 
-  /// Loudness with the continuous mouth on (Phase 5): the jaw follows the
-  /// level inside each band and the width breathes slowly.
-  smooth,
-
   /// Loudness from a real recording (`assets/audio`). The lesson screen
   /// drives it with `AudioLipSyncPlayer`, so [apply] leaves it alone.
   audio;
@@ -32,7 +28,6 @@ enum LipSyncDemo {
   void apply(TutorLipSync lipSync, double t) {
     switch (this) {
       case none:
-        lipSync.smooth = false;
         lipSync.stop();
       case loudness:
         lipSync.set(
@@ -46,18 +41,8 @@ enum LipSyncDemo {
       case roundHold:
         lipSync.set(viseme: TutorViseme.round, level: 0.6, held: true);
       case newVisemes:
-        lipSync.smooth = false;
-        lipSync.width = 0;
         final (viseme, level) = syllable(t, _newScript, _newScriptLength);
         lipSync.set(viseme: viseme, level: level, held: false);
-      case smooth:
-        lipSync.smooth = true;
-        lipSync.width = 0.35 * math.sin(2 * math.pi * 0.6 * t);
-        lipSync.set(
-          viseme: TutorViseme.open,
-          level: speechLevel(t),
-          held: false,
-        );
       case audio:
         break;
     }

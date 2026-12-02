@@ -67,7 +67,7 @@ class MicVad {
 /// from it:
 ///
 /// - **How he says it:** the tutor's played audio → loudness (jaw), a
-///   spectral viseme guess (mouth shape, 40 ms ahead of the sound), talking
+///   spectral viseme guess (mouth shape, ahead of the sound), talking
 ///   on/off, and prosody cues (lively, rising, stressed).
 /// - **What he says:** his transcript → moods and gestures, timed to the
 ///   moment that part of the voice is heard.
@@ -113,9 +113,6 @@ class LiveTutorSession extends ChangeNotifier {
   static const _rate = 24000;
 
   static const _frameSamples = _rate ~/ 100;
-
-  /// Shapes lead the sound: covers output latency and real mouths' lead.
-  static const _leadFrames = 4;
 
   /// Voice quiet for this long counts as him having stopped talking.
   static const _talkHangoverFrames = 50;
@@ -571,8 +568,12 @@ class LiveTutorSession extends ChangeNotifier {
       _cues.removeAt(0).$2();
     }
 
-    // Walk the frames up to "now + lead".
-    final target = pos ~/ _frameSamples + _leadFrames;
+    // Walk the frames up to "now + lead". Shapes lead the sound: that
+    // covers output latency and real mouths' lead, and the face says how
+    // much it wants.
+    final target =
+        pos ~/ _frameSamples +
+        lipSync.lead.inMicroseconds ~/ VoiceAnalyzer.frame.inMicroseconds;
     final available = _frameBase + _frames.length;
     var latest = VoiceFrame.silent;
     while (_nextFrame <= target && _nextFrame < available) {
@@ -597,7 +598,8 @@ class LiveTutorSession extends ChangeNotifier {
 
     if (speaking) {
       lipSync
-        ..smooth = true
+        // Guessed shapes: nothing is known about what comes next.
+        ..ahead = null
         ..set(viseme: _visemes.current, held: false)
         ..pushLoudness(latest.level, dt);
       glow.value = _smooth(glow.value, latest.level, dt);

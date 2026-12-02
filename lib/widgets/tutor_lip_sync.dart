@@ -2,10 +2,13 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
-/// Mouth shapes the tutor face can make. The names are the Rive enum's
-/// (`TutorViseme`) value names.
+import 'tutor_mouth.dart' show MouthMixer;
+
+/// Mouth shapes the lip sync asks for, one per kind of sound. The flex mouth
+/// ([MouthMixer]) turns them into how far the jaw opens
+/// and how the lips are shaped; Rive itself only gets `rest` or `flex`.
 ///
-/// - [rest]: lip sync is off; the mood's own mouth shows (talking cycle, grin).
+/// - [rest]: lip sync is off; the mood's own mouth shows (a grin, a smile).
 /// - [open]: a dropped-jaw vowel (*a*), opened by the level. Capped low, it
 ///   also stands in for the unstressed *e* ([VisemeSpan.schwaLevel]).
 /// - [wide]: spread lips, teeth showing (*e*, *ä*), opened by the level.
@@ -20,8 +23,6 @@ import 'package:flutter/foundation.dart';
 ///   first *st* or *sp*).
 /// - [ee]: a wider spread than [wide] (*i*, *ie*, *j*).
 /// - [bmp]: firmly pressed lips (*m*, *b*, *p*); the level is ignored.
-///
-/// Order matters: it matches the Rive enum, and new values are only appended.
 enum TutorViseme { rest, open, wide, round, closed, fv, tongue, sh, ee, bmp }
 
 /// One mouth shape in a German text: [viseme] for the letters from [start]
@@ -39,11 +40,9 @@ class VisemeSpan {
   final double maxLevel;
 
   /// The cap for an unstressed *e* (the schwa of *bitte*, *haben*,
-  /// *Apfel*): a relaxed, slightly open mouth. The rig has no schwa shape
-  /// yet, so it's [TutorViseme.open] held in its middle band (0.15–0.5: lip
-  /// 5, the jaw a little down). [TutorViseme.rest] can't stand in for it:
-  /// that hands the mouth back to the mood (talking cycle, grin) with a
-  /// 250 ms blend, in the middle of a word.
+  /// *Apfel*): a relaxed, slightly open mouth, [TutorViseme.open] with the
+  /// jaw only a little down. [TutorViseme.rest] can't stand in for it: that
+  /// would hand the mouth back to the mood in the middle of a word.
   static const schwaLevel = 0.3;
 
   /// The cap for the *-er* of *Mutter* (\[ɐ\]), a little more open.
@@ -336,8 +335,9 @@ List<_Sound> _word(String s, int from, int to) {
 /// its cap ([maxLevel]).
 ///
 /// [held] marks a deliberate pose for the student to copy, e.g. the rounded
-/// mouth for *ü* in a pronunciation drill. With reduce motion on, the face
-/// only shows held poses; live lip movement is skipped.
+/// mouth for *ü* in a pronunciation drill: the mouth takes the shape fully
+/// and keeps it. With reduce motion on, the face only shows held poses, still;
+/// live lip movement is skipped.
 class TutorLipSync extends ChangeNotifier {
   TutorLipSync({TutorViseme viseme = TutorViseme.rest, double level = 0}) {
     _viseme = viseme;
@@ -350,12 +350,26 @@ class TutorLipSync extends ChangeNotifier {
   /// Fall time constant: it closes a little slower, so it doesn't chatter.
   static const release = Duration(milliseconds: 90);
 
+  /// How far ahead of the sound the face wants its shapes. Whatever follows
+  /// a voice (a clip, a live lesson) reads the shape for this much later
+  /// than what is heard: real mouths shape a sound slightly before it's
+  /// heard, and a mouth that eases into each shape has to start earlier
+  /// still.
+  Duration lead = MouthMixer.lead;
+
+  /// How much later than [viseme] the shape in [ahead] comes.
+  static const aheadBy = Duration(milliseconds: 50);
+
+  /// The shape that comes next, [aheadBy] later than [viseme], when the
+  /// driver knows it (a recording's hand-timed track); null when the shapes
+  /// are guessed from the sound. A mouth that eases starts closing for an
+  /// m, b, p with it, and rounding for an o.
+  TutorViseme? ahead;
+
   TutorViseme _viseme = TutorViseme.rest;
   double _level = 0;
   double _maxLevel = 1;
   bool _held = false;
-  double _width = 0;
-  bool _smooth = false;
 
   TutorViseme get viseme => _viseme;
 
@@ -370,43 +384,6 @@ class TutorLipSync extends ChangeNotifier {
   double get opening => math.min(_level, _maxLevel);
 
   bool get held => _held;
-
-  /// Extra mouth width on top of the shape, −1 (narrower) to 1 (wider).
-  /// Continuous, like the example avatar's width axis. 0 leaves it alone.
-  double get width => _width;
-
-  /// Continuous mode (Phase 5): the jaw also follows the level *inside* each
-  /// low/mid/high band, so the mouth doesn't step between bands. Off by
-  /// default: the banded behaviour verified in Phase 3.
-  bool get smooth => _smooth;
-
-  set width(double value) {
-    final clamped = value.clamp(-1.0, 1.0);
-    if (clamped == _width) return;
-    _width = clamped;
-    notifyListeners();
-  }
-
-  set smooth(bool value) {
-    if (value == _smooth) return;
-    _smooth = value;
-    notifyListeners();
-  }
-
-  /// Fine jaw offset for [smooth] mode, −0.25..0.25 (the Rive file maps 1 to
-  /// 6 px): where [opening] sits inside its band, centred on the band.
-  double get axisOpen {
-    if (!_smooth || _viseme == TutorViseme.rest) return 0;
-    final level = opening;
-    const bands = [0.0, 0.15, 0.5, 1.0];
-    for (var i = 0; i < bands.length - 1; i++) {
-      if (level < bands[i + 1] || i == bands.length - 2) {
-        final t = (level - bands[i]) / (bands[i + 1] - bands[i]);
-        return (t.clamp(0.0, 1.0) - 0.5) * 0.5;
-      }
-    }
-    return 0;
-  }
 
   /// A new shape has no cap; use [set] to give it one.
   set viseme(TutorViseme value) {
@@ -448,7 +425,7 @@ class TutorLipSync extends ChangeNotifier {
   }
 
   void stop() {
-    _width = 0;
+    ahead = null;
     set(viseme: TutorViseme.rest, level: 0, held: false);
   }
 }

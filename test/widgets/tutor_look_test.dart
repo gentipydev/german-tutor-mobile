@@ -311,31 +311,6 @@ void main() {
     });
   });
 
-  group('continuous mouth', () {
-    test('is off by default: no fine jaw offset', () {
-      final lipSync = TutorLipSync(viseme: TutorViseme.open, level: 0.4);
-      expect(lipSync.axisOpen, 0);
-    });
-
-    test('follows the level inside each band, centred on the band', () {
-      final lipSync = TutorLipSync(viseme: TutorViseme.open)..smooth = true;
-      lipSync.level = 0.15;
-      expect(lipSync.axisOpen, closeTo(-0.25, 1e-9));
-      lipSync.level = 0.325;
-      expect(lipSync.axisOpen, closeTo(0, 1e-9));
-      lipSync.level = 0.49;
-      expect(lipSync.axisOpen, greaterThan(0.2));
-      lipSync.level = 1;
-      expect(lipSync.axisOpen, closeTo(0.25, 1e-9));
-    });
-
-    test('stop clears the width', () {
-      final lipSync = TutorLipSync()..width = 0.7;
-      lipSync.stop();
-      expect(lipSync.width, 0);
-    });
-  });
-
   group('tap reaction', () {
     final t0 = DateTime(2026);
     DateTime at(int ms) => t0.add(Duration(milliseconds: ms));

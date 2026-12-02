@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'tutor_character.dart' show TutorMood;
-import 'tutor_lip_sync.dart';
 
 /// When the face blinks on its own: at random, as people do, instead of in
 /// the Rive file's fixed 20 s pattern. Feed it frame time with [advance].
@@ -57,47 +56,4 @@ class TutorBlinks {
     final t = math.pow(_random.nextDouble(), 1.4).toDouble();
     _left = minGap + (maxGap - minGap) * t;
   }
-}
-
-/// How much wider than its shape the mouth is while he speaks in a warm
-/// mood, as a `mouthWide` value (0–1). Lip sync owns the mouth corners while
-/// it runs, so without this a happy face would stop smiling to talk.
-///
-/// Rounded shapes get none: a widened *ü* isn't an *ü*. With
-/// [TutorViseme.rest] the mood's own corners show, so it's 0 there too.
-double speakingSmile(TutorMood mood, TutorViseme viseme) {
-  final warmth = switch (mood) {
-    TutorMood.delighted => 0.75,
-    TutorMood.happy || TutorMood.greeting => 0.65,
-    TutorMood.amused || TutorMood.proud => 0.55,
-    TutorMood.encouraging => 0.45,
-    TutorMood.asking => 0.25,
-    TutorMood.explaining || TutorMood.reassuring => 0.15,
-    // hello and welcome are timed to their spoken lines, corners included.
-    TutorMood.hello ||
-    TutorMood.welcome ||
-    TutorMood.neutral ||
-    TutorMood.attentive ||
-    TutorMood.thinking => 0.0,
-  };
-  final room = switch (viseme) {
-    TutorViseme.open ||
-    TutorViseme.tongue ||
-    TutorViseme.closed ||
-    TutorViseme.bmp => 0.8,
-    TutorViseme.fv => 0.6,
-    TutorViseme.wide => 0.5,
-    TutorViseme.ee => 0.3,
-    TutorViseme.round || TutorViseme.sh || TutorViseme.rest => 0.0,
-  };
-  return warmth * room;
-}
-
-/// Eases [from] toward [target] over [elapsed]: in over about 180 ms, out
-/// faster, so the mood's own corners don't add to it when a line ends.
-double easeSmile(double from, double target, Duration elapsed) {
-  final tau = target > from ? 180000 : 90000;
-  final next =
-      from + (target - from) * (1 - math.exp(-elapsed.inMicroseconds / tau));
-  return (next - target).abs() < 0.002 ? target : next;
 }

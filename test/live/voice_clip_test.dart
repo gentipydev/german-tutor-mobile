@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/live/viseme_track.dart';
 import 'package:german_tutor_mobile/live/voice_clip.dart';
 import 'package:german_tutor_mobile/widgets/tutor_lip_sync.dart';
+import 'package:german_tutor_mobile/widgets/tutor_mouth.dart';
 
 const _rate = 24000;
 
@@ -102,8 +103,27 @@ void main() {
       expect(at(5000), TutorViseme.closed);
     });
 
-    test('sets the clip\'s shapes, 40 ms ahead; the voice sets the jaw', () {
+    test('sets the clip\'s shapes, 90 ms ahead; the voice sets the jaw', () {
       final lipSync = TutorLipSync();
+      expect(lipSync.lead, MouthMixer.lead);
+      final clip = VoiceClip('x.wav', lipSync, track: track)
+        ..frames = VoiceClip.analyse(_wav([..._silence(100), ..._tone(400)]));
+      const tick = Duration(milliseconds: 16);
+      clip.follow(Duration.zero, tick); // shows 90 ms
+      expect(lipSync.viseme, TutorViseme.rest);
+      clip.follow(const Duration(milliseconds: 10), tick); // shows 100 ms
+      expect(lipSync.viseme, TutorViseme.open);
+      for (var ms = 26; ms < 200; ms += 16) {
+        clip.follow(Duration(milliseconds: ms), tick);
+      }
+      expect(lipSync.viseme, TutorViseme.open);
+      expect(lipSync.level, greaterThan(0.5)); // the tone is loud
+      clip.follow(const Duration(milliseconds: 210), tick); // shows 300 ms
+      expect(lipSync.viseme, TutorViseme.bmp);
+    });
+
+    test('runs ahead of the sound by the lead the face asks for', () {
+      final lipSync = TutorLipSync()..lead = const Duration(milliseconds: 40);
       final clip = VoiceClip('x.wav', lipSync, track: track)
         ..frames = VoiceClip.analyse(_wav([..._silence(100), ..._tone(400)]));
       const tick = Duration(milliseconds: 16);
@@ -111,13 +131,29 @@ void main() {
       expect(lipSync.viseme, TutorViseme.rest);
       clip.follow(const Duration(milliseconds: 60), tick); // shows 100 ms
       expect(lipSync.viseme, TutorViseme.open);
-      for (var ms = 76; ms < 200; ms += 16) {
-        clip.follow(Duration(milliseconds: ms), tick);
-      }
-      expect(lipSync.viseme, TutorViseme.open);
-      expect(lipSync.level, greaterThan(0.5)); // the tone is loud
       clip.follow(const Duration(milliseconds: 260), tick); // shows 300 ms
       expect(lipSync.viseme, TutorViseme.bmp);
+    });
+
+    test('says which shape comes next, 50 ms on; guessing, it can\'t', () {
+      final lipSync = TutorLipSync()..lead = const Duration(milliseconds: 40);
+      final frames = VoiceClip.analyse(_wav([..._silence(100), ..._tone(400)]));
+      final clip = VoiceClip('x.wav', lipSync, track: track)..frames = frames;
+      const tick = Duration(milliseconds: 16);
+      clip.follow(const Duration(milliseconds: 10), tick); // 50 ms, then 100
+      expect(lipSync.viseme, TutorViseme.rest);
+      expect(lipSync.ahead, TutorViseme.open);
+      clip.follow(const Duration(milliseconds: 220), tick); // 260 ms, then 310
+      expect(lipSync.viseme, TutorViseme.open);
+      expect(lipSync.ahead, TutorViseme.bmp);
+      lipSync.stop();
+      expect(lipSync.ahead, isNull);
+
+      VoiceClip('x.wav', lipSync)
+        ..frames = frames
+        ..follow(const Duration(milliseconds: 220), tick);
+      expect(lipSync.viseme, isNot(TutorViseme.rest));
+      expect(lipSync.ahead, isNull);
     });
 
     test('without one, the shapes are guessed from the sound', () {

@@ -65,10 +65,6 @@ class VoiceClip {
   /// The clip's mouth shapes, timed by hand to its words; null guesses them.
   final VisemeTrack? track;
 
-  /// The mouth runs this many frames ahead of the sound, as in a live
-  /// session: real mouths shape a sound slightly before it's heard.
-  static const _leadFrames = 4;
-
   AudioPlayer? _player;
   List<VoiceFrame> _frames = const [];
   final _visemes = VisemeEstimator();
@@ -160,15 +156,18 @@ class VoiceClip {
 
   /// Moves the mouth to [position] in the clip, [elapsed] after the last
   /// call: walks the frames up to the position plus the lead, as the live
-  /// session's face loop does, and runs the cues it has reached. The
-  /// player's tick calls it; tests call it directly, after setting [frames]
-  /// (and [cues]).
+  /// session's face loop does, and runs the cues it has reached. The mouth
+  /// runs ahead of the sound by the lead the face asks for
+  /// ([TutorLipSync.lead]). The player's tick calls it; tests call it
+  /// directly, after setting [frames] (and [cues]).
   @visibleForTesting
   void follow(Duration position, Duration elapsed) {
-    final lead = VoiceAnalyzer.frame * _leadFrames;
+    final leadFrames =
+        lipSync.lead.inMicroseconds ~/ VoiceAnalyzer.frame.inMicroseconds;
+    final lead = VoiceAnalyzer.frame * leadFrames;
     final target =
         position.inMicroseconds ~/ VoiceAnalyzer.frame.inMicroseconds +
-        _leadFrames;
+        leadFrames;
     while (_next <= target && _next < _frames.length) {
       final ahead = _frames.sublist(
         _next + 1,
@@ -179,7 +178,7 @@ class VoiceClip {
       _next++;
     }
     lipSync
-      ..smooth = true
+      ..ahead = track?.at(position + lead + TutorLipSync.aheadBy)
       ..set(viseme: track?.at(position + lead) ?? _visemes.current, held: false)
       ..pushLoudness(_level, elapsed);
     _cues?.reach(position);

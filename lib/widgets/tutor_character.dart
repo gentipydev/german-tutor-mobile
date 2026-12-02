@@ -8,6 +8,7 @@ import '../theme/theme_context.dart';
 import 'tutor_life.dart';
 import 'tutor_lip_sync.dart';
 import 'tutor_look.dart';
+import 'tutor_mouth.dart';
 
 export 'tutor_lip_sync.dart'
     show TutorLipSync, TutorViseme, VisemeSpan, germanVisemes, visemesForSound;
@@ -111,19 +112,20 @@ class _TutorCharacterState extends State<TutorCharacter>
   ViewModelInstanceBoolean? _isTalking;
   ViewModelInstanceEnum? _mood;
   ViewModelInstanceEnum? _viseme;
-  ViewModelInstanceNumber? _mouthOpen;
-  ViewModelInstanceNumber? _mouthWide;
-  ViewModelInstanceNumber? _mouthAxisOpen;
   ViewModelInstanceNumber? _lookX;
   ViewModelInstanceNumber? _lookY;
   ViewModelInstanceNumber? _gazeX;
   ViewModelInstanceNumber? _gazeY;
   ViewModelInstanceBoolean? _appBlinks;
 
-  final _blinks = TutorBlinks();
+  // The flex mouth: the one mouth he speaks with, moved by three numbers.
+  ViewModelInstanceNumber? _jawOpen;
+  ViewModelInstanceNumber? _lipShape;
+  ViewModelInstanceNumber? _lipRelax;
+  final _flex = FlexMouth();
+  bool _motion = true;
 
-  /// Extra mouth width while he speaks in a warm mood ([speakingSmile]).
-  double _smile = 0;
+  final _blinks = TutorBlinks();
 
   final _tap = TutorTapReaction();
 
@@ -162,6 +164,7 @@ class _TutorCharacterState extends State<TutorCharacter>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _motion = !context.reduceMotion;
     _syncMotion();
   }
 
@@ -181,7 +184,10 @@ class _TutorCharacterState extends State<TutorCharacter>
       _listenCues();
       _syncLookTicker();
     }
-    if (widget.mood != oldWidget.mood) _blinks.took(widget.mood);
+    if (widget.mood != oldWidget.mood) {
+      _blinks.took(widget.mood);
+      _flex.moodChanged(oldWidget.mood, widget.mood);
+    }
     _sync();
   }
 
@@ -191,14 +197,16 @@ class _TutorCharacterState extends State<TutorCharacter>
     _isTalking = vmi?.boolean('isTalking');
     _mood = vmi?.enumerator('mood');
     _viseme = vmi?.enumerator('viseme');
-    _mouthOpen = vmi?.number('mouthOpen');
-    _mouthWide = vmi?.number('mouthWide');
-    _mouthAxisOpen = vmi?.number('mouthAxisOpen');
     _lookX = vmi?.number('lookX');
     _lookY = vmi?.number('lookY');
     _gazeX = vmi?.number('gazeX');
     _gazeY = vmi?.number('gazeY');
     _appBlinks = vmi?.boolean('appBlinks');
+    _jawOpen = vmi?.number('jawOpen');
+    _lipShape = vmi?.number('lipShape');
+    _lipRelax = vmi?.number('lipRelax');
+    final controller = state.controller;
+    if (controller is _FaceController) controller.onFrame = _onFrame;
     _triggers = {
       for (final gesture in TutorGesture.values)
         gesture: vmi?.trigger(gesture.name),
@@ -209,16 +217,20 @@ class _TutorCharacterState extends State<TutorCharacter>
     );
     assert(_mood != null, 'The Rive file has no "mood" view model property.');
     assert(
-      _viseme != null && _mouthOpen != null,
-      'The Rive file has no "viseme" / "mouthOpen" view model property.',
+      _viseme != null &&
+          _jawOpen != null &&
+          _lipShape != null &&
+          _lipRelax != null,
+      'The Rive file has no flex mouth ("viseme", "jawOpen", "lipShape", '
+      '"lipRelax").',
     );
     assert(
       !_triggers.containsValue(null),
       'The Rive file is missing a gesture trigger.',
     );
     assert(
-      _lookX != null && _lookY != null && _mouthWide != null,
-      'The Rive file has no Phase 5 "lookX" / "lookY" / "mouthWide" property.',
+      _lookX != null && _lookY != null,
+      'The Rive file has no Phase 5 "lookX" / "lookY" property.',
     );
     _sync();
     _syncMotion();
@@ -239,10 +251,7 @@ class _TutorCharacterState extends State<TutorCharacter>
     }
     // The Rive file blinks only while nothing here does.
     if (_appBlinks?.value != run) _appBlinks?.value = run;
-    if (!run) {
-      _smile = 0;
-      _writeLook(0, 0);
-    }
+    if (!run) _writeLook(0, 0);
   }
 
   void _tickLook(Duration elapsed) {
@@ -255,7 +264,7 @@ class _TutorCharacterState extends State<TutorCharacter>
     _tickLife(dt);
   }
 
-  /// Random blinks, and the smile that stays while he talks.
+  /// Random blinks.
   void _tickLife(Duration dt) {
     final blink = _blinks.advance(
       dt,
@@ -267,12 +276,6 @@ class _TutorCharacterState extends State<TutorCharacter>
       _triggers[blink.twice ? TutorGesture.doubleBlink : TutorGesture.blink]
           ?.trigger();
     }
-    final lipSync = widget.lipSync;
-    final viseme = lipSync?.viseme ?? TutorViseme.rest;
-    final smile = easeSmile(_smile, speakingSmile(widget.mood, viseme), dt);
-    if (smile == _smile) return;
-    _smile = smile;
-    _mouthWide?.value = _width(lipSync);
   }
 
   /// Moods whose own pose closes the eyes: a random blink on top would
@@ -285,9 +288,6 @@ class _TutorCharacterState extends State<TutorCharacter>
     TutorMood.greeting,
     TutorMood.hello,
   };
-
-  double _width(TutorLipSync? lipSync) =>
-      ((lipSync?.width ?? 0) + _smile).clamp(-1.0, 1.0);
 
   void _writeLook(double x, double y, [double? eyeX, double? eyeY]) {
     if (_lookX?.value != x) _lookX?.value = x;
@@ -337,26 +337,51 @@ class _TutorCharacterState extends State<TutorCharacter>
     if (_applyLipSync() && context.reduceMotion) _settle();
   }
 
-  /// Writes the lip-sync input to Rive; returns whether anything changed.
-  /// With reduce motion on, only held poses (a drill's rounded mouth) show:
-  /// live loudness would be continuous motion.
+  /// Brings the mouth up to date with the lip sync; returns whether anything
+  /// written to Rive changed. With motion on, the frame hook moves the mouth
+  /// ([_onFrame]). With reduce motion on, live loudness would be continuous
+  /// motion: only a held pose (a drill's rounded mouth) shows, at once and
+  /// still.
   bool _applyLipSync() {
     final lipSync = widget.lipSync;
-    final show = lipSync != null && (lipSync.held || !context.reduceMotion);
-    final viseme = show ? lipSync.viseme.name : TutorViseme.rest.name;
-    final level = show ? lipSync.opening : 0.0;
-    final wide = show ? _width(lipSync) : 0.0;
-    final axis = show ? lipSync.axisOpen : 0.0;
+    if (lipSync != null && _motion) {
+      // A face at rest may not be drawn every frame: wake it for his first
+      // sound.
+      if (lipSync.viseme != TutorViseme.rest) _controller?.scheduleRepaint();
+      return false;
+    }
+    if (lipSync == null) {
+      _flex.reset();
+    } else {
+      _flex.hold(lipSync);
+    }
+    return _writeMouth();
+  }
+
+  /// Writes the flex mouth to Rive; returns whether anything changed.
+  bool _writeMouth() {
+    final viseme = _flex.showing ? FlexMouth.visemeName : TutorViseme.rest.name;
     final changed =
         _viseme?.value != viseme ||
-        _mouthOpen?.value != level ||
-        _mouthWide?.value != wide ||
-        _mouthAxisOpen?.value != axis;
-    _viseme?.value = viseme;
-    _mouthOpen?.value = level;
-    _mouthWide?.value = wide;
-    _mouthAxisOpen?.value = axis;
+        _jawOpen?.value != _flex.jawOpen ||
+        _lipShape?.value != _flex.lipShape ||
+        _lipRelax?.value != _flex.lipRelax;
+    if (_viseme?.value != viseme) _viseme?.value = viseme;
+    if (_jawOpen?.value != _flex.jawOpen) _jawOpen?.value = _flex.jawOpen;
+    if (_lipShape?.value != _flex.lipShape) _lipShape?.value = _flex.lipShape;
+    if (_lipRelax?.value != _flex.lipRelax) _lipRelax?.value = _flex.lipRelax;
     return changed;
+  }
+
+  /// Once per drawn frame, before the face advances: moves the flex mouth
+  /// on by the frame's [seconds] and writes it. Returns whether it is
+  /// showing, so the face keeps being drawn.
+  bool _onFrame(double seconds) {
+    final lipSync = widget.lipSync;
+    if (!mounted || lipSync == null || !_motion) return false;
+    _flex.advance(seconds, lipSync, widget.mood);
+    _writeMouth();
+    return _flex.showing;
   }
 
   void _play(TutorGesture gesture) {
@@ -447,9 +472,16 @@ final class _FaceController extends RiveWidgetController {
     super.stateMachineSelector,
   });
 
+  /// Called once per drawn frame with the frame's seconds, before the face
+  /// advances; returns whether it wants the next frame drawn too.
+  bool Function(double seconds)? onFrame;
+
   @override
-  bool advance(double elapsedSeconds) =>
-      super.advance(active ? elapsedSeconds : 0);
+  bool advance(double elapsedSeconds) {
+    final seconds = active ? elapsedSeconds : 0.0;
+    final more = onFrame?.call(seconds) ?? false;
+    return super.advance(seconds) || (more && active);
+  }
 }
 
 /// Decides whether a pointer-up is a tap that earns a gesture (Phase 5b,

@@ -122,13 +122,6 @@ enum TutorExpression {
     OrbState.speaking,
     TutorMood.neutral,
     lipSync: LipSyncDemo.newVisemes,
-  ),
-  smoothMouth(
-    'Continuous mouth',
-    OrbState.speaking,
-    TutorMood.neutral,
-    lipSync: LipSyncDemo.smooth,
-    look: LookDemo.glances,
   );
 
   const TutorExpression(
