@@ -401,6 +401,51 @@ void main() {
       expect(mouth.lipRelax, 0);
     });
 
+    test('takes the mouth, closed, as soon as a voice is expected', () {
+      final mouth = FlexMouth();
+      final lipSync = TutorLipSync();
+      mouth.moodChanged(TutorMood.neutral, TutorMood.hello);
+      run(mouth, lipSync, TutorMood.hello, 0.1);
+      expect(mouth.showing, isFalse, reason: 'the hello has its own mouth');
+      lipSync.expect();
+      mouth.advance(_dt, lipSync, TutorMood.hello);
+      expect(mouth.showing, isTrue);
+      expect(mouth.jawOpen, 0);
+      expect(mouth.lipShape, 0);
+      // His first word comes 0.3 s later: the mouth has been his all along.
+      run(mouth, lipSync, TutorMood.hello, 0.3);
+      expect(mouth.showing, isTrue);
+      lipSync.set(viseme: TutorViseme.open, level: 0.8);
+      run(mouth, lipSync, TutorMood.hello, 0.3);
+      expect(mouth.showing, isTrue);
+      expect(mouth.jawOpen, greaterThan(0.5));
+    });
+
+    test('gives the mouth back if the expected voice never comes', () {
+      final mouth = FlexMouth();
+      final lipSync = TutorLipSync()..expect();
+      run(mouth, lipSync, TutorMood.neutral, 0.5);
+      expect(mouth.showing, isTrue);
+      run(mouth, lipSync, TutorMood.neutral, 0.7);
+      expect(mouth.showing, isFalse, reason: 'a second without a sound');
+      // A voice announced again is waited for again.
+      lipSync
+        ..stop()
+        ..expect();
+      mouth.advance(_dt, lipSync, TutorMood.neutral);
+      expect(mouth.showing, isTrue);
+      lipSync.stop();
+      mouth.advance(_dt, lipSync, TutorMood.neutral);
+      expect(mouth.showing, isFalse);
+    });
+
+    test('an expected voice does not close a grin', () {
+      final mouth = FlexMouth();
+      final lipSync = TutorLipSync()..expect();
+      run(mouth, lipSync, TutorMood.happy, 0.3);
+      expect(mouth.showing, isFalse, reason: 'the grin opens into speech');
+    });
+
     test('in a mood that grins it stays, closed, until the grin has gone', () {
       final mouth = FlexMouth();
       final lipSync = TutorLipSync()..set(viseme: TutorViseme.open, level: 0.8);
@@ -476,7 +521,8 @@ void main() {
 
     test('with reduce motion a pose that is not held is the mood mouth', () {
       final mouth = FlexMouth();
-      final lipSync = TutorLipSync()..set(viseme: TutorViseme.round, held: true);
+      final lipSync = TutorLipSync()
+        ..set(viseme: TutorViseme.round, held: true);
       mouth.hold(lipSync);
       expect(mouth.showing, isTrue);
       lipSync.set(viseme: TutorViseme.open, level: 0.8, held: false);

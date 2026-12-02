@@ -365,10 +365,16 @@ class FlexMouth {
   static const _grinOpen = 0.27;
   static const _grinShape = 1.0;
 
+  /// How long the mouth is kept for a voice that was announced
+  /// ([TutorLipSync.expect]) and hasn't made a sound.
+  static const _expectFor = 1.0;
+
   final _mixer = MouthMixer();
   bool _showing = false;
   double _fading = 0;
   double _hello = 0;
+  double _expecting = 0;
+  int _expectSerial = 0;
 
   /// Whether the flex mouth is the one showing.
   bool get showing => _showing;
@@ -406,8 +412,21 @@ class FlexMouth {
       timed: ahead != null || lipSync.held,
       warmth: flexWarmth(mood),
     );
+    // A voice that is about to speak takes the mouth at once, closed: the
+    // flex mouth at rest is the resting mouth, so nothing shows, and the
+    // mood's own mouth can't start something his first word would cut off.
+    // Not out of a grin: there the first sound opens from the grin itself.
+    if (!lipSync.expected) {
+      _expecting = 0;
+    } else if (lipSync.expectSerial != _expectSerial) {
+      _expectSerial = lipSync.expectSerial;
+      _expecting = _expectFor;
+    } else if (_expecting > 0) {
+      _expecting -= dt;
+    }
+    final waiting = _expecting > 0 && !grins.contains(mood);
     final moodsOwn = grins.contains(mood) || _fading > 0 || _hello > 0;
-    _showing = _mixer.active || (_showing && moodsOwn);
+    _showing = _mixer.active || waiting || (_showing && moodsOwn);
   }
 
   /// With reduce motion: the pose [lipSync] holds (a drill's rounded mouth),
@@ -425,5 +444,6 @@ class FlexMouth {
   void reset() {
     _mixer.reset();
     _showing = false;
+    _expecting = 0;
   }
 }

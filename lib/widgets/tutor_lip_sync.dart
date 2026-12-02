@@ -385,11 +385,36 @@ class TutorLipSync extends ChangeNotifier {
 
   bool get held => _held;
 
+  /// Whether a voice is about to speak ([expect]) and has not made a sound
+  /// yet.
+  bool get expected => _expected;
+  bool _expected = false;
+
+  /// Counts the calls of [expect] that started a wait, so a second wait is
+  /// told from the first one still going on.
+  int get expectSerial => _expectSerial;
+  int _expectSerial = 0;
+
+  /// A voice is about to speak: the mouth is its from now on, though no
+  /// sound has come yet. A face that speaks with a mouth of its own shows it
+  /// at once, closed, so whatever the mood would do with the mouth in the
+  /// meantime (the hello's smile with teeth) isn't started and then cut off
+  /// by the first word. It ends with the first shape, with [stop], or by
+  /// itself if no sound comes ([MouthMixer]'s owner gives up after a
+  /// second).
+  void expect() {
+    if (_expected) return;
+    _expected = true;
+    _expectSerial++;
+    notifyListeners();
+  }
+
   /// A new shape has no cap; use [set] to give it one.
   set viseme(TutorViseme value) {
     if (value == _viseme && _maxLevel == 1) return;
     _viseme = value;
     _maxLevel = 1;
+    if (value != TutorViseme.rest) _expected = false;
     notifyListeners();
   }
 
@@ -408,6 +433,7 @@ class TutorLipSync extends ChangeNotifier {
     final h = held ?? _held;
     final m = (maxLevel ?? (viseme == null ? _maxLevel : 1.0)).clamp(0.0, 1.0);
     if (v == _viseme && l == _level && h == _held && m == _maxLevel) return;
+    if (v != TutorViseme.rest) _expected = false;
     _viseme = v;
     _level = l;
     _held = h;
@@ -426,6 +452,10 @@ class TutorLipSync extends ChangeNotifier {
 
   void stop() {
     ahead = null;
+    final waiting = _expected;
+    _expected = false;
     set(viseme: TutorViseme.rest, level: 0, held: false);
+    // (`set` only tells when a shape or level changed)
+    if (waiting) notifyListeners();
   }
 }

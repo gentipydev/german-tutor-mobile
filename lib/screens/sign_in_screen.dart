@@ -387,6 +387,10 @@ class _SignInScreenState extends State<SignInScreen>
       () => setState(() {
         _beatTimer?.cancel();
         _beat = TutorMood.hello;
+        // His voice comes 0.3 s into the hello: the mouth is the voice's
+        // from here, so the hello's own smile with teeth (0.22 s in)
+        // doesn't begin and get cut off by his first word.
+        if (_voiceLoaded == true && _phase == _Phase.ready) _lipSync.expect();
       }),
     );
     _at(_speakMs, _speak);
@@ -398,6 +402,7 @@ class _SignInScreenState extends State<SignInScreen>
   /// yet, or it can't play) the page keeps its own times.
   void _speak() {
     if (_voiceLoaded != true || _phase != _Phase.ready) {
+      _lipSync.stop();
       _keepTime();
       return;
     }

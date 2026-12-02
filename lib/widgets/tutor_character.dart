@@ -346,8 +346,10 @@ class _TutorCharacterState extends State<TutorCharacter>
     final lipSync = widget.lipSync;
     if (lipSync != null && _motion) {
       // A face at rest may not be drawn every frame: wake it for his first
-      // sound.
-      if (lipSync.viseme != TutorViseme.rest) _controller?.scheduleRepaint();
+      // sound, or for a voice that is about to come.
+      if (lipSync.viseme != TutorViseme.rest || lipSync.expected) {
+        _controller?.scheduleRepaint();
+      }
       return false;
     }
     if (lipSync == null) {

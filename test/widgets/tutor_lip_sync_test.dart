@@ -34,6 +34,39 @@ void main() {
       expect(lipSync.held, isFalse);
     });
 
+    test('a voice that is expected holds until its first shape', () {
+      final lipSync = TutorLipSync();
+      var calls = 0;
+      lipSync.addListener(() => calls++);
+      expect(lipSync.expected, isFalse);
+      lipSync
+        ..expect()
+        ..expect();
+      expect(lipSync.expected, isTrue);
+      expect(calls, 1);
+      lipSync.set(viseme: TutorViseme.rest, level: 0);
+      expect(lipSync.expected, isTrue, reason: 'silence is not a shape');
+      lipSync.set(viseme: TutorViseme.open, level: 0.5);
+      expect(lipSync.expected, isFalse);
+    });
+
+    test('stop ends the wait for a voice, and says so', () {
+      final lipSync = TutorLipSync()..expect();
+      var calls = 0;
+      lipSync.addListener(() => calls++);
+      lipSync.stop();
+      expect(lipSync.expected, isFalse);
+      expect(calls, 1);
+      lipSync.stop();
+      expect(calls, 1);
+    });
+
+    test('a shape set directly ends the wait too', () {
+      final lipSync = TutorLipSync()..expect();
+      lipSync.viseme = TutorViseme.wide;
+      expect(lipSync.expected, isFalse);
+    });
+
     test('a shape\'s cap limits the opening; a new shape lifts it', () {
       final schwa = germanVisemes('bitte').last;
       final lipSync = TutorLipSync()
