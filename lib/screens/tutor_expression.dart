@@ -122,6 +122,14 @@ enum TutorExpression {
     OrbState.speaking,
     TutorMood.neutral,
     lipSync: LipSyncDemo.newVisemes,
+  ),
+
+  // Last, so the steps before it keep their places.
+  flare(
+    'Nostril flare',
+    OrbState.idle,
+    TutorMood.neutral,
+    gestures: [TutorGesture.flare],
   );
 
   const TutorExpression(

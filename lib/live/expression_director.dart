@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../widgets/tutor_character.dart';
+import '../widgets/tutor_life.dart';
 import 'text_cues.dart';
 
 /// Who is holding the floor, from the audio on both sides.
@@ -133,6 +134,7 @@ class ExpressionDirector extends ChangeNotifier {
       // A learner cue (e.g. reassuring after "ich weiß nicht") carries into
       // the start of his answer, until his own words give a mood.
       _tutorStart = now;
+      _flare();
     } else {
       // After his turn: feedback moods linger a little, a question waits
       // for the answer, the rest lets go quickly.
@@ -218,6 +220,7 @@ class ExpressionDirector extends ChangeNotifier {
         }
       case ProsodyCue.emphasis:
         _requestGesture(TutorGesture.browFlash, 'voice: stress');
+        _flare();
     }
     tick();
   }
@@ -342,6 +345,16 @@ class ExpressionDirector extends ChangeNotifier {
   }
 
   // ---- Gestures -------------------------------------------------------
+
+  /// His nostrils widen a touch as he starts to speak and on a word he
+  /// stresses; it plays under the other gestures and doesn't count as one
+  /// of them, with a gap of its own ([TutorFlares.gap]).
+  late final _flares = TutorFlares(clock: _clock);
+
+  void _flare() {
+    if (reduceMotion || !_flares.take()) return;
+    _gestures.add(TutorGesture.flare);
+  }
 
   void _requestGesture(TutorGesture g, String why) {
     if (reduceMotion) return;

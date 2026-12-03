@@ -375,7 +375,9 @@ void main() {
     await _openWithVoice(tester);
     final look = _face(tester).look!;
     final gestures = <TutorGesture>[];
-    final subscription = _face(tester).gestures!.listen(gestures.add);
+    final subscription = _face(tester).gestures!
+        .where((g) => g != TutorGesture.flare)
+        .listen(gestures.add);
     addTearDown(subscription.cancel);
     var browLifts = 0;
     final cueSubscription = look.cues.listen((_) => browLifts++);
@@ -488,7 +490,9 @@ void main() {
   ) async {
     await _open(tester, onSignIn: (_) async => false, playIntro: false);
     final gestures = <TutorGesture>[];
-    final subscription = _face(tester).gestures!.listen(gestures.add);
+    final subscription = _face(tester).gestures!
+        .where((g) => g != TutorGesture.flare)
+        .listen(gestures.add);
     addTearDown(subscription.cancel);
     final look = _face(tester).look!;
 
@@ -518,13 +522,79 @@ void main() {
     expect(gestures, [TutorGesture.blink]);
   });
 
+  group('where his face loads (the app, not these tests)', () {
+    setUp(() => TutorCharacter.debugLoads = true);
+    tearDown(() => TutorCharacter.debugLoads = null);
+
+    testWidgets('the intro waits for his face, then runs as always from '
+        'there: he fades in reading, looks around with a blink, sees you, '
+        'says hello', (tester) async {
+      final voice = await _openWithVoice(tester);
+      final gestures = <TutorGesture>[];
+      final subscription = _face(tester).gestures!
+          .where((g) => g != TutorGesture.flare)
+          .listen(gestures.add);
+      addTearDown(subscription.cancel);
+      final look = _face(tester).look!;
+
+      // A cold start: his face is still loading, then drawn unseen for a
+      // moment. Nothing of the intro yet.
+      await tester.pump(const Duration(milliseconds: 1000));
+      expect(
+        _opacity(tester, find.byType(TutorCharacter)),
+        inExclusiveRange(0, 0.01),
+      );
+      expect(look.target, Offset.zero);
+      expect(gestures, isEmpty);
+      expect(voice.calls, ['load']);
+
+      // It shows: the intro from its start (its fade from the next frame, as
+      // in the app).
+      _face(tester).onShown!();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(look.target.dx, greaterThan(0.3)); // reading, up and aside
+      expect(
+        _opacity(tester, find.byType(TutorCharacter)),
+        inExclusiveRange(0, 1),
+      );
+      await tester.pump(const Duration(milliseconds: 600)); // 1.1 s in
+      expect(_opacity(tester, find.byType(TutorCharacter)), 1);
+      expect(look.target.dx, lessThan(-0.3));
+      expect(gestures, [TutorGesture.blink]);
+      await tester.pump(const Duration(milliseconds: 800)); // 1.9 s in
+      expect(_face(tester).mood, TutorMood.hello);
+      expect(voice.calls, ['load']);
+      await tester.pump(const Duration(milliseconds: 100)); // 2.0 s in
+      expect(voice.calls, ['load', 'play']);
+      // A second word that it shows changes nothing.
+      _face(tester).onShown!();
+      await tester.pump(const Duration(seconds: 8));
+      expect(gestures, [TutorGesture.blink]);
+      expect(voice.calls, ['load', 'play']);
+    });
+
+    testWidgets('a face that never loads holds the intro up 1.5 s at most', (
+      tester,
+    ) async {
+      final voice = await _openWithVoice(tester);
+      await tester.pump(const Duration(milliseconds: 1500 + _speakMs - 10));
+      expect(voice.calls, ['load']);
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(voice.calls, ['load', 'play']);
+      await tester.pump(const Duration(seconds: 8));
+    });
+  });
+
   testWidgets('the nudge waits until he has finished, then comes once', (
     tester,
   ) async {
     final greeting = Greeting.hallo;
     await _openWithVoice(tester);
     final gestures = <TutorGesture>[];
-    final subscription = _face(tester).gestures!.listen(gestures.add);
+    final subscription = _face(tester).gestures!
+        .where((g) => g != TutorGesture.flare)
+        .listen(gestures.add);
     addTearDown(subscription.cancel);
     final nudge = _invitation(greeting, Invitation.end) + 4000;
     var now = await _until(tester, 0, nudge - 10);
@@ -618,7 +688,9 @@ void main() {
     // Nothing keeps moving: no look-around, no blink, no hello, no look
     // down at the buttons.
     final gestures = <TutorGesture>[];
-    final subscription = _face(tester).gestures!.listen(gestures.add);
+    final subscription = _face(tester).gestures!
+        .where((g) => g != TutorGesture.flare)
+        .listen(gestures.add);
     addTearDown(subscription.cancel);
     await tester.pump(const Duration(seconds: 8));
     expect(_face(tester).mood, TutorMood.neutral);

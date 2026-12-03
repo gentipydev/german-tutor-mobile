@@ -350,8 +350,9 @@ void main() {
       }
     });
 
-    test('every reply is taken in first, with a closed smile and a nod, or '
-        'a tilt for the advanced', () {
+    test('every reply is taken in first, with a closed smile and a nod (for '
+        '"Stark" the smile comes with the word), or a tilt for the '
+        'advanced', () {
       expect(
         {
           for (final MapEntry(:key, :value)
@@ -362,7 +363,7 @@ void main() {
           CefrLevel.a0: (TutorMood.encouraging, TutorGesture.nod),
           CefrLevel.a1: (TutorMood.encouraging, TutorGesture.nod),
           CefrLevel.a2: (TutorMood.welcome, TutorGesture.nod),
-          CefrLevel.b1: (TutorMood.welcome, TutorGesture.nod),
+          CefrLevel.b1: (TutorMood.attentive, TutorGesture.nod),
           CefrLevel.b2: (TutorMood.attentive, TutorGesture.tilt),
           CefrLevel.c1: (TutorMood.attentive, TutorGesture.tilt),
         },

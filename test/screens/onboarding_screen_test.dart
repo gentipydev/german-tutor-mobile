@@ -11,9 +11,12 @@ import 'package:german_tutor_mobile/screens/onboarding_lines.dart';
 import 'package:german_tutor_mobile/screens/onboarding_screen.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/widgets/answer_chip.dart';
+import 'package:german_tutor_mobile/widgets/speech_bubble.dart';
 import 'package:german_tutor_mobile/widgets/tutor_character.dart';
+import 'package:german_tutor_mobile/widgets/tutor_life.dart';
 import 'package:german_tutor_mobile/widgets/tutor_orb.dart';
 import 'package:german_tutor_mobile/widgets/tutor_presence.dart';
+import 'package:german_tutor_mobile/widgets/tutor_stage.dart';
 
 /// Stands in for Nico's recorded voice: silent, it notes what it's asked,
 /// and runs the cues it's given on the clock, as if the clip played from
@@ -88,6 +91,7 @@ const _afterClosingMs = 650; // the same after the closing line
 const _aheadMs = 600; // a tap goes on, after the closing line's words start
 const _stallMs = 500;
 const _patienceMs = 600; // how long a line may keep the page waiting
+const _replyInMs = 200; // his reply's bubble coming in
 
 /// When the bridge's line starts, its answers start coming in and they're
 /// all in (and take taps), in ms after the hand-over.
@@ -133,8 +137,22 @@ class _Page {
   _FakeVoice voice(OnboardingLine line) => voices[line.clip]!;
 }
 
+/// The gestures taps get, as the test lists them, one tap after another; a
+/// nod for each once they run out. (The page's own vary at random.)
+class _Taps extends TapReactions {
+  _Taps(this.script);
+
+  final List<List<TutorGesture>> script;
+  int _next = 0;
+
+  @override
+  List<TutorGesture> next({bool yes = false}) =>
+      _next < script.length ? script[_next++] : TapReactions.nod;
+}
+
 Future<_Page> _open(
   WidgetTester tester, {
+  List<List<TutorGesture>> taps = const [],
   bool loads = true,
   bool stalls = false,
   Future<bool>? Function(String asset)? loading,
@@ -166,6 +184,7 @@ Future<_Page> _open(
       home: OnboardingScreen(
         presence: presence,
         onDone: done.add,
+        taps: _Taps(taps),
         voice: (asset, lipSync, {VisemeTrack? track}) =>
             voices[asset] = _FakeVoice(
               asset,
@@ -228,7 +247,9 @@ final _weiter = find.text('Weiter');
 /// Records the face's gestures from now on.
 List<TutorGesture> _gestures(WidgetTester tester) {
   final gestures = <TutorGesture>[];
-  final sub = _face(tester).gestures!.listen(gestures.add);
+  final sub = _face(tester).gestures!
+      .where((g) => g != TutorGesture.flare)
+      .listen(gestures.add);
   addTearDown(sub.cancel);
   return gestures;
 }
@@ -320,6 +341,83 @@ Future<int> _toStyles(WidgetTester tester, int now) async {
 Future<void> _tapAnywhere(WidgetTester tester) async {
   await tester.tapAt(tester.getCenter(find.byType(TutorCharacter)));
   await tester.pump();
+}
+
+/// The speech bubble [text] is in (none if it isn't in one).
+Finder _bubbleOf(String text) =>
+    find.ancestor(of: find.text(text), matching: find.byType(SpeechBubble));
+
+/// How far in the bubble holding [text] is; null if [text] isn't in one.
+double? _shown(WidgetTester tester, String text) {
+  final bubble = _bubbleOf(text);
+  if (bubble.evaluate().isEmpty) return null;
+  return tester.widget<SpeechBubble>(bubble).shown.value;
+}
+
+/// How big the bubble holding [text] is drawn, for its laid-out size.
+double _bubbleScale(WidgetTester tester, String text) {
+  final box = find
+      .descendant(of: _bubbleOf(text), matching: find.byType(DecoratedBox))
+      .first;
+  return tester.getRect(box).width / tester.getSize(box).width;
+}
+
+/// One frame of a reply's bubble: when, and how far in it was (null: gone).
+typedef _Frame = ({int at, double? shown});
+
+/// Pumps frame by frame from [now] until [over], noting at each frame how
+/// far in the bubble holding [reply] is, and that it's the only bubble on
+/// the page; returns the time it was over.
+Future<int> _watchBubble(
+  WidgetTester tester,
+  int now,
+  String reply,
+  bool Function() over,
+  List<_Frame> frames,
+) async {
+  var t = now;
+  while (true) {
+    final bubbles = find.byType(SpeechBubble).evaluate().length;
+    expect(bubbles, _bubbleOf(reply).evaluate().length, reason: 'at $t');
+    frames.add((at: t, shown: _shown(tester, reply)));
+    if (over()) return t;
+    await tester.pump(const Duration(milliseconds: 16));
+    t += 16;
+    if (t - now > 20000) fail('"$reply" never went');
+  }
+}
+
+/// A reply's bubble, [frames] from before it came until what follows: it
+/// came in, from nothing and from 0.97 at its tail, over [_replyInMs],
+/// stayed, and went out over the words' [_clearMs], steadily, without a
+/// jump, before what followed; returns when it came.
+int _expectInAndOut(WidgetTester tester, List<_Frame> frames) {
+  final shown = [
+    for (final f in frames)
+      if (f.shown != null) f,
+  ];
+  expect(shown, isNotEmpty);
+  final came = shown.first.at;
+  expect(shown.first.shown, lessThan(0.25), reason: 'it comes in softly');
+  final whole = shown.firstWhere((f) => f.shown == 1).at;
+  expect(whole - came, inInclusiveRange(_replyInMs - 32, _replyInMs + 16));
+  for (var i = 1; shown[i].at <= whole; i++) {
+    expect(shown[i].shown!, greaterThanOrEqualTo(shown[i - 1].shown!));
+  }
+  // Out: from its last frame whole on, it only fades, a little a frame,
+  // to (nearly) nothing, and then it's gone.
+  final out = shown.sublist(shown.lastIndexWhere((f) => f.shown == 1));
+  expect(out.length, greaterThan(10));
+  for (var i = 1; i < out.length; i++) {
+    expect(out[i].shown!, lessThanOrEqualTo(out[i - 1].shown!));
+    expect(out[i - 1].shown! - out[i].shown!, lessThan(0.2));
+  }
+  expect(out.last.shown, lessThan(0.05));
+  expect(
+    out.last.at - out.first.at,
+    inInclusiveRange(_clearMs - 32, _clearMs + 16),
+  );
+  return came;
 }
 
 void main() {
@@ -417,13 +515,13 @@ void main() {
     now = await _until(tester, now, eyesBack + 130);
     expect(_face(tester).mood, TutorMood.asking);
 
-    // He waits, curious, glancing about; after a while, just attentive.
+    // He waits, curious, glancing about, for as long as it's open.
     final end = _bridgeClip + line.end;
     now = await _until(tester, now, end + 1100);
     expect(look.autoGlances, isTrue);
     expect(_face(tester).mood, TutorMood.asking);
-    now = await _until(tester, now, end + 5100);
-    expect(_face(tester).mood, TutorMood.attentive);
+    now = await _until(tester, now, end + 9000);
+    expect(_face(tester).mood, TutorMood.asking);
     expect(find.byType(TutorOrb), findsNothing);
     expect(find.text(OnboardingLine.level.text), findsNothing);
     await _until(tester, now, now + 3000);
@@ -669,8 +767,8 @@ void main() {
     expect(page.done.single.goals, isEmpty);
   });
 
-  testWidgets('he looks back up at "bist du", tilts at the question\'s end '
-      'and then waits, glancing about', (tester) async {
+  testWidgets('he looks back up at "bist du", curious from then on (no tilt '
+      'on top of that look\'s own), and waits, glancing about', (tester) async {
     final page = await _open(tester);
     final look = page.presence.look;
     const line = OnboardingLine.level;
@@ -681,13 +779,16 @@ void main() {
     final gestures = _gestures(tester);
     now = await _until(tester, now, clip + line.eyesBack! + 10);
     expect(look.activeSource, isNot(TutorLookSource.event));
-    now = await _until(tester, now, clip + line.end - 200 + 10);
-    expect(gestures, [TutorGesture.tilt]);
+    expect(_face(tester).mood, TutorMood.attentive);
+    now = await _until(tester, now, clip + line.eyesBack! + 130);
+    expect(_face(tester).mood, TutorMood.asking);
     now = await _until(tester, now, clip + line.end + 900);
+    expect(gestures, isEmpty);
     expect(look.autoGlances, isFalse);
     now = await _until(tester, now, clip + line.end + 1100);
     expect(look.autoGlances, isTrue);
-    expect(_face(tester).mood, TutorMood.attentive);
+    now = await _until(tester, now, clip + line.end + 9000);
+    expect(_face(tester).mood, TutorMood.asking);
   });
 
   // A level is a whole answer: he takes it in, replies, and holds his smile.
@@ -792,20 +893,15 @@ void main() {
     });
   }
 
-  // Whenever it's tapped: while he asks, right after the question's tilt,
-  // after the blink its eyes came back with, or much later.
+  // Whenever it's tapped: while he asks, right after the question's end, or
+  // much later.
   for (final (level, gesture) in const [
     ('A0 · Ganz neu', TutorGesture.nod),
     ('B1 · Alltag & Gespräche', TutorGesture.nod),
     ('C1+ · Fortgeschritten', TutorGesture.tilt),
   ]) {
     for (final ms in const [700, 1330, 2300, 2600, 3200, 9000]) {
-      // His tilt at the question's end goes on to 3.4 s or so: a nod instead
-      // of tilting again from there.
-      final tilting = ms > 2250 && ms < 3800;
-      final shown = gesture == TutorGesture.tilt && tilting
-          ? TutorGesture.nod
-          : gesture;
+      final shown = gesture;
       testWidgets('"$level" gets its ${shown.name}, and his eyes, whenever '
           'it\'s tapped ($ms ms)', (tester) async {
         final page = await _open(tester);
@@ -840,8 +936,13 @@ void main() {
     expect(_chipWidget(tester, a0).selected, isFalse);
     expect(_chipWidget(tester, c1).selected, isTrue);
     expect(_face(tester).mood, _replyTo(c1).takesIn!.$1);
-    // He has nodded: no tilt on top of it. His eyes go to the new one.
-    expect(gestures, [TutorGesture.nod, TutorGesture.blink]);
+    // He has nodded: no tilt on top of it (his head can't take one yet), but
+    // his brows go up at the change. His eyes go to the new one.
+    expect(gestures, [
+      TutorGesture.nod,
+      TutorGesture.blink,
+      TutorGesture.browFlash,
+    ]);
     expect(page.presence.look.activeSource, TutorLookSource.touch);
 
     now = await _until(tester, now, picked + _takeInMs - 10);
@@ -914,7 +1015,7 @@ void main() {
     final picked = now;
     expect(page.voice(_closingTo(a0)).calls, ['load', 'play', 'stop']);
     expect(lips.viseme, TutorViseme.closed);
-    expect(_face(tester).mood, TutorMood.welcome);
+    expect(_face(tester).mood, TutorMood.attentive); // he smiles on "Stark"
     expect(_chipWidget(tester, b1).selected, isTrue);
 
     final line = _closingTo(b1);
@@ -1012,11 +1113,21 @@ void main() {
     expect(voice.calls, ['load', 'play', 'stop']);
   });
 
-  testWidgets('each of several taps gets something of its own: never the same '
-      'gesture twice in a row, and no blink on top of a mood\'s own', (
-    tester,
-  ) async {
-    await _open(tester);
+  testWidgets('each of several taps gets his glance and the gestures picked '
+      'for it; a nod too soon after another is left out, and no blink goes on '
+      'top of a mood\'s own', (tester) async {
+    final page = await _open(
+      tester,
+      taps: const [
+        [TutorGesture.nod], // the bridge's
+        [TutorGesture.nod],
+        [TutorGesture.nod, TutorGesture.browFlash],
+        [TutorGesture.nod],
+        [TutorGesture.browFlash],
+        [],
+      ],
+    );
+    final look = page.presence.look;
     final q1 = await _toLevel(tester, 0);
     var now = await _until(tester, q1, q1 + 1000);
     now = await _answerLevel(tester, now);
@@ -1025,23 +1136,70 @@ void main() {
     await tester.tap(_chip('Leben & Alltag')); // welcome (blinks), a nod
     await tester.pump();
     expect(gestures, [TutorGesture.nod]);
-    now = await _until(tester, now, now + 1000);
-    await tester.tap(_chip('Leben & Alltag')); // unpicked: a blink
-    await tester.pump();
-    // (Not yet: the smile he took on is still blinking.)
-    expect(gestures, [TutorGesture.nod]);
-    now = await _until(tester, now, now + 400);
-    await tester.tap(_chip('Leben & Alltag')); // a nod again so soon
+    // His eyes went to it with the touch: a glance from here, not a stare.
+    expect(look.activeSource, TutorLookSource.event);
+    expect(look.target.dy, lessThan(0));
+    expect(look.headTarget, Offset.zero);
+    now = await _until(tester, now, now + 300);
+    await tester.tap(_chip('Reisen')); // a nod so soon: only the brows
     await tester.pump();
     expect(gestures, [TutorGesture.nod, TutorGesture.browFlash]);
     now = await _until(tester, now, now + 300);
-    await tester.tap(_chip('Reisen')); // too soon after a brow flash
+    // A nod again, and a brow flash instead would be the second in a row:
+    // left to the smile he took on, which is still blinking by itself.
+    await tester.tap(_chip('Beruf & Karriere'));
     await tester.pump();
     expect(gestures, [TutorGesture.nod, TutorGesture.browFlash]);
     now = await _until(tester, now, now + 3000);
     await tester.tap(_chip('Einfach aus Neugier'));
     await tester.pump();
-    expect(gestures.last, TutorGesture.tilt);
+    expect(gestures.sublist(2), [TutorGesture.browFlash]);
+    now = await _until(tester, now, now + 2000);
+    await tester.tap(_chip('Prüfung (Goethe / telc)')); // only his glance
+    await tester.pump();
+    expect(gestures.length, 3);
+    expect(look.activeSource, TutorLookSource.event);
+    // Unpicked: he only blinks.
+    now = await _until(tester, now, now + 2000);
+    await tester.tap(_chip('Reisen'));
+    await tester.pump();
+    expect(gestures.last, TutorGesture.blink);
+    await _until(tester, now, now + 6000);
+  });
+
+  testWidgets('a tap just after the question\'s closing nod still gets a '
+      'gesture: his head can\'t take another yet, so a brow flash', (
+    tester,
+  ) async {
+    await _open(tester);
+    final q1 = await _toLevel(tester, 0);
+    var now = await _until(tester, q1, q1 + 1000);
+    final start = await _answerLevel(tester, now);
+    const line = OnboardingLine.goals;
+    final clip = start + _speakMs;
+    now = await _until(tester, start, clip + line.end + 10);
+    final gestures = _gestures(tester);
+    // (He has just nodded at its end.)
+    now = await _until(tester, now, clip + line.end + 600);
+    await tester.tap(_chip('Einfach aus Neugier')); // welcome and a nod
+    await tester.pump();
+    expect(_face(tester).mood, TutorMood.welcome);
+    expect(gestures, [TutorGesture.browFlash]);
+    // Once his head is free again, a head gesture comes as asked.
+    now = await _until(tester, now, now + 1700);
+    await tester.tap(_chip('Leben & Alltag')); // welcome and a nod
+    await tester.pump();
+    expect(gestures, [TutorGesture.browFlash, TutorGesture.nod]);
+    // And right after that nod, the next tap gets a brow flash again (the
+    // last one was long enough ago).
+    now = await _until(tester, now, now + 300);
+    await tester.tap(_chip('Reisen')); // welcome and a nod
+    await tester.pump();
+    expect(gestures, [
+      TutorGesture.browFlash,
+      TutorGesture.nod,
+      TutorGesture.browFlash,
+    ]);
     await _until(tester, now, now + 6000);
   });
 
@@ -1354,8 +1512,9 @@ void main() {
       } else {
         now = await _until(tester, now, clip + line.end + 20);
         expect(_face(tester).mood, TutorMood.welcome);
+        // Then curious again, until something is picked.
         now = await _until(tester, now, clip + line.end + 1520);
-        expect(_face(tester).mood, TutorMood.encouraging);
+        expect(_face(tester).mood, TutorMood.asking);
       }
       now = await _until(tester, now, clip + line.end + 1600);
       expect(look.autoGlances, isTrue);
@@ -1685,10 +1844,11 @@ void main() {
     await tester.tap(_chip('B1 · Alltag & Gespräche'));
     await tester.pump();
     final picked = now;
-    // He has taken it in, and waits a little, smiling, for his voice.
+    // He has taken it in, and waits a little for his voice (his smile
+    // comes with his first word).
     now = await _until(tester, now, picked + _takeInMs + _patienceMs - 10);
     expect(_opacity(tester, find.text(OnboardingLine.level.text)), 1);
-    expect(_face(tester).mood, TutorMood.welcome);
+    expect(_face(tester).mood, TutorMood.attentive);
     // Then the line goes by without it, at the same pace.
     final clip = picked + _takeInMs + _patienceMs;
     now = await _untilShown(tester, now, reply.text);
@@ -1853,7 +2013,7 @@ void main() {
     expect(look.activeSource, isNot(TutorLookSource.event));
     now = await _until(tester, now, clip + line.end + 1100);
     expect(look.autoGlances, isTrue);
-    expect(_face(tester).mood, TutorMood.attentive);
+    expect(_face(tester).mood, TutorMood.asking);
     // His reply too: its words, its face and the beat after it.
     now = await _answerLevel(tester, now);
     expect(find.text(OnboardingLine.goals.text), findsOneWidget);
@@ -2275,6 +2435,181 @@ void main() {
     await _until(tester, now, now + 8000);
   });
 
+  for (final label in const [
+    'A0 · Ganz neu', // with the English under his reply to the goals
+    'B2 · Fließend & sicher',
+    'C1+ · Fortgeschritten', // the longest lines
+  ]) {
+    testWidgets('his three replies, and only they, are in his speech bubble: '
+        'it fades in from 0.97 over 200 ms as his words come, and out, '
+        'steadily, as the next question comes ($label)', (tester) async {
+      final page = await _open(tester);
+      // The bridge and the questions: no bubble.
+      var now = await _until(tester, 0, _offersIn + 10);
+      expect(find.byType(SpeechBubble), findsNothing);
+      final q1 = await _toLevel(tester, now);
+      now = await _until(tester, q1, q1 + 1000);
+      expect(find.byType(SpeechBubble), findsNothing);
+
+      // The level: the bubble comes where the reply's words always did,
+      // after his first word.
+      final levelReply = _replyTo(label);
+      await tester.tap(_chip(label));
+      await tester.pump();
+      final levelClip = now + _takeInMs;
+      var frames = <_Frame>[];
+      final q2 = await _watchBubble(
+        tester,
+        now,
+        levelReply.text,
+        () => find.text(OnboardingLine.goals.text).evaluate().isNotEmpty,
+        frames,
+      );
+      var came = _expectInAndOut(tester, frames);
+      expect(
+        came - levelClip - levelReply.clearAt!,
+        inInclusiveRange(_clearMs, _clearMs + 50),
+      );
+      final levelBeats = _takeInMs + levelReply.end + _afterReplyMs + _clearMs;
+      expect(q2 - now, inInclusiveRange(levelBeats, levelBeats + 60));
+      expect(find.byType(SpeechBubble), findsNothing);
+
+      // The goals: it comes as he starts to speak.
+      now = await _until(tester, q2, q2 + 800);
+      await tester.tap(_chip('Reisen'));
+      now = await _until(tester, now, now + 400);
+      final goalsReply = _goalsReplyTo(label);
+      await tester.tap(_weiter);
+      await tester.pump();
+      var pressed = now;
+      frames = [];
+      var scaleChecked = false;
+      final q3 = await _watchBubble(tester, now, goalsReply.text, () {
+        // On its first frame it's drawn a little small, growing.
+        if (!scaleChecked && _shown(tester, goalsReply.text) != null) {
+          scaleChecked = true;
+          final s = _shown(tester, goalsReply.text)!;
+          expect(
+            _bubbleScale(tester, goalsReply.text),
+            moreOrLessEquals(0.97 + 0.03 * s, epsilon: 0.002),
+          );
+          // Its English, for a beginner, is in it, under his words.
+          if (goalsReply.hintFor(CefrLevel.a0) case final hint?
+              when label.startsWith('A0')) {
+            expect(_bubbleOf(hint), findsOneWidget);
+            expect(
+              tester.getRect(find.text(hint)).top,
+              greaterThan(tester.getRect(find.text(goalsReply.text)).bottom),
+            );
+          }
+        }
+        return find.text(OnboardingLine.style.text).evaluate().isNotEmpty;
+      }, frames);
+      expect(scaleChecked, isTrue);
+      came = _expectInAndOut(tester, frames);
+      expect((came - (pressed + _takeInMs)).abs(), lessThanOrEqualTo(40));
+      final goalsBeats = _takeInMs + goalsReply.end + _afterReplyMs + _clearMs;
+      expect(q3 - pressed, inInclusiveRange(goalsBeats, goalsBeats + 80));
+      expect(find.byType(SpeechBubble), findsNothing);
+
+      // The styles: the closing line, in its bubble as he starts; it fades
+      // out before he's handed on.
+      now = await _until(tester, q3, q3 + 800);
+      await tester.tap(_chip('Frei sprechen'));
+      now = await _until(tester, now, now + 400);
+      await tester.tap(_weiter);
+      await tester.pump();
+      pressed = now;
+      const closing = OnboardingLine.closing;
+      frames = [];
+      final done = await _watchBubble(
+        tester,
+        now,
+        closing.text,
+        () => page.done.isNotEmpty,
+        frames,
+      );
+      came = _expectInAndOut(tester, frames);
+      expect((came - (pressed + _takeInMs)).abs(), lessThanOrEqualTo(40));
+      final closingBeats = _takeInMs + closing.end + _afterClosingMs + _clearMs;
+      expect(done - pressed, inInclusiveRange(closingBeats, closingBeats + 80));
+      await _until(tester, done, done + 3000);
+    });
+  }
+
+  testWidgets('"Nur kurz mein Niveau": his reply to the level, the closing '
+      'line, is in his bubble too, in and out the same way', (tester) async {
+    final page = await _open(tester);
+    final q1 = await _toLevel(tester, 0, offer: _brief);
+    var now = await _until(tester, q1, q1 + 1000);
+    const label = 'B1 · Alltag & Gespräche';
+    final line = _closingTo(label);
+    await tester.tap(_chip(label));
+    await tester.pump();
+    final clip = now + _takeInMs;
+    final frames = <_Frame>[];
+    now = await _watchBubble(
+      tester,
+      now,
+      line.text,
+      () => page.done.isNotEmpty,
+      frames,
+    );
+    final came = _expectInAndOut(tester, frames);
+    expect(
+      came - clip - line.clearAt!,
+      inInclusiveRange(_clearMs, _clearMs + 50),
+    );
+    await _until(tester, now, now + 3000);
+  });
+
+  testWidgets('a tap ahead while the bubble is still coming in: it turns '
+      'and fades out from where it was, without a jump', (tester) async {
+    await _open(tester);
+    final q1 = await _toLevel(tester, 0);
+    var now = await _until(tester, q1, q1 + 1000);
+    now = await _answerLevel(tester, now);
+    now = await _until(tester, now, now + 800);
+    await tester.tap(_chip('Reisen'));
+    now = await _until(tester, now, now + 400);
+    await tester.tap(_weiter);
+    await tester.pump();
+    now = await _untilShown(tester, now, _goalsReply.text);
+    now = await _until(tester, now, now + 80); // half-way in
+    final from = _shown(tester, _goalsReply.text)!;
+    expect(from, inExclusiveRange(0.2, 1.0));
+    await _tapAnywhere(tester);
+    var last = from;
+    while (find.text(OnboardingLine.style.text).evaluate().isEmpty) {
+      now = await _until(tester, now, now + 16);
+      final shown = _shown(tester, _goalsReply.text);
+      if (shown == null) break;
+      expect(last - shown, lessThan(0.2));
+      expect(shown, lessThanOrEqualTo(last + 0.15)); // at most a frame more
+      last = shown;
+    }
+    expect(last, lessThan(0.05));
+    await _until(tester, now, now + 6000);
+  });
+
+  testWidgets('with reduce motion his reply\'s bubble is simply there', (
+    tester,
+  ) async {
+    await _open(tester, reduceMotion: true);
+    var now = await _until(tester, 0, _breathMs + 3500);
+    await tester.tap(_chip(_full));
+    await tester.pump();
+    now = await _until(tester, now, now + _nextMs + 50);
+    now = await _until(tester, now, now + 3000);
+    const label = 'A2 · Einfache Sätze';
+    await tester.tap(_chip(label));
+    await tester.pump();
+    now = await _untilShown(tester, now, _replyTo(label).text);
+    expect(_shown(tester, _replyTo(label).text), 1);
+    expect(_bubbleScale(tester, _replyTo(label).text), 1);
+    await _until(tester, now, now + 8000);
+  });
+
   for (final size in const [Size(440, 956), Size(375, 667), Size(390, 844)]) {
     for (final textScale in const [1.0, 1.3, 2.0]) {
       testWidgets('the bridge and every question fit under Nico, never over '
@@ -2355,6 +2690,16 @@ void main() {
             expect(tester.takeException(), isNull);
             final words = tester.getRect(find.text(line.text));
             expect(words.top, greaterThanOrEqualTo(figureBottom));
+            // His bubble, tail and all: right under him, never over him.
+            final bubble = tester.getRect(_bubbleOf(line.text));
+            expect(bubble.top, greaterThanOrEqualTo(figureBottom));
+            expect(
+              bubble.top - figureBottom,
+              lessThanOrEqualTo(TutorStage.figureGap + 0.5),
+            );
+            expect(bubble.bottom, lessThanOrEqualTo(size.height - 34));
+            expect(bubble.left, greaterThanOrEqualTo(0));
+            expect(bubble.right, lessThanOrEqualTo(size.width));
             expect(words.bottom, lessThanOrEqualTo(size.height - 34));
             expect(words.left, greaterThanOrEqualTo(0));
             expect(words.right, lessThanOrEqualTo(size.width));
@@ -2367,6 +2712,7 @@ void main() {
               '${scale.toStringAsFixed(2)}',
             );
             if (find.text(line.hint ?? '').evaluate().isNotEmpty) {
+              expect(_bubbleOf(line.hint!), findsOneWidget);
               final hint = tester.getRect(find.text(line.hint!));
               expect(hint.top, greaterThanOrEqualTo(words.bottom));
               expect(hint.bottom, lessThanOrEqualTo(size.height - 34));
@@ -2428,6 +2774,11 @@ void main() {
           expect(tester.takeException(), isNull);
           final words = tester.getRect(find.text(line.text));
           expect(words.top, greaterThanOrEqualTo(nico.center.dy + drawn / 2));
+          final bubble = tester.getRect(_bubbleOf(line.text));
+          expect(bubble.top, greaterThanOrEqualTo(nico.center.dy + drawn / 2));
+          expect(bubble.bottom, lessThanOrEqualTo(size.height - 34));
+          expect(bubble.left, greaterThanOrEqualTo(0));
+          expect(bubble.right, lessThanOrEqualTo(size.width));
           expect(words.bottom, lessThanOrEqualTo(size.height - 34));
           expect(words.left, greaterThanOrEqualTo(0));
           expect(words.right, lessThanOrEqualTo(size.width));
@@ -2446,4 +2797,38 @@ void main() {
       }
     }
   }
+
+  testWidgets('his nostrils widen with the breath before he speaks and on a '
+      'word he nods on, never twice within 2.5 s; not with reduce motion', (
+    tester,
+  ) async {
+    for (final reduceMotion in [false, true]) {
+      await _open(tester, reduceMotion: reduceMotion);
+      final clock = tester.binding.clock;
+      final t0 = clock.now();
+      final flares = <int>[];
+      final sub = _face(tester).gestures!
+          .where((g) => g == TutorGesture.flare)
+          .listen((_) => flares.add(clock.now().difference(t0).inMilliseconds));
+      // The breath before the bridge: a quarter of a second before it.
+      var now = await _until(tester, 0, _bridgeClip - 10);
+      expect(flares, reduceMotion ? isEmpty : hasLength(1));
+      if (!reduceMotion) {
+        expect(flares.single, closeTo(_bridgeClip - 250, 40));
+        final q1 = await _toLevel(tester, now);
+        now = await _until(tester, q1, q1 + 1000);
+        // Answered a second after he breathed in for the question: no
+        // second breath so soon for the reply, but one on a word he nods on.
+        now = await _answerLevel(tester, now);
+        now = await _until(tester, now, now + 6000);
+        expect(flares.length, greaterThanOrEqualTo(3));
+        for (var i = 1; i < flares.length; i++) {
+          expect(flares[i] - flares[i - 1], greaterThanOrEqualTo(2500));
+        }
+      }
+      await _until(tester, now, now + 3000);
+      unawaited(sub.cancel());
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
 }

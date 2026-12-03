@@ -16,6 +16,7 @@ import '../widgets/app_toast.dart';
 import '../widgets/rise.dart';
 import '../widgets/sign_in_button.dart';
 import '../widgets/tutor_character.dart';
+import '../widgets/tutor_life.dart';
 import '../widgets/tutor_presence.dart';
 import '../widgets/tutor_stage.dart';
 import '../widgets/tutor_tilt.dart';
@@ -44,7 +45,10 @@ import 'greetings.dart';
 ///
 /// Everything his words time runs off the recording's own position, so it
 /// stays with his voice. Without his voice the page keeps fixed times and
-/// is in place after about 4 s.
+/// is in place after about 4 s. The intro starts once his face can be seen:
+/// on a cold start his face takes a moment to load and be drawn, and the
+/// intro waits for it (at most 1.5 s), so he fades in as above rather than
+/// popping in.
 ///
 /// Then a finger anywhere aims him (his glow drifts the same way), a tap on
 /// his face gets a gesture, and tilting the phone gives a subtle parallax.
@@ -159,6 +163,13 @@ class _SignInScreenState extends State<SignInScreen>
   static const _readingAt = Offset(0.55, 0.32);
   static const _aroundAt = Offset(-0.6, 0.12);
 
+  /// The intro waits for his face to show, at most this long. On a cold
+  /// start it loads in 0.25 to 0.7 s and then takes up to 0.35 s more to be
+  /// drawn (iPhone 17 Pro Max simulator, debug, 2026-12-02); started without
+  /// it, the intro's fade had run before he could be seen, and he popped in
+  /// just before its blink.
+  static const _faceWaitMs = 1500;
+
   /// How long Nico welcomes a learner who just signed in, when his voice
   /// can't say it.
   static const _welcomeTime = Duration(milliseconds: 1600);
@@ -182,7 +193,10 @@ class _SignInScreenState extends State<SignInScreen>
     duration: const Duration(milliseconds: _introMs),
   );
   late final _glowIn = _span(0, 900);
-  late final _nicoIn = _span(150, 850);
+  // His fade starts just above 0, unseen, so his face is drawn from the
+  // moment it loads: its first drawing takes a moment, which passes before
+  // the intro starts ([_start]).
+  late final _nicoIn = _span(150, 850).drive(Tween(begin: 1 / 255, end: 1.0));
   // The greeting rises as he says it ("Ha-" starts 0.45 s into the hello).
   late final _greetingIn = _span(2050, 2500);
 
@@ -280,6 +294,7 @@ class _SignInScreenState extends State<SignInScreen>
     track: _greeting.mouth,
   );
   bool? _voiceLoaded;
+  late final Future<bool> _voiceLoading;
 
   /// Nico saying "Herzlich willkommen!", ready before anyone has signed in,
   /// and whether it loaded (null while loading).
@@ -292,6 +307,7 @@ class _SignInScreenState extends State<SignInScreen>
 
   _Phase _phase = _Phase.ready;
   bool _started = false;
+  bool _introBegun = false; // his face can be seen: the intro has started
   final _ready = <SignInProvider>{}; // it's there: taps sign in
   SignInProvider? _busyWith; // the sign-in running
   bool _rowOpening = false; // the row has started to open
@@ -351,16 +367,53 @@ class _SignInScreenState extends State<SignInScreen>
     _welcomeVoice.load().then((loaded) {
       if (mounted) _welcomeLoaded = loaded;
     });
-    final loading = _voice.load()
+    _voiceLoading = _voice.load()
       ..then((loaded) {
         if (mounted) _voiceLoaded = loaded;
       });
     if (context.reduceMotion) {
       _finishIntro();
-      // No intro to wait for: he says it as soon as he can.
-      loading.then((loaded) {
-        if (loaded && mounted && _phase == _Phase.ready) _voice.play();
-      });
+      _sayAtOnce();
+      return;
+    }
+    if (!TutorCharacter.loads || TutorCharacter.shownAt(_nico.face)) {
+      _beginIntro();
+      return;
+    }
+    // His face isn't shown yet (a cold start: it's loading, then drawn unseen
+    // for a moment, see [_nicoIn]): the intro waits for it ([_faceShown]),
+    // so he fades in glancing up and aside as it was made to, rather than
+    // popping in late, just before its blink. A face handed over as it is
+    // counts once this page has it; and the intro doesn't wait for longer
+    // than [_faceWaitMs].
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && TutorCharacter.shownAt(_nico.face)) _beginIntro();
+    });
+    _at(_faceWaitMs, _beginIntro);
+  }
+
+  /// His face shows: the intro starts, if it was waiting for it.
+  void _faceShown() {
+    if (mounted) _beginIntro();
+  }
+
+  /// With reduce motion there's no intro to wait for: he says it as soon as
+  /// he can.
+  void _sayAtOnce() {
+    _voiceLoading.then((loaded) {
+      if (loaded && mounted && _phase == _Phase.ready) _voice.play();
+    });
+  }
+
+  /// The intro, from the moment his face can be seen (once).
+  void _beginIntro() {
+    if (_introBegun || !mounted) return;
+    _introBegun = true;
+    if (context.reduceMotion) {
+      // Reduce motion came on while his face loaded: everything is in place
+      // already ([didChangeDependencies]).
+      _finishIntro();
+      _sayAtOnce();
       return;
     }
     // Busy as he fades in: up and aside, as if reading...
@@ -393,7 +446,15 @@ class _SignInScreenState extends State<SignInScreen>
         if (_voiceLoaded == true && _phase == _Phase.ready) _lipSync.expect();
       }),
     );
+    _at(_speakMs - TutorFlares.inhaleLead.inMilliseconds, _breatheIn);
     _at(_speakMs, _speak);
+  }
+
+  /// The breath before he speaks: his nostrils widen a touch.
+  void _breatheIn() {
+    if (!context.reduceMotion && _voiceLoaded == true) {
+      _gestures.add(TutorGesture.flare);
+    }
   }
 
   /// He says it all, and what his words time comes as he gets to it, read
@@ -511,6 +572,8 @@ class _SignInScreenState extends State<SignInScreen>
   void _settle() {
     setState(() => _settled = true);
     _look.autoGlances = _phase == _Phase.ready;
+    // The small shifts of his eyes sometimes go the buttons' way.
+    if (_phase == _Phase.ready) _look.interestIn(_rowKey, faceKey: _faceKey);
     if (!context.reduceMotion) _tilt.start();
   }
 
@@ -522,7 +585,8 @@ class _SignInScreenState extends State<SignInScreen>
     _nudge.forward(from: 0);
   }
 
-  /// Runs [action] [ms] from now (from the start, when called by [_start]).
+  /// Runs [action] [ms] from now (from the intro's start, when called by
+  /// [_beginIntro]).
   void _at(int ms, VoidCallback action) => _timers.add(
     Timer(Duration(milliseconds: ms), () {
       if (mounted) action();
@@ -565,7 +629,9 @@ class _SignInScreenState extends State<SignInScreen>
     _saidIt();
     _look.release();
     // The "thinking" mood moves his eyes itself.
-    _look.autoGlances = false;
+    _look
+      ..autoGlances = false
+      ..interestIn(null);
     try {
       final signedIn = await widget.onSignIn(provider);
       if (!mounted) return;
@@ -601,6 +667,7 @@ class _SignInScreenState extends State<SignInScreen>
       _at(_welcomeTime.inMilliseconds, _moveOn);
       return;
     }
+    if (!context.reduceMotion) _gestures.add(TutorGesture.flare);
     _welcomeVoice.play(
       cues: [
         ClipCue(
@@ -693,6 +760,7 @@ class _SignInScreenState extends State<SignInScreen>
               // The whole screen tracks touches (above), so the face itself
               // only reacts to taps.
               onTapReact: true,
+              onShown: _faceShown,
             ),
           ),
         ),

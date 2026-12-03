@@ -1,6 +1,7 @@
-// The flex mouth, run over the real recordings and their hand-timed tracks
-// exactly as the app does it: VoiceClip.follow at 60 frames a second, then
-// the mouth once per frame.
+// The mouth, run over the real recordings and their hand-timed tracks exactly
+// as the app does it: VoiceClip.follow at 60 frames a second, then the mouth
+// once per frame. First the mixer (when the jaw and lips move), then the
+// eight pictures that show it.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -63,6 +64,59 @@ List<_Moment> _play(
         mixer.open,
         mixer.shape,
         mixer.relax,
+      ),
+    );
+  }
+  return out;
+}
+
+class _Shown {
+  _Shown(
+    this.ms,
+    this.viseme,
+    this.open,
+    this.shape,
+    this.showing,
+    this.picture,
+  );
+  final double ms;
+  final TutorViseme viseme;
+  final double open;
+  final double shape;
+  final bool showing;
+  final MouthPicture picture;
+}
+
+/// What the face is sent over a whole clip and [tail] after it, exactly as
+/// the app runs it: VoiceClip.follow, then FlexMouth once per frame.
+List<_Shown> _pictures(
+  String asset, {
+  VisemeTrack? track,
+  TutorMood mood = TutorMood.neutral,
+  Duration tail = const Duration(milliseconds: 3000),
+}) {
+  final lipSync = TutorLipSync()..lead = MouthMixer.lead;
+  final frames = VoiceClip.analyse(File('assets/$asset').readAsBytesSync());
+  final clip = VoiceClip(asset, lipSync, track: track)..frames = frames;
+  final length = VoiceAnalyzer.frame * frames.length;
+  final mouth = FlexMouth();
+  final out = <_Shown>[];
+  for (var t = Duration.zero; t < length + tail; t += _frame) {
+    if (t < length) {
+      // ignore: invalid_use_of_visible_for_testing_member
+      clip.follow(t, _frame);
+    } else {
+      lipSync.stop();
+    }
+    mouth.advance(_dt, lipSync, mood);
+    out.add(
+      _Shown(
+        t.inMicroseconds / 1000,
+        lipSync.viseme,
+        mouth.jawOpen,
+        mouth.lipShape,
+        mouth.showing,
+        mouth.picture,
       ),
     );
   }
@@ -371,6 +425,248 @@ void main() {
     });
   });
 
+  group('the eight pictures', () {
+    test('every change of picture has a way through neighbours', () {
+      for (final a in MouthPicture.values) {
+        for (final b in MouthPicture.values) {
+          var at = a;
+          for (var steps = 0; at != b; steps++) {
+            final next = at.toward(b);
+            expect(at.next, contains(next), reason: '$a to $b by $at');
+            at = next;
+            expect(steps, lessThan(5), reason: '$a to $b');
+          }
+        }
+        // Neighbours are mutual.
+        for (final n in a.next) {
+          expect(n.next, contains(a));
+        }
+      }
+      expect(
+        MouthPicture.openAh.toward(MouthPicture.roundO),
+        MouthPicture.halfOpen,
+      );
+      expect(
+        MouthPicture.halfOpen.toward(MouthPicture.roundO),
+        MouthPicture.halfRound,
+      );
+      expect(
+        MouthPicture.smileOpen.toward(MouthPicture.rest),
+        MouthPicture.smileTeeth,
+      );
+    });
+
+    final clips = <(String, String, VisemeTrack?)>[
+      for (final g in Greeting.all) (g.text, g.clip, g.mouth),
+      ('Herzlich willkommen!', Welcome.clip, Welcome.mouth),
+      for (final l in OnboardingLine.all) (l.clip, l.clip, l.mouth),
+      // As in a live lesson: the shapes guessed from the sound.
+      for (final g in Greeting.all) ('${g.text} (guessed)', g.clip, null),
+    ];
+    for (final (text, asset, track) in clips) {
+      test(text, () {
+        final frames = _pictures(asset, track: track);
+        final speaking = frames.where((f) => f.showing).toList();
+        expect(speaking, isNotEmpty);
+
+        // The lips part and close on the frames the mixer says: the timing
+        // is the mixer's, untouched. (Lips that have only just met stay met
+        // for a second frame.)
+        var closedFor = 0;
+        for (final f in speaking) {
+          closedFor = f.picture == MouthPicture.rest ? closedFor + 1 : 0;
+          if (f.open >= MouthPictures.opens && closedFor > 2) {
+            fail('still closed at ${f.ms} with the jaw at ${f.open}');
+          }
+          if (f.open < MouthPictures.stays) {
+            expect(f.picture, MouthPicture.rest, reason: 'closed at ${f.ms}');
+          }
+        }
+
+        // One step at a time, and no picture for a single frame between two
+        // others.
+        var changes = 0;
+        for (var i = 1; i < frames.length; i++) {
+          final a = frames[i - 1], b = frames[i];
+          if (!a.showing || !b.showing || a.picture == b.picture) continue;
+          changes++;
+          expect(
+            b.picture == MouthPicture.rest ||
+                a.picture.next.contains(b.picture),
+            isTrue,
+            reason: '${a.picture} to ${b.picture} at ${b.ms}',
+          );
+          if (i + 1 < frames.length && frames[i + 1].showing) {
+            final c = frames[i + 1];
+            expect(
+              c.picture == b.picture ||
+                  c.picture == MouthPicture.rest ||
+                  a.picture == MouthPicture.rest,
+              isTrue,
+              reason: '${b.picture} for one frame at ${b.ms}',
+            );
+          }
+        }
+        final seconds =
+            frames.where((f) => f.viseme != TutorViseme.rest).length * _dt;
+        expect(
+          changes / seconds,
+          lessThan(track == null ? 9 : 11),
+          reason: '$changes changes in $seconds s',
+        );
+
+        // An a opens wide only while it is the sound (or just was).
+        for (var i = 0; i < frames.length; i++) {
+          if (!frames[i].showing || frames[i].picture != MouthPicture.openAh) {
+            continue;
+          }
+          final lately = frames
+              .sublist(i < 3 ? 0 : i - 3, i + 1)
+              .map((f) => f.viseme);
+          expect(
+            lately,
+            contains(TutorViseme.open),
+            reason: 'open ah at ${frames[i].ms}',
+          );
+        }
+
+        // Afterwards the mouth is the mood's own again, and closed.
+        expect(frames.last.showing, isFalse);
+        expect(frames.last.open, 0);
+
+        if (track == null) return;
+        final keys = track.keys;
+        for (var k = 0; k < keys.length; k++) {
+          final (ms, viseme) = keys[k];
+          final end = k + 1 < keys.length ? keys[k + 1].$1 : ms + 200;
+          // The mouth runs MouthMixer.lead ahead of the sound.
+          bool shows(
+            bool Function(_Shown) test, {
+            int from = -120,
+            int to = 160,
+          }) => frames
+              .where((f) => f.ms + 90 >= ms + from && f.ms + 90 <= end + to)
+              .any(test);
+          if (viseme == TutorViseme.bmp) {
+            // Before the line his lips are together.
+            var met = ms - 120 - 90 < 0 ? 2 : 0;
+            var most = met;
+            for (final f in frames.where(
+              (f) => f.ms + 90 >= ms - 120 && f.ms + 90 <= ms + 160,
+            )) {
+              met = f.picture == MouthPicture.rest ? met + 1 : 0;
+              if (met > most) most = met;
+            }
+            expect(
+              most,
+              greaterThanOrEqualTo(2),
+              reason: 'the lips at the m/b/p at $ms ms',
+            );
+          }
+          if (viseme == TutorViseme.round && end - ms >= 100) {
+            expect(
+              shows(
+                (f) =>
+                    f.picture == MouthPicture.halfRound ||
+                    f.picture == MouthPicture.roundO,
+              ),
+              isTrue,
+              reason: 'no rounded mouth for the o/u at $ms ms',
+            );
+          }
+          if (viseme == TutorViseme.open && end - ms >= 100) {
+            expect(
+              shows(
+                (f) =>
+                    f.picture == MouthPicture.openAh ||
+                    f.picture == MouthPicture.halfOpen,
+              ),
+              isTrue,
+              reason: 'no open mouth for the a at $ms ms',
+            );
+          }
+        }
+      });
+    }
+
+    test(
+      'an f that lasts shows its picture, out of the open mouth and back',
+      () {
+        final mouth = FlexMouth();
+        final lipSync = TutorLipSync();
+        void run(double seconds) {
+          for (var t = 0.0; t < seconds; t += _dt) {
+            mouth.advance(_dt, lipSync, TutorMood.neutral);
+          }
+        }
+
+        lipSync.set(viseme: TutorViseme.wide, level: 0.6);
+        run(0.2);
+        expect(mouth.picture, MouthPicture.halfOpen);
+        lipSync.set(viseme: TutorViseme.fv, level: 0.6);
+        mouth.advance(_dt, lipSync, TutorMood.neutral);
+        expect(
+          mouth.picture,
+          MouthPicture.halfOpen,
+          reason: 'not for a sound just passed through',
+        );
+        run(0.1);
+        expect(mouth.picture, MouthPicture.fv);
+        expect(mouth.visemeName, 'fv');
+        lipSync.set(viseme: TutorViseme.open, level: 0.9);
+        run(0.3);
+        expect(mouth.picture, MouthPicture.openAh);
+        lipSync.set(viseme: TutorViseme.bmp);
+        run(0.2);
+        expect(mouth.picture, MouthPicture.rest);
+        expect(mouth.visemeName, 'flex', reason: 'speaking, lips closed');
+      },
+    );
+
+    test('an o is the round mouth, a sch only the half round one', () {
+      final mouth = FlexMouth();
+      final lipSync = TutorLipSync();
+      void run(double seconds, {bool timed = true}) {
+        for (var t = 0.0; t < seconds; t += _dt) {
+          lipSync.ahead = timed ? lipSync.viseme : null;
+          mouth.advance(_dt, lipSync, TutorMood.neutral);
+        }
+      }
+
+      lipSync.set(viseme: TutorViseme.round, level: 0.6);
+      run(0.4);
+      expect(mouth.picture, MouthPicture.roundO);
+      lipSync.set(viseme: TutorViseme.sh, level: 0.6);
+      run(0.4);
+      expect(mouth.picture, MouthPicture.halfRound);
+      // Guessed from the sound a shape shows weaker: the pictures still come.
+      lipSync.set(viseme: TutorViseme.round, level: 0.6);
+      run(0.5, timed: false);
+      expect(mouth.picture, MouthPicture.roundO);
+      lipSync.set(viseme: TutorViseme.sh, level: 0.6);
+      run(0.5, timed: false);
+      expect(mouth.picture, MouthPicture.halfRound);
+    });
+
+    test('with reduce motion a held pose is its picture at once', () {
+      final mouth = FlexMouth();
+      final lipSync = TutorLipSync();
+      for (final (viseme, picture) in [
+        (TutorViseme.round, MouthPicture.roundO),
+        (TutorViseme.sh, MouthPicture.halfRound),
+        (TutorViseme.open, MouthPicture.openAh),
+        (TutorViseme.ee, MouthPicture.halfOpen),
+        (TutorViseme.fv, MouthPicture.fv),
+        (TutorViseme.bmp, MouthPicture.rest),
+      ]) {
+        lipSync.set(viseme: viseme, level: 0.8, held: true);
+        mouth.hold(lipSync);
+        expect(mouth.showing, isTrue);
+        expect(mouth.picture, picture, reason: '$viseme');
+      }
+    });
+  });
+
   group('FlexMouth', () {
     void run(
       FlexMouth mouth,
@@ -446,19 +742,53 @@ void main() {
       expect(mouth.showing, isFalse, reason: 'the grin opens into speech');
     });
 
-    test('in a mood that grins it stays, closed, until the grin has gone', () {
+    test(
+      'in a mood that grins he speaks with the smiles, then the grin is back',
+      () {
+        final mouth = FlexMouth();
+        final lipSync = TutorLipSync()
+          ..set(viseme: TutorViseme.open, level: 0.8);
+        run(mouth, lipSync, TutorMood.happy, 0.3);
+        expect(mouth.picture, MouthPicture.smileOpen);
+        lipSync.stop();
+        final seen = <MouthPicture>{};
+        for (var t = 0.0; t < 6 && mouth.showing; t += _dt) {
+          mouth.advance(_dt, lipSync, TutorMood.happy);
+          if (mouth.showing) seen.add(mouth.picture);
+        }
+        expect(mouth.showing, isFalse, reason: "the mood's own open smile");
+        expect(seen, contains(MouthPicture.smileTeeth));
+        expect(seen, isNot(contains(MouthPicture.rest)));
+        expect(mouth.jawOpen.abs(), lessThan(0.01));
+      },
+    );
+
+    test('a grin that ends while he speaks is waited out, closed', () {
       final mouth = FlexMouth();
       final lipSync = TutorLipSync()..set(viseme: TutorViseme.open, level: 0.8);
       run(mouth, lipSync, TutorMood.happy, 0.3);
-      lipSync.stop();
-      run(mouth, lipSync, TutorMood.happy, 6);
-      expect(mouth.showing, isTrue);
-      expect(mouth.jawOpen.abs(), lessThan(0.01));
-      expect(mouth.lipRelax, lessThan(0.01));
       mouth.moodChanged(TutorMood.happy, TutorMood.neutral);
-      run(mouth, lipSync, TutorMood.neutral, 1.5);
+      lipSync.stop();
+      run(mouth, lipSync, TutorMood.neutral, 0.5);
       expect(mouth.showing, isTrue, reason: "the grin's fade is still running");
-      run(mouth, lipSync, TutorMood.neutral, 1);
+      run(mouth, lipSync, TutorMood.neutral, 2.5);
+      expect(mouth.showing, isFalse);
+    });
+
+    test('a grin that begins comes by way of the smile with teeth', () {
+      final mouth = FlexMouth();
+      final lipSync = TutorLipSync();
+      run(mouth, lipSync, TutorMood.neutral, 0.2);
+      mouth.moodChanged(TutorMood.neutral, TutorMood.happy);
+      expect(mouth.showing, isTrue, reason: 'with the mood, in the same frame');
+      expect(mouth.visemeName, 'smile_teeth');
+      run(mouth, lipSync, TutorMood.happy, 0.05);
+      expect(mouth.visemeName, 'smile_teeth');
+      run(mouth, lipSync, TutorMood.happy, 0.08);
+      expect(mouth.showing, isFalse, reason: "the mood's own open smile");
+      expect(mouth.visemeName, 'rest');
+      // From one grin to another nothing is put in between.
+      mouth.moodChanged(TutorMood.happy, TutorMood.delighted);
       expect(mouth.showing, isFalse);
     });
 
@@ -471,7 +801,7 @@ void main() {
       mouth.advance(_dt, lipSync, TutorMood.delighted);
       expect(mouth.showing, isTrue);
       expect(mouth.jawOpen, greaterThan(0.2));
-      expect(mouth.lipShape, greaterThan(0.8));
+      expect(mouth.picture, MouthPicture.smileOpen);
     });
 
     test("a hello's smile is waited out too", () {

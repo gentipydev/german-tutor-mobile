@@ -31,6 +31,7 @@ class TextCues {
         'ausgezeichnet',
         'fantastisch',
         'wunderbar',
+        'beeindruckend',
         'großartig',
         'grossartig',
         'hervorragend',
@@ -100,6 +101,7 @@ class TextCues {
       [
         'super',
         'toll',
+        'stark',
         'genau',
         'richtig',
         'prima',

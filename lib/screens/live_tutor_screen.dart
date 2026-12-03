@@ -239,6 +239,13 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
         _carried == null &&
         (phase == ConversationPhase.idle ||
             phase == ConversationPhase.speaking);
+    // Waiting for the learner, the small shifts of his eyes sometimes go
+    // the orb's way.
+    if (phase == ConversationPhase.idle) {
+      _look.interestIn(_orbKey, faceKey: _nico.face);
+    } else {
+      _look.interestIn(null);
+    }
   }
 
   void _onOrb() {

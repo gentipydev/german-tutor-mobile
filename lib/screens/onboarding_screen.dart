@@ -10,8 +10,10 @@ import '../theme/theme_context.dart';
 import '../widgets/ambient_backdrop.dart';
 import '../widgets/answer_chip.dart';
 import '../widgets/rise.dart';
+import '../widgets/speech_bubble.dart';
 import '../widgets/spoken_language.dart';
 import '../widgets/tutor_character.dart';
+import '../widgets/tutor_life.dart';
 import '../widgets/tutor_presence.dart';
 import '../widgets/tutor_stage.dart';
 import 'onboarding_lines.dart';
@@ -55,8 +57,9 @@ import 'onboarding_lines.dart';
 /// - he replies ([OnboardingLine.levelReplies] and so on; to the goals, in
 ///   words for their level, [OnboardingLine.goalsReplies], with English under
 ///   them for A0 and A1), his face scored to the words; they take the
-///   question's place, after his first word for a level (until then another
-///   level can be picked), else at once;
+///   question's place, in his speech bubble right under him ([SpeechBubble]),
+///   after his first word for a level (until then another level can be
+///   picked), else at once;
 /// - he holds his smile for [_afterReplyMs], blinking, before his words leave
 ///   and the next question comes.
 ///
@@ -84,6 +87,7 @@ class OnboardingScreen extends StatefulWidget {
     required this.onDone,
     this.presence,
     this.voice,
+    this.taps,
   });
 
   /// Called once Nico has wrapped up and the page has cleared its words
@@ -104,6 +108,10 @@ class OnboardingScreen extends StatefulWidget {
     VisemeTrack? track,
   })?
   voice;
+
+  /// Picks his gestures as answers are tapped; null varies them at random
+  /// ([TapReactions]). Tests pass their own.
+  final TapReactions? taps;
 
   @override
   State<OnboardingScreen> createState() => _OnboardingScreenState();
@@ -184,6 +192,10 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   static const _answerStepMs = 60;
   static const _answerInMs = 350;
 
+  /// His reply comes in, in its bubble, over this long, within [_reveal];
+  /// it leaves with the words ([_clear]).
+  static const _replyInMs = 200;
+
   /// An answer takes taps once it's this far in.
   static const _readyShare = 0.6;
 
@@ -202,15 +214,8 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   /// the learner first.
   static const _settleMs = 1000;
 
-  /// After the second question he waits looking curious ([TutorMood.asking])
-  /// this long, or until the first answer.
-  static const _askingMs = 5000;
-
   /// Asking's eyes can't look down, so it waits for his to be back up.
   static const _askingAfterEyesMs = 120;
-
-  /// The first question's tilt lands at its end.
-  static const _tiltLeadMs = 200;
 
   /// After the third question, a happy beat (his warm smile).
   static const _happyBeat = Duration(milliseconds: 1500);
@@ -252,12 +257,20 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   /// sooner.
   static const _longestLook = Duration(seconds: 3);
 
-  // Reactions to taps: at most one gesture every [_gestureGap], the same one
-  // not again for [_sameGestureGap] (another plays instead). A blink neither
-  // holds one up nor waits for one: it's only the lids, and a nod is due even
-  // right after it. What's scored to his words isn't held back ([_perform]).
+  // Reactions to taps: at most one head gesture (a nod, tilt or bounce) every
+  // [_gestureGap], the same gesture not again for [_sameGestureGap] (another
+  // plays instead). The Rive file plays head gestures one at a time (its
+  // Head gesture layer); a brow flash has a layer of its own (Face gesture)
+  // and a blink is only the lids, so neither holds a head gesture up or waits
+  // for one: a tap right after a nod still gets a brow flash. What's scored
+  // to his words isn't held back ([_perform]).
   static const _gestureGap = Duration(milliseconds: 800);
   static const _sameGestureGap = Duration(milliseconds: 1600);
+  static const _headGestures = {
+    TutorGesture.nod,
+    TutorGesture.tilt,
+    TutorGesture.bounce,
+  };
 
   /// `welcome` blinks twice as he takes it on, `proud` once, slowly; no other
   /// blink is added to theirs for this long.
@@ -266,33 +279,34 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   /// A step's words leaving: up and out, as the welcome's do.
   static const _clearTime = Duration(milliseconds: 400);
 
-  /// How he reacts, without a word, as an answer is picked (the bridge's,
-  /// and each of several): a closed smile (warm or encouraging; no grin
-  /// while he's silent), and maybe a gesture. A level gets his reply instead
-  /// ([OnboardingLine.takesIn]).
-  static const _reactions = <Enum, (TutorMood, TutorGesture?)>{
-    // Both with a closed smile and a nod: "Klar, gerne!" gets delighted's
-    // eyes and brows with closed lips (welcome), "only my level" a soft,
-    // easy "sure" (encouraging; its own nods only come 1.2 s in, too late).
-    _Offer.full: (TutorMood.welcome, TutorGesture.nod),
-    _Offer.brief: (TutorMood.encouraging, TutorGesture.nod),
-    LearningGoal.dailyLife: (TutorMood.welcome, TutorGesture.nod),
-    LearningGoal.work: (TutorMood.encouraging, null),
-    LearningGoal.exam: (TutorMood.encouraging, TutorGesture.browFlash),
-    LearningGoal.travel: (TutorMood.welcome, TutorGesture.browFlash),
-    LearningGoal.curiosity: (TutorMood.welcome, TutorGesture.tilt),
-    LearningStyle.freeSpeaking: (TutorMood.welcome, TutorGesture.nod),
-    LearningStyle.everydaySituations: (
-      TutorMood.welcome,
-      TutorGesture.browFlash,
-    ),
-    LearningStyle.gentleCorrections: (TutorMood.encouraging, null),
-    LearningStyle.clearExplanations: (
-      TutorMood.encouraging,
-      TutorGesture.blink,
-    ),
-    LearningStyle.vocabInContext: (TutorMood.welcome, TutorGesture.blink),
+  /// The smile he reacts with, without a word, as an answer is picked (the
+  /// bridge's, and each of several): closed, warm or encouraging; no grin
+  /// while he's silent. "Klar, gerne!" gets delighted's eyes and brows with
+  /// closed lips (welcome), "only my level" a soft, easy "sure"
+  /// (encouraging). His gestures with it vary from tap to tap ([_taps]). A
+  /// level gets his reply instead ([OnboardingLine.takesIn]).
+  static const _reactions = <Enum, TutorMood>{
+    _Offer.full: TutorMood.welcome,
+    _Offer.brief: TutorMood.encouraging,
+    LearningGoal.dailyLife: TutorMood.welcome,
+    LearningGoal.work: TutorMood.encouraging,
+    LearningGoal.exam: TutorMood.encouraging,
+    LearningGoal.travel: TutorMood.welcome,
+    LearningGoal.curiosity: TutorMood.welcome,
+    LearningStyle.freeSpeaking: TutorMood.welcome,
+    LearningStyle.everydaySituations: TutorMood.welcome,
+    LearningStyle.gentleCorrections: TutorMood.encouraging,
+    LearningStyle.clearExplanations: TutorMood.encouraging,
+    LearningStyle.vocabInContext: TutorMood.welcome,
   };
+
+  /// His nostrils widen a touch as he breathes in before a line, and on a
+  /// word he stresses with his head; never twice close together.
+  final _flares = TutorFlares();
+
+  /// What each tap gets besides his glance at it: a nod, a brow flash, both
+  /// or, now and then, only the glance; never the same twice running.
+  late final TapReactions _taps = widget.taps ?? TapReactions();
 
   /// Nico: his face, gaze, mouth and glow, from the page before and on to
   /// the next.
@@ -374,6 +388,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   );
   late final _questionIn = _span(_questionInMs);
   late final _hintIn = _span(_hintInMs);
+  late final _replyIn = _span((0, _replyInMs));
   late final List<Animation<double>> _answerIn = [
     for (var i = 0; i < CefrLevel.values.length; i++) _span(_answerSpan(i)),
   ];
@@ -414,6 +429,10 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   late final _wordsStay = ReverseAnimation(
     CurvedAnimation(parent: _clear, curve: AppMotion.curve),
   );
+
+  /// His reply's bubble: in over [_replyInMs], out with the words, whichever
+  /// is further along (a tap ahead can catch it coming in).
+  late final _replyShown = AnimationMin<double>(_replyIn, _wordsStay);
 
   static (int, int) _answerSpan(int i) {
     final from = _answersFromMs + i * _answerStepMs;
@@ -566,7 +585,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     _clear.value = 0;
     _continue.value = 0;
     _offersIn.value = 0;
-    _look.autoGlances = false;
+    _look
+      ..autoGlances = false
+      ..interestIn(null);
     final calm = context.reduceMotion;
     if (calm) {
       _reveal.value = 1;
@@ -581,6 +602,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     if (calm) {
       unawaited(_speak(step));
     } else {
+      _lineAt(speakAt - TutorFlares.inhaleLead.inMilliseconds, _flare);
       _lineAt(speakAt, () => unawaited(_speak(step)));
     }
   }
@@ -628,10 +650,12 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       switch (step) {
         case _Step.bridge:
           _base = TutorMood.encouraging;
+        // Each question: asking once his eyes are back up, until it has
+        // an answer.
         case _Step.level:
           _base = TutorMood.attentive;
         case _Step.goals:
-          break; // asking once his eyes are back up
+          break;
         case _Step.style:
           _base = TutorMood.encouraging;
       }
@@ -648,8 +672,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           sure(line.eyesBack! + _askingAfterEyesMs, _askIfUnanswered),
           sure(line.end, _saidIt),
         ],
+        // (No tilt of its own at the end: asking tilts his head.)
         _Step.level => [
-          at(line.end - _tiltLeadMs, () => _gesture(TutorGesture.tilt)),
+          sure(line.eyesBack! + _askingAfterEyesMs, _askIfUnanswered),
           sure(line.end, _saidIt),
         ],
         _Step.goals => [
@@ -659,6 +684,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           sure(line.end, _saidIt),
         ],
         _Step.style => [
+          sure(line.eyesBack! + _askingAfterEyesMs, _askIfUnanswered),
           at(line.beat!, () => _gesture(TutorGesture.nod)),
           sure(line.end, _saidIt),
         ],
@@ -702,10 +728,20 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     }
   }
 
+  /// His nostrils widen and relax, unless they just did.
+  void _flare() {
+    if (context.reduceMotion || !_flares.take()) return;
+    _gestures.add(TutorGesture.flare);
+  }
+
   /// A moment of his face as he speaks.
   void _act(FaceCue cue) {
     if (cue.mood case final mood?) _setFace(() => _base = mood);
-    if (cue.gesture case final gesture?) _perform(gesture);
+    if (cue.gesture case final gesture?) {
+      _perform(gesture);
+      // A word he nods or tilts on is one he leans on.
+      if (_headGestures.contains(gesture)) _flare();
+    }
     if (cue.glance case final point? when !context.reduceMotion) {
       _look.lookAt(point, duration: _glance);
     }
@@ -718,8 +754,8 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     _offersIn.forward(from: 0);
   }
 
-  /// His eyes are back up after asking: a curious look until it's
-  /// answered.
+  /// His eyes are back up after asking: a curious look for as long as the
+  /// question is open (its answers on screen and none picked yet).
   void _askIfUnanswered() {
     if (!_answered) _setFace(() => _base = TutorMood.asking);
   }
@@ -734,15 +770,11 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     if (step == _Step.style && !_answered) {
       _setFace(() => _setBeat(TutorMood.welcome, _happyBeat));
     }
-    if (step == _Step.goals || step == _Step.bridge) {
-      _lineAt(_askingMs, () {
-        if (_base == TutorMood.asking) {
-          _setFace(() => _base = TutorMood.attentive);
-        }
-      });
-    }
     _lineAt(_settleMs, () {
-      if (!context.reduceMotion && !_leaving) _look.autoGlances = true;
+      if (context.reduceMotion || _leaving) return;
+      _look.autoGlances = true;
+      // The small shifts of his eyes sometimes go the answers' way.
+      if (!_answered) _look.interestIn(_answersKey, faceKey: _faceKey);
     });
   }
 
@@ -809,8 +841,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     });
   }
 
-  /// [gesture], unless one (other than a blink) played just now; the same
-  /// one again too soon becomes a brow flash, or a blink.
+  /// [gesture], unless it moves his head and another head gesture played
+  /// just now; that, or the same one again too soon, becomes a brow flash,
+  /// or a blink.
   void _gesture(TutorGesture gesture) {
     for (final g in [
       gesture,
@@ -819,11 +852,24 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         TutorGesture.blink,
       ],
     ]) {
-      if (_sameGestureWait[g]?.isActive == true) continue;
-      if (g != TutorGesture.blink && _gestureWait?.isActive == true) continue;
+      if (!_free(g)) continue;
       _perform(g);
       return;
     }
+  }
+
+  /// Whether [gesture] can play now: not the same one again too soon, and
+  /// not one that moves his head just after another that did.
+  bool _free(TutorGesture gesture) =>
+      _sameGestureWait[gesture]?.isActive != true &&
+      !(_headGestures.contains(gesture) && _gestureWait?.isActive == true);
+
+  /// What a tap gets: each of [gestures] that can play now; if none of them
+  /// can, what [_gesture] makes of the last, so a tap still gets something.
+  void _tapGestures(List<TutorGesture> gestures) {
+    final free = gestures.where(_free).toList();
+    free.forEach(_perform);
+    if (free.isEmpty && gestures.isNotEmpty) _gesture(gestures.last);
   }
 
   /// [gesture], whatever played just now (a new one takes over from one still
@@ -831,7 +877,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   void _perform(TutorGesture gesture) {
     if (context.reduceMotion) return;
     if (gesture == TutorGesture.blink && _ownBlink?.isActive == true) return;
-    if (gesture != TutorGesture.blink) {
+    if (_headGestures.contains(gesture)) {
       _gestureWait?.cancel();
       _gestureWait = Timer(_gestureGap, () {});
     }
@@ -891,12 +937,15 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         if (mounted) _goOn();
       });
     } else {
+      // His eyes went to what was touched: a glance, then back to the
+      // learner. (The bridge brings them back itself, behind a blink.)
+      _look.tapped();
       _syncContinue();
     }
   }
 
-  /// His reaction to a tap, without a word: a closed smile and maybe a
-  /// gesture; unpicked, he only blinks.
+  /// His reaction to a tap, without a word: a closed smile and a gesture or
+  /// two, different from the last tap's; unpicked, he only blinks.
   void _react(Enum answer) {
     if (!_picked(answer)) {
       _setFace(() {
@@ -906,11 +955,13 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       _gesture(TutorGesture.blink);
       return;
     }
-    final (mood, gesture) = _reactions[answer]!;
     _setFace(
-      () => _setBeat(mood, answer is _Offer ? _offerHold : _reactionHold),
+      () => _setBeat(
+        _reactions[answer]!,
+        answer is _Offer ? _offerHold : _reactionHold,
+      ),
     );
-    if (gesture != null) _gesture(gesture);
+    _tapGestures(_taps.next(yes: answer is _Offer));
   }
 
   /// The question is answered: he takes it in without a word, his eyes
@@ -931,6 +982,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     // Nothing else holds his eyes: they're free to go to what was tapped.
     _look
       ..autoGlances = false
+      ..interestIn(null)
       ..release();
     if (again) {
       _gesture(gesture);
@@ -942,6 +994,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       );
     }
     _lineAt(_eyesUpMs, _eyesOnLearner);
+    _lineAt(_takeInMs - TutorFlares.inhaleLead.inMilliseconds, _flare);
     _lineAt(_takeInMs, () => unawaited(_sayReply(reply)));
     if (reply.clearAt == null) _showReply();
   }
@@ -1055,6 +1108,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     });
     _look
       ..autoGlances = false
+      ..interestIn(null)
       ..release();
     _clearWords(() => _begin(next));
   }
@@ -1082,7 +1136,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   void _handOver() {
     if (!mounted) return;
     _lipSync.stop();
-    _look.release();
+    _look
+      ..interestIn(null)
+      ..release();
     _nico.handedOverMood = _mood;
     widget.onDone(_profile);
   }
@@ -1104,6 +1160,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     _nextTimer?.cancel();
     _beatTimer?.cancel();
     _gestureWait?.cancel();
+    _flares.dispose();
     _ownBlink?.cancel();
     for (final timer in _sameGestureWait.values) {
       timer.cancel();
@@ -1157,11 +1214,11 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           ),
           band: IgnorePointer(
             ignoring: _leaving,
-            child: Rise(
-              progress: _wordsStay,
-              rise: -6,
-              child: words == step.question
-                  ? _Deck(
+            child: words == step.question
+                ? Rise(
+                    progress: _wordsStay,
+                    rise: -6,
+                    child: _Deck(
                       key: ValueKey(words),
                       line: words,
                       questionIn: _questionIn,
@@ -1173,16 +1230,15 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                       answersKey: _answersKey,
                       onContinue: step.multi ? _onContinue : null,
                       continueIn: _continueIn,
-                    )
-                  : _Statement(
-                      key: ValueKey(words),
-                      text: words.text,
-                      hint: words.hintFor(_level),
-                      progress: _questionIn,
-                      hintIn: _hintIn,
-                      onAhead: _ahead,
                     ),
-            ),
+                  )
+                : _Statement(
+                    key: ValueKey(words),
+                    text: words.text,
+                    hint: words.hintFor(_level),
+                    shown: _replyShown,
+                    onAhead: _ahead,
+                  ),
           ),
         ),
       ),
@@ -1248,60 +1304,70 @@ class _Deck extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // At the top of the room under him, not at the screen's foot: the
+    // answers stay within easy reach of a thumb, with room to spare below.
     return LayoutBuilder(
-      builder: (context, constraints) => FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.bottomCenter,
-        child: SizedBox(
-          width: constraints.maxWidth,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(Space.md, 0, Space.md, Space.sm),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Rise(
-                  progress: questionIn,
-                  rise: 8,
-                  fromScale: 0.96,
-                  child: _Question(line.text),
-                ),
-                if (line.hint case final hint?) ...[
-                  const SizedBox(height: 2),
-                  Rise(progress: hintIn, rise: 6, child: _Hint(hint)),
-                ],
-                if (answers.isNotEmpty) ...[
-                  const SizedBox(height: Space.sm),
-                  Wrap(
-                    key: answersKey,
-                    alignment: WrapAlignment.center,
-                    children: answers,
+      builder: (context, constraints) => Align(
+        alignment: Alignment.topCenter,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.topCenter,
+          child: SizedBox(
+            width: constraints.maxWidth,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                Space.md,
+                Space.sm,
+                Space.md,
+                Space.sm,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Rise(
+                    progress: questionIn,
+                    rise: 8,
+                    fromScale: 0.96,
+                    child: _Question(line.text),
                   ),
-                ],
-                if (onContinue case final onContinue?) ...[
-                  const SizedBox(height: Space.sm - AnswerChip.margin),
-                  // Its room is kept from the start, so nothing moves when
-                  // it comes in.
-                  SizedBox(
-                    height: _Continue.height,
-                    child: AnimatedBuilder(
-                      animation: continueIn,
-                      builder: (context, child) => IgnorePointer(
-                        ignoring: continueIn.value < 0.5,
-                        child: ExcludeSemantics(
-                          excluding: continueIn.value < 0.5,
-                          child: child,
+                  if (line.hint case final hint?) ...[
+                    const SizedBox(height: 2),
+                    Rise(progress: hintIn, rise: 6, child: _Hint(hint)),
+                  ],
+                  if (answers.isNotEmpty) ...[
+                    const SizedBox(height: Space.sm),
+                    Wrap(
+                      key: answersKey,
+                      alignment: WrapAlignment.center,
+                      children: answers,
+                    ),
+                  ],
+                  if (onContinue case final onContinue?) ...[
+                    const SizedBox(height: Space.sm - AnswerChip.margin),
+                    // Its room is kept from the start, so nothing moves when
+                    // it comes in.
+                    SizedBox(
+                      height: _Continue.height,
+                      child: AnimatedBuilder(
+                        animation: continueIn,
+                        builder: (context, child) => IgnorePointer(
+                          ignoring: continueIn.value < 0.5,
+                          child: ExcludeSemantics(
+                            excluding: continueIn.value < 0.5,
+                            child: child,
+                          ),
+                        ),
+                        child: Rise(
+                          progress: continueIn,
+                          rise: 8,
+                          fromScale: 0.96,
+                          child: _Continue(onPressed: onContinue),
                         ),
                       ),
-                      child: Rise(
-                        progress: continueIn,
-                        rise: 8,
-                        fromScale: 0.96,
-                        child: _Continue(onPressed: onContinue),
-                      ),
                     ),
-                  ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
@@ -1334,15 +1400,16 @@ class _AnswerIn extends StatelessWidget {
   }
 }
 
-/// What Nico says in answer, with nothing to answer: in the middle of the room
-/// under him, a touch nearer his face, whatever its
-/// length. A caption to his voice, so lighter than a question.
+/// What Nico says in answer, with nothing to answer: in a bubble right
+/// under him, its tail at his mouth, the whole line at once, with its English
+/// under it if the learner needs it. It fades in and out ([shown]); it doesn't
+/// rise or drift. If it's taller than the room under him (a small phone, big
+/// text), it shrinks to fit rather than move him.
 class _Statement extends StatelessWidget {
   const _Statement({
     super.key,
     required this.text,
-    required this.progress,
-    required this.hintIn,
+    required this.shown,
     this.hint,
     this.onAhead,
   });
@@ -1351,51 +1418,60 @@ class _Statement extends StatelessWidget {
 
   /// The same in English, under it, for a learner who may need it.
   final String? hint;
-  final Animation<double> progress, hintIn;
+  final Animation<double> shown;
 
   /// Goes on, for screen readers (the page takes everyone else's taps).
   final VoidCallback? onAhead;
 
-  static const _place = Alignment(0, -0.15);
-
   @override
   Widget build(BuildContext context) {
+    // At the top of the room under him, so the bubble's tail comes up to
+    // just under his figure.
     return LayoutBuilder(
       builder: (context, constraints) => Align(
-        alignment: _place,
+        alignment: Alignment.topCenter,
         child: FittedBox(
           fit: BoxFit.scaleDown,
+          alignment: Alignment.topCenter,
           child: SizedBox(
             width: constraints.maxWidth,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Rise(
-                    progress: progress,
-                    rise: 8,
-                    fromScale: 0.96,
-                    child: Semantics(
-                      container: true,
-                      attributedLabel: german(text),
-                      liveRegion: true,
-                      onTap: onAhead,
-                      excludeSemantics: true,
-                      child: Text(
-                        text,
-                        textAlign: TextAlign.center,
-                        style: context.text.bodyLarge?.copyWith(
-                          color: context.colors.onSurface,
+              padding: const EdgeInsets.fromLTRB(
+                Space.lg,
+                0,
+                Space.lg,
+                Space.sm,
+              ),
+              child: Align(
+                alignment: Alignment.topCenter,
+                heightFactor: 1,
+                child: SpeechBubble(
+                  shown: shown,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Semantics(
+                        container: true,
+                        attributedLabel: german(text),
+                        liveRegion: true,
+                        onTap: onAhead,
+                        excludeSemantics: true,
+                        child: Text(
+                          text,
+                          textAlign: TextAlign.center,
+                          textWidthBasis: TextWidthBasis.longestLine,
+                          style: context.text.bodyLarge?.copyWith(
+                            color: context.colors.onSurface,
+                          ),
                         ),
                       ),
-                    ),
+                      if (hint case final hint?) ...[
+                        const SizedBox(height: 4),
+                        _Hint(hint, hugs: true),
+                      ],
+                    ],
                   ),
-                  if (hint case final hint?) ...[
-                    const SizedBox(height: 4),
-                    Rise(progress: hintIn, rise: 6, child: _Hint(hint)),
-                  ],
-                ],
+                ),
               ),
             ),
           ),
@@ -1431,9 +1507,12 @@ class _Question extends StatelessWidget {
 
 /// The same in English, small and quiet, for whoever needs it.
 class _Hint extends StatelessWidget {
-  const _Hint(this.text);
+  const _Hint(this.text, {this.hugs = false});
 
   final String text;
+
+  /// As wide as its longest line (in a bubble), not as the room it's given.
+  final bool hugs;
 
   @override
   Widget build(BuildContext context) {
@@ -1444,6 +1523,9 @@ class _Hint extends StatelessWidget {
       child: Text(
         text,
         textAlign: TextAlign.center,
+        textWidthBasis: hugs
+            ? TextWidthBasis.longestLine
+            : TextWidthBasis.parent,
         style: context.text.bodySmall?.copyWith(
           color: context.colors.onSurfaceVariant,
         ),

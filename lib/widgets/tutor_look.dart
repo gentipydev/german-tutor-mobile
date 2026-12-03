@@ -106,7 +106,6 @@ class TutorLook extends ChangeNotifier {
   }
 
   /// The winning source, or null when the face is centred.
-  @visibleForTesting
   TutorLookSource? get activeSource {
     for (final source in TutorLookSource.values.reversed) {
       final aim = _aims[source];
@@ -116,6 +115,58 @@ class TutorLook extends ChangeNotifier {
     }
     return null;
   }
+
+  /// Whether something aims the face now: an idle glance, a touch or a
+  /// moment of the page's. Device tilt alone doesn't count (it turns the
+  /// head, the eyes stay on the learner).
+  bool get aimed {
+    final source = activeSource;
+    return source != null && source != TutorLookSource.tilt;
+  }
+
+  /// Where the page's own things are (a question's answers, the buttons),
+  /// for the small idle shifts of his eyes, which sometimes go a little
+  /// their way (`TutorIdle`): the widget behind [key], measured on the
+  /// screen from the face's [faceKey] as [presentToward] does. Null for
+  /// nothing.
+  void interestIn(GlobalKey? key, {GlobalKey? faceKey}) {
+    _interestKey = key;
+    _interestFace = faceKey;
+  }
+
+  GlobalKey? _interestKey, _interestFace;
+
+  /// The look point of [interestIn]'s widget now, or null (none, or not
+  /// laid out).
+  Offset? get interest {
+    final key = _interestKey, face = _interestFace;
+    if (key == null || face == null) return null;
+    return _screenRelative(key, face);
+  }
+
+  /// A glance at [point] and back: his eyes go to it for [duration] and
+  /// return to the learner; his head stays where it is. Whatever a touch
+  /// was holding them on is let go.
+  void glanceAt(Offset point, {Duration duration = glance}) {
+    _script.clear();
+    _aims.remove(TutorLookSource.touch);
+    _aims[TutorLookSource.event] = _Aim(
+      _inCircle(point),
+      _clock + duration,
+      eyesOnly: true,
+    );
+  }
+
+  /// The touch that aims him was a tap on something: his eyes stay on it
+  /// for [duration] more and come back to the learner (a finger keeps them
+  /// for [hold] otherwise). Without a touch, nothing.
+  void tapped({Duration duration = glance}) {
+    final aim = _aims[TutorLookSource.touch];
+    if (aim != null) glanceAt(aim.point, duration: duration);
+  }
+
+  /// How long [glanceAt] stays on its point.
+  static const glance = Duration(milliseconds: 300);
 
   /// Looks at [point] (−1..1 each) for [duration], as a UI event. The head
   /// turns with [headEase] when given, instead of [ease] / [easeHome].

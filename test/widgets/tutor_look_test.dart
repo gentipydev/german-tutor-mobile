@@ -343,4 +343,58 @@ void main() {
       expect(tap.up(Offset.zero, at(3300), talking: false), isNotNull);
     });
   });
+
+  group('TutorLook, a tap\'s glance and what the idle shifts need', () {
+    test('a glance moves the eyes only, lets go of a touch and ends by '
+        'itself', () {
+      final look = TutorLook(autoGlances: false)
+        ..touch(const Offset(10, 90), const Size(100, 100));
+      _run(look, const Duration(milliseconds: 100));
+      expect(look.activeSource, TutorLookSource.touch);
+      look.glanceAt(const Offset(0.5, -0.6));
+      expect(look.activeSource, TutorLookSource.event);
+      expect(look.headTarget, Offset.zero);
+      _run(look, const Duration(milliseconds: 200));
+      expect(look.eyeX, closeTo(0.5, 0.1));
+      expect(look.eyeY, closeTo(-0.6, 0.1));
+      // Over: the touch doesn't have him back, his eyes return.
+      _run(look, const Duration(milliseconds: 150));
+      expect(look.activeSource, isNull);
+      _run(look, const Duration(milliseconds: 400));
+      expect(look.eyeX, 0);
+      expect(look.eyeY, 0);
+    });
+
+    test('tapped: his eyes stay on what was touched for a glance, not for '
+        'the touch\'s whole hold; without a touch nothing happens', () {
+      final look = TutorLook(autoGlances: false)..tapped();
+      expect(look.activeSource, isNull);
+      look.touch(const Offset(20, 100), const Size(100, 100));
+      final at = look.target;
+      look.tapped();
+      expect(look.activeSource, TutorLookSource.event);
+      expect(look.target, at);
+      _run(look, TutorLook.glance + const Duration(milliseconds: 20));
+      expect(look.activeSource, isNull);
+    });
+
+    test('aimed: by a glance, a touch or a moment of the page\'s, not by '
+        'device tilt', () {
+      final look = TutorLook(autoGlances: false);
+      expect(look.aimed, isFalse);
+      look.tilt(const Offset(0.5, 0));
+      expect(look.aimed, isFalse);
+      look.lookAt(const Offset(0.3, 0));
+      expect(look.aimed, isTrue);
+      look.release();
+      expect(look.aimed, isFalse);
+    });
+
+    test('no interest until the page names one', () {
+      final look = TutorLook(autoGlances: false);
+      expect(look.interest, isNull);
+      look.interestIn(GlobalKey(), faceKey: GlobalKey()); // not laid out
+      expect(look.interest, isNull);
+    });
+  });
 }

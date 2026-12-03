@@ -266,7 +266,7 @@ void main() {
       now = Duration.zero;
       d = ExpressionDirector(clock: () => now);
       played = [];
-      d.gestures.listen(played.add);
+      d.gestures.where((g) => g != TutorGesture.flare).listen(played.add);
     });
 
     tearDown(() => d.dispose());

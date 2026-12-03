@@ -54,6 +54,11 @@ enum TutorGesture {
   /// One natural blink, e.g. with a large gaze shift (people blink as their
   /// eyes and head turn far). Restarts the idle blink pattern.
   blink,
+
+  /// His nostrils widen a touch and relax (0.35 s), as with a breath in
+  /// before he speaks, or on a word he leans on. Too small to be seen as a
+  /// gesture; it plays under any other.
+  flare,
 }
 
 class TutorCharacter extends StatefulWidget {
@@ -66,11 +71,33 @@ class TutorCharacter extends StatefulWidget {
     this.look,
     this.followTouch = false,
     this.onTapReact = false,
+    this.onShown,
   });
 
   /// The Rive artboard's size: the face is drawn to fit its box at this
   /// aspect, centred (`Fit.contain`).
   static const artboard = Size(400, 584);
+
+  /// Whether faces load here at all: not where Rive can't run (widget
+  /// tests), so nothing there waits for one.
+  static bool get loads => debugLoads ?? RiveNative.isInitialized;
+
+  /// Tests set this to have pages behave as if faces loaded ([loads]).
+  @visibleForTesting
+  static bool? debugLoads;
+
+  /// How long a face that has loaded is drawn before it counts as shown
+  /// ([onShown]). The first time, its drawing takes a moment: on a cold
+  /// start the app stalled for up to 0.33 s, or the face came 0.2 s late
+  /// (iPhone 17 Pro Max simulator, debug build, 2026-12-02).
+  static const shownAfter = Duration(milliseconds: 300);
+
+  /// Whether the face behind [face] (the `key` of a [TutorCharacter]) is
+  /// shown ([onShown]).
+  static bool shownAt(GlobalKey face) {
+    final state = face.currentState;
+    return state is _TutorCharacterState && state._shown;
+  }
 
   final bool talking;
   final TutorMood mood;
@@ -90,6 +117,15 @@ class TutorCharacter extends StatefulWidget {
   /// nod in turn), at most every 3 s and never while talking. Needs
   /// [followTouch].
   final bool onTapReact;
+
+  /// Called once the face has loaded and been drawn for [shownAfter], so
+  /// it shows as it should from now on: for a page whose first moments with
+  /// him shouldn't pass before he can be seen. Only a face that is drawn
+  /// gets there: one under an opacity of 0 isn't, so such a page lets it be
+  /// drawn unseen (an opacity just above 0) until then. Not called again for
+  /// a face that moves to another page as it is (`TutorPresence`): see
+  /// [shownAt].
+  final VoidCallback? onShown;
 
   @override
   State<TutorCharacter> createState() => _TutorCharacterState();
@@ -126,8 +162,14 @@ class _TutorCharacterState extends State<TutorCharacter>
   bool _motion = true;
 
   final _blinks = TutorBlinks();
+  final _idle = TutorIdle();
 
   final _tap = TutorTapReaction();
+
+  // Drawn for [TutorCharacter.shownAfter] since it loaded ([_noteDrawn]).
+  bool _shown = false;
+  Stopwatch? _drawing;
+  int _drawnFrames = 0;
 
   /// Share of the gaze range left by moods whose own pose moves the irises
   /// (Rive: up to 3 px up, 4.5 px aside, 4 px down with the lids following;
@@ -260,7 +302,15 @@ class _TutorCharacterState extends State<TutorCharacter>
     final dt = elapsed - _lastTick;
     _lastTick = elapsed;
     look.advance(dt);
-    _writeLook(look.x, look.y, look.eyeX, look.eyeY);
+    // Never quite still: a slow sway of his head and small shifts of his
+    // eyes, on top of wherever the look has them.
+    _idle.advance(dt, eyesFree: !look.aimed, interest: look.interest);
+    _writeLook(
+      (look.x + _idle.sway).clamp(-1.0, 1.0),
+      look.y,
+      look.eyeX + _idle.eyes.dx,
+      look.eyeY + _idle.eyes.dy,
+    );
     _tickLife(dt);
   }
 
@@ -329,6 +379,12 @@ class _TutorCharacterState extends State<TutorCharacter>
     _isTalking?.value = widget.talking;
     _mood?.value = mood;
     final lipChanged = _applyLipSync();
+    // A grin that begins comes by way of the smile with teeth: that picture
+    // goes out with the mood, so the two arrive in the same frame.
+    if (_motion && widget.lipSync != null && _flex.showing) {
+      _writeMouth();
+      _controller?.scheduleRepaint();
+    }
     if ((changed || lipChanged) && context.reduceMotion) _settle();
   }
 
@@ -360,9 +416,10 @@ class _TutorCharacterState extends State<TutorCharacter>
     return _writeMouth();
   }
 
-  /// Writes the flex mouth to Rive; returns whether anything changed.
+  /// Writes the mouth to Rive (which picture, and the three numbers);
+  /// returns whether anything changed.
   bool _writeMouth() {
-    final viseme = _flex.showing ? FlexMouth.visemeName : TutorViseme.rest.name;
+    final viseme = _flex.visemeName;
     final changed =
         _viseme?.value != viseme ||
         _jawOpen?.value != _flex.jawOpen ||
@@ -379,11 +436,29 @@ class _TutorCharacterState extends State<TutorCharacter>
   /// on by the frame's [seconds] and writes it. Returns whether it is
   /// showing, so the face keeps being drawn.
   bool _onFrame(double seconds) {
+    if (!mounted) return false;
+    _noteDrawn();
     final lipSync = widget.lipSync;
-    if (!mounted || lipSync == null || !_motion) return false;
+    if (lipSync == null || !_motion) return false;
     _flex.advance(seconds, lipSync, widget.mood);
     _writeMouth();
     return _flex.showing;
+  }
+
+  /// Counts the frames the face is drawn in, from the first: once it has
+  /// been drawn for [TutorCharacter.shownAfter] (and in a few frames), it is
+  /// shown. Called as the face paints, so the page hears of it after the
+  /// frame.
+  void _noteDrawn() {
+    if (_shown) return;
+    final drawing = _drawing ??= Stopwatch()..start();
+    if (++_drawnFrames < 3 || drawing.elapsed < TutorCharacter.shownAfter) {
+      return;
+    }
+    _shown = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onShown?.call();
+    });
   }
 
   void _play(TutorGesture gesture) {
