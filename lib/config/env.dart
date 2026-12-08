@@ -95,7 +95,7 @@ abstract final class Env {
   /// Seconds per step; raise it (e.g. 10) to see a mood's whole loop.
   static int get tourSeconds => dotenv.getInt('TOUR_SECONDS', fallback: 3);
 
-  /// Step to start on, by enum name (e.g. `loudness`). Empty starts at the
+  /// Step to start on, by enum name (e.g. `proud`). Empty starts at the
   /// first step.
   static String get tourStart => dotenv.get('TOUR_START', fallback: '');
 }

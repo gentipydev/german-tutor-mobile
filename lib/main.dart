@@ -22,7 +22,7 @@ class TutorApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return ThemeModeScope(
       builder: (context, mode) => MaterialApp(
-        title: 'German Tutor',
+        title: 'Deutsch mit Nico',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
         darkTheme: AppTheme.dark,

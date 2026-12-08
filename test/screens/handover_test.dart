@@ -434,6 +434,61 @@ void main() {
     expect(_opacity(tester, find.byTooltip('Expression tour')), 1);
   });
 
+  testWidgets('signing out shows on the tutor page until it is done: a ring '
+      'in the button, the other controls dimmed, a quiet orb, words under '
+      'it', (tester) async {
+    final done = Completer<void>();
+    var calls = 0;
+    await _show(
+      tester,
+      LiveTutorScreen(
+        onSignOut: () {
+          calls++;
+          return done.future;
+        },
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 700));
+    double dimmed(String tooltip) => tester
+        .widget<AnimatedOpacity>(
+          find
+              .ancestor(
+                of: find.byTooltip(tooltip),
+                matching: find.byType(AnimatedOpacity),
+              )
+              .first,
+        )
+        .opacity;
+    expect(_orb(tester).onTap, isNotNull);
+    expect(dimmed('Expression tour'), 1);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    await tester.tap(find.byTooltip('Sign out'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(calls, 1);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byTooltip('Signing out…'), findsOneWidget);
+    expect(find.text('Signing out…'), findsOneWidget);
+    expect(_orb(tester).onTap, isNull);
+    expect(_orb(tester).state, OrbState.idle);
+    expect(dimmed('Expression tour'), lessThan(1));
+
+    // Another tap on the button does nothing.
+    await tester.tap(find.byTooltip('Signing out…'), warnIfMissed: false);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(calls, 1);
+
+    // Done, but the page still here: it comes back as it was.
+    done.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byTooltip('Sign out'), findsOneWidget);
+    expect(find.text('Signing out…'), findsNothing);
+    expect(_orb(tester).onTap, isNotNull);
+    expect(dimmed('Expression tour'), 1);
+  });
+
   group('the invitation to talk', () {
     /// Answers the microphone's permission question when told to.
     Completer<bool> askPermission() {
@@ -500,20 +555,33 @@ void main() {
       expect(find.text('Connecting…'), findsOneWidget);
       expect(_opacity(tester, find.text('Connecting…')), 1);
 
-      // It fails: the words say why, and the orb invites again, by itself.
+      // It fails: a toast says why, Nico looks reassuring, the line under
+      // the orb empties, and the orb invites again, by itself.
       permission.complete(false);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.textContaining('Microphone permission'), findsOneWidget);
+      expect(find.text('Microphone needed'), findsOneWidget);
+      expect(find.textContaining('Microphone permission'), findsNothing);
       expect(find.text('Connecting…'), findsNothing);
+      expect(_face(tester).mood, TutorMood.reassuring);
       expect(_orb(tester).state, OrbState.inviting);
-      expect(_orb(tester).glow, OrbLight.besideError);
+      expect(_orb(tester).glow, 1);
       expect(_askForTap, findsNothing);
       expect(tester.getRect(_nico), nico);
+
+      // His look relaxes on its own; another try sends the toast away.
+      await tester.pump(const Duration(seconds: 3));
+      expect(_face(tester).mood, isNot(TutorMood.reassuring));
+      askPermission();
+      await tester.tap(find.byType(TutorOrb));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Microphone needed'), findsNothing);
+      expect(find.text('Connecting…'), findsOneWidget);
     });
 
     testWidgets('its light passes behind the words around it', (tester) async {
-      askPermission().complete(false);
+      askPermission();
       await open(tester);
       await tester.pump(const Duration(seconds: 1));
       await tester.tap(find.byType(TutorOrb));
@@ -535,10 +603,7 @@ void main() {
           .map((e) => e.widget)
           .toList();
       expect(order.first, isA<TutorOrb>());
-      expect(
-        order.whereType<Text>().single.data,
-        contains('Microphone permission'),
-      );
+      expect(order.whereType<Text>().single.data, 'Connecting…');
       // And it's still at the bottom, the captions' room over it.
       expect(
         tester.getBottomLeft(find.byWidget(column.children.first)).dy,

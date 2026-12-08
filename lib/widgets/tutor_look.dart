@@ -42,8 +42,10 @@ class TutorLook extends ChangeNotifier {
   /// Head easing back to centre: slower, a drift rather than a snap.
   static const easeHome = Duration(milliseconds: 450);
 
-  /// Eye easing: a glance, so the eyes arrive before the head.
-  static const eyeEase = Duration(milliseconds: 70);
+  /// Eye easing: a glance, so the eyes arrive before the head. Quick, as real
+  /// eyes jump (a saccade): 95 % there in about 65 ms (it was 70 ms, 95 % in
+  /// about 210 ms, until 2026-12-07).
+  static const eyeEase = Duration(milliseconds: 22);
 
   /// Device tilt is subtle: it never turns the head more than this.
   static const maxTilt = 0.4;

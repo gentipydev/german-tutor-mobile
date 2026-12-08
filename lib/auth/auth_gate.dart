@@ -34,7 +34,8 @@ import 'sign_in_provider.dart';
 /// controls come in. Onboarding hands him to the tutor the same way. Any
 /// other change (signing out, a welcome that ended without a session, a
 /// saved session opening) fades one screen out and the next in, over the
-/// same wash.
+/// same wash. Signing out first shows on the tutor page, which stays until
+/// it's done ([_AuthGateState._signOut]).
 class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
 
@@ -76,6 +77,12 @@ class _AuthGateState extends State<AuthGate> {
   /// A saved session is waiting to hear whether onboarding is needed.
   bool _waiting = false;
   Timer? _waitTimer;
+
+  /// Signing out is under way: the tutor page stays until it's done
+  /// ([_signOut]).
+  bool _leaving = false;
+  static const _signOutAtLeast = Duration(milliseconds: 1000);
+  static const _signOutAtMost = Duration(seconds: 5);
 
   /// Answers the backend hasn't taken yet, and the save under way.
   LearnerProfile? _unsaved;
@@ -185,10 +192,26 @@ class _AuthGateState extends State<AuthGate> {
     if (_unsaved != null) await (_saving = _save());
   }
 
+  /// Signing out: the tutor page stays, showing that it's under way, until
+  /// it's done, then fades to the sign-in page. It stays at least
+  /// [_signOutAtLeast], so the learner sees it happen and Nico's nod
+  /// lands, and at most [_signOutAtMost]: the local session is gone at
+  /// once, and a server that's slow to revoke it needn't hold anyone up.
   Future<void> _signOut() async {
-    await _auth.signOut();
+    if (_leaving) return;
+    setState(() => _leaving = true);
+    try {
+      await Future.wait<void>([
+        Future<void>.delayed(_signOutAtLeast),
+        _auth.signOut().timeout(_signOutAtMost, onTimeout: () {}),
+      ]);
+    } catch (e) {
+      // The local session is gone either way; never leave the page stuck.
+      debugPrint('AuthGate: signing out: $e');
+    }
     if (!mounted) return;
     setState(() {
+      _leaving = false;
       _onboarded = null;
       _checking = null;
       _onboarding = false;
@@ -212,7 +235,7 @@ class _AuthGateState extends State<AuthGate> {
       builder: (context, snapshot) {
         final session = snapshot.data?.session ?? _auth.session;
         final Widget page;
-        if (session == null || _welcoming) {
+        if ((session == null && !_leaving) || _welcoming) {
           page = SignInScreen(
             key: ValueKey('sign-in-$_attempt'),
             presence: _nico,

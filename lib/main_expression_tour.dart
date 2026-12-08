@@ -22,7 +22,7 @@ class _ExpressionTour extends StatelessWidget {
   Widget build(BuildContext context) {
     return ThemeModeScope(
       builder: (context, mode) => MaterialApp(
-        title: 'German Tutor: expression tour',
+        title: 'Deutsch mit Nico: expression tour',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
         darkTheme: AppTheme.dark,

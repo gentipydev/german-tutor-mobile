@@ -18,6 +18,18 @@ import 'voice_playback.dart';
 
 enum LiveStatus { offline, connecting, live, error }
 
+/// Why a conversation couldn't start ([LiveTutorSession.problem]).
+enum LiveProblem {
+  /// The learner hasn't allowed the microphone.
+  microphone,
+
+  /// There's no sign-in to send, or the backend didn't accept it.
+  signIn,
+
+  /// The backend didn't answer: it's down, or the phone is offline.
+  unreachable,
+}
+
 /// Voice activity on the learner's mic: adaptive noise floor, quick start,
 /// slower end, so short pauses inside a sentence don't end it.
 class MicVad {
@@ -124,6 +136,11 @@ class LiveTutorSession extends ChangeNotifier {
 
   LiveStatus status = LiveStatus.offline;
   String? error;
+
+  /// Why the last start failed, while [status] is [LiveStatus.error] from
+  /// it; [error] then holds the details. Null for anything that goes wrong
+  /// once a conversation is running.
+  LiveProblem? problem;
   String tutorCaption = '';
   String studentCaption = '';
   bool muted = false;
@@ -186,11 +203,15 @@ class LiveTutorSession extends ChangeNotifier {
     if (status == LiveStatus.connecting || status == LiveStatus.live) return;
     status = LiveStatus.connecting;
     error = null;
+    problem = null;
     tutorCaption = studentCaption = '';
     notifyListeners();
     try {
       if (!await _recorder.hasPermission()) {
-        _fail('Microphone permission is needed to talk to the tutor.');
+        _fail(
+          LiveProblem.microphone,
+          'Microphone permission is needed to talk to the tutor.',
+        );
         return;
       }
       try {
@@ -200,7 +221,10 @@ class LiveTutorSession extends ChangeNotifier {
       }
       final token = await _accessToken();
       if (token == null) {
-        _fail('Your sign-in has expired. Please sign in again.');
+        _fail(
+          LiveProblem.signIn,
+          'Your sign-in has expired. Please sign in again.',
+        );
         return;
       }
       final playback = VoicePlayback(sampleRate: _rate);
@@ -239,8 +263,11 @@ class LiveTutorSession extends ChangeNotifier {
       _loop = Timer.periodic(const Duration(milliseconds: 16), (_) => _tick());
     } catch (e) {
       final text = '$e';
+      final refused = text.contains('not upgraded') || text.contains('401');
+      debugPrint('LiveTutorSession: could not start: $text');
       _fail(
-        text.contains('not upgraded') || text.contains('401')
+        refused ? LiveProblem.signIn : LiveProblem.unreachable,
+        refused
             ? 'The backend refused your sign-in. Please sign out and in '
                   'again.\n$text'
             : 'Could not reach the tutor backend at '
@@ -277,9 +304,10 @@ class LiveTutorSession extends ChangeNotifier {
     director.reset();
   }
 
-  void _fail(String message) {
+  void _fail(LiveProblem why, String message) {
     if (_disposed) return;
     status = LiveStatus.error;
+    problem = why;
     error = message;
     notifyListeners();
   }

@@ -51,11 +51,32 @@ class CueSheet {
 /// [play]'s cues run off the same position, so whatever is timed to his
 /// words stays with his voice even when the sound starts late.
 ///
-/// It respects the silent switch and mixes with other audio (iOS's ambient
-/// category): a recorded line shouldn't sound off in a meeting or stop the
-/// learner's music.
+/// It plays the way his live voice does: at the media volume, even with the
+/// phone on silent or vibrate, mixed with whatever else is playing (the
+/// learner's music goes on). See [audioContext].
 class VoiceClip {
   VoiceClip(this.asset, this.lipSync, {this.track});
+
+  /// How every clip plays.
+  ///
+  /// - iOS: the playback category, so the silent switch doesn't mute him,
+  ///   mixed with other apps' sound.
+  /// - Android: speech at the media volume (not the ringtone's, which
+  ///   vibrate and Do Not Disturb mute), and no audio focus: audioplayers
+  ///   (5.3.0 on Android) pauses a clip for good when it loses focus, to
+  ///   another clip or to the microphone, leaving the rest of its line
+  ///   silent.
+  static final audioContext = AudioContext(
+    iOS: AudioContextIOS(
+      category: AVAudioSessionCategory.playback,
+      options: const {AVAudioSessionOptions.mixWithOthers},
+    ),
+    android: const AudioContextAndroid(
+      contentType: AndroidContentType.speech,
+      usageType: AndroidUsageType.media,
+      audioFocus: AndroidAudioFocus.none,
+    ),
+  );
 
   /// The path under `assets/`, e.g. `audio/greetings/hallo.wav`.
   final String asset;
@@ -92,9 +113,7 @@ class VoiceClip {
       if (_disposed) return false;
       _frames = frames;
       final player = _player = AudioPlayer();
-      await player.setAudioContext(
-        AudioContextConfig(respectSilence: true).build(),
-      );
+      await player.setAudioContext(audioContext);
       await player.setReleaseMode(ReleaseMode.stop);
       await player.setSource(AssetSource(asset));
       return !_disposed;

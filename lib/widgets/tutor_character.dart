@@ -55,6 +55,10 @@ enum TutorGesture {
   /// eyes and head turn far). Restarts the idle blink pattern.
   blink,
 
+  /// A partial blink: the upper lids come half way down and back (0.25 s),
+  /// as people now and then blink. Some of the random blinks are these.
+  halfBlink,
+
   /// His nostrils widen a touch and relax (0.35 s), as with a breath in
   /// before he speaks, or on a word he leans on. Too small to be seen as a
   /// gesture; it plays under any other.
@@ -164,6 +168,11 @@ class _TutorCharacterState extends State<TutorCharacter>
   final _blinks = TutorBlinks();
   final _idle = TutorIdle();
 
+  /// The eyes' small dip with a nod, and Proud's own nod (which a nod sent
+  /// with it would stack on).
+  final _nodGaze = NodGaze();
+  final _proudNod = ProudNod();
+
   final _tap = TutorTapReaction();
 
   // Drawn for [TutorCharacter.shownAfter] since it loaded ([_noteDrawn]).
@@ -198,6 +207,7 @@ class _TutorCharacterState extends State<TutorCharacter>
   @override
   void initState() {
     super.initState();
+    _proudNod.moodChanged(widget.mood);
     _gestureSubscription = widget.gestures?.listen(_play);
     widget.lipSync?.addListener(_syncLipSync);
     _listenCues();
@@ -228,6 +238,7 @@ class _TutorCharacterState extends State<TutorCharacter>
     }
     if (widget.mood != oldWidget.mood) {
       _blinks.took(widget.mood);
+      _proudNod.moodChanged(widget.mood);
       _flex.moodChanged(oldWidget.mood, widget.mood);
     }
     _sync();
@@ -290,6 +301,7 @@ class _TutorCharacterState extends State<TutorCharacter>
       _lookTicker.start();
     } else if (!run && _lookTicker.isActive) {
       _lookTicker.stop();
+      _nodGaze.reset();
     }
     // The Rive file blinks only while nothing here does.
     if (_appBlinks?.value != run) _appBlinks?.value = run;
@@ -302,14 +314,16 @@ class _TutorCharacterState extends State<TutorCharacter>
     final dt = elapsed - _lastTick;
     _lastTick = elapsed;
     look.advance(dt);
+    _blinkOnGlance(look.target);
     // Never quite still: a slow sway of his head and small shifts of his
     // eyes, on top of wherever the look has them.
     _idle.advance(dt, eyesFree: !look.aimed, interest: look.interest);
+    _nodGaze.advance(dt);
     _writeLook(
       (look.x + _idle.sway).clamp(-1.0, 1.0),
       look.y,
       look.eyeX + _idle.eyes.dx,
-      look.eyeY + _idle.eyes.dy,
+      look.eyeY + _idle.eyes.dy + _nodGaze.dy,
     );
     _tickLife(dt);
   }
@@ -323,9 +337,31 @@ class _TutorCharacterState extends State<TutorCharacter>
     );
     // Older assets have no "appBlinks": there the Rive pattern blinks.
     if (blink != null && _appBlinks != null) {
-      _triggers[blink.twice ? TutorGesture.doubleBlink : TutorGesture.blink]
-          ?.trigger();
+      // (an asset without the partial blink blinks fully instead)
+      final gesture = blink.twice
+          ? TutorGesture.doubleBlink
+          : blink.half && _triggers[TutorGesture.halfBlink] != null
+          ? TutorGesture.halfBlink
+          : TutorGesture.blink;
+      _triggers[gesture]?.trigger();
     }
+  }
+
+  /// People blink as their eyes jump far: a jump of the eyes' target this
+  /// big (share of the gaze's range) brings a blink with it, unless one was
+  /// played in the last [_glanceBlinkGap] (a page that blinks with its own
+  /// glance, as the sign-in and onboarding do, keeps its one blink).
+  static const _glanceBlinkJump = 0.6;
+  static const _glanceBlinkGap = Duration(milliseconds: 1500);
+  Offset _eyeTarget = Offset.zero;
+
+  void _blinkOnGlance(Offset target) {
+    final jump = (target - _eyeTarget).distance;
+    _eyeTarget = target;
+    if (jump < _glanceBlinkJump || _appBlinks == null) return;
+    if (_blinks.sinceLast < _glanceBlinkGap) return;
+    if (_blinksItself.contains(widget.mood)) return;
+    _fire(TutorGesture.blink);
   }
 
   /// Moods whose own pose closes the eyes: a random blink on top would
@@ -438,6 +474,8 @@ class _TutorCharacterState extends State<TutorCharacter>
   bool _onFrame(double seconds) {
     if (!mounted) return false;
     _noteDrawn();
+    // Proud's own nod runs on the face's frames, as the Rive file plays it.
+    _proudNod.advance(Duration(microseconds: (seconds * 1e6).round()));
     final lipSync = widget.lipSync;
     if (lipSync == null || !_motion) return false;
     _flex.advance(seconds, lipSync, widget.mood);
@@ -463,13 +501,33 @@ class _TutorCharacterState extends State<TutorCharacter>
 
   void _play(TutorGesture gesture) {
     if (!mounted || context.reduceMotion) return;
+    if (gesture == TutorGesture.nod) {
+      // A mood set in the same moment (Proud with a lesson's `correct`)
+      // reaches the face only with this frame's rebuild: decide after it.
+      SchedulerBinding.instance
+        ..addPostFrameCallback((_) => _fire(gesture))
+        ..ensureVisualUpdate();
+      return;
+    }
+    _fire(gesture);
+  }
+
+  void _fire(TutorGesture gesture) {
+    if (!mounted || context.reduceMotion) return;
+    // Proud nods by itself: one sent with it would make the dip twice as
+    // long (the user's choice, 2026-12-04).
+    if (_proudNod.skips(gesture)) return;
     if (gesture
         case TutorGesture.blink ||
+            TutorGesture.halfBlink ||
             TutorGesture.doubleBlink ||
             TutorGesture.wink) {
       _blinks.played();
     }
-    _triggers[gesture]?.trigger();
+    final trigger = _triggers[gesture];
+    if (trigger == null) return;
+    trigger.trigger();
+    if (gesture == TutorGesture.nod) _nodGaze.start();
   }
 
   void _syncMotion() {

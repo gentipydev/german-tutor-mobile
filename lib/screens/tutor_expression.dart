@@ -4,7 +4,6 @@ import '../widgets/tutor_orb.dart';
 
 enum TutorExpression {
   neutral('Neutral', OrbState.idle, TutorMood.neutral),
-  speaking('Speaking', OrbState.speaking, TutorMood.neutral),
   attentive(
     'Attentive',
     OrbState.listening,
@@ -12,14 +11,6 @@ enum TutorExpression {
     gestures: [TutorGesture.nod],
   ),
   thinking('Thinking', OrbState.thinking, TutorMood.thinking),
-  explaining(
-    'Explaining',
-    OrbState.speaking,
-    TutorMood.explaining,
-    gestures: [TutorGesture.browFlash],
-  ),
-  happy('Happy', OrbState.idle, TutorMood.happy, gestures: [TutorGesture.nod]),
-  happySpeaking('Happy while speaking', OrbState.speaking, TutorMood.happy),
   encouraging('Encouraging', OrbState.speaking, TutorMood.encouraging),
   reassuring(
     'Reassuring',
@@ -33,19 +24,7 @@ enum TutorExpression {
     TutorMood.asking,
     gestures: [TutorGesture.tilt],
   ),
-  delighted(
-    'Delighted',
-    OrbState.idle,
-    TutorMood.delighted,
-    gestures: [TutorGesture.bounce],
-  ),
-  amused('Amused', OrbState.idle, TutorMood.amused),
   proud('Proud', OrbState.idle, TutorMood.proud),
-  greeting('Greeting', OrbState.idle, TutorMood.greeting),
-
-  /// The sign-in screen's first meeting (the screen adds the looking around
-  /// before it): brow flash, the smile grows, "Hal-lo!", a slow settle.
-  hello('Hello (first meeting)', OrbState.idle, TutorMood.hello),
   welcome('Welcome (after sign-in)', OrbState.idle, TutorMood.welcome),
   nod('Nod', OrbState.idle, TutorMood.neutral, gestures: [TutorGesture.nod]),
   browFlash(
@@ -74,30 +53,6 @@ enum TutorExpression {
     gestures: [TutorGesture.bounce],
   ),
   tilt('Tilt', OrbState.idle, TutorMood.neutral, gestures: [TutorGesture.tilt]),
-  loudness(
-    'Lip-sync (loudness)',
-    OrbState.speaking,
-    TutorMood.neutral,
-    lipSync: LipSyncDemo.loudness,
-  ),
-  audioClip(
-    'Lip-sync (real voice)',
-    OrbState.speaking,
-    TutorMood.neutral,
-    lipSync: LipSyncDemo.audio,
-  ),
-  visemes(
-    'Mouth shapes',
-    OrbState.speaking,
-    TutorMood.neutral,
-    lipSync: LipSyncDemo.visemes,
-  ),
-  roundedMouth(
-    'Rounded mouth (ü/ö)',
-    OrbState.idle,
-    TutorMood.neutral,
-    lipSync: LipSyncDemo.roundHold,
-  ),
   lookAround(
     'Look around',
     OrbState.idle,
@@ -116,20 +71,6 @@ enum TutorExpression {
     OrbState.idle,
     TutorMood.neutral,
     look: LookDemo.touch,
-  ),
-  newMouthShapes(
-    'New mouth shapes',
-    OrbState.speaking,
-    TutorMood.neutral,
-    lipSync: LipSyncDemo.newVisemes,
-  ),
-
-  // Last, so the steps before it keep their places.
-  flare(
-    'Nostril flare',
-    OrbState.idle,
-    TutorMood.neutral,
-    gestures: [TutorGesture.flare],
   );
 
   const TutorExpression(
@@ -137,7 +78,6 @@ enum TutorExpression {
     this.orb,
     this.mood, {
     this.gestures = const [],
-    this.lipSync = LipSyncDemo.none,
     this.look = LookDemo.none,
   });
 
@@ -149,8 +89,10 @@ enum TutorExpression {
 
   final List<TutorGesture> gestures;
 
-  /// Made-up lip-sync input for this step (Phase 3).
-  final LipSyncDemo lipSync;
+  /// Made-up lip-sync input for this step (Phase 3). The lip-sync steps were
+  /// taken off the list on 2026-12-04, so none drives the mouth now; the
+  /// screen's lip-sync demo stays in place for them.
+  LipSyncDemo get lipSync => LipSyncDemo.none;
 
   /// What turns the head in this step (Phase 5).
   final LookDemo look;

@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../live/expression_director.dart';
 import '../live/live_tutor_session.dart';
 import '../theme/app_tokens.dart';
 import '../theme/theme_context.dart';
 import '../widgets/ambient_backdrop.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/orb_waves.dart';
 import '../widgets/rise.dart';
 import '../widgets/theme_toggle_button.dart';
@@ -31,6 +33,16 @@ import 'lesson_screen.dart';
 /// further apart. Words come under the orb once there is something to say
 /// (connecting, whose turn it is, an error), in a line it always keeps free,
 /// so neither it nor Nico moves for them.
+///
+/// A conversation that can't start (the backend down, no microphone, a
+/// sign-in that ran out) says so in a toast from the top, as the sign-in
+/// page does, and Nico looks reassuring for a moment; the orb is ready for
+/// another try at once.
+///
+/// Signing out shows at once, in the place it was asked for: the button
+/// turns into a small spinning ring, the other controls dim and stop taking
+/// taps, the orb goes quiet, "Signing out…" comes under it, and Nico gives
+/// a calm nod. The page stays like that until [onSignOut] is done.
 class LiveTutorScreen extends StatefulWidget {
   const LiveTutorScreen({
     super.key,
@@ -39,7 +51,8 @@ class LiveTutorScreen extends StatefulWidget {
     this.beforeConnect,
   });
 
-  /// Shown as a button while no conversation is running.
+  /// Shown as a button while no conversation is running. The page shows
+  /// that signing out is under way until the future completes.
   final Future<void> Function()? onSignOut;
 
   /// Runs before each conversation connects (`LiveTutorSession`), e.g. to
@@ -112,9 +125,21 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   int _glances = 0;
   bool _wasInviting = false;
 
+  /// Signing out is under way ([_signOut]).
+  bool _signingOut = false;
+
+  /// A start that failed: its toast, and Nico's reassuring look for
+  /// [_comfortTime] ([_comfort]).
+  static const _comfortTime = Duration(seconds: 3);
+  ToastHandle? _toast;
+  TutorMood? _comfort;
+  Timer? _comfortTimer;
+  LiveStatus _lastStatus = LiveStatus.offline;
+
   bool get _inviting =>
-      _session.status == LiveStatus.offline ||
-      _session.status == LiveStatus.error;
+      !_signingOut &&
+      (_session.status == LiveStatus.offline ||
+          _session.status == LiveStatus.error);
 
   Animation<double> _span(int fromMs, int toMs) => CurvedAnimation(
     parent: _enter,
@@ -125,7 +150,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     ),
   );
 
-  TutorMood get _mood => _carried ?? _director.mood;
+  TutorMood get _mood => _carried ?? _comfort ?? _director.mood;
 
   @override
   void initState() {
@@ -165,9 +190,55 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
 
   /// A conversation starting ends the welcome's smile at once.
   void _onSession() {
-    if (_session.status != LiveStatus.offline) _letGo();
+    final status = _session.status;
+    if (status != LiveStatus.offline) _letGo();
+    if (status != _lastStatus) {
+      _lastStatus = status;
+      final problem = _session.problem;
+      if (status == LiveStatus.error && problem != null) {
+        _couldNotStart(problem);
+      }
+    }
     _syncInviting();
     setState(() {});
+  }
+
+  /// A conversation couldn't start: a toast says why, in words for the
+  /// learner (the details go to the debug log), and Nico looks reassuring.
+  void _couldNotStart(LiveProblem problem) {
+    final (title, message) = switch (problem) {
+      LiveProblem.unreachable => (
+        'Hoppla!',
+        "Nico can't be reached right now. Please try again in a moment.",
+      ),
+      LiveProblem.microphone => (
+        'Microphone needed',
+        'Allow the microphone in Settings to talk with Nico.',
+      ),
+      LiveProblem.signIn => (
+        'Hoppla!',
+        'Your sign-in has run out. Please sign out and in again.',
+      ),
+    };
+    _toast = showToast(
+      context,
+      tone: ToastTone.error,
+      title: title,
+      message: message,
+    );
+    _comfortTimer?.cancel();
+    _comfort = TutorMood.reassuring;
+    _comfortTimer = Timer(_comfortTime, () {
+      if (mounted) setState(() => _comfort = null);
+    });
+  }
+
+  /// A new try: the last one's toast and look go.
+  void _clearFailure() {
+    _toast?.dismiss();
+    _toast = null;
+    _comfortTimer?.cancel();
+    _comfort = null;
   }
 
   /// He glances at the orb only while it invites: a conversation starting
@@ -251,11 +322,32 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   void _onOrb() {
     switch (_session.status) {
       case LiveStatus.offline || LiveStatus.error:
+        _clearFailure();
         _session.start();
       case LiveStatus.connecting:
         break;
       case LiveStatus.live:
         if (_session.tutorSpeaking) _session.interrupt();
+    }
+  }
+
+  /// The learner signs out: everything on the page says it's under way
+  /// until [LiveTutorScreen.onSignOut] is done (see the class doc).
+  Future<void> _signOut() async {
+    final signOut = widget.onSignOut;
+    if (signOut == null || _signingOut) return;
+    unawaited(HapticFeedback.selectionClick());
+    setState(() => _signingOut = true);
+    _syncInviting();
+    _director.farewell();
+    try {
+      await signOut();
+    } finally {
+      // Normally the page is gone by now; if it isn't, it comes back.
+      if (mounted) {
+        setState(() => _signingOut = false);
+        _syncInviting();
+      }
     }
   }
 
@@ -273,11 +365,15 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// The orb's light turns down beside words: an error under it, or the last
   /// conversation's captions over it.
   double get _orbGlow {
-    if (_session.error != null) return OrbLight.besideError;
+    if (_shownError != null) return OrbLight.besideError;
     final captions =
         _session.tutorCaption.isNotEmpty || _session.studentCaption.isNotEmpty;
     return _inviting && captions ? OrbLight.besideWords : 1;
   }
+
+  /// An error to show under the orb: one that came up in a conversation. A
+  /// start that failed shows in a toast instead ([_couldNotStart]).
+  String? get _shownError => _session.problem == null ? _session.error : null;
 
   /// What to say under the orb: nothing while it invites by itself.
   String get _hint => switch (_session.status) {
@@ -294,6 +390,8 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   @override
   void dispose() {
     _carryTimer?.cancel();
+    _comfortTimer?.cancel();
+    _toast?.dismiss();
     _glanceTimer?.cancel();
     _answerTimer?.cancel();
     _ripples.close();
@@ -319,7 +417,8 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
             muted: _session.muted,
             onMute: () => _session.setMuted(!_session.muted),
             onStop: _session.stop,
-            onSignOut: widget.onSignOut,
+            onSignOut: widget.onSignOut == null ? null : _signOut,
+            signingOut: _signingOut,
             onTour: () => Navigator.of(context).push(
               MaterialPageRoute<void>(builder: (_) => const LessonScreen()),
             ),
@@ -353,17 +452,23 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
                   progress: _orbIn,
                   rise: 12,
                   fromScale: 0.85,
-                  child: TutorOrb(
-                    key: _orbKey,
-                    state: _orb,
-                    onTap: _onOrb,
-                    level: _session.micLevel,
-                    ripples: _ripples.stream,
-                    glow: _orbGlow,
+                  child: _Dimmed(
+                    dim: _signingOut,
+                    child: TutorOrb(
+                      key: _orbKey,
+                      state: _signingOut ? OrbState.idle : _orb,
+                      onTap: _signingOut ? null : _onOrb,
+                      level: _session.micLevel,
+                      ripples: _ripples.stream,
+                      glow: _signingOut ? OrbLight.besideWords : _orbGlow,
+                    ),
                   ),
                 ),
                 const SizedBox(height: Space.sm),
-                _Hint(_session.error ?? _hint, error: _session.error != null),
+                if (_signingOut)
+                  const _Hint('Signing out…', error: false)
+                else
+                  _Hint(_shownError ?? _hint, error: _shownError != null),
                 const SizedBox(height: Space.md),
               ],
             ),
@@ -426,9 +531,10 @@ class _TopBar extends StatelessWidget {
     required this.onStop,
     required this.onTour,
     this.onSignOut,
+    this.signingOut = false,
   });
 
-  final bool live, muted;
+  final bool live, muted, signingOut;
   final VoidCallback onMute, onStop, onTour;
   final VoidCallback? onSignOut;
 
@@ -438,10 +544,13 @@ class _TopBar extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: Space.sm),
       child: Row(
         children: [
-          IconButton(
-            tooltip: 'Expression tour',
-            onPressed: onTour,
-            icon: const Icon(Icons.theater_comedy_outlined),
+          _Dimmed(
+            dim: signingOut,
+            child: IconButton(
+              tooltip: 'Expression tour',
+              onPressed: onTour,
+              icon: const Icon(Icons.theater_comedy_outlined),
+            ),
           ),
           const Spacer(),
           if (live) ...[
@@ -456,14 +565,75 @@ class _TopBar extends StatelessWidget {
               icon: const Icon(Icons.call_end_rounded),
             ),
           ],
-          const ThemeToggleButton(),
+          _Dimmed(dim: signingOut, child: const ThemeToggleButton()),
           if (!live && onSignOut != null)
-            IconButton(
-              tooltip: 'Sign out',
-              onPressed: onSignOut,
-              icon: const Icon(Icons.logout_rounded),
-            ),
+            _SignOutButton(busy: signingOut, onPressed: onSignOut!),
         ],
+      ),
+    );
+  }
+}
+
+/// Signing out, in the place it was asked for: the icon gives way to a
+/// small spinning ring until it's done, and further taps do nothing.
+class _SignOutButton extends StatelessWidget {
+  const _SignOutButton({required this.busy, required this.onPressed});
+
+  final bool busy;
+  final VoidCallback onPressed;
+
+  static const _ring = 18.0;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: busy ? 'Signing out…' : 'Sign out',
+      // Disabled while busy; the ring keeps its own color.
+      onPressed: busy ? null : onPressed,
+      icon: AnimatedSwitcher(
+        duration: context.motion(AppMotion.standard),
+        switchInCurve: AppMotion.curveEnter,
+        switchOutCurve: AppMotion.curve,
+        transitionBuilder: (child, animation) => FadeTransition(
+          opacity: animation,
+          child: ScaleTransition(
+            scale: Tween(begin: 0.6, end: 1.0).animate(animation),
+            child: child,
+          ),
+        ),
+        child: busy
+            ? SizedBox.square(
+                key: const ValueKey('signing-out'),
+                dimension: _ring,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  strokeCap: StrokeCap.round,
+                  color: context.colors.primary,
+                ),
+              )
+            : const Icon(Icons.logout_rounded, key: ValueKey('sign-out')),
+      ),
+    );
+  }
+}
+
+/// A control that steps back while the page is busy (signing out): it
+/// fades down and stops taking taps, and screen readers skip it.
+class _Dimmed extends StatelessWidget {
+  const _Dimmed({required this.dim, required this.child});
+
+  final bool dim;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedOpacity(
+      opacity: dim ? 0.38 : 1,
+      duration: context.motion(AppMotion.standard),
+      curve: AppMotion.curve,
+      child: IgnorePointer(
+        ignoring: dim,
+        child: ExcludeSemantics(excluding: dim, child: child),
       ),
     );
   }

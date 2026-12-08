@@ -120,17 +120,29 @@ class AuthService {
     }
   }
 
+  /// Signs out of Supabase and Google side by side. Supabase drops the local
+  /// session (and reports "signed out") the moment this is called; what
+  /// takes time is the server revoking it, and Google.
   Future<void> signOut() async {
+    // Awaited here, so the future is a plain Future<void> (Future.wait's
+    // own is a Future<List<void>>, which breaks a caller's `timeout`).
+    await Future.wait([_signOutSupabase(), _signOutGoogle()]);
+  }
+
+  Future<void> _signOutSupabase() async {
+    try {
+      await _auth.signOut();
+    } catch (_) {
+      // The local session is already gone; only the server call failed.
+    }
+  }
+
+  Future<void> _signOutGoogle() async {
     try {
       await _initGoogle();
       await GoogleSignIn.instance.signOut();
     } catch (_) {
       // Best effort: the Supabase session is what the app runs on.
-    }
-    try {
-      await _auth.signOut();
-    } catch (_) {
-      // The local session is already gone; only the server call failed.
     }
   }
 

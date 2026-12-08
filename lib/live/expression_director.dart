@@ -346,6 +346,9 @@ class ExpressionDirector extends ChangeNotifier {
 
   // ---- Gestures -------------------------------------------------------
 
+  /// The learner is leaving (signing out): one calm nod, a "bis bald".
+  void farewell() => _requestGesture(TutorGesture.nod, 'farewell');
+
   /// His nostrils widen a touch as he starts to speak and on a word he
   /// stresses; it plays under the other gestures and doesn't count as one
   /// of them, with a gap of its own ([TutorFlares.gap]).

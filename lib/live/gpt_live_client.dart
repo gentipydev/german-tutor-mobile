@@ -83,10 +83,15 @@ class GptLiveClient {
   Stream<LiveEvent> get events => _events.stream;
   bool get isOpen => _socket?.readyState == WebSocket.open;
 
+  /// How long connecting may take before the backend counts as unreachable
+  /// (an address nothing answers on can otherwise hang for over a minute).
+  static const connectTimeout = Duration(seconds: 10);
+
   Future<void> connect() async {
     final socket = await WebSocket.connect(
       uri.toString(),
       headers: {'Authorization': 'Bearer $token'},
+      customClient: HttpClient()..connectionTimeout = connectTimeout,
     );
     socket.pingInterval = const Duration(seconds: 20);
     _socket = socket;

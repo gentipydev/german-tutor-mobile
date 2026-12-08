@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show Offset;
 
+import 'package:flutter/animation.dart' show Curves;
+
 import 'tutor_character.dart' show TutorGesture, TutorMood;
 
 /// When the face blinks on its own: at random, as people do, instead of in
@@ -24,12 +26,24 @@ class TutorBlinks {
   /// Share of the blinks that come as a quick pair.
   static const doubleShare = 0.12;
 
+  /// Share of the blinks that stop half way (a partial blink, as people
+  /// now and then make; since 2026-12-07).
+  static const halfShare = 0.17;
+
   final math.Random _random;
   Duration _left = Duration.zero;
+  Duration _since = const Duration(days: 1);
+
+  /// How long ago the last blink was (one of these or one played by
+  /// someone else).
+  Duration get sinceLast => _since;
 
   /// A blink, wink or double blink was played by someone else: the next
   /// random one waits its full turn.
-  void played() => _schedule();
+  void played() {
+    _since = Duration.zero;
+    _schedule();
+  }
 
   /// He has taken on [mood]. The warm smile brings a double blink of its own
   /// as it comes, which counts as one played: a random one on top of it would
@@ -39,18 +53,25 @@ class TutorBlinks {
     if (mood == TutorMood.welcome) played();
   }
 
-  /// Moves time on by [elapsed]; returns the blink to play now, if any.
+  /// Moves time on by [elapsed]; returns the blink to play now, if any: a
+  /// quick pair ([doubleShare]), a partial one ([halfShare]) or one blink.
   /// [hold] (a mood that blinks by itself) postpones it.
-  ({bool twice})? advance(
+  ({bool twice, bool half})? advance(
     Duration elapsed, {
     bool talking = false,
     bool hold = false,
   }) {
+    _since += elapsed;
     _left -= talking ? elapsed * talkingRate : elapsed;
     if (_left > Duration.zero) return null;
     _schedule();
     if (hold) return null;
-    return (twice: _random.nextDouble() < doubleShare);
+    _since = Duration.zero;
+    final r = _random.nextDouble();
+    return (
+      twice: r < doubleShare,
+      half: r >= doubleShare && r < doubleShare + halfShare,
+    );
   }
 
   void _schedule() {
@@ -111,8 +132,9 @@ class TutorIdle {
   static const interestReach = 0.3;
   static const interestHold = Duration(milliseconds: 250);
 
-  /// The eyes' easing: a little softer than a real glance's.
-  static const eyeEase = Duration(milliseconds: 90);
+  /// The eyes' easing: a little softer than a glance's ([TutorLook.eyeEase]),
+  /// still a quick jump as real eyes make (it was 90 ms until 2026-12-07).
+  static const eyeEase = Duration(milliseconds: 25);
 
   final math.Random _random;
   late final double _phaseSlow, _phaseFast;
@@ -183,6 +205,90 @@ class TutorIdle {
 
   Duration _between(Duration a, Duration b) =>
       a + (b - a) * _random.nextDouble();
+}
+
+/// The eyes' share in a nod: they dip a little with the head and come back
+/// with it, the way a real nod's gaze follows the pitch. The Rive file's nod
+/// moves the head ([down] then [back], eased in and out both ways); this
+/// follows the same curve on the gaze, [delay] behind, so the irises, the
+/// upper lids and the brows go down a touch (the file's look-down rig).
+/// `TutorCharacter` adds [dy] to the gaze it writes; a mood that may not look
+/// down ([TutorCharacter]'s eye budget) keeps its eyes where they are.
+class NodGaze {
+  /// How far the eyes go, as a share of a full look down.
+  static const depth = 0.18;
+
+  /// The Rive nod's two halves (`Gesture nod`: 36 + 42 frames at 60 fps).
+  static const down = Duration(milliseconds: 600);
+  static const back = Duration(milliseconds: 700);
+
+  /// The eyes follow the head a hair later.
+  static const delay = Duration(milliseconds: 30);
+
+  static Duration get length => delay + down + back;
+
+  Duration? _t;
+
+  /// Whether the eyes are in a nod now.
+  bool get playing => _t != null;
+
+  /// A nod begins. As in the Rive file, a nod while one plays is ignored:
+  /// returns false then and changes nothing.
+  bool start() {
+    if (_t != null) return false;
+    _t = Duration.zero;
+    return true;
+  }
+
+  /// Moves time on by [elapsed].
+  void advance(Duration elapsed) {
+    final t = _t;
+    if (t == null) return;
+    final now = t + elapsed;
+    _t = now >= length ? null : now;
+  }
+
+  void reset() => _t = null;
+
+  /// What to add to the gaze's y now (down is negative).
+  double get dy {
+    final t = _t;
+    if (t == null || t <= delay) return 0;
+    final s = (t - delay).inMicroseconds;
+    final d = down.inMicroseconds;
+    if (s < d) {
+      return -depth * Curves.easeInOut.transform(s / d);
+    }
+    final r = ((s - d) / back.inMicroseconds).clamp(0.0, 1.0);
+    return -depth * (1 - Curves.easeInOut.transform(r));
+  }
+}
+
+/// Proud brings a slow, deep nod of its own (the Rive file's `Mood proud`,
+/// its first [own] seconds). A nod sent with it would stack on that one, so
+/// while it plays a nod is skipped; later nods play as usual. Feed it the
+/// face's frame time with [advance] and every mood with [moodChanged].
+class ProudNod {
+  /// How long Proud's own sequence takes (`Mood proud`: 156 frames).
+  static const own = Duration(milliseconds: 2600);
+
+  Duration? _since;
+
+  /// He has taken on [mood].
+  void moodChanged(TutorMood mood) =>
+      _since = mood == TutorMood.proud ? Duration.zero : null;
+
+  /// Moves time on by [elapsed] (the face's own frames).
+  void advance(Duration elapsed) {
+    final since = _since;
+    if (since == null) return;
+    final now = since + elapsed;
+    _since = now >= own ? null : now;
+  }
+
+  /// Whether [gesture] should not be played now.
+  bool skips(TutorGesture gesture) =>
+      gesture == TutorGesture.nod && _since != null;
 }
 
 /// When his nostrils may widen ([TutorGesture.flare]): with the breath he

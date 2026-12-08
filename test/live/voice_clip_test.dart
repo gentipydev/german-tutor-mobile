@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/live/viseme_track.dart';
 import 'package:german_tutor_mobile/live/voice_clip.dart';
@@ -237,5 +238,15 @@ void main() {
       clip.follow(const Duration(milliseconds: 300), tick);
       expect(ran, [200, 260]);
     });
+  });
+
+  test('his lines play as his live voice does: on silent too, at the media '
+      'volume, mixed with other sound, never taking audio focus', () {
+    final context = VoiceClip.audioContext;
+    expect(context.iOS.category, AVAudioSessionCategory.playback);
+    expect(context.iOS.options, {AVAudioSessionOptions.mixWithOthers});
+    expect(context.android.usageType, AndroidUsageType.media);
+    expect(context.android.contentType, AndroidContentType.speech);
+    expect(context.android.audioFocus, AndroidAudioFocus.none);
   });
 }

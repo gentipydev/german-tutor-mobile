@@ -331,25 +331,20 @@ double flexWarmth(TutorMood mood) => switch (mood) {
   TutorMood.neutral || TutorMood.attentive || TutorMood.thinking => 0.0,
 };
 
-/// One of the eight mouth pictures (the set of 2026-12-03). The Rive file
-/// shows exactly one at a time and swaps them in one frame.
+/// One of the five mouth pictures (the set of 2026-12-03 without its half
+/// open, half round and f mouths). The Rive file shows exactly one at a time
+/// and swaps them in one frame. The open and the round one it opens itself,
+/// as far as the jaw is (`jawOpen`), so each covers every opening from lips
+/// that have only just parted to the mouth as it is drawn.
 enum MouthPicture {
   /// Closed, relaxed: silence and m, b, p.
   rest('flex'),
 
-  /// Slightly open: most speech sounds.
-  halfOpen('half_open'),
-
-  /// Fully open: a.
+  /// Open, the lips not rounded: a, e, i and the consonants, f, v, w among
+  /// them.
   openAh('open_ah'),
 
-  /// Upper teeth on the lower lip: f, v, w.
-  fv('fv'),
-
-  /// Lightly rounded: sch, and an o or u on its way in and out.
-  halfRound('half_round'),
-
-  /// Fully rounded: o, ö, ü, u.
+  /// Open, the lips rounded: o, ö, ü, u and sch.
   roundO('round_o'),
 
   /// A smile with the teeth together.
@@ -367,50 +362,22 @@ enum MouthPicture {
 
   /// The pictures this one is swapped with directly. Any other change goes
   /// by way of one of these, so the mouth never jumps between two shapes
-  /// that have nothing in common. (The set's own order, and one bridge
-  /// between the half shapes so an *a* can turn into an *o* without the
-  /// lips closing.)
+  /// that have nothing in common. The open and the round mouth are
+  /// neighbours, so an *a* turns into an *o* without the lips closing.
   Set<MouthPicture> get next => switch (this) {
-    rest => const {halfOpen, halfRound, fv, smileTeeth},
-    halfOpen => const {rest, openAh, halfRound, fv},
-    openAh => const {halfOpen},
-    fv => const {rest, halfOpen},
-    halfRound => const {rest, roundO, halfOpen},
-    roundO => const {halfRound},
+    rest => const {openAh, roundO, smileTeeth},
+    openAh => const {rest, roundO},
+    roundO => const {rest, openAh},
     smileTeeth => const {rest, smileOpen},
     smileOpen => const {smileTeeth},
   };
 
-  /// The first step from this picture toward [to]: along the shortest way
-  /// that doesn't close the lips in between, if there is one (an f turns
-  /// into an o by the half open mouth, not by the closed one).
+  /// The first step from this picture toward [to]. Only a smile is more
+  /// than one step away: the open smile lies behind the smile with teeth,
+  /// and between a smile and the open or round mouth the lips close.
   MouthPicture toward(MouthPicture to) {
     if (to == this || next.contains(to)) return to;
-    return _firstStep(to, closing: false) ??
-        _firstStep(to, closing: true) ??
-        to;
-  }
-
-  // Breadth first over eight pictures.
-  MouthPicture? _firstStep(MouthPicture to, {required bool closing}) {
-    final from = <MouthPicture, MouthPicture>{};
-    final queue = [this];
-    for (var i = 0; i < queue.length; i++) {
-      for (final n in queue[i].next) {
-        if (n == this || from.containsKey(n)) continue;
-        if (n == rest && n != to && !closing) continue;
-        from[n] = queue[i];
-        if (n == to) {
-          var step = n;
-          while (from[step] != this) {
-            step = from[step]!;
-          }
-          return step;
-        }
-        queue.add(n);
-      }
-    }
-    return null;
+    return this == rest || this == smileOpen ? smileTeeth : rest;
   }
 }
 
@@ -420,46 +387,51 @@ enum MouthPicture {
 ///
 /// - Below [opens] the mouth is the resting one, so the lips part and meet
 ///   on the same frames as the mixer's opening crosses that line.
-/// - Open, it is *half open*; an *a* that opens wide is *open ah*; rounded
-///   lips are *half round* and, for an o or u that is held, *round o*; an
-///   f, v or w is *fv*.
+/// - Open, it is *open ah* whatever the sound (an a, an e, a t, an f): the
+///   Rive file opens that one picture as far as the jaw is, so none is
+///   needed between lips just parted and wide open. With rounded lips it is
+///   *round o*, for an o or u and for a sch alike.
 /// - In a mood that grins it is the two smiles instead.
 /// - A change goes through neighbouring pictures ([MouthPicture.next]), each
 ///   kept for at least [_kept] seconds. Closing is never held back.
 class MouthPictures {
-  /// The opening above which the lips have parted, and the one below which
-  /// they have met again: either side of where the bending mouth these
-  /// pictures replaced read as open in a recording (0.11: 6 px of gap on
-  /// the sign-in page), so openings and closings land on the frames they
-  /// did. Between the two the mouth stays as it is: a quiet t or sch hovers
-  /// there and would flicker.
-  static const opens = 0.115;
-  static const stays = 0.09;
+  /// The opening above which the open picture takes over from the resting
+  /// one, and the one below which it hands back. The open picture opens as
+  /// far as the jaw is, and almost shut it lies on the resting mouth, so
+  /// the swap is made where it shows least: with the lips barely apart.
+  /// (When the mouth reads as open is the jaw's doing, as it was with the
+  /// bending mouth: 6 px of gap at 0.11.) Between the two the mouth stays
+  /// as it is.
+  static const opens = 0.06;
+  static const stays = 0.04;
 
-  // An a opens wide above the first and stays so down to the second.
-  static const _wide = 0.55;
-  static const _wideStays = 0.45;
+  // In a grin the lips meet on an m, b, p below this opening (the smiles
+  // are not opened by the jaw: this is where they are swapped).
+  static const _meets = 0.115;
 
-  // The lips count as rounded from the first (where the rounded picture
-  // came in until now) back to the second.
-  static const _rounds = -0.26;
-  static const _roundStays = -0.2;
+  // The jaw nearly shut and still closing (by this much a frame, a third a
+  // second): the open and the round mouth are not swapped any more, the
+  // lips are about to meet.
+  static const _low = 0.2;
+  static const _falls = 0.005;
 
-  // An o is fully rounded from this share of its lip shape on, with the jaw
-  // this far open; and stays so down to the second pair.
-  static const _deep = 0.7;
-  static const _deepOpen = 0.30;
-  static const _deepStays = 0.6;
-  static const _deepOpenStays = 0.22;
+  // The lips count as moving toward a rounding when they are past the
+  // first and still going by the second a frame.
+  static const _past = -0.03;
+  static const _goes = 0.004;
+
+  // The lips count as rounded from the first, back to the second: a wide
+  // band, so a rounding that only just shows, or a short unrounded sound
+  // between two rounded ones, does not swap the picture there and back.
+  // Every rounded shape the mixer settles on lies beyond both (the
+  // weakest, a guessed sch, at −0.36).
+  static const _rounds = -0.30;
+  static const _roundStays = -0.18;
 
   // An open smile from this opening, back to a smile with teeth below the
   // second.
   static const _smiles = 0.25;
   static const _smileStays = 0.18;
-
-  // How long an f, v, w has to be the sound before its picture comes (a
-  // w that is only passed through stays the mouth around it).
-  static const _fvAfter = 0.03;
 
   // The shortest time a picture is kept before the next may come, and the
   // shortest the lips stay met (lips that met for one frame would flicker;
@@ -469,8 +441,8 @@ class MouthPictures {
 
   MouthPicture _picture = MouthPicture.rest;
   double _since = _kept;
-  double _fvFor = 0;
-  bool _oNotSch = false;
+  double _lastOpen = 0;
+  double _lastShape = 0;
 
   /// The picture that shows.
   MouthPicture get picture => _picture;
@@ -488,31 +460,28 @@ class MouthPictures {
     if (grin) {
       return open >= _smiles ? MouthPicture.smileOpen : MouthPicture.smileTeeth;
     }
-    if (viseme == TutorViseme.fv) return MouthPicture.fv;
-    if (viseme == TutorViseme.round) return MouthPicture.roundO;
-    if (shape <= _rounds) return MouthPicture.halfRound;
-    if (open < opens) return MouthPicture.rest;
-    return viseme == TutorViseme.open && open >= _wide
-        ? MouthPicture.openAh
-        : MouthPicture.halfOpen;
+    if (viseme == TutorViseme.round ||
+        viseme == TutorViseme.sh ||
+        shape <= _rounds) {
+      return MouthPicture.roundO;
+    }
+    return open >= opens ? MouthPicture.openAh : MouthPicture.rest;
   }
 
   /// Moves on by [seconds]: the sound is [viseme], the mixer's jaw is at
-  /// [open] and its lips at [shape]. [timed] as for [MouthMixer.advance];
-  /// [grin] in a mood whose own mouth is a grin.
+  /// [open] and its lips at [shape]. [grin] in a mood whose own mouth is a
+  /// grin.
   MouthPicture advance(
     double seconds,
     TutorViseme viseme,
     double open,
     double shape, {
-    required bool timed,
     bool grin = false,
   }) {
     _since += seconds;
-    _fvFor = viseme == TutorViseme.fv ? _fvFor + seconds : 0;
-    if (viseme == TutorViseme.round) _oNotSch = true;
-    if (viseme == TutorViseme.sh) _oNotSch = false;
-    final want = _want(viseme, open, shape, timed: timed, grin: grin);
+    final want = _want(viseme, open, shape, grin: grin);
+    _lastOpen = open;
+    _lastShape = shape;
     if (want == _picture) return _picture;
     // The lips close at once, on the frame the mixer says. Every other
     // change takes one step and waits its turn: a picture is kept for a
@@ -534,39 +503,31 @@ class MouthPictures {
     TutorViseme viseme,
     double open,
     double shape, {
-    required bool timed,
     required bool grin,
   }) {
     final wasOpen = _picture != MouthPicture.rest;
     if (grin) {
       // The lips meet on an m, b, p; everything else is one of the smiles.
-      if (viseme == TutorViseme.bmp && open < opens) return MouthPicture.rest;
+      if (viseme == TutorViseme.bmp && open < _meets) return MouthPicture.rest;
       final wide = _picture == MouthPicture.smileOpen
           ? open >= _smileStays
           : open >= _smiles;
       return wide ? MouthPicture.smileOpen : MouthPicture.smileTeeth;
     }
     if (open < (wasOpen ? stays : opens)) return MouthPicture.rest;
-    final rounded =
-        _picture == MouthPicture.halfRound || _picture == MouthPicture.roundO;
-    if (shape <= (rounded ? _roundStays : _rounds)) {
-      final depth = -shape / (timed ? 1 : MouthMixer.guessedShare);
-      final held = _picture == MouthPicture.roundO;
-      final deep =
-          _oNotSch &&
-          depth >= (held ? _deepStays : _deep) &&
-          open >= (held ? _deepOpenStays : _deepOpen);
-      return deep ? MouthPicture.roundO : MouthPicture.halfRound;
-    }
-    if (viseme == TutorViseme.fv &&
-        (_picture == MouthPicture.fv || _fvFor >= _fvAfter)) {
-      return MouthPicture.fv;
-    }
-    if (viseme == TutorViseme.open &&
-        open >= (_picture == MouthPicture.openAh ? _wideStays : _wide)) {
-      return MouthPicture.openAh;
-    }
-    return MouthPicture.halfOpen;
+    // About to close: no change between the open and the round mouth now,
+    // it would only be flashed.
+    if (wasOpen && open < _low && open < _lastOpen - _falls) return _picture;
+    // Lips on their way to a rounding count as rounded when they part, and
+    // for as long as they keep going: an o at the start of a word opens as
+    // the round mouth, not by way of the open one.
+    final rounding = shape < _past && shape < _lastShape - _goes;
+    final round = switch (_picture) {
+      MouthPicture.roundO => shape <= _roundStays || rounding,
+      MouthPicture.openAh => shape <= _rounds,
+      _ => shape <= _rounds || rounding,
+    };
+    return round ? MouthPicture.roundO : MouthPicture.openAh;
   }
 
   /// Takes [picture] at once.
@@ -579,13 +540,13 @@ class MouthPictures {
   void reset() {
     _picture = MouthPicture.rest;
     _since = _kept;
-    _fvFor = 0;
-    _oNotSch = false;
+    _lastOpen = 0;
+    _lastShape = 0;
   }
 }
 
 /// What the face is sent, frame by frame: whether the speaking mouth shows
-/// ([showing]) or the mood's own mouth, which of the eight pictures it is
+/// ([showing]) or the mood's own mouth, which of the five pictures it is
 /// ([picture], the Rive viseme [visemeName]), and the three numbers the
 /// head's jaw and the mouth's corners still follow.
 ///
@@ -709,14 +670,7 @@ class FlexMouth {
     final waiting = _expecting > 0 && !grin;
     final moodsOwn = _fading > 0 || _hello > 0;
     if (_mixer.active) {
-      _pictures.advance(
-        dt,
-        viseme,
-        _mixer.open,
-        _mixer.shape,
-        timed: timed,
-        grin: grin,
-      );
+      _pictures.advance(dt, viseme, _mixer.open, _mixer.shape, grin: grin);
       _showing = true;
       _onset = 0;
       _handing = 0;
@@ -731,13 +685,12 @@ class FlexMouth {
         TutorViseme.closed,
         0,
         0,
-        timed: true,
         grin: true,
       );
       if (picture == MouthPicture.smileTeeth) _handing += dt;
       if (_handing >= _through) _release();
     } else {
-      _pictures.advance(dt, TutorViseme.rest, 0, 0, timed: true);
+      _pictures.advance(dt, TutorViseme.rest, 0, 0);
       _showing = waiting || (_showing && moodsOwn);
       if (!_showing) _pictures.reset();
     }
