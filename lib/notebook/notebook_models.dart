@@ -72,7 +72,8 @@ int? _maybeInt(Json json, String key) => switch (json[key]) {
 bool _bool(Json json, String key) => json[key] == true;
 
 DateTime _date(Json json, String key) =>
-    _maybeDate(json, key) ?? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+    _maybeDate(json, key) ??
+    DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
 
 DateTime? _maybeDate(Json json, String key) => switch (json[key]) {
   final String s => DateTime.tryParse(s),
@@ -84,10 +85,11 @@ List<T> _list<T>(Json json, String key, T Function(Json) read) => [
     if (item is Map<String, dynamic>) read(item),
 ];
 
-T? _maybe<T>(Json json, String key, T Function(Json) read) => switch (json[key]) {
-  final Map<String, dynamic> m => read(m),
-  _ => null,
-};
+T? _maybe<T>(Json json, String key, T Function(Json) read) =>
+    switch (json[key]) {
+      final Map<String, dynamic> m => read(m),
+      _ => null,
+    };
 
 class NotebookStats {
   const NotebookStats({
@@ -110,7 +112,13 @@ class NotebookStats {
     mastered: _int(json, 'mastered'),
   );
 
-  final int conversations, minutes, words, saved, practising, improving, mastered;
+  final int conversations,
+      minutes,
+      words,
+      saved,
+      practising,
+      improving,
+      mastered;
 }
 
 /// The newest conversation, for the overview's recap card.
@@ -165,7 +173,8 @@ class NotebookOverview {
     name: _maybeText(json, 'name'),
     level: _text(json, 'level'),
     help: _bool(json, 'help'),
-    stats: _maybe(json, 'stats', NotebookStats.fromJson) ?? const NotebookStats(),
+    stats:
+        _maybe(json, 'stats', NotebookStats.fromJson) ?? const NotebookStats(),
     latest: _maybe(json, 'latest', LatestConversation.fromJson),
     justMastered: _list(json, 'just_mastered', PatternRef.fromJson),
     upNext: _maybe(json, 'up_next', PatternRef.fromJson),
@@ -261,8 +270,10 @@ class WordPage {
 class PracticeExample {
   const PracticeExample({required this.said, required this.correct});
 
-  factory PracticeExample.fromJson(Json json) =>
-      PracticeExample(said: _text(json, 'said'), correct: _text(json, 'correct'));
+  factory PracticeExample.fromJson(Json json) => PracticeExample(
+    said: _text(json, 'said'),
+    correct: _text(json, 'correct'),
+  );
 
   final String said, correct;
 }
@@ -324,7 +335,8 @@ class Practice {
 
   final List<PracticePattern> practising, improving, mastered;
 
-  bool get isEmpty => practising.isEmpty && improving.isEmpty && mastered.isEmpty;
+  bool get isEmpty =>
+      practising.isEmpty && improving.isEmpty && mastered.isEmpty;
 }
 
 /// One row of the conversations list.
@@ -372,7 +384,11 @@ class ConversationPage {
 }
 
 class TranscriptTurn {
-  const TranscriptTurn({required this.seq, required this.speaker, required this.text});
+  const TranscriptTurn({
+    required this.seq,
+    required this.speaker,
+    required this.text,
+  });
 
   factory TranscriptTurn.fromJson(Json json) => TranscriptTurn(
     seq: _int(json, 'seq'),

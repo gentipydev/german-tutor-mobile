@@ -107,9 +107,9 @@ class NotebookApi implements NotebookSource {
     if (token == null) {
       throw const NotebookException(NotebookFailure.signIn, 'Not signed in.');
     }
-    final uri = Uri.parse('$_base$path').replace(
-      queryParameters: query == null || query.isEmpty ? null : query,
-    );
+    final uri = Uri.parse(
+      '$_base$path',
+    ).replace(queryParameters: query == null || query.isEmpty ? null : query);
     final http.Response response;
     try {
       response = await _client

@@ -26,16 +26,28 @@ void main() {
   test('across the year and a clock a little ahead', () {
     final newYear = DateTime(2027, 1, 1, 9);
     expect(germanDay(DateTime(2026, 12, 31, 22), now: newYear), 'gestern');
-    expect(germanDay(DateTime(2026, 12, 20), now: newYear), 'am 20. Dezember 2026');
+    expect(
+      germanDay(DateTime(2026, 12, 20), now: newYear),
+      'am 20. Dezember 2026',
+    );
     expect(germanDay(DateTime(2026, 12, 9, 10, 31), now: now), 'heute');
     expect(germanDay(DateTime(2026, 12, 10), now: now), 'heute');
   });
 
-  test('calendar days, whatever the hours: a daylight-saving night is one day', () {
-    // 29 March 2026: clocks went forward in Europe, so that day had 23 hours.
-    expect(daysAgo(DateTime(2026, 3, 29, 0, 30), DateTime(2026, 3, 30, 0, 10)), 1);
-    expect(daysAgo(DateTime(2026, 10, 24, 23, 50), DateTime(2026, 10, 25, 23, 40)), 1);
-  });
+  test(
+    'calendar days, whatever the hours: a daylight-saving night is one day',
+    () {
+      // 29 March 2026: clocks went forward in Europe, so that day had 23 hours.
+      expect(
+        daysAgo(DateTime(2026, 3, 29, 0, 30), DateTime(2026, 3, 30, 0, 10)),
+        1,
+      );
+      expect(
+        daysAgo(DateTime(2026, 10, 24, 23, 50), DateTime(2026, 10, 25, 23, 40)),
+        1,
+      );
+    },
+  );
 
   test('a UTC time from the backend is read in local time', () {
     final utc = DateTime.utc(2026, 12, 8, 23, 30);

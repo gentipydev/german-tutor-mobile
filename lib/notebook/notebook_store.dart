@@ -74,7 +74,10 @@ class NotebookStore extends ChangeNotifier {
   bool _savedOnly = false, _moreWords = false, _moreConversations = false;
   String? _openDetail;
 
-  bool _shown = false, _foreground = true, _disposed = false, _wasReviewing = false;
+  bool _shown = false,
+      _foreground = true,
+      _disposed = false,
+      _wasReviewing = false;
   Timer? _poll;
   int _polls = 0;
   final _reviewDone = StreamController<void>.broadcast();
@@ -135,7 +138,9 @@ class NotebookStore extends ChangeNotifier {
     _section = section;
     _notify();
     final part = _partOf(section);
-    if (part != null && !part.loaded && !part.loading) unawaited(_load(section));
+    if (part != null && !part.loaded && !part.loading) {
+      unawaited(_load(section));
+    }
   }
 
   Future<void> setSavedOnly(bool on) async {
@@ -275,7 +280,8 @@ class NotebookStore extends ChangeNotifier {
     );
     unawaited(
       Future.wait([
-        if (practice.loaded || practice.error != null) _run(practice, _source.practice),
+        if (practice.loaded || practice.error != null)
+          _run(practice, _source.practice),
         if (words.loaded) _loadWords(),
         if (conversations.loaded) _loadConversations(),
         if (_openDetail case final id?) openConversation(id, reload: true),

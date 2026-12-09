@@ -7,7 +7,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/env.dart';
 import '../learner/learner_api.dart';
 import '../learner/learner_profile.dart';
+import '../notebook/notebook_store.dart';
 import '../screens/live_tutor_screen.dart';
+import '../screens/notebook_screen.dart';
 import '../screens/onboarding_screen.dart';
 import '../screens/sign_in_screen.dart';
 import '../widgets/ambient_backdrop.dart';
@@ -36,8 +38,23 @@ import 'sign_in_provider.dart';
 /// saved session opening) fades one screen out and the next in, over the
 /// same wash. Signing out first shows on the tutor page, which stays until
 /// it's done ([_AuthGateState._signOut]).
+///
+/// From the tutor page the learner can open their notebook
+/// ([NotebookScreen]), a fifth page with the same Nico, handed over both
+/// ways like the others. Its data ([NotebookStore]) is kept for the app
+/// run, for the signed-in learner only: a new sign-in or a sign-out drops
+/// it, and it never shows to another account.
 class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
+
+  /// Whether the notebook shows: it was opened, and what it holds is the
+  /// signed-in learner's. Never another account's, whatever happened to
+  /// the session in between.
+  static bool showsNotebook({
+    required bool open,
+    required String? owner,
+    required String? user,
+  }) => open && owner != null && user != null && owner == user;
 
   @override
   State<AuthGate> createState() => _AuthGateState();
@@ -88,6 +105,11 @@ class _AuthGateState extends State<AuthGate> {
   LearnerProfile? _unsaved;
   Future<void>? _saving;
 
+  /// The notebook shows, and what it shows: one learner's, kept for the
+  /// app run (made on first open).
+  bool _notebook = false;
+  NotebookStore? _notebookStore;
+
   @override
   void initState() {
     super.initState();
@@ -121,6 +143,7 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   Future<bool> _signIn(SignInProvider provider) async {
+    _dropNotebook();
     setState(() => _welcoming = true);
     try {
       final signedIn = await _auth.signIn(provider);
@@ -138,6 +161,7 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   void _welcomed() {
+    _dropNotebook();
     setState(() {
       _welcoming = false;
       if (_auth.session == null) {
@@ -167,6 +191,44 @@ class _AuthGateState extends State<AuthGate> {
     });
     _endHandOver();
   }
+
+  /// The tutor page has cleared itself away: the notebook takes Nico on.
+  /// Not while signing out, and only with a session; false then.
+  bool _openNotebook() {
+    final user = _auth.session?.user.id;
+    if (_leaving || user == null || !mounted) return false;
+    if (_notebookStore?.ownerId != user) {
+      _dropNotebook();
+      _notebookStore = NotebookStore.forLearner(user);
+    }
+    setState(() {
+      _notebook = true;
+      _handOver = true;
+    });
+    _endHandOver();
+    return true;
+  }
+
+  /// The notebook has cleared itself away: back to the tutor page.
+  void _closeNotebook() {
+    if (!_notebook || !mounted) return;
+    setState(() {
+      _notebook = false;
+      _handOver = true;
+    });
+    _endHandOver();
+  }
+
+  /// Forgets the notebook (a sign-in, a sign-out): the next learner never
+  /// sees this one's. Disposed once a page still fading out with it is gone.
+  void _dropNotebook() {
+    _notebook = false;
+    final store = _notebookStore;
+    _notebookStore = null;
+    if (store != null) Timer(_storeGone, store.dispose);
+  }
+
+  static const _storeGone = Duration(seconds: 1);
 
   /// Only the switch this frame brings about hands over; any later one
   /// fades.
@@ -210,6 +272,7 @@ class _AuthGateState extends State<AuthGate> {
       debugPrint('AuthGate: signing out: $e');
     }
     if (!mounted) return;
+    _dropNotebook();
     setState(() {
       _leaving = false;
       _onboarded = null;
@@ -224,6 +287,7 @@ class _AuthGateState extends State<AuthGate> {
   void dispose() {
     _waitTimer?.cancel();
     _learners.close();
+    _notebookStore?.dispose();
     _nico.dispose();
     super.dispose();
   }
@@ -250,12 +314,24 @@ class _AuthGateState extends State<AuthGate> {
             presence: _nico,
             onDone: _onboardingDone,
           );
+        } else if (AuthGate.showsNotebook(
+          open: _notebook,
+          owner: _notebookStore?.ownerId,
+          user: session?.user.id,
+        )) {
+          page = NotebookScreen(
+            key: const ValueKey('notebook'),
+            presence: _nico,
+            store: _notebookStore!,
+            onClose: _closeNotebook,
+          );
         } else {
           page = LiveTutorScreen(
             key: const ValueKey('tutor'),
             presence: _nico,
             onSignOut: _signOut,
             beforeConnect: _beforeConnect,
+            onNotebook: _openNotebook,
           );
         }
         return AmbientWash(

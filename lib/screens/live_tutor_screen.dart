@@ -43,12 +43,20 @@ import 'lesson_screen.dart';
 /// turns into a small spinning ring, the other controls dim and stop taking
 /// taps, the orb goes quiet, "Signing out…" comes under it, and Nico gives
 /// a calm nod. The page stays like that until [onSignOut] is done.
+///
+/// The notebook (a book in the toolbar, while no conversation runs) takes
+/// Nico on as the pages before hand him here: this page clears its own
+/// words first (the last conversation's captions, a line under the orb),
+/// so the room they took closes and he is back in his place, then its
+/// controls leave, then [onNotebook] switches pages with him as he is.
 class LiveTutorScreen extends StatefulWidget {
   const LiveTutorScreen({
     super.key,
     this.onSignOut,
     this.presence,
     this.beforeConnect,
+    this.onNotebook,
+    this.session,
   });
 
   /// Shown as a button while no conversation is running. The page shows
@@ -63,12 +71,26 @@ class LiveTutorScreen extends StatefulWidget {
   /// its own. The same one for the page's whole life.
   final TutorPresence? presence;
 
+  /// Opens the notebook, once this page has cleared itself away and handed
+  /// Nico over ([TutorPresence.handedOverMood]); false if it couldn't, and
+  /// the page comes back. Null: no notebook button.
+  final bool Function()? onNotebook;
+
+  /// Tests only: makes the conversation the page talks through, so a test
+  /// can set its status and captions. Null: the page makes its own.
+  @visibleForTesting
+  final LiveTutorSession Function(
+    TutorLipSync lipSync,
+    ExpressionDirector director,
+  )?
+  session;
+
   @override
   State<LiveTutorScreen> createState() => _LiveTutorScreenState();
 }
 
 class _LiveTutorScreenState extends State<LiveTutorScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   /// The controls' entrance, in ms after the page opens: the orb, then the
   /// toolbar.
   static const _enterMs = 700;
@@ -93,15 +115,28 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// How long into a glance the orb answers: his eyes have arrived.
   static const _glanceAnswer = Duration(milliseconds: 350);
 
+  /// Leaving for the notebook: the page's words fade, then the room they
+  /// took under him closes, then the controls leave.
+  static const _wordsFade = Duration(milliseconds: 150);
+  static const _wordsClose = Duration(milliseconds: 300);
+  static const _controlsLeave = Duration(milliseconds: 350);
+
+  /// Proud closes his eyes for a while by its own sequence: handed over in
+  /// it (from the notebook), he keeps it that long, so no other mood comes
+  /// while his lids are still closing and opening.
+  static const _proudCarry = Duration(milliseconds: 2600);
+
   late final TutorPresence _nico = widget.presence ?? TutorPresence();
   TutorLook get _look => _nico.look;
 
   final _director = ExpressionDirector();
-  late final _session = LiveTutorSession(
-    lipSync: _nico.lipSync,
-    director: _director,
-    beforeConnect: widget.beforeConnect,
-  );
+  late final _session =
+      widget.session?.call(_nico.lipSync, _director) ??
+      LiveTutorSession(
+        lipSync: _nico.lipSync,
+        director: _director,
+        beforeConnect: widget.beforeConnect,
+      );
   ConversationPhase _lastPhase = ConversationPhase.idle;
 
   late final _enter = AnimationController(
@@ -128,6 +163,17 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// Signing out is under way ([_signOut]).
   bool _signingOut = false;
 
+  /// Leaving for the notebook ([_leaveForNotebook]): nothing on the page
+  /// takes taps, and his face holds its blinks for the switch. The page's
+  /// words fade ([_wordsFading]), then the room they took closes
+  /// ([_wordsRoom], 1 → 0), then they're gone ([_wordsGone]).
+  bool _exiting = false, _wordsFading = false, _wordsGone = false;
+  late final _wordsRoom = AnimationController(
+    vsync: this,
+    duration: _wordsClose,
+    value: 1,
+  );
+
   /// A start that failed: its toast, and Nico's reassuring look for
   /// [_comfortTime] ([_comfort]).
   static const _comfortTime = Duration(seconds: 3);
@@ -138,6 +184,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
 
   bool get _inviting =>
       !_signingOut &&
+      !_exiting &&
       (_session.status == LiveStatus.offline ||
           _session.status == LiveStatus.error);
 
@@ -165,7 +212,10 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     if (_carried != null) {
       // Eyes on the learner while he smiles; idle glances once he lets go.
       _look.autoGlances = false;
-      _carryTimer = Timer(_carryTime, _letGo);
+      _carryTimer = Timer(
+        _carried == TutorMood.proud ? _proudCarry : _carryTime,
+        _letGo,
+      );
     } else {
       _look.autoGlances = true;
     }
@@ -180,13 +230,13 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       _entered = true;
       _enter.forward();
     }
-    if (context.reduceMotion) _enter.value = 1;
+    if (context.reduceMotion && !_exiting) _enter.value = 1;
   }
 
   /// The welcome's smile relaxes; the conversation has his face now.
   void _letGo() {
     _carryTimer?.cancel();
-    if (_carried == null) return;
+    if (_carried == null || _exiting) return;
     setState(() => _carried = null);
     _syncGlances();
   }
@@ -308,6 +358,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   }
 
   void _syncGlances() {
+    if (_exiting) return;
     final phase = _director.phase;
     _look.autoGlances =
         _carried == null &&
@@ -323,6 +374,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   }
 
   void _onOrb() {
+    if (_exiting) return;
     switch (_session.status) {
       case LiveStatus.offline || LiveStatus.error:
         _clearFailure();
@@ -338,7 +390,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// until [LiveTutorScreen.onSignOut] is done (see the class doc).
   Future<void> _signOut() async {
     final signOut = widget.onSignOut;
-    if (signOut == null || _signingOut) return;
+    if (signOut == null || _signingOut || _exiting) return;
     unawaited(HapticFeedback.selectionClick());
     setState(() => _signingOut = true);
     _syncInviting();
@@ -352,6 +404,84 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
         _syncInviting();
       }
     }
+  }
+
+  /// Whether the notebook button shows: no conversation running or
+  /// starting.
+  bool get _notebookOffered =>
+      widget.onNotebook != null &&
+      (_session.status == LiveStatus.offline ||
+          _session.status == LiveStatus.error);
+
+  /// The page clears itself away for the notebook and hands Nico over (see
+  /// the class doc). Nothing on it moves him: his face turns calm and holds
+  /// its blinks for the switch (`TutorCharacter.handingOver`), his eyes
+  /// come back to the learner, and the room the page's words took under
+  /// him closes before the switch, so he is in his place on both pages.
+  Future<void> _leaveForNotebook() async {
+    final open = widget.onNotebook;
+    if (open == null || _exiting || !_inviting) return;
+    final words =
+        _session.tutorCaption.isNotEmpty ||
+        _session.studentCaption.isNotEmpty ||
+        _shownError != null;
+    setState(() => _exiting = true);
+    _carryTimer?.cancel();
+    _glanceTimer?.cancel();
+    _answerTimer?.cancel();
+    _comfortTimer?.cancel();
+    _toast?.dismiss();
+    _toast = null;
+    _look
+      ..autoGlances = false
+      ..tapped(duration: Duration.zero)
+      ..interestIn(null)
+      ..release();
+    final still = context.reduceMotion;
+    if (words) {
+      setState(() => _wordsFading = true);
+      if (still) {
+        _wordsRoom.value = 0;
+      } else {
+        await Future<void>.delayed(_wordsFade);
+        if (!mounted) return;
+        try {
+          await _wordsRoom.animateTo(0, curve: AppMotion.curve).orCancel;
+        } on TickerCanceled {
+          return;
+        }
+      }
+      if (!mounted) return;
+      setState(() => _wordsGone = true);
+    }
+    // A call the server ended is still being torn down for a moment: its
+    // light under him fades out before the switch, as on the next page.
+    for (var i = 0; i < 20 && _session.glow.value > 0.001; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      if (!mounted) return;
+    }
+    if (still) {
+      _enter.value = 0;
+    } else {
+      try {
+        await _enter
+            .animateBack(0, duration: _controlsLeave, curve: AppMotion.curve)
+            .orCancel;
+      } on TickerCanceled {
+        return;
+      }
+    }
+    if (!mounted) return;
+    _nico.handedOverMood = _mood;
+    if (open()) return;
+    // It couldn't open: the page comes back as it was.
+    setState(() {
+      _exiting = _wordsFading = _wordsGone = false;
+    });
+    _wordsRoom.value = 1;
+    _enter.forward();
+    _syncGlances();
+    _syncInviting();
   }
 
   OrbState get _orb => switch (_session.status) {
@@ -404,6 +534,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     _director.dispose();
     if (widget.presence == null) _nico.dispose();
     _enter.dispose();
+    _wordsRoom.dispose();
     super.dispose();
   }
 
@@ -412,75 +543,89 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     final live = _session.status == LiveStatus.live;
     return Listener(
       onPointerDown: (_) => _touched(),
-      child: TutorStage(
-        top: Rise(
-          progress: _barIn,
-          child: _TopBar(
-            live: live,
-            muted: _session.muted,
-            onMute: () => _session.setMuted(!_session.muted),
-            onStop: _session.stop,
-            onSignOut: widget.onSignOut == null ? null : _signOut,
-            signingOut: _signingOut,
-            onTour: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const LessonScreen()),
+      child: IgnorePointer(
+        ignoring: _exiting,
+        child: TutorStage(
+          top: Rise(
+            progress: _barIn,
+            child: _TopBar(
+              live: live,
+              muted: _session.muted,
+              onMute: () => _session.setMuted(!_session.muted),
+              onStop: _session.stop,
+              onSignOut: widget.onSignOut == null ? null : _signOut,
+              signingOut: _signingOut,
+              onTour: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const LessonScreen()),
+              ),
+              onNotebook: _notebookOffered ? _leaveForNotebook : null,
             ),
           ),
-        ),
-        nico: AmbientGlow(
-          level: _session.glow,
-          drift: _nico.glowDrift,
-          child: TutorCharacter(
-            key: _nico.face,
-            talking: _director.talking,
-            mood: _mood,
-            gestures: _director.gestures,
-            lipSync: _nico.lipSync,
-            look: _look,
-            followTouch: true,
-            onTapReact: true,
+          nico: AmbientGlow(
+            level: _session.glow,
+            drift: _nico.glowDrift,
+            child: TutorCharacter(
+              key: _nico.face,
+              talking: _director.talking,
+              mood: _mood,
+              gestures: _director.gestures,
+              lipSync: _nico.lipSync,
+              look: _look,
+              followTouch: true,
+              onTapReact: true,
+              // Leaving for the notebook: calm, and no blink on the switch.
+              calm: _exiting,
+              handingOver: _exiting,
+            ),
           ),
-        ),
-        band: Column(
-          mainAxisSize: MainAxisSize.min,
-          // From the bottom up, so the orb is painted first and its light
-          // passes behind every word near it.
-          verticalDirection: VerticalDirection.up,
-          children: [
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const SizedBox(height: Space.sm),
-                Rise(
-                  progress: _orbIn,
-                  rise: 12,
-                  fromScale: 0.85,
-                  child: _Dimmed(
-                    dim: _signingOut,
-                    child: TutorOrb(
-                      key: _orbKey,
-                      state: _signingOut ? OrbState.idle : _orb,
-                      onTap: _signingOut ? null : _onOrb,
-                      level: _session.micLevel,
-                      ripples: _ripples.stream,
-                      glow: _signingOut ? OrbLight.besideWords : _orbGlow,
+          band: Column(
+            mainAxisSize: MainAxisSize.min,
+            // From the bottom up, so the orb is painted first and its light
+            // passes behind every word near it.
+            verticalDirection: VerticalDirection.up,
+            children: [
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(height: Space.sm),
+                  Rise(
+                    progress: _orbIn,
+                    rise: 12,
+                    fromScale: 0.85,
+                    child: _Dimmed(
+                      dim: _signingOut,
+                      child: TutorOrb(
+                        key: _orbKey,
+                        state: _signingOut ? OrbState.idle : _orb,
+                        onTap: _signingOut ? null : _onOrb,
+                        level: _session.micLevel,
+                        ripples: _ripples.stream,
+                        glow: _signingOut ? OrbLight.besideWords : _orbGlow,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: Space.sm),
-                if (_signingOut)
-                  const _Hint('Signing out…', error: false)
-                else
-                  _Hint(_shownError ?? _hint, error: _shownError != null),
-                const SizedBox(height: Space.md),
-              ],
-            ),
-            if (live) _LessonButtons(onEvent: _session.lessonEvent),
-            _Captions(
-              tutor: _session.tutorCaption,
-              student: _session.studentCaption,
-            ),
-          ],
+                  const SizedBox(height: Space.sm),
+                  if (_signingOut)
+                    const _Hint('Signing out…', error: false)
+                  else
+                    _Hint(
+                      _wordsGone ? '' : _shownError ?? _hint,
+                      error: !_wordsGone && _shownError != null,
+                      fading: _wordsFading,
+                      room: _wordsRoom,
+                    ),
+                  const SizedBox(height: Space.md),
+                ],
+              ),
+              if (live) _LessonButtons(onEvent: _session.lessonEvent),
+              _Captions(
+                tutor: _wordsGone ? '' : _session.tutorCaption,
+                student: _wordsGone ? '' : _session.studentCaption,
+                fading: _wordsFading,
+                room: _wordsRoom,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -490,13 +635,26 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
 /// The line under the orb. Empty, it keeps its height; its words fade in and
 /// out, in the room of the ones showing now.
 class _Hint extends StatelessWidget {
-  const _Hint(this.text, {required this.error});
+  const _Hint(
+    this.text, {
+    required this.error,
+    this.fading = false,
+    this.room = kAlwaysCompleteAnimation,
+  });
 
   final String text;
   final bool error;
 
+  /// Leaving for the notebook: the words fade ([fading]), then the room
+  /// they took closes ([room] runs 1 → 0) instead of snapping shut.
+  final bool fading;
+  final Animation<double> room;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      _Closing(fading: fading, room: room, child: _words(context));
+
+  Widget _words(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: Space.lg),
       child: AnimatedSwitcher(
@@ -535,11 +693,15 @@ class _TopBar extends StatelessWidget {
     required this.onTour,
     this.onSignOut,
     this.signingOut = false,
+    this.onNotebook,
   });
 
   final bool live, muted, signingOut;
   final VoidCallback onMute, onStop, onTour;
   final VoidCallback? onSignOut;
+
+  /// The notebook's button; null hides it (during a conversation).
+  final VoidCallback? onNotebook;
 
   @override
   Widget build(BuildContext context) {
@@ -568,6 +730,15 @@ class _TopBar extends StatelessWidget {
               icon: const Icon(Icons.call_end_rounded),
             ),
           ],
+          if (onNotebook case final open?)
+            _Dimmed(
+              dim: signingOut,
+              child: IconButton(
+                tooltip: 'Notizbuch',
+                onPressed: open,
+                icon: const Icon(Icons.menu_book_rounded),
+              ),
+            ),
           _Dimmed(dim: signingOut, child: const ThemeToggleButton()),
           if (!live && onSignOut != null)
             _SignOutButton(busy: signingOut, onPressed: onSignOut!),
@@ -643,12 +814,27 @@ class _Dimmed extends StatelessWidget {
 }
 
 class _Captions extends StatelessWidget {
-  const _Captions({required this.tutor, required this.student});
+  const _Captions({
+    required this.tutor,
+    required this.student,
+    this.fading = false,
+    this.room = kAlwaysCompleteAnimation,
+  });
 
   final String tutor, student;
 
+  /// Leaving for the notebook: the words fade ([fading]), then the room
+  /// they took closes ([room] runs 1 → 0), so Nico grows back into his
+  /// place before the switch. During a conversation they change size at
+  /// once, as before.
+  final bool fading;
+  final Animation<double> room;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      _Closing(fading: fading, room: room, child: _lines(context));
+
+  Widget _lines(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: Space.lg),
       child: Column(
@@ -675,6 +861,41 @@ class _Captions extends StatelessWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Words under Nico on their way out for the notebook: they fade, then the
+/// room they take closes from the bottom up ([room] 1 → 0). At rest (1) it
+/// sizes exactly as its child, so nothing changes during a conversation.
+class _Closing extends StatelessWidget {
+  const _Closing({
+    required this.fading,
+    required this.room,
+    required this.child,
+  });
+
+  final bool fading;
+  final Animation<double> room;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedOpacity(
+      opacity: fading ? 0 : 1,
+      duration: context.motion(_LiveTutorScreenState._wordsFade),
+      child: ClipRect(
+        child: AnimatedBuilder(
+          animation: room,
+          child: child,
+          builder: (context, child) => Align(
+            alignment: Alignment.topCenter,
+            widthFactor: 1,
+            heightFactor: room.value,
+            child: child,
+          ),
+        ),
       ),
     );
   }

@@ -22,6 +22,18 @@ class TutorColors extends ThemeExtension<TutorColors> {
     required this.ambientGlow,
     required this.ambientWashTop,
     required this.ambientWashBottom,
+    required this.articleDer,
+    required this.onArticleDer,
+    required this.articleDerEdge,
+    required this.articleDie,
+    required this.onArticleDie,
+    required this.articleDieEdge,
+    required this.articleDas,
+    required this.onArticleDas,
+    required this.articleDasEdge,
+    required this.improving,
+    required this.improvingContainer,
+    required this.onImprovingContainer,
   });
 
   final Color correction;
@@ -42,6 +54,15 @@ class TutorColors extends ThemeExtension<TutorColors> {
   final Color ambientGlow;
   final Color ambientWashTop;
   final Color ambientWashBottom;
+
+  /// The notebook's article chips (der, die, das): a soft fill, its ink,
+  /// and an edge that holds 3:1 on the page.
+  final Color articleDer, onArticleDer, articleDerEdge;
+  final Color articleDie, onArticleDie, articleDieEdge;
+  final Color articleDas, onArticleDas, articleDasEdge;
+
+  /// The notebook's "Wird besser" (getting better): its dots, and its card.
+  final Color improving, improvingContainer, onImprovingContainer;
 
   /// Orb tokens point at existing roles, so the orb always matches the theme.
   factory TutorColors.from(ColorScheme scheme) {
@@ -81,6 +102,40 @@ class TutorColors extends ThemeExtension<TutorColors> {
       ambientWashBottom: light
           ? AppPalette.lightAmbientWashBottom
           : AppPalette.darkAmbientWashBottom,
+      articleDer: light
+          ? AppPalette.lightArticleDer
+          : AppPalette.darkArticleDer,
+      onArticleDer: light
+          ? AppPalette.lightOnArticleDer
+          : AppPalette.darkOnArticleDer,
+      articleDerEdge: light
+          ? AppPalette.lightArticleDerEdge
+          : AppPalette.darkArticleDerEdge,
+      articleDie: light
+          ? AppPalette.lightArticleDie
+          : AppPalette.darkArticleDie,
+      onArticleDie: light
+          ? AppPalette.lightOnArticleDie
+          : AppPalette.darkOnArticleDie,
+      articleDieEdge: light
+          ? AppPalette.lightArticleDieEdge
+          : AppPalette.darkArticleDieEdge,
+      articleDas: light
+          ? AppPalette.lightArticleDas
+          : AppPalette.darkArticleDas,
+      onArticleDas: light
+          ? AppPalette.lightOnArticleDas
+          : AppPalette.darkOnArticleDas,
+      articleDasEdge: light
+          ? AppPalette.lightArticleDasEdge
+          : AppPalette.darkArticleDasEdge,
+      improving: light ? AppPalette.lightImproving : AppPalette.darkImproving,
+      improvingContainer: light
+          ? AppPalette.lightImprovingContainer
+          : AppPalette.darkImprovingContainer,
+      onImprovingContainer: light
+          ? AppPalette.lightOnImprovingContainer
+          : AppPalette.darkOnImprovingContainer,
     );
   }
 
@@ -101,6 +156,18 @@ class TutorColors extends ThemeExtension<TutorColors> {
     Color? ambientGlow,
     Color? ambientWashTop,
     Color? ambientWashBottom,
+    Color? articleDer,
+    Color? onArticleDer,
+    Color? articleDerEdge,
+    Color? articleDie,
+    Color? onArticleDie,
+    Color? articleDieEdge,
+    Color? articleDas,
+    Color? onArticleDas,
+    Color? articleDasEdge,
+    Color? improving,
+    Color? improvingContainer,
+    Color? onImprovingContainer,
   }) {
     return TutorColors(
       correction: correction ?? this.correction,
@@ -119,6 +186,18 @@ class TutorColors extends ThemeExtension<TutorColors> {
       ambientGlow: ambientGlow ?? this.ambientGlow,
       ambientWashTop: ambientWashTop ?? this.ambientWashTop,
       ambientWashBottom: ambientWashBottom ?? this.ambientWashBottom,
+      articleDer: articleDer ?? this.articleDer,
+      onArticleDer: onArticleDer ?? this.onArticleDer,
+      articleDerEdge: articleDerEdge ?? this.articleDerEdge,
+      articleDie: articleDie ?? this.articleDie,
+      onArticleDie: onArticleDie ?? this.onArticleDie,
+      articleDieEdge: articleDieEdge ?? this.articleDieEdge,
+      articleDas: articleDas ?? this.articleDas,
+      onArticleDas: onArticleDas ?? this.onArticleDas,
+      articleDasEdge: articleDasEdge ?? this.articleDasEdge,
+      improving: improving ?? this.improving,
+      improvingContainer: improvingContainer ?? this.improvingContainer,
+      onImprovingContainer: onImprovingContainer ?? this.onImprovingContainer,
     );
   }
 
@@ -146,6 +225,18 @@ class TutorColors extends ThemeExtension<TutorColors> {
       ambientGlow: l(ambientGlow, other.ambientGlow),
       ambientWashTop: l(ambientWashTop, other.ambientWashTop),
       ambientWashBottom: l(ambientWashBottom, other.ambientWashBottom),
+      articleDer: l(articleDer, other.articleDer),
+      onArticleDer: l(onArticleDer, other.onArticleDer),
+      articleDerEdge: l(articleDerEdge, other.articleDerEdge),
+      articleDie: l(articleDie, other.articleDie),
+      onArticleDie: l(onArticleDie, other.onArticleDie),
+      articleDieEdge: l(articleDieEdge, other.articleDieEdge),
+      articleDas: l(articleDas, other.articleDas),
+      onArticleDas: l(onArticleDas, other.onArticleDas),
+      articleDasEdge: l(articleDasEdge, other.articleDasEdge),
+      improving: l(improving, other.improving),
+      improvingContainer: l(improvingContainer, other.improvingContainer),
+      onImprovingContainer: l(onImprovingContainer, other.onImprovingContainer),
     );
   }
 }

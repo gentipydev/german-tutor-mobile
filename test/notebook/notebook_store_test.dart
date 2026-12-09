@@ -47,7 +47,9 @@ class _Counting implements NotebookSource {
 }
 
 void main() {
-  testWidgets('showing loads the overview and the part showing together', (tester) async {
+  testWidgets('showing loads the overview and the part showing together', (
+    tester,
+  ) async {
     final source = _Counting(reviewPolls: 0);
     final store = NotebookStore(source, ownerId: 'u1');
     addTearDown(store.dispose);
@@ -64,60 +66,69 @@ void main() {
     expect(store.practice.data!.practising, hasLength(3));
   });
 
-  testWidgets('while a review runs it looks again every 3 s, then reloads what it wrote',
-      (tester) async {
-    final source = _Counting(reviewPolls: 2);
-    final store = NotebookStore(source, ownerId: 'u1');
-    addTearDown(store.dispose);
-    var done = 0;
-    final sub = store.reviewDone.listen((_) => done++);
-    addTearDown(sub.cancel);
-    store.show();
-    await tester.pump();
-    store.select(NotebookSection.conversations);
-    await tester.pump();
-    expect(store.overview.data!.reviewing, isTrue);
-    expect(store.conversations.data!.first.status, ReviewStatus.reviewing);
-    expect(source.count('overview'), 1);
-    await tester.pump(const Duration(seconds: 3));
-    expect(source.count('overview'), 2);
-    await tester.pump(const Duration(seconds: 3));
-    expect(source.count('overview'), 3);
-    expect(store.overview.data!.reviewing, isFalse);
-    expect(store.overview.data!.latest!.recapDe, isNotNull);
-    expect(done, 1);
-    expect(store.conversations.data!.first.status, ReviewStatus.done);
-    // Done: no more looking.
-    await tester.pump(const Duration(seconds: 30));
-    expect(source.count('overview'), 3);
-  });
+  testWidgets(
+    'while a review runs it looks again every 3 s, then reloads what it wrote',
+    (tester) async {
+      final source = _Counting(reviewPolls: 2);
+      final store = NotebookStore(source, ownerId: 'u1');
+      addTearDown(store.dispose);
+      var done = 0;
+      final sub = store.reviewDone.listen((_) => done++);
+      addTearDown(sub.cancel);
+      store.show();
+      await tester.pump();
+      store.select(NotebookSection.conversations);
+      await tester.pump();
+      expect(store.overview.data!.reviewing, isTrue);
+      expect(store.conversations.data!.first.status, ReviewStatus.reviewing);
+      expect(source.count('overview'), 1);
+      await tester.pump(const Duration(seconds: 3));
+      expect(source.count('overview'), 2);
+      await tester.pump(const Duration(seconds: 3));
+      expect(source.count('overview'), 3);
+      expect(store.overview.data!.reviewing, isFalse);
+      expect(store.overview.data!.latest!.recapDe, isNotNull);
+      expect(done, 1);
+      expect(store.conversations.data!.first.status, ReviewStatus.done);
+      // Done: no more looking.
+      await tester.pump(const Duration(seconds: 30));
+      expect(source.count('overview'), 3);
+    },
+  );
 
-  testWidgets('it gives up after a minute, and stops when hidden or in the background',
-      (tester) async {
-    final source = _Counting(reviewPolls: 1000);
-    final store = NotebookStore(source, ownerId: 'u1');
-    addTearDown(store.dispose);
-    store.show();
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 90));
-    expect(source.count('overview'), 21); // the first look and 20 more, 3 s apart
-    store.hide();
-    store.show(); // back on screen: a fresh minute
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 6));
-    expect(source.count('overview'), 24);
-    store.foreground = false;
-    await tester.pump(const Duration(seconds: 30));
-    expect(source.count('overview'), 24);
-    store.foreground = true;
-    await tester.pump();
-    expect(source.count('overview'), 25);
-    store.hide();
-    await tester.pump(const Duration(seconds: 30));
-    expect(source.count('overview'), 25);
-  });
+  testWidgets(
+    'it gives up after a minute, and stops when hidden or in the background',
+    (tester) async {
+      final source = _Counting(reviewPolls: 1000);
+      final store = NotebookStore(source, ownerId: 'u1');
+      addTearDown(store.dispose);
+      store.show();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 90));
+      expect(
+        source.count('overview'),
+        21,
+      ); // the first look and 20 more, 3 s apart
+      store.hide();
+      store.show(); // back on screen: a fresh minute
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 6));
+      expect(source.count('overview'), 24);
+      store.foreground = false;
+      await tester.pump(const Duration(seconds: 30));
+      expect(source.count('overview'), 24);
+      store.foreground = true;
+      await tester.pump();
+      expect(source.count('overview'), 25);
+      store.hide();
+      await tester.pump(const Duration(seconds: 30));
+      expect(source.count('overview'), 25);
+    },
+  );
 
-  testWidgets('one look at a time: a slow answer is never overtaken', (tester) async {
+  testWidgets('one look at a time: a slow answer is never overtaken', (
+    tester,
+  ) async {
     final source = _Counting(reviewPolls: 1000)..hold = Completer<void>();
     final store = NotebookStore(source, ownerId: 'u1');
     addTearDown(store.dispose);
@@ -132,7 +143,9 @@ void main() {
     store.hide();
   });
 
-  testWidgets('a failure keeps what was loaded, and retry tries again', (tester) async {
+  testWidgets('a failure keeps what was loaded, and retry tries again', (
+    tester,
+  ) async {
     final source = _Counting(reviewPolls: 0);
     final store = NotebookStore(source, ownerId: 'u1');
     addTearDown(store.dispose);
@@ -148,7 +161,9 @@ void main() {
     expect(store.overview.error, isNull);
   });
 
-  testWidgets('pages append, and a refresh keeps the pages already read', (tester) async {
+  testWidgets('pages append, and a refresh keeps the pages already read', (
+    tester,
+  ) async {
     final source = _Counting(reviewPolls: 0);
     final store = NotebookStore(source, ownerId: 'u1');
     addTearDown(store.dispose);
@@ -167,7 +182,9 @@ void main() {
     expect(store.words.data, hasLength(4));
   });
 
-  testWidgets('a conversation that is gone closes, and the list refreshes', (tester) async {
+  testWidgets('a conversation that is gone closes, and the list refreshes', (
+    tester,
+  ) async {
     final source = _Counting(reviewPolls: 0);
     final store = NotebookStore(source, ownerId: 'u1');
     addTearDown(store.dispose);

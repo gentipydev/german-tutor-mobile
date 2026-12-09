@@ -33,27 +33,29 @@ void main() {
   );
 
   test('each route is a signed GET under /v1/notebook', () async {
-    final notebook = api((request) async => json(switch (request.url.path) {
-      '/v1/notebook' => {'level': 'A1', 'help': true, 'name': 'Jürgen'},
-      '/v1/notebook/practice' => {'practising': []},
-      _ => {'items': [], 'next': null},
-    }));
+    final notebook = api(
+      (request) async => json(switch (request.url.path) {
+        '/v1/notebook' => {'level': 'A1', 'help': true, 'name': 'Jürgen'},
+        '/v1/notebook/practice' => {'practising': []},
+        _ => {'items': [], 'next': null},
+      }),
+    );
     final overview = await notebook.overview();
-    expect((overview.level, overview.help, overview.name), ('A1', true, 'Jürgen'));
+    expect(
+      (overview.level, overview.help, overview.name),
+      ('A1', true, 'Jürgen'),
+    );
     await notebook.words();
     await notebook.words(before: 'abc', savedOnly: true);
     await notebook.practice();
     await notebook.conversations(before: 'x/y');
-    expect(
-      requests.map((r) => r.url.toString()),
-      [
-        'http://localhost:8000/v1/notebook',
-        'http://localhost:8000/v1/notebook/words',
-        'http://localhost:8000/v1/notebook/words?saved=true&before=abc',
-        'http://localhost:8000/v1/notebook/practice',
-        'http://localhost:8000/v1/notebook/conversations?before=x%2Fy',
-      ],
-    );
+    expect(requests.map((r) => r.url.toString()), [
+      'http://localhost:8000/v1/notebook',
+      'http://localhost:8000/v1/notebook/words',
+      'http://localhost:8000/v1/notebook/words?saved=true&before=abc',
+      'http://localhost:8000/v1/notebook/practice',
+      'http://localhost:8000/v1/notebook/conversations?before=x%2Fy',
+    ]);
     for (final r in requests) {
       expect(r.method, 'GET');
       expect(r.headers['Authorization'], 'Bearer tok');
@@ -61,14 +63,16 @@ void main() {
   });
 
   test('a conversation by id, its id kept out of the path\'s way', () async {
-    final notebook = api((_) async => json({
-      'id': 'a/b',
-      'started_at': '2026-12-08T18:10:00+00:00',
-      'status': 'done',
-      'turns': [
-        {'seq': 0, 'speaker': 'tutor', 'text': 'Hallo!'},
-      ],
-    }));
+    final notebook = api(
+      (_) async => json({
+        'id': 'a/b',
+        'started_at': '2026-12-08T18:10:00+00:00',
+        'status': 'done',
+        'turns': [
+          {'seq': 0, 'speaker': 'tutor', 'text': 'Hallo!'},
+        ],
+      }),
+    );
     final detail = await notebook.conversation('a/b');
     expect(requests.single.url.path, '/v1/notebook/conversations/a%2Fb');
     expect(detail.status, ReviewStatus.done);
@@ -85,18 +89,30 @@ void main() {
   }
 
   test('failures say what kind they are', () async {
-    expect(await failure(api((_) async => json({}, 401)).overview()),
-        NotebookFailure.signIn);
-    expect(await failure(api((_) async => json({}, 403)).overview()),
-        NotebookFailure.signIn);
-    expect(await failure(api((_) async => json({}, 404)).conversation('x')),
-        NotebookFailure.notFound);
-    expect(await failure(api((_) async => json({}, 503)).overview()),
-        NotebookFailure.server);
-    expect(await failure(api((_) async => http.Response('<html>', 200)).overview()),
-        NotebookFailure.server);
     expect(
-      await failure(api((_) async => throw http.ClientException('no route')).overview()),
+      await failure(api((_) async => json({}, 401)).overview()),
+      NotebookFailure.signIn,
+    );
+    expect(
+      await failure(api((_) async => json({}, 403)).overview()),
+      NotebookFailure.signIn,
+    );
+    expect(
+      await failure(api((_) async => json({}, 404)).conversation('x')),
+      NotebookFailure.notFound,
+    );
+    expect(
+      await failure(api((_) async => json({}, 503)).overview()),
+      NotebookFailure.server,
+    );
+    expect(
+      await failure(api((_) async => http.Response('<html>', 200)).overview()),
+      NotebookFailure.server,
+    );
+    expect(
+      await failure(
+        api((_) async => throw http.ClientException('no route')).overview(),
+      ),
       NotebookFailure.offline,
     );
     expect(
@@ -112,25 +128,39 @@ void main() {
 
   test('without a sign-in it never asks', () async {
     expect(
-      await failure(api((_) async => json({}), token: () async => null).overview()),
+      await failure(
+        api((_) async => json({}), token: () async => null).overview(),
+      ),
       NotebookFailure.signIn,
     );
     expect(requests, isEmpty);
     // A refresh the auth server refused is a sign-in gone; no network is offline.
     expect(
-      await failure(api((_) async => json({}),
-          token: () async => throw const AuthException('bad', statusCode: '400'))
-          .overview()),
+      await failure(
+        api(
+          (_) async => json({}),
+          token: () async =>
+              throw const AuthException('bad', statusCode: '400'),
+        ).overview(),
+      ),
       NotebookFailure.signIn,
     );
     expect(
-      await failure(api((_) async => json({}),
-          token: () async => throw const AuthException('fetch failed')).overview()),
+      await failure(
+        api(
+          (_) async => json({}),
+          token: () async => throw const AuthException('fetch failed'),
+        ).overview(),
+      ),
       NotebookFailure.offline,
     );
     expect(
-      await failure(api((_) async => json({}),
-          token: () async => throw StateError('no network')).overview()),
+      await failure(
+        api(
+          (_) async => json({}),
+          token: () async => throw StateError('no network'),
+        ).overview(),
+      ),
       NotebookFailure.offline,
     );
     expect(requests, isEmpty);

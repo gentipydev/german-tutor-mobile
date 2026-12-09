@@ -18,9 +18,11 @@ const _monthsEn = [
 /// Never negative (a clock a little ahead reads as today).
 int daysAgo(DateTime when, DateTime now) {
   final a = when.toLocal(), b = now.toLocal();
-  final days = DateTime.utc(b.year, b.month, b.day)
-      .difference(DateTime.utc(a.year, a.month, a.day))
-      .inDays;
+  final days = DateTime.utc(
+    b.year,
+    b.month,
+    b.day,
+  ).difference(DateTime.utc(a.year, a.month, a.day)).inDays;
   return days < 0 ? 0 : days;
 }
 
