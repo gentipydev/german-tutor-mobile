@@ -63,15 +63,15 @@ abstract final class Env {
   /// notebook screen without one (`NOTEBOOK_DEMO`): `true` or `b1` (a B1
   /// learner), `a1` (with the English help lines), `a0`, or `empty` (before
   /// the first conversation). Null (unset, `false`): the backend's.
-  static String? get notebookDemo => demoFor(dotenv.get('NOTEBOOK_DEMO', fallback: ''));
+  static String? get notebookDemo =>
+      demoFor(dotenv.get('NOTEBOOK_DEMO', fallback: ''));
 
   /// [value] of `NOTEBOOK_DEMO` as a demo level, or null for none.
-  static String? demoFor(String value) =>
-      switch (value.trim().toLowerCase()) {
-        '' || 'false' || '0' || 'no' => null,
-        'true' || '1' || 'yes' => 'B1',
-        final level => level.toUpperCase(),
-      };
+  static String? demoFor(String value) => switch (value.trim().toLowerCase()) {
+    '' || 'false' || '0' || 'no' => null,
+    'true' || '1' || 'yes' => 'B1',
+    final level => level.toUpperCase(),
+  };
 
   static String get supabaseUrl => dotenv.get('SUPABASE_URL');
   static String get supabasePublishableKey =>

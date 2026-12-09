@@ -143,7 +143,11 @@ class _NotebookScreenState extends State<NotebookScreen>
       onStateChange: (state) =>
           _store.foreground = state == AppLifecycleState.resumed,
     );
-    _store.show();
+    // Once the page is built: what's loaded shows at once, and the store's
+    // news (it tells at once that it's loading) reaches a page that is up.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_leaving) _store.show();
+    });
   }
 
   @override

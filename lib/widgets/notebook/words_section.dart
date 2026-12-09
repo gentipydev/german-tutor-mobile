@@ -46,6 +46,8 @@ class WordsSection extends StatelessWidget {
           : NotebookEmpty(empty, help: help ? emptyEn : null);
     } else {
       list = ListView.builder(
+        // Another filter is another list: it starts at the top.
+        key: ValueKey(store.savedOnly),
         padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.lg),
         itemCount: words.length + (store.moreWords ? 1 : 0),
         itemBuilder: (context, i) {
@@ -147,7 +149,7 @@ class _WordRowState extends State<WordRow> {
   @override
   Widget build(BuildContext context) {
     final w = widget.word;
-    final muted = context.text.bodyMedium?.copyWith(
+    final muted = context.text.bodySmall?.copyWith(
       color: context.colors.onSurfaceVariant,
     );
     final (how, howEn, day) = w.saved
@@ -174,25 +176,17 @@ class _WordRowState extends State<WordRow> {
                     const SizedBox(width: Space.sm),
                   ],
                   Flexible(
-                    child: GermanText(w.lemma, style: context.text.titleMedium),
+                    child: GermanText(
+                      w.lemma,
+                      maxLines: _open ? null : 1,
+                      style: context.text.titleMedium,
+                    ),
                   ),
                   if (w.isNew) ...[
                     const SizedBox(width: Space.sm),
                     _NewBadge(help: widget.help),
                   ],
-                  if (w.gloss case final gloss?) ...[
-                    const SizedBox(width: Space.sm),
-                    Expanded(
-                      child: Text(
-                        gloss,
-                        textAlign: TextAlign.end,
-                        maxLines: _open ? null : 1,
-                        overflow: _open ? null : TextOverflow.ellipsis,
-                        style: muted,
-                      ),
-                    ),
-                  ] else
-                    const Spacer(),
+                  const Spacer(),
                   if (w.saved) ...[
                     const SizedBox(width: Space.xs),
                     Icon(
@@ -204,6 +198,14 @@ class _WordRowState extends State<WordRow> {
                   ],
                 ],
               ),
+              // What it means, under the word: the word keeps its room.
+              if (w.gloss case final gloss?)
+                Text(
+                  gloss,
+                  maxLines: _open ? null : 1,
+                  overflow: _open ? null : TextOverflow.ellipsis,
+                  style: muted,
+                ),
               if (_open) ...[
                 const SizedBox(height: Space.xs),
                 GermanText(

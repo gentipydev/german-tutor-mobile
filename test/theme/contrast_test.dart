@@ -54,7 +54,48 @@ void main() {
         // status line sits near the bottom of it.
         'onSurface / ambientWashTop': (s.onSurface, t.ambientWashTop),
         'onSurface / ambientWashBottom': (s.onSurface, t.ambientWashBottom),
+        // The notebook: article chips, "Wird besser", the "Neu" badge, and
+        // what an improving or mastered card says on its own colour.
+        'onArticleDer / articleDer': (t.onArticleDer, t.articleDer),
+        'onArticleDie / articleDie': (t.onArticleDie, t.articleDie),
+        'onArticleDas / articleDas': (t.onArticleDas, t.articleDas),
+        'onImprovingContainer / improvingContainer': (
+          t.onImprovingContainer,
+          t.improvingContainer,
+        ),
+        'onPrimaryContainer / primaryContainer (Neu)': (
+          s.onPrimaryContainer,
+          s.primaryContainer,
+        ),
+        'onCorrectionContainer / correctionContainer (a mark)': (
+          t.onCorrectionContainer,
+          t.correctionContainer,
+        ),
       };
+
+      // The notebook's chip edges and dots, on the page: 3:1.
+      for (final (name, edge) in [
+        ('articleDerEdge', t.articleDerEdge),
+        ('articleDieEdge', t.articleDieEdge),
+        ('articleDasEdge', t.articleDasEdge),
+        ('improving (dots)', t.improving),
+      ]) {
+        for (final (under, back) in [
+          ('surface', s.surface),
+          ('ambientWashTop', t.ambientWashTop),
+          ('ambientWashBottom', t.ambientWashBottom),
+        ]) {
+          test('$name / $under >= 3.0', () {
+            expect(contrast(edge, back), greaterThanOrEqualTo(3.0));
+          });
+        }
+      }
+      test('improving dots on their own card >= 3.0', () {
+        expect(
+          contrast(t.improving, t.improvingContainer),
+          greaterThanOrEqualTo(3.0),
+        );
+      });
 
       textPairs.forEach((name, pair) {
         test('$name >= 4.5', () {
