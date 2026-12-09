@@ -50,6 +50,15 @@ void main() {
     });
   });
 
+  test('NOTEBOOK_DEMO picks a demo level, or none', () {
+    for (final off in ['', 'false', ' FALSE ', '0', 'no']) {
+      expect(Env.demoFor(off), isNull, reason: off);
+    }
+    expect(Env.demoFor('true'), 'B1');
+    expect(Env.demoFor('a1'), 'A1');
+    expect(Env.demoFor('Empty'), 'EMPTY');
+  });
+
   test('the backend\'s HTTP URL is its WebSocket one, ws → http', () {
     expect(
       Env.httpUrlFor('ws://localhost:8000').toString(),
