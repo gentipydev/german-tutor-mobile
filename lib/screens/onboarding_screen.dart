@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -27,48 +28,56 @@ import 'onboarding_lines.dart';
 /// [TutorStage]): only his words and their answers come and go, under him,
 /// where the mic will be.
 ///
+/// His face (the user's brief, 2026-12-08): only the Lesson screen's moods
+/// and gestures, as they are there, one gesture at a time, and calm blinks
+/// (`TutorCharacter.calm`); no Thinking, wink, double or half blink, and no
+/// long or half-closed eyes but Proud's, for a C1+ level, once.
+///
 /// The breath: for [_breathMs] after the welcome nothing new comes. He
-/// holds his warm smile, his eyes on the learner, and blinks once.
+/// holds the friendly, encouraging face the welcome settled into, his eyes
+/// on the learner.
 ///
 /// The bridge: "Bevor wir loslegen: Darf ich dich kurz kennenlernen?", with
-/// an English hint under it (he doesn't know their level yet). He looks down
-/// in its pause, two answers come in on "Darf", and his eyes are back on the
-/// learner for "kennenlernen?":
+/// an English hint under it (he doesn't know their level yet). Two answers
+/// come in on "Darf", and he turns curious for "kennenlernen?":
 /// - "Klar, gerne!": all three questions;
 /// - "Nur kurz mein Niveau": only the first; the level is all the tutor
 ///   needs to pitch his German, and the last thing he asks here
 ///   ([OnboardingLine.levelClosings]).
 ///
 /// Each question (German only) comes in the way the sign-in page's words
-/// and buttons do; he glances down at it as it appears, asks it (his mouth
-/// shaping each sound: see onboarding_lines.dart), and looks back up at the
-/// learner for the end of it:
+/// and buttons do. He asks it attentive, his eyes on the learner (his mouth
+/// shaping each sound: see onboarding_lines.dart), and turns curious
+/// (asking) so that its tilt lands on the last word
+/// ([OnboardingLine.askAt]). While the learner chooses, he is encouraging,
+/// and looks down at the answers and back now and then ([_lookDown]):
 /// 1. "Auf welchem Niveau bist du gerade in Deutsch?": one answer;
 /// 2. "Wofür möchtest du Deutsch vor allem nutzen?": any number, then
 ///    "Weiter";
 /// 3. "Wie lernst du am liebsten?": any number, then "Weiter".
 ///
-/// Picking among several, he reacts to each tap without a word (a closed
-/// smile, a nod, a brow flash), over whatever he's saying: it doesn't stop
-/// him. Once a question is answered (a level, or "Weiter"), nobody is in a
-/// hurry:
-/// - he takes it in, silent, for [_takeInMs]: a nod and a warm smile, or a
-///   tilt and a blink, his eyes coming up from what was tapped;
+/// Each answer tapped gets his reaction at once, a brow flash or a nod, in
+/// turn, unless his last gesture began less than 1.5 s before (then only his
+/// glance at it); picking among several doesn't stop him. Once a question
+/// is answered (a level, or "Weiter", which gets no gesture of its own),
+/// nobody is in a hurry:
+/// - he takes it in, silent, for [_takeInMs], his eyes coming up from what
+///   was tapped;
 /// - he replies ([OnboardingLine.levelReplies] and so on; to the goals, in
 ///   words for their level, [OnboardingLine.goalsReplies], with English under
 ///   them for A0 and A1), his face scored to the words; they take the
 ///   question's place, in his speech bubble right under him ([SpeechBubble]),
 ///   after his first word for a level (until then another level can be
 ///   picked), else at once;
-/// - he holds his smile for [_afterReplyMs], blinking, before his words leave
-///   and the next question comes.
+/// - he holds his face for [_afterReplyMs] before his words leave and he
+///   settles back to attentive for the next question.
 ///
 /// The reply to the last answer ([OnboardingLine.closings]: to the styles, or
 /// to just the level) is the closing line too, one line on one screen: what he
 /// takes from the answer, that he has what he needs, and that they can start.
-/// It ends in his warm smile; he holds it for [_afterClosingMs], his words
-/// leave, and [onDone] hands him over, still smiling, with the
-/// [LearnerProfile].
+/// He settles back to attentive [_settleAfterClosingMs] after his voice ends,
+/// holds that face, his words leave [_afterClosingMs] after it ends, and
+/// [onDone] hands him over with the [LearnerProfile], his face already still.
 ///
 /// While he replies, a tap anywhere goes on ([_tapAhead]): he stops, and
 /// everything still to come of the line with him. The closing line takes one
@@ -160,26 +169,20 @@ typedef _Moment = ({int at, VoidCallback run, bool sure});
 class _OnboardingScreenState extends State<OnboardingScreen>
     with TickerProviderStateMixin {
   // A step's timeline, in ms after it starts. The question rises, its hint
-  // follows and the answers pop in one after another; he looks down at them
-  // as they come, and starts asking a moment later.
-  static const _lookAtMs = 100;
+  // follows and the answers pop in one after another; he starts asking a
+  // moment later.
   static const _speakAtMs = 450;
 
   /// The breath: the bridge comes this long after the page takes Nico
-  /// over, while he still smiles the welcome's smile, and he blinks once in
-  /// it; or this long after the page has faded in, when it opened on its
-  /// own.
+  /// over, in the face the welcome settled into; or this long after the
+  /// page has faded in, when it opened on its own.
   static const _breathMs = 900;
-  static const _breathBlinkMs = 350;
   static const _firstAfterFadeInMs = 900;
 
-  /// The bridge: he starts it this long after its words start rising (he
-  /// doesn't look down first: its answers come with his voice). He looks
-  /// down in its pause, the answers come in just before "Darf"
-  /// ([OnboardingLine.chipsAt]), one after the other, as on the sign-in
-  /// page.
+  /// The bridge: he starts it this long after its words start rising; its
+  /// answers come in just before "Darf" ([OnboardingLine.chipsAt]), one
+  /// after the other, as on the sign-in page.
   static const _bridgeSpeakAtMs = 300;
-  static const _bridgeLookLeadMs = 350;
   static const _offersLeadMs = 100;
   static const _offerInMs = 350;
   static const _offerStepMs = 60;
@@ -210,33 +213,42 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   static const _loadPatience = Duration(milliseconds: 600);
   static const _prefetchPatience = Duration(seconds: 2);
 
-  /// After a question, idle glances a moment later, so he keeps his eyes on
-  /// the learner first.
-  static const _settleMs = 1000;
-
-  /// Asking's eyes can't look down, so it waits for his to be back up.
-  static const _askingAfterEyesMs = 120;
-
-  /// After the third question, a happy beat (his warm smile).
-  static const _happyBeat = Duration(milliseconds: 1500);
+  /// He has asked: curious a moment longer, then encouraging while the
+  /// learner chooses, looking down at the answers once and back, again
+  /// every 4 to 6 s at random: the Lesson demo's Look down (eyes first, the
+  /// lids with them, the head 75 % of the way, held 0.9 s).
+  static const _askHoldMs = 500;
+  static const _lookDownGap = (
+    Duration(milliseconds: 4000),
+    Duration(milliseconds: 6000),
+  );
+  static const _lookDownDwell = Duration(milliseconds: 900);
+  static const _lookDownHead = 0.75;
 
   /// A question is answered: he takes it in for this long, without a word,
   /// before he replies.
   static const _takeInMs = 420;
 
   /// His eyes go to what was tapped (any touch aims them); they come up to
-  /// the learner this long after the tap, behind a blink, and stay.
+  /// the learner this long after the tap, and stay.
   static const _eyesUpMs = 260;
   static const _eyeContact = Duration(seconds: 2);
 
   /// A glance away as he speaks ([FaceCue.glance]).
   static const _glance = Duration(milliseconds: 850);
 
-  /// He has replied: he blinks, and holds his smile this long before the
-  /// page goes on; a little longer after the closing line, before it ends.
-  static const _afterBlinkMs = 150;
+  /// He has replied: he holds his face this long before the page goes on; a
+  /// little longer after the closing line, before it ends.
   static const _afterReplyMs = 550;
   static const _afterClosingMs = 650;
+
+  /// After the closing line he settles back to attentive this soon after his
+  /// voice ends (its mouth back to rest from the line's last smile), not as
+  /// his words leave: his face is still well before the next page takes him,
+  /// so it doesn't change with the switch (the user's choice, 2026-12-08:
+  /// on the short path the closing's smile was still easing as the home
+  /// page came in).
+  static const _settleAfterClosingMs = 200;
 
   /// The closing line can't be tapped ahead of sooner than this after its
   /// words start coming in: the tap may have been meant for the answer.
@@ -245,67 +257,11 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   /// Answering the bridge: the next step comes this long after the tap.
   static const _nextAfterMs = 600;
 
-  /// How long a reaction to a tap shows before he settles.
-  static const _reactionHold = Duration(milliseconds: 1600);
-
-  /// The same for the bridge's: until its words have left, so he looks down
-  /// at the first question without a nod of encouraging's own in it.
-  static final _offerHold =
-      const Duration(milliseconds: _nextAfterMs) + _clearTime;
-
-  /// The longest his look at a question can last; his words bring him back
-  /// sooner.
-  static const _longestLook = Duration(seconds: 3);
-
-  // Reactions to taps: at most one head gesture (a nod, tilt or bounce) every
-  // [_gestureGap], the same gesture not again for [_sameGestureGap] (another
-  // plays instead). The Rive file plays head gestures one at a time (its
-  // Head gesture layer); a brow flash has a layer of its own (Face gesture)
-  // and a blink is only the lids, so neither holds a head gesture up or waits
-  // for one: a tap right after a nod still gets a brow flash. What's scored
-  // to his words isn't held back ([_perform]).
-  static const _gestureGap = Duration(milliseconds: 800);
-  static const _sameGestureGap = Duration(milliseconds: 1600);
-  static const _headGestures = {
-    TutorGesture.nod,
-    TutorGesture.tilt,
-    TutorGesture.bounce,
-  };
-
-  /// `welcome` blinks twice as he takes it on, `proud` once, slowly; no other
-  /// blink is added to theirs for this long.
-  static const _ownBlinkTime = Duration(milliseconds: 1300);
-
   /// A step's words leaving: up and out, as the welcome's do.
   static const _clearTime = Duration(milliseconds: 400);
 
-  /// The smile he reacts with, without a word, as an answer is picked (the
-  /// bridge's, and each of several): closed, warm or encouraging; no grin
-  /// while he's silent. "Klar, gerne!" gets delighted's eyes and brows with
-  /// closed lips (welcome), "only my level" a soft, easy "sure"
-  /// (encouraging). His gestures with it vary from tap to tap ([_taps]). A
-  /// level gets his reply instead ([OnboardingLine.takesIn]).
-  static const _reactions = <Enum, TutorMood>{
-    _Offer.full: TutorMood.welcome,
-    _Offer.brief: TutorMood.encouraging,
-    LearningGoal.dailyLife: TutorMood.welcome,
-    LearningGoal.work: TutorMood.encouraging,
-    LearningGoal.exam: TutorMood.encouraging,
-    LearningGoal.travel: TutorMood.welcome,
-    LearningGoal.curiosity: TutorMood.welcome,
-    LearningStyle.freeSpeaking: TutorMood.welcome,
-    LearningStyle.everydaySituations: TutorMood.welcome,
-    LearningStyle.gentleCorrections: TutorMood.encouraging,
-    LearningStyle.clearExplanations: TutorMood.encouraging,
-    LearningStyle.vocabInContext: TutorMood.welcome,
-  };
-
-  /// His nostrils widen a touch as he breathes in before a line, and on a
-  /// word he stresses with his head; never twice close together.
-  final _flares = TutorFlares();
-
-  /// What each tap gets besides his glance at it: a nod, a brow flash, both
-  /// or, now and then, only the glance; never the same twice running.
+  /// What each tap gets besides his glance at it: a brow flash or a nod, in
+  /// turn ([TapReactions]).
   late final TapReactions _taps = widget.taps ?? TapReactions();
 
   /// Nico: his face, gaze, mouth and glow, from the page before and on to
@@ -344,7 +300,6 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   bool _begun = false;
   OnboardingLine? _voiced; // the line his voice is in, until it's through it
   bool _said = false; // he has said what the step says, or stopped
-  bool _eyesUp = false; // his look at the question is over
   bool _answered = false; // the learner has picked something here
   bool _leaving = false; // the words are on their way out
   bool _movedOn = false; // he has wrapped up
@@ -371,15 +326,15 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   /// What the step, or what he's saying, has him look like.
   TutorMood _base = TutorMood.attentive;
 
-  /// A reaction to a tap over [_base], for a moment.
-  TutorMood? _beat;
-  Timer? _beatTimer;
-
+  /// Running for [GestureTurns.reactionGap] from the last gesture he began:
+  /// a tap's reaction waits for it.
   Timer? _gestureWait;
-  final _sameGestureWait = <TutorGesture, Timer>{};
 
-  /// Running while the mood he has just taken on blinks by itself.
-  Timer? _ownBlink;
+  /// His looks down at the answers while the learner chooses: the next one,
+  /// and the one running (a finger lets go of it).
+  Timer? _lookDownTimer;
+  Timer? _lookingDown;
+  final _random = math.Random();
 
   /// The words' reveal: the question, its hint and its answers, or a reply.
   late final _reveal = AnimationController(
@@ -448,7 +403,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     ),
   );
 
-  TutorMood get _mood => _carried ?? _beat ?? _base;
+  TutorMood get _mood => _carried ?? _base;
 
   LearnerProfile get _profile => LearnerProfile(
     cefrLevel: _level!,
@@ -468,6 +423,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         _reveal.value = 1;
         if (_step == _Step.bridge) _offersIn.value = 1;
       }
+      _stopLookingDown();
       _look.release();
       _look.autoGlances = false;
     }
@@ -476,9 +432,12 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   void _start() {
     final carried = _nico.handedOverMood;
     _nico.handedOverMood = null;
+    // His look moves as on the Lesson screen's demo: the eyes lead, the
+    // head follows them, eased.
+    _look.natural = true;
     if (carried != null) {
-      // Taken over mid-smile: nothing on him changes. His eyes stay on the
-      // learner through the breath.
+      // Taken over as the welcome left him: nothing on him changes. His eyes
+      // stay on the learner through the breath.
       _carried = carried;
       _look.autoGlances = false;
     } else {
@@ -492,9 +451,6 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     }
     unawaited(_prefetch());
     // The breath, with reduce motion too: it's a pause, not motion.
-    if (carried != null) {
-      _at(_breathBlinkMs, () => _gesture(TutorGesture.blink));
-    }
     _at(
       carried != null ? _breathMs : _firstAfterFadeInMs,
       () => _begin(_Step.bridge),
@@ -565,12 +521,13 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     _Step.style => OnboardingLine.closing,
   };
 
-  /// A step starts: its words come in, he looks down at them, then says
-  /// his line.
+  /// A step starts: its words come in, then he says his line, his eyes on
+  /// the learner.
   void _begin(_Step step) {
     _run++;
     _hushTimers();
     _nextTimer?.cancel();
+    _stopLookingDown();
     setState(() {
       _step = step;
       _words = step.question;
@@ -578,7 +535,6 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       _ahead = null;
       _leaving = false;
       _said = false;
-      _eyesUp = false;
       _answered = false;
       if (_carried == null) _base = TutorMood.attentive;
     });
@@ -595,39 +551,62 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     } else {
       _reveal.forward(from: 0);
     }
-    // The questions' answers come with their words, and he looks down at
-    // them at once; the bridge's come with his voice ([_speak]).
-    if (step != _Step.bridge && !calm) _lineAt(_lookAtMs, _lookDown);
     final speakAt = step == _Step.bridge ? _bridgeSpeakAtMs : _speakAtMs;
     if (calm) {
       unawaited(_speak(step));
     } else {
-      _lineAt(speakAt - TutorFlares.inhaleLead.inMilliseconds, _flare);
       _lineAt(speakAt, () => unawaited(_speak(step)));
     }
   }
 
-  /// He glances down at the question and its answers as they come in, the
-  /// way he looks at the sign-in buttons: his eyes first, the head
-  /// following, the lids with the eyes, no brow lift. His words bring him
-  /// back up ([_eyesBack]).
+  /// Whether the step's question is open: asked, with no answer that ends
+  /// it yet (of several, until "Weiter").
+  bool get _open =>
+      !_leaving &&
+      !_movedOn &&
+      _reply == null &&
+      _words == _step.question &&
+      (!_answered || _step.multi);
+
+  /// While the learner chooses: a look down at the answers and back to the
+  /// learner, the Lesson demo's Look down; again 4 to 6 s later
+  /// ([_lookDownGap]). Not while a finger aims him.
   void _lookDown() {
-    // Not once his look is over or the learner has answered (a late cue
-    // from a voice that stalled and went on).
-    if (context.reduceMotion || _eyesUp || _answered) return;
-    _look.presentToward(
-      _answersKey,
-      faceKey: _faceKey,
-      dwell: _longestLook,
-      browLift: false,
+    _lookDownTimer?.cancel();
+    if (!mounted || context.reduceMotion || !_open) return;
+    if (_look.activeSource != TutorLookSource.touch) {
+      _look.presentToward(
+        _answersKey,
+        faceKey: _faceKey,
+        dwell: _lookDownDwell,
+        browLift: false,
+        headShare: _lookDownHead,
+      );
+      _lookingDown?.cancel();
+      _lookingDown = Timer(
+        TutorLook.presentNudge + _lookDownDwell + TutorLook.presentEyesBack,
+        () {},
+      );
+    }
+    _nextLookDown();
+  }
+
+  /// The next look down, 4 to 6 s from now.
+  void _nextLookDown() {
+    _lookDownTimer?.cancel();
+    if (context.reduceMotion) return;
+    final (least, most) = _lookDownGap;
+    _lookDownTimer = Timer(
+      least + (most - least) * _random.nextDouble(),
+      _lookDown,
     );
   }
 
-  /// His eyes come back to the learner, then his head.
-  void _eyesBack() {
-    if (_eyesUp) return;
-    _eyesUp = true;
-    _look.release();
+  /// No more looks down, and none running.
+  void _stopLookingDown() {
+    _lookDownTimer?.cancel();
+    if (_lookingDown?.isActive == true) _look.release();
+    _lookingDown?.cancel();
   }
 
   /// He asks the step's question.
@@ -645,50 +624,20 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       _saidIt();
       return;
     }
+    // The bridge in the welcome's friendly, encouraging face; each question
+    // attentive, until he turns curious for its last word ([_askIfOpen]).
     _setFace(() {
       _carried = null;
-      switch (step) {
-        case _Step.bridge:
-          _base = TutorMood.encouraging;
-        // Each question: asking once his eyes are back up, until it has
-        // an answer.
-        case _Step.level:
-          _base = TutorMood.attentive;
-        case _Step.goals:
-          break;
-        case _Step.style:
-          _base = TutorMood.encouraging;
-      }
+      _base = step == _Step.bridge
+          ? TutorMood.encouraging
+          : TutorMood.attentive;
     });
-    _Moment at(int ms, VoidCallback run) => (at: ms, run: run, sure: false);
     _Moment sure(int ms, VoidCallback run) => (at: ms, run: run, sure: true);
     _say(line, loaded, [
-      if (line.eyesBack case final ms?) sure(ms, _eyesBack),
-      ...switch (step) {
-        _Step.bridge => [
-          at(line.chipsAt! - _bridgeLookLeadMs, _lookDown),
-          sure(line.chipsAt! - _offersLeadMs, _offerAnswers),
-          at(line.eyesBack!, () => _gesture(TutorGesture.blink)),
-          sure(line.eyesBack! + _askingAfterEyesMs, _askIfUnanswered),
-          sure(line.end, _saidIt),
-        ],
-        // (No tilt of its own at the end: asking tilts his head.)
-        _Step.level => [
-          sure(line.eyesBack! + _askingAfterEyesMs, _askIfUnanswered),
-          sure(line.end, _saidIt),
-        ],
-        _Step.goals => [
-          at(line.eyesBack!, () => _gesture(TutorGesture.blink)),
-          sure(line.eyesBack! + _askingAfterEyesMs, _askIfUnanswered),
-          at(line.end, () => _gesture(TutorGesture.nod)),
-          sure(line.end, _saidIt),
-        ],
-        _Step.style => [
-          sure(line.eyesBack! + _askingAfterEyesMs, _askIfUnanswered),
-          at(line.beat!, () => _gesture(TutorGesture.nod)),
-          sure(line.end, _saidIt),
-        ],
-      },
+      if (step == _Step.bridge)
+        sure(line.chipsAt! - _offersLeadMs, _offerAnswers),
+      sure(line.askAt!, _askIfOpen),
+      sure(line.end, _saidIt),
     ]);
   }
 
@@ -728,20 +677,10 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     }
   }
 
-  /// His nostrils widen and relax, unless they just did.
-  void _flare() {
-    if (context.reduceMotion || !_flares.take()) return;
-    _gestures.add(TutorGesture.flare);
-  }
-
   /// A moment of his face as he speaks.
   void _act(FaceCue cue) {
     if (cue.mood case final mood?) _setFace(() => _base = mood);
-    if (cue.gesture case final gesture?) {
-      _perform(gesture);
-      // A word he nods or tilts on is one he leans on.
-      if (_headGestures.contains(gesture)) _flare();
-    }
+    if (cue.gesture case final gesture?) _perform(gesture);
     if (cue.glance case final point? when !context.reduceMotion) {
       _look.lookAt(point, duration: _glance);
     }
@@ -754,36 +693,36 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     _offersIn.forward(from: 0);
   }
 
-  /// His eyes are back up after asking: a curious look for as long as the
-  /// question is open (its answers on screen and none picked yet).
-  void _askIfUnanswered() {
+  /// Toward the question's last word: curious (asking), its own tilt landing
+  /// on the word, while nothing has answered it yet.
+  void _askIfOpen() {
     if (!_answered) _setFace(() => _base = TutorMood.asking);
   }
 
-  /// He has said the question, or stopped: idle glances a little later.
-  /// After the third, a happy beat.
+  /// He has said the question, or stopped: curious a moment longer, then
+  /// encouraging while the learner chooses, looking down at the answers now
+  /// and then.
   void _saidIt() {
     if (_said) return;
     _said = true;
-    _eyesBack();
-    final step = _step;
-    if (step == _Step.style && !_answered) {
-      _setFace(() => _setBeat(TutorMood.welcome, _happyBeat));
-    }
-    _lineAt(_settleMs, () {
-      if (context.reduceMotion || _leaving) return;
-      _look.autoGlances = true;
-      // The small shifts of his eyes sometimes go the answers' way.
-      if (!_answered) _look.interestIn(_answersKey, faceKey: _faceKey);
+    _lineAt(_askHoldMs, () {
+      if (!_open) return;
+      _setFace(() => _base = TutorMood.encouraging);
+      _lookDown();
     });
   }
 
-  /// He has replied (once: his voice and its stall timer may both say so): a
-  /// beat in his smile, a blink in it, then the page goes on.
+  /// He has replied (once: his voice and its stall timer may both say so):
+  /// he holds his face a moment, then the page goes on.
   void _replied() {
     if (_said) return;
     _said = true;
-    _lineAt(_afterBlinkMs, () => _gesture(TutorGesture.blink));
+    if (_next == null) {
+      _lineAt(
+        _settleAfterClosingMs,
+        () => _setFace(() => _base = TutorMood.attentive),
+      );
+    }
     _lineAt(_next == null ? _afterClosingMs : _afterReplyMs, _goOn);
   }
 
@@ -820,70 +759,26 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     _lineTimers.clear();
   }
 
-  /// setState for what he looks like. Notes when he takes on a mood that
-  /// blinks by itself.
-  void _setFace(VoidCallback change) {
-    final was = _mood;
-    setState(change);
-    if (_mood == was) return;
-    if (_mood == TutorMood.welcome || _mood == TutorMood.proud) {
-      _ownBlink?.cancel();
-      _ownBlink = Timer(_ownBlinkTime, () {});
-    }
-  }
+  /// setState for what he looks like.
+  void _setFace(VoidCallback change) => setState(change);
 
-  /// Call inside [_setFace].
-  void _setBeat(TutorMood mood, Duration hold) {
-    _beatTimer?.cancel();
-    _beat = mood;
-    _beatTimer = Timer(hold, () {
-      if (mounted) _setFace(() => _beat = null);
-    });
-  }
-
-  /// [gesture], unless it moves his head and another head gesture played
-  /// just now; that, or the same one again too soon, becomes a brow flash,
-  /// or a blink.
-  void _gesture(TutorGesture gesture) {
-    for (final g in [
-      gesture,
-      if (gesture != TutorGesture.blink) ...[
-        TutorGesture.browFlash,
-        TutorGesture.blink,
-      ],
-    ]) {
-      if (!_free(g)) continue;
-      _perform(g);
-      return;
-    }
-  }
-
-  /// Whether [gesture] can play now: not the same one again too soon, and
-  /// not one that moves his head just after another that did.
-  bool _free(TutorGesture gesture) =>
-      _sameGestureWait[gesture]?.isActive != true &&
-      !(_headGestures.contains(gesture) && _gestureWait?.isActive == true);
-
-  /// What a tap gets: each of [gestures] that can play now; if none of them
-  /// can, what [_gesture] makes of the last, so a tap still gets something.
-  void _tapGestures(List<TutorGesture> gestures) {
-    final free = gestures.where(_free).toList();
-    free.forEach(_perform);
-    if (free.isEmpty && gestures.isNotEmpty) _gesture(gestures.last);
-  }
-
-  /// [gesture], whatever played just now (a new one takes over from one still
-  /// playing, cleanly). Those that react to taps wait for it ([_gesture]).
+  /// [gesture], timed to his words (or a tap's reaction, [_react]). The face
+  /// plays it unless another still plays (`TutorCharacter.calm`).
   void _perform(TutorGesture gesture) {
     if (context.reduceMotion) return;
-    if (gesture == TutorGesture.blink && _ownBlink?.isActive == true) return;
-    if (_headGestures.contains(gesture)) {
+    if (GestureTurns.moves(gesture)) {
       _gestureWait?.cancel();
-      _gestureWait = Timer(_gestureGap, () {});
+      _gestureWait = Timer(GestureTurns.reactionGap, () {});
     }
-    _sameGestureWait[gesture]?.cancel();
-    _sameGestureWait[gesture] = Timer(_sameGestureGap, () {});
     _gestures.add(gesture);
+  }
+
+  /// A tap's reaction, [gesture], at once (the user's brief: within about
+  /// 150 ms), if his last gesture began [GestureTurns.reactionGap] ago or
+  /// more; otherwise his glance at what was tapped is all.
+  void _react(TutorGesture gesture) {
+    if (_gestureWait?.isActive == true) return;
+    _perform(gesture);
   }
 
   bool _picked(Enum answer) =>
@@ -909,10 +804,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       _stopVoice();
     }
     _setFace(() {
-      // Whatever he was still smiling from gives way to his reaction, and
-      // the question has its answer: no more asking look.
+      // Choosing: encouraging (a tap while he asks ends the asking look).
       _carried = null;
-      if (step != _Step.level) _base = TutorMood.attentive;
+      _base = TutorMood.encouraging;
       switch (answer) {
         case final _Offer offer:
           _offer = offer;
@@ -928,8 +822,13 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       _takeIn(_replyToAnswer);
       return;
     }
-    _react(answer);
+    // His reaction: a brow flash or a nod ("Klar, gerne!", "Nur kurz…" nod).
+    _react(_taps.next(yes: answer is _Offer).first);
     if (step == _Step.bridge) {
+      _stopLookingDown();
+      // A glance at it (the touch let go of), then his eyes on the learner:
+      // nothing takes them back down as the page goes on.
+      _look.tapped();
       _lineAt(_eyesUpMs, _eyesOnLearner);
       _nextTimer?.cancel();
       // How much to ask is read later on, so the last pick counts.
@@ -938,73 +837,47 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       });
     } else {
       // His eyes went to what was touched: a glance, then back to the
-      // learner. (The bridge brings them back itself, behind a blink.)
+      // learner, and his next look down at the answers waits its turn again.
       _look.tapped();
       _syncContinue();
+      _nextLookDown();
     }
-  }
-
-  /// His reaction to a tap, without a word: a closed smile and a gesture or
-  /// two, different from the last tap's; unpicked, he only blinks.
-  void _react(Enum answer) {
-    if (!_picked(answer)) {
-      _setFace(() {
-        _beatTimer?.cancel();
-        _beat = null;
-      });
-      _gesture(TutorGesture.blink);
-      return;
-    }
-    _setFace(
-      () => _setBeat(
-        _reactions[answer]!,
-        answer is _Offer ? _offerHold : _reactionHold,
-      ),
-    );
-    _tapGestures(_taps.next(yes: answer is _Offer));
   }
 
   /// The question is answered: he takes it in without a word, his eyes
   /// coming up from what was tapped, and then says [reply].
   void _takeIn(OnboardingLine reply) {
-    // Another level picked while he was still taking one in: he has nodded.
-    final again = _reply != null;
-    final (mood, gesture) = reply.takesIn!;
     _run++;
     _hushTimers();
+    _stopLookingDown();
     _setFace(() {
       _reply = reply;
       _said = false;
-      _beatTimer?.cancel();
-      _beat = null;
-      _base = mood;
+      _base = TutorMood.encouraging;
     });
     // Nothing else holds his eyes: they're free to go to what was tapped.
     _look
       ..autoGlances = false
       ..interestIn(null)
       ..release();
-    if (again) {
-      _gesture(gesture);
-    } else {
-      // A tilt on top of the question's own would jerk back first: a nod.
-      final tilting = _sameGestureWait[TutorGesture.tilt]?.isActive == true;
-      _perform(
-        gesture == TutorGesture.tilt && tilting ? TutorGesture.nod : gesture,
+    // A level gets its reaction at once: a brow flash or a nod, in turn; a
+    // brow flash for C1+, whose reply is proud (it nods by itself). "Weiter"
+    // gets none (the user's choice): his reply's own first gesture follows.
+    if (_step == _Step.level) {
+      _react(
+        _level == CefrLevel.c1 ? TutorGesture.browFlash : _taps.next().first,
       );
     }
     _lineAt(_eyesUpMs, _eyesOnLearner);
-    _lineAt(_takeInMs - TutorFlares.inhaleLead.inMilliseconds, _flare);
     _lineAt(_takeInMs, () => unawaited(_sayReply(reply)));
     if (reply.clearAt == null) _showReply();
   }
 
-  /// His eyes come up from what was tapped to the learner, behind a blink,
-  /// and stay while he speaks.
+  /// His eyes come up from what was tapped to the learner, and stay while he
+  /// speaks.
   void _eyesOnLearner() {
     if (context.reduceMotion) return;
     _look.lookAt(Offset.zero, duration: _eyeContact);
-    _gesture(TutorGesture.blink);
   }
 
   /// He replies. Not ready in time, the line goes by without his voice.
@@ -1060,16 +933,16 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   /// A tap anywhere (one no answer took): on from where he is.
   void _tapAhead() => _ahead?.call();
 
-  /// On to the next step, or, after the last, to the next page: in the warm
-  /// smile the closing line ends in, also if it was cut short or his voice
-  /// stalled before he got there.
+  /// On to the next step, or, after the last, to the next page: he settles
+  /// back to attentive (the face lets Proud's own sequence end first), also
+  /// if his line was cut short or his voice stalled before he got there.
   void _goOn() {
     final next = _next;
+    _setFace(() => _base = TutorMood.attentive);
     if (next != null) {
       _leave(next);
       return;
     }
-    _setFace(() => _base = TutorMood.welcome);
     _moveOn();
   }
 
@@ -1102,6 +975,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     _run++;
     _hushTimers();
     _stopVoice();
+    _stopLookingDown();
     setState(() {
       _leaving = true;
       _ahead = null;
@@ -1122,6 +996,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     _run++;
     _hushTimers();
     _stopVoice();
+    _stopLookingDown();
     setState(() {
       _leaving = true;
       _ahead = null;
@@ -1146,6 +1021,11 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   /// Any touch aims him, measured from his face, so he glances at what the
   /// learner taps.
   void _pointAt(Offset position) {
+    // A finger takes his eyes from a look down at the answers.
+    if (_lookingDown?.isActive == true) {
+      _lookingDown?.cancel();
+      _look.release();
+    }
     final box = _faceKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
     final face = box.localToGlobal(Offset.zero) & box.size;
@@ -1158,13 +1038,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       timer.cancel();
     }
     _nextTimer?.cancel();
-    _beatTimer?.cancel();
     _gestureWait?.cancel();
-    _flares.dispose();
-    _ownBlink?.cancel();
-    for (final timer in _sameGestureWait.values) {
-      timer.cancel();
-    }
+    _lookDownTimer?.cancel();
+    _lookingDown?.cancel();
     _gestures.close();
     for (final clip in _clips.values) {
       unawaited(clip.dispose());
@@ -1207,9 +1083,13 @@ class _OnboardingScreenState extends State<OnboardingScreen>
               gestures: _gestures.stream,
               look: _look,
               lipSync: _lipSync,
-              // Not once he has an answer to reply to: he'd wink
-              // mid-sentence, or at being cut short.
+              // Not once he has an answer to reply to.
               onTapReact: _reply == null,
+              // Intro's manner: calm blinks, one gesture at a time, only
+              // the Lesson demo's.
+              calm: true,
+              // His words leave for the home page: no blink on the switch.
+              handingOver: _movedOn,
             ),
           ),
           band: IgnorePointer(

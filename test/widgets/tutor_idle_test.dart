@@ -110,33 +110,34 @@ void main() {
   });
 
   group('TapReactions', () {
-    test('never the same twice running, every kind comes, and only the '
-        'glance now and then', () {
-      final taps = TapReactions(random: math.Random(1));
-      final counts = <List<TutorGesture>, int>{};
-      List<TutorGesture>? last;
-      for (var i = 0; i < 2000; i++) {
-        final next = taps.next();
-        expect(identical(next, last), isFalse);
-        counts[next] = (counts[next] ?? 0) + 1;
-        last = next;
-      }
-      expect(counts.keys, hasLength(4));
-      expect(counts[TapReactions.glanceOnly]! / 2000, lessThan(0.15));
-      for (final kind in [
-        TapReactions.both,
-        TapReactions.nod,
-        TapReactions.brows,
-      ]) {
-        expect(counts[kind]! / 2000, greaterThan(0.2));
+    test('one gesture a tap, a brow flash or a nod, in turn', () {
+      for (final seed in [1, 2, 3, 4]) {
+        final taps = TapReactions(random: math.Random(seed));
+        List<TutorGesture>? last;
+        for (var i = 0; i < 50; i++) {
+          final next = taps.next();
+          expect(next, hasLength(1));
+          expect(next.single, anyOf(TutorGesture.nod, TutorGesture.browFlash));
+          if (last != null) expect(next.single, isNot(last.single));
+          last = next;
+        }
       }
     });
 
-    test('a yes always gets a nod', () {
+    test('either can come first', () {
+      final firsts = {
+        for (var seed = 0; seed < 40; seed++)
+          TapReactions(random: math.Random(seed)).next().single,
+      };
+      expect(firsts, {TutorGesture.nod, TutorGesture.browFlash});
+    });
+
+    test('a yes always gets a nod, and the next tap a brow flash', () {
       final taps = TapReactions(random: math.Random(2));
-      for (var i = 0; i < 200; i++) {
-        expect(taps.next(yes: true), contains(TutorGesture.nod));
+      for (var i = 0; i < 20; i++) {
+        expect(taps.next(yes: true), TapReactions.nod);
       }
+      expect(taps.next(), TapReactions.brows);
     });
   });
 

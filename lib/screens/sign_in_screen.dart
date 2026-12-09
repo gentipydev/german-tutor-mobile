@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -16,7 +17,6 @@ import '../widgets/app_toast.dart';
 import '../widgets/rise.dart';
 import '../widgets/sign_in_button.dart';
 import '../widgets/tutor_character.dart';
-import '../widgets/tutor_life.dart';
 import '../widgets/tutor_presence.dart';
 import '../widgets/tutor_stage.dart';
 import '../widgets/tutor_tilt.dart';
@@ -112,13 +112,28 @@ class _SignInScreenState extends State<SignInScreen>
     with TickerProviderStateMixin {
   // The intro's timeline, in ms after the screen opens.
   static const _introMs = 2500; // the glow, Nico and the greeting word
-  static const _glanceMs = 950; // looks around the other way
-  static const _noticeMs = 1550; // sees you
-  static const _helloMs = 1670; // a beat later: the hello
+  static const _noticeMs = 1550; // after a look around, he sees you
+  static const _expectMs = 1670; // his voice is about to come
 
-  /// He starts talking 0.3 s into the hello, so his voice takes the mouth
-  /// over just before the hello's own silent "Ha-" (0.45 s in).
+  /// He starts talking a beat after he has seen you.
   static const _speakMs = 1970;
+
+  /// His look around as he fades in: the Lesson demo's calm look around
+  /// ([TutorLook.lookAround]), two moves, up and aside as if reading, then
+  /// across the room the other way, until he sees you.
+  static const _lookAroundMoves = 2;
+
+  // His face on his first words (the user's brief, 2026-12-08): a brow
+  // flash as the greeting word starts, a slow nod on "Nico" (no bounce: it
+  // couldn't end before "Nico", the user's choice). The flash rises over
+  // 117 ms, so it comes just before the word; the nod comes down onto the
+  // stressed "Ni".
+  static const _browLeadMs = 50;
+  static const _nodLeadMs = 30;
+
+  /// His one blink in the invitation comes this long into the pause of
+  /// "an,", so his eyes shut and open again (150 ms) in its quiet.
+  static const _pauseBlinkMs = 50;
 
   // How far ahead of his words their moments come. Captions and buttons
   // lead his voice a little, as captions do. The row opens a little
@@ -136,6 +151,9 @@ class _SignInScreenState extends State<SignInScreen>
   /// keeps these times: "Ich bin Nico.", the "G", the row, and where he'd
   /// have finished.
   static const _wordsMs = 2400;
+
+  /// The greeting word starts to rise (as he says it).
+  static const _greetingRiseMs = 2050;
   static const _leadMs = 3150;
   static const _rowMs = 3600;
   static const _quietEndMs = 5300;
@@ -143,11 +161,22 @@ class _SignInScreenState extends State<SignInScreen>
   /// The others take taps once they're mostly out from behind the first.
   static const _othersReadyMs = 300;
 
-  /// Once he's finished: idle life (glances, tilt) a moment later, so he
-  /// keeps his eyes on you until then, and later, if nobody has touched
-  /// anything, the nudge.
+  /// Once he's finished: the device's tilt a moment later, so he keeps his
+  /// eyes on you until then; later his first look down at the buttons,
+  /// with the nudge if nobody has touched anything.
   static const _settleMs = 1000;
   static const _nudgeMs = 4000;
+
+  /// While he waits for a sign-in (the user's brief, 2026-12-08): attentive,
+  /// looking down at the buttons now and then, every 4 to 6 s at random,
+  /// and back to the learner: the Lesson demo's Look down (eyes first, the
+  /// lids with them, the head 75 % of the way, held 0.9 s).
+  static const _lookDownGap = (
+    Duration(milliseconds: 4000),
+    Duration(milliseconds: 6000),
+  );
+  static const _lookDownDwell = Duration(milliseconds: 900);
+  static const _lookDownHead = 0.75;
 
   /// How long he holds his look at the buttons while he names them: from
   /// his look down to the end of "an,", less the nudge [TutorLook.present]
@@ -157,11 +186,6 @@ class _SignInScreenState extends State<SignInScreen>
         milliseconds: Invitation.lookBack - Invitation.google + _lookLeadMs,
       ) -
       TutorLook.presentNudge;
-
-  /// Where Nico looks before he notices you: up and aside, as if reading,
-  /// then across the room the other way.
-  static const _readingAt = Offset(0.55, 0.32);
-  static const _aroundAt = Offset(-0.6, 0.12);
 
   /// The intro waits for his face to show, at most this long. On a cold
   /// start it loads in 0.25 to 0.7 s and then takes up to 0.35 s more to be
@@ -198,7 +222,7 @@ class _SignInScreenState extends State<SignInScreen>
   // the intro starts ([_start]).
   late final _nicoIn = _span(150, 850).drive(Tween(begin: 1 / 255, end: 1.0));
   // The greeting rises as he says it ("Ha-" starts 0.45 s into the hello).
-  late final _greetingIn = _span(2050, 2500);
+  late final _greetingIn = _span(_greetingRiseMs, 2500);
 
   /// "Ich bin Nico.", a word every 0.1 s. Started when he gets to it, so
   /// it has its own clock (see [_speak]).
@@ -316,10 +340,15 @@ class _SignInScreenState extends State<SignInScreen>
   bool _touched = false; // the learner has touched the screen
   bool _movedOn = false; // the welcome is over
 
-  /// A mood over the resting one: the hello (until anything else happens;
-  /// it ends on the rest pose), comfort.
+  /// A mood over the resting one: comfort, after a failed sign-in.
   TutorMood? _beat;
   Timer? _beatTimer;
+
+  /// His looks down at the buttons while he waits: the next one, and the
+  /// one running (a finger lets go of it).
+  Timer? _lookDownTimer;
+  Timer? _lookingDown;
+  final _random = math.Random();
 
   /// The "sign-in didn't work" toast, while it shows.
   ToastHandle? _toast;
@@ -333,12 +362,15 @@ class _SignInScreenState extends State<SignInScreen>
     curve: Interval(fromMs / _introMs, toMs / _introMs, curve: curve),
   );
 
+  /// The Lesson demo's moods (the user's brief, 2026-12-08): neutral until
+  /// he has said it all, then attentive while he waits, also while a
+  /// sign-in runs (calm: the sheet is open); reassuring for a moment after
+  /// one fails; welcome when it works, its closed smile and small bounce,
+  /// settling into encouraging as its words leave.
   TutorMood get _mood => switch (_phase) {
-    _Phase.busy => TutorMood.thinking,
-    // Delighted's face with closed, smiling lips: his words end in that
-    // smile, so the mouth never jumps to an open grin and back.
-    _Phase.welcome => TutorMood.welcome,
-    _Phase.ready => _beat ?? TutorMood.neutral,
+    _Phase.busy => TutorMood.attentive,
+    _Phase.welcome => _movedOn ? TutorMood.encouraging : TutorMood.welcome,
+    _Phase.ready => _beat ?? (_said ? TutorMood.attentive : TutorMood.neutral),
   };
 
   @override
@@ -357,11 +389,13 @@ class _SignInScreenState extends State<SignInScreen>
 
   void _start() {
     // A Nico handed back by another page (after signing out) starts afresh,
-    // still out of sight: looking ahead, quiet, and without idle glances
-    // until he has finished.
+    // still out of sight: looking ahead, quiet, and without idle glances.
+    // His look moves as on the Lesson screen's demo: the eyes lead, the
+    // head follows them, eased.
     _look
       ..reset()
-      ..autoGlances = false;
+      ..autoGlances = false
+      ..natural = true;
     _lipSync.stop();
     _nico.handedOverMood = null;
     _welcomeVoice.load().then((loaded) {
@@ -398,10 +432,17 @@ class _SignInScreenState extends State<SignInScreen>
   }
 
   /// With reduce motion there's no intro to wait for: he says it as soon as
-  /// he can.
+  /// he can, and waits attentive once he has.
   void _sayAtOnce() {
     _voiceLoading.then((loaded) {
-      if (loaded && mounted && _phase == _Phase.ready) _voice.play();
+      if (!mounted || _phase != _Phase.ready) return;
+      if (!loaded) {
+        _saidIt();
+        return;
+      }
+      _voice.play(
+        cues: [ClipCue(_greeting.invitationAt(Invitation.end), _saidIt)],
+      );
     });
   }
 
@@ -416,45 +457,38 @@ class _SignInScreenState extends State<SignInScreen>
       _sayAtOnce();
       return;
     }
-    // Busy as he fades in: up and aside, as if reading...
-    _look.lookAt(
-      _readingAt,
-      duration: const Duration(milliseconds: _glanceMs + 100),
+    // Busy as he fades in, neutral: a calm look around (the Lesson demo's),
+    // up and aside as if reading, then across the room the other way,
+    // which brings a blink of its own (people blink with a large gaze
+    // shift)...
+    _look.lookAround(
+      moves: _lookAroundMoves,
+      hold: const Duration(milliseconds: _noticeMs ~/ _lookAroundMoves),
+      firstSide: 1,
     );
     _intro.forward();
-    // ...then he looks around the room the other way. People blink with a
-    // large gaze shift, so he does too, as his eyes set off...
-    _at(_glanceMs, () {
-      _gestures.add(TutorGesture.blink);
-      _look.lookAt(
-        _aroundAt,
-        duration: const Duration(milliseconds: _noticeMs - _glanceMs + 100),
-      );
-    });
     // ...and suddenly sees you: his eyes snap over, his head follows.
     _at(_noticeMs, _look.notice);
-    // A beat later, the hello. It ends on the rest pose and stays there
-    // until something else happens, so nothing hands back to neutral.
-    _at(
-      _helloMs,
-      () => setState(() {
-        _beatTimer?.cancel();
-        _beat = TutorMood.hello;
-        // His voice comes 0.3 s into the hello: the mouth is the voice's
-        // from here, so the hello's own smile with teeth (0.22 s in)
-        // doesn't begin and get cut off by his first word.
-        if (_voiceLoaded == true && _phase == _Phase.ready) _lipSync.expect();
-      }),
-    );
-    _at(_speakMs - TutorFlares.inhaleLead.inMilliseconds, _breatheIn);
+    // A beat later his voice is about to come: the mouth is its from here.
+    _at(_expectMs, () {
+      if (_voiceLoaded == true && _phase == _Phase.ready) _lipSync.expect();
+    });
     _at(_speakMs, _speak);
   }
 
-  /// The breath before he speaks: his nostrils widen a touch.
-  void _breatheIn() {
-    if (!context.reduceMotion && _voiceLoaded == true) {
-      _gestures.add(TutorGesture.flare);
-    }
+  /// A brow flash as the greeting word starts.
+  void _browFlash() => _gesture(TutorGesture.browFlash);
+
+  /// One slow nod on "Nico".
+  void _nod() => _gesture(TutorGesture.nod);
+
+  /// One blink in a pause of his line (the face drops it if it's too soon
+  /// after another, `TutorCharacter.calm`).
+  void _blinkInPause() => _gesture(TutorGesture.blink);
+
+  void _gesture(TutorGesture gesture) {
+    if (!mounted || _phase != _Phase.ready || context.reduceMotion) return;
+    _gestures.add(gesture);
   }
 
   /// He says it all, and what his words time comes as he gets to it, read
@@ -484,6 +518,21 @@ class _SignInScreenState extends State<SignInScreen>
           greeting.invitationAt(Invitation.google - _lookLeadMs),
           () => _lookAtButtons(_namingDwell),
         ),
+        // His face with his words (no stall timers: not for words unsaid).
+        ClipCue(
+          Duration(milliseconds: greeting.wordAt - _browLeadMs),
+          _browFlash,
+        ),
+        ClipCue(Duration(milliseconds: greeting.nameAt - _nodLeadMs), _nod),
+        // A long pause in the greeting take gets its one blink.
+        if (greeting.pauseAt case final at?)
+          ClipCue(Duration(milliseconds: at), _blinkInPause),
+        // The invitation's one blink: in the pause of "an,", as his eyes
+        // come back from the buttons.
+        ClipCue(
+          greeting.invitationAt(Invitation.lookBack + _pauseBlinkMs),
+          _blinkInPause,
+        ),
       ],
     );
     // If his voice stalls, the page doesn't wait for it.
@@ -492,9 +541,12 @@ class _SignInScreenState extends State<SignInScreen>
     }
   }
 
-  /// The page's own times, when his voice can't set them.
+  /// The page's own times, when his voice can't set them: the brow flash as
+  /// the greeting word rises, the nod as "Nico." comes in.
   void _keepTime() {
     int fromNow(int ms) => ms - _speakMs;
+    _at(fromNow(_greetingRiseMs - _browLeadMs), _browFlash);
+    _at(fromNow(_wordsMs + 200 - _nodLeadMs), _nod);
     _at(fromNow(_wordsMs), _showIntroduction);
     _at(
       fromNow(_leadMs - _lookLeadMs),
@@ -543,16 +595,18 @@ class _SignInScreenState extends State<SignInScreen>
       faceKey: _faceKey,
       dwell: dwell,
       browLift: false,
+      headShare: _lookDownHead,
     );
   }
 
-  /// He has said it all, or stopped: idle life a little later, then maybe
-  /// the nudge.
+  /// He has said it all, or stopped: attentive from now on (300 ms blend),
+  /// the device's tilt a little later, then his first look down at the
+  /// buttons, with the nudge.
   void _saidIt() {
     if (_said) return;
-    _said = true;
+    if (mounted) setState(() => _said = true);
     _at(_settleMs, _settle);
-    _at(_nudgeMs, _nudgeOnce);
+    _at(_nudgeMs, _firstLookDown);
   }
 
   /// Everything in place at once (reduce motion, also if turned on mid-way).
@@ -567,22 +621,60 @@ class _SignInScreenState extends State<SignInScreen>
     _settled = true;
   }
 
-  /// Idle life (glances, tilt) starts once he has finished, so he keeps his
-  /// eyes on you until then.
+  /// The device's tilt starts once he has finished, so he keeps his eyes on
+  /// you until then. No idle glances and no eye shifts toward the buttons
+  /// (looking down lowers his lids): he waits with his eyes on you, looking
+  /// down at the buttons now and then ([_lookDown]).
   void _settle() {
     setState(() => _settled = true);
-    _look.autoGlances = _phase == _Phase.ready;
-    // The small shifts of his eyes sometimes go the buttons' way.
-    if (_phase == _Phase.ready) _look.interestIn(_rowKey, faceKey: _faceKey);
     if (!context.reduceMotion) _tilt.start();
   }
 
-  /// If nobody has touched anything, one gentle "go on": a brow flash and
-  /// the buttons breathe once.
-  void _nudgeOnce() {
-    if (_touched || _phase != _Phase.ready || context.reduceMotion) return;
-    _gestures.add(TutorGesture.browFlash);
-    _nudge.forward(from: 0);
+  /// His first look down at the buttons once he has finished. If nobody has
+  /// touched anything, they breathe once as he does: one gentle "go on".
+  void _firstLookDown() {
+    if (_phase != _Phase.ready || context.reduceMotion) return;
+    if (!_touched) _nudge.forward(from: 0);
+    _lookDown();
+  }
+
+  /// While he waits for a sign-in: a look down at the buttons and back to
+  /// the learner, again 4 to 6 s later ([_lookDownGap]). Not while a finger
+  /// aims him.
+  void _lookDown() {
+    _lookDownTimer?.cancel();
+    if (!mounted || _phase != _Phase.ready || context.reduceMotion) return;
+    if (_look.activeSource != TutorLookSource.touch) {
+      _look.presentToward(
+        _rowKey,
+        faceKey: _faceKey,
+        dwell: _lookDownDwell,
+        browLift: false,
+        headShare: _lookDownHead,
+      );
+      _lookingDown?.cancel();
+      _lookingDown = Timer(
+        TutorLook.presentNudge + _lookDownDwell + TutorLook.presentEyesBack,
+        () {},
+      );
+    }
+    _nextLookDown();
+  }
+
+  /// The next look down, 4 to 6 s from now.
+  void _nextLookDown() {
+    _lookDownTimer?.cancel();
+    final (least, most) = _lookDownGap;
+    _lookDownTimer = Timer(
+      least + (most - least) * _random.nextDouble(),
+      _lookDown,
+    );
+  }
+
+  /// No more looks down (a sign-in has started).
+  void _stopLookingDown() {
+    _lookDownTimer?.cancel();
+    _lookingDown?.cancel();
   }
 
   /// Runs [action] [ms] from now (from the intro's start, when called by
@@ -606,6 +698,11 @@ class _SignInScreenState extends State<SignInScreen>
   /// corners mean "up-left" / "up-right".
   void _pointAt(Offset position) {
     _touched = true;
+    // A finger takes his eyes from a look down at the buttons.
+    if (_lookingDown?.isActive == true) {
+      _lookingDown?.cancel();
+      _look.release();
+    }
     final box = _faceKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
     final face = box.localToGlobal(Offset.zero) & box.size;
@@ -622,14 +719,15 @@ class _SignInScreenState extends State<SignInScreen>
       _beat = null;
     });
     _toast?.dismiss();
-    // He stops mid-sentence to think with you. What his words were still
-    // to bring comes now, and his look at the buttons ends.
+    // He stops mid-sentence. What his words were still to bring comes now,
+    // and his look at the buttons ends: attentive and calm while the
+    // sign-in runs (its sheet open), his eyes on you, no gestures.
     unawaited(_voice.stop());
     _openRow();
     _saidIt();
-    _look.release();
-    // The "thinking" mood moves his eyes itself.
+    _stopLookingDown();
     _look
+      ..release()
       ..autoGlances = false
       ..interestIn(null);
     try {
@@ -639,6 +737,7 @@ class _SignInScreenState extends State<SignInScreen>
         _welcomeIn();
       } else {
         setState(() => _phase = _Phase.ready);
+        _nextLookDown();
       }
     } catch (e) {
       if (!mounted) return;
@@ -646,14 +745,13 @@ class _SignInScreenState extends State<SignInScreen>
         _phase = _Phase.ready;
         _setBeat(TutorMood.reassuring, _comfortTime);
       });
+      _nextLookDown();
       _toast = showToast(
         context,
         tone: ToastTone.error,
         title: _failedTitle,
         message: kDebugMode ? '$_failed\n$e' : _failed,
       );
-    } finally {
-      if (mounted && _phase == _Phase.ready) _look.autoGlances = _settled;
     }
   }
 
@@ -667,7 +765,6 @@ class _SignInScreenState extends State<SignInScreen>
       _at(_welcomeTime.inMilliseconds, _moveOn);
       return;
     }
-    if (!context.reduceMotion) _gestures.add(TutorGesture.flare);
     _welcomeVoice.play(
       cues: [
         ClipCue(
@@ -681,10 +778,11 @@ class _SignInScreenState extends State<SignInScreen>
   }
 
   /// The welcome is over (once: his voice and its stall timer may both ask):
-  /// the words drift up and fade, then the page hands Nico over.
+  /// he settles into a friendly, encouraging face as the words drift up and
+  /// fade, then the page hands Nico over.
   void _moveOn() {
     if (_movedOn) return;
-    _movedOn = true;
+    setState(() => _movedOn = true);
     _clear
         .animateTo(1, duration: context.motion(_clearTime))
         .whenComplete(_handOver);
@@ -707,6 +805,7 @@ class _SignInScreenState extends State<SignInScreen>
       timer.cancel();
     }
     _beatTimer?.cancel();
+    _stopLookingDown();
     _toast?.dismiss();
     _tilt.dispose();
     _gestures.close();
@@ -758,9 +857,12 @@ class _SignInScreenState extends State<SignInScreen>
               look: _look,
               lipSync: _lipSync,
               // The whole screen tracks touches (above), so the face itself
-              // only reacts to taps.
-              onTapReact: true,
+              // only reacts to taps; not while a sign-in runs (no gestures).
+              onTapReact: _phase == _Phase.ready,
               onShown: _faceShown,
+              // Login's manner: calm blinks, one gesture at a time, only the
+              // Lesson demo's.
+              calm: true,
             ),
           ),
         ),

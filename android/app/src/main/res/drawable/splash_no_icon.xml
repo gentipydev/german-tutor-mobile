@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+ puts the launcher icon in the middle of every app's starting
+     window unless the theme gives it another picture. This one is empty, so
+     the starting window is the plain background only: Nico's face appears
+     on the home screen and in the store, never inside the app. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@android:color/transparent" />
+    <size android:width="1dp" android:height="1dp" />
+</shape>

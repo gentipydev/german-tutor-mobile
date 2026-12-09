@@ -13,6 +13,9 @@ class Greeting {
     required VisemeTrack greeting,
     required this.introAt,
     required this.inviteAt,
+    required this.wordAt,
+    required this.nameAt,
+    this.pauseAt,
   }) : mouth = greeting.then(Invitation.mouth, at: inviteAt);
 
   final String text;
@@ -29,6 +32,20 @@ class Greeting {
   /// Where "Ich bin Nico." starts in [clip], in ms.
   final int introAt;
 
+  /// Where the greeting word's first sound is in [clip], in ms (his brow
+  /// flash comes with it): the mouth's first key.
+  final int wordAt;
+
+  /// Where the stressed "Ni" of "Nico" is in [clip], in ms (his nod comes
+  /// down onto it): the mouth's `ee` key of its i ("bin" and "Nico" share
+  /// one long n, so the N has no key of its own).
+  final int nameAt;
+
+  /// Where he blinks in a long pause of the greeting take, if it has one
+  /// ("Na, noch wach? … Ich bin Nico."), in ms: the greeting sentence's one
+  /// blink, away from its brow flash and its nod. Null: none.
+  final int? pauseAt;
+
   /// Where the invitation take starts in [clip], in ms (the splice prints
   /// it). [Invitation]'s times count from here.
   final int inviteAt;
@@ -42,6 +59,8 @@ class Greeting {
     greeting: _gutenMorgen,
     introAt: 813,
     inviteAt: 1920,
+    wordAt: 80,
+    nameAt: 1183,
   );
   static final hallo = Greeting(
     text: 'Hallo!',
@@ -49,6 +68,8 @@ class Greeting {
     greeting: _hallo,
     introAt: 620,
     inviteAt: 1560,
+    wordAt: 80,
+    nameAt: 915,
   );
   static final gutenAbend = Greeting(
     text: 'Guten Abend!',
@@ -56,6 +77,8 @@ class Greeting {
     greeting: _gutenAbend,
     introAt: 685,
     inviteAt: 1650,
+    wordAt: 80,
+    nameAt: 963,
   );
   static final nochWach = Greeting(
     text: 'Na, noch wach?',
@@ -63,6 +86,9 @@ class Greeting {
     greeting: _nochWach,
     introAt: 1983,
     inviteAt: 3020,
+    wordAt: 80,
+    nameAt: 2340,
+    pauseAt: 1450,
   );
 
   static final all = [gutenMorgen, hallo, gutenAbend, nochWach];

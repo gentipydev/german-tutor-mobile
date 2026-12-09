@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/screens/onboarding_lines.dart';
 import 'package:german_tutor_mobile/widgets/tutor_character.dart';
+import 'package:german_tutor_mobile/widgets/tutor_life.dart';
 
 import 'clip_checks.dart';
 
@@ -133,42 +134,42 @@ void main() {
     expect(clip.quietFor(line.chipsAt! - 350, line.chipsAt! - 100), isTrue);
   });
 
-  test('"kennenlernen" starts at eyesBack, after the answers came', () {
-    const line = OnboardingLine.bridge;
-    final clip = ClipFrames(line.clip);
-    expect(clip.near(line.eyesBack!, clip.onset), isNotEmpty);
-    expect(line.eyesBack!, greaterThan(line.chipsAt!));
-    expect(
-      line.mouth.at(Duration(milliseconds: line.eyesBack!)),
-      TutorViseme.wide,
-    );
+  test('he turns curious 0.4 to 0.5 s before each question\'s last word, so '
+      'that asking\'s own tilt (0.55 s) lands on it', () {
+    // The last word's stressed vowel: "kennenLERnen" (its k borrows the e),
+    // "DEUTSCH" (eu), "NUTzen" (its n), "LIEBsten" (its l).
+    for (final (line, word, shape) in [
+      (OnboardingLine.bridge, 2120, TutorViseme.wide),
+      (OnboardingLine.level, 1705, TutorViseme.round),
+      (OnboardingLine.goals, 1925, TutorViseme.tongue),
+      (OnboardingLine.style, 1000, TutorViseme.tongue),
+    ]) {
+      expect(line.mouth.at(Duration(milliseconds: word)), shape);
+      expect(word - line.askAt!, inInclusiveRange(400, 500), reason: line.text);
+      // Not before the answers have come (the bridge's come with "Darf").
+      if (line.chipsAt case final chips?) {
+        expect(line.askAt!, greaterThan(chips));
+      }
+    }
+    for (final line in OnboardingLine.statements) {
+      expect(line.askAt, isNull);
+    }
   });
 
-  test('"bist du" starts at eyesBack, the lips closing for its b', () {
-    const line = OnboardingLine.level;
-    final clip = ClipFrames(line.clip);
-    expect(clip.near(line.eyesBack!, clip.offset), isNotEmpty);
-    expect(
-      line.mouth.at(Duration(milliseconds: line.eyesBack!)),
-      TutorViseme.bmp,
-    );
-  });
-
-  test('"Deutsch" starts at eyesBack: the d closes after "du"', () {
-    const line = OnboardingLine.goals;
-    final clip = ClipFrames(line.clip);
-    expect(clip.near(line.eyesBack!, clip.offset), isNotEmpty);
-  });
-
-  test('"du" starts at eyesBack, and the nod lands on "liebsten"', () {
-    const line = OnboardingLine.style;
-    final clip = ClipFrames(line.clip);
-    expect(clip.near(line.eyesBack!, clip.onset), isNotEmpty);
-    final beat = Duration(milliseconds: line.beat!);
-    // The l of "liebsten", while he's sounding.
-    expect(line.mouth.at(beat), TutorViseme.tongue);
-    expect(clip.loud[line.beat! ~/ ClipFrames.frameMs], isTrue);
-    expect(line.beat!, greaterThan(line.eyesBack!));
+  test('no pause inside a line is long enough to count as him having '
+      'stopped speaking (the face holds blinks for 0.8 s after his mouth '
+      'last moved)', () {
+    for (final line in OnboardingLine.all) {
+      final keys = line.mouth.keys;
+      for (var i = 0; i + 1 < keys.length; i++) {
+        if (keys[i].$2 != TutorViseme.rest) continue;
+        expect(
+          keys[i + 1].$1 - keys[i].$1,
+          lessThan(VoiceActivity.tail.inMilliseconds),
+          reason: '${line.text} at ${keys[i].$1}',
+        );
+      }
+    }
   });
 
   test('the hisses are where the mouth shapes them', () {
@@ -295,196 +296,171 @@ void main() {
     expect(OnboardingLine.closing.clearAt, isNull);
   });
 
-  group("the face's score", () {
-    // Moods with a mouth of their own (a grin, a laugh, a "wow"), or that
-    // move the eyes themselves, stay out of what he says.
-    const ownMouth = {
-      TutorMood.happy,
-      TutorMood.delighted,
-      TutorMood.amused,
-      TutorMood.greeting,
-      TutorMood.hello,
-    };
-    const ownEyes = {
-      TutorMood.thinking,
-      TutorMood.explaining,
-      TutorMood.asking,
+  group("the face's score (the user's brief, 2026-12-08)", () {
+    // Where each line's next sentence starts (its first key): a blink before
+    // it belongs to the sentence before. Lines not here are one sentence.
+    const sentences = <OnboardingLine, List<int>>{
+      OnboardingLine.goalsReplyA: [1030],
+      OnboardingLine.goalsReplyB: [1310, 4420],
+      OnboardingLine.goalsReplyC: [1210, 3960],
+      OnboardingLine.closing: [4970],
+      OnboardingLine.closingA0: [3025],
+      OnboardingLine.closingA1: [3385],
+      OnboardingLine.closingA2: [3140],
+      OnboardingLine.closingB1: [2935],
+      OnboardingLine.closingB2: [2705],
+      OnboardingLine.closingC1: [3325],
     };
 
-    test('is in time order, within the line, and only moves what a voice '
-        'doesn\'t', () {
+    // Each reply's one gesture, and the key of the stressed syllable it lands
+    // on (Proud's replies have none: Proud nods by itself).
+    final gestures = <OnboardingLine, (TutorGesture, int)?>{
+      OnboardingLine.levelA0: (TutorGesture.nod, 2480), // entSPANNT (p)
+      OnboardingLine.levelA1: (TutorGesture.nod, 3410), // SCHRITT
+      OnboardingLine.levelA2: (TutorGesture.nod, 2405), // ECHten
+      OnboardingLine.levelB1: (TutorGesture.nod, 2360), // FLUSS
+      OnboardingLine.levelB2: (TutorGesture.nod, 2480), // TEMpo
+      OnboardingLine.levelC1: null,
+      OnboardingLine.goalsReplyA: (TutorGesture.browFlash, 50), // SUper
+      OnboardingLine.goalsReplyB: (TutorGesture.browFlash, 530), // klAR
+      OnboardingLine.goalsReplyC: (TutorGesture.browFlash, 60), // GUT
+      OnboardingLine.closing: (TutorGesture.nod, 5850), // LOSlegen
+      OnboardingLine.closingA0: (TutorGesture.nod, 5115), // entSPANNT (s)
+      OnboardingLine.closingA1: (TutorGesture.nod, 5150), // SCHRITT
+      OnboardingLine.closingA2: (TutorGesture.nod, 4735), // ECHten
+      OnboardingLine.closingB1: (TutorGesture.nod, 5105), // FLUSS
+      OnboardingLine.closingB2: (TutorGesture.nod, 5165), // TEMpo
+      OnboardingLine.closingC1: null,
+    };
+
+    test('only the Lesson demo\'s moods and gestures, in time order, within '
+        'the line', () {
       for (final line in OnboardingLine.all) {
         final times = [for (final cue in line.face) cue.at];
         expect(times, orderedEquals([...times]..sort()));
         for (final cue in line.face) {
           expect(cue.at, inInclusiveRange(0, line.end));
+          expect(cue.mood ?? cue.gesture, isNotNull, reason: line.text);
+          expect(cue.glance, isNull, reason: 'no glance: ${line.text}');
           expect(
-            cue.mood ?? cue.gesture ?? cue.glance,
-            isNotNull,
-            reason: 'a cue that does nothing',
+            cue.mood,
+            isIn([null, TutorMood.proud, TutorMood.attentive]),
+            reason: line.text,
           );
-          expect(ownMouth, isNot(contains(cue.mood)), reason: line.text);
-          expect(ownEyes, isNot(contains(cue.mood)), reason: line.text);
-          // Never a wink or a bounce at someone he's just met, and no look
-          // down with nothing there.
           expect(
             cue.gesture,
             isIn([
               null,
               TutorGesture.nod,
-              TutorGesture.tilt,
               TutorGesture.browFlash,
               TutorGesture.blink,
             ]),
+            reason: line.text,
           );
-          expect(cue.glance?.dy ?? 0, greaterThanOrEqualTo(0));
         }
       }
     });
 
-    test('the questions have none: their moments are the screen\'s', () {
-      for (final line in OnboardingLine.questions) {
-        expect(line.face, isEmpty);
-        expect(line.takesIn, isNull);
-        expect(line.clearAt, isNull);
+    test('Proud only for a C1+ level, as he starts; Attentive (eyes open, '
+        'the face he is handed on in) for the styles\' closing, as he '
+        'starts; never Reassuring', () {
+      List<OnboardingLine> wearing(TutorMood mood) => [
+        for (final line in OnboardingLine.all)
+          if (line.face.any((c) => c.mood == mood)) line,
+      ];
+      expect(wearing(TutorMood.proud), [
+        OnboardingLine.levelC1,
+        OnboardingLine.closingC1,
+      ]);
+      expect(wearing(TutorMood.attentive), [OnboardingLine.closing]);
+      expect(wearing(TutorMood.reassuring), isEmpty);
+      for (final line in OnboardingLine.all) {
+        for (final cue in line.face) {
+          if (cue.mood != null) expect(cue.at, 0, reason: line.text);
+        }
       }
     });
 
-    test('every reply is taken in first, with a closed smile and a nod (for '
-        '"Stark" the smile comes with the word), or a tilt for the '
-        'advanced', () {
-      expect(
-        {
-          for (final MapEntry(:key, :value)
-              in OnboardingLine.levelReplies.entries)
-            key: value.takesIn,
-        },
-        {
-          CefrLevel.a0: (TutorMood.encouraging, TutorGesture.nod),
-          CefrLevel.a1: (TutorMood.encouraging, TutorGesture.nod),
-          CefrLevel.a2: (TutorMood.welcome, TutorGesture.nod),
-          CefrLevel.b1: (TutorMood.attentive, TutorGesture.nod),
-          CefrLevel.b2: (TutorMood.attentive, TutorGesture.tilt),
-          CefrLevel.c1: (TutorMood.attentive, TutorGesture.tilt),
-        },
-      );
-      expect(
-        {
-          for (final MapEntry(:key, :value)
-              in OnboardingLine.goalsReplies.entries)
-            key: value.takesIn,
-        },
-        {
-          for (final level in [CefrLevel.a0, CefrLevel.a1, CefrLevel.a2])
-            level: (TutorMood.encouraging, TutorGesture.nod),
-          for (final level in [CefrLevel.b1, CefrLevel.b2])
-            level: (TutorMood.welcome, TutorGesture.nod),
-          CefrLevel.c1: (TutorMood.attentive, TutorGesture.tilt),
-        },
-      );
-      expect(OnboardingLine.closing.takesIn, (
-        TutorMood.encouraging,
-        TutorGesture.nod,
-      ));
-      // A level is taken in the same way, however much comes after it.
-      for (final level in CefrLevel.values) {
+    test('one gesture a reply, on its stressed word: a nod on the key word '
+        'of a level, a brow flash on the goals\' first word, the closing '
+        'nod on "loslegen"; Proud\'s replies none of their own', () {
+      expect(gestures.keys.toSet(), OnboardingLine.statements.toSet());
+      for (final MapEntry(key: line, value: wanted) in gestures.entries) {
+        final own = [
+          for (final cue in line.face)
+            if (cue.gesture != null && cue.gesture != TutorGesture.blink) cue,
+        ];
+        if (wanted == null) {
+          expect(own, isEmpty, reason: line.text);
+          continue;
+        }
+        final (gesture, word) = wanted;
+        expect(own, hasLength(1), reason: line.text);
+        expect(own.single.gesture, gesture, reason: line.text);
         expect(
-          OnboardingLine.levelClosings[level]!.takesIn,
-          OnboardingLine.levelReplies[level]!.takesIn,
+          (own.single.at - word).abs(),
+          lessThanOrEqualTo(80),
+          reason: '${line.text}: ${own.single.at} for $word',
+        );
+        // A nod's dip, a flash's top: while he's sounding.
+        final clip = ClipFrames(line.clip);
+        expect(
+          clip.quietFor(own.single.at + 60, own.single.at + 250),
+          isFalse,
+          reason: line.text,
         );
       }
-      for (final line in OnboardingLine.statements) {
-        expect(line.takesIn, isNotNull, reason: line.text);
+      for (final line in OnboardingLine.questions) {
+        expect(
+          line.face.where((c) => c.gesture != TutorGesture.blink),
+          isEmpty,
+          reason: 'a question\'s is asking\'s tilt: ${line.text}',
+        );
       }
     });
 
-    test('no line is said with a still face: something moves at least every '
-        '2.5 s, and each has a nod or a tilt', () {
-      for (final line in OnboardingLine.statements) {
-        // The taking in (0.42 s before) and the blink after count too.
-        final times = [
-          if (line.takesIn != null) -420,
-          for (final cue in line.face) cue.at,
-          line.end + 150,
+    test('his blinks come in his pauses, at most one a sentence, 2 s apart, '
+        'never in his gesture', () {
+      for (final line in OnboardingLine.all) {
+        final clip = ClipFrames(line.clip);
+        final blinks = [
+          for (final cue in line.face)
+            if (cue.gesture == TutorGesture.blink) cue.at,
         ];
-        for (var i = 1; i < times.length; i++) {
+        final starts = sentences[line] ?? const <int>[];
+        final perSentence = <int, int>{};
+        for (var i = 0; i < blinks.length; i++) {
+          final at = blinks[i];
+          // Shut and open again (150 ms) in the quiet.
           expect(
-            times[i] - times[i - 1],
-            lessThanOrEqualTo(2900),
-            reason: '${line.text}: still from ${times[i - 1]}',
+            clip.quietFor(at - 30, at + 150),
+            isTrue,
+            reason: '${line.text} at $at',
           );
+          final sentence = starts.where((start) => start <= at).length;
+          perSentence[sentence] = (perSentence[sentence] ?? 0) + 1;
+          if (i > 0) {
+            expect(
+              at - blinks[i - 1],
+              greaterThan(TutorBlinks.calmSpacing.inMilliseconds),
+              reason: line.text,
+            );
+          }
+          for (final cue in line.face) {
+            final g = cue.gesture;
+            if (g == null || g == TutorGesture.blink) continue;
+            expect(
+              at < cue.at || at > cue.at + g.length.inMilliseconds + 100,
+              isTrue,
+              reason: '${line.text}: blink at $at in ${g.name} at ${cue.at}',
+            );
+          }
         }
         expect(
-          line.face.any(
-            (c) =>
-                c.gesture == TutorGesture.nod || c.gesture == TutorGesture.tilt,
-          ),
+          perSentence.values.every((n) => n <= 1),
           isTrue,
           reason: line.text,
         );
-      }
-    });
-
-    test('gestures are apart, and land on his words', () {
-      for (final line in OnboardingLine.statements) {
-        final clip = ClipFrames(line.clip);
-        var last = line.takesIn == null ? -5000 : -420;
-        for (final cue in line.face) {
-          final gesture = cue.gesture;
-          if (gesture == null || gesture == TutorGesture.blink) continue;
-          expect(cue.at - last, greaterThanOrEqualTo(550), reason: line.text);
-          last = cue.at;
-          // A nod's dip, a flash's top, a tilt's lean: 0.1–0.25 s in.
-          expect(
-            clip.quietFor(cue.at + 60, cue.at + 250),
-            isFalse,
-            reason: '${line.text} ${gesture.name} at ${cue.at}',
-          );
-        }
-      }
-    });
-
-    test('the scripted blinks come in his pauses', () {
-      for (final line in OnboardingLine.statements) {
-        final pauses = pausesIn(ClipFrames(line.clip), least: 90);
-        for (final cue in line.face) {
-          if (cue.gesture != TutorGesture.blink) continue;
-          // (The closing's hides his eyes coming back from a glance.)
-          if (line.face.any(
-            (c) => c.glance != null && (cue.at - c.at - 900).abs() < 100,
-          )) {
-            continue;
-          }
-          expect(
-            pauses.any((p) => cue.at >= p.$1 - 30 && cue.at <= p.$2),
-            isTrue,
-            reason: '${line.text} at ${cue.at}',
-          );
-        }
-      }
-    });
-
-    test('every line ends in a closed smile', () {
-      for (final line in OnboardingLine.statements) {
-        final moods = [
-          line.takesIn?.$1,
-          for (final cue in line.face) cue.mood,
-        ].nonNulls;
-        expect(
-          moods.last,
-          isIn([TutorMood.encouraging, TutorMood.welcome]),
-          reason: line.text,
-        );
-      }
-      // The closing lines hand over in the warm smile, worn for a while.
-      for (final line in OnboardingLine.closings) {
-        final last = line.face.where((c) => c.mood != null).lastOrNull;
-        expect(
-          last?.mood ?? line.takesIn!.$1,
-          TutorMood.welcome,
-          reason: line.text,
-        );
-        expect(line.end - (last?.at ?? 0), greaterThan(1000));
       }
     });
   });

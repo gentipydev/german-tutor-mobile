@@ -30,8 +30,56 @@ enum TutorLookSource { auto, tilt, touch, event }
 /// circle, the head drifts back to centre more slowly than it turns away, and
 /// some idle glances move only the eyes.
 class TutorLook extends ChangeNotifier {
-  TutorLook({this._autoGlances = true, math.Random? random})
-    : _random = random ?? math.Random();
+  TutorLook({
+    this._autoGlances = true,
+    math.Random? random,
+    bool natural = false,
+  }) : _random = random ?? math.Random(),
+       // ignore: prefer_initializing_formals
+       _natural = natural,
+       _naturalTilt = natural;
+
+  /// The natural motion of the Lesson screen's demo (2026-12-08), also on
+  /// the sign-in and onboarding pages, which switch it on (the tutor page
+  /// switches it off): the eyes lead and the head comes after them
+  /// ([headDelay]), eased in and out (a critically damped spring instead of
+  /// an exponential ease, so it starts as gently as it arrives); touches and
+  /// device tilt turn the head only a share of the eyes' way
+  /// ([followShare]); idle glances become a calm look around, two or three
+  /// eye moves with a small head follow ([lookAroundShare]), the second one
+  /// far enough for a blink.
+  ///
+  /// Device tilt follows it only on a look made natural (the Lesson
+  /// screen's): switched on later (the sign-in and onboarding pages), tilt
+  /// keeps today's mapping, the eyes a share of the way and level, so a
+  /// change of grip while he waits doesn't take his eyes off the learner.
+  bool get natural => _natural;
+  bool _natural;
+  set natural(bool on) {
+    if (on == _natural) return;
+    _natural = on;
+    // The head carries on from where it is, toward where it is going now:
+    // no jump, and no turn still queued from the other motion.
+    _headSpeed = Offset.zero;
+    _headQueue.clear();
+    _headAsked = headTarget;
+    _headGoal = headTarget;
+    if (!on) _around.clear();
+  }
+
+  /// Whether device tilt follows the natural mapping (see [natural]).
+  final bool _naturalTilt;
+
+  /// Natural motion: how long after the eyes the head sets off.
+  static const headDelay = Duration(milliseconds: 110);
+
+  /// Natural motion: the share of the eyes' way the head turns for a touch or
+  /// the device's tilt.
+  static const followShare = 0.25;
+
+  /// Natural motion: the share of the eyes' way the head turns looking
+  /// around.
+  static const lookAroundShare = 0.3;
 
   /// How long a touch or event target lasts before the face looks back.
   static const hold = Duration(milliseconds: 1500);
@@ -74,6 +122,16 @@ class TutorLook extends ChangeNotifier {
 
   Offset _current = Offset.zero;
   Offset _eyes = Offset.zero;
+
+  // Natural motion: the head's speed, where it is going now, and where it is
+  // to go once the eyes have had their lead.
+  Offset _headSpeed = Offset.zero;
+  Offset _headGoal = Offset.zero;
+  Offset _headAsked = Offset.zero;
+  final List<(Duration, Offset)> _headQueue = [];
+
+  // Natural motion: the steps of a look around, (when, aim), null ends it.
+  final List<(Duration, _Aim?)> _around = [];
   Duration _clock = Duration.zero;
   Duration _nextGlance = const Duration(milliseconds: 1200);
 
@@ -209,9 +267,10 @@ class TutorLook extends ChangeNotifier {
     Offset point, {
     Duration dwell = presentDwell,
     bool browLift = true,
+    double headShare = 1.0,
   }) {
     final p = _inCircle(point);
-    final nudge = _inCircle(p * (1 + presentOvershoot));
+    final nudge = _inCircle(p * (1 + presentOvershoot)) * headShare;
     final settle = _clock + presentNudge;
     final eyesBack = settle + dwell;
     final end = eyesBack + presentEyesBack;
@@ -219,8 +278,8 @@ class TutorLook extends ChangeNotifier {
       ..clear()
       ..addAll([
         (_clock, _Aim(p, end, head: nudge)),
-        (settle, _Aim(p, end)),
-        (eyesBack, _Aim(Offset.zero, end, head: p)),
+        (settle, _Aim(p, end, head: p * headShare)),
+        (eyesBack, _Aim(Offset.zero, end, head: p * headShare)),
         (end, null),
       ]);
     _runScript();
@@ -236,9 +295,39 @@ class TutorLook extends ChangeNotifier {
     required GlobalKey faceKey,
     Duration dwell = presentDwell,
     bool browLift = true,
+    double headShare = 1.0,
   }) {
     final point = _screenRelative(key, faceKey);
-    if (point != null) present(point, dwell: dwell, browLift: browLift);
+    if (point != null) {
+      present(point, dwell: dwell, browLift: browLift, headShare: headShare);
+    }
+  }
+
+  /// The calm look around of natural motion's idle glances ([natural]), once
+  /// and now, as a moment of the page's (the sign-in intro, 2026-12-08):
+  /// [moves] moves of the eyes from one side to the other, each held [hold],
+  /// a little up and never down, the head following [lookAroundShare] of
+  /// the way; the move across is far enough for a blink (`TutorCharacter`).
+  /// Then back to the learner, unless something aims him first ([notice]).
+  /// [firstSide] (1 right, -1 left, as seen) picks where it starts; random
+  /// without.
+  void lookAround({
+    int moves = 2,
+    Duration hold = const Duration(milliseconds: 900),
+    double? firstSide,
+  }) {
+    final end = _clock + hold * moves;
+    var side = firstSide ?? (_random.nextBool() ? 1.0 : -1.0);
+    var at = _clock;
+    _script.clear();
+    for (var i = 0; i < moves; i++) {
+      final point = _aroundPoint(side);
+      _script.add((at, _Aim(point, end, head: point * lookAroundShare)));
+      at += hold;
+      side = -side;
+    }
+    _script.add((end, null));
+    _runScript();
   }
 
   /// Lets go of a UI moment ([lookAt], [notice], [present]) before it ends:
@@ -336,6 +425,17 @@ class TutorLook extends ChangeNotifier {
       _aims.remove(TutorLookSource.tilt);
       return;
     }
+    if (_naturalTilt) {
+      // The eyes follow fully (never down: idly that reads sleepy), the
+      // head a share of their way.
+      final eyes = _inCircle(amount);
+      _aims[TutorLookSource.tilt] = _Aim(
+        Offset(eyes.dx, math.max(eyes.dy, 0)),
+        null,
+        head: eyes * followShare,
+      );
+      return;
+    }
     final head = _inCircle(amount) * maxTilt;
     _aims[TutorLookSource.tilt] = _Aim(
       Offset(head.dx, math.max(head.dy, 0)),
@@ -348,8 +448,13 @@ class TutorLook extends ChangeNotifier {
   void reset() {
     _aims.clear();
     _script.clear();
+    _around.clear();
     _current = Offset.zero;
     _eyes = Offset.zero;
+    _headSpeed = Offset.zero;
+    _headGoal = Offset.zero;
+    _headAsked = Offset.zero;
+    _headQueue.clear();
     notifyListeners();
   }
 
@@ -358,16 +463,44 @@ class TutorLook extends ChangeNotifier {
   bool advance(Duration elapsed) {
     _clock += elapsed;
     _runScript();
+    _runAround();
     _aims.removeWhere((_, aim) => aim.until != null && aim.until! <= _clock);
     if (_autoGlances && _clock >= _nextGlance) _glance();
-    if (!_autoGlances) _aims.remove(TutorLookSource.auto);
+    if (!_autoGlances) {
+      _aims.remove(TutorLookSource.auto);
+      _around.clear();
+    }
 
-    final head = _step(
-      _current,
-      headTarget,
-      elapsed,
-      _winner?.headEase ?? (headTarget == Offset.zero ? easeHome : ease),
-    );
+    final Offset head;
+    if (natural) {
+      // The head sets off [headDelay] after the eyes, eased in and out.
+      final asked = headTarget;
+      if (asked != _headAsked) {
+        _headAsked = asked;
+        _headQueue.add((_clock + headDelay, asked));
+      }
+      while (_headQueue.isNotEmpty && _headQueue.first.$1 <= _clock) {
+        _headGoal = _headQueue.removeAt(0).$2;
+      }
+      final tau =
+          _winner?.headEase ?? (_headGoal == Offset.zero ? easeHome : ease);
+      final (next, speed) = _spring(
+        _current,
+        _headSpeed,
+        _headGoal,
+        elapsed,
+        tau,
+      );
+      head = next;
+      _headSpeed = speed;
+    } else {
+      head = _step(
+        _current,
+        headTarget,
+        elapsed,
+        _winner?.headEase ?? (headTarget == Offset.zero ? easeHome : ease),
+      );
+    }
     final eyes = _step(_eyes, target, elapsed, eyeEase);
     if (head == _current && eyes == _eyes) return false;
     _current = head;
@@ -380,6 +513,30 @@ class TutorLook extends ChangeNotifier {
     final k = 1 - math.exp(-dt.inMicroseconds / tau.inMicroseconds);
     final next = from + (to - from) * k;
     return (next - to).distance < 0.002 ? to : next;
+  }
+
+  /// One step of a critically damped spring toward [to] (exact for a target
+  /// that holds still): it sets off gently and arrives without overshooting.
+  /// Tuned so that, like [_step] with the same [tau], it is 63 % of the way
+  /// there after [tau].
+  static (Offset, Offset) _spring(
+    Offset at,
+    Offset speed,
+    Offset to,
+    Duration dt,
+    Duration tau,
+  ) {
+    final w = 2.146 / (tau.inMicroseconds / 1e6);
+    final t = dt.inMicroseconds / 1e6;
+    final e = at - to;
+    final decay = math.exp(-w * t);
+    final c = speed + e * w;
+    final next = to + (e + c * t) * decay;
+    final nextSpeed = (speed - c * (w * t)) * decay;
+    if ((next - to).distance < 0.0005 && nextSpeed.distance < 0.005) {
+      return (to, Offset.zero);
+    }
+    return (next, nextSpeed);
   }
 
   /// Limits [point] to a rounded square (a superellipse, p = 4): straight
@@ -395,6 +552,10 @@ class TutorLook extends ChangeNotifier {
   /// A short sideways or upward glance, then back to centre: never down, as
   /// a look down lowers the lids, which idly reads as sleepy.
   void _glance() {
+    if (natural) {
+      _lookAround();
+      return;
+    }
     final look = _random.nextDouble() < 0.85;
     if (look) {
       final side = (_random.nextDouble() * 1.8 - 0.9);
@@ -415,8 +576,54 @@ class TutorLook extends ChangeNotifier {
     _nextGlance = _clock + Duration(milliseconds: 2000 + _random.nextInt(2500));
   }
 
+  /// Natural motion's idle glances: a calm look around, two or three moves of
+  /// the eyes from one side to the other (a little up, never down), each held
+  /// a moment, the head following a small share; the move across is far
+  /// enough that a blink comes with it (`TutorCharacter`); then back to the
+  /// learner, and a pause.
+  void _lookAround() {
+    final moves = 2 + _random.nextInt(2);
+    var side = _random.nextBool() ? 1.0 : -1.0;
+    var at = _clock;
+    _around.clear();
+    for (var i = 0; i < moves; i++) {
+      final point = _aroundPoint(side);
+      final hold = Duration(milliseconds: 750 + _random.nextInt(400));
+      _around.add((at, _Aim(point, at + hold, head: point * lookAroundShare)));
+      at += hold;
+      side = -side;
+    }
+    _around.add((at, null));
+    _nextGlance = at + Duration(milliseconds: 2200 + _random.nextInt(1500));
+    _runAround();
+  }
+
+  /// Where one move of a look around goes, on [side]: 0.35 to 0.55 aside,
+  /// 0.05 to 0.25 up.
+  Offset _aroundPoint(double side) => Offset(
+    side * (0.35 + 0.2 * _random.nextDouble()),
+    0.05 + 0.2 * _random.nextDouble(),
+  );
+
+  void _runAround() {
+    while (_around.isNotEmpty && _around.first.$1 <= _clock) {
+      final (_, aim) = _around.removeAt(0);
+      if (aim == null) {
+        _aims.remove(TutorLookSource.auto);
+      } else {
+        _aims[TutorLookSource.auto] = aim;
+      }
+    }
+  }
+
   void _aim(TutorLookSource source, Offset point, Duration duration) {
-    _aims[source] = _Aim(_inCircle(point), _clock + duration);
+    final p = _inCircle(point);
+    // Natural motion: a touch turns the head a share of the eyes' way.
+    _aims[source] = _Aim(
+      p,
+      _clock + duration,
+      head: natural && source == TutorLookSource.touch ? p * followShare : null,
+    );
   }
 
   static Offset? _relative(GlobalKey key, GlobalKey faceKey) {

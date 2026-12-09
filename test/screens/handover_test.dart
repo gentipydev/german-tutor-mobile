@@ -230,7 +230,10 @@ void main() {
     expect(find.byType(SignInScreen), findsOneWidget);
     final face = tester.state(_nico);
     final place = tester.getRect(_nico);
-    expect(_face(tester).mood, TutorMood.welcome);
+    // The welcome has settled into a friendly, encouraging face.
+    expect(_face(tester).mood, TutorMood.encouraging);
+    expect(_face(tester).calm, isTrue);
+    expect(presence.look.natural, isTrue);
 
     // Gone: the tutor page takes over in the same frame. One Nico, the very
     // same face (not a new one that would start from rest), in the same
@@ -241,10 +244,13 @@ void main() {
     expect(_nico, findsOneWidget);
     expect(tester.state(_nico), same(face));
     expect(tester.getRect(_nico), place);
-    expect(_face(tester).mood, TutorMood.welcome);
+    expect(_face(tester).mood, TutorMood.encouraging);
     expect(_face(tester).look, same(presence.look));
     expect(_pageOpacity(tester), 1);
     expect(presence.handedOverMood, isNull);
+    // The tutor page's own manner: the lesson's blinks and look.
+    expect(_face(tester).calm, isFalse);
+    expect(presence.look.natural, isFalse);
 
     // Only the tutor's controls come in: the orb, then the toolbar. The orb
     // asks for the tap by itself, with no words.
@@ -262,8 +268,8 @@ void main() {
     expect(_askForTap, findsNothing);
     expect(tester.getRect(_nico), place);
 
-    // He smiles on, eyes on the learner, past the controls' entrance...
-    expect(_face(tester).mood, TutorMood.welcome);
+    // He keeps that face, eyes on the learner, past the controls' entrance...
+    expect(_face(tester).mood, TutorMood.encouraging);
     expect(presence.look.autoGlances, isFalse);
     // ...then the smile relaxes on its own, and idle life begins.
     await tester.pump(const Duration(milliseconds: 400));
@@ -276,7 +282,7 @@ void main() {
     testWidgets('a learner new to onboarding '
         '(${brief ? 'only their level' : 'all three questions'}): it takes '
         'Nico over after the welcome, as he is, with no mic under him; after '
-        'it the tutor page takes him over, smiling, and brings the mic in', (
+        'it the tutor page takes him over, attentive, and brings the mic in', (
       tester,
     ) async {
       final presence = TutorPresence();
@@ -301,7 +307,7 @@ void main() {
       expect(_nico, findsOneWidget);
       expect(tester.state(_nico), same(face));
       expect(tester.getRect(_nico), place);
-      expect(_face(tester).mood, TutorMood.welcome);
+      expect(_face(tester).mood, TutorMood.encouraging);
       expect(_pageOpacity(tester), 1);
 
       // A frame at a time (the page moves on as its words leave). On every
@@ -317,10 +323,11 @@ void main() {
         }
       }
 
-      // A breath, still in the welcome's smile; then the bridge.
+      // A breath, in the friendly face the welcome settled into; then the
+      // bridge.
       await frames(880);
       expect(_opacity(tester, find.text(OnboardingLine.bridge.text)), 0);
-      expect(_face(tester).mood, TutorMood.welcome);
+      expect(_face(tester).mood, TutorMood.encouraging);
       await frames(2200);
       expect(_opacity(tester, find.text(OnboardingLine.bridge.text)), 1);
       await tester.tap(_chip(brief ? 'Nur kurz mein Niveau' : 'Klar, gerne!'));
@@ -352,11 +359,12 @@ void main() {
       final closing = brief ? OnboardingLine.closingB1 : OnboardingLine.closing;
       await frames(420 + closing.end + 650 + 250);
       expect(find.byType(OnboardingScreen), findsOneWidget);
-      expect(_face(tester).mood, TutorMood.welcome);
+      // He has settled back to attentive.
+      expect(_face(tester).mood, TutorMood.attentive);
       expect(gate.answers, isEmpty);
 
-      // ...and the tutor page takes him over, in the same frame, still
-      // smiling; only then does the mic come in, inviting.
+      // ...and the tutor page takes him over, in the same frame, as he is;
+      // only then does the mic come in, inviting.
       for (var t = 0; gate.answers.isEmpty && t < 400; t += 16) {
         await frames(16);
       }
@@ -369,7 +377,8 @@ void main() {
           learningStyles: [if (!brief) LearningStyle.clearExplanations],
         ),
       ]);
-      expect(_face(tester).mood, TutorMood.welcome);
+      expect(_face(tester).mood, TutorMood.attentive);
+      expect(_face(tester).calm, isFalse);
       expect(_pageOpacity(tester), 1);
       expect(_opacity(tester, orb), lessThan(0.2)); // not there yet
       await tester.pump(const Duration(milliseconds: 150));

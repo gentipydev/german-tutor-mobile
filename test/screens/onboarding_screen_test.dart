@@ -74,20 +74,21 @@ class _FakeVoice extends VoiceClip {
 
 // The screen's timeline (see _OnboardingScreenState).
 const _breathMs = 900; // the bridge, after the hand-over
-const _breathBlinkMs = 350; // his blink in the breath
 const _bridgeSpeakMs = 300; // the bridge's line, after its start
-const _bridgeLookLeadMs = 350; // his look down, before "Darf"
 const _offersLeadMs = 100; // its answers, before "Darf"
 const _offersInMs = 410; // both answers coming in
-const _lookMs = 100; // a question's look down, after its start
 const _speakMs = 450; // its line, after its start
 const _clearMs = 400; // words leaving
 const _nextMs = 600; // the first question, after the bridge's answer
 const _eyesUpMs = 260; // his eyes on the learner, after an answer
 const _takeInMs = 420; // his reply, after the answer
-const _afterBlinkMs = 150; // his blink, after a reply
+const _askHoldMs = 500; // curious a moment after a question, then choosing
+const _lookDownMinMs = 4000; // his looks down at the answers, every 4…
+const _lookDownMaxMs = 6000; // …to 6 s
+const _reactionGapMs = 1500; // a tap's reaction, after the last gesture
 const _afterReplyMs = 550; // the page going on, after a reply
 const _afterClosingMs = 650; // the same after the closing line
+const _settleAfterClosingMs = 200; // he settles this soon after the closing
 const _aheadMs = 600; // a tap goes on, after the closing line's words start
 const _stallMs = 500;
 const _patienceMs = 600; // how long a line may keep the page waiting
@@ -168,7 +169,8 @@ Future<_Page> _open(
   addTearDown(tester.view.reset);
   final presence = TutorPresence();
   addTearDown(presence.dispose);
-  if (handedOver) presence.handedOverMood = TutorMood.welcome;
+  // The welcome hands him over settled into a friendly, encouraging face.
+  if (handedOver) presence.handedOverMood = TutorMood.encouraging;
   final voices = <String, _FakeVoice>{};
   final done = <LearnerProfile>[];
   await tester.pumpWidget(
@@ -244,15 +246,37 @@ AnswerChip _chipWidget(WidgetTester tester, String label) =>
 
 final _weiter = find.text('Weiter');
 
-/// Records the face's gestures from now on.
+/// Records the face's gestures from now on (all of them: login and intro
+/// make no flare).
 List<TutorGesture> _gestures(WidgetTester tester) {
   final gestures = <TutorGesture>[];
-  final sub = _face(tester).gestures!
-      .where((g) => g != TutorGesture.flare)
-      .listen(gestures.add);
+  final sub = _face(tester).gestures!.listen(gestures.add);
   addTearDown(sub.cancel);
   return gestures;
 }
+
+/// Pumps frame by frame until [ms], given it's [now], moving [look] on with
+/// the frames as his face does in the app (it doesn't load in these tests):
+/// a look's own steps (a look down's return) come with its frames.
+Future<int> _untilLooking(
+  WidgetTester tester,
+  TutorLook look,
+  int now,
+  int ms,
+) async {
+  var t = now;
+  while (t < ms) {
+    final step = math.min(16, ms - t);
+    await tester.pump(Duration(milliseconds: step));
+    look.advance(Duration(milliseconds: step));
+    t += step;
+  }
+  return ms;
+}
+
+/// When [look] is down at the answers (the lids follow: a look down).
+bool _lookingDown(TutorLook look) =>
+    look.activeSource == TutorLookSource.event && look.target.dy < -0.3;
 
 /// Waits, from [now], for the bridge's answers to be in, picks [offer] and
 /// waits for the first question to start; returns the time it did.
@@ -421,10 +445,13 @@ int _expectInAndOut(WidgetTester tester, List<_Frame> frames) {
 }
 
 void main() {
-  testWidgets('the breath: Nico arrives as the welcome left him, blinks once, '
-      'and nothing new comes for a moment', (tester) async {
+  testWidgets('the breath: Nico arrives as the welcome left him, '
+      'encouraging, and nothing new comes for a moment; no blink of the '
+      'page\'s', (tester) async {
     final page = await _open(tester);
-    expect(_face(tester).mood, TutorMood.welcome);
+    expect(_face(tester).mood, TutorMood.encouraging);
+    expect(_face(tester).calm, isTrue);
+    expect(page.presence.look.natural, isTrue);
     expect(page.presence.look.autoGlances, isFalse);
     expect(page.presence.handedOverMood, isNull);
     expect(page.voices, hasLength(OnboardingLine.all.length));
@@ -438,17 +465,13 @@ void main() {
     expect(find.textContaining('Tap the mic'), findsNothing);
 
     const bridge = OnboardingLine.bridge;
-    var now = await _until(tester, 0, _breathBlinkMs - 10);
+    var now = await _until(tester, 0, _breathMs - 10);
     expect(gestures, isEmpty);
-    now = await _until(tester, now, _breathBlinkMs + 10);
-    expect(gestures, [TutorGesture.blink]);
-
-    now = await _until(tester, now, _breathMs - 10);
     expect(_opacity(tester, find.text(bridge.text)), 0);
     expect(_opacity(tester, find.text(bridge.hint!)), 0);
     expect(_opacity(tester, _chip(_full)), 0);
     expect(find.text(OnboardingLine.level.text), findsNothing);
-    expect(_face(tester).mood, TutorMood.welcome); // still smiling
+    expect(_face(tester).mood, TutorMood.encouraging);
     expect(page.presence.look.activeSource, isNull); // on the learner
 
     // Then the bridge rises, its English under it.
@@ -463,10 +486,10 @@ void main() {
     await _until(tester, now, 12000);
   });
 
-  testWidgets('the bridge: he asks, looks down in its pause as its two '
-      'answers come in on "Darf", and back up, curious, for "kennenlernen?"', (
-    tester,
-  ) async {
+  testWidgets('the bridge: he asks it encouraging, his eyes on the learner; '
+      'its answers come in on "Darf"; one blink in its colon\'s pause; he '
+      'turns curious for "kennenlernen?", then encouraging while the learner '
+      'chooses, looking down at the answers every 4 to 6 s', (tester) async {
     final page = await _open(tester);
     final look = page.presence.look;
     var browLifts = 0;
@@ -474,6 +497,7 @@ void main() {
     addTearDown(sub.cancel);
     const line = OnboardingLine.bridge;
     final voice = page.voice(line);
+    final gestures = _gestures(tester);
 
     var now = await _until(tester, 0, _bridgeClip + 10);
     expect(voice.calls, ['load', 'play']);
@@ -482,53 +506,72 @@ void main() {
     expect(_face(tester).mood, TutorMood.encouraging);
     expect(_face(tester).talking, isFalse); // the voice moves the mouth
 
-    final lookAt = _bridgeClip + line.chipsAt! - _bridgeLookLeadMs;
-    now = await _until(tester, now, lookAt - 10);
+    // No look down while he asks; one blink in the colon's pause.
+    now = await _untilLooking(tester, look, now, _offersFrom - 10);
     expect(look.activeSource, isNot(TutorLookSource.event));
-    now = await _until(tester, now, lookAt + 10);
-    expect(look.activeSource, TutorLookSource.event);
-    expect(look.target.dy, lessThan(-0.3));
-    await tester.pump();
-    expect(browLifts, 0);
-
-    now = await _until(tester, now, _offersFrom - 10);
+    expect(gestures, [TutorGesture.blink]);
     expect(_opacity(tester, _chip(_full)), 0);
-    now = await _until(tester, now, _offersFrom + 50);
+    now = await _untilLooking(tester, look, now, _offersFrom + 50);
     expect(_opacity(tester, _chip(_full)), greaterThan(0));
     expect(
       _opacity(tester, _chip(_brief)),
       lessThan(_opacity(tester, _chip(_full))),
     );
-    now = await _until(tester, now, _offersIn + 10);
+    // Curious so that its tilt lands on "kennenlernen?", as the answers
+    // finish coming in.
+    final ask = _bridgeClip + line.askAt!;
+    now = await _untilLooking(tester, look, now, ask - 10);
+    expect(_face(tester).mood, TutorMood.encouraging);
+    now = await _untilLooking(tester, look, now, ask + 10);
+    expect(_face(tester).mood, TutorMood.asking);
+    expect(look.activeSource, isNot(TutorLookSource.event));
+    now = await _untilLooking(tester, look, now, _offersIn + 10);
     expect(_opacity(tester, _chip(_full)), 1);
     expect(_opacity(tester, _chip(_brief)), 1);
     expect(_weiter, findsNothing); // one answer: no "Weiter"
 
-    final gestures = _gestures(tester);
-    final eyesBack = _bridgeClip + line.eyesBack!;
-    now = await _until(tester, now, eyesBack - 10);
-    expect(look.activeSource, TutorLookSource.event);
-    expect(_face(tester).mood, isNot(TutorMood.asking));
-    now = await _until(tester, now, eyesBack + 10);
-    expect(look.activeSource, isNot(TutorLookSource.event));
-    expect(gestures, [TutorGesture.blink]);
-    now = await _until(tester, now, eyesBack + 130);
-    expect(_face(tester).mood, TutorMood.asking);
-
-    // He waits, curious, glancing about, for as long as it's open.
+    // Asked: curious a moment longer, then encouraging while the learner
+    // chooses, and a look down at the answers (no brow lift).
     final end = _bridgeClip + line.end;
-    now = await _until(tester, now, end + 1100);
-    expect(look.autoGlances, isTrue);
+    now = await _untilLooking(tester, look, now, end + _askHoldMs - 10);
     expect(_face(tester).mood, TutorMood.asking);
-    now = await _until(tester, now, end + 9000);
-    expect(_face(tester).mood, TutorMood.asking);
+    expect(_lookingDown(look), isFalse);
+    now = await _untilLooking(tester, look, now, end + _askHoldMs + 10);
+    expect(_face(tester).mood, TutorMood.encouraging);
+    expect(_lookingDown(look), isTrue);
+    expect(look.headTarget.dy, lessThan(0)); // the head too, a share
+    await tester.pump();
+    expect(browLifts, 0);
+    // Back to the learner after about 1.5 s.
+    now = await _untilLooking(tester, look, now, end + _askHoldMs + 1700);
+    expect(_lookingDown(look), isFalse);
+    expect(look.target, Offset.zero);
+
+    // Again every 4 to 6 s, for as long as it's open; never a gesture, no
+    // idle glances.
+    final downs = [end + _askHoldMs];
+    var down = false;
+    for (var t = now; t < end + 30000; t += 16) {
+      now = await _untilLooking(tester, look, now, t);
+      if (_lookingDown(look) && !down) downs.add(now);
+      down = _lookingDown(look);
+    }
+    expect(downs.length, inInclusiveRange(5, 9));
+    for (var k = 1; k < downs.length; k++) {
+      expect(
+        downs[k] - downs[k - 1],
+        inInclusiveRange(_lookDownMinMs - 20, _lookDownMaxMs + 40),
+      );
+    }
+    expect(gestures, [TutorGesture.blink]);
+    expect(look.autoGlances, isFalse);
+    expect(_face(tester).mood, TutorMood.encouraging);
     expect(find.byType(TutorOrb), findsNothing);
     expect(find.text(OnboardingLine.level.text), findsNothing);
-    await _until(tester, now, now + 3000);
   });
 
-  testWidgets('"Klar, gerne!": he stops, smiles warmly and nods, and the '
-      'first question comes a beat later; tapping it again does nothing', (
+  testWidgets('"Klar, gerne!": he stops and nods (at once), and the first '
+      'question comes a beat later; tapping it again does nothing', (
     tester,
   ) async {
     final page = await _open(tester);
@@ -541,10 +584,13 @@ void main() {
     await tester.pump();
     final picked = now;
     expect(bridgeVoice.calls, ['load', 'play', 'stop']);
-    expect(look.activeSource, TutorLookSource.touch); // a glance at it
+    // A glance at it (his eyes only).
+    expect(look.activeSource, TutorLookSource.event);
+    expect(look.headTarget, Offset.zero);
+    expect(look.target, isNot(Offset.zero));
     expect(_chipWidget(tester, _full).selected, isTrue);
     expect(_chipWidget(tester, _brief).selected, isFalse);
-    expect(_face(tester).mood, TutorMood.welcome); // closed lips, no grin
+    expect(_face(tester).mood, TutorMood.encouraging); // no Welcome beat
     expect(gestures, [TutorGesture.nod]);
 
     now = await _until(tester, now, picked + 100);
@@ -562,15 +608,19 @@ void main() {
     );
     expect(find.text(OnboardingLine.bridge.text), findsNothing);
 
-    // The first question as before: he looks down, then asks.
-    now = await _until(tester, start, start + _lookMs + 10);
-    expect(look.activeSource, TutorLookSource.event);
+    // The first question: attentive (he settled back as the bridge's words
+    // left), and no look down: his eyes come back to the learner once the
+    // second tap's touch is over (1.5 s: his eyes follow a finger).
+    now = await _until(tester, start, start + 110);
+    expect(look.activeSource, isNot(TutorLookSource.event));
+    expect(_face(tester).mood, TutorMood.attentive);
+    look.advance(const Duration(milliseconds: 1600));
+    expect(look.target, Offset.zero);
     final voice = page.voice(OnboardingLine.level);
     expect(voice.calls, ['load']);
     now = await _until(tester, now, start + _speakMs + 10);
     expect(voice.calls, ['load', 'play']);
     expect(voice.track, same(OnboardingLine.level.mouth));
-    // His smile from the tap is over with the bridge's words.
     expect(_face(tester).mood, TutorMood.attentive);
     now = await _until(tester, now, start + 900);
     for (final level in CefrLevel.values) {
@@ -592,7 +642,7 @@ void main() {
       var gestures = _gestures(tester);
       await tester.tap(_chip(_brief));
       await tester.pump();
-      expect(_face(tester).mood, TutorMood.encouraging); // an easy "sure"
+      expect(_face(tester).mood, TutorMood.encouraging);
       expect(gestures, [TutorGesture.nod]);
       final picked = now;
       final start = await _untilShown(tester, now, OnboardingLine.level.text);
@@ -603,14 +653,16 @@ void main() {
       now = await _until(tester, start, start + 5000);
       expect(find.byType(TutorOrb), findsNothing);
 
-      // He takes it in without a word, as any level.
+      // He takes it in without a word, as any level: encouraging, and his
+      // reaction at once (a brow flash for C1+, whose reply is proud).
       gestures = _gestures(tester);
-      final (mood, gesture) = line.takesIn!;
       await tester.tap(_chip(level.label));
       await tester.pump();
       final answered = now;
-      expect(_face(tester).mood, mood);
-      expect(gestures, [gesture]);
+      expect(_face(tester).mood, TutorMood.encouraging);
+      expect(gestures, [
+        level == CefrLevel.c1 ? TutorGesture.browFlash : TutorGesture.nod,
+      ]);
       expect(look.activeSource, TutorLookSource.touch);
       now = await _until(tester, now, answered + _eyesUpMs + 10);
       expect(look.activeSource, TutorLookSource.event);
@@ -636,7 +688,7 @@ void main() {
       expect(find.byType(TutorOrb), findsNothing);
       expect(_english(tester), isEmpty); // German only, as the questions
 
-      // His face follows the score, to his warm smile.
+      // His face follows the score: proud for C1+, else encouraging.
       for (final cue in line.face) {
         if (clip + cue.at < now) continue;
         now = await _until(tester, now, clip + cue.at + 10);
@@ -644,11 +696,32 @@ void main() {
         if (cue.gesture case final g?) expect(gestures.last, g);
       }
       now = await _until(tester, now, clip + line.end - 10);
-      expect(_face(tester).mood, TutorMood.welcome);
+      expect(
+        _face(tester).mood,
+        level == CefrLevel.c1 ? TutorMood.proud : TutorMood.encouraging,
+      );
       expect(page.done, isEmpty);
 
-      // He holds it; his words leave, and he's handed on, smiling.
+      // He holds it until just after his voice ends, then settles back to
+      // attentive, well before his words leave and he's handed on.
+      now = await _until(
+        tester,
+        now,
+        clip + line.end + _settleAfterClosingMs - 20,
+      );
+      expect(
+        _face(tester).mood,
+        level == CefrLevel.c1 ? TutorMood.proud : TutorMood.encouraging,
+      );
+      now = await _until(
+        tester,
+        now,
+        clip + line.end + _settleAfterClosingMs + 20,
+      );
+      expect(_face(tester).mood, TutorMood.attentive);
       now = await _until(tester, now, clip + line.end + _afterClosingMs - 10);
+      expect(_face(tester).mood, TutorMood.attentive);
+      expect(_face(tester).handingOver, isFalse);
       expect(_opacity(tester, find.text(line.text)), 1);
       now = await _until(tester, now, clip + line.end + _afterClosingMs + 200);
       expect(page.done, isEmpty);
@@ -656,6 +729,8 @@ void main() {
         _opacity(tester, find.text(line.text)),
         inExclusiveRange(0.0, 1.0),
       );
+      // As his words leave, no blink may land on the switch.
+      expect(_face(tester).handingOver, isTrue);
       expect(find.byType(TutorOrb), findsNothing);
       now = await _until(
         tester,
@@ -669,7 +744,7 @@ void main() {
           learningStyles: const [],
         ),
       ]);
-      expect(page.presence.handedOverMood, TutorMood.welcome);
+      expect(page.presence.handedOverMood, TutorMood.attentive);
       expect(page.presence.lipSync.viseme, TutorViseme.rest);
       expect(find.byType(TutorOrb), findsNothing);
       await _until(tester, now, now + 3000);
@@ -686,40 +761,33 @@ void main() {
     });
   }
 
-  // Whenever it's tapped: while he still asks (already encouraging), right
-  // after the blink his eyes come back with, as he ends, or much later.
-  for (final (offer, mood) in const [
-    (_full, TutorMood.welcome),
-    (_brief, TutorMood.encouraging),
-  ]) {
+  // Whenever it's tapped: while he still asks, as he turns curious, as he
+  // ends, while he looks down at the answers, or much later.
+  for (final offer in const [_full, _brief]) {
     for (final at in const [2900, 3340, 3500, 3900, 4100, 6000, 10000]) {
-      testWidgets('"$offer" gets its nod, whenever it\'s tapped ($at ms)', (
-        tester,
-      ) async {
+      testWidgets('"$offer" gets its nod at once, whenever it\'s tapped ($at '
+          'ms)', (tester) async {
         final page = await _open(tester);
-        final now = await _until(tester, 0, at);
+        final look = page.presence.look;
+        final now = await _untilLooking(tester, look, 0, at);
         final gestures = _gestures(tester);
         await tester.tap(_chip(offer));
         await tester.pump();
         expect(gestures, [TutorGesture.nod]);
-        expect(_face(tester).mood, mood);
+        expect(_face(tester).mood, TutorMood.encouraging);
         // A glance at it, then his eyes are on the learner.
-        final look = page.presence.look;
         expect(look.target, isNot(Offset.zero));
         await _until(tester, now, now + _eyesUpMs + 10);
         expect(look.target, Offset.zero);
         expect(look.activeSource, TutorLookSource.event);
-        // Until the words have left, then attentive for the question:
-        // encouraging's own nods (1.2 s in) never come.
-        await _until(
-          tester,
-          now + _eyesUpMs + 10,
-          now + _nextMs + _clearMs - 20,
-        );
-        expect(_face(tester).mood, mood);
-        await _until(tester, now, now + 60);
+        // Encouraging until the page goes on, then attentive for the
+        // question; nothing else from him.
+        await _until(tester, now + _eyesUpMs + 10, now + _nextMs - 20);
+        expect(_face(tester).mood, TutorMood.encouraging);
+        await _until(tester, now + _nextMs - 20, now + _nextMs + 20);
         expect(_face(tester).mood, TutorMood.attentive);
-        await _until(tester, now, now + 6000);
+        await _until(tester, now + _nextMs + 20, now + 6000);
+        expect(gestures, [TutorGesture.nod]);
       });
     }
   }
@@ -767,28 +835,49 @@ void main() {
     expect(page.done.single.goals, isEmpty);
   });
 
-  testWidgets('he looks back up at "bist du", curious from then on (no tilt '
-      'on top of that look\'s own), and waits, glancing about', (tester) async {
+  testWidgets('the level question: he asks it attentive, his eyes on the '
+      'learner, turns curious so that its tilt lands on "Deutsch?", then '
+      'waits encouraging, looking down at the answers every 4 to 6 s', (
+    tester,
+  ) async {
     final page = await _open(tester);
     final look = page.presence.look;
     const line = OnboardingLine.level;
     final q1 = await _toLevel(tester, 0);
     final clip = q1 + _speakMs;
-    var now = await _until(tester, q1, clip + line.eyesBack! - 10);
-    expect(look.activeSource, TutorLookSource.event);
     final gestures = _gestures(tester);
-    now = await _until(tester, now, clip + line.eyesBack! + 10);
-    expect(look.activeSource, isNot(TutorLookSource.event));
+    var now = await _untilLooking(tester, look, q1, clip + line.askAt! - 10);
     expect(_face(tester).mood, TutorMood.attentive);
-    now = await _until(tester, now, clip + line.eyesBack! + 130);
+    expect(_lookingDown(look), isFalse);
+    now = await _untilLooking(tester, look, now, clip + line.askAt! + 10);
     expect(_face(tester).mood, TutorMood.asking);
-    now = await _until(tester, now, clip + line.end + 900);
+    now = await _untilLooking(
+      tester,
+      look,
+      now,
+      clip + line.end + _askHoldMs - 10,
+    );
+    expect(_face(tester).mood, TutorMood.asking);
+    now = await _untilLooking(
+      tester,
+      look,
+      now,
+      clip + line.end + _askHoldMs + 10,
+    );
+    expect(_face(tester).mood, TutorMood.encouraging);
+    expect(_lookingDown(look), isTrue);
+    var downs = 1;
+    var down = true;
+    for (var t = now; t < clip + line.end + 20000; t += 16) {
+      now = await _untilLooking(tester, look, now, t);
+      if (_lookingDown(look) && !down) downs++;
+      down = _lookingDown(look);
+    }
+    expect(downs, inInclusiveRange(4, 6));
+    // No gesture, no idle glances, no Thinking: he waits, encouraging.
     expect(gestures, isEmpty);
     expect(look.autoGlances, isFalse);
-    now = await _until(tester, now, clip + line.end + 1100);
-    expect(look.autoGlances, isTrue);
-    now = await _until(tester, now, clip + line.end + 9000);
-    expect(_face(tester).mood, TutorMood.asking);
+    expect(_face(tester).mood, TutorMood.encouraging);
   });
 
   // A level is a whole answer: he takes it in, replies, and holds his smile.
@@ -799,29 +888,29 @@ void main() {
       final page = await _open(tester);
       final look = page.presence.look;
       final q1 = await _toLevel(tester, 0);
-      // He has asked (and tilted); everything has settled.
+      // He has asked; everything has settled.
       var now = await _until(tester, q1, q1 + 5000);
       final gestures = _gestures(tester);
-      final (mood, gesture) = reply.takesIn!;
       await tester.tap(_chip(level.label));
       await tester.pump();
       final picked = now;
       final voice = page.voice(reply);
       expect(_chipWidget(tester, level.label).selected, isTrue);
-      expect(_face(tester).mood, mood);
-      expect(gestures, [gesture]);
+      expect(_face(tester).mood, TutorMood.encouraging);
+      // His reaction at once: a brow flash for C1+ (proud nods by itself).
+      final reaction = level == CefrLevel.c1
+          ? TutorGesture.browFlash
+          : TutorGesture.nod;
+      expect(gestures, [reaction]);
       // A glance at it...
       expect(look.activeSource, TutorLookSource.touch);
       now = await _until(tester, now, picked + _eyesUpMs - 10);
       expect(look.activeSource, TutorLookSource.touch);
-      // ...and his eyes are on the learner, behind a blink.
+      // ...and his eyes are on the learner, with no blink of the page's.
       now = await _until(tester, now, picked + _eyesUpMs + 10);
       expect(look.activeSource, TutorLookSource.event);
       expect(look.target, Offset.zero);
-      expect(gestures, [
-        gesture,
-        if (mood != TutorMood.welcome) TutorGesture.blink, // it blinks itself
-      ]);
+      expect(gestures, [reaction]);
       now = await _until(tester, now, picked + _takeInMs - 10);
       expect(voice.calls, ['load']);
 
@@ -853,33 +942,33 @@ void main() {
       expect(find.byType(TutorOrb), findsNothing);
       expect(look.autoGlances, isFalse);
 
-      // His face follows the score.
+      // His face follows the score: proud for C1+ (and nothing else),
+      // else encouraging with a nod on the key word.
       for (final cue in reply.face) {
         if (clip + cue.at < now) continue;
         now = await _until(tester, now, clip + cue.at + 10);
         if (cue.mood case final m?) expect(_face(tester).mood, m);
         if (cue.gesture case final g?) expect(gestures.last, g);
       }
+      final mood = level == CefrLevel.c1
+          ? TutorMood.proud
+          : TutorMood.encouraging;
 
-      // He holds his smile and blinks before the page goes on.
+      // He holds his face (no blink of the page's) before the page goes on.
       now = await _until(tester, now, clip + reply.end - 10);
-      final smile = _face(tester).mood;
-      expect(smile, isIn([TutorMood.encouraging, TutorMood.welcome]));
-      now = await _until(tester, now, clip + reply.end + _afterBlinkMs + 10);
-      // (B2 has just taken on the warm smile, which blinks by itself.)
-      expect(
-        gestures.last,
-        level == CefrLevel.b2 ? isNot(TutorGesture.blink) : TutorGesture.blink,
-      );
+      expect(_face(tester).mood, mood);
+      final said = [...gestures];
       now = await _until(tester, now, clip + reply.end + _afterReplyMs - 10);
-      expect(_face(tester).mood, smile);
+      expect(_face(tester).mood, mood);
+      expect(gestures, said);
       expect(_opacity(tester, find.text(reply.text)), 1);
+      // He settles back to attentive as his words leave.
       now = await _until(tester, now, clip + reply.end + _afterReplyMs + 200);
       expect(
         _opacity(tester, find.text(reply.text)),
         inExclusiveRange(0.0, 1.0),
       );
-      expect(_face(tester).mood, smile); // his face stays as it ended
+      expect(_face(tester).mood, TutorMood.attentive);
       expect(look.activeSource, isNot(TutorLookSource.event));
       now = await _untilShown(tester, now, OnboardingLine.goals.text);
       expect(find.text(reply.text), findsNothing);
@@ -893,25 +982,30 @@ void main() {
     });
   }
 
-  // Whenever it's tapped: while he asks, right after the question's end, or
-  // much later.
+  // Whenever it's tapped: while he asks, as he turns curious, right after
+  // the question's end, while he looks down at the answers, or much later.
   for (final (level, gesture) in const [
     ('A0 · Ganz neu', TutorGesture.nod),
     ('B1 · Alltag & Gespräche', TutorGesture.nod),
-    ('C1+ · Fortgeschritten', TutorGesture.tilt),
+    ('C1+ · Fortgeschritten', TutorGesture.browFlash),
   ]) {
-    for (final ms in const [700, 1330, 2300, 2600, 3200, 9000]) {
+    for (final ms in const [700, 1330, 1800, 2300, 2600, 3200, 3600, 9000]) {
       final shown = gesture;
-      testWidgets('"$level" gets its ${shown.name}, and his eyes, whenever '
-          'it\'s tapped ($ms ms)', (tester) async {
+      testWidgets('"$level" gets its ${shown.name} at once, and his eyes, '
+          'whenever it\'s tapped ($ms ms)', (tester) async {
         final page = await _open(tester);
         final q1 = await _toLevel(tester, 0);
-        final now = await _until(tester, q1, q1 + ms);
+        final now = await _untilLooking(
+          tester,
+          page.presence.look,
+          q1,
+          q1 + ms,
+        );
         final gestures = _gestures(tester);
         await tester.tap(_chip(level));
         await tester.pump();
         expect(gestures, [shown]);
-        expect(_face(tester).mood, _replyTo(level).takesIn!.$1);
+        expect(_face(tester).mood, TutorMood.encouraging);
         await _until(tester, now, now + _eyesUpMs + 10);
         expect(page.presence.look.target, Offset.zero);
         expect(page.presence.look.activeSource, TutorLookSource.event);
@@ -935,14 +1029,10 @@ void main() {
     final picked = now;
     expect(_chipWidget(tester, a0).selected, isFalse);
     expect(_chipWidget(tester, c1).selected, isTrue);
-    expect(_face(tester).mood, _replyTo(c1).takesIn!.$1);
-    // He has nodded: no tilt on top of it (his head can't take one yet), but
-    // his brows go up at the change. His eyes go to the new one.
-    expect(gestures, [
-      TutorGesture.nod,
-      TutorGesture.blink,
-      TutorGesture.browFlash,
-    ]);
+    expect(_face(tester).mood, TutorMood.encouraging);
+    // He has nodded at the first: 0.3 s later the second gets no gesture
+    // of its own (one at a time, 1.5 s apart), only his eyes on it.
+    expect(gestures, [TutorGesture.nod]);
     expect(page.presence.look.activeSource, TutorLookSource.touch);
 
     now = await _until(tester, now, picked + _takeInMs - 10);
@@ -973,7 +1063,7 @@ void main() {
     expect(page.voice(_replyTo(a2)).calls, ['load', 'play', 'stop']);
     expect(lips.viseme, TutorViseme.closed);
     expect(_chipWidget(tester, b2).selected, isTrue);
-    expect(_face(tester).mood, TutorMood.attentive);
+    expect(_face(tester).mood, TutorMood.encouraging);
     now = await _until(tester, now, picked + 200);
     expect(lips.viseme, TutorViseme.rest);
 
@@ -1015,7 +1105,7 @@ void main() {
     final picked = now;
     expect(page.voice(_closingTo(a0)).calls, ['load', 'play', 'stop']);
     expect(lips.viseme, TutorViseme.closed);
-    expect(_face(tester).mood, TutorMood.attentive); // he smiles on "Stark"
+    expect(_face(tester).mood, TutorMood.encouraging);
     expect(_chipWidget(tester, b1).selected, isTrue);
 
     final line = _closingTo(b1);
@@ -1095,12 +1185,13 @@ void main() {
     expect(voice.calls, ['load', 'play', 'stop']);
     expect(page.presence.lipSync.viseme, TutorViseme.closed);
     final tapped = now;
-    expect(_face(tester).mood, smile);
+    // On from here: he settles back to attentive.
+    expect(_face(tester).mood, TutorMood.attentive);
     // A second tap while the words leave changes nothing (and gets no wink).
     now = await _until(tester, now, tapped + 150);
     expect(_face(tester).onTapReact, isFalse);
     await _tapAnywhere(tester);
-    expect(_face(tester).mood, smile);
+    expect(_face(tester).mood, TutorMood.attentive);
     now = await _untilShown(tester, now, OnboardingLine.goals.text);
     expect(now - tapped, inInclusiveRange(_clearMs, _clearMs + 50));
     expect(_face(tester).onTapReact, isTrue);
@@ -1113,18 +1204,19 @@ void main() {
     expect(voice.calls, ['load', 'play', 'stop']);
   });
 
-  testWidgets('each of several taps gets his glance and the gestures picked '
-      'for it; a nod too soon after another is left out, and no blink goes on '
-      'top of a mood\'s own', (tester) async {
+  testWidgets('each of several taps gets his glance and one gesture at once, '
+      'a nod or a brow flash in turn; a tap within 1.5 s of his last gesture '
+      'gets only his glance; unpicking gets one too', (tester) async {
     final page = await _open(
       tester,
       taps: const [
         [TutorGesture.nod], // the bridge's
+        [TutorGesture.nod], // the level's
         [TutorGesture.nod],
-        [TutorGesture.nod, TutorGesture.browFlash],
-        [TutorGesture.nod],
+        [TutorGesture.browFlash], // too soon: left out
         [TutorGesture.browFlash],
-        [],
+        [TutorGesture.nod],
+        [TutorGesture.browFlash], // the unpick
       ],
     );
     final look = page.presence.look;
@@ -1133,85 +1225,87 @@ void main() {
     now = await _answerLevel(tester, now);
     now = await _until(tester, now, now + 8000); // asked, and settled
     final gestures = _gestures(tester);
-    await tester.tap(_chip('Leben & Alltag')); // welcome (blinks), a nod
+    await tester.tap(_chip('Leben & Alltag'));
     await tester.pump();
     expect(gestures, [TutorGesture.nod]);
+    expect(_face(tester).mood, TutorMood.encouraging);
     // His eyes went to it with the touch: a glance from here, not a stare.
     expect(look.activeSource, TutorLookSource.event);
     expect(look.target.dy, lessThan(0));
     expect(look.headTarget, Offset.zero);
     now = await _until(tester, now, now + 300);
-    await tester.tap(_chip('Reisen')); // a nod so soon: only the brows
+    await tester.tap(_chip('Reisen')); // 0.3 s after his nod: his glance only
     await tester.pump();
-    expect(gestures, [TutorGesture.nod, TutorGesture.browFlash]);
-    now = await _until(tester, now, now + 300);
-    // A nod again, and a brow flash instead would be the second in a row:
-    // left to the smile he took on, which is still blinking by itself.
+    expect(gestures, [TutorGesture.nod]);
+    now = await _until(tester, now, now + _reactionGapMs);
     await tester.tap(_chip('Beruf & Karriere'));
     await tester.pump();
     expect(gestures, [TutorGesture.nod, TutorGesture.browFlash]);
-    now = await _until(tester, now, now + 3000);
+    now = await _until(tester, now, now + 2000);
     await tester.tap(_chip('Einfach aus Neugier'));
     await tester.pump();
-    expect(gestures.sublist(2), [TutorGesture.browFlash]);
-    now = await _until(tester, now, now + 2000);
-    await tester.tap(_chip('Prüfung (Goethe / telc)')); // only his glance
-    await tester.pump();
-    expect(gestures.length, 3);
-    expect(look.activeSource, TutorLookSource.event);
-    // Unpicked: he only blinks.
+    expect(gestures.last, TutorGesture.nod);
+    // Unpicked: noticed the same way.
     now = await _until(tester, now, now + 2000);
     await tester.tap(_chip('Reisen'));
     await tester.pump();
-    expect(gestures.last, TutorGesture.blink);
+    expect(_chipWidget(tester, 'Reisen').selected, isFalse);
+    expect(gestures, [
+      TutorGesture.nod,
+      TutorGesture.browFlash,
+      TutorGesture.nod,
+      TutorGesture.browFlash,
+    ]);
+    expect(_face(tester).mood, TutorMood.encouraging);
     await _until(tester, now, now + 6000);
   });
 
-  testWidgets('a tap just after the question\'s closing nod still gets a '
-      'gesture: his head can\'t take another yet, so a brow flash', (
-    tester,
-  ) async {
-    await _open(tester);
+  testWidgets('a touch while he looks down at the answers lets go of that '
+      'look (his eyes go to it), and the next look down waits its turn '
+      'again', (tester) async {
+    final page = await _open(tester);
+    final look = page.presence.look;
     final q1 = await _toLevel(tester, 0);
     var now = await _until(tester, q1, q1 + 1000);
     final start = await _answerLevel(tester, now);
     const line = OnboardingLine.goals;
     final clip = start + _speakMs;
-    now = await _until(tester, start, clip + line.end + 10);
-    final gestures = _gestures(tester);
-    // (He has just nodded at its end.)
-    now = await _until(tester, now, clip + line.end + 600);
-    await tester.tap(_chip('Einfach aus Neugier')); // welcome and a nod
+    now = await _untilLooking(
+      tester,
+      look,
+      start,
+      clip + line.end + _askHoldMs + 300,
+    );
+    expect(_lookingDown(look), isTrue);
+    await tester.tap(_chip('Reisen'));
     await tester.pump();
-    expect(_face(tester).mood, TutorMood.welcome);
-    expect(gestures, [TutorGesture.browFlash]);
-    // Once his head is free again, a head gesture comes as asked.
-    now = await _until(tester, now, now + 1700);
-    await tester.tap(_chip('Leben & Alltag')); // welcome and a nod
-    await tester.pump();
-    expect(gestures, [TutorGesture.browFlash, TutorGesture.nod]);
-    // And right after that nod, the next tap gets a brow flash again (the
-    // last one was long enough ago).
-    now = await _until(tester, now, now + 300);
-    await tester.tap(_chip('Reisen')); // welcome and a nod
-    await tester.pump();
-    expect(gestures, [
-      TutorGesture.browFlash,
-      TutorGesture.nod,
-      TutorGesture.browFlash,
-    ]);
-    await _until(tester, now, now + 6000);
+    final tapped = now;
+    // His eyes on what was tapped (a glance: the head stays), not his look
+    // down at the answers (the head follows that).
+    expect(look.activeSource, TutorLookSource.event);
+    expect(look.headTarget, Offset.zero);
+    now = await _untilLooking(tester, look, now, tapped + 1000);
+    expect(look.target, Offset.zero);
+    // Not down again before 4 s from the tap.
+    var next = 0;
+    for (var t = now; t < tapped + 7000 && next == 0; t += 16) {
+      now = await _untilLooking(tester, look, now, t);
+      if (_lookingDown(look)) next = now;
+    }
+    expect(
+      next - tapped,
+      inInclusiveRange(_lookDownMinMs - 20, _lookDownMaxMs + 40),
+    );
+    await _until(tester, now, now + 2000);
   });
 
-  testWidgets('answering while he asks stops him and ends his look', (
-    tester,
-  ) async {
+  testWidgets('answering while he asks stops him, and his eyes go to the '
+      'answer', (tester) async {
     final page = await _open(tester);
     final look = page.presence.look;
     final voice = page.voice(OnboardingLine.level);
     final q1 = await _toLevel(tester, 0);
     final now = await _until(tester, q1, q1 + _speakMs + 300);
-    expect(look.activeSource, TutorLookSource.event);
     await tester.tap(_chip('A0 · Ganz neu'));
     await tester.pump();
     expect(voice.calls.last, 'stop');
@@ -1235,8 +1329,9 @@ void main() {
     await _until(tester, now, now + 7000);
   });
 
-  testWidgets('the goals: his eyes come back with a blink and then he looks '
-      'curious; "Weiter" only while something is picked', (tester) async {
+  testWidgets('the goals: he asks attentive, curious toward "nutzen?", with '
+      'no gesture; "Weiter" only while something is picked; picking keeps '
+      'him encouraging', (tester) async {
     final page = await _open(tester);
     final q1 = await _toLevel(tester, 0);
     var now = await _until(tester, q1, q1 + 1000);
@@ -1249,16 +1344,13 @@ void main() {
     now = await _until(tester, now, clip + 10);
     expect(page.voice(line).calls, ['load', 'play']);
     expect(page.voice(line).track, same(line.mouth));
-    // Looking down, not asking: asking's eyes can't look down.
-    now = await _until(tester, now, clip + line.eyesBack! - 10);
-    expect(_face(tester).mood, isNot(TutorMood.asking));
-    now = await _until(tester, now, clip + line.eyesBack! + 10);
-    expect(gestures, [TutorGesture.blink]);
-    expect(_face(tester).mood, isNot(TutorMood.asking));
-    now = await _until(tester, now, clip + line.eyesBack! + 130);
+    expect(_face(tester).mood, TutorMood.attentive);
+    now = await _until(tester, now, clip + line.askAt! - 10);
+    expect(_face(tester).mood, TutorMood.attentive);
+    now = await _until(tester, now, clip + line.askAt! + 10);
     expect(_face(tester).mood, TutorMood.asking);
     now = await _until(tester, now, clip + line.end + 10);
-    expect(gestures, [TutorGesture.blink, TutorGesture.nod]);
+    expect(gestures, isEmpty);
 
     // "Weiter" has its room from the start, but only shows with a pick.
     final room = tester.getRect(_chip('Reisen'));
@@ -1268,12 +1360,12 @@ void main() {
     now = await _until(tester, now, now + 400);
     expect(_opacity(tester, _weiter), 1);
     expect(tester.getRect(_chip('Reisen')), room); // nothing moved
-    expect(_face(tester).mood, TutorMood.welcome);
+    expect(_face(tester).mood, TutorMood.encouraging);
     await tester.tap(_chip('Reisen'));
     await tester.pump();
     now = await _until(tester, now, now + 400);
     expect(_opacity(tester, _weiter), 0);
-    expect(_face(tester).mood, TutorMood.attentive);
+    expect(_face(tester).mood, TutorMood.encouraging);
     expect(_chipWidget(tester, 'Reisen').selected, isFalse);
     await _until(tester, now, now + 6000);
   });
@@ -1294,29 +1386,28 @@ void main() {
     await tester.tap(_chip('Leben & Alltag'));
     await tester.pump();
     expect(_chipWidget(tester, 'Leben & Alltag').selected, isTrue);
-    expect(_face(tester).mood, TutorMood.welcome);
+    expect(_face(tester).mood, TutorMood.encouraging);
     expect(gestures, [TutorGesture.nod]);
     now = await _until(tester, now, clip + 10);
     expect(voice.calls, ['load', 'play']);
 
-    // And as he asks: his voice, his mouth and his eyes go on.
+    // And as he asks: his voice and his mouth go on (only his glance this
+    // time: his nod was less than 1.5 s ago).
     now = await _until(tester, now, clip + 900);
     page.presence.lipSync.set(viseme: TutorViseme.open, level: 0.6);
     await tester.tap(_chip('Reisen'));
     await tester.pump();
     expect(voice.calls, ['load', 'play']);
     expect(page.presence.lipSync.viseme, TutorViseme.open);
-    expect(_face(tester).mood, TutorMood.welcome); // only his upper face
-    expect(gestures.last, TutorGesture.browFlash);
-    now = await _until(tester, now, clip + line.eyesBack! + 10);
-    expect(page.presence.look.activeSource, isNot(TutorLookSource.event));
-    // Unpicking is noticed too, with a blink.
+    expect(_face(tester).mood, TutorMood.encouraging);
+    expect(gestures, [TutorGesture.nod]);
+    // Unpicking is noticed too, the same way; picked, it isn't asked.
     now = await _until(tester, now, clip + 1800);
     await tester.tap(_chip('Reisen'));
     await tester.pump();
     expect(_chipWidget(tester, 'Reisen').selected, isFalse);
-    expect(_face(tester).mood, TutorMood.attentive); // answered: not asking
-    expect(gestures.last, TutorGesture.blink);
+    expect(_face(tester).mood, TutorMood.encouraging);
+    expect(gestures, [TutorGesture.nod, TutorGesture.nod]);
     now = await _until(tester, now, clip + line.end + 50);
     expect(voice.calls, ['load', 'play']);
     expect(find.text(line.text), findsOneWidget);
@@ -1324,8 +1415,9 @@ void main() {
   });
 
   testWidgets('"Weiter": he stops if he\'s still asking, takes the answers '
-      'in with a nod, and replies as his words take the question\'s place; '
-      'a second tap does nothing', (tester) async {
+      'in with no gesture of its own (the user\'s choice), and replies as '
+      'his words take the question\'s place, his brows on "klar"; a second '
+      'tap does nothing', (tester) async {
     final page = await _open(tester);
     final look = page.presence.look;
     final q1 = await _toLevel(tester, 0);
@@ -1345,8 +1437,8 @@ void main() {
     final reply = _goalsReplyTo(b1);
     final replyVoice = page.voice(reply);
     expect(voice.calls, ['load', 'play', 'stop']);
-    expect(_face(tester).mood, TutorMood.welcome);
-    expect(gestures, [TutorGesture.nod]);
+    expect(_face(tester).mood, TutorMood.encouraging);
+    expect(gestures, isEmpty);
     expect(replyVoice.calls, ['load']);
     expect(look.activeSource, TutorLookSource.touch);
 
@@ -1356,7 +1448,7 @@ void main() {
     await tester.tap(_chip('Reisen'), warnIfMissed: false);
     await tester.pump();
     expect(_chipWidget(tester, 'Reisen').selected, isFalse);
-    expect(gestures, [TutorGesture.nod]);
+    expect(gestures, isEmpty);
     now = await _until(tester, now, pressed + _eyesUpMs + 10);
     expect(look.target, Offset.zero);
 
@@ -1370,13 +1462,14 @@ void main() {
     expect(find.text(OnboardingLine.goals.text), findsNothing);
     expect(find.byType(AnswerChip), findsNothing);
 
-    // A thoughtful glance away, and back.
+    // His brows on "klar", and only that (and his pause blinks).
     final clip = pressed + _takeInMs;
-    final glance = reply.face.firstWhere((c) => c.glance != null);
-    now = await _until(tester, now, clip + glance.at + 10);
-    expect(look.target.dy, greaterThan(0.2));
-    expect(look.target.dx.abs(), greaterThan(0.2));
+    now = await _until(tester, now, clip + 480);
+    expect(gestures, [TutorGesture.browFlash]);
     now = await _until(tester, now, clip + reply.end + _afterReplyMs - 10);
+    expect(gestures.where((g) => g != TutorGesture.blink), [
+      TutorGesture.browFlash,
+    ]);
     expect(_opacity(tester, find.text(reply.text)), 1);
     expect(_face(tester).mood, TutorMood.encouraging);
     now = await _untilShown(tester, now, OnboardingLine.style.text);
@@ -1411,12 +1504,12 @@ void main() {
   });
 
   for (final label in const [
-    'B1 · Alltag & Gespräche', // in his warm smile from the start
-    'B2 · Fließend & sicher', // proud first: the moment he'd smile never came
-    'A0 · Ganz neu', // encouraging
+    'B1 · Alltag & Gespräche',
+    'C1+ · Fortgeschritten', // proud: its own sequence plays out first
+    'A0 · Ganz neu',
   ]) {
     testWidgets('a closing line whose voice stalled ($label): the page goes on '
-        'without it, smiling, and it can\'t start over the mic', (
+        'without it, attentive, and it can\'t start over the mic', (
       tester,
     ) async {
       final page = await _open(tester, stalls: true);
@@ -1441,7 +1534,7 @@ void main() {
       expect(page.presence.lipSync.viseme, TutorViseme.closed);
       now = await _until(tester, now, end + _afterClosingMs + _clearMs + 40);
       expect(page.done, hasLength(1));
-      expect(page.presence.handedOverMood, TutorMood.welcome);
+      expect(page.presence.handedOverMood, TutorMood.attentive);
       expect(page.presence.lipSync.viseme, TutorViseme.rest);
       await _until(tester, now, now + 3000);
     });
@@ -1450,7 +1543,7 @@ void main() {
   for (final slow in [false, true]) {
     final what = slow ? 'that is too slow' : "that can't load";
     testWidgets('a closing line $what goes by without his voice, its face and '
-        'its words on the page\'s clock, and still hands him on smiling', (
+        'its words on the page\'s clock, and still hands him on', (
       tester,
     ) async {
       const line = OnboardingLine.closing;
@@ -1480,13 +1573,14 @@ void main() {
       );
       expect(page.voice(line).calls, ['load']);
       expect(page.done.single.learningStyles, [LearningStyle.freeSpeaking]);
-      expect(page.presence.handedOverMood, TutorMood.welcome);
+      expect(page.presence.handedOverMood, TutorMood.attentive);
       await _until(tester, now, now + 3000);
     });
   }
 
-  testWidgets('the third question ends in a happy beat, unless something has '
-      'been picked by then', (tester) async {
+  testWidgets('the third question: curious a moment after it, then '
+      'encouraging while the learner chooses (no happy beat, no idle '
+      'glances); picked early, he is encouraging at once', (tester) async {
     for (final early in [false, true]) {
       final page = await _open(tester);
       final look = page.presence.look;
@@ -1504,28 +1598,30 @@ void main() {
       expect(look.autoGlances, isFalse); // not while he replied, nor now
       const line = OnboardingLine.style;
       final clip = now + _speakMs;
+      expect(_face(tester).mood, TutorMood.attentive);
       if (early) {
         now = await _until(tester, now, clip + 300);
         await tester.tap(_chip('Sanfte Korrekturen'));
+        await tester.pump();
+        expect(_face(tester).mood, TutorMood.encouraging);
         now = await _until(tester, now, clip + line.end + 700);
-        expect(_face(tester).mood, TutorMood.attentive);
+        expect(_face(tester).mood, TutorMood.encouraging);
       } else {
         now = await _until(tester, now, clip + line.end + 20);
-        expect(_face(tester).mood, TutorMood.welcome);
-        // Then curious again, until something is picked.
-        now = await _until(tester, now, clip + line.end + 1520);
         expect(_face(tester).mood, TutorMood.asking);
+        now = await _until(tester, now, clip + line.end + _askHoldMs + 20);
+        expect(_face(tester).mood, TutorMood.encouraging);
       }
-      now = await _until(tester, now, clip + line.end + 1600);
-      expect(look.autoGlances, isTrue);
-      await _until(tester, now, now + 6000);
+      now = await _until(tester, now, clip + line.end + 6000);
+      expect(look.autoGlances, isFalse);
+      expect(_face(tester).mood, TutorMood.encouraging);
       await tester.pumpWidget(const SizedBox());
     }
   });
 
   testWidgets('all the way through: the answers in the order picked, a reply '
-      'to each, the closing line, and the page hands him on smiling, his '
-      'words gone', (tester) async {
+      'to each, the closing line (attentive, a closing nod on "loslegen"), '
+      'and the page hands him on attentive, his words gone', (tester) async {
     final page = await _open(tester);
     final q1 = await _toLevel(tester, 0);
     var now = await _until(tester, q1, q1 + 1000);
@@ -1557,9 +1653,9 @@ void main() {
     await tester.pump();
     final pressed = now;
     final clip = pressed + _takeInMs;
-    // He takes it in with a nod, his eyes coming up.
+    // He takes it in without a gesture of its own, his eyes coming up.
     expect(_face(tester).mood, TutorMood.encouraging);
-    expect(gestures, [TutorGesture.nod]);
+    expect(gestures, isEmpty);
     now = await _until(tester, now, pressed + _eyesUpMs + 10);
     expect(page.presence.look.target, Offset.zero);
     now = await _until(tester, now, clip - 10);
@@ -1567,30 +1663,27 @@ void main() {
     now = await _until(tester, now, clip + 10);
     expect(voice.calls, ['load', 'play']);
     expect(voice.track, same(line.mouth));
-    expect(_face(tester).mood, TutorMood.proud);
+    expect(_face(tester).mood, TutorMood.attentive);
     now = await _untilShown(tester, now, line.text);
     expect(now - pressed, inInclusiveRange(_clearMs, _clearMs + 50));
     expect(find.text(OnboardingLine.style.text), findsNothing);
     expect(find.byType(AnswerChip), findsNothing);
     expect(_english(tester), isEmpty);
-    // Proud, a look at the picture he has, a nod to how they learn, warm at
-    // the end.
+    // Attentive throughout, a blink in the pause after "an", the closing
+    // nod on "loslegen".
     for (final cue in line.face) {
       if (clip + cue.at < now) continue;
       now = await _until(tester, now, clip + cue.at + 10);
       if (cue.mood case final m?) expect(_face(tester).mood, m);
       if (cue.gesture case final g?) expect(gestures.last, g);
-      if (cue.glance case final g?) {
-        expect(page.presence.look.target.dx, closeTo(g.dx, 0.01));
-      }
     }
-    expect(_face(tester).mood, TutorMood.welcome);
+    expect(_face(tester).mood, TutorMood.attentive);
+    expect(gestures, [TutorGesture.blink, TutorGesture.nod]);
 
-    // A beat after it, with a blink, his words leave; then he's handed on,
-    // smiling.
-    now = await _until(tester, now, clip + line.end + _afterBlinkMs + 10);
-    expect(gestures.last, TutorGesture.blink);
+    // A beat after it (no blink of the page's) his words leave, he settles
+    // back to attentive, and he's handed on.
     now = await _until(tester, now, clip + line.end + _afterClosingMs - 10);
+    expect(gestures, [TutorGesture.blink, TutorGesture.nod]);
     expect(_opacity(tester, find.text(line.text)), 1);
     now = await _until(tester, now, clip + line.end + _afterClosingMs + 200);
     expect(page.done, isEmpty);
@@ -1607,7 +1700,7 @@ void main() {
         ],
       ),
     ]);
-    expect(page.presence.handedOverMood, TutorMood.welcome);
+    expect(page.presence.handedOverMood, TutorMood.attentive);
     expect(page.presence.lipSync.viseme, TutorViseme.rest);
     expect(page.presence.lipSync.level, 0);
     await _until(tester, now, now + 3000);
@@ -1659,13 +1752,13 @@ void main() {
       expect(voice.calls, ['load', 'play']);
     }
     now = await _until(tester, now, shown + _aheadMs + 50);
-    expect(_face(tester).mood, TutorMood.proud);
-    expect(_face(tester).onTapReact, isFalse); // no wink at being cut short
+    expect(_face(tester).mood, TutorMood.attentive);
+    expect(_face(tester).onTapReact, isFalse); // no gesture at being cut short
     page.presence.lipSync.set(viseme: TutorViseme.open, level: 0.6);
     await _tapAnywhere(tester);
     expect(voice.calls, ['load', 'play', 'stop']);
     expect(page.presence.lipSync.viseme, TutorViseme.closed);
-    expect(_face(tester).mood, TutorMood.welcome); // handed over smiling
+    expect(_face(tester).mood, TutorMood.attentive); // settled back
     final tapped = now;
     now = await _until(tester, now, tapped + _clearMs - 20);
     expect(page.done, isEmpty);
@@ -1673,7 +1766,7 @@ void main() {
     expect(page.done.single.cefrLevel, CefrLevel.a0);
     expect(page.done.single.goals, [LearningGoal.travel]);
     expect(page.done.single.learningStyles, [LearningStyle.freeSpeaking]);
-    expect(page.presence.handedOverMood, TutorMood.welcome);
+    expect(page.presence.handedOverMood, TutorMood.attentive);
     expect(page.presence.lipSync.viseme, TutorViseme.rest);
     await _until(tester, now, now + 15000);
     expect(page.done, hasLength(1));
@@ -1731,12 +1824,12 @@ void main() {
     await tester.tap(_weiter);
     await tester.pump();
     final clip = now + _takeInMs;
-    // Right before his nod on "Lernstil".
+    // Right before his closing nod on "loslegen".
     final nod = line.face.firstWhere((c) => c.gesture == TutorGesture.nod);
     now = await _until(tester, now, clip + nod.at - 60);
     final gestures = _gestures(tester);
     await _tapAnywhere(tester);
-    expect(_face(tester).mood, TutorMood.welcome);
+    expect(_face(tester).mood, TutorMood.attentive);
     now = await _until(tester, now, now + _clearMs + 40);
     expect(page.done, hasLength(1));
     await _until(tester, now, now + 12000);
@@ -1765,7 +1858,9 @@ void main() {
     await _tapAnywhere(tester);
     final tapped = now;
     expect(page.voice(line).calls, ['load', 'play', 'stop']);
-    expect(_face(tester).mood, TutorMood.welcome);
+    // The page settles him back to attentive (his face lets Proud's own
+    // sequence end first, if it still plays: not in these tests, no face).
+    expect(_face(tester).mood, TutorMood.attentive);
     // A second one while the words leave changes nothing: no wink as he's
     // handed on.
     now = await _until(tester, now, tapped + 150);
@@ -1775,7 +1870,7 @@ void main() {
     expect(page.done, isEmpty);
     now = await _until(tester, now, tapped + _clearMs + 40);
     expect(page.done.single.cefrLevel, CefrLevel.c1);
-    expect(page.presence.handedOverMood, TutorMood.welcome);
+    expect(page.presence.handedOverMood, TutorMood.attentive);
     await _until(tester, now, now + 12000);
     expect(page.done, hasLength(1));
     expect(page.voice(line).calls, ['load', 'play', 'stop']);
@@ -1797,12 +1892,19 @@ void main() {
     final clip = now + _takeInMs;
     now = await _until(tester, now, clip + 10);
     expect(page.voice(line).calls, ['load', 'play']);
-    expect(_face(tester).mood, TutorMood.proud);
+    expect(_face(tester).mood, TutorMood.encouraging); // B2's
     now = await _until(tester, now, clip + line.clearAt! + 20);
     expect(_opacity(tester, find.text(line.text)), 1);
+    now = await _until(
+      tester,
+      now,
+      clip + line.end + _settleAfterClosingMs - 20,
+    );
+    expect(_face(tester).mood, TutorMood.encouraging);
     now = await _until(tester, now, clip + line.end + _afterClosingMs - 20);
     expect(_opacity(tester, find.text(line.text)), 1);
-    expect(_face(tester).mood, TutorMood.welcome);
+    // Settled just after his voice ended, before his words leave.
+    expect(_face(tester).mood, TutorMood.attentive);
     expect(page.done, isEmpty);
     now = await _until(tester, now, clip + line.end + _afterClosingMs + 40);
     expect(page.done, hasLength(1));
@@ -1844,11 +1946,10 @@ void main() {
     await tester.tap(_chip('B1 · Alltag & Gespräche'));
     await tester.pump();
     final picked = now;
-    // He has taken it in, and waits a little for his voice (his smile
-    // comes with his first word).
+    // He has taken it in, and waits a little for his voice.
     now = await _until(tester, now, picked + _takeInMs + _patienceMs - 10);
     expect(_opacity(tester, find.text(OnboardingLine.level.text)), 1);
-    expect(_face(tester).mood, TutorMood.attentive);
+    expect(_face(tester).mood, TutorMood.encouraging);
     // Then the line goes by without it, at the same pace.
     final clip = picked + _takeInMs + _patienceMs;
     now = await _untilShown(tester, now, reply.text);
@@ -1990,30 +2091,31 @@ void main() {
     final page = await _open(tester, loads: false);
     final look = page.presence.look;
     const bridge = OnboardingLine.bridge;
-    var now = await _until(
-      tester,
-      0,
-      _bridgeClip + bridge.chipsAt! - _bridgeLookLeadMs + 10,
-    );
-    expect(look.activeSource, TutorLookSource.event);
-    now = await _until(tester, now, _offersFrom - 10);
+    var now = await _until(tester, 0, _offersFrom - 10);
     expect(_opacity(tester, _chip(_full)), 0);
     now = await _until(tester, now, _offersFrom + 50);
     expect(_opacity(tester, _chip(_full)), greaterThan(0));
-    now = await _until(tester, now, _bridgeClip + bridge.eyesBack! + 130);
-    expect(look.activeSource, isNot(TutorLookSource.event));
+    now = await _until(tester, now, _bridgeClip + bridge.askAt! + 10);
     expect(_face(tester).mood, TutorMood.asking);
+    now = await _untilLooking(
+      tester,
+      look,
+      now,
+      _bridgeClip + bridge.end + _askHoldMs + 10,
+    );
+    expect(_face(tester).mood, TutorMood.encouraging);
+    expect(_lookingDown(look), isTrue);
 
     const line = OnboardingLine.level;
     final q1 = await _toLevel(tester, now);
     final clip = q1 + _speakMs;
-    now = await _until(tester, q1, clip + line.eyesBack! - 10);
-    expect(look.activeSource, TutorLookSource.event);
-    now = await _until(tester, now, clip + line.eyesBack! + 10);
-    expect(look.activeSource, isNot(TutorLookSource.event));
-    now = await _until(tester, now, clip + line.end + 1100);
-    expect(look.autoGlances, isTrue);
+    now = await _until(tester, q1, clip + line.askAt! - 10);
+    expect(_face(tester).mood, TutorMood.attentive);
+    now = await _until(tester, now, clip + line.askAt! + 10);
     expect(_face(tester).mood, TutorMood.asking);
+    now = await _until(tester, now, clip + line.end + _askHoldMs + 10);
+    expect(_face(tester).mood, TutorMood.encouraging);
+    expect(look.autoGlances, isFalse);
     // His reply too: its words, its face and the beat after it.
     now = await _answerLevel(tester, now);
     expect(find.text(OnboardingLine.goals.text), findsOneWidget);
@@ -2026,27 +2128,35 @@ void main() {
   testWidgets('if his voice stalls, what it times comes anyway, a little '
       'late', (tester) async {
     final page = await _open(tester, stalls: true);
-    final look = page.presence.look;
     const bridge = OnboardingLine.bridge;
-    // The bridge's answers come half a second late (without his look).
+    // The bridge's answers come half a second late.
     var now = await _until(tester, 0, _offersFrom + _stallMs - 10);
     expect(page.voice(bridge).calls, ['load', 'play']);
     expect(_opacity(tester, _chip(_full)), 0);
     now = await _until(tester, now, _offersFrom + _stallMs + 50);
     expect(_opacity(tester, _chip(_full)), greaterThan(0));
-    now = await _until(tester, now, _bridgeClip + bridge.end + _stallMs + 1100);
-    expect(look.autoGlances, isTrue);
+    now = await _until(
+      tester,
+      now,
+      _bridgeClip + bridge.end + _stallMs + _askHoldMs + 10,
+    );
+    expect(_face(tester).mood, TutorMood.encouraging);
 
     const line = OnboardingLine.level;
     final q1 = await _toLevel(tester, now);
     final clip = q1 + _speakMs;
-    now = await _until(tester, q1, clip + line.eyesBack! + _stallMs - 10);
+    now = await _until(tester, q1, clip + line.askAt! + _stallMs - 10);
     expect(page.voice(line).calls, ['load', 'play']);
-    expect(look.activeSource, TutorLookSource.event);
-    now = await _until(tester, now, clip + line.eyesBack! + _stallMs + 10);
-    expect(look.activeSource, isNot(TutorLookSource.event));
-    now = await _until(tester, now, clip + line.end + _stallMs + 1100);
-    expect(look.autoGlances, isTrue);
+    expect(_face(tester).mood, TutorMood.attentive);
+    now = await _until(tester, now, clip + line.askAt! + _stallMs + 10);
+    expect(_face(tester).mood, TutorMood.asking);
+    now = await _until(
+      tester,
+      now,
+      clip + line.end + _stallMs + _askHoldMs + 10,
+    );
+    expect(_face(tester).mood, TutorMood.encouraging);
+    expect(page.presence.look.autoGlances, isFalse);
     await _until(tester, now, now + 7000);
   });
 
@@ -2155,7 +2265,7 @@ void main() {
     expect(page.voice(_replyTo(b2)).calls, ['load']);
     now = await _until(tester, now, picked + _takeInMs + 10);
     expect(page.voice(_replyTo(b2)).calls, ['load', 'play']);
-    expect(_face(tester).mood, TutorMood.proud);
+    expect(_face(tester).mood, TutorMood.encouraging);
     final clip = picked + _takeInMs;
     now = await _until(tester, now, clip + _replyTo(b2).clearAt! - 10);
     expect(_opacity(tester, find.text(OnboardingLine.level.text)), 1);
@@ -2798,36 +2908,29 @@ void main() {
     }
   }
 
-  testWidgets('his nostrils widen with the breath before he speaks and on a '
-      'word he nods on, never twice within 2.5 s; not with reduce motion', (
-    tester,
-  ) async {
+  testWidgets('login and intro make no nostril flare (not one of the Lesson '
+      'demo\'s gestures), with motion or without', (tester) async {
     for (final reduceMotion in [false, true]) {
       await _open(tester, reduceMotion: reduceMotion);
-      final clock = tester.binding.clock;
-      final t0 = clock.now();
-      final flares = <int>[];
-      final sub = _face(tester).gestures!
-          .where((g) => g == TutorGesture.flare)
-          .listen((_) => flares.add(clock.now().difference(t0).inMilliseconds));
-      // The breath before the bridge: a quarter of a second before it.
-      var now = await _until(tester, 0, _bridgeClip - 10);
-      expect(flares, reduceMotion ? isEmpty : hasLength(1));
-      if (!reduceMotion) {
-        expect(flares.single, closeTo(_bridgeClip - 250, 40));
-        final q1 = await _toLevel(tester, now);
+      final gestures = _gestures(tester);
+      var now = 0;
+      if (reduceMotion) {
+        now = await _until(tester, now, 12000);
+      } else {
+        final q1 = await _toLevel(tester, 0);
         now = await _until(tester, q1, q1 + 1000);
-        // Answered a second after he breathed in for the question: no
-        // second breath so soon for the reply, but one on a word he nods on.
         now = await _answerLevel(tester, now);
         now = await _until(tester, now, now + 6000);
-        expect(flares.length, greaterThanOrEqualTo(3));
-        for (var i = 1; i < flares.length; i++) {
-          expect(flares[i] - flares[i - 1], greaterThanOrEqualTo(2500));
-        }
       }
+      expect(gestures, isNot(contains(TutorGesture.flare)));
+      expect(
+        gestures,
+        everyElement(
+          isIn([TutorGesture.nod, TutorGesture.browFlash, TutorGesture.blink]),
+        ),
+      );
+      if (reduceMotion) expect(gestures, isEmpty);
       await _until(tester, now, now + 3000);
-      unawaited(sub.cancel());
       await tester.pumpWidget(const SizedBox());
     }
   });

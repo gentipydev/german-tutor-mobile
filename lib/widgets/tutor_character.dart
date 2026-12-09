@@ -76,7 +76,33 @@ class TutorCharacter extends StatefulWidget {
     this.followTouch = false,
     this.onTapReact = false,
     this.onShown,
+    this.calm = false,
+    this.handingOver = false,
   });
+
+  /// Login and intro's manner (the user's brief, 2026-12-08), for the
+  /// sign-in and onboarding pages; the tutor and Lesson pages keep the
+  /// lesson's. His eyes stay open almost all the time: single blinks only
+  /// ([TutorBlinks.calm]: every 3 to 6 s at random, never two within
+  /// [TutorBlinks.calmSpacing]), none while he speaks but the one a page
+  /// sends at a pause in his line, none while a gesture plays, and a blink
+  /// with a big eye jump only 3 s or more after the last. One gesture at a
+  /// time, and none of those the Lesson screen's demo doesn't make there:
+  /// no wink, double or partial blink, no nostril flare ([GestureTurns]). A
+  /// tap on his face gets a brow flash or a nod, in turn, not while he
+  /// speaks.
+  final bool calm;
+
+  /// The page is handing him to the next one (its words leaving): with
+  /// [calm], blinks wait, so none lands on the switch; one owed comes a
+  /// moment after the next page has him ([TutorBlinks.afterHandOver]). The
+  /// onboarding sets it after its closing line (2026-12-08).
+  final bool handingOver;
+
+  /// Checks only: what the face does, as it does it ("mood asking", "fire
+  /// nod", "skip wink (calm)", "blink random", "idle shift"…).
+  @visibleForTesting
+  static void Function(String event)? debugFaceLog;
 
   /// The Rive artboard's size: the face is drawn to fit its box at this
   /// aspect, centred (`Fit.contain`).
@@ -168,12 +194,39 @@ class _TutorCharacterState extends State<TutorCharacter>
   final _blinks = TutorBlinks();
   final _idle = TutorIdle();
 
-  /// The eyes' small dip with a nod, and Proud's own nod (which a nod sent
-  /// with it would stack on).
+  /// The eyes' small dip with a nod; the gestures a mood makes by itself
+  /// (Proud's and Reassuring's nods, Asking's tilt), which one sent with it
+  /// would stack on; Reassuring's lids, a touch lower.
   final _nodGaze = NodGaze();
-  final _proudNod = ProudNod();
+  final _moodGestures = MoodGestures();
+  final _moodLids = MoodLids();
 
   final _tap = TutorTapReaction();
+
+  // The face's own clock (the look's frames), for [calm]'s turns and holds.
+  Duration _clock = Duration.zero;
+  late final _turns = GestureTurns(() => _clock);
+  final _voice = VoiceActivity();
+  int _shifts = 0;
+
+  /// The mood his face shows: [TutorCharacter.mood], except that, calm,
+  /// Proud's own sequence (its eyes closing and opening again) plays out
+  /// before he takes on the next ([_moodDeferred]): left while its lids are
+  /// closed, they would blend away half transparent.
+  late TutorMood _moodOnFace = widget.mood;
+  bool _moodDeferred = false;
+
+  static void _debug(String event) => TutorCharacter.debugFaceLog?.call(event);
+
+  /// Whether he speaks now, as far as his face goes ([VoiceActivity]).
+  bool get _speaking {
+    final lips = widget.lipSync;
+    return lips != null && _voice.speaking(lips);
+  }
+
+  /// Calm: whether a gesture plays now, his own or a mood's own nod
+  /// (Proud's, Reassuring's).
+  bool get _gesturing => _turns.busy || _moodGestures.skips(TutorGesture.nod);
 
   // Drawn for [TutorCharacter.shownAfter] since it loaded ([_noteDrawn]).
   bool _shown = false;
@@ -207,7 +260,9 @@ class _TutorCharacterState extends State<TutorCharacter>
   @override
   void initState() {
     super.initState();
-    _proudNod.moodChanged(widget.mood);
+    _blinks.calm = widget.calm;
+    _moodGestures.moodChanged(widget.mood);
+    _moodLids.moodChanged(widget.mood);
     _gestureSubscription = widget.gestures?.listen(_play);
     widget.lipSync?.addListener(_syncLipSync);
     _listenCues();
@@ -223,6 +278,8 @@ class _TutorCharacterState extends State<TutorCharacter>
   @override
   void didUpdateWidget(TutorCharacter oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // Another page has him (TutorPresence): its manner from now on.
+    if (widget.calm != oldWidget.calm) _blinks.calm = widget.calm;
     if (widget.gestures != oldWidget.gestures) {
       _gestureSubscription?.cancel();
       _gestureSubscription = widget.gestures?.listen(_play);
@@ -237,11 +294,31 @@ class _TutorCharacterState extends State<TutorCharacter>
       _syncLookTicker();
     }
     if (widget.mood != oldWidget.mood) {
-      _blinks.took(widget.mood);
-      _proudNod.moodChanged(widget.mood);
-      _flex.moodChanged(oldWidget.mood, widget.mood);
+      if (widget.calm &&
+          _moodOnFace == TutorMood.proud &&
+          _moodGestures.ownSequence &&
+          !context.reduceMotion) {
+        // Proud's eyes are closing or closed: the next mood waits for them.
+        _moodDeferred = true;
+      } else {
+        _takeOn(widget.mood);
+      }
     }
     _sync();
+  }
+
+  /// His face takes on [mood].
+  void _takeOn(TutorMood mood) {
+    _moodDeferred = false;
+    final was = _moodOnFace;
+    if (mood == was) return;
+    _moodOnFace = mood;
+    _blinks.took(mood);
+    _moodGestures.moodChanged(mood);
+    _moodLids.moodChanged(mood);
+    _flex.moodChanged(was, mood);
+    // A settled face (no look ticker) still shows the mood's lids.
+    if (!_lookTicker.isActive) _writeLook(0, 0);
   }
 
   void _onLoaded(RiveLoaded state) {
@@ -313,11 +390,29 @@ class _TutorCharacterState extends State<TutorCharacter>
     if (look == null) return;
     final dt = elapsed - _lastTick;
     _lastTick = elapsed;
+    _clock += dt;
+    _voice.advance(dt);
+    // Proud's own sequence is over: the mood asked for in it comes now.
+    if (_moodDeferred && !_moodGestures.ownSequence) {
+      _takeOn(widget.mood);
+      _sync();
+    }
     look.advance(dt);
     _blinkOnGlance(look.target);
     // Never quite still: a slow sway of his head and small shifts of his
-    // eyes, on top of wherever the look has them.
-    _idle.advance(dt, eyesFree: !look.aimed, interest: look.interest);
+    // eyes, on top of wherever the look has them. Listening (attentive), his
+    // gaze stays on the learner; calm (login and intro), the small shifts go
+    // on in it too, as the brief asks of every moment between gestures.
+    _idle.advance(
+      dt,
+      eyesFree:
+          !look.aimed && (widget.calm || _moodOnFace != TutorMood.attentive),
+      interest: look.interest,
+    );
+    if (_idle.shifts != _shifts) {
+      _shifts = _idle.shifts;
+      _debug('idle shift');
+    }
     _nodGaze.advance(dt);
     _writeLook(
       (look.x + _idle.sway).clamp(-1.0, 1.0),
@@ -330,10 +425,16 @@ class _TutorCharacterState extends State<TutorCharacter>
 
   /// Random blinks.
   void _tickLife(Duration dt) {
+    final calm = widget.calm;
+    // Calm: Proud's own closing of the eyes counts as a blink, so the next
+    // comes a while after they open again.
+    if (calm && _moodGestures.ownSequence) _blinks.played();
     final blink = _blinks.advance(
       dt,
       talking: widget.talking,
-      hold: _blinksItself.contains(widget.mood),
+      hold:
+          _blinksItself ||
+          (calm && (_speaking || _gesturing || widget.handingOver)),
     );
     // Older assets have no "appBlinks": there the Rive pattern blinks.
     if (blink != null && _appBlinks != null) {
@@ -343,6 +444,7 @@ class _TutorCharacterState extends State<TutorCharacter>
           : blink.half && _triggers[TutorGesture.halfBlink] != null
           ? TutorGesture.halfBlink
           : TutorGesture.blink;
+      _debug('blink random ${gesture.name}');
       _triggers[gesture]?.trigger();
     }
   }
@@ -350,7 +452,9 @@ class _TutorCharacterState extends State<TutorCharacter>
   /// People blink as their eyes jump far: a jump of the eyes' target this
   /// big (share of the gaze's range) brings a blink with it, unless one was
   /// played in the last [_glanceBlinkGap] (a page that blinks with its own
-  /// glance, as the sign-in and onboarding do, keeps its one blink).
+  /// glance, as the sign-in and onboarding do, keeps its one blink). Calm:
+  /// not while he speaks or a gesture plays, and not within
+  /// [TutorBlinks.calmCatchUp] of the last.
   static const _glanceBlinkJump = 0.6;
   static const _glanceBlinkGap = Duration(milliseconds: 1500);
   Offset _eyeTarget = Offset.zero;
@@ -359,20 +463,29 @@ class _TutorCharacterState extends State<TutorCharacter>
     final jump = (target - _eyeTarget).distance;
     _eyeTarget = target;
     if (jump < _glanceBlinkJump || _appBlinks == null) return;
-    if (_blinks.sinceLast < _glanceBlinkGap) return;
-    if (_blinksItself.contains(widget.mood)) return;
-    _fire(TutorGesture.blink);
+    if (_blinksItself) return;
+    if (widget.calm) {
+      if (_speaking || _gesturing || widget.handingOver) return;
+      if (_blinks.sinceLast < TutorBlinks.calmCatchUp) return;
+      // Not for a finger: a tap's own gesture comes a moment later.
+      if (widget.look?.activeSource == TutorLookSource.touch) return;
+    } else if (_blinks.sinceLast < _glanceBlinkGap) {
+      return;
+    }
+    _fire(TutorGesture.blink, from: 'glance');
   }
 
-  /// Moods whose own pose closes the eyes: a random blink on top would
-  /// stutter.
-  static const _blinksItself = {
-    TutorMood.thinking,
-    TutorMood.delighted,
-    TutorMood.amused,
-    TutorMood.proud,
-    TutorMood.greeting,
-    TutorMood.hello,
+  /// Whether the mood's own pose closes the eyes now: a random blink on top
+  /// would stutter. Proud only while its own sequence plays (its eyes close
+  /// and open in it), then it blinks as usual; Thinking keeps its eyes open
+  /// and blinks as usual (2026-12-08).
+  bool get _blinksItself => switch (_moodOnFace) {
+    TutorMood.proud => _moodGestures.ownSequence,
+    TutorMood.delighted ||
+    TutorMood.amused ||
+    TutorMood.greeting ||
+    TutorMood.hello => true,
+    _ => false,
   };
 
   void _writeLook(double x, double y, [double? eyeX, double? eyeY]) {
@@ -381,9 +494,12 @@ class _TutorCharacterState extends State<TutorCharacter>
     // Older assets have no gaze inputs; the eyes then just stay put.
     // Moods that already move the eyes leave less room, so the two never
     // stack into an iris cut at the corner or rolled under the lid.
-    final budget = _eyeBudget[widget.mood] ?? (x: 1.0, up: 1.0, down: 1.0);
+    final budget = _eyeBudget[_moodOnFace] ?? (x: 1.0, up: 1.0, down: 1.0);
     final ex = (eyeX ?? x).clamp(-budget.x, budget.x);
-    final ey = (eyeY ?? y).clamp(-budget.down, budget.up);
+    // The mood's own lids (Reassuring's, a touch lower) come on top, eased
+    // with the face; a settled face (no look ticker) shows them at once.
+    final lids = _lookTicker.isActive ? _moodLids.dy : _moodLids.target;
+    final ey = (eyeY ?? y).clamp(-budget.down, budget.up) + lids;
     if (_gazeX?.value != ex) _gazeX?.value = ex;
     if (_gazeY?.value != ey) _gazeY?.value = ey;
   }
@@ -404,13 +520,21 @@ class _TutorCharacterState extends State<TutorCharacter>
     final gesture = _tap.up(
       e.localPosition,
       DateTime.now(),
-      talking: widget.talking,
+      talking: widget.talking || (widget.calm && _speaking),
+      calm: widget.calm,
     );
-    if (gesture != null) _play(gesture);
+    if (gesture == null) return;
+    // Calm: a reaction waits its turn, 1.5 s after the last gesture began.
+    if (widget.calm && (!_turns.allowsReaction(gesture) || _gesturing)) {
+      _debug('skip ${gesture.name} (face tap, too soon)');
+      return;
+    }
+    _play(gesture);
   }
 
   void _sync() {
-    final mood = widget.mood.name;
+    final mood = _moodOnFace.name;
+    if (_mood != null && _mood?.value != mood) _debug('mood $mood');
     final changed = _isTalking?.value != widget.talking || _mood?.value != mood;
     _isTalking?.value = widget.talking;
     _mood?.value = mood;
@@ -426,6 +550,8 @@ class _TutorCharacterState extends State<TutorCharacter>
 
   void _syncLipSync() {
     if (!mounted) return;
+    final lips = widget.lipSync;
+    if (lips != null) _voice.changed(lips);
     if (_applyLipSync() && context.reduceMotion) _settle();
   }
 
@@ -474,11 +600,14 @@ class _TutorCharacterState extends State<TutorCharacter>
   bool _onFrame(double seconds) {
     if (!mounted) return false;
     _noteDrawn();
-    // Proud's own nod runs on the face's frames, as the Rive file plays it.
-    _proudNod.advance(Duration(microseconds: (seconds * 1e6).round()));
+    // The mood's own nod and lids run on the face's frames, as the Rive file
+    // plays them.
+    final frame = Duration(microseconds: (seconds * 1e6).round());
+    _moodGestures.advance(frame);
+    _moodLids.advance(frame);
     final lipSync = widget.lipSync;
     if (lipSync == null || !_motion) return false;
-    _flex.advance(seconds, lipSync, widget.mood);
+    _flex.advance(seconds, lipSync, _moodOnFace);
     _writeMouth();
     return _flex.showing;
   }
@@ -501,9 +630,11 @@ class _TutorCharacterState extends State<TutorCharacter>
 
   void _play(TutorGesture gesture) {
     if (!mounted || context.reduceMotion) return;
-    if (gesture == TutorGesture.nod) {
-      // A mood set in the same moment (Proud with a lesson's `correct`)
-      // reaches the face only with this frame's rebuild: decide after it.
+    if (gesture == TutorGesture.nod || gesture == TutorGesture.tilt) {
+      // A mood set in the same moment (Proud with a lesson's `correct`,
+      // Asking with a question's tilt) reaches the face only with this
+      // frame's rebuild: decide after it, as the mood may make the gesture
+      // itself ([MoodGestures]).
       SchedulerBinding.instance
         ..addPostFrameCallback((_) => _fire(gesture))
         ..ensureVisualUpdate();
@@ -512,11 +643,40 @@ class _TutorCharacterState extends State<TutorCharacter>
     _fire(gesture);
   }
 
-  void _fire(TutorGesture gesture) {
+  /// Plays [gesture] now, unless something keeps it back. [from] says who
+  /// sent a blink, for checks.
+  void _fire(TutorGesture gesture, {String from = 'sent'}) {
     if (!mounted || context.reduceMotion) return;
-    // Proud nods by itself: one sent with it would make the dip twice as
-    // long (the user's choice, 2026-12-04).
-    if (_proudNod.skips(gesture)) return;
+    // Proud and Reassuring nod by themselves, Asking tilts its head: one sent
+    // with them would stack on theirs (the user's choice for Proud,
+    // 2026-12-04).
+    if (_moodGestures.skips(gesture)) {
+      _debug('skip ${gesture.name} (the mood makes it)');
+      return;
+    }
+    if (widget.calm) {
+      if (GestureTurns.banned.contains(gesture)) {
+        _debug('skip ${gesture.name} (not in login or intro)');
+        return;
+      }
+      // A blink at a pause in his line: not right after another, not in a
+      // gesture, not while the mood closes the eyes itself.
+      if (gesture == TutorGesture.blink &&
+          (_blinks.sinceLast < TutorBlinks.calmSpacing ||
+              _gesturing ||
+              _blinksItself ||
+              widget.handingOver)) {
+        _debug('skip blink $from (${_gesturing ? 'gesture' : 'too soon'})');
+        return;
+      }
+      // One at a time: also not in a mood's own nod (Proud's, Reassuring's).
+      if (!_turns.allows(gesture) ||
+          (GestureTurns.moves(gesture) &&
+              _moodGestures.skips(TutorGesture.nod))) {
+        _debug('skip ${gesture.name} (one at a time)');
+        return;
+      }
+    }
     if (gesture
         case TutorGesture.blink ||
             TutorGesture.halfBlink ||
@@ -527,6 +687,10 @@ class _TutorCharacterState extends State<TutorCharacter>
     final trigger = _triggers[gesture];
     if (trigger == null) return;
     trigger.trigger();
+    _turns.played(gesture);
+    _debug(
+      gesture == TutorGesture.blink ? 'blink $from' : 'fire ${gesture.name}',
+    );
     if (gesture == TutorGesture.nod) _nodGaze.start();
   }
 
@@ -544,8 +708,14 @@ class _TutorCharacterState extends State<TutorCharacter>
   void _settle() {
     final controller = _controller;
     if (controller == null) return;
+    // A value just written to the view model reaches the state machine's
+    // conditions on an advance, and the transition it takes starts on the
+    // next: a second jump lets a mood or a mouth that has just changed finish
+    // its blend (2026-12-08: with one, a settled face kept the mood before).
+    // Every loop in the file is at rest at 20 s as at 10 s.
     controller.stateMachine
       ..advanceAndApply(0)
+      ..advanceAndApply(_settleSeconds)
       ..advanceAndApply(_settleSeconds);
     controller.scheduleRepaint();
   }
@@ -628,6 +798,9 @@ class TutorTapReaction {
     TutorGesture.wink,
     TutorGesture.nod,
   ];
+
+  /// Login and intro's: no wink (the user's brief, 2026-12-08).
+  static const calmGestures = [TutorGesture.browFlash, TutorGesture.nod];
   static const throttle = Duration(seconds: 3);
   static const maxTapTime = Duration(milliseconds: 250);
   static const maxTapMove = 12.0;
@@ -642,8 +815,14 @@ class TutorTapReaction {
     _downTime = time;
   }
 
-  /// The gesture to play for this pointer-up, or null.
-  TutorGesture? up(Offset position, DateTime time, {required bool talking}) {
+  /// The gesture to play for this pointer-up, or null. [calm]: login and
+  /// intro's ([calmGestures]).
+  TutorGesture? up(
+    Offset position,
+    DateTime time, {
+    required bool talking,
+    bool calm = false,
+  }) {
     final downAt = _downAt, downTime = _downTime;
     _downAt = null;
     _downTime = null;
@@ -655,8 +834,9 @@ class TutorTapReaction {
     final last = _last;
     if (last != null && time.difference(last) < throttle) return null;
     _last = time;
-    final gesture = gestures[_next];
-    _next = (_next + 1) % gestures.length;
+    final turns = calm ? calmGestures : gestures;
+    final gesture = turns[_next % turns.length];
+    _next = (_next + 1) % turns.length;
     return gesture;
   }
 }

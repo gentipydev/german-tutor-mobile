@@ -159,6 +159,9 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     _session.addListener(_onSession);
     _carried = _nico.handedOverMood;
     _nico.handedOverMood = null;
+    // The sign-in and onboarding pages move his look as the Lesson demo
+    // does; this page keeps the motion it has (2026-12-08).
+    _look.natural = false;
     if (_carried != null) {
       // Eyes on the learner while he smiles; idle glances once he lets go.
       _look.autoGlances = false;

@@ -31,10 +31,12 @@ class FaceCue {
 /// his mouth for it and the moments in it the screen times things to. Times
 /// are ms into [clip].
 ///
-/// The questions ([bridge], [level], [goals], [style]) wait for answers. The
-/// replies ([levelReplies], [goalsReplies]) don't: they carry how he takes the
-/// answer in before he speaks ([takesIn]) and what his face does as he does
-/// ([face]), timed to the words. His reply to the last thing he asks is also
+/// The questions ([bridge], [level], [goals], [style]) wait for answers;
+/// each says where he turns curious ([askAt]). The replies ([levelReplies],
+/// [goalsReplies]) don't: they carry what his face does as he says them
+/// ([face]), timed to the words: the Lesson screen's moods and gestures,
+/// one gesture a reply and at most one blink a sentence, in its pauses (the
+/// user's brief, 2026-12-08). His reply to the last thing he asks is also
 /// the closing line ([closing] after the styles, [levelClosings] after just
 /// the level).
 ///
@@ -53,10 +55,8 @@ class OnboardingLine {
     required this.mouth,
     required this.end,
     this.hint,
-    this.eyesBack,
-    this.beat,
     this.chipsAt,
-    this.takesIn,
+    this.askAt,
     this.clearAt,
     this.face = const [],
   });
@@ -77,20 +77,14 @@ class OnboardingLine {
   /// He has said it: the voice has ended.
   final int end;
 
-  /// Where his eyes come back from the answers to the learner, for the rest
-  /// of the question.
-  final int? eyesBack;
-
-  /// The stressed word a question nods on.
-  final int? beat;
-
   /// The word its answers come in on, when they come with his voice rather
   /// than with the words (the bridge's).
   final int? chipsAt;
 
-  /// How he takes the answer in, without a word, before he replies with
-  /// this: the mood and a nod or a tilt.
-  final (TutorMood, TutorGesture)? takesIn;
+  /// A question's: where he turns curious (asking), so that its own head
+  /// tilt, which takes 0.55 s, lands on the question's last word (a tilt of
+  /// its own on top would be skipped: asking holds one).
+  final int? askAt;
 
   /// Where the question's words make way for this reply's: the pause after
   /// its first word, so the answers stay up (and can still be changed) until
@@ -103,8 +97,8 @@ class OnboardingLine {
   /// "Bevor wir loslegen: Darf ich dich kurz kennenlernen?" (2.76 s)
   ///
   /// The bridge, right after the welcome: may he get to know the learner?
-  /// The two answers come in on "Darf", and his eyes come back for
-  /// "kennenlernen?".
+  /// The two answers come in on "Darf"; he blinks once in the colon's pause
+  /// and turns curious so that his tilt lands on "kennenlernen?".
   ///
   /// How it's said:
   /// - "Bevor": the lips together for the B, a short e, the v said as an f
@@ -129,9 +123,12 @@ class OnboardingLine {
     clip: 'audio/onboarding/bridge.wav',
     // "Darf ich dich…": the answers come in.
     chipsAt: 1470,
-    // "kennenlernen?" to the learner.
-    eyesBack: 2120,
+    // Curious, his tilt on "kennenLERnen?" (2120).
+    askAt: 1690,
     end: 2710,
+    face: [
+      FaceCue(1150, gesture: TutorGesture.blink), // the ":" pause
+    ],
     mouth: VisemeTrack([
       (40, TutorViseme.bmp), // B
       (75, TutorViseme.wide), // e
@@ -184,8 +181,8 @@ class OnboardingLine {
   static const level = OnboardingLine(
     text: 'Auf welchem Niveau bist du gerade in Deutsch?',
     clip: 'audio/onboarding/level.wav',
-    // "bist du gerade in Deutsch?" to the learner.
-    eyesBack: 870,
+    // Curious, his tilt on "DEUTSCH?" (eu 1705).
+    askAt: 1250,
     end: 2000,
     mouth: VisemeTrack([
       (60, TutorViseme.open), // Au
@@ -230,8 +227,8 @@ class OnboardingLine {
   static const goals = OnboardingLine(
     text: 'Wofür möchtest du Deutsch vor allem nutzen?',
     clip: 'audio/onboarding/goals.wav',
-    // "Deutsch vor allem nutzen?" to the learner.
-    eyesBack: 1015,
+    // Curious, his tilt on "NUTzen?" (1925).
+    askAt: 1480,
     end: 2310,
     mouth: VisemeTrack([
       (30, TutorViseme.fv), // W
@@ -275,10 +272,8 @@ class OnboardingLine {
   static const style = OnboardingLine(
     text: 'Wie lernst du am liebsten?',
     clip: 'audio/onboarding/style.wav',
-    // "du am liebsten?" to the learner.
-    eyesBack: 710,
-    // "am LIEBsten".
-    beat: 1000,
+    // Curious, his tilt on "LIEBsten?" (1000).
+    askAt: 560,
     end: 1400,
     mouth: VisemeTrack([
       (55, TutorViseme.fv), // W
@@ -318,18 +313,16 @@ class OnboardingLine {
 
   /// "Perfekt… dann starten wir ganz entspannt von Grund auf." (3.46 s)
   ///
-  /// To a complete beginner: encouraging (its own gentle nods come in the
-  /// pause), reassuring for "ganz entspannt", with a nod on it.
+  /// To a complete beginner: encouraging, a blink in the pause after
+  /// "Perfekt", a nod on "entSPANNT".
   static const levelA0 = OnboardingLine(
     text: 'Perfekt… dann starten wir ganz entspannt von\u00A0Grund\u00A0auf.',
     clip: 'audio/onboarding/level_a0.wav',
-    takesIn: (TutorMood.encouraging, TutorGesture.nod),
     clearAt: 480,
     end: 3300,
     face: [
-      FaceCue(1900, mood: TutorMood.reassuring),
+      FaceCue(1000, gesture: TutorGesture.blink), // the "…" pause
       FaceCue(2450, gesture: TutorGesture.nod), // entSPANNT
-      FaceCue(3000, mood: TutorMood.encouraging),
     ],
     mouth: VisemeTrack([
       (45, TutorViseme.bmp), // P
@@ -371,20 +364,18 @@ class OnboardingLine {
   /// "Super… auf deinen Grundlagen bauen wir jetzt Schritt für Schritt
   /// auf." (4.74 s)
   ///
-  /// Encouraging, its own nods in the pause; a brow flash on "bauen", a nod
-  /// on the first "Schritt" and the brows again on the second.
+  /// Encouraging, a blink in the pause after "Super", a nod on the first
+  /// "Schritt".
   static const levelA1 = OnboardingLine(
     text:
         'Super… auf deinen Grundlagen bauen wir jetzt '
         'Schritt\u00A0für\u00A0Schritt\u00A0auf.',
     clip: 'audio/onboarding/level_a1.wav',
-    takesIn: (TutorMood.encouraging, TutorGesture.nod),
     clearAt: 500,
     end: 4560,
     face: [
-      FaceCue(2400, gesture: TutorGesture.browFlash), // BAUen
+      FaceCue(1000, gesture: TutorGesture.blink), // the "…" pause
       FaceCue(3460, gesture: TutorGesture.nod), // SCHRITT
-      FaceCue(4030, gesture: TutorGesture.browFlash), // SCHRITT
     ],
     mouth: VisemeTrack([
       (45, TutorViseme.tongue), // S
@@ -434,16 +425,14 @@ class OnboardingLine {
 
   /// "Klasse… da können wir gleich mit echten Sätzen anfangen." (3.47 s)
   ///
-  /// Happy with closed lips (welcome, which blinks twice by itself on
-  /// "Klasse"); a brow flash on "gleich", a nod on "echten".
+  /// Encouraging, a blink in the pause after "Klasse", a nod on "echten".
   static const levelA2 = OnboardingLine(
     text: 'Klasse… da können wir gleich mit\u00A0echten Sätzen anfangen.',
     clip: 'audio/onboarding/level_a2.wav',
-    takesIn: (TutorMood.welcome, TutorGesture.nod),
     clearAt: 590,
     end: 3410,
     face: [
-      FaceCue(1600, gesture: TutorGesture.browFlash), // GLEICH
+      FaceCue(1050, gesture: TutorGesture.blink), // the "…" pause
       FaceCue(2350, gesture: TutorGesture.nod), // ECHten
     ],
     mouth: VisemeTrack([
@@ -483,20 +472,16 @@ class OnboardingLine {
   /// "Stark… ab jetzt bringen wir noch mehr Fluss in deine Gespräche."
   /// (3.64 s)
   ///
-  /// A nod as he takes it in; his smile comes with the praise, happy with
-  /// closed lips (welcome: its brows go up as he says "Stark"); a brow
-  /// flash on "jetzt", a nod on "Fluss".
+  /// Encouraging, a blink in the pause after "Stark", a nod on "Fluss".
   static const levelB1 = OnboardingLine(
     text:
         'Stark… ab jetzt bringen wir noch mehr Fluss '
         'in\u00A0deine\u00A0Gespräche.',
     clip: 'audio/onboarding/level_b1.wav',
-    takesIn: (TutorMood.attentive, TutorGesture.nod),
     clearAt: 410,
     end: 3510,
     face: [
-      FaceCue(0, mood: TutorMood.welcome), // STARK
-      FaceCue(1180, gesture: TutorGesture.browFlash), // JETZT
+      FaceCue(890, gesture: TutorGesture.blink), // the "…" pause
       FaceCue(2420, gesture: TutorGesture.nod), // FLUSS
     ],
     mouth: VisemeTrack([
@@ -542,23 +527,17 @@ class OnboardingLine {
   /// "Sehr gut… dann feilen wir an Ausdruck, Tempo und feinen Nuancen."
   /// (4.02 s)
   ///
-  /// A tilt and a blink as he takes it in, then proud: its own content blink
-  /// and slow nods come in the pause. A beat for each of the three: the
-  /// brows, a nod, a tilt with delighted's raised brows (welcome).
+  /// Encouraging, a blink in the pause after "Sehr gut", a nod on "Tempo".
   static const levelB2 = OnboardingLine(
     text:
         'Sehr gut… dann feilen wir an\u00A0Ausdruck, Tempo '
         'und\u00A0feinen\u00A0Nuancen.',
     clip: 'audio/onboarding/level_b2.wav',
-    takesIn: (TutorMood.attentive, TutorGesture.tilt),
     clearAt: 540,
     end: 3950,
     face: [
-      FaceCue(0, mood: TutorMood.proud),
-      FaceCue(1740, gesture: TutorGesture.browFlash), // AUSdruck
+      FaceCue(900, gesture: TutorGesture.blink), // the "…" pause
       FaceCue(2460, gesture: TutorGesture.nod), // TEMpo
-      FaceCue(3140, gesture: TutorGesture.tilt), // FEInen Nuancen
-      FaceCue(3480, mood: TutorMood.welcome),
     ],
     mouth: VisemeTrack([
       (45, TutorViseme.tongue), // S
@@ -603,25 +582,18 @@ class OnboardingLine {
   /// "Beeindruckend… da unterhalten wir uns auf Augenhöhe und gehen ins
   /// Detail." (4.59 s)
   ///
-  /// A tilt and a blink as he takes it in, then proud, his brows going up
-  /// as he says "Beeindruckend": its own content blink and slow nods come in
-  /// the pause. Delighted's raised brows with closed lips (welcome) and a
-  /// tilt on "Augenhöhe"; a nod on "Detail".
+  /// Proud, the only time in login and intro (the user's brief,
+  /// 2026-12-08), and nothing else: its own sequence, his eyes closing as he
+  /// says "Beeindruckend", a deep nod in the pause, his eyes open again for
+  /// "da unterhalten".
   static const levelC1 = OnboardingLine(
     text:
         'Beeindruckend… da unterhalten wir uns auf\u00A0Augenhöhe '
         'und gehen ins\u00A0Detail.',
     clip: 'audio/onboarding/level_c1.wav',
-    takesIn: (TutorMood.attentive, TutorGesture.tilt),
     clearAt: 650,
     end: 4520,
-    face: [
-      FaceCue(0, mood: TutorMood.proud),
-      FaceCue(190, gesture: TutorGesture.browFlash), // BeEINdruckend
-      FaceCue(2400, mood: TutorMood.welcome),
-      FaceCue(2480, gesture: TutorGesture.tilt), // AUgenhöhe
-      FaceCue(4250, gesture: TutorGesture.nod), // DeTAIL
-    ],
+    face: [FaceCue(0, mood: TutorMood.proud)],
     mouth: VisemeTrack([
       (45, TutorViseme.bmp), // B
       (65, TutorViseme.wide), // e
@@ -672,18 +644,16 @@ class OnboardingLine {
   ///
   /// His reply to the goals for A0 to A2, whatever was picked, in words a
   /// beginner knows: topics that fit them (the backend picks them by goal).
-  /// Encouraging; a blink in the pause after "Super", a nod on "Themen", the
-  /// brows on "dich". A0 and A1 also get it in English ([hintFor]).
+  /// Encouraging; a brow flash on "Super!", a blink in the pause after it.
+  /// A0 and A1 also get it in English ([hintFor]).
   static const goalsReplyA = OnboardingLine(
     text: 'Super! Dann wähle ich Themen für dich.',
     hint: "Great! Then I'll pick topics for you.",
     clip: 'audio/onboarding/goals_reply_a.wav',
-    takesIn: (TutorMood.encouraging, TutorGesture.nod),
     end: 2330,
     face: [
-      FaceCue(700, gesture: TutorGesture.blink),
-      FaceCue(1650, gesture: TutorGesture.nod), // THEmen
-      FaceCue(2200, gesture: TutorGesture.browFlash), // DICH
+      FaceCue(0, gesture: TutorGesture.browFlash), // SUper
+      FaceCue(850, gesture: TutorGesture.blink), // the "!" pause
     ],
     mouth: VisemeTrack([
       (50, TutorViseme.tongue), // S
@@ -715,26 +685,18 @@ class OnboardingLine {
   /// Und jetzt noch eine letzte Frage." (6.06 s)
   ///
   /// His reply to the goals for B1 and B2: topics that are worth it to them,
-  /// then on to the last question. Happy with closed lips (welcome), the
-  /// brows on "klar"; a thoughtful glance up and aside as he picks the
-  /// topics, a nod on "Themen", back behind a blink; a nod on "bringen"; a
-  /// blink in the pause, encouraging for what comes, and a tilt on "Frage".
+  /// then on to the last question. Encouraging; a brow flash on "klar", a
+  /// blink in the pause after it and one after "bringen".
   static const goalsReplyB = OnboardingLine(
     text:
         'Alles klar! Dann suche ich Themen aus, die dir wirklich etwas '
         'bringen. Und jetzt noch eine letzte Frage.',
     clip: 'audio/onboarding/goals_reply_b.wav',
-    takesIn: (TutorMood.welcome, TutorGesture.nod),
     end: 6000,
     face: [
       FaceCue(470, gesture: TutorGesture.browFlash), // KLAR
-      FaceCue(1450, glance: Offset(0.45, 0.35)),
-      FaceCue(1800, gesture: TutorGesture.nod), // THEmen
-      FaceCue(2350, gesture: TutorGesture.blink),
-      FaceCue(3480, gesture: TutorGesture.nod), // BRINgen
-      FaceCue(4100, gesture: TutorGesture.blink),
-      FaceCue(4300, mood: TutorMood.encouraging),
-      FaceCue(5560, gesture: TutorGesture.tilt), // FRAge
+      FaceCue(1100, gesture: TutorGesture.blink), // the "!" pause
+      FaceCue(4000, gesture: TutorGesture.blink), // the "." pause
     ],
     mouth: VisemeTrack([
       (50, TutorViseme.open), // A
@@ -796,23 +758,19 @@ class OnboardingLine {
   /// Bleibt nur noch eine letzte Frage." (5.51 s)
   ///
   /// His reply to the goals for C1+, as between equals: the conversations
-  /// will follow what they told him, then on to the last question. A tilt as
-  /// he takes it in, a nod on "Gut", a blink in the pause; the brows on
-  /// "ganz"; his warm smile in the pause (with its own blink), and a tilt on
-  /// "Frage".
+  /// will follow what they told him, then on to the last question.
+  /// Encouraging; a brow flash on "Gut", a blink in the pause after "wissen"
+  /// and one after "aus".
   static const goalsReplyC = OnboardingLine(
     text:
         'Gut zu wissen. Dann richte ich unsere Gespräche ganz danach aus. '
         'Bleibt nur noch eine letzte Frage.',
     clip: 'audio/onboarding/goals_reply_c.wav',
-    takesIn: (TutorMood.attentive, TutorGesture.tilt),
     end: 5440,
     face: [
-      FaceCue(150, gesture: TutorGesture.nod), // GUT
-      FaceCue(900, gesture: TutorGesture.blink),
-      FaceCue(2560, gesture: TutorGesture.browFlash), // GANZ
-      FaceCue(3450, mood: TutorMood.welcome),
-      FaceCue(5000, gesture: TutorGesture.tilt), // FRAge
+      FaceCue(0, gesture: TutorGesture.browFlash), // GUT
+      FaceCue(950, gesture: TutorGesture.blink), // the "." pause
+      FaceCue(3500, gesture: TutorGesture.blink), // the "." pause
     ],
     mouth: VisemeTrack([
       (60, TutorViseme.round), // G, u
@@ -874,26 +832,19 @@ class OnboardingLine {
   ///
   /// The closing line after all three questions: his reply to the styles,
   /// whatever was picked, and that he has what he needs; "loslegen" answers
-  /// the bridge's "Bevor wir loslegen". Proud, his brows going up as he says
-  /// "Wunderbar"; a glance up and aside, as if at the picture he has, and
-  /// back behind a blink for "dir", the brows on it; a nod on "Lernstil";
-  /// his warm smile in the pause before "Dann" (with its own blink), and a
-  /// nod on "loslegen".
+  /// the bridge's "Bevor wir loslegen". Attentive, eyes wide open (the
+  /// user's choice, 2026-12-08: Reassuring's lower lids looked a little
+  /// closed), so his face is already the one he is handed on in; a blink in
+  /// the pause after "an", a closing nod on "loslegen".
   static const closing = OnboardingLine(
     text:
         'Wunderbar… jetzt habe ich ein gutes Bild von dir und passe '
         'mich deinem Lernstil an. Dann können wir gerne loslegen!',
     clip: 'audio/onboarding/closing.wav',
-    takesIn: (TutorMood.encouraging, TutorGesture.nod),
     end: 6400,
     face: [
-      FaceCue(0, mood: TutorMood.proud),
-      FaceCue(130, gesture: TutorGesture.browFlash), // WUNderbar
-      FaceCue(1650, glance: Offset(-0.45, 0.35)),
-      FaceCue(2550, gesture: TutorGesture.blink),
-      FaceCue(2600, gesture: TutorGesture.browFlash), // DIR
-      FaceCue(3840, gesture: TutorGesture.nod), // LERNstil
-      FaceCue(4600, mood: TutorMood.welcome),
+      FaceCue(0, mood: TutorMood.attentive),
+      FaceCue(4600, gesture: TutorGesture.blink), // the "." pause
       FaceCue(5880, gesture: TutorGesture.nod), // LOSlegen
     ],
     mouth: VisemeTrack([
@@ -967,25 +918,19 @@ class OnboardingLine {
   /// "Perfekt… jetzt weiß ich, wo du stehst. Dann können wir gerne loslegen –
   /// ganz entspannt und von Grund auf!" (6.59 s)
   ///
-  /// To a complete beginner: encouraging (its own gentle nods come in the
-  /// first pause), the brows on "weiß", a blink in the next, a nod on
-  /// "loslegen"; reassuring for "ganz entspannt", with a nod on it, and his
-  /// warm smile for the rest.
+  /// To a complete beginner: encouraging; a blink in the pause after
+  /// "stehst" and in the dash's, a nod on "entSPANNT".
   static const closingA0 = OnboardingLine(
     text:
         'Perfekt… jetzt weiß ich, wo\u00A0du\u00A0stehst. Dann können wir '
         'gerne loslegen\u00A0– ganz entspannt und von\u00A0Grund\u00A0auf!',
     clip: 'audio/onboarding/closing_a0.wav',
-    takesIn: (TutorMood.encouraging, TutorGesture.nod),
     clearAt: 410,
     end: 6490,
     face: [
-      FaceCue(1390, gesture: TutorGesture.browFlash), // WEISS
-      FaceCue(2500, gesture: TutorGesture.blink),
-      FaceCue(3780, gesture: TutorGesture.nod), // LOSlegen
-      FaceCue(4500, mood: TutorMood.reassuring),
+      FaceCue(2400, gesture: TutorGesture.blink), // the "." pause
+      FaceCue(4450, gesture: TutorGesture.blink), // the dash
       FaceCue(5110, gesture: TutorGesture.nod), // entSPANNT
-      FaceCue(5440, mood: TutorMood.welcome),
     ],
     mouth: VisemeTrack([
       (50, TutorViseme.bmp), // P
@@ -1060,24 +1005,19 @@ class OnboardingLine {
   /// "Super… jetzt weiß ich, wo du stehst. Dann können wir gerne loslegen und
   /// Schritt für Schritt auf deinen Grundlagen aufbauen!" (7.66 s)
   ///
-  /// Encouraging, its own nods in the first pause, the brows on "weiß"; his
-  /// warm smile in the pause before "Dann"; a nod on "loslegen", the brows on
-  /// the first "Schritt", a nod on "Grundlagen".
+  /// Encouraging; a blink in the pause after "stehst", a nod on the first
+  /// "Schritt".
   static const closingA1 = OnboardingLine(
     text:
         'Super… jetzt weiß ich, wo\u00A0du\u00A0stehst. Dann können wir '
         'gerne loslegen und Schritt\u00A0für\u00A0Schritt auf\u00A0deinen '
         'Grundlagen\u00A0aufbauen!',
     clip: 'audio/onboarding/closing_a1.wav',
-    takesIn: (TutorMood.encouraging, TutorGesture.nod),
     clearAt: 530,
     end: 7590,
     face: [
-      FaceCue(1550, gesture: TutorGesture.browFlash), // WEISS
-      FaceCue(2800, mood: TutorMood.welcome),
-      FaceCue(4350, gesture: TutorGesture.nod), // LOSlegen
-      FaceCue(5250, gesture: TutorGesture.browFlash), // SCHRITT
-      FaceCue(6450, gesture: TutorGesture.nod), // GRUNDlagen
+      FaceCue(2800, gesture: TutorGesture.blink), // the "." pause
+      FaceCue(5200, gesture: TutorGesture.nod), // SCHRITT
     ],
     mouth: VisemeTrack([
       (45, TutorViseme.tongue), // S
@@ -1159,22 +1099,17 @@ class OnboardingLine {
   /// "Klasse… jetzt weiß ich, wo du stehst. Dann können wir gerne gleich mit
   /// echten Sätzen loslegen!" (5.96 s)
   ///
-  /// Happy with closed lips (welcome, which blinks twice by itself on
-  /// "Klasse"); the brows on "weiß", a blink in the pause before "Dann", a nod
-  /// on "echten", a tilt on "loslegen".
+  /// Encouraging; a blink in the pause after "stehst", a nod on "echten".
   static const closingA2 = OnboardingLine(
     text:
         'Klasse… jetzt weiß ich, wo\u00A0du\u00A0stehst. Dann können wir '
         'gerne gleich mit\u00A0echten Sätzen loslegen!',
     clip: 'audio/onboarding/closing_a2.wav',
-    takesIn: (TutorMood.welcome, TutorGesture.nod),
     clearAt: 460,
     end: 5900,
     face: [
-      FaceCue(1200, gesture: TutorGesture.browFlash), // WEISS
-      FaceCue(2700, gesture: TutorGesture.blink),
+      FaceCue(2600, gesture: TutorGesture.blink), // the "." pause
       FaceCue(4680, gesture: TutorGesture.nod), // ECHten
-      FaceCue(5390, gesture: TutorGesture.tilt), // LOSlegen
     ],
     mouth: VisemeTrack([
       (45, TutorViseme.tongue), // K, l
@@ -1237,26 +1172,20 @@ class OnboardingLine {
   /// "Stark… jetzt weiß ich, wo du stehst. Dann können wir gerne loslegen –
   /// mit noch mehr Fluss in deinen Gesprächen!" (6.47 s)
   ///
-  /// A nod as he takes it in; his smile comes with the praise, happy with
-  /// closed lips (welcome: its brows go up as he says "Stark"); the brows on
-  /// "weiß", a blink in the pause before "Dann" and the one before "mit", a
-  /// nod on "loslegen", a tilt on "Fluss".
+  /// Encouraging; a blink in the pause after "stehst" and in the dash's, a
+  /// nod on "Fluss".
   static const closingB1 = OnboardingLine(
     text:
         'Stark… jetzt weiß ich, wo\u00A0du\u00A0stehst. Dann können wir '
         'gerne loslegen\u00A0– mit\u00A0noch mehr Fluss in\u00A0deinen '
         'Gesprächen!',
     clip: 'audio/onboarding/closing_b1.wav',
-    takesIn: (TutorMood.attentive, TutorGesture.nod),
     clearAt: 460,
     end: 6380,
     face: [
-      FaceCue(0, mood: TutorMood.welcome), // STARK
-      FaceCue(1360, gesture: TutorGesture.browFlash), // WEISS
-      FaceCue(2400, gesture: TutorGesture.blink),
-      FaceCue(3660, gesture: TutorGesture.nod), // LOSlegen
-      FaceCue(4330, gesture: TutorGesture.blink),
-      FaceCue(5200, gesture: TutorGesture.tilt), // FLUSS
+      FaceCue(2400, gesture: TutorGesture.blink), // the "." pause
+      FaceCue(4420, gesture: TutorGesture.blink), // the dash
+      FaceCue(5160, gesture: TutorGesture.nod), // FLUSS
     ],
     mouth: VisemeTrack([
       (50, TutorViseme.sh), // S
@@ -1330,27 +1259,18 @@ class OnboardingLine {
   /// "Sehr gut… jetzt weiß ich, wo du stehst. Dann können wir gerne loslegen
   /// und an Ausdruck, Tempo und Nuancen feilen!" (6.61 s)
   ///
-  /// A tilt and a blink as he takes it in, then proud: its own content blink
-  /// and slow nods come in the first pause; the brows on "stehst", his warm
-  /// smile in the pause before "Dann", a nod on "loslegen", and a beat for
-  /// each of the three (the brows, a nod, a tilt).
+  /// Encouraging; a blink in the pause after "stehst", a nod on "Tempo".
   static const closingB2 = OnboardingLine(
     text:
         'Sehr gut… jetzt weiß ich, wo\u00A0du\u00A0stehst. Dann können wir '
         'gerne loslegen und an\u00A0Ausdruck, Tempo und\u00A0Nuancen '
         'feilen!',
     clip: 'audio/onboarding/closing_b2.wav',
-    takesIn: (TutorMood.attentive, TutorGesture.tilt),
     clearAt: 440,
     end: 6540,
     face: [
-      FaceCue(0, mood: TutorMood.proud),
-      FaceCue(1800, gesture: TutorGesture.browFlash), // STEHST
-      FaceCue(2200, mood: TutorMood.welcome),
-      FaceCue(3530, gesture: TutorGesture.nod), // LOSlegen
-      FaceCue(4430, gesture: TutorGesture.browFlash), // AUSdruck
+      FaceCue(2200, gesture: TutorGesture.blink), // the "." pause
       FaceCue(5130, gesture: TutorGesture.nod), // TEMpo
-      FaceCue(5800, gesture: TutorGesture.tilt), // NuANcen
     ],
     mouth: VisemeTrack([
       (45, TutorViseme.tongue), // S
@@ -1424,28 +1344,20 @@ class OnboardingLine {
   /// "Beeindruckend… jetzt weiß ich, wo du stehst. Dann können wir gerne
   /// loslegen – auf Augenhöhe und bis ins Detail!" (7.17 s)
   ///
-  /// A tilt and a blink as he takes it in, then proud, his brows going up
-  /// as he says "Beeindruckend": its own content blink and slow nods come in
-  /// the first pause; the brows on "stehst", his warm smile in the pause
-  /// before "Dann", a nod on "loslegen", a tilt on "Augenhöhe", a nod on
-  /// "Detail".
+  /// Proud, the only time (its own sequence: his eyes closing as he says
+  /// "Beeindruckend", a deep nod, his eyes open again), and nothing else but
+  /// a blink in the dash's pause.
   static const closingC1 = OnboardingLine(
     text:
         'Beeindruckend… jetzt weiß ich, wo\u00A0du\u00A0stehst. Dann können '
         'wir gerne loslegen\u00A0– auf\u00A0Augenhöhe und bis '
         'ins\u00A0Detail!',
     clip: 'audio/onboarding/closing_c1.wav',
-    takesIn: (TutorMood.attentive, TutorGesture.tilt),
     clearAt: 780,
     end: 7080,
     face: [
       FaceCue(0, mood: TutorMood.proud),
-      FaceCue(245, gesture: TutorGesture.browFlash), // BeEINdruckend
-      FaceCue(2330, gesture: TutorGesture.browFlash), // STEHST
-      FaceCue(2750, mood: TutorMood.welcome),
-      FaceCue(4090, gesture: TutorGesture.nod), // LOSlegen
-      FaceCue(5200, gesture: TutorGesture.tilt), // AUgenhöhe
-      FaceCue(6780, gesture: TutorGesture.nod), // DeTAIL
+      FaceCue(4700, gesture: TutorGesture.blink), // the dash
     ],
     mouth: VisemeTrack([
       (35, TutorViseme.bmp), // B

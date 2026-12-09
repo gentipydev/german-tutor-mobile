@@ -40,7 +40,9 @@ class _LessonScreenState extends State<LessonScreen> {
   Timer? _lipSyncTimer;
   final _lipSyncClock = Stopwatch();
   AudioLipSyncPlayer? _audio;
-  final _look = TutorLook(autoGlances: false);
+  // The demo shows the natural motion (2026-12-08): eyes first, the head
+  // after them, eased; touches and tilt turn the head a share of the way.
+  final _look = TutorLook(autoGlances: false, natural: true);
   late final _tilt = TutorTilt(_look);
   Timer? _lookTimer;
   final _faceKey = GlobalKey();
@@ -132,10 +134,12 @@ class _LessonScreenState extends State<LessonScreen> {
       case LookDemo.down:
         void lookDown() {
           if (!mounted || _step.look != LookDemo.down) return;
+          // Eyes down first (the lids follow them), then the head a little.
           _look.present(
             const Offset(0, -0.85),
             dwell: const Duration(milliseconds: 900),
             browLift: false,
+            headShare: 0.75,
           );
         }
         _lookTimer = Timer.periodic(

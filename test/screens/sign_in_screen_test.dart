@@ -180,6 +180,26 @@ Future<int> _until(WidgetTester tester, int now, int ms) async {
   return ms;
 }
 
+/// [_until], moving [look] on frame by frame as his face does in the app
+/// (it doesn't load in these tests): a look's own steps (a look around's
+/// moves, a look down's return) come with its frames.
+Future<int> _untilLooking(
+  WidgetTester tester,
+  TutorLook look,
+  int now,
+  int ms, {
+  void Function(int now)? onFrame,
+}) async {
+  while (now < ms) {
+    final step = ms - now < 16 ? ms - now : 16;
+    onFrame?.call(now + step);
+    await tester.pump(Duration(milliseconds: step));
+    look.advance(Duration(milliseconds: step));
+    now += step;
+  }
+  return ms;
+}
+
 /// How far [finder] has faded in (its least faded-in ancestor).
 double _opacity(WidgetTester tester, Finder finder) => tester
     .widgetList<FadeTransition>(
@@ -267,7 +287,8 @@ void main() {
     await tester.pump();
     await _settleSwitch(tester);
     expect(find.text('Hoppla!'), findsNothing);
-    expect(_face(tester).mood, TutorMood.neutral);
+    // Backed out: attentive again, waiting.
+    expect(_face(tester).mood, TutorMood.attentive);
   });
 
   for (final (hour, greeting) in [
@@ -289,9 +310,8 @@ void main() {
     (20, 'guten_abend'),
     (2, 'noch_wach'),
   ]) {
-    testWidgets('at $hour:00 he says it out loud ($clip), with the hello', (
-      tester,
-    ) async {
+    testWidgets('at $hour:00 he says it out loud ($clip), a beat after he '
+        'sees you', (tester) async {
       final voice = await _openWithVoice(tester, hour: hour);
       expect(voice.asset, 'audio/greetings/$clip.wav');
       expect(voice.lipSync, same(_face(tester).lipSync));
@@ -300,9 +320,9 @@ void main() {
       expect(voice.track, same(greeting.mouth));
       expect(voice.calls, ['load']);
 
-      // Not before the hello is under way...
+      // Not before he has seen you (neutral: no hello)...
       await tester.pump(const Duration(milliseconds: 1900));
-      expect(_face(tester).mood, TutorMood.hello);
+      expect(_face(tester).mood, TutorMood.neutral);
       expect(voice.calls, ['load']);
       // ...then he says it.
       await tester.pump(const Duration(milliseconds: 100)); // 2.0 s
@@ -375,9 +395,7 @@ void main() {
     await _openWithVoice(tester);
     final look = _face(tester).look!;
     final gestures = <TutorGesture>[];
-    final subscription = _face(tester).gestures!
-        .where((g) => g != TutorGesture.flare)
-        .listen(gestures.add);
+    final subscription = _face(tester).gestures!.listen(gestures.add);
     addTearDown(subscription.cancel);
     var browLifts = 0;
     final cueSubscription = look.cues.listen((_) => browLifts++);
@@ -392,10 +410,13 @@ void main() {
     expect(look.target.dx.abs(), lessThan(0.05));
     expect(look.target.dy, lessThan(-0.5));
     expect(look.activeSource, TutorLookSource.event);
-    // ...with no brow lift, and no blink or other gesture.
+    // ...the Lesson demo's look down (the head 75 % of the way), with no
+    // brow lift, and no gesture but his greeting's: the brow flash on
+    // "Hallo!" and the nod on "Nico".
+    expect(look.natural, isTrue);
     await tester.pump();
     expect(browLifts, 0);
-    expect(gestures, [TutorGesture.blink]); // the look-around's
+    expect(gestures, [TutorGesture.browFlash, TutorGesture.nod]);
     await _until(tester, now, at + 100);
   });
 
@@ -462,7 +483,10 @@ void main() {
     await tester.pump();
     expect(voice.calls, ['load', 'play', 'stop']);
     expect(look.activeSource, isNot(TutorLookSource.event));
-    expect(_face(tester).mood, TutorMood.thinking);
+    // Attentive and calm while the sheet is open: no Thinking, and his face
+    // reacts to no tap.
+    expect(_face(tester).mood, TutorMood.attentive);
+    expect(_face(tester).onTapReact, isFalse);
     await _until(tester, now, now + 600);
     expect(
       tester.getRect(_facebook).left,
@@ -485,41 +509,82 @@ void main() {
     expect(voice.calls, ['load', 'play']);
   });
 
-  testWidgets('Nico looks around, blinks, then sees you and says hello', (
+  testWidgets('Nico looks around as he fades in (the Lesson demo\'s look '
+      'around), neutral, then sees you; his greeting gets a brow flash, '
+      '"Nico" a nod, the invitation one blink, and he waits attentive', (
     tester,
   ) async {
+    final greeting = Greeting.hallo;
     await _open(tester, onSignIn: (_) async => false, playIntro: false);
     final gestures = <TutorGesture>[];
-    final subscription = _face(tester).gestures!
-        .where((g) => g != TutorGesture.flare)
-        .listen(gestures.add);
+    final at = <int>[];
+    var now = 0;
+    // (Stepped frame by frame below, so [now] is when each one came.)
+    final subscription = _face(tester).gestures!.listen((g) {
+      gestures.add(g);
+      at.add(now);
+    });
     addTearDown(subscription.cancel);
     final look = _face(tester).look!;
+    expect(look.natural, isTrue);
+    expect(_face(tester).calm, isTrue);
 
     // Busy as he fades in: up and aside, as if reading.
-    await tester.pump(const Duration(milliseconds: 500));
+    now = await _untilLooking(tester, look, now, 500);
     expect(look.target.dx, greaterThan(0.3));
     expect(look.target.dy, greaterThan(0));
+    expect(look.x, lessThan(look.eyeX), reason: 'the head follows a share');
     expect(_face(tester).mood, TutorMood.neutral);
 
-    // He looks around the other way, blinking as his eyes set off.
-    await tester.pump(const Duration(milliseconds: 600)); // 1.1 s
+    // He looks around the other way (his face blinks with it by itself).
+    now = await _untilLooking(tester, look, now, 1100);
     expect(look.target.dx, lessThan(-0.3));
-    expect(gestures, [TutorGesture.blink]);
+    expect(gestures, isEmpty);
     expect(_face(tester).mood, TutorMood.neutral);
 
-    // He sees you: eye contact first, the hello a beat later.
-    await tester.pump(const Duration(milliseconds: 500)); // 1.6 s
+    // He sees you: eye contact; still neutral, no hello.
+    now = await _untilLooking(tester, look, now, 1600);
     expect(look.target, Offset.zero);
     expect(look.activeSource, TutorLookSource.event);
     expect(_face(tester).mood, TutorMood.neutral);
-    await tester.pump(const Duration(milliseconds: 200)); // 1.8 s
-    expect(_face(tester).mood, TutorMood.hello);
+    now = await _untilLooking(tester, look, now, 1800);
+    expect(_face(tester).mood, TutorMood.neutral);
 
-    // The hello ends on the rest pose and stays: nothing hands back.
-    await tester.pump(const Duration(seconds: 7)); // 8.8 s
-    expect(_face(tester).mood, TutorMood.hello);
-    expect(gestures, [TutorGesture.blink]);
+    // His words: a brow flash as "Hallo!" starts, a nod on "Ni"…
+    now = await _untilLooking(
+      tester,
+      look,
+      now,
+      _speakMs + greeting.nameAt,
+      onFrame: (t) => now = t,
+    );
+    expect(gestures, [TutorGesture.browFlash, TutorGesture.nod]);
+    expect(at[0], closeTo(_speakMs + greeting.wordAt - 50, 20));
+    expect(at[1], closeTo(_speakMs + greeting.nameAt - 30, 20));
+    // …one blink in the pause of "an,", and he's done: attentive.
+    final end = _invitation(greeting, Invitation.end);
+    now = await _untilLooking(
+      tester,
+      look,
+      now,
+      end - 10,
+      onFrame: (t) => now = t,
+    );
+    expect(gestures, [
+      TutorGesture.browFlash,
+      TutorGesture.nod,
+      TutorGesture.blink,
+    ]);
+    expect(at[2], closeTo(_invitation(greeting, Invitation.lookBack + 50), 20));
+    expect(_face(tester).mood, TutorMood.neutral);
+    now = await _until(tester, now, end + 10);
+    expect(_face(tester).mood, TutorMood.attentive);
+
+    // Waiting, nothing more than looks down: no gesture, no idle glances.
+    await _until(tester, now, end + 20000);
+    expect(gestures, hasLength(3));
+    expect(look.autoGlances, isFalse);
+    expect(_face(tester).mood, TutorMood.attentive);
   });
 
   group('where his face loads (the app, not these tests)', () {
@@ -531,9 +596,7 @@ void main() {
         'says hello', (tester) async {
       final voice = await _openWithVoice(tester);
       final gestures = <TutorGesture>[];
-      final subscription = _face(tester).gestures!
-          .where((g) => g != TutorGesture.flare)
-          .listen(gestures.add);
+      final subscription = _face(tester).gestures!.listen(gestures.add);
       addTearDown(subscription.cancel);
       final look = _face(tester).look!;
 
@@ -552,25 +615,29 @@ void main() {
       // in the app).
       _face(tester).onShown!();
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
+      var now = await _untilLooking(tester, look, 0, 500);
       expect(look.target.dx, greaterThan(0.3)); // reading, up and aside
       expect(
         _opacity(tester, find.byType(TutorCharacter)),
         inExclusiveRange(0, 1),
       );
-      await tester.pump(const Duration(milliseconds: 600)); // 1.1 s in
+      now = await _untilLooking(tester, look, now, 1100); // 1.1 s in
       expect(_opacity(tester, find.byType(TutorCharacter)), 1);
       expect(look.target.dx, lessThan(-0.3));
-      expect(gestures, [TutorGesture.blink]);
+      expect(gestures, isEmpty);
       await tester.pump(const Duration(milliseconds: 800)); // 1.9 s in
-      expect(_face(tester).mood, TutorMood.hello);
+      expect(_face(tester).mood, TutorMood.neutral);
       expect(voice.calls, ['load']);
       await tester.pump(const Duration(milliseconds: 100)); // 2.0 s in
       expect(voice.calls, ['load', 'play']);
       // A second word that it shows changes nothing.
       _face(tester).onShown!();
       await tester.pump(const Duration(seconds: 8));
-      expect(gestures, [TutorGesture.blink]);
+      expect(gestures, [
+        TutorGesture.browFlash,
+        TutorGesture.nod,
+        TutorGesture.blink,
+      ]);
       expect(voice.calls, ['load', 'play']);
     });
 
@@ -586,23 +653,68 @@ void main() {
     });
   });
 
-  testWidgets('the nudge waits until he has finished, then comes once', (
-    tester,
-  ) async {
+  testWidgets('waiting, he looks down at the buttons 4 s after he has '
+      'finished (they breathe once: the nudge), then every 4 to 6 s, and '
+      'back; no gesture', (tester) async {
     final greeting = Greeting.hallo;
     await _openWithVoice(tester);
+    final look = _face(tester).look!;
     final gestures = <TutorGesture>[];
-    final subscription = _face(tester).gestures!
-        .where((g) => g != TutorGesture.flare)
-        .listen(gestures.add);
+    final subscription = _face(tester).gestures!.listen(gestures.add);
     addTearDown(subscription.cancel);
+    final end = _invitation(greeting, Invitation.end);
+    final nudge = end + 4000;
+    double breath() => tester
+        .widget<ScaleTransition>(
+          find.ancestor(of: _button, matching: find.byType(ScaleTransition)),
+        )
+        .scale
+        .value;
+    var now = await _untilLooking(tester, look, 0, nudge - 10);
+    expect(look.target.dy, greaterThanOrEqualTo(0));
+    expect(breath(), 1);
+    final before = [...gestures];
+    // His first look down: the eyes on the buttons, the buttons breathing.
+    now = await _untilLooking(tester, look, now, nudge + 300);
+    expect(look.activeSource, TutorLookSource.event);
+    expect(look.target.dy, lessThan(-0.5));
+    expect(breath(), greaterThan(1));
+    // Back to the learner after about 1.5 s.
+    now = await _untilLooking(tester, look, now, nudge + 1700);
+    expect(look.target, Offset.zero);
+    // The next ones every 4 to 6 s.
+    final downs = <int>[nudge];
+    var down = false;
+    for (var t = now; t < nudge + 30000; t += 16) {
+      now = await _untilLooking(tester, look, now, t);
+      final isDown = look.target.dy < -0.3;
+      if (isDown && !down) downs.add(now);
+      down = isDown;
+    }
+    expect(downs.length, inInclusiveRange(5, 8));
+    for (var i = 1; i < downs.length; i++) {
+      expect(downs[i] - downs[i - 1], inInclusiveRange(3950, 6100));
+    }
+    // The nudge came once; no gesture came with any of it.
+    expect(breath(), 1);
+    expect(gestures, before);
+  });
+
+  testWidgets('a finger aiming him lets go of a look down, and the next one '
+      'waits while it does', (tester) async {
+    final greeting = Greeting.hallo;
+    await _openWithVoice(tester);
+    final look = _face(tester).look!;
     final nudge = _invitation(greeting, Invitation.end) + 4000;
-    var now = await _until(tester, 0, nudge - 10);
-    expect(gestures, [TutorGesture.blink]);
-    now = await _until(tester, now, nudge + 10);
-    expect(gestures, [TutorGesture.blink, TutorGesture.browFlash]);
-    await _until(tester, now, nudge + 8000);
-    expect(gestures, [TutorGesture.blink, TutorGesture.browFlash]);
+    var now = await _until(tester, 0, nudge + 300);
+    expect(look.target.dy, lessThan(-0.5));
+    final gesture = await tester.startGesture(const Offset(40, 120));
+    await tester.pump();
+    expect(look.activeSource, TutorLookSource.touch);
+    expect(look.target.dy, greaterThan(0));
+    now += 16;
+    await gesture.up();
+    now = await _until(tester, now, now + 8000);
   });
 
   testWidgets('the Facebook button signs in with Facebook; Google waits', (
@@ -685,15 +797,14 @@ void main() {
         reason: text,
       );
     }
-    // Nothing keeps moving: no look-around, no blink, no hello, no look
-    // down at the buttons.
+    // Nothing keeps moving: no look-around, no gesture, no look down at the
+    // buttons.
     final gestures = <TutorGesture>[];
-    final subscription = _face(tester).gestures!
-        .where((g) => g != TutorGesture.flare)
-        .listen(gestures.add);
+    final subscription = _face(tester).gestures!.listen(gestures.add);
     addTearDown(subscription.cancel);
     await tester.pump(const Duration(seconds: 8));
-    expect(_face(tester).mood, TutorMood.neutral);
+    // He has said it all: attentive, still.
+    expect(_face(tester).mood, TutorMood.attentive);
     expect(_face(tester).look!.target, Offset.zero);
     expect(gestures, isEmpty);
   });
@@ -741,15 +852,18 @@ void main() {
     now = await _until(tester, now, Welcome.end + 450);
     expect(_shown(tester, Welcome.text), 1);
     expect(welcomed, isFalse);
+    expect(_face(tester).mood, TutorMood.welcome);
     now = await _until(tester, now, Welcome.end + 550); // they set off
+    expect(_face(tester).mood, TutorMood.encouraging);
     now = await _until(tester, now, Welcome.end + 750);
     expect(_shown(tester, Welcome.text), inExclusiveRange(0.0, 1.0));
     expect(welcomed, isFalse);
-    // ...and with only Nico left, the page hands him over, still smiling.
+    // ...and with only Nico left, the page hands him over, settled into a
+    // friendly, encouraging face as his words left.
     await _until(tester, now, Welcome.end + 1000);
     expect(_shown(tester, Welcome.text), 0);
     expect(welcomed, isTrue);
-    expect(_face(tester).mood, TutorMood.welcome);
+    expect(_face(tester).mood, TutorMood.encouraging);
 
     await tester.pumpWidget(const SizedBox());
     expect(welcome.calls.last, 'dispose');
@@ -804,7 +918,7 @@ void main() {
     expect(welcomed, isFalse);
     await tester.pump(const Duration(milliseconds: 500)); // 2.2 s
     expect(welcomed, isTrue);
-    expect(_face(tester).mood, TutorMood.welcome);
+    expect(_face(tester).mood, TutorMood.encouraging);
   });
 
   testWidgets('with reduce motion he still says the welcome', (tester) async {
@@ -841,7 +955,7 @@ void main() {
   });
 
   testWidgets('given a Nico, the page shows him and hands him on in the '
-      "welcome's mood, alive", (tester) async {
+      'friendly face the welcome settled into, alive', (tester) async {
     final presence = TutorPresence();
     addTearDown(presence.dispose);
     var welcomed = false;
@@ -865,7 +979,7 @@ void main() {
     expect(presence.handedOverMood, isNull);
     await _until(tester, now, Welcome.end + 1100);
     expect(welcomed, isTrue);
-    expect(presence.handedOverMood, TutorMood.welcome);
+    expect(presence.handedOverMood, TutorMood.encouraging);
 
     // The page goes; its Nico lives on for the next one.
     await tester.pumpWidget(const SizedBox());

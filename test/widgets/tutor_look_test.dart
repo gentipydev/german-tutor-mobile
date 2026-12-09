@@ -288,6 +288,152 @@ void main() {
     });
   });
 
+  group('TutorLook, natural motion (the Lesson screen, 2026-12-08)', () {
+    test('the eyes go first; the head sets off after them, gently', () {
+      final look = TutorLook(autoGlances: false, natural: true)
+        ..lookAt(const Offset(1, 0), duration: const Duration(seconds: 5));
+      look.advance(_frame);
+      expect(look.eyeX, greaterThan(0.3), reason: 'the eyes jump');
+      _run(look, TutorLook.headDelay - _frame * 2);
+      expect(look.x, 0, reason: 'the head waits for the eyes');
+      _run(look, _frame * 3);
+      final first = look.x;
+      expect(first, greaterThan(0));
+      look.advance(_frame);
+      expect(look.x - first, greaterThan(first), reason: 'eased in');
+      _run(look, const Duration(milliseconds: 1500));
+      expect(look.x, closeTo(1, 0.01));
+    });
+
+    test('arrives without overshooting', () {
+      final look = TutorLook(autoGlances: false, natural: true)
+        ..lookAt(const Offset(0.8, 0), duration: const Duration(seconds: 5));
+      var most = 0.0;
+      for (var i = 0; i < 200; i++) {
+        look.advance(_frame);
+        most = math.max(most, look.x);
+      }
+      expect(most, lessThanOrEqualTo(0.8 + 1e-6));
+      expect(look.x, closeTo(0.8, 0.005));
+    });
+
+    test('a touch: the eyes follow fully, the head a quarter of the way', () {
+      final look = TutorLook(autoGlances: false, natural: true)
+        ..touch(const Offset(100, 50), const Size(100, 100));
+      _run(look, const Duration(milliseconds: 1200));
+      expect(look.eyeX, closeTo(1, 0.01));
+      expect(look.x, closeTo(TutorLook.followShare, 0.01));
+    });
+
+    test('device tilt: the eyes follow (never down), the head a quarter', () {
+      final look = TutorLook(autoGlances: false, natural: true)
+        ..tilt(const Offset(0.6, -0.5));
+      _run(look, const Duration(seconds: 2));
+      expect(look.eyeX, closeTo(0.6, 0.02));
+      expect(look.eyeY, 0);
+      expect(look.x, closeTo(0.6 * TutorLook.followShare, 0.02));
+      expect(look.y, closeTo(-0.5 * TutorLook.followShare, 0.02));
+    });
+
+    test('a look down with a share of the head: eyes down, the head less', () {
+      final look = TutorLook(autoGlances: false, natural: true)
+        ..present(const Offset(0, -0.85), browLift: false, headShare: 0.75);
+      _run(look, const Duration(milliseconds: 1000));
+      expect(look.eyeY, closeTo(-0.85, 0.01));
+      expect(look.y, closeTo(-0.85 * 0.75, 0.03));
+    });
+
+    test('looking around: two or three calm moves from side to side, a small '
+        'head, back to the learner', () {
+      final look = TutorLook(natural: true, random: math.Random(4));
+      final sides = <int>[];
+      var lastSide = 0;
+      var headMost = 0.0;
+      var eyesMost = 0.0;
+      var downMost = 0.0;
+      for (var t = Duration.zero; t < const Duration(seconds: 6); t += _frame) {
+        look.advance(_frame);
+        final side = look.target.dx.sign.toInt();
+        if (side != 0 && side != lastSide) sides.add(side);
+        if (side != 0) lastSide = side;
+        headMost = math.max(headMost, look.x.abs());
+        eyesMost = math.max(eyesMost, look.eyeX.abs());
+        downMost = math.min(downMost, look.target.dy);
+      }
+      expect(sides.length, inInclusiveRange(2, 6));
+      for (var i = 1; i < sides.length; i++) {
+        expect(sides[i], -sides[i - 1], reason: 'from one side to the other');
+      }
+      expect(eyesMost, inInclusiveRange(0.35, 0.6));
+      expect(headMost, lessThanOrEqualTo(0.6 * TutorLook.lookAroundShare));
+      expect(downMost, 0, reason: 'never down');
+    });
+
+    test('without natural motion nothing changes (the other pages)', () {
+      final a = TutorLook(autoGlances: false)..lookAt(const Offset(1, 0));
+      a.advance(_frame);
+      expect(a.x, greaterThan(0), reason: 'the head sets off with the eyes');
+    });
+
+    test('switched on and off mid-turn (pages sharing one look): the head '
+        'carries on from where it is, no jump', () {
+      final look = TutorLook(autoGlances: false)
+        ..lookAt(const Offset(0.8, 0), duration: const Duration(seconds: 5));
+      _run(look, const Duration(milliseconds: 120));
+      for (final on in [true, false, true]) {
+        final before = look.x;
+        look.natural = on;
+        expect(look.natural, on);
+        look.advance(_frame);
+        expect((look.x - before).abs(), lessThan(0.05), reason: 'on: $on');
+        _run(look, const Duration(milliseconds: 100));
+      }
+      _run(look, const Duration(milliseconds: 1500));
+      expect(look.x, closeTo(0.8, 0.01));
+    });
+
+    test('lookAround: the given number of calm moves, held as asked, from '
+        'side to side, a small head, never down, then back to the learner', () {
+      for (final seed in [1, 2, 3]) {
+        final look = TutorLook(
+          autoGlances: false,
+          natural: true,
+          random: math.Random(seed),
+        )..lookAround(moves: 2, hold: const Duration(milliseconds: 775));
+        expect(look.activeSource, TutorLookSource.event);
+        final first = look.target;
+        expect(first.dx.abs(), inInclusiveRange(0.35, 0.55));
+        expect(first.dy, inInclusiveRange(0.05, 0.25));
+        _run(look, const Duration(milliseconds: 750)); // 47 frames: 752 ms
+        expect(look.target.dx.sign, first.dx.sign);
+        _run(look, const Duration(milliseconds: 32));
+        final second = look.target;
+        expect(second.dx.sign, -first.dx.sign, reason: 'the move across');
+        expect(
+          (second - first).distance,
+          greaterThan(0.6),
+          reason: 'far enough for the face\'s blink',
+        );
+        expect(look.x.abs(), lessThanOrEqualTo(0.55 * 0.3 + 0.01));
+        _run(look, const Duration(milliseconds: 760));
+        expect(look.activeSource, isNull, reason: 'done after 2 × 775 ms');
+        _run(look, const Duration(seconds: 2));
+        expect(look.eyeX, closeTo(0, 0.01));
+        expect(look.x, closeTo(0, 0.01));
+      }
+    });
+
+    test('lookAround is cut short by notice', () {
+      final look = TutorLook(autoGlances: false, natural: true)
+        ..lookAround(moves: 2, hold: const Duration(milliseconds: 775));
+      _run(look, const Duration(milliseconds: 300));
+      look.notice();
+      expect(look.target, Offset.zero);
+      _run(look, const Duration(milliseconds: 1400));
+      expect(look.target, Offset.zero, reason: 'its second move never comes');
+    });
+  });
+
   group('TutorTilt', () {
     test('starts centred and follows tilt within maxTilt', () async {
       final events = StreamController<AccelerometerEvent>();

@@ -57,6 +57,37 @@ void main() {
         expect(near(invitation(Invitation.end), offset), isNotEmpty);
         expect(quietFor(invitation(Invitation.end) + 30, clip.length), isTrue);
       });
+
+      test('the greeting word starts at wordAt (its brow flash), "Ni" at '
+          'nameAt (his nod)', () {
+        // The mouth's first key, on the first sound.
+        expect(greeting.wordAt, greeting.mouth.keys.first.$1);
+        expect(near(greeting.wordAt, onset), isNotEmpty);
+        // "bin" and "Nico" share one long n: the i of "Ni" is its first key
+        // of its own, spread (ee), after "Ich" and while he's sounding.
+        expect(
+          greeting.mouth.at(Duration(milliseconds: greeting.nameAt)),
+          TutorViseme.ee,
+        );
+        expect(greeting.nameAt, greaterThan(greeting.introAt));
+        expect(greeting.nameAt, lessThan(greeting.inviteAt));
+        expect(quietFor(greeting.nameAt - 40, greeting.nameAt + 60), isFalse);
+      });
+
+      test('a blink in a long pause of the greeting take (if it has one) '
+          'fits it, away from its brow flash and its nod', () {
+        final at = greeting.pauseAt;
+        if (at == null) return;
+        expect(quietFor(at - 30, at + 150), isTrue);
+        expect(at, greaterThan(greeting.wordAt - 50 + 517 + 100));
+        expect(at, lessThan(greeting.nameAt - 30 - 100));
+      });
+
+      test('his blink on "an," fits its pause (shut and open in 150 ms, 50 '
+          'ms into it)', () {
+        final at = invitation(Invitation.lookBack + 50);
+        expect(quietFor(at - 30, at + 150), isTrue);
+      });
     });
   }
 
