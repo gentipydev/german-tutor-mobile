@@ -8,11 +8,21 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/env.dart';
 import 'sign_in_provider.dart';
 
+/// What `AuthGate` needs of sign-in: the session now and its changes, and
+/// signing in and out. [AuthService] is the real one; tests stand in for it
+/// (`GateHooks.auth`).
+abstract interface class GateAuth {
+  Session? get session;
+  Stream<AuthState> get changes;
+  Future<bool> signIn(SignInProvider provider);
+  Future<void> signOut();
+}
+
 /// Sign-in: Google or Facebook proves who the learner is, and Supabase turns
 /// that into a session whose access token the backend accepts.
 ///
 /// The Supabase and Google settings come from `.env` (see [Env]).
-class AuthService {
+class AuthService implements GateAuth {
   AuthService._();
 
   static final instance = AuthService._();
@@ -38,7 +48,9 @@ class AuthService {
   GoTrueClient get _auth => Supabase.instance.client.auth;
   Future<void>? _google;
 
+  @override
   Session? get session => _auth.currentSession;
+  @override
   Stream<AuthState> get changes => _auth.onAuthStateChange;
 
   /// The signed-in learner's first name from their Google or Facebook
@@ -57,6 +69,7 @@ class AuthService {
   }
 
   /// Signs in with [provider]. Returns false if the learner backed out.
+  @override
   Future<bool> signIn(SignInProvider provider) => switch (provider) {
     SignInProvider.google => signInWithGoogle(),
     SignInProvider.facebook => signInWithFacebook(),
@@ -123,6 +136,7 @@ class AuthService {
   /// Signs out of Supabase and Google side by side. Supabase drops the local
   /// session (and reports "signed out") the moment this is called; what
   /// takes time is the server revoking it, and Google.
+  @override
   Future<void> signOut() async {
     // Awaited here, so the future is a plain Future<void> (Future.wait's
     // own is a Future<List<void>>, which breaks a caller's `timeout`).

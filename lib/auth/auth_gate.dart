@@ -4,9 +4,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:sensors_plus/sensors_plus.dart' show AccelerometerEvent;
+
 import '../config/env.dart';
 import '../learner/learner_api.dart';
 import '../learner/learner_profile.dart';
+import '../live/viseme_track.dart';
+import '../live/voice_clip.dart';
 import '../notebook/notebook_store.dart';
 import '../screens/live_tutor_screen.dart';
 import '../screens/notebook_screen.dart';
@@ -14,6 +18,7 @@ import '../screens/onboarding_screen.dart';
 import '../screens/sign_in_screen.dart';
 import '../widgets/ambient_backdrop.dart';
 import '../widgets/page_switch.dart';
+import '../widgets/tutor_lip_sync.dart';
 import '../widgets/tutor_presence.dart';
 import 'auth_service.dart';
 import 'sign_in_provider.dart';
@@ -45,7 +50,12 @@ import 'sign_in_provider.dart';
 /// run, for the signed-in learner only: a new sign-in or a sign-out drops
 /// it, and it never shows to another account.
 class AuthGate extends StatefulWidget {
-  const AuthGate({super.key});
+  const AuthGate({super.key, this.hooks = const GateHooks()});
+
+  /// Tests only: stand-ins for what the gate reaches outside itself. The
+  /// app passes none, and the gate uses the real ones.
+  @visibleForTesting
+  final GateHooks hooks;
 
   /// Whether the notebook shows: it was opened, and what it holds is the
   /// signed-in learner's. Never another account's, whatever happened to
@@ -60,12 +70,42 @@ class AuthGate extends StatefulWidget {
   State<AuthGate> createState() => _AuthGateState();
 }
 
+/// Stand-ins for what [AuthGate] reaches outside itself, so a test can drive
+/// the real gate through signing in and out, a session that ends, and
+/// another account: sign-in ([auth]), the learner's profile on the backend
+/// ([learners]), the notebook's data for a learner ([notebookFor]), and the
+/// sign-in and onboarding pages' voice, tilt and clock. Each null is the
+/// real one.
+@visibleForTesting
+class GateHooks {
+  const GateHooks({
+    this.auth,
+    this.learners,
+    this.notebookFor,
+    this.voice,
+    this.tiltEvents,
+    this.clock,
+  });
+
+  final GateAuth? auth;
+  final LearnerApi? learners;
+  final NotebookStore Function(String ownerId)? notebookFor;
+  final VoiceClip Function(
+    String asset,
+    TutorLipSync lipSync, {
+    VisemeTrack? track,
+  })?
+  voice;
+  final Stream<AccelerometerEvent>? tiltEvents;
+  final DateTime Function()? clock;
+}
+
 class _AuthGateState extends State<AuthGate> {
   /// How long a saved session waits to hear whether onboarding is needed.
   static const _launchWait = Duration(seconds: 2);
 
-  final _auth = AuthService.instance;
-  final _learners = LearnerApi();
+  late final GateAuth _auth = widget.hooks.auth ?? AuthService.instance;
+  late final LearnerApi _learners = widget.hooks.learners ?? LearnerApi();
 
   /// Nico, on whichever screen shows.
   final _nico = TutorPresence();
@@ -199,7 +239,9 @@ class _AuthGateState extends State<AuthGate> {
     if (_leaving || user == null || !mounted) return false;
     if (_notebookStore?.ownerId != user) {
       _dropNotebook();
-      _notebookStore = NotebookStore.forLearner(user);
+      _notebookStore = (widget.hooks.notebookFor ?? NotebookStore.forLearner)(
+        user,
+      );
     }
     setState(() {
       _notebook = true;
@@ -305,6 +347,9 @@ class _AuthGateState extends State<AuthGate> {
             presence: _nico,
             onSignIn: _signIn,
             onWelcomed: _welcomed,
+            voice: widget.hooks.voice,
+            tiltEvents: widget.hooks.tiltEvents,
+            clock: widget.hooks.clock,
           );
         } else if (_waiting) {
           page = const SizedBox.expand(key: ValueKey('waiting'));
@@ -313,6 +358,7 @@ class _AuthGateState extends State<AuthGate> {
             key: const ValueKey('onboarding'),
             presence: _nico,
             onDone: _onboardingDone,
+            voice: widget.hooks.voice,
           );
         } else if (AuthGate.showsNotebook(
           open: _notebook,
