@@ -17,6 +17,7 @@ import 'package:german_tutor_mobile/notebook/notebook_store.dart';
 import 'package:german_tutor_mobile/screens/greetings.dart';
 import 'package:german_tutor_mobile/screens/live_tutor_screen.dart';
 import 'package:german_tutor_mobile/screens/notebook_screen.dart';
+import 'package:german_tutor_mobile/screens/onboarding_screen.dart';
 import 'package:german_tutor_mobile/screens/sign_in_screen.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/widgets/sign_in_button.dart';
@@ -161,9 +162,20 @@ class _Run {
   /// The notebooks the gate made, in order, and their data.
   final stores = <NotebookStore>[];
   final sources = <_Notebook>[];
+
+  /// Whom the backend was asked about onboarding, in order.
+  final asked = <String>[];
 }
 
-Future<_Run> _start(WidgetTester tester, {String? signedIn}) async {
+/// The gate, signed in as [signedIn] (a saved session) or not. The backend
+/// says every learner has done onboarding but the [newLearners]; its answer
+/// about one in [holds] waits for that to complete.
+Future<_Run> _start(
+  WidgetTester tester, {
+  String? signedIn,
+  Set<String> newLearners = const {},
+  Map<String, Completer<void>> holds = const {},
+}) async {
   tester.view.physicalSize = const Size(440, 956) * 3;
   tester.view.devicePixelRatio = 3;
   tester.view.padding = const FakeViewPadding(top: 62 * 3, bottom: 34 * 3);
@@ -176,11 +188,24 @@ Future<_Run> _start(WidgetTester tester, {String? signedIn}) async {
         hooks: GateHooks(
           auth: run.auth,
           learners: LearnerApi(
-            client: MockClient(
-              (_) async => http.Response(jsonEncode({'onboarded': true}), 200),
-            ),
+            client: MockClient((request) async {
+              final who = request.headers['Authorization']!.replaceFirst(
+                'Bearer token-',
+                '',
+              );
+              run.asked.add(who);
+              await holds[who]?.future;
+              return http.Response(
+                jsonEncode({'onboarded': !newLearners.contains(who)}),
+                200,
+              );
+            }),
             baseUrl: 'http://localhost:8000',
-            accessToken: () async => 'token',
+            // The signed-in learner's token, as the real API sends it.
+            accessToken: () async => run.auth.session?.accessToken,
+            // A held answer stays on its way (a slow backend), rather than
+            // failing after the real 5 s.
+            timeout: const Duration(minutes: 1),
           ),
           notebookFor: (owner) {
             final source = _Notebook(owner);
@@ -322,6 +347,55 @@ void main() {
     expect(_notes('mia'), findsOneWidget);
     expect(run.stores, hasLength(2));
     expect(run.sources.first.closed, isTrue);
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('after a session ends by itself, the next learner is asked about '
+      'onboarding afresh', (tester) async {
+    final run = await _start(tester, signedIn: 'mia', newLearners: {'jan'});
+    await _launch(tester);
+    expect(find.byType(LiveTutorScreen), findsOneWidget); // mia has done it
+
+    run.auth.end(); // a refresh the server refused, not "Sign out"
+    await _frames(tester, 1000);
+    expect(find.byType(SignInScreen), findsOneWidget);
+
+    // jan is new: the backend is asked about them, and they get onboarding.
+    await _signInAs(tester, run, 'jan');
+    expect(run.asked, ['mia', 'jan']);
+    expect(find.byType(OnboardingScreen), findsOneWidget);
+    expect(find.byType(LiveTutorScreen), findsNothing);
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('an answer about the last learner that comes late is ignored', (
+    tester,
+  ) async {
+    final late = Completer<void>();
+    final run = await _start(
+      tester,
+      signedIn: 'mia',
+      newLearners: {'jan'},
+      holds: {'mia': late},
+    );
+    await _launch(tester); // the gate stops waiting after 2 s: tutor page
+    expect(find.byType(LiveTutorScreen), findsOneWidget);
+    run.auth.end();
+    await _frames(tester, 1000);
+
+    run.auth.next = 'jan';
+    await tester.pump(const Duration(seconds: 7)); // the intro
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.byType(SignInButton).first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100)); // jan: not done yet
+    late.complete(); // ...and now mia's answer ("done") finally comes
+    await tester.pump(const Duration(milliseconds: Welcome.end + 450));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pump(const Duration(seconds: 2));
+    expect(run.asked, ['mia', 'jan']);
+    expect(find.byType(OnboardingScreen), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
   });
 }

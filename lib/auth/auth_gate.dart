@@ -128,6 +128,10 @@ class _AuthGateState extends State<AuthGate> {
   bool? _onboarded;
   Future<void>? _checking;
 
+  /// Bumped each time the gate forgets the last learner ([_forgetLearner]):
+  /// an answer about them that comes after is ignored.
+  int _learner = 0;
+
   /// Onboarding shows.
   bool _onboarding = false;
 
@@ -163,9 +167,12 @@ class _AuthGateState extends State<AuthGate> {
   /// Asks the backend, once per sign-in, whether the learner has done
   /// onboarding.
   Future<void> _check() => _checking ??= () async {
+    final learner = _learner;
     try {
       final onboarded = await _learners.onboarded();
-      if (mounted) setState(() => _onboarded = onboarded);
+      if (mounted && learner == _learner) {
+        setState(() => _onboarded = onboarded);
+      }
     } catch (e) {
       debugPrint('AuthGate: asking about onboarding failed: $e');
     }
@@ -184,6 +191,9 @@ class _AuthGateState extends State<AuthGate> {
 
   Future<bool> _signIn(SignInProvider provider) async {
     _dropNotebook();
+    // Whoever signs in now is asked afresh: a session that ended by itself
+    // (not through [_signOut]) left the last learner's answers behind.
+    _forgetLearner();
     setState(() => _welcoming = true);
     try {
       final signedIn = await _auth.signIn(provider);
@@ -317,12 +327,22 @@ class _AuthGateState extends State<AuthGate> {
     _dropNotebook();
     setState(() {
       _leaving = false;
-      _onboarded = null;
-      _checking = null;
       _onboarding = false;
-      _unsaved = null;
-      _saving = null;
+      _forgetLearner();
     });
+  }
+
+  /// Forgets what the gate knew about the last learner: whether they had
+  /// done onboarding (and the question in flight), and answers the backend
+  /// hasn't taken yet. The next learner is asked afresh, and never gets the
+  /// last one's answers saved to their profile. Once signed out, and as a
+  /// sign-in starts.
+  void _forgetLearner() {
+    _learner++;
+    _onboarded = null;
+    _checking = null;
+    _unsaved = null;
+    _saving = null;
   }
 
   @override
