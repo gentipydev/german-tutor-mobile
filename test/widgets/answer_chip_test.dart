@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/widgets/answer_chip.dart';
@@ -10,6 +11,7 @@ Future<void> _chips(
   VoidCallback? onPressed,
   bool reduceMotion = false,
   ThemeData? theme,
+  String? hint,
 }) => tester.pumpWidget(
   MaterialApp(
     theme: theme ?? AppTheme.light,
@@ -24,6 +26,7 @@ Future<void> _chips(
             AnswerChip(
               lead: 'B1',
               text: 'Alltag & Gespräche',
+              hint: hint,
               exclusive: true,
               selected: selected,
               onPressed: onPressed ?? () {},
@@ -53,6 +56,43 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(tester.getSize(_b1), size);
     expect(tester.getRect(_reisen), other);
+  });
+
+  testWidgets('with English: a second line under the German, smaller and '
+      'quieter; picking it still never changes its size; screen readers hear '
+      'both, each in its language', (tester) async {
+    const english = 'Daily life & conversations';
+    await _chips(tester, selected: false);
+    final plain = tester.getSize(_b1);
+    await _chips(tester, selected: false, hint: english);
+    // Its padding eases in (this chip got its English while up).
+    await tester.pump(const Duration(milliseconds: 300));
+    final size = tester.getSize(_b1);
+    expect(size.height, greaterThan(plain.height));
+    final texts = find.descendant(of: _b1, matching: find.byType(RichText));
+    expect(texts, findsNWidgets(2));
+    final german = tester.renderObject<RenderParagraph>(texts.at(0));
+    final hint = tester.renderObject<RenderParagraph>(texts.at(1));
+    expect(hint.text.toPlainText(), english);
+    expect(
+      tester.getTopLeft(texts.at(1)).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(texts.at(0)).dy),
+    );
+    expect(hint.text.style!.fontSize, lessThan(german.text.style!.fontSize!));
+    final other = tester.getRect(_reisen);
+    await _chips(tester, selected: true, hint: english);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.getSize(_b1), size);
+    expect(tester.getRect(_reisen), other);
+
+    final handle = tester.ensureSemantics();
+    final label = tester.getSemantics(_b1).attributedLabel;
+    expect(label.string, 'B1 · Alltag & Gespräche, $english');
+    final locales = [
+      for (final a in label.attributes) (a as LocaleStringAttribute).locale,
+    ];
+    expect(locales, [const Locale('de'), const Locale('en')]);
+    handle.dispose();
   });
 
   testWidgets('it takes taps on its margin too: about 44 pt to a finger', (

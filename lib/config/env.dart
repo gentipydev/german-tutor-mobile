@@ -59,6 +59,13 @@ abstract final class Env {
   static bool get alwaysOnboard =>
       dotenv.getBool('ONBOARDING_ALWAYS', fallback: false);
 
+  /// Offer the placement check after onboarding every time a learner who
+  /// said A0–B1 finishes it, even if they have taken, declined or stopped
+  /// it before (normally it's offered once). Only matters when onboarding
+  /// shows (see [alwaysOnboard]).
+  static bool get alwaysPlacement =>
+      dotenv.getBool('PLACEMENT_ALWAYS', fallback: false);
+
   /// Fixtures in place of the backend's notebook, for working on the
   /// notebook screen without one (`NOTEBOOK_DEMO`): `true` or `b1` (a B1
   /// learner), `a1` (with the English help lines), `a0`, or `empty` (before

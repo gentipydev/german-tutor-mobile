@@ -49,7 +49,8 @@ class CueSheet {
 /// follows the voice's loudness.
 ///
 /// [play]'s cues run off the same position, so whatever is timed to his
-/// words stays with his voice even when the sound starts late.
+/// words stays with his voice even when the sound starts late. The position
+/// is the one heard, not the one the player reports ([heardAt]).
 ///
 /// It plays the way his live voice does: at the media volume, even with the
 /// phone on silent or vibrate, mixed with whatever else is playing (the
@@ -77,6 +78,52 @@ class VoiceClip {
       audioFocus: AndroidAudioFocus.none,
     ),
   );
+
+  /// How long before the sound that follows an m, b, p his lips part.
+  ///
+  /// Every other shape is taken a whole lead ([TutorLipSync.lead], 90 ms)
+  /// before its sound, because the jaw needs that long to get there. Lips
+  /// that are together part in a frame: let go a lead early, they were open
+  /// for up to 90 ms of an m's hum or a b's closure (a tenth of the 114
+  /// m, b, p in the recorded lines by more than 75 ms; a line that starts on
+  /// one, "Melde dich…", always). Held until 45 ms before the next sound
+  /// they part 23 ms before it at the median and never more than 43
+  /// (2026-12-10, tools/face_check/voice_clean_2026_12_10/lipsync,
+  /// RELEASE_MS).
+  static const lipsPartBefore = Duration(milliseconds: 45);
+
+  /// How far the player's position runs ahead of the sound.
+  ///
+  /// The player says where it is in the clip; what is heard at that moment
+  /// is this much earlier, still on its way out. Measured on the iOS
+  /// simulator (2026-12-10, tools/face_check/voice_clean_2026_12_10/sync:
+  /// every position the player reported in a run, against the run's own
+  /// recorded sound): 36 ms, the same to within 1 ms from a clip's start to
+  /// its end (24 ms for two short clips). So his mouth, and everything cued
+  /// to his words, ran 36 ms earlier than meant. A phone's own speaker is of
+  /// this order; Bluetooth adds far more, which nothing here knows about.
+  static const outputLag = Duration(milliseconds: 35);
+
+  /// How long the player takes from being told to play to its first sound
+  /// (measured with [outputLag]: 92 to 106 ms). For the first 65 to 85 ms of
+  /// that it reports 0, and a mouth that followed the 0 began the line's
+  /// first sound up to 190 ms before it was heard.
+  static const startDelay = Duration(milliseconds: 100);
+
+  /// The position heard when the player reports [reported], [sincePlay]
+  /// after it was told to play.
+  ///
+  /// Once the player moves: its position less [outputLag]. While it still
+  /// reports 0: counted down to the first sound from [startDelay], and held
+  /// just before it if the player takes longer than that (it never runs
+  /// ahead of a player that hasn't started). Negative before the first
+  /// sample is heard.
+  @visibleForTesting
+  static Duration heardAt(Duration reported, Duration sincePlay) {
+    if (reported > Duration.zero) return reported - outputLag;
+    final counted = sincePlay - startDelay;
+    return counted < -outputLag ? counted : -outputLag;
+  }
 
   /// The path under `assets/`, e.g. `audio/greetings/hallo.wav`.
   final String asset;
@@ -170,10 +217,11 @@ class VoiceClip {
     final now = _clock.elapsed;
     final dt = now - _lastTick;
     _lastTick = now;
-    follow(pos, dt);
+    follow(heardAt(pos, now), dt);
   }
 
-  /// Moves the mouth to [position] in the clip, [elapsed] after the last
+  /// Moves the mouth to [position] in the clip (what is heard now: see
+  /// [heardAt]; negative before its first sample), [elapsed] after the last
   /// call: walks the frames up to the position plus the lead, as the live
   /// session's face loop does, and runs the cues it has reached. The mouth
   /// runs ahead of the sound by the lead the face asks for
@@ -196,9 +244,16 @@ class VoiceClip {
       _level = _frames[_next].level;
       _next++;
     }
+    var viseme = track?.at(position + lead) ?? _visemes.current;
+    // His lips stay together until just before the sound after an m, b, p.
+    if (viseme != TutorViseme.bmp &&
+        track?.at(position + lipsPartBefore) == TutorViseme.bmp) {
+      viseme = TutorViseme.bmp;
+    }
     lipSync
       ..ahead = track?.at(position + lead + TutorLipSync.aheadBy)
-      ..set(viseme: track?.at(position + lead) ?? _visemes.current, held: false)
+      ..aheadLips = track?.at(position + lead + TutorLipSync.lipsAheadBy)
+      ..set(viseme: viseme, held: false)
       ..pushLoudness(_level, elapsed);
     _cues?.reach(position);
   }

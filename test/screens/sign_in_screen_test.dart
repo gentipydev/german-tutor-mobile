@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -431,8 +432,10 @@ void main() {
     now = await _until(tester, now, g + 500 + 10);
     now = await _until(tester, now, g + 500 + 500);
     expect(_opacity(tester, _button), 1);
-    now = await _until(tester, now, row + 500 + 10);
-    await _until(tester, now, row + 500 + 500);
+    // (The row's moment may already have passed: "Google" and "Facebook"
+    // can be under a second apart.)
+    now = await _until(tester, now, math.max(now, row + 500 + 10));
+    await _until(tester, now, math.max(now, row + 500 + 500));
     expect(
       tester.getRect(_facebook).left,
       greaterThan(tester.getRect(_button).right),

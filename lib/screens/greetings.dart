@@ -41,8 +41,8 @@ class Greeting {
   /// one long n, so the N has no key of its own).
   final int nameAt;
 
-  /// Where he blinks in a long pause of the greeting take, if it has one
-  /// ("Na, noch wach? … Ich bin Nico."), in ms: the greeting sentence's one
+  /// Where he blinks in a pause of the greeting take, if it has one (after
+  /// "Na, noch wach?"), in ms: the greeting sentence's one
   /// blink, away from its brow flash and its nod. Null: none.
   final int? pauseAt;
 
@@ -57,38 +57,38 @@ class Greeting {
     text: 'Guten Morgen!',
     clip: 'audio/greetings/guten_morgen.wav',
     greeting: _gutenMorgen,
-    introAt: 813,
-    inviteAt: 1920,
-    wordAt: 80,
-    nameAt: 1183,
+    introAt: 1050,
+    inviteAt: 2100,
+    wordAt: 40,
+    nameAt: 1400,
   );
   static final hallo = Greeting(
     text: 'Hallo!',
     clip: 'audio/greetings/hallo.wav',
     greeting: _hallo,
-    introAt: 620,
-    inviteAt: 1560,
-    wordAt: 80,
-    nameAt: 915,
+    introAt: 650,
+    inviteAt: 1670,
+    wordAt: 60,
+    nameAt: 1010,
   );
   static final gutenAbend = Greeting(
     text: 'Guten Abend!',
     clip: 'audio/greetings/guten_abend.wav',
     greeting: _gutenAbend,
-    introAt: 685,
-    inviteAt: 1650,
-    wordAt: 80,
-    nameAt: 963,
+    introAt: 1250,
+    inviteAt: 2370,
+    wordAt: 50,
+    nameAt: 1700,
   );
   static final nochWach = Greeting(
     text: 'Na, noch wach?',
     clip: 'audio/greetings/noch_wach.wav',
     greeting: _nochWach,
-    introAt: 1983,
-    inviteAt: 3020,
-    wordAt: 80,
-    nameAt: 2340,
-    pauseAt: 1450,
+    introAt: 1160,
+    inviteAt: 2030,
+    wordAt: 40,
+    nameAt: 1420,
+    pauseAt: 800,
   );
 
   static final all = [gutenMorgen, hallo, gutenAbend, nochWach];
@@ -109,17 +109,18 @@ abstract final class Invitation {
   static const text =
       'Melde dich mit Google oder Facebook an, dann können wir sprechen.';
 
-  /// "Google" starts: its G is voiced from here (the burst is at 880).
-  static const google = 830;
+  /// "Google" starts: its G is voiced from here, after its closure (the t
+  /// of "mit" is released just before it).
+  static const google = 760;
 
   /// "Facebook" starts: the f's hiss.
-  static const facebook = 1420;
+  static const facebook = 1240;
 
   /// "an," has ended: he looks back at you for "dann können wir sprechen".
-  static const lookBack = 2090;
+  static const lookBack = 1970;
 
   /// "sprechen." has ended.
-  static const end = 3255;
+  static const end = 3280;
 
   /// Timed like the greetings (below), from a forced alignment of the take
   /// (wav2vec2 MMS) snapped to the clip's own 10 ms frames. How it's said:
@@ -135,45 +136,38 @@ abstract final class Invitation {
   ///   n; w = upper teeth on the lip; "sprechen" = sch, p, a short r, e, ch,
   ///   and a syllabic n.
   static const mouth = VisemeTrack([
-    (50, TutorViseme.bmp), // M
+    (60, TutorViseme.bmp), // M
     (110, TutorViseme.wide), // e
-    (180, TutorViseme.tongue), // l, d
-    (248, TutorViseme.wide), // e
-    (335, TutorViseme.tongue), // d
-    (360, TutorViseme.wide), // i
-    (478, TutorViseme.ee), // ch
-    (570, TutorViseme.bmp), // m
-    (678, TutorViseme.wide), // i
-    (725, TutorViseme.tongue), // t
-    (785, TutorViseme.round), // G, u
-    (1042, TutorViseme.open), // g, e
-    (1118, TutorViseme.tongue), // l
-    (1218, TutorViseme.round), // o
-    (1305, TutorViseme.tongue), // d
-    (1330, TutorViseme.open), // er
-    (1415, TutorViseme.fv), // F
-    (1518, TutorViseme.wide), // a ("ä")
-    (1585, TutorViseme.ee), // (i)
-    (1625, TutorViseme.tongue), // s
-    (1675, TutorViseme.bmp), // b
-    (1725, TutorViseme.round), // oo, k
-    (1858, TutorViseme.open), // a
-    (1965, TutorViseme.tongue), // n
-    (2090, TutorViseme.closed), // the comma
-    (2385, TutorViseme.tongue), // d
-    (2418, TutorViseme.open), // a
-    (2488, TutorViseme.tongue), // nn
-    (2578, TutorViseme.round), // k, ö
-    (2688, TutorViseme.tongue), // nn
-    (2766, TutorViseme.fv), // w
-    (2788, TutorViseme.ee), // ie
-    (2826, TutorViseme.sh), // sch
-    (2886, TutorViseme.bmp), // p
-    (2948, TutorViseme.open), // r
-    (2978, TutorViseme.wide), // e
-    (3068, TutorViseme.ee), // ch
-    (3138, TutorViseme.tongue), // n
-    (3255, TutorViseme.closed),
+    (200, TutorViseme.tongue), // l, d
+    (290, TutorViseme.wide), // e
+    (450, TutorViseme.ee), // ch
+    (550, TutorViseme.bmp), // m
+    (580, TutorViseme.wide), // i
+    (630, TutorViseme.tongue), // t
+    (700, TutorViseme.round), // G, u
+    (880, TutorViseme.tongue), // l, e
+    (1050, TutorViseme.round), // o
+    (1160, TutorViseme.open), // er
+    (1230, TutorViseme.fv), // F
+    (1330, TutorViseme.wide), // a ("ä")
+    (1420, TutorViseme.tongue), // s
+    (1540, TutorViseme.bmp), // b
+    (1590, TutorViseme.round), // oo, k
+    (1680, TutorViseme.open), // a
+    (1840, TutorViseme.tongue), // n
+    (1990, TutorViseme.closed), // the comma
+    (2280, TutorViseme.open), // a
+    (2380, TutorViseme.tongue), // nn
+    (2480, TutorViseme.round), // k, ö
+    (2640, TutorViseme.tongue), // nn
+    (2820, TutorViseme.ee), // ie
+    (2910, TutorViseme.sh), // sch
+    (2970, TutorViseme.bmp), // p
+    (3020, TutorViseme.open), // r
+    (3060, TutorViseme.wide), // e
+    (3150, TutorViseme.ee), // ch
+    (3240, TutorViseme.tongue), // n
+    (3280, TutorViseme.closed),
   ]);
 }
 
@@ -187,7 +181,7 @@ abstract final class Welcome {
   static const clip = 'audio/greetings/willkommen.wav';
 
   /// "willkommen." has ended: the n's hum dies away.
-  static const end = 890;
+  static const end = 1210;
 
   /// Timed like [Invitation.mouth]: a forced alignment of the take (wav2vec2
   /// MMS) snapped to the clip's own 10 ms frames. How it's said:
@@ -201,18 +195,18 @@ abstract final class Welcome {
   ///   `TutorMood.welcome` pose, so when his voice lets go of the mouth
   ///   nothing moves. Ending `closed` made the mouth jump into the smile.
   static const mouth = VisemeTrack([
-    (60, TutorViseme.wide), // H, e
-    (185, TutorViseme.tongue), // rz, l
-    (335, TutorViseme.wide), // i
-    (380, TutorViseme.ee), // ch
-    (435, TutorViseme.fv), // w
-    (455, TutorViseme.wide), // i
-    (490, TutorViseme.tongue), // ll
-    (530, TutorViseme.round), // k, o
-    (665, TutorViseme.bmp), // mm
-    (710, TutorViseme.wide), // e
-    (770, TutorViseme.tongue), // n
-    (890, TutorViseme.wide), // the smile after the word
+    (30, TutorViseme.wide), // H, e
+    (240, TutorViseme.tongue), // rz, l
+    (430, TutorViseme.wide), // i
+    (500, TutorViseme.ee), // ch
+    (630, TutorViseme.fv), // w
+    (650, TutorViseme.wide), // i
+    (740, TutorViseme.tongue), // ll
+    (800, TutorViseme.round), // k, o
+    (980, TutorViseme.bmp), // mm
+    (1010, TutorViseme.wide), // e
+    (1070, TutorViseme.tongue), // n
+    (1210, TutorViseme.wide), // the smile after the word
   ]);
 }
 
@@ -228,76 +222,81 @@ abstract final class Welcome {
 //   mouth back to his smile (rest).
 // Each ends `closed`, which holds through the pause into the invitation.
 
-/// "Guten Morgen! Ich bin Nico." (1.63 s)
+/// "Guten Morgen! Ich bin Nico." (1.82 s)
+
 const _gutenMorgen = VisemeTrack([
-  (80, TutorViseme.round), // Gu
-  (140, TutorViseme.tongue), // t, n
-  (245, TutorViseme.bmp), // M
-  (290, TutorViseme.round), // o
-  (415, TutorViseme.open), // r, g
-  (500, TutorViseme.tongue), // n
-  (600, TutorViseme.closed), // pause
-  (813, TutorViseme.wide), // I
-  (885, TutorViseme.ee), // ch
-  (965, TutorViseme.bmp), // b
-  (1020, TutorViseme.wide), // i
-  (1080, TutorViseme.tongue), // n N
-  (1183, TutorViseme.ee), // i
-  (1255, TutorViseme.round), // k, o
-  (1460, TutorViseme.closed),
+  (40, TutorViseme.round), // Gu
+  (100, TutorViseme.tongue), // t, n
+  (230, TutorViseme.bmp), // M
+  (260, TutorViseme.round), // o
+  (440, TutorViseme.open), // r, g
+  (550, TutorViseme.tongue), // n
+  (660, TutorViseme.closed), // pause
+  (1050, TutorViseme.wide), // I
+  (1130, TutorViseme.ee), // ch
+  (1200, TutorViseme.bmp), // b
+  (1250, TutorViseme.wide), // i
+  (1300, TutorViseme.tongue), // n N
+  (1400, TutorViseme.ee), // i
+  (1510, TutorViseme.round), // k, o
+  (1720, TutorViseme.closed),
 ]);
 
-/// "Hallo! Ich bin Nico." (1.27 s), said "ha-LLO".
+/// "Hallo! Ich bin Nico." (1.38 s), said "ha-LLO".
+
 const _hallo = VisemeTrack([
-  (80, TutorViseme.open), // H, a
-  (150, TutorViseme.tongue), // ll
-  (170, TutorViseme.round), // o
-  (365, TutorViseme.closed), // pause
-  (620, TutorViseme.wide), // I
-  (660, TutorViseme.ee), // ch
-  (725, TutorViseme.bmp), // b
-  (770, TutorViseme.wide), // i
-  (825, TutorViseme.tongue), // n N
-  (915, TutorViseme.ee), // i
-  (985, TutorViseme.round), // k, o
-  (1180, TutorViseme.closed),
+  (60, TutorViseme.open), // H, a
+  (130, TutorViseme.tongue), // ll
+  (190, TutorViseme.round), // o
+  (390, TutorViseme.closed), // pause
+  (640, TutorViseme.wide), // I
+  (730, TutorViseme.ee), // ch
+  (770, TutorViseme.bmp), // b
+  (850, TutorViseme.wide), // i
+  (900, TutorViseme.tongue), // n N
+  (1010, TutorViseme.ee), // i
+  (1090, TutorViseme.round), // c, o
+  (1280, TutorViseme.closed),
 ]);
 
-/// "Guten Abend! Ich bin Nico." (1.37 s), "Abend" said "Abmd": the lips
-/// close for the b and stay closed through the hummed m.
+/// "Guten Abend! Ich bin Nico." (2.24 s), "Abend" said "Abmd": the lips
+/// close for the b and stay closed through the hummed m; a long pause before
+/// "Ich", his smile in it.
+
 const _gutenAbend = VisemeTrack([
-  (80, TutorViseme.round), // Gu
-  (163, TutorViseme.tongue), // t, n
-  (240, TutorViseme.open), // A
-  (400, TutorViseme.bmp), // b, m
-  (540, TutorViseme.tongue), // d
-  (575, TutorViseme.closed), // pause
-  (685, TutorViseme.wide), // I
-  (735, TutorViseme.ee), // ch
-  (790, TutorViseme.bmp), // b
-  (840, TutorViseme.wide), // i
-  (903, TutorViseme.tongue), // n N
-  (963, TutorViseme.ee), // i
-  (1050, TutorViseme.round), // k, o
-  (1285, TutorViseme.closed),
+  (50, TutorViseme.round), // Gu
+  (170, TutorViseme.tongue), // t, n
+  (300, TutorViseme.open), // A
+  (470, TutorViseme.bmp), // b, m
+  (670, TutorViseme.tongue), // d
+  (720, TutorViseme.closed), // pause
+  (880, TutorViseme.rest), // the long pause: his smile
+  (1250, TutorViseme.wide), // I
+  (1340, TutorViseme.ee), // ch
+  (1440, TutorViseme.bmp), // b
+  (1480, TutorViseme.wide), // i
+  (1520, TutorViseme.tongue), // n N
+  (1700, TutorViseme.ee), // i
+  (1770, TutorViseme.round), // k, o
+  (2020, TutorViseme.closed),
 ]);
 
-/// "Na, noch wach? Ich bin Nico." (2.74 s), with a long pause before "Ich".
+/// "Na, noch wach? Ich bin Nico." (1.74 s), with short pauses after "Na,"
+/// and "wach?"; he blinks in the second.
+
 const _nochWach = VisemeTrack([
-  (80, TutorViseme.tongue), // N
-  (173, TutorViseme.open), // a
-  (445, TutorViseme.closed), // "Na," ends in a hum; pause
-  (743, TutorViseme.tongue), // n
-  (813, TutorViseme.round), // o, ch
-  (970, TutorViseme.fv), // w
-  (1023, TutorViseme.open), // a, ch
-  (1230, TutorViseme.rest), // the long pause: his smile
-  (1983, TutorViseme.wide), // I
-  (2050, TutorViseme.ee), // ch
-  (2115, TutorViseme.bmp), // b
-  (2190, TutorViseme.wide), // i
-  (2243, TutorViseme.tongue), // n N
-  (2340, TutorViseme.ee), // i
-  (2430, TutorViseme.round), // k, o
-  (2630, TutorViseme.closed),
+  (40, TutorViseme.open), // a
+  (300, TutorViseme.tongue), // n
+  (430, TutorViseme.round), // o, ch
+  (550, TutorViseme.fv), // w
+  (590, TutorViseme.open), // a, ch
+  (760, TutorViseme.closed), // pause
+  (1160, TutorViseme.wide), // I
+  (1190, TutorViseme.ee), // ch
+  (1220, TutorViseme.bmp), // b
+  (1300, TutorViseme.wide), // i
+  (1340, TutorViseme.tongue), // n N
+  (1420, TutorViseme.ee), // i
+  (1490, TutorViseme.round), // k, o
+  (1680, TutorViseme.closed),
 ]);

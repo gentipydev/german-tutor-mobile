@@ -392,6 +392,12 @@ class TutorLook extends ChangeNotifier {
     _aim(TutorLookSource.touch, _onScreen(position, face, screen), hold);
   }
 
+  /// [position] on the screen as a look point for [lookAt], [glanceAt] or
+  /// [present], measured from the face's box [face] as [pointAt] measures a
+  /// touch: for a spot that isn't one widget (the middle of a page's cards).
+  static Offset screenPoint(Offset position, Rect face, Size screen) =>
+      _onScreen(position, face, screen);
+
   /// A screen position as a look point: sideways against half the screen
   /// width, up against the space above the face, down against the space
   /// below it.

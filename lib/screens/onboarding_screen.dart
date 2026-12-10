@@ -10,6 +10,7 @@ import '../theme/app_tokens.dart';
 import '../theme/theme_context.dart';
 import '../widgets/ambient_backdrop.dart';
 import '../widgets/answer_chip.dart';
+import '../widgets/continue_button.dart';
 import '../widgets/rise.dart';
 import '../widgets/speech_bubble.dart';
 import '../widgets/spoken_language.dart';
@@ -38,15 +39,18 @@ import 'onboarding_lines.dart';
 /// on the learner.
 ///
 /// The bridge: "Bevor wir loslegen: Darf ich dich kurz kennenlernen?", with
-/// an English hint under it (he doesn't know their level yet). Two answers
-/// come in on "Darf", and he turns curious for "kennenlernen?":
+/// English under it (he doesn't know their level yet; its answers are German
+/// only). Two answers come in on "Darf", and he turns curious for
+/// "kennenlernen?":
 /// - "Klar, gerne!": all three questions;
 /// - "Nur kurz mein Niveau": only the first; the level is all the tutor
 ///   needs to pitch his German, and the last thing he asks here
 ///   ([OnboardingLine.levelClosings]).
 ///
-/// Each question (German only) comes in the way the sign-in page's words
-/// and buttons do. He asks it attentive, his eyes on the learner (his mouth
+/// Each question comes in the way the sign-in page's words and buttons do,
+/// with English under it and under each answer for A0 and A1. The level
+/// question has its English for everyone (he doesn't know their level as he
+/// asks it), its answers none (the user's choice, 2026-12-10). He asks it attentive, his eyes on the learner (his mouth
 /// shaping each sound: see onboarding_lines.dart), and turns curious
 /// (asking) so that its tilt lands on the last word
 /// ([OnboardingLine.askAt]). While the learner chooses, he is encouraging,
@@ -1101,6 +1105,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                     child: _Deck(
                       key: ValueKey(words),
                       line: words,
+                      hint: _hintOf(step, words),
                       questionIn: _questionIn,
                       hintIn: _hintIn,
                       answers: [
@@ -1125,6 +1130,33 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     );
   }
 
+  /// A question's English: the bridge's and the level question's for
+  /// everyone (he doesn't know their level as he asks them, and theirs
+  /// mustn't go as a level is tapped), the others' as [OnboardingLine.hintFor]
+  /// says.
+  String? _hintOf(_Step step, OnboardingLine line) => switch (step) {
+    _Step.bridge || _Step.level => line.hintFor(null),
+    _ => line.hintFor(_level),
+  };
+
+  /// An answer's English, after the level: for A0 and A1 only.
+  String? _beginners(String english) => switch (_level) {
+    null || CefrLevel.a0 || CefrLevel.a1 => _roomy(english),
+    _ => null,
+  };
+
+  /// Text set this much larger than usual, or more, leaves no room for the
+  /// answers' English: with it the questions had to shrink to well under
+  /// the size the learner chose (to 0.40 on a small phone at ×2), undoing
+  /// their setting. The question keeps its English.
+  static const _largeText = 1.15;
+
+  /// [english] under an answer, unless the text is set large.
+  String? _roomy(String english) =>
+      MediaQuery.textScalerOf(context).scale(14) / 14 >= _largeText
+      ? null
+      : english;
+
   Widget _answer(_Step step, int i, Enum answer) => _AnswerIn(
     progress: step == _Step.bridge ? _offerIn[i] : _answerIn[i],
     ready: _readyShare,
@@ -1135,6 +1167,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         selected: _picked(offer),
         onPressed: () => _pick(offer),
       ),
+      // German only, as the bridge's (the user's choice, 2026-12-10).
       final CefrLevel level => AnswerChip(
         lead: level.code,
         text: level.description,
@@ -1144,11 +1177,13 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       ),
       final LearningGoal goal => AnswerChip(
         text: goal.label,
+        hint: _beginners(goal.english),
         selected: _picked(goal),
         onPressed: () => _pick(goal),
       ),
       final LearningStyle style => AnswerChip(
         text: style.label,
+        hint: _beginners(style.english),
         selected: _picked(style),
         onPressed: () => _pick(style),
       ),
@@ -1157,7 +1192,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   );
 }
 
-/// A question: the words, their English hint if they have one, and the
+/// A question: the words, their English [hint] if the learner gets one, and the
 /// answers in a centred wrap, with "Weiter" under them for the questions that
 /// take several. Laid out at the stage's full width; if it's taller than the
 /// room under Nico (a small phone, big text), it shrinks to fit rather than
@@ -1166,6 +1201,7 @@ class _Deck extends StatelessWidget {
   const _Deck({
     super.key,
     required this.line,
+    required this.hint,
     required this.questionIn,
     required this.hintIn,
     required this.answers,
@@ -1175,6 +1211,9 @@ class _Deck extends StatelessWidget {
   });
 
   final OnboardingLine line;
+
+  /// [line] in English, under it; null: none.
+  final String? hint;
   final Animation<double> questionIn, hintIn, continueIn;
   final List<Widget> answers;
   final GlobalKey answersKey;
@@ -1210,7 +1249,7 @@ class _Deck extends StatelessWidget {
                     fromScale: 0.96,
                     child: _Question(line.text),
                   ),
-                  if (line.hint case final hint?) ...[
+                  if (hint case final hint?) ...[
                     const SizedBox(height: 2),
                     Rise(progress: hintIn, rise: 6, child: _Hint(hint)),
                   ],
@@ -1227,7 +1266,7 @@ class _Deck extends StatelessWidget {
                     // Its room is kept from the start, so nothing moves when
                     // it comes in.
                     SizedBox(
-                      height: _Continue.height,
+                      height: ContinueButton.height,
                       child: AnimatedBuilder(
                         animation: continueIn,
                         builder: (context, child) => IgnorePointer(
@@ -1241,7 +1280,7 @@ class _Deck extends StatelessWidget {
                           progress: continueIn,
                           rise: 8,
                           fromScale: 0.96,
-                          child: _Continue(onPressed: onContinue),
+                          child: ContinueButton(onPressed: onContinue),
                         ),
                       ),
                     ),
@@ -1408,39 +1447,6 @@ class _Hint extends StatelessWidget {
             : TextWidthBasis.parent,
         style: context.text.bodySmall?.copyWith(
           color: context.colors.onSurfaceVariant,
-        ),
-      ),
-    );
-  }
-}
-
-/// "Weiter": on to the next question once something is picked. A soft,
-/// filled pill in the mic orb's resting colour, flat like everything on the
-/// page.
-class _Continue extends StatelessWidget {
-  const _Continue({required this.onPressed});
-
-  final VoidCallback onPressed;
-
-  static const height = 48.0;
-  static const _text = 'Weiter';
-
-  @override
-  Widget build(BuildContext context) {
-    return FilledButton(
-      onPressed: onPressed,
-      style: FilledButton.styleFrom(
-        backgroundColor: context.colors.primaryContainer,
-        foregroundColor: context.colors.onPrimaryContainer,
-        elevation: 0,
-      ),
-      child: Semantics(
-        attributedLabel: german(_text),
-        excludeSemantics: true,
-        child: const Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: Space.sm,
-          children: [Text(_text), Icon(Icons.arrow_forward_rounded, size: 20)],
         ),
       ),
     );

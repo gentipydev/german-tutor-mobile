@@ -35,33 +35,56 @@ enum CefrLevel {
 
 /// What the learner wants German for (onboarding's second question,
 /// "Wofür möchtest du Deutsch vor allem nutzen?"): [label] on the chip,
-/// [wire] the backend's goal.
+/// [english] under it for a beginner, [wire] the backend's goal.
 enum LearningGoal {
-  dailyLife('daily_life', 'Leben & Alltag'),
-  work('work', 'Beruf & Karriere'),
-  exam('exam', 'Prüfung (Goethe / telc)'),
-  travel('travel', 'Reisen'),
-  curiosity('curiosity', 'Einfach aus Neugier');
+  dailyLife('daily_life', 'Leben & Alltag', 'Life & everyday'),
+  work('work', 'Beruf & Karriere', 'Work & career'),
+  exam('exam', 'Prüfung (Goethe / telc)', 'Exam (Goethe / telc)'),
+  travel('travel', 'Reisen', 'Travel'),
+  curiosity('curiosity', 'Einfach aus Neugier', 'Just out of curiosity');
 
-  const LearningGoal(this.wire, this.label);
+  const LearningGoal(this.wire, this.label, this.english);
 
   final String wire;
   final String label;
+
+  /// [label] in English.
+  final String english;
 }
 
 /// How the learner likes to learn (onboarding's third question, "Wie lernst
-/// du am liebsten?"): [label] on the chip, [wire] the backend's style.
+/// du am liebsten?"): [label] on the chip, [english] under it for a
+/// beginner, [wire] the backend's style.
 enum LearningStyle {
-  freeSpeaking('free_speaking', 'Frei sprechen'),
-  everydaySituations('everyday_situations', 'Alltagssituationen'),
-  gentleCorrections('gentle_corrections', 'Sanfte Korrekturen'),
-  clearExplanations('clear_explanations', 'Klare Erklärungen'),
-  vocabInContext('vocab_in_context', 'Wortschatz im Kontext');
+  freeSpeaking('free_speaking', 'Frei sprechen', 'Speaking freely'),
+  everydaySituations(
+    'everyday_situations',
+    'Alltagssituationen',
+    'Everyday situations',
+  ),
+  gentleCorrections(
+    'gentle_corrections',
+    'Sanfte Korrekturen',
+    'Gentle corrections',
+  ),
+  clearExplanations(
+    'clear_explanations',
+    'Klare Erklärungen',
+    'Clear explanations',
+  ),
+  vocabInContext(
+    'vocab_in_context',
+    'Wortschatz im Kontext',
+    'Words in context',
+  );
 
-  const LearningStyle(this.wire, this.label);
+  const LearningStyle(this.wire, this.label, this.english);
 
   final String wire;
   final String label;
+
+  /// [label] in English.
+  final String english;
 }
 
 /// What onboarding learnt about the learner, which sets up their live

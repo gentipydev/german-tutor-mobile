@@ -271,7 +271,9 @@ Future<int> _untilLooking(
     look.advance(Duration(milliseconds: step));
     t += step;
   }
-  return ms;
+  // (A moment already passed stays passed: the clock never runs back, in
+  // whichever order a take puts them.)
+  return math.max(now, ms);
 }
 
 /// When [look] is down at the answers (the lids follow: a look down).
@@ -310,6 +312,17 @@ Iterable<Semantics> _english(WidgetTester tester) => tester
 /// Picks [level] at [now] (its question is up), lets him take it in and
 /// reply, and waits for the second question to start; returns the time it
 /// did. [late] is how late his reply ends (a voice that stalls).
+/// What the page says in English to screen readers, in order: each hint,
+/// and each answer's English (an answer says its German first).
+List<String> _englishSaid(WidgetTester tester) => [
+  for (final semantics in _english(tester))
+    for (final a in semantics.properties.attributedLabel!.attributes)
+      if (a is LocaleStringAttribute && a.locale.languageCode == 'en')
+        semantics.properties.attributedLabel!.string
+            .substring(a.range.start, a.range.end)
+            .replaceFirst(RegExp(r'^, '), ''),
+];
+
 Future<int> _answerLevel(
   WidgetTester tester,
   int now, {
@@ -686,7 +699,8 @@ void main() {
       );
       expect(find.byType(AnswerChip), findsNothing);
       expect(find.byType(TutorOrb), findsNothing);
-      expect(_english(tester), isEmpty); // German only, as the questions
+      // In English too for A0 and A1.
+      expect(_englishSaid(tester), [?line.hintFor(level)]);
 
       // His face follows the score: proud for C1+, else encouraging.
       for (final cue in line.face) {
@@ -762,9 +776,20 @@ void main() {
   }
 
   // Whenever it's tapped: while he still asks, as he turns curious, as he
-  // ends, while he looks down at the answers, or much later.
+  // ends, while he looks down at the answers, or much later (ms after the
+  // hand-over, from the bridge's own moments).
+  final asks = _bridgeClip + OnboardingLine.bridge.askAt!;
+  final ends = _bridgeClip + OnboardingLine.bridge.end;
   for (final offer in const [_full, _brief]) {
-    for (final at in const [2900, 3340, 3500, 3900, 4100, 6000, 10000]) {
+    for (final at in [
+      _offersFrom + 330,
+      asks + 450,
+      asks + 610,
+      ends - 10,
+      ends + 190,
+      ends + 2100,
+      ends + 6100,
+    ]) {
       testWidgets('"$offer" gets its nod at once, whenever it\'s tapped ($at '
           'ms)', (tester) async {
         final page = await _open(tester);
@@ -1668,7 +1693,7 @@ void main() {
     expect(now - pressed, inInclusiveRange(_clearMs, _clearMs + 50));
     expect(find.text(OnboardingLine.style.text), findsNothing);
     expect(find.byType(AnswerChip), findsNothing);
-    expect(_english(tester), isEmpty);
+    expect(_englishSaid(tester), [line.hint]); // an A0 learner
     // Attentive throughout, a blink in the pause after "an", the closing
     // nod on "loslegen".
     for (final cue in line.face) {
@@ -2055,6 +2080,73 @@ void main() {
     });
   }
 
+  for (final (level, beginner) in const [
+    (CefrLevel.a1, true),
+    (CefrLevel.b1, false),
+  ]) {
+    testWidgets('the goals and the styles: in English too, the question and '
+        'each answer, only for A0 and A1 (${level.code})', (tester) async {
+      final handle = tester.ensureSemantics();
+      await _open(tester);
+      final q1 = await _toLevel(tester, 0);
+      var now = await _until(tester, q1, q1 + 1000);
+      now = await _answerLevel(tester, now, level: level.label);
+      now = await _until(tester, now, now + 2000); // its answers are in
+      expect(
+        _englishSaid(tester),
+        beginner
+            ? [
+                OnboardingLine.goals.hint,
+                for (final goal in LearningGoal.values) goal.english,
+              ]
+            : isEmpty,
+      );
+      for (final goal in LearningGoal.values) {
+        expect(
+          find.text(goal.english),
+          beginner ? findsOneWidget : findsNothing,
+        );
+      }
+      now = await _answerSeveral(
+        tester,
+        now,
+        'Reisen',
+        OnboardingLine.goalsReplies[level]!,
+        OnboardingLine.style.text,
+      );
+      now = await _until(tester, now, now + 2000);
+      expect(
+        _englishSaid(tester),
+        beginner
+            ? [
+                OnboardingLine.style.hint,
+                for (final style in LearningStyle.values) style.english,
+              ]
+            : isEmpty,
+      );
+      await _until(tester, now, now + 6000);
+      handle.dispose();
+    });
+  }
+
+  testWidgets('with large text the answers keep to German (with their '
+      'English the questions had to shrink well under the size chosen); '
+      'the questions keep theirs', (tester) async {
+    await _open(tester, textScale: 1.3);
+    var now = await _until(tester, 0, _offersIn + 10);
+    expect(find.text(OnboardingLine.bridge.hint!), findsOneWidget);
+    final q1 = await _toLevel(tester, now);
+    now = await _until(tester, q1, q1 + 1000);
+    expect(find.text(OnboardingLine.level.hint!), findsOneWidget);
+    now = await _answerLevel(tester, now, level: 'A0 · Ganz neu');
+    now = await _until(tester, now, now + 1000);
+    expect(find.text(OnboardingLine.goals.hint!), findsOneWidget);
+    for (final goal in LearningGoal.values) {
+      expect(find.text(goal.english), findsNothing);
+    }
+    await _until(tester, now, now + 6000);
+  });
+
   testWidgets('skipping a reply that is still loading: it never starts', (
     tester,
   ) async {
@@ -2412,7 +2504,7 @@ void main() {
     );
     expect(words.flagsCollection.isLiveRegion, isTrue);
     expect(words.getSemanticsData().hasAction(SemanticsAction.tap), isFalse);
-    expect(_english(tester), isEmpty);
+    expect(_englishSaid(tester), [line.hint]); // an A1 learner
     now = await _until(tester, now, now + 200);
     words = tester.getSemantics(find.text(line.text));
     expect(words.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
@@ -2444,7 +2536,7 @@ void main() {
     );
     expect(words.flagsCollection.isLiveRegion, isTrue);
     expect(words.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
-    expect(_english(tester), isEmpty);
+    expect(_englishSaid(tester), [_replyTo(a0).hint]); // an A0 learner
     tester.semantics.tap(find.semantics.byLabel(_replyTo(a0).text));
     await tester.pump();
     expect(page.voice(_replyTo(a0)).calls, ['load', 'play', 'stop']);
@@ -2453,9 +2545,11 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('screen readers hear the bridge in German with its hint in '
-      'English, the questions in German only, and each answer as a button '
-      'with its state', (tester) async {
+  testWidgets('screen readers hear the bridge and the level question in '
+      'German with their English (he doesn\'t know the level yet), and each '
+      'of their answers, German only, as a button with its state', (
+    tester,
+  ) async {
     final handle = tester.ensureSemantics();
     await _open(tester);
     var now = await _until(tester, 0, _offersIn + 10);
@@ -2472,7 +2566,7 @@ void main() {
       (hint.attributedLabel.attributes.single as LocaleStringAttribute).locale,
       const Locale('en'),
     );
-    expect(_english(tester), hasLength(1));
+    expect(_englishSaid(tester), [bridge.hint]);
     expect(
       tester.getSemantics(_chip(_brief)),
       isSemantics(
@@ -2497,7 +2591,7 @@ void main() {
       const Locale('de'),
     );
     expect(question.flagsCollection.isLiveRegion, isTrue);
-    expect(_english(tester), isEmpty); // no English under the questions
+    expect(_englishSaid(tester), [OnboardingLine.level.hint]);
     expect(
       tester.getSemantics(_chip('A1 · Grundlagen')),
       isSemantics(
@@ -2766,7 +2860,9 @@ void main() {
         final q1 = await _toLevel(tester, now);
         now = await _until(tester, q1, q1 + 1000);
         await fits(OnboardingLine.level.text);
-        now = await _answerLevel(tester, now);
+        // An A1 learner: English under the questions and every answer, the
+        // tallest they get.
+        now = await _answerLevel(tester, now, level: 'A1 · Grundlagen');
         now = await _until(tester, now, now + 1000);
         await fits(OnboardingLine.goals.text);
         await tester.tap(_chip('Reisen'));
@@ -2774,6 +2870,17 @@ void main() {
         final weiter = tester.getRect(_weiter);
         expect(weiter.bottom, lessThanOrEqualTo(size.height - 34));
         expect(tester.getRect(find.byType(TutorCharacter)), nico);
+        await tester.tap(_weiter);
+        await tester.pump();
+        now = await _untilShown(tester, now, OnboardingLine.style.text);
+        now = await _until(tester, now, now + 1000);
+        await fits(OnboardingLine.style.text);
+        await tester.tap(_chip('Frei sprechen'));
+        now = await _until(tester, now, now + 400);
+        expect(
+          tester.getRect(_weiter).bottom,
+          lessThanOrEqualTo(size.height - 34),
+        );
         await _until(tester, now, now + 6000);
       });
     }

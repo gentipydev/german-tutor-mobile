@@ -40,7 +40,7 @@ class FaceCue {
 /// the closing line ([closing] after the styles, [levelClosings] after just
 /// the level).
 ///
-/// Each clip is one take of his live voice (GPT-Live `gpt-live-1`, `cedar`),
+/// Each clip is one take of his live voice (GPT-Live `gpt-live-1.1`, `cedar`),
 /// recorded and gain-matched to the greetings by
 /// german-tutor-backend/scripts/record_greetings.py (line `onboarding_…`).
 /// The mouths are timed like the greetings' (see greetings.dart): a forced
@@ -64,9 +64,13 @@ class OnboardingLine {
   final String text;
 
   /// The same in English, small, under it, for who may need it
-  /// ([hintFor]): the bridge has one, as it comes before Nico knows the
-  /// learner's level, and so has his reply to the beginners' goals. The
-  /// questions are German only, which leaves their answers more room.
+  /// ([hintFor]). Every line an A0 or A1 learner can meet has one: the
+  /// bridge and the level question, which come before Nico knows the
+  /// learner's level (everyone sees those), the other two questions, his
+  /// replies to A0 and A1 and to the beginners' goals, and the closing lines
+  /// they may hear (since 2026-12-10, the user's choice, with the room the
+  /// smaller Nico left; until then only the bridge and the goals reply had
+  /// one).
   final String? hint;
 
   /// The recording, a path under `assets/`.
@@ -94,7 +98,7 @@ class OnboardingLine {
   /// What his face does as he says it, in time order.
   final List<FaceCue> face;
 
-  /// "Bevor wir loslegen: Darf ich dich kurz kennenlernen?" (2.76 s)
+  /// "Bevor wir loslegen: Darf ich dich kurz kennenlernen?" (3.05 s)
   ///
   /// The bridge, right after the welcome: may he get to know the learner?
   /// The two answers come in on "Darf"; he blinks once in the colon's pause
@@ -108,7 +112,7 @@ class OnboardingLine {
   /// - "loslegen": l, a round o, the s, and one run of the tongue into the
   ///   l of "legen" through a short gap; the e spread, the g borrowing it,
   ///   and a quick n.
-  /// - The ":" is a pause (430 ms), his lips together.
+  /// - The ":" is a pause (700 ms): his lips together, then his smile.
   /// - "Darf": D, an open a that holds through the r ("Daaf"), the f's
   ///   hiss.
   /// - "ich dich": a short i and the soft ch, spread (ee), as in the
@@ -122,50 +126,45 @@ class OnboardingLine {
     hint: 'Before we start: may I get to know you a little?',
     clip: 'audio/onboarding/bridge.wav',
     // "Darf ich dich…": the answers come in.
-    chipsAt: 1470,
-    // Curious, his tilt on "kennenLERnen?" (2120).
-    askAt: 1690,
-    end: 2710,
+    chipsAt: 1720,
+    // Curious, his tilt on "kennenLERnen?" (2650).
+    askAt: 2070,
+    end: 2990,
     face: [
-      FaceCue(1150, gesture: TutorGesture.blink), // the ":" pause
+      FaceCue(1290, gesture: TutorGesture.blink), // the ":" pause
     ],
     mouth: VisemeTrack([
-      (40, TutorViseme.bmp), // B
-      (75, TutorViseme.wide), // e
-      (120, TutorViseme.fv), // v (said f)
-      (210, TutorViseme.round), // o
-      (290, TutorViseme.open), // r
-      (340, TutorViseme.fv), // w
-      (365, TutorViseme.ee), // i
-      (420, TutorViseme.open), // r
-      (480, TutorViseme.tongue), // l
-      (520, TutorViseme.round), // o
-      (615, TutorViseme.tongue), // s, l
-      (745, TutorViseme.wide), // e, g, e
-      (965, TutorViseme.tongue), // n
-      (1030, TutorViseme.closed), // the ":" pause
-      (1460, TutorViseme.tongue), // D
-      (1490, TutorViseme.open), // a, r
-      (1580, TutorViseme.fv), // f
-      (1620, TutorViseme.wide), // i
-      (1690, TutorViseme.ee), // ch
-      (1745, TutorViseme.tongue), // d
-      (1770, TutorViseme.wide), // i
-      (1820, TutorViseme.ee), // ch
-      (1880, TutorViseme.round), // k, u, r
-      (2040, TutorViseme.tongue), // tz
-      (2120, TutorViseme.wide), // k, e
-      (2200, TutorViseme.tongue), // nn
-      (2290, TutorViseme.wide), // e
-      (2335, TutorViseme.tongue), // n, l
-      (2440, TutorViseme.wide), // e
-      (2495, TutorViseme.open), // r
-      (2555, TutorViseme.tongue), // n, e, n
-      (2710, TutorViseme.closed),
+      (40, TutorViseme.wide), // e
+      (130, TutorViseme.fv), // v (said f)
+      (240, TutorViseme.round), // o
+      (390, TutorViseme.fv), // w
+      (430, TutorViseme.ee), // i
+      (520, TutorViseme.tongue), // l
+      (630, TutorViseme.round), // o
+      (750, TutorViseme.tongue), // s, l
+      (1000, TutorViseme.wide), // e, g, e
+      (1070, TutorViseme.tongue), // n
+      (1190, TutorViseme.closed), // pause
+      (1350, TutorViseme.rest), // his smile
+      (1710, TutorViseme.tongue), // D
+      (1740, TutorViseme.open), // a, r
+      (1910, TutorViseme.fv), // f
+      (1940, TutorViseme.wide), // i
+      (2020, TutorViseme.ee), // ch
+      (2060, TutorViseme.tongue), // d
+      (2100, TutorViseme.wide), // i
+      (2160, TutorViseme.ee), // ch
+      (2310, TutorViseme.round), // k, u, r
+      (2450, TutorViseme.tongue), // tz
+      (2500, TutorViseme.wide), // k, e
+      (2660, TutorViseme.tongue), // nn
+      (2770, TutorViseme.wide), // e
+      (2910, TutorViseme.tongue), // n, e, n
+      (2990, TutorViseme.closed),
     ]),
   );
 
-  /// "Auf welchem Niveau bist du gerade in Deutsch?" (2.06 s)
+  /// "Auf welchem Niveau bist du gerade in Deutsch?" (2.37 s)
   ///
   /// How it's said:
   /// - "Auf": the a closes to a u, then the f's hiss, which runs into the
@@ -180,40 +179,39 @@ class OnboardingLine {
   ///   and sch.
   static const level = OnboardingLine(
     text: 'Auf welchem Niveau bist du gerade in Deutsch?',
+    hint: 'What level is your German at right now?',
     clip: 'audio/onboarding/level.wav',
     // Curious, his tilt on "DEUTSCH?" (eu 1705).
-    askAt: 1250,
-    end: 2000,
+    askAt: 1525,
+    end: 2260,
     mouth: VisemeTrack([
-      (60, TutorViseme.open), // Au
-      (85, TutorViseme.round), // (u)
-      (105, TutorViseme.fv), // f, w
-      (200, TutorViseme.wide), // e
-      (255, TutorViseme.tongue), // l
-      (275, TutorViseme.ee), // ch
-      (355, TutorViseme.wide), // e
-      (395, TutorViseme.bmp), // m
-      (455, TutorViseme.tongue), // N
-      (510, TutorViseme.ee), // i
-      (570, TutorViseme.fv), // v
-      (650, TutorViseme.round), // eau
-      (870, TutorViseme.bmp), // b
-      (920, TutorViseme.wide), // i
-      (975, TutorViseme.tongue), // s, t, d
-      (1115, TutorViseme.round), // u
-      (1190, TutorViseme.wide), // g, e
-      (1275, TutorViseme.open), // r, a
-      (1465, TutorViseme.tongue), // d
-      (1490, TutorViseme.wide), // e, i
-      (1630, TutorViseme.tongue), // n, D
-      (1705, TutorViseme.round), // eu
-      (1875, TutorViseme.tongue), // t
-      (1910, TutorViseme.sh), // sch
-      (2000, TutorViseme.closed),
+      (50, TutorViseme.open), // Au
+      (120, TutorViseme.round), // (u)
+      (190, TutorViseme.fv), // f, w
+      (260, TutorViseme.wide), // e
+      (370, TutorViseme.tongue), // l
+      (440, TutorViseme.ee), // ch
+      (570, TutorViseme.bmp), // m
+      (680, TutorViseme.tongue), // N
+      (820, TutorViseme.ee), // i
+      (870, TutorViseme.fv), // v
+      (900, TutorViseme.round), // eau
+      (1070, TutorViseme.bmp), // b (lips together, added 2026-12-10)
+      (1140, TutorViseme.wide), // i
+      (1190, TutorViseme.tongue), // s, t, d
+      (1330, TutorViseme.round), // u
+      (1390, TutorViseme.wide), // g, e
+      (1500, TutorViseme.open), // r, a
+      (1720, TutorViseme.wide), // e, i
+      (1860, TutorViseme.tongue), // n, D
+      (1980, TutorViseme.round), // eu
+      (2130, TutorViseme.tongue), // t
+      (2220, TutorViseme.sh), // sch
+      (2260, TutorViseme.closed),
     ]),
   );
 
-  /// "Wofür möchtest du Deutsch vor allem nutzen?" (2.36 s)
+  /// "Wofür möchtest du Deutsch vor allem nutzen?" (2.40 s)
   ///
   /// How it's said:
   /// - "Wofür": w, a round o, the f's hiss, a round ü, and the r as an open
@@ -226,41 +224,38 @@ class OnboardingLine {
   /// - "nutzen": n, a round u, tz, and a syllabic n ("nutz'n").
   static const goals = OnboardingLine(
     text: 'Wofür möchtest du Deutsch vor allem nutzen?',
+    hint: 'What do you mainly want to use German for?',
     clip: 'audio/onboarding/goals.wav',
-    // Curious, his tilt on "NUTzen?" (1925).
-    askAt: 1480,
+    // Curious, his tilt on "NUTzen?" (1950).
+    askAt: 1505,
     end: 2310,
     mouth: VisemeTrack([
-      (30, TutorViseme.fv), // W
-      (70, TutorViseme.round), // o
-      (215, TutorViseme.fv), // f
-      (335, TutorViseme.round), // ü
-      (410, TutorViseme.open), // r
-      (480, TutorViseme.bmp), // m
-      (525, TutorViseme.round), // ö
-      (635, TutorViseme.ee), // ch
-      (680, TutorViseme.tongue), // t
-      (740, TutorViseme.wide), // e
-      (780, TutorViseme.tongue), // s, t, d
-      (895, TutorViseme.round), // u
-      (1015, TutorViseme.tongue), // D
-      (1035, TutorViseme.round), // eu
-      (1250, TutorViseme.tongue), // t
-      (1275, TutorViseme.sh), // sch
-      (1385, TutorViseme.fv), // v
+      (40, TutorViseme.fv), // w
+      (50, TutorViseme.round), // o
+      (160, TutorViseme.fv), // f
+      (300, TutorViseme.round), // ü
+      (410, TutorViseme.bmp), // m
+      (480, TutorViseme.round), // ö
+      (570, TutorViseme.ee), // ch
+      (680, TutorViseme.wide), // e
+      (730, TutorViseme.tongue), // s, t, d
+      (870, TutorViseme.round), // u
+      (1230, TutorViseme.tongue), // t
+      (1260, TutorViseme.sh), // sch
+      (1360, TutorViseme.fv), // v
       (1450, TutorViseme.round), // o
-      (1500, TutorViseme.open), // r, a
-      (1695, TutorViseme.tongue), // ll
-      (1755, TutorViseme.wide), // e
-      (1800, TutorViseme.bmp), // m
-      (1925, TutorViseme.tongue), // n
-      (1955, TutorViseme.round), // u
-      (2025, TutorViseme.tongue), // tz, en
+      (1560, TutorViseme.open), // r, a
+      (1720, TutorViseme.tongue), // ll
+      (1780, TutorViseme.wide), // e
+      (1830, TutorViseme.bmp), // m
+      (1950, TutorViseme.tongue), // n
+      (1990, TutorViseme.round), // u
+      (2080, TutorViseme.tongue), // tz, en
       (2310, TutorViseme.closed),
     ]),
   );
 
-  /// "Wie lernst du am liebsten?" (1.46 s)
+  /// "Wie lernst du am liebsten?" (2.05 s)
   ///
   /// How it's said:
   /// - "Wie": w, then a long spread ie.
@@ -271,24 +266,24 @@ class OnboardingLine {
   ///   s, t and a syllabic n.
   static const style = OnboardingLine(
     text: 'Wie lernst du am liebsten?',
+    hint: 'How do you like to learn best?',
     clip: 'audio/onboarding/style.wav',
-    // Curious, his tilt on "LIEBsten?" (1000).
-    askAt: 560,
-    end: 1400,
+    // Curious, his tilt on "LIEBsten?" (1510).
+    askAt: 1070,
+    end: 1990,
     mouth: VisemeTrack([
-      (55, TutorViseme.fv), // W
-      (130, TutorViseme.ee), // ie
-      (300, TutorViseme.tongue), // l
-      (360, TutorViseme.wide), // e, r
-      (490, TutorViseme.tongue), // n, s, t, d
-      (710, TutorViseme.round), // u
-      (790, TutorViseme.open), // a
-      (905, TutorViseme.bmp), // m
-      (1000, TutorViseme.tongue), // l
-      (1040, TutorViseme.ee), // ie
-      (1100, TutorViseme.bmp), // b
-      (1140, TutorViseme.tongue), // s, t, n
-      (1400, TutorViseme.closed),
+      (40, TutorViseme.fv), // W
+      (210, TutorViseme.ee), // ie
+      (400, TutorViseme.tongue), // l
+      (540, TutorViseme.wide), // e, r
+      (690, TutorViseme.tongue), // n, s, t, d
+      (970, TutorViseme.round), // u
+      (1300, TutorViseme.open), // a
+      (1380, TutorViseme.bmp), // m
+      (1510, TutorViseme.tongue), // l
+      (1610, TutorViseme.bmp), // b
+      (1660, TutorViseme.tongue), // s, t, n
+      (1990, TutorViseme.closed),
     ]),
   );
 
@@ -311,58 +306,58 @@ class OnboardingLine {
   // On screen, spaces that don't break keep small words with what they belong
   // to ("von Grund auf"), and a dash is the German one (–).
 
-  /// "Perfekt… dann starten wir ganz entspannt von Grund auf." (3.46 s)
+  /// "Perfekt… dann starten wir ganz entspannt von Grund auf." (3.03 s)
   ///
   /// To a complete beginner: encouraging, a blink in the pause after
   /// "Perfekt", a nod on "entSPANNT".
   static const levelA0 = OnboardingLine(
     text: 'Perfekt… dann starten wir ganz entspannt von\u00A0Grund\u00A0auf.',
+    hint: "Perfect… then we'll start from scratch, nice and relaxed.",
     clip: 'audio/onboarding/level_a0.wav',
-    clearAt: 480,
-    end: 3300,
+    clearAt: 430,
+    end: 2950,
     face: [
-      FaceCue(1000, gesture: TutorGesture.blink), // the "…" pause
-      FaceCue(2450, gesture: TutorGesture.nod), // entSPANNT
+      FaceCue(730, gesture: TutorGesture.blink), // the "…" pause
+      FaceCue(1990, gesture: TutorGesture.nod), // entSPANNT
     ],
     mouth: VisemeTrack([
-      (45, TutorViseme.bmp), // P
-      (95, TutorViseme.wide), // e, r
-      (165, TutorViseme.fv), // f
-      (245, TutorViseme.wide), // e, k
-      (425, TutorViseme.tongue), // t
-      (535, TutorViseme.closed), // the "…" pause
-      (685, TutorViseme.rest), // his smile
-      (1160, TutorViseme.tongue), // d
-      (1190, TutorViseme.open), // a
-      (1270, TutorViseme.tongue), // nn
-      (1345, TutorViseme.sh), // s
-      (1440, TutorViseme.tongue), // t
-      (1490, TutorViseme.open), // a, r
-      (1640, TutorViseme.tongue), // t, en
-      (1765, TutorViseme.fv), // w
-      (1800, TutorViseme.ee), // i
-      (1865, TutorViseme.open), // r, g, a
-      (2125, TutorViseme.tongue), // n, z
-      (2260, TutorViseme.wide), // e
-      (2335, TutorViseme.tongue), // n, t
-      (2385, TutorViseme.sh), // s
-      (2480, TutorViseme.bmp), // p
-      (2545, TutorViseme.open), // a
-      (2625, TutorViseme.tongue), // nn, t
-      (2715, TutorViseme.fv), // v
-      (2795, TutorViseme.round), // o
-      (2850, TutorViseme.tongue), // n
-      (2940, TutorViseme.round), // G, r, u
-      (3065, TutorViseme.tongue), // n, d
-      (3150, TutorViseme.open), // a
-      (3275, TutorViseme.round), // u
-      (3310, TutorViseme.fv), // f
-      (3385, TutorViseme.wide), // his smile
+      (20, TutorViseme.bmp), // P
+      (70, TutorViseme.wide), // e, r
+      (100, TutorViseme.open), // r
+      (130, TutorViseme.fv), // f
+      (200, TutorViseme.wide), // e, k
+      (360, TutorViseme.tongue), // t
+      (450, TutorViseme.closed), // the "…" pause
+      (610, TutorViseme.rest), // his smile
+      (850, TutorViseme.tongue), // d
+      (890, TutorViseme.open), // a
+      (960, TutorViseme.tongue), // nn
+      (1020, TutorViseme.sh), // s
+      (1110, TutorViseme.tongue), // t
+      (1170, TutorViseme.open), // a, r
+      (1320, TutorViseme.tongue), // t, en
+      (1450, TutorViseme.ee), // i
+      (1540, TutorViseme.open), // r, g, a
+      (1710, TutorViseme.tongue), // n, z
+      (1820, TutorViseme.wide), // e
+      (1900, TutorViseme.tongue), // n, t
+      (1960, TutorViseme.sh), // s
+      (2020, TutorViseme.bmp), // p
+      (2080, TutorViseme.open), // a
+      (2190, TutorViseme.tongue), // nn, t
+      (2310, TutorViseme.fv), // v
+      (2430, TutorViseme.round), // o
+      (2470, TutorViseme.tongue), // n
+      (2560, TutorViseme.round), // G, r, u
+      (2700, TutorViseme.tongue), // n, d
+      (2820, TutorViseme.open), // a
+      (2900, TutorViseme.round), // u
+      (2950, TutorViseme.wide), // his smile
     ]),
   );
 
   /// "Super… auf deinen Grundlagen bauen wir jetzt Schritt für Schritt
-  /// auf." (4.74 s)
+  /// auf." (4.37 s)
   ///
   /// Encouraging, a blink in the pause after "Super", a nod on the first
   /// "Schritt".
@@ -370,107 +365,103 @@ class OnboardingLine {
     text:
         'Super… auf deinen Grundlagen bauen wir jetzt '
         'Schritt\u00A0für\u00A0Schritt\u00A0auf.',
+    hint: "Great… now we'll build on your basics, step by step.",
     clip: 'audio/onboarding/level_a1.wav',
-    clearAt: 500,
-    end: 4560,
+    clearAt: 550,
+    end: 4010,
     face: [
-      FaceCue(1000, gesture: TutorGesture.blink), // the "…" pause
-      FaceCue(3460, gesture: TutorGesture.nod), // SCHRITT
+      FaceCue(930, gesture: TutorGesture.blink), // the "…" pause
+      FaceCue(3000, gesture: TutorGesture.nod), // SCHRITT
     ],
     mouth: VisemeTrack([
-      (45, TutorViseme.tongue), // S
+      (50, TutorViseme.tongue), // S
       (170, TutorViseme.round), // u
-      (280, TutorViseme.bmp), // p
-      (355, TutorViseme.open), // er
-      (510, TutorViseme.closed), // the "…" pause
-      (660, TutorViseme.rest), // his smile
-      (1150, TutorViseme.open), // a
-      (1210, TutorViseme.round), // u
-      (1250, TutorViseme.fv), // f
-      (1315, TutorViseme.tongue), // d
-      (1395, TutorViseme.open), // e
-      (1480, TutorViseme.ee), // i
-      (1520, TutorViseme.tongue), // n, en
-      (1695, TutorViseme.round), // G, r, u
-      (1840, TutorViseme.tongue), // n, d, l
-      (2030, TutorViseme.open), // a, g
-      (2155, TutorViseme.wide), // e
-      (2190, TutorViseme.tongue), // n
-      (2440, TutorViseme.bmp), // b
-      (2465, TutorViseme.open), // a
-      (2560, TutorViseme.round), // u
-      (2600, TutorViseme.tongue), // en
-      (2705, TutorViseme.fv), // w
-      (2735, TutorViseme.ee), // i
-      (2815, TutorViseme.open), // r
-      (2850, TutorViseme.ee), // j
-      (2890, TutorViseme.wide), // e
-      (2965, TutorViseme.tongue), // t, z, t
-      (3090, TutorViseme.closed), // a breath
-      (3410, TutorViseme.sh), // Sch
-      (3555, TutorViseme.wide), // r, i
-      (3645, TutorViseme.tongue), // tt
-      (3720, TutorViseme.fv), // f
-      (3850, TutorViseme.round), // ü
-      (3915, TutorViseme.open), // r
-      (3950, TutorViseme.sh), // Sch
-      (4085, TutorViseme.wide), // r, i
-      (4195, TutorViseme.tongue), // tt
-      (4395, TutorViseme.open), // a
-      (4470, TutorViseme.round), // u
-      (4560, TutorViseme.fv), // f
-      (4640, TutorViseme.wide), // his smile
+      (320, TutorViseme.bmp), // p
+      (410, TutorViseme.open), // er
+      (570, TutorViseme.closed), // the "…" pause
+      (730, TutorViseme.rest), // his smile
+      (1080, TutorViseme.open), // a
+      (1170, TutorViseme.round), // u
+      (1200, TutorViseme.fv), // f
+      (1250, TutorViseme.tongue), // d
+      (1320, TutorViseme.open), // e
+      (1440, TutorViseme.tongue), // n, en
+      (1600, TutorViseme.round), // G, r, u
+      (1740, TutorViseme.tongue), // n, d, l
+      (1890, TutorViseme.open), // a, g
+      (2050, TutorViseme.wide), // e
+      (2080, TutorViseme.tongue), // n
+      (2250, TutorViseme.bmp), // b
+      (2300, TutorViseme.open), // a
+      (2440, TutorViseme.round), // u
+      (2470, TutorViseme.tongue), // en
+      (2600, TutorViseme.ee), // i
+      (2670, TutorViseme.open), // r
+      (2730, TutorViseme.ee), // j
+      (2770, TutorViseme.wide), // e
+      (2820, TutorViseme.tongue), // t, z, t
+      (2950, TutorViseme.sh), // Sch
+      (3080, TutorViseme.wide), // r, i
+      (3200, TutorViseme.tongue), // tt
+      (3250, TutorViseme.fv), // f
+      (3390, TutorViseme.round), // ü
+      (3490, TutorViseme.sh), // Sch
+      (3620, TutorViseme.wide), // r, i
+      (3710, TutorViseme.tongue), // tt
+      (3810, TutorViseme.open), // a
+      (3970, TutorViseme.round), // u
+      (4010, TutorViseme.wide),
     ]),
   );
 
-  /// "Klasse… da können wir gleich mit echten Sätzen anfangen." (3.47 s)
+  /// "Klasse… da können wir gleich mit echten Sätzen anfangen." (2.92 s)
   ///
   /// Encouraging, a blink in the pause after "Klasse", a nod on "echten".
   static const levelA2 = OnboardingLine(
     text: 'Klasse… da können wir gleich mit\u00A0echten Sätzen anfangen.',
     clip: 'audio/onboarding/level_a2.wav',
-    clearAt: 590,
-    end: 3410,
+    clearAt: 460,
+    end: 2860,
     face: [
-      FaceCue(1050, gesture: TutorGesture.blink), // the "…" pause
-      FaceCue(2350, gesture: TutorGesture.nod), // ECHten
+      FaceCue(850, gesture: TutorGesture.blink), // the "…" pause
+      FaceCue(1815, gesture: TutorGesture.nod), // ECHten
     ],
     mouth: VisemeTrack([
-      (45, TutorViseme.tongue), // K, l
-      (190, TutorViseme.open), // a
-      (300, TutorViseme.tongue), // ss
-      (430, TutorViseme.wide), // e
-      (610, TutorViseme.closed), // the "…" pause
-      (760, TutorViseme.rest), // his smile
-      (1180, TutorViseme.tongue), // d
-      (1205, TutorViseme.open), // a
-      (1255, TutorViseme.round), // k, ö
-      (1390, TutorViseme.tongue), // nn, en
-      (1485, TutorViseme.fv), // w
-      (1510, TutorViseme.ee), // i
-      (1565, TutorViseme.open), // r
-      (1605, TutorViseme.tongue), // g, l
-      (1690, TutorViseme.open), // e
-      (1800, TutorViseme.ee), // i, ch
-      (1960, TutorViseme.closed), // a breath
-      (2200, TutorViseme.bmp), // m
-      (2230, TutorViseme.wide), // i
-      (2290, TutorViseme.tongue), // t
-      (2405, TutorViseme.wide), // e
-      (2470, TutorViseme.ee), // ch
-      (2550, TutorViseme.tongue), // t, en, S
-      (2730, TutorViseme.wide), // ä
-      (2815, TutorViseme.tongue), // tz, en
-      (2985, TutorViseme.open), // a
-      (3070, TutorViseme.tongue), // n
-      (3125, TutorViseme.fv), // f
-      (3210, TutorViseme.open), // a, ng
-      (3300, TutorViseme.wide), // en, dying away into his smile
+      (70, TutorViseme.tongue), // K, l
+      (130, TutorViseme.open), // a
+      (220, TutorViseme.tongue), // ss
+      (350, TutorViseme.wide), // e
+      (480, TutorViseme.closed), // the "…" pause
+      (640, TutorViseme.rest), // his smile
+      (990, TutorViseme.tongue), // d
+      (1020, TutorViseme.open), // a
+      (1050, TutorViseme.round), // k, ö
+      (1210, TutorViseme.tongue), // nn, en
+      (1300, TutorViseme.ee), // i
+      (1360, TutorViseme.open), // r
+      (1390, TutorViseme.tongue), // g, l
+      (1470, TutorViseme.open), // e
+      (1570, TutorViseme.ee), // i, ch
+      (1690, TutorViseme.bmp), // m
+      (1730, TutorViseme.wide), // i
+      (1820, TutorViseme.tongue), // t
+      (1870, TutorViseme.wide), // e
+      (1950, TutorViseme.ee), // ch
+      (2000, TutorViseme.tongue), // t, en, S
+      (2190, TutorViseme.wide), // ä
+      (2280, TutorViseme.tongue), // tz, en
+      (2450, TutorViseme.open), // a
+      (2560, TutorViseme.tongue), // n
+      (2630, TutorViseme.fv), // f
+      (2710, TutorViseme.open), // a, ng
+      (2760, TutorViseme.wide), // en, dying away into his smile
+      (2810, TutorViseme.tongue), // n
+      (2860, TutorViseme.wide),
     ]),
   );
 
   /// "Stark… ab jetzt bringen wir noch mehr Fluss in deine Gespräche."
-  /// (3.64 s)
+  /// (3.72 s)
   ///
   /// Encouraging, a blink in the pause after "Stark", a nod on "Fluss".
   static const levelB1 = OnboardingLine(
@@ -478,54 +469,50 @@ class OnboardingLine {
         'Stark… ab jetzt bringen wir noch mehr Fluss '
         'in\u00A0deine\u00A0Gespräche.',
     clip: 'audio/onboarding/level_b1.wav',
-    clearAt: 410,
-    end: 3510,
+    clearAt: 510,
+    end: 3620,
     face: [
-      FaceCue(890, gesture: TutorGesture.blink), // the "…" pause
-      FaceCue(2420, gesture: TutorGesture.nod), // FLUSS
+      FaceCue(900, gesture: TutorGesture.blink), // the "…" pause
+      FaceCue(2350, gesture: TutorGesture.nod), // FLUSS
     ],
     mouth: VisemeTrack([
-      (50, TutorViseme.sh), // S
-      (130, TutorViseme.tongue), // t
-      (180, TutorViseme.open), // a, r, k
-      (435, TutorViseme.closed), // the "…" pause
-      (585, TutorViseme.rest), // his smile
-      (1030, TutorViseme.open), // a
-      (1150, TutorViseme.bmp), // b
+      (60, TutorViseme.sh), // S
+      (220, TutorViseme.tongue), // t
+      (300, TutorViseme.open), // a, r, k
+      (530, TutorViseme.closed), // the "…" pause
+      (690, TutorViseme.rest), // his smile
+      (1050, TutorViseme.open), // a
+      (1110, TutorViseme.bmp), // b (lips together, added 2026-12-10)
       (1190, TutorViseme.ee), // j
-      (1250, TutorViseme.wide), // e
-      (1345, TutorViseme.tongue), // t, z, t
-      (1525, TutorViseme.bmp), // b
-      (1570, TutorViseme.wide), // r, i, ng
-      (1745, TutorViseme.tongue), // en
-      (1825, TutorViseme.fv), // w
-      (1850, TutorViseme.ee), // i
-      (1885, TutorViseme.open), // r
-      (1910, TutorViseme.tongue), // n
-      (1960, TutorViseme.round), // o, ch
-      (2100, TutorViseme.bmp), // m
+      (1260, TutorViseme.wide), // e
+      (1340, TutorViseme.tongue), // t, z, t
+      (1550, TutorViseme.bmp), // b
+      (1600, TutorViseme.wide), // r, i, ng
+      (1730, TutorViseme.tongue), // en
+      (1790, TutorViseme.ee), // i
+      (1860, TutorViseme.tongue), // n
+      (1940, TutorViseme.round), // o, ch
+      (2130, TutorViseme.bmp), // m
       (2180, TutorViseme.wide), // e
-      (2270, TutorViseme.open), // r
-      (2360, TutorViseme.fv), // F
-      (2455, TutorViseme.tongue), // l
-      (2510, TutorViseme.round), // u
-      (2600, TutorViseme.tongue), // ss
-      (2700, TutorViseme.wide), // i
-      (2770, TutorViseme.tongue), // n, d
-      (2855, TutorViseme.open), // e
-      (2940, TutorViseme.ee), // i
-      (2970, TutorViseme.tongue), // n
-      (2995, TutorViseme.wide), // e, G, e
-      (3140, TutorViseme.sh), // s
-      (3190, TutorViseme.bmp), // p
-      (3270, TutorViseme.wide), // r, ä
-      (3410, TutorViseme.ee), // ch
-      (3480, TutorViseme.wide), // e, dying away into his smile
+      (2290, TutorViseme.fv), // F
+      (2420, TutorViseme.tongue), // l
+      (2480, TutorViseme.round), // u
+      (2570, TutorViseme.tongue), // ss
+      (2730, TutorViseme.wide), // i
+      (2810, TutorViseme.tongue), // n, d
+      (2900, TutorViseme.open), // e
+      (2990, TutorViseme.tongue), // n
+      (3020, TutorViseme.wide), // e, G, e
+      (3170, TutorViseme.sh), // s
+      (3240, TutorViseme.bmp), // p
+      (3290, TutorViseme.wide), // r, ä
+      (3480, TutorViseme.ee), // ch
+      (3570, TutorViseme.wide), // e, dying away into his smile
     ]),
   );
 
   /// "Sehr gut… dann feilen wir an Ausdruck, Tempo und feinen Nuancen."
-  /// (4.02 s)
+  /// (4.06 s)
   ///
   /// Encouraging, a blink in the pause after "Sehr gut", a nod on "Tempo".
   static const levelB2 = OnboardingLine(
@@ -533,54 +520,50 @@ class OnboardingLine {
         'Sehr gut… dann feilen wir an\u00A0Ausdruck, Tempo '
         'und\u00A0feinen\u00A0Nuancen.',
     clip: 'audio/onboarding/level_b2.wav',
-    clearAt: 540,
-    end: 3950,
+    clearAt: 520,
+    end: 4000,
     face: [
-      FaceCue(900, gesture: TutorGesture.blink), // the "…" pause
-      FaceCue(2460, gesture: TutorGesture.nod), // TEMpo
+      FaceCue(880, gesture: TutorGesture.blink), // the "…" pause
+      FaceCue(2490, gesture: TutorGesture.nod), // TEMpo
     ],
     mouth: VisemeTrack([
-      (45, TutorViseme.tongue), // S
+      (40, TutorViseme.tongue), // S
       (120, TutorViseme.wide), // e
-      (230, TutorViseme.open), // r
-      (275, TutorViseme.round), // g, u
-      (480, TutorViseme.tongue), // t
-      (575, TutorViseme.closed), // the "…" pause
-      (725, TutorViseme.rest), // his smile
-      (1040, TutorViseme.tongue), // d
-      (1070, TutorViseme.open), // a
-      (1110, TutorViseme.tongue), // nn
-      (1180, TutorViseme.fv), // f
-      (1260, TutorViseme.open), // e
-      (1375, TutorViseme.ee), // i
-      (1435, TutorViseme.tongue), // l, en
-      (1615, TutorViseme.fv), // w
-      (1640, TutorViseme.ee), // i
+      (240, TutorViseme.open), // r
+      (280, TutorViseme.round), // g, u
+      (420, TutorViseme.tongue), // t
+      (540, TutorViseme.closed), // the "…" pause
+      (700, TutorViseme.rest), // his smile
+      (1050, TutorViseme.tongue), // d
+      (1080, TutorViseme.open), // a
+      (1160, TutorViseme.tongue), // nn
+      (1260, TutorViseme.fv), // f
+      (1340, TutorViseme.open), // e
+      (1510, TutorViseme.tongue), // l, en
+      (1630, TutorViseme.ee), // i
       (1690, TutorViseme.open), // r, a
-      (1770, TutorViseme.tongue), // n
-      (1810, TutorViseme.open), // A
-      (1950, TutorViseme.round), // u
-      (2000, TutorViseme.tongue), // s, d
-      (2180, TutorViseme.round), // r, u, ck
-      (2305, TutorViseme.closed), // a breath
-      (2480, TutorViseme.tongue), // T
-      (2530, TutorViseme.wide), // e
-      (2610, TutorViseme.bmp), // m, p
-      (2700, TutorViseme.round), // o, u
-      (3030, TutorViseme.tongue), // n, d
-      (3115, TutorViseme.fv), // f
-      (3200, TutorViseme.open), // e
-      (3290, TutorViseme.ee), // i
-      (3335, TutorViseme.tongue), // n, en, N
-      (3520, TutorViseme.round), // u
-      (3595, TutorViseme.open), // an
-      (3745, TutorViseme.tongue), // c, en
-      (3950, TutorViseme.wide), // his smile
+      (1810, TutorViseme.tongue), // n
+      (1880, TutorViseme.open), // A
+      (2010, TutorViseme.round), // u
+      (2070, TutorViseme.tongue), // s, d
+      (2200, TutorViseme.round), // r, u, ck
+      (2510, TutorViseme.tongue), // T
+      (2600, TutorViseme.wide), // e
+      (2660, TutorViseme.bmp), // m, p
+      (2760, TutorViseme.round), // o, u
+      (3060, TutorViseme.tongue), // n, d
+      (3140, TutorViseme.fv), // f
+      (3230, TutorViseme.open), // e
+      (3370, TutorViseme.tongue), // n, en, N
+      (3570, TutorViseme.round), // u
+      (3670, TutorViseme.open), // an
+      (3800, TutorViseme.tongue), // c, en
+      (4000, TutorViseme.wide), // his smile
     ]),
   );
 
   /// "Beeindruckend… da unterhalten wir uns auf Augenhöhe und gehen ins
-  /// Detail." (4.59 s)
+  /// Detail." (3.97 s)
   ///
   /// Proud, the only time in login and intro (the user's brief,
   /// 2026-12-08), and nothing else: its own sequence, his eyes closing as he
@@ -591,56 +574,48 @@ class OnboardingLine {
         'Beeindruckend… da unterhalten wir uns auf\u00A0Augenhöhe '
         'und gehen ins\u00A0Detail.',
     clip: 'audio/onboarding/level_c1.wav',
-    clearAt: 650,
-    end: 4520,
+    clearAt: 750,
+    end: 3900,
     face: [FaceCue(0, mood: TutorMood.proud)],
     mouth: VisemeTrack([
-      (45, TutorViseme.bmp), // B
-      (65, TutorViseme.wide), // e
-      (95, TutorViseme.open), // e
-      (190, TutorViseme.ee), // i
-      (255, TutorViseme.tongue), // n, d
-      (345, TutorViseme.round), // r, u, ck
-      (540, TutorViseme.wide), // e
-      (585, TutorViseme.tongue), // n, d
-      (705, TutorViseme.closed), // the "…" pause
-      (855, TutorViseme.rest), // his smile
-      (1320, TutorViseme.tongue), // d
-      (1355, TutorViseme.open), // a
-      (1480, TutorViseme.round), // u
+      (40, TutorViseme.wide), // e
+      (100, TutorViseme.open), // e
+      (270, TutorViseme.ee), // i
+      (310, TutorViseme.tongue), // n, d
+      (410, TutorViseme.round), // r, u, ck
+      (640, TutorViseme.tongue), // n, d
+      (770, TutorViseme.closed), // the "…" pause
+      (930, TutorViseme.rest), // his smile
+      (1280, TutorViseme.tongue), // d
+      (1310, TutorViseme.open), // a
+      (1500, TutorViseme.round), // u
       (1530, TutorViseme.tongue), // n, t
-      (1600, TutorViseme.open), // er, h, a
-      (1820, TutorViseme.tongue), // l, t, en
-      (1985, TutorViseme.fv), // w
-      (2010, TutorViseme.ee), // i
-      (2055, TutorViseme.open), // r
-      (2080, TutorViseme.round), // u
-      (2180, TutorViseme.tongue), // n, s
-      (2320, TutorViseme.open), // a
-      (2420, TutorViseme.round), // u
-      (2450, TutorViseme.fv), // f
-      (2500, TutorViseme.open), // A
-      (2655, TutorViseme.round), // u, g
-      (2715, TutorViseme.tongue), // en
-      (2885, TutorViseme.round), // h, ö
-      (3020, TutorViseme.wide), // e
-      (3120, TutorViseme.closed), // a breath
-      (3270, TutorViseme.rest), // his smile
-      (3550, TutorViseme.round), // u
-      (3590, TutorViseme.tongue), // n, d
-      (3740, TutorViseme.wide), // g, e
-      (3885, TutorViseme.tongue), // en
-      (3940, TutorViseme.wide), // i
-      (4020, TutorViseme.tongue), // n, s, D
-      (4210, TutorViseme.wide), // e
-      (4260, TutorViseme.tongue), // t
-      (4330, TutorViseme.open), // a
-      (4415, TutorViseme.ee), // i
-      (4520, TutorViseme.wide), // his smile
+      (1610, TutorViseme.open), // er, h, a
+      (1810, TutorViseme.tongue), // l, t, en
+      (2030, TutorViseme.ee), // i
+      (2090, TutorViseme.round), // u
+      (2160, TutorViseme.tongue), // n, s
+      (2250, TutorViseme.open), // a
+      (2320, TutorViseme.round), // u
+      (2350, TutorViseme.fv), // f
+      (2400, TutorViseme.open), // A
+      (2550, TutorViseme.round), // u, g
+      (2650, TutorViseme.tongue), // en
+      (2760, TutorViseme.round), // h, ö
+      (3020, TutorViseme.tongue), // n, d
+      (3110, TutorViseme.wide), // g, e
+      (3270, TutorViseme.tongue), // en
+      (3330, TutorViseme.wide), // i
+      (3360, TutorViseme.tongue), // n, s, D
+      (3570, TutorViseme.wide), // e
+      (3630, TutorViseme.tongue), // t
+      (3700, TutorViseme.open), // a
+      (3840, TutorViseme.ee), // i
+      (3900, TutorViseme.wide), // his smile
     ]),
   );
 
-  /// "Super! Dann wähle ich Themen für dich." (2.49 s)
+  /// "Super! Dann wähle ich Themen für dich." (2.21 s)
   ///
   /// His reply to the goals for A0 to A2, whatever was picked, in words a
   /// beginner knows: topics that fit them (the backend picks them by goal).
@@ -650,39 +625,38 @@ class OnboardingLine {
     text: 'Super! Dann wähle ich Themen für dich.',
     hint: "Great! Then I'll pick topics for you.",
     clip: 'audio/onboarding/goals_reply_a.wav',
-    end: 2330,
+    end: 2040,
     face: [
       FaceCue(0, gesture: TutorGesture.browFlash), // SUper
-      FaceCue(850, gesture: TutorGesture.blink), // the "!" pause
+      FaceCue(810, gesture: TutorGesture.blink), // the "!" pause
     ],
     mouth: VisemeTrack([
       (50, TutorViseme.tongue), // S
-      (200, TutorViseme.round), // u
-      (290, TutorViseme.bmp), // p
-      (360, TutorViseme.open), // e, r
-      (480, TutorViseme.closed), // the "!" pause
-      (630, TutorViseme.rest), // his smile
-      (1030, TutorViseme.open), // D, a
-      (1170, TutorViseme.tongue), // nn, w
-      (1340, TutorViseme.wide), // ä
-      (1410, TutorViseme.tongue), // l
-      (1540, TutorViseme.wide), // e, i
-      (1620, TutorViseme.ee), // ch
-      (1700, TutorViseme.tongue), // T, h
-      (1810, TutorViseme.wide), // e
-      (1910, TutorViseme.bmp), // m
-      (1950, TutorViseme.tongue), // en
-      (2060, TutorViseme.fv), // f
-      (2150, TutorViseme.round), // ü
-      (2180, TutorViseme.open), // r, d
-      (2240, TutorViseme.wide), // i
-      (2340, TutorViseme.ee), // ch
-      (2420, TutorViseme.wide), // his smile
+      (150, TutorViseme.round), // u
+      (250, TutorViseme.bmp), // p
+      (330, TutorViseme.open), // e, r
+      (460, TutorViseme.closed), // the "!" pause
+      (620, TutorViseme.rest), // his smile
+      (980, TutorViseme.open), // D, a
+      (1050, TutorViseme.tongue), // nn, w
+      (1130, TutorViseme.fv), // w
+      (1160, TutorViseme.wide), // ä
+      (1270, TutorViseme.tongue), // l
+      (1300, TutorViseme.wide), // e, i
+      (1440, TutorViseme.ee), // ch
+      (1490, TutorViseme.tongue), // T, h
+      (1590, TutorViseme.wide), // e
+      (1660, TutorViseme.bmp), // m
+      (1710, TutorViseme.tongue), // en
+      (1790, TutorViseme.fv), // f
+      (1870, TutorViseme.round), // ü
+      (1910, TutorViseme.open), // r, d
+      (1960, TutorViseme.wide), // i
     ]),
   );
 
   /// "Alles klar! Dann suche ich Themen aus, die dir wirklich etwas bringen.
-  /// Und jetzt noch eine letzte Frage." (6.06 s)
+  /// Und jetzt noch eine letzte Frage." (6.17 s)
   ///
   /// His reply to the goals for B1 and B2: topics that are worth it to them,
   /// then on to the last question. Encouraging; a brow flash on "klar", a
@@ -692,70 +666,70 @@ class OnboardingLine {
         'Alles klar! Dann suche ich Themen aus, die dir wirklich etwas '
         'bringen. Und jetzt noch eine letzte Frage.',
     clip: 'audio/onboarding/goals_reply_b.wav',
-    end: 6000,
+    end: 6080,
     face: [
-      FaceCue(470, gesture: TutorGesture.browFlash), // KLAR
-      FaceCue(1100, gesture: TutorGesture.blink), // the "!" pause
-      FaceCue(4000, gesture: TutorGesture.blink), // the "." pause
+      FaceCue(370, gesture: TutorGesture.browFlash), // KLAR
+      FaceCue(1020, gesture: TutorGesture.blink), // the "!" pause
+      FaceCue(4160, gesture: TutorGesture.blink), // the "." pause
     ],
     mouth: VisemeTrack([
       (50, TutorViseme.open), // A
-      (150, TutorViseme.tongue), // ll
-      (210, TutorViseme.wide), // e
-      (260, TutorViseme.tongue), // s, k, l
-      (530, TutorViseme.open), // a, r
-      (780, TutorViseme.closed), // the "!" pause
-      (930, TutorViseme.rest), // his smile
-      (1310, TutorViseme.open), // D, a
-      (1370, TutorViseme.tongue), // nn, s
-      (1470, TutorViseme.round), // u, ch
-      (1630, TutorViseme.wide), // e, i
-      (1760, TutorViseme.ee), // ch
-      (1800, TutorViseme.tongue), // T, h
-      (1920, TutorViseme.wide), // e
-      (2030, TutorViseme.bmp), // m
-      (2080, TutorViseme.tongue), // en
-      (2180, TutorViseme.open), // a
-      (2370, TutorViseme.round), // u
-      (2410, TutorViseme.tongue), // s, d
-      (2590, TutorViseme.ee), // ie, d, i, r
-      (2840, TutorViseme.fv), // w
-      (2880, TutorViseme.ee), // i
-      (3010, TutorViseme.open), // r
-      (3050, TutorViseme.tongue), // k, l
-      (3140, TutorViseme.wide), // i
-      (3190, TutorViseme.ee), // ch
-      (3250, TutorViseme.wide), // e
-      (3320, TutorViseme.tongue), // t
-      (3350, TutorViseme.fv), // w
-      (3390, TutorViseme.open), // a
-      (3450, TutorViseme.tongue), // s
-      (3500, TutorViseme.bmp), // b
-      (3590, TutorViseme.wide), // r, i, ng, e
-      (3800, TutorViseme.tongue), // n
-      (3920, TutorViseme.closed), // the "." pause
-      (4070, TutorViseme.rest), // his smile
-      (4420, TutorViseme.round), // U
-      (4460, TutorViseme.tongue), // n, d, j
-      (4550, TutorViseme.wide), // e
-      (4630, TutorViseme.tongue), // t, z, t, n
-      (4820, TutorViseme.round), // o, ch
-      (5020, TutorViseme.open), // e
-      (5110, TutorViseme.ee), // i
-      (5140, TutorViseme.tongue), // n
-      (5190, TutorViseme.wide), // e
-      (5220, TutorViseme.tongue), // l
-      (5310, TutorViseme.wide), // e
-      (5390, TutorViseme.tongue), // t, z, t
-      (5520, TutorViseme.wide), // e
-      (5580, TutorViseme.fv), // F, r
-      (5700, TutorViseme.open), // a, g
-      (5880, TutorViseme.wide), // e, his smile
+      (130, TutorViseme.tongue), // ll
+      (170, TutorViseme.wide), // e
+      (240, TutorViseme.tongue), // s, k, l
+      (430, TutorViseme.open), // a, r
+      (710, TutorViseme.closed), // the "!" pause
+      (870, TutorViseme.rest), // his smile
+      (1230, TutorViseme.open), // D, a
+      (1330, TutorViseme.tongue), // nn, s
+      (1480, TutorViseme.round), // u, ch
+      (1690, TutorViseme.wide), // e, i
+      (1820, TutorViseme.ee), // ch
+      (1990, TutorViseme.tongue), // T, h
+      (2030, TutorViseme.wide), // e
+      (2110, TutorViseme.bmp), // m
+      (2170, TutorViseme.tongue), // en
+      (2270, TutorViseme.open), // a
+      (2430, TutorViseme.round), // u
+      (2500, TutorViseme.tongue), // s, d
+      (2690, TutorViseme.ee), // ie, d, i, r
+      (2910, TutorViseme.fv), // w
+      (2990, TutorViseme.ee), // i
+      (3070, TutorViseme.open), // r
+      (3100, TutorViseme.tongue), // k, l
+      (3180, TutorViseme.wide), // i
+      (3230, TutorViseme.ee), // ch
+      (3280, TutorViseme.wide), // e
+      (3390, TutorViseme.tongue), // t
+      (3450, TutorViseme.fv), // w
+      (3480, TutorViseme.open), // a
+      (3540, TutorViseme.tongue), // s
+      (3610, TutorViseme.bmp), // b
+      (3720, TutorViseme.wide), // r, i, ng, e
+      (3930, TutorViseme.tongue), // n
+      (4070, TutorViseme.closed), // the "." pause
+      (4230, TutorViseme.rest), // his smile
+      (4550, TutorViseme.round), // U
+      (4600, TutorViseme.tongue), // n, d, j
+      (4690, TutorViseme.ee), // j
+      (4740, TutorViseme.wide), // e
+      (4790, TutorViseme.tongue), // t, z, t, n
+      (4950, TutorViseme.round), // o, ch
+      (5060, TutorViseme.open), // e
+      (5220, TutorViseme.tongue), // n
+      (5260, TutorViseme.wide), // e
+      (5310, TutorViseme.tongue), // l
+      (5380, TutorViseme.wide), // e
+      (5470, TutorViseme.tongue), // t, z, t
+      (5610, TutorViseme.wide), // e
+      (5660, TutorViseme.fv), // F, r
+      (5800, TutorViseme.open), // a, g
+      (6000, TutorViseme.wide), // e, his smile
     ]),
   );
 
   /// "Gut zu wissen. Dann richte ich unsere Gespräche ganz danach aus.
-  /// Bleibt nur noch eine letzte Frage." (5.51 s)
+  /// Bleibt nur noch eine letzte Frage." (5.49 s)
   ///
   /// His reply to the goals for C1+, as between equals: the conversations
   /// will follow what they told him, then on to the last question.
@@ -766,69 +740,66 @@ class OnboardingLine {
         'Gut zu wissen. Dann richte ich unsere Gespräche ganz danach aus. '
         'Bleibt nur noch eine letzte Frage.',
     clip: 'audio/onboarding/goals_reply_c.wav',
-    end: 5440,
+    end: 5390,
     face: [
       FaceCue(0, gesture: TutorGesture.browFlash), // GUT
-      FaceCue(950, gesture: TutorGesture.blink), // the "." pause
-      FaceCue(3500, gesture: TutorGesture.blink), // the "." pause
+      FaceCue(940, gesture: TutorGesture.blink), // the "." pause
+      FaceCue(3400, gesture: TutorGesture.blink), // the "." pause
     ],
     mouth: VisemeTrack([
-      (60, TutorViseme.round), // G, u
-      (190, TutorViseme.tongue), // t, z
-      (300, TutorViseme.round), // u
-      (340, TutorViseme.fv), // w
-      (400, TutorViseme.wide), // i
-      (480, TutorViseme.tongue), // ss, en
+      (50, TutorViseme.round), // G, u
+      (160, TutorViseme.tongue), // t, z
+      (270, TutorViseme.round), // u
+      (310, TutorViseme.fv), // w
+      (350, TutorViseme.wide), // i
+      (420, TutorViseme.tongue), // ss, en
       (700, TutorViseme.closed), // the "." pause
-      (850, TutorViseme.rest), // his smile
-      (1210, TutorViseme.tongue), // D
-      (1240, TutorViseme.open), // a
-      (1320, TutorViseme.tongue), // nn
-      (1460, TutorViseme.wide), // r, i
-      (1550, TutorViseme.ee), // ch
-      (1610, TutorViseme.tongue), // t
-      (1670, TutorViseme.wide), // e, i
-      (1800, TutorViseme.ee), // ch
-      (1850, TutorViseme.round), // u
-      (1940, TutorViseme.tongue), // n, s
-      (2010, TutorViseme.wide), // e, r, e, g, e
-      (2190, TutorViseme.sh), // s
-      (2230, TutorViseme.bmp), // p
-      (2280, TutorViseme.wide), // r, ä
-      (2440, TutorViseme.ee), // ch
-      (2490, TutorViseme.wide), // e
+      (860, TutorViseme.rest), // his smile
+      (1220, TutorViseme.open), // a
+      (1310, TutorViseme.tongue), // nn
+      (1360, TutorViseme.wide), // r, i
+      (1510, TutorViseme.ee), // ch
+      (1550, TutorViseme.tongue), // t
+      (1580, TutorViseme.wide), // e, i
+      (1660, TutorViseme.ee), // ch
+      (1700, TutorViseme.round), // u
+      (1790, TutorViseme.tongue), // n, s
+      (1870, TutorViseme.wide), // e, r, e, g, e
+      (2120, TutorViseme.sh), // s
+      (2160, TutorViseme.bmp), // p
+      (2220, TutorViseme.wide), // r, ä
+      (2400, TutorViseme.ee), // ch
+      (2480, TutorViseme.wide), // e
       (2560, TutorViseme.open), // g, a
-      (2650, TutorViseme.tongue), // n, z, d
-      (2800, TutorViseme.open), // a
-      (2880, TutorViseme.tongue), // n
-      (2930, TutorViseme.open), // a, ch, a
-      (3240, TutorViseme.round), // u
-      (3290, TutorViseme.tongue), // s
-      (3450, TutorViseme.closed), // the "." pause
-      (3600, TutorViseme.rest), // his smile
-      (3960, TutorViseme.tongue), // B, l
-      (4020, TutorViseme.open), // e
-      (4080, TutorViseme.ee), // i
-      (4110, TutorViseme.bmp), // b
-      (4150, TutorViseme.tongue), // t, n
+      (2680, TutorViseme.tongue), // n, z, d
+      (2860, TutorViseme.open), // a
+      (2920, TutorViseme.tongue), // n
+      (2960, TutorViseme.open), // a, ch, a
+      (3210, TutorViseme.round), // u
+      (3250, TutorViseme.tongue), // s
+      (3340, TutorViseme.closed), // the "." pause
+      (3500, TutorViseme.rest), // his smile
+      (3860, TutorViseme.tongue), // B, l
+      (3920, TutorViseme.open), // e
+      (3990, TutorViseme.ee), // i
+      (4020, TutorViseme.bmp), // b
+      (4090, TutorViseme.tongue), // t, n
       (4290, TutorViseme.round), // u, r
-      (4340, TutorViseme.tongue), // n
-      (4390, TutorViseme.round), // o, ch
-      (4530, TutorViseme.open), // e, i
-      (4630, TutorViseme.tongue), // n
-      (4670, TutorViseme.wide), // e
-      (4710, TutorViseme.tongue), // l
+      (4500, TutorViseme.open), // e, i
+      (4640, TutorViseme.tongue), // n
+      (4680, TutorViseme.wide), // e
+      (4720, TutorViseme.tongue), // l
       (4770, TutorViseme.wide), // e
-      (4850, TutorViseme.tongue), // t, z, t
-      (5000, TutorViseme.wide), // e
+      (4840, TutorViseme.tongue), // t, z, t
+      (5010, TutorViseme.wide), // e
       (5040, TutorViseme.fv), // F, r
-      (5150, TutorViseme.open), // a, g
-      (5320, TutorViseme.wide), // e, his smile
+      (5160, TutorViseme.open), // a, g
+      (5350, TutorViseme.wide), // e, his smile
     ]),
   );
 
   /// "Wunderbar… jetzt habe ich ein gutes Bild von dir und passe mich deinem
-  /// Lernstil an. Dann können wir gerne loslegen!" (6.47 s)
+  /// Lernstil an. Dann können wir gerne loslegen!" (6.54 s)
   ///
   /// The closing line after all three questions: his reply to the styles,
   /// whatever was picked, and that he has what he needs; "loslegen" answers
@@ -840,74 +811,81 @@ class OnboardingLine {
     text:
         'Wunderbar… jetzt habe ich ein gutes Bild von dir und passe '
         'mich deinem Lernstil an. Dann können wir gerne loslegen!',
+    hint: "Wonderful… now I have a good picture of you, and I'll adapt to how you like to learn. Let's get started!",
     clip: 'audio/onboarding/closing.wav',
-    end: 6400,
+    end: 6470,
     face: [
       FaceCue(0, mood: TutorMood.attentive),
-      FaceCue(4600, gesture: TutorGesture.blink), // the "." pause
-      FaceCue(5880, gesture: TutorGesture.nod), // LOSlegen
+      FaceCue(4540, gesture: TutorGesture.blink), // the "." pause
+      FaceCue(5920, gesture: TutorGesture.nod), // LOSlegen
     ],
     mouth: VisemeTrack([
-      (70, TutorViseme.round), // W, u
-      (190, TutorViseme.tongue), // n, d
-      (360, TutorViseme.open), // e, r, b, a, r
-      (920, TutorViseme.closed), // the "…" pause
-      (1200, TutorViseme.ee), // j
-      (1230, TutorViseme.wide), // e
-      (1280, TutorViseme.tongue), // t, z, t
-      (1360, TutorViseme.open), // h, a, b
-      (1520, TutorViseme.wide), // e, i
-      (1610, TutorViseme.ee), // ch
-      (1670, TutorViseme.open), // e, i
-      (1770, TutorViseme.tongue), // n
-      (1870, TutorViseme.round), // g, u
-      (2010, TutorViseme.tongue), // t
-      (2070, TutorViseme.wide), // e
-      (2110, TutorViseme.tongue), // s
-      (2180, TutorViseme.bmp), // B
-      (2260, TutorViseme.wide), // i
-      (2300, TutorViseme.tongue), // l, d
-      (2420, TutorViseme.fv), // v
-      (2500, TutorViseme.round), // o
-      (2590, TutorViseme.tongue), // n, d
-      (2690, TutorViseme.ee), // i
-      (2840, TutorViseme.open), // r
-      (3060, TutorViseme.round), // u
-      (3110, TutorViseme.tongue), // n, d
-      (3200, TutorViseme.bmp), // p
-      (3230, TutorViseme.open), // a
-      (3340, TutorViseme.tongue), // ss, e
-      (3440, TutorViseme.bmp), // m
-      (3510, TutorViseme.wide), // i
-      (3550, TutorViseme.ee), // ch
-      (3590, TutorViseme.tongue), // d
-      (3650, TutorViseme.open), // e, i, n
-      (3760, TutorViseme.wide), // e
-      (3790, TutorViseme.bmp), // m
-      (3860, TutorViseme.tongue), // L
-      (3910, TutorViseme.wide), // e, r
-      (4040, TutorViseme.tongue), // n
-      (4080, TutorViseme.sh), // s
-      (4170, TutorViseme.tongue), // t
-      (4220, TutorViseme.ee), // i
-      (4260, TutorViseme.tongue), // l
-      (4320, TutorViseme.open), // a
-      (4430, TutorViseme.tongue), // n
-      (4520, TutorViseme.closed), // the "." pause
-      (4670, TutorViseme.rest), // his smile
-      (4970, TutorViseme.open), // D, a
-      (5080, TutorViseme.tongue), // nn
-      (5230, TutorViseme.round), // k, ö
-      (5410, TutorViseme.tongue), // nn, en, w
-      (5500, TutorViseme.ee), // i
-      (5560, TutorViseme.open), // r
-      (5610, TutorViseme.wide), // g, e, r, n, e
-      (5850, TutorViseme.tongue), // l
-      (5940, TutorViseme.round), // o
-      (6010, TutorViseme.tongue), // s, l
-      (6160, TutorViseme.wide), // e, g, e
-      (6300, TutorViseme.tongue), // n
-      (6420, TutorViseme.wide), // his smile
+      (40, TutorViseme.round), // W, u
+      (150, TutorViseme.tongue), // n, d
+      (260, TutorViseme.open), // e, r, b, a, r
+      (320, TutorViseme.bmp), // b (lips together, added 2026-12-10)
+      (390, TutorViseme.open), // e, r, b, a, r
+      (580, TutorViseme.closed), // pause
+      (740, TutorViseme.rest), // his smile
+      (1090, TutorViseme.ee), // j
+      (1140, TutorViseme.wide), // e
+      (1190, TutorViseme.tongue), // t, z, t
+      (1290, TutorViseme.open), // h, a, b
+      (1360, TutorViseme.bmp), // b (lips together, added 2026-12-10)
+      (1400, TutorViseme.wide), // e, i
+      (1480, TutorViseme.open), // e, i
+      (1550, TutorViseme.ee), // i
+      (1580, TutorViseme.tongue), // n
+      (1680, TutorViseme.round), // g, u
+      (1820, TutorViseme.tongue), // t
+      (1860, TutorViseme.wide), // e
+      (1910, TutorViseme.tongue), // s
+      (2000, TutorViseme.bmp), // B
+      (2070, TutorViseme.wide), // i
+      (2160, TutorViseme.tongue), // l, d
+      (2220, TutorViseme.fv), // v
+      (2300, TutorViseme.round), // o
+      (2370, TutorViseme.tongue), // n, d
+      (2480, TutorViseme.ee), // i
+      (2630, TutorViseme.open), // r
+      (2770, TutorViseme.round), // u
+      (2810, TutorViseme.tongue), // n, d
+      (2830, TutorViseme.bmp), // p (lips together, added 2026-12-10)
+      (2890, TutorViseme.open), // a
+      (2990, TutorViseme.tongue), // ss, e
+      (3060, TutorViseme.wide), // e
+      (3090, TutorViseme.bmp), // m
+      (3210, TutorViseme.ee), // ch
+      (3300, TutorViseme.tongue), // d
+      (3340, TutorViseme.open), // e, i, n
+      (3480, TutorViseme.ee), // i
+      (3510, TutorViseme.tongue), // n
+      (3570, TutorViseme.wide), // e
+      (3600, TutorViseme.bmp), // m
+      (3790, TutorViseme.wide), // e, r
+      (3910, TutorViseme.tongue), // n
+      (3960, TutorViseme.sh), // s
+      (4140, TutorViseme.tongue), // l
+      (4270, TutorViseme.open), // a
+      (4350, TutorViseme.tongue), // n
+      (4480, TutorViseme.closed), // the "." pause
+      (4640, TutorViseme.rest), // his smile
+      (4990, TutorViseme.tongue), // d
+      (5020, TutorViseme.open), // D, a
+      (5050, TutorViseme.tongue), // nn
+      (5110, TutorViseme.round), // k, ö
+      (5290, TutorViseme.tongue), // nn, en, w
+      (5430, TutorViseme.ee), // i
+      (5510, TutorViseme.open), // r
+      (5560, TutorViseme.wide), // g, e, r, n, e
+      (5790, TutorViseme.tongue), // n
+      (5830, TutorViseme.wide), // e
+      (5890, TutorViseme.tongue), // l
+      (5990, TutorViseme.round), // o
+      (6090, TutorViseme.tongue), // s, l
+      (6330, TutorViseme.wide), // e, g, e
+      (6390, TutorViseme.tongue), // n
+      (6470, TutorViseme.wide), // his smile
     ]),
   );
 
@@ -916,7 +894,7 @@ class OnboardingLine {
   // the level's own reply promises (and the backend's plan for it).
 
   /// "Perfekt… jetzt weiß ich, wo du stehst. Dann können wir gerne loslegen –
-  /// ganz entspannt und von Grund auf!" (6.59 s)
+  /// ganz entspannt und von Grund auf!" (6.58 s)
   ///
   /// To a complete beginner: encouraging; a blink in the pause after
   /// "stehst" and in the dash's, a nod on "entSPANNT".
@@ -924,86 +902,76 @@ class OnboardingLine {
     text:
         'Perfekt… jetzt weiß ich, wo\u00A0du\u00A0stehst. Dann können wir '
         'gerne loslegen\u00A0– ganz entspannt und von\u00A0Grund\u00A0auf!',
+    hint: "Perfect… now I know where you stand. Let's get started\u00A0– nice and relaxed, from scratch!",
     clip: 'audio/onboarding/closing_a0.wav',
-    clearAt: 410,
-    end: 6490,
+    clearAt: 340,
+    end: 6420,
     face: [
-      FaceCue(2400, gesture: TutorGesture.blink), // the "." pause
-      FaceCue(4450, gesture: TutorGesture.blink), // the dash
-      FaceCue(5110, gesture: TutorGesture.nod), // entSPANNT
+      FaceCue(2360, gesture: TutorGesture.blink), // the "." pause
+      FaceCue(4370, gesture: TutorGesture.blink), // the dash
+      FaceCue(5105, gesture: TutorGesture.nod), // entSPANNT
     ],
     mouth: VisemeTrack([
       (50, TutorViseme.bmp), // P
-      (85, TutorViseme.wide), // e
-      (160, TutorViseme.open), // r
-      (185, TutorViseme.fv), // f
-      (315, TutorViseme.wide), // e, k
-      (430, TutorViseme.tongue), // t
-      (500, TutorViseme.closed), // the "…" pause
-      (645, TutorViseme.rest), // his smile
-      (1050, TutorViseme.ee), // j
-      (1145, TutorViseme.wide), // e
-      (1220, TutorViseme.tongue), // t, z, t
-      (1365, TutorViseme.fv), // w
-      (1405, TutorViseme.open), // e
-      (1515, TutorViseme.ee), // i
-      (1565, TutorViseme.tongue), // ß
-      (1640, TutorViseme.wide), // i
-      (1715, TutorViseme.ee), // ch
-      (1765, TutorViseme.fv), // w
-      (1815, TutorViseme.round), // o
-      (1900, TutorViseme.tongue), // d
-      (1935, TutorViseme.round), // u
-      (2005, TutorViseme.sh), // s
-      (2085, TutorViseme.tongue), // t
-      (2135, TutorViseme.wide), // e
-      (2260, TutorViseme.tongue), // s, t
-      (2420, TutorViseme.closed), // the "." pause
-      (2570, TutorViseme.rest), // his smile
-      (3025, TutorViseme.tongue), // d
-      (3060, TutorViseme.open), // a
-      (3095, TutorViseme.tongue), // nn
-      (3190, TutorViseme.round), // k, ö
-      (3310, TutorViseme.tongue), // nn, en
-      (3395, TutorViseme.fv), // w
-      (3425, TutorViseme.ee), // i
-      (3475, TutorViseme.open), // r
-      (3530, TutorViseme.wide), // g, e
-      (3645, TutorViseme.open), // r
-      (3690, TutorViseme.tongue), // n
-      (3730, TutorViseme.wide), // e
-      (3790, TutorViseme.tongue), // l
-      (3842, TutorViseme.round), // o
-      (3965, TutorViseme.tongue), // s, l
-      (4115, TutorViseme.wide), // e, g
-      (4235, TutorViseme.tongue), // en
-      (4360, TutorViseme.closed), // the "–" pause
-      (4510, TutorViseme.rest), // his smile
-      (4805, TutorViseme.open), // g, a
-      (4905, TutorViseme.tongue), // n, z
-      (5005, TutorViseme.wide), // e
-      (5070, TutorViseme.tongue), // n, t
-      (5115, TutorViseme.sh), // s
-      (5185, TutorViseme.bmp), // p
-      (5245, TutorViseme.open), // a
-      (5350, TutorViseme.tongue), // nn, t
-      (5500, TutorViseme.closed), // a breath
-      (5725, TutorViseme.round), // u
-      (5770, TutorViseme.tongue), // n, d
-      (5830, TutorViseme.fv), // v
-      (5905, TutorViseme.round), // o
+      (100, TutorViseme.wide), // e
+      (160, TutorViseme.fv), // f
+      (250, TutorViseme.wide), // e, k
+      (360, TutorViseme.closed), // pause
+      (520, TutorViseme.rest), // his smile
+      (860, TutorViseme.ee), // j
+      (940, TutorViseme.wide), // e
+      (1010, TutorViseme.tongue), // t, z, t
+      (1170, TutorViseme.open), // e
+      (1290, TutorViseme.ee), // i
+      (1360, TutorViseme.tongue), // ß
+      (1450, TutorViseme.wide), // i
+      (1550, TutorViseme.ee), // ch
+      (1660, TutorViseme.fv), // w
+      (1700, TutorViseme.round), // o
+      (1880, TutorViseme.sh), // s
+      (1950, TutorViseme.tongue), // t
+      (2010, TutorViseme.wide), // e
+      (2150, TutorViseme.tongue), // s, t
+      (2330, TutorViseme.closed), // pause
+      (2490, TutorViseme.rest), // his smile
+      (2830, TutorViseme.tongue), // d
+      (2850, TutorViseme.open), // a
+      (2910, TutorViseme.tongue), // nn
+      (3030, TutorViseme.round), // k, ö
+      (3130, TutorViseme.tongue), // nn, en
+      (3220, TutorViseme.ee), // i
+      (3290, TutorViseme.open), // r
+      (3340, TutorViseme.wide), // g, e
+      (3550, TutorViseme.tongue), // l
+      (3680, TutorViseme.round), // o
+      (3730, TutorViseme.tongue), // s, l
+      (3970, TutorViseme.wide), // e, g
+      (4030, TutorViseme.tongue), // en
+      (4180, TutorViseme.closed), // pause
+      (4340, TutorViseme.rest), // his smile
+      (4680, TutorViseme.open), // g, a
+      (4830, TutorViseme.tongue), // n, z
+      (4960, TutorViseme.wide), // e
+      (5040, TutorViseme.tongue), // n, t
+      (5110, TutorViseme.sh), // s
+      (5160, TutorViseme.bmp), // p
+      (5230, TutorViseme.open), // a
+      (5320, TutorViseme.tongue), // nn, t
+      (5610, TutorViseme.round), // u
+      (5720, TutorViseme.tongue), // n, d
+      (5810, TutorViseme.fv), // v
+      (5920, TutorViseme.round), // o
       (5950, TutorViseme.tongue), // n
-      (6040, TutorViseme.round), // G, r, u
-      (6185, TutorViseme.tongue), // n, d
-      (6275, TutorViseme.open), // a
-      (6440, TutorViseme.round), // u
-      (6490, TutorViseme.fv), // f
-      (6565, TutorViseme.wide), // his smile
+      (6050, TutorViseme.round), // G, r, u
+      (6150, TutorViseme.tongue), // n, d
+      (6260, TutorViseme.open), // a
+      (6370, TutorViseme.round), // u
+      (6420, TutorViseme.wide),
     ]),
   );
 
   /// "Super… jetzt weiß ich, wo du stehst. Dann können wir gerne loslegen und
-  /// Schritt für Schritt auf deinen Grundlagen aufbauen!" (7.66 s)
+  /// Schritt für Schritt auf deinen Grundlagen aufbauen!" (6.45 s)
   ///
   /// Encouraging; a blink in the pause after "stehst", a nod on the first
   /// "Schritt".
@@ -1012,92 +980,80 @@ class OnboardingLine {
         'Super… jetzt weiß ich, wo\u00A0du\u00A0stehst. Dann können wir '
         'gerne loslegen und Schritt\u00A0für\u00A0Schritt auf\u00A0deinen '
         'Grundlagen\u00A0aufbauen!',
+    hint: "Great… now I know where you stand. Let's get started and build on your basics, step by step!",
     clip: 'audio/onboarding/closing_a1.wav',
-    clearAt: 530,
-    end: 7590,
+    clearAt: 400,
+    end: 6370,
     face: [
-      FaceCue(2800, gesture: TutorGesture.blink), // the "." pause
-      FaceCue(5200, gesture: TutorGesture.nod), // SCHRITT
+      FaceCue(2280, gesture: TutorGesture.blink), // the "." pause
+      FaceCue(4250, gesture: TutorGesture.nod), // SCHRITT
     ],
     mouth: VisemeTrack([
-      (45, TutorViseme.tongue), // S
-      (180, TutorViseme.round), // u
-      (305, TutorViseme.bmp), // p
-      (375, TutorViseme.open), // er
-      (545, TutorViseme.closed), // the "…" pause
-      (695, TutorViseme.rest), // his smile
-      (1185, TutorViseme.ee), // j
-      (1240, TutorViseme.wide), // e
-      (1310, TutorViseme.tongue), // t, z, t
-      (1515, TutorViseme.fv), // w
-      (1565, TutorViseme.open), // e
-      (1680, TutorViseme.ee), // i
-      (1735, TutorViseme.tongue), // ß
-      (1825, TutorViseme.wide), // i
-      (1935, TutorViseme.ee), // ch
-      (2030, TutorViseme.fv), // w
-      (2075, TutorViseme.round), // o
-      (2170, TutorViseme.tongue), // d
-      (2210, TutorViseme.round), // u
-      (2310, TutorViseme.sh), // s
-      (2405, TutorViseme.tongue), // t
-      (2465, TutorViseme.wide), // e
-      (2600, TutorViseme.tongue), // s, t
-      (2750, TutorViseme.closed), // the "." pause
-      (2900, TutorViseme.rest), // his smile
-      (3385, TutorViseme.tongue), // d
-      (3420, TutorViseme.open), // a
-      (3535, TutorViseme.tongue), // nn
-      (3710, TutorViseme.round), // k, ö
-      (3860, TutorViseme.tongue), // nn, en
-      (3940, TutorViseme.fv), // w
-      (3970, TutorViseme.ee), // i
-      (4030, TutorViseme.open), // r
-      (4085, TutorViseme.wide), // g, e
-      (4205, TutorViseme.open), // r
-      (4240, TutorViseme.tongue), // n
-      (4295, TutorViseme.wide), // e
-      (4360, TutorViseme.tongue), // l
-      (4415, TutorViseme.round), // o
-      (4540, TutorViseme.tongue), // s, l
-      (4700, TutorViseme.wide), // e, g
-      (4820, TutorViseme.tongue), // en
-      (5035, TutorViseme.round), // u
-      (5080, TutorViseme.tongue), // n, d
-      (5150, TutorViseme.sh), // Sch
-      (5270, TutorViseme.wide), // r, i
-      (5400, TutorViseme.tongue), // tt
-      (5540, TutorViseme.fv), // f
-      (5625, TutorViseme.round), // ü
-      (5675, TutorViseme.open), // r
-      (5708, TutorViseme.sh), // Sch
-      (5810, TutorViseme.wide), // r, i
-      (5935, TutorViseme.tongue), // tt
-      (6085, TutorViseme.open), // a
-      (6120, TutorViseme.round), // u
-      (6150, TutorViseme.fv), // f
-      (6190, TutorViseme.tongue), // d
-      (6230, TutorViseme.open), // e
-      (6300, TutorViseme.ee), // i
-      (6335, TutorViseme.tongue), // n, en
-      (6505, TutorViseme.round), // G, r, u
-      (6660, TutorViseme.tongue), // n, d, l
-      (6825, TutorViseme.open), // a, g
-      (6970, TutorViseme.wide), // e
-      (7005, TutorViseme.tongue), // n
-      (7075, TutorViseme.open), // a
-      (7200, TutorViseme.round), // u
-      (7240, TutorViseme.fv), // f
-      (7290, TutorViseme.bmp), // b
-      (7355, TutorViseme.open), // a
-      (7495, TutorViseme.round), // u
-      (7525, TutorViseme.tongue), // en
-      (7585, TutorViseme.wide), // his smile
+      (40, TutorViseme.tongue), // S
+      (140, TutorViseme.round), // u
+      (230, TutorViseme.bmp), // p
+      (280, TutorViseme.open), // er
+      (420, TutorViseme.closed), // pause
+      (580, TutorViseme.rest), // his smile
+      (950, TutorViseme.ee), // j
+      (990, TutorViseme.wide), // e
+      (1080, TutorViseme.tongue), // t, z, t
+      (1210, TutorViseme.fv), // w
+      (1240, TutorViseme.open), // e
+      (1320, TutorViseme.ee), // i
+      (1360, TutorViseme.tongue), // ß
+      (1440, TutorViseme.wide), // i
+      (1500, TutorViseme.ee), // ch
+      (1610, TutorViseme.round), // o
+      (1790, TutorViseme.sh), // s
+      (1870, TutorViseme.tongue), // t
+      (1910, TutorViseme.wide), // e
+      (2010, TutorViseme.tongue), // s, t
+      (2200, TutorViseme.closed), // pause
+      (2360, TutorViseme.rest), // his smile
+      (2730, TutorViseme.open), // a
+      (2790, TutorViseme.tongue), // nn
+      (2870, TutorViseme.round), // k, ö
+      (3000, TutorViseme.tongue), // nn, en
+      (3090, TutorViseme.ee), // i
+      (3200, TutorViseme.wide), // g, e
+      (3460, TutorViseme.tongue), // l
+      (3530, TutorViseme.round), // o
+      (3660, TutorViseme.tongue), // s, l
+      (3850, TutorViseme.wide), // e, g
+      (3940, TutorViseme.tongue), // en
+      (4070, TutorViseme.round), // u
+      (4140, TutorViseme.tongue), // n, d
+      (4200, TutorViseme.sh), // Sch
+      (4310, TutorViseme.wide), // r, i
+      (4420, TutorViseme.fv), // f
+      (4490, TutorViseme.round), // ü
+      (4560, TutorViseme.sh), // Sch
+      (4680, TutorViseme.wide), // r, i
+      (4780, TutorViseme.tongue), // tt
+      (4920, TutorViseme.open), // a
+      (4990, TutorViseme.round), // u
+      (5020, TutorViseme.fv), // f
+      (5090, TutorViseme.tongue), // d
+      (5170, TutorViseme.open), // e
+      (5250, TutorViseme.ee), // i
+      (5330, TutorViseme.tongue), // n, en
+      (5420, TutorViseme.round), // G, r, u
+      (5540, TutorViseme.tongue), // n, d, l
+      (5700, TutorViseme.open), // a, g
+      (5860, TutorViseme.tongue), // n
+      (5890, TutorViseme.open), // a
+      (6000, TutorViseme.round), // u
+      (6030, TutorViseme.fv), // f
+      (6070, TutorViseme.bmp), // b
+      (6160, TutorViseme.round), // au
+      (6270, TutorViseme.tongue), // en
+      (6370, TutorViseme.wide), // his smile
     ]),
   );
 
   /// "Klasse… jetzt weiß ich, wo du stehst. Dann können wir gerne gleich mit
-  /// echten Sätzen loslegen!" (5.96 s)
+  /// echten Sätzen loslegen!" (5.66 s)
   ///
   /// Encouraging; a blink in the pause after "stehst", a nod on "echten".
   static const closingA2 = OnboardingLine(
@@ -1105,72 +1061,67 @@ class OnboardingLine {
         'Klasse… jetzt weiß ich, wo\u00A0du\u00A0stehst. Dann können wir '
         'gerne gleich mit\u00A0echten Sätzen loslegen!',
     clip: 'audio/onboarding/closing_a2.wav',
-    clearAt: 460,
-    end: 5900,
+    clearAt: 400,
+    end: 5590,
     face: [
-      FaceCue(2600, gesture: TutorGesture.blink), // the "." pause
-      FaceCue(4680, gesture: TutorGesture.nod), // ECHten
+      FaceCue(2480, gesture: TutorGesture.blink), // the "." pause
+      FaceCue(4405, gesture: TutorGesture.nod), // ECHten
     ],
     mouth: VisemeTrack([
-      (45, TutorViseme.tongue), // K, l
+      (50, TutorViseme.tongue), // K, l
       (110, TutorViseme.open), // a
-      (195, TutorViseme.tongue), // ss
-      (300, TutorViseme.wide), // e
-      (470, TutorViseme.closed), // the "…" pause
-      (625, TutorViseme.rest), // his smile
-      (1000, TutorViseme.ee), // j
-      (1030, TutorViseme.wide), // e
-      (1085, TutorViseme.tongue), // t, z, t
-      (1220, TutorViseme.fv), // w
-      (1250, TutorViseme.open), // e
-      (1335, TutorViseme.ee), // i
-      (1395, TutorViseme.tongue), // ß
-      (1475, TutorViseme.wide), // i
-      (1565, TutorViseme.ee), // ch
-      (1690, TutorViseme.closed), // a breath
-      (1890, TutorViseme.fv), // w
-      (1935, TutorViseme.round), // o
-      (2020, TutorViseme.tongue), // d
-      (2055, TutorViseme.round), // u
-      (2130, TutorViseme.sh), // s
-      (2195, TutorViseme.tongue), // t
-      (2240, TutorViseme.wide), // e
-      (2365, TutorViseme.tongue), // s, t
-      (2575, TutorViseme.closed), // the "." pause
-      (2725, TutorViseme.rest), // his smile
-      (3140, TutorViseme.tongue), // d
-      (3180, TutorViseme.open), // a
-      (3240, TutorViseme.tongue), // nn
-      (3325, TutorViseme.round), // k, ö
-      (3465, TutorViseme.tongue), // nn, en
-      (3570, TutorViseme.fv), // w
-      (3600, TutorViseme.ee), // i
-      (3680, TutorViseme.open), // r
-      (3745, TutorViseme.wide), // g, e
-      (3870, TutorViseme.open), // r
-      (3908, TutorViseme.tongue), // n
-      (3965, TutorViseme.wide), // e
-      (4020, TutorViseme.tongue), // g, l
-      (4115, TutorViseme.open), // e
-      (4220, TutorViseme.ee), // i, ch
-      (4440, TutorViseme.bmp), // m
-      (4565, TutorViseme.wide), // i
-      (4615, TutorViseme.tongue), // t
-      (4735, TutorViseme.wide), // e
-      (4830, TutorViseme.ee), // ch
-      (4925, TutorViseme.tongue), // t, en, S
-      (5115, TutorViseme.wide), // ä
-      (5195, TutorViseme.tongue), // tz, en, l
-      (5440, TutorViseme.round), // o
-      (5565, TutorViseme.tongue), // s, l
-      (5715, TutorViseme.wide), // e, g
-      (5815, TutorViseme.tongue), // en
-      (5895, TutorViseme.wide), // his smile
+      (180, TutorViseme.tongue), // ss
+      (290, TutorViseme.wide), // e
+      (420, TutorViseme.closed), // the "…" pause
+      (580, TutorViseme.rest), // his smile
+      (930, TutorViseme.ee), // j
+      (990, TutorViseme.wide), // e
+      (1050, TutorViseme.tongue), // t, z, t
+      (1240, TutorViseme.fv), // w
+      (1270, TutorViseme.open), // e
+      (1410, TutorViseme.ee), // i
+      (1450, TutorViseme.tongue), // ß
+      (1550, TutorViseme.wide), // i
+      (1660, TutorViseme.ee), // ch
+      (1770, TutorViseme.fv), // w
+      (1860, TutorViseme.round), // o
+      (2040, TutorViseme.sh), // s
+      (2130, TutorViseme.tongue), // t
+      (2190, TutorViseme.wide), // e
+      (2340, TutorViseme.tongue), // s, t
+      (2450, TutorViseme.closed), // pause
+      (2610, TutorViseme.rest), // his smile
+      (2950, TutorViseme.tongue), // d
+      (2980, TutorViseme.open), // a
+      (3100, TutorViseme.tongue), // nn
+      (3240, TutorViseme.round), // k, ö
+      (3380, TutorViseme.tongue), // nn, en
+      (3500, TutorViseme.ee), // i
+      (3590, TutorViseme.open), // r
+      (3630, TutorViseme.wide), // g, e
+      (3790, TutorViseme.tongue), // n
+      (3820, TutorViseme.wide), // e
+      (3900, TutorViseme.tongue), // g, l
+      (3970, TutorViseme.open), // e
+      (4080, TutorViseme.ee), // i, ch
+      (4250, TutorViseme.bmp), // m
+      (4280, TutorViseme.wide), // i
+      (4330, TutorViseme.tongue), // t
+      (4460, TutorViseme.wide), // e
+      (4530, TutorViseme.ee), // ch
+      (4630, TutorViseme.tongue), // t, en, S
+      (4830, TutorViseme.wide), // ä
+      (4900, TutorViseme.tongue), // tz, en, l
+      (5160, TutorViseme.round), // o
+      (5260, TutorViseme.tongue), // s, l
+      (5440, TutorViseme.wide), // e, g
+      (5540, TutorViseme.tongue), // en
+      (5590, TutorViseme.wide), // his smile
     ]),
   );
 
   /// "Stark… jetzt weiß ich, wo du stehst. Dann können wir gerne loslegen –
-  /// mit noch mehr Fluss in deinen Gesprächen!" (6.47 s)
+  /// mit noch mehr Fluss in deinen Gesprächen!" (6.06 s)
   ///
   /// Encouraging; a blink in the pause after "stehst" and in the dash's, a
   /// nod on "Fluss".
@@ -1180,84 +1131,73 @@ class OnboardingLine {
         'gerne loslegen\u00A0– mit\u00A0noch mehr Fluss in\u00A0deinen '
         'Gesprächen!',
     clip: 'audio/onboarding/closing_b1.wav',
-    clearAt: 460,
-    end: 6380,
+    clearAt: 390,
+    end: 5890,
     face: [
-      FaceCue(2400, gesture: TutorGesture.blink), // the "." pause
-      FaceCue(4420, gesture: TutorGesture.blink), // the dash
-      FaceCue(5160, gesture: TutorGesture.nod), // FLUSS
+      FaceCue(2150, gesture: TutorGesture.blink), // the "." pause
+      FaceCue(4170, gesture: TutorGesture.blink), // the dash
+      FaceCue(4905, gesture: TutorGesture.nod), // FLUSS
     ],
     mouth: VisemeTrack([
-      (50, TutorViseme.sh), // S
-      (145, TutorViseme.tongue), // t
-      (215, TutorViseme.open), // a, r, k
-      (470, TutorViseme.closed), // the "…" pause
-      (625, TutorViseme.rest), // his smile
-      (1155, TutorViseme.ee), // j
-      (1185, TutorViseme.wide), // e
-      (1250, TutorViseme.tongue), // t, z, t
-      (1365, TutorViseme.fv), // w
-      (1408, TutorViseme.open), // e
-      (1515, TutorViseme.ee), // i
-      (1548, TutorViseme.tongue), // ß
-      (1620, TutorViseme.wide), // i
-      (1675, TutorViseme.ee), // ch
-      (1740, TutorViseme.fv), // w
-      (1770, TutorViseme.round), // o
-      (1832, TutorViseme.tongue), // d
-      (1865, TutorViseme.round), // u
-      (1950, TutorViseme.sh), // s
-      (2030, TutorViseme.tongue), // t
-      (2088, TutorViseme.wide), // e
-      (2225, TutorViseme.tongue), // s, t
-      (2355, TutorViseme.closed), // the "." pause
-      (2505, TutorViseme.rest), // his smile
-      (2935, TutorViseme.tongue), // d
-      (2968, TutorViseme.open), // a
-      (3015, TutorViseme.tongue), // nn
-      (3080, TutorViseme.round), // k, ö
-      (3200, TutorViseme.tongue), // nn, en
-      (3265, TutorViseme.fv), // w
-      (3295, TutorViseme.ee), // i
-      (3358, TutorViseme.open), // r
-      (3405, TutorViseme.wide), // g, e
-      (3490, TutorViseme.open), // r
-      (3535, TutorViseme.tongue), // n
-      (3575, TutorViseme.wide), // e
-      (3630, TutorViseme.tongue), // l
-      (3695, TutorViseme.round), // o
-      (3838, TutorViseme.tongue), // s, l
-      (4000, TutorViseme.wide), // e, g
-      (4165, TutorViseme.tongue), // en
-      (4285, TutorViseme.closed), // the "–" pause
-      (4585, TutorViseme.bmp), // m
-      (4620, TutorViseme.wide), // i
-      (4665, TutorViseme.tongue), // t, n
-      (4758, TutorViseme.round), // o, ch
-      (4878, TutorViseme.bmp), // m
-      (4968, TutorViseme.wide), // e
-      (5065, TutorViseme.open), // r
-      (5105, TutorViseme.fv), // F
-      (5232, TutorViseme.tongue), // l
-      (5285, TutorViseme.round), // u
-      (5355, TutorViseme.tongue), // ss
-      (5450, TutorViseme.wide), // i
-      (5510, TutorViseme.tongue), // n, d
-      (5588, TutorViseme.open), // e
-      (5665, TutorViseme.ee), // i
-      (5695, TutorViseme.tongue), // n, en
-      (5838, TutorViseme.wide), // G, e
-      (5898, TutorViseme.sh), // s
-      (5965, TutorViseme.bmp), // p
-      (6040, TutorViseme.wide), // r, ä
-      (6235, TutorViseme.ee), // ch
-      (6325, TutorViseme.tongue), // en
-      (6375, TutorViseme.wide), // his smile
+      (40, TutorViseme.sh), // S
+      (130, TutorViseme.tongue), // t
+      (200, TutorViseme.open), // a, r, k
+      (410, TutorViseme.closed), // the "…" pause
+      (570, TutorViseme.rest), // his smile
+      (900, TutorViseme.ee), // j
+      (950, TutorViseme.wide), // e
+      (1020, TutorViseme.tongue), // t, z, t
+      (1120, TutorViseme.fv), // w
+      (1170, TutorViseme.open), // e
+      (1260, TutorViseme.ee), // i
+      (1300, TutorViseme.tongue), // ß
+      (1370, TutorViseme.wide), // i
+      (1450, TutorViseme.ee), // ch
+      (1480, TutorViseme.fv), // w
+      (1550, TutorViseme.round), // o
+      (1720, TutorViseme.sh), // s
+      (1780, TutorViseme.tongue), // t
+      (1840, TutorViseme.wide), // e
+      (1970, TutorViseme.tongue), // s, t
+      (2060, TutorViseme.closed), // the "." pause
+      (2220, TutorViseme.rest), // his smile
+      (2580, TutorViseme.open), // a
+      (2650, TutorViseme.tongue), // nn
+      (2720, TutorViseme.round), // k, ö
+      (2850, TutorViseme.tongue), // nn, en
+      (2970, TutorViseme.ee), // i
+      (3040, TutorViseme.open), // r
+      (3090, TutorViseme.wide), // g, e
+      (3330, TutorViseme.tongue), // l
+      (3440, TutorViseme.round), // o
+      (3550, TutorViseme.tongue), // s, l
+      (3760, TutorViseme.wide), // e, g
+      (3830, TutorViseme.tongue), // en
+      (4010, TutorViseme.closed), // the "–" pause
+      (4370, TutorViseme.wide), // i
+      (4450, TutorViseme.tongue), // t, n
+      (4550, TutorViseme.round), // o, ch
+      (4690, TutorViseme.bmp), // m
+      (4740, TutorViseme.wide), // e
+      (4850, TutorViseme.fv), // F
+      (4960, TutorViseme.tongue), // l
+      (5000, TutorViseme.round), // u
+      (5070, TutorViseme.tongue), // ss
+      (5160, TutorViseme.wide), // i
+      (5210, TutorViseme.tongue), // n, d
+      (5320, TutorViseme.open), // e
+      (5430, TutorViseme.tongue), // n, en
+      (5510, TutorViseme.wide), // G, e
+      (5570, TutorViseme.sh), // s
+      (5620, TutorViseme.bmp), // p
+      (5670, TutorViseme.wide), // r, ä
+      (5840, TutorViseme.ee), // ch
+      (5890, TutorViseme.wide), // his smile
     ]),
   );
 
   /// "Sehr gut… jetzt weiß ich, wo du stehst. Dann können wir gerne loslegen
-  /// und an Ausdruck, Tempo und Nuancen feilen!" (6.61 s)
+  /// und an Ausdruck, Tempo und Nuancen feilen!" (6.87 s)
   ///
   /// Encouraging; a blink in the pause after "stehst", a nod on "Tempo".
   static const closingB2 = OnboardingLine(
@@ -1266,83 +1206,75 @@ class OnboardingLine {
         'gerne loslegen und an\u00A0Ausdruck, Tempo und\u00A0Nuancen '
         'feilen!',
     clip: 'audio/onboarding/closing_b2.wav',
-    clearAt: 440,
-    end: 6540,
+    clearAt: 560,
+    end: 6790,
     face: [
-      FaceCue(2200, gesture: TutorGesture.blink), // the "." pause
-      FaceCue(5130, gesture: TutorGesture.nod), // TEMpo
+      FaceCue(2470, gesture: TutorGesture.blink), // the "." pause
+      FaceCue(5205, gesture: TutorGesture.nod), // TEMpo
     ],
     mouth: VisemeTrack([
-      (45, TutorViseme.tongue), // S
-      (125, TutorViseme.wide), // e
-      (235, TutorViseme.open), // r
-      (268, TutorViseme.round), // g, u
-      (445, TutorViseme.tongue), // t
-      (500, TutorViseme.closed), // the "…" pause
-      (650, TutorViseme.rest), // his smile
-      (960, TutorViseme.ee), // j
-      (1000, TutorViseme.wide), // e
-      (1070, TutorViseme.tongue), // t, z, t
-      (1210, TutorViseme.fv), // w
-      (1245, TutorViseme.open), // e
-      (1325, TutorViseme.ee), // i
-      (1368, TutorViseme.tongue), // ß
-      (1438, TutorViseme.wide), // i
-      (1492, TutorViseme.ee), // ch
-      (1560, TutorViseme.fv), // w
-      (1592, TutorViseme.round), // o
-      (1662, TutorViseme.tongue), // d
-      (1698, TutorViseme.round), // u
-      (1775, TutorViseme.sh), // s
-      (1840, TutorViseme.tongue), // t
-      (1888, TutorViseme.wide), // e
-      (2028, TutorViseme.tongue), // s, t
-      (2175, TutorViseme.closed), // the "." pause
-      (2325, TutorViseme.rest), // his smile
-      (2705, TutorViseme.tongue), // d
-      (2735, TutorViseme.open), // a
-      (2778, TutorViseme.tongue), // nn
-      (2865, TutorViseme.round), // k, ö
-      (2990, TutorViseme.tongue), // nn, en
-      (3112, TutorViseme.fv), // w
-      (3148, TutorViseme.ee), // i
-      (3220, TutorViseme.open), // r
-      (3262, TutorViseme.wide), // g, e
-      (3380, TutorViseme.open), // r
-      (3418, TutorViseme.tongue), // n
-      (3458, TutorViseme.wide), // e
-      (3512, TutorViseme.tongue), // l
-      (3578, TutorViseme.round), // o
-      (3705, TutorViseme.tongue), // s, l
-      (3858, TutorViseme.wide), // e, g
-      (4005, TutorViseme.tongue), // en
-      (4190, TutorViseme.round), // u
-      (4222, TutorViseme.tongue), // n, d
-      (4282, TutorViseme.open), // a
-      (4345, TutorViseme.tongue), // n
-      (4455, TutorViseme.open), // A
-      (4535, TutorViseme.round), // u
-      (4578, TutorViseme.tongue), // s, d
-      (4755, TutorViseme.round), // r, u, ck
-      (4892, TutorViseme.closed), // a breath
-      (5165, TutorViseme.tongue), // T
-      (5228, TutorViseme.wide), // e
-      (5312, TutorViseme.bmp), // m, p
-      (5400, TutorViseme.round), // o, u
-      (5685, TutorViseme.tongue), // n, d, N
-      (5812, TutorViseme.round), // u
-      (5885, TutorViseme.open), // an
-      (6015, TutorViseme.tongue), // c, en
-      (6190, TutorViseme.fv), // f
-      (6283, TutorViseme.open), // e
-      (6350, TutorViseme.ee), // i
-      (6415, TutorViseme.tongue), // l, en
-      (6535, TutorViseme.wide), // his smile
+      (60, TutorViseme.tongue), // S
+      (130, TutorViseme.wide), // e
+      (280, TutorViseme.open), // r
+      (330, TutorViseme.round), // g, u
+      (480, TutorViseme.tongue), // t
+      (580, TutorViseme.closed), // the "…" pause
+      (740, TutorViseme.rest), // his smile
+      (1080, TutorViseme.ee), // j
+      (1130, TutorViseme.wide), // e
+      (1200, TutorViseme.tongue), // t, z, t
+      (1380, TutorViseme.open), // e
+      (1500, TutorViseme.ee), // i
+      (1540, TutorViseme.tongue), // ß
+      (1610, TutorViseme.wide), // i
+      (1680, TutorViseme.ee), // ch
+      (1750, TutorViseme.fv), // w
+      (1800, TutorViseme.round), // o
+      (1990, TutorViseme.sh), // s
+      (2050, TutorViseme.tongue), // t
+      (2110, TutorViseme.wide), // e
+      (2240, TutorViseme.tongue), // s, t
+      (2400, TutorViseme.closed), // the "." pause
+      (2560, TutorViseme.rest), // his smile
+      (2930, TutorViseme.open), // a
+      (2990, TutorViseme.tongue), // nn
+      (3070, TutorViseme.round), // k, ö
+      (3190, TutorViseme.tongue), // nn, en
+      (3300, TutorViseme.ee), // i
+      (3360, TutorViseme.open), // r
+      (3390, TutorViseme.wide), // g, e
+      (3620, TutorViseme.tongue), // l
+      (3730, TutorViseme.round), // o
+      (3800, TutorViseme.tongue), // s, l
+      (3950, TutorViseme.wide), // e, g
+      (4050, TutorViseme.tongue), // en
+      (4290, TutorViseme.round), // u
+      (4340, TutorViseme.tongue), // n, d
+      (4430, TutorViseme.open), // a
+      (4470, TutorViseme.tongue), // n
+      (4550, TutorViseme.open), // A
+      (4670, TutorViseme.round), // u
+      (4710, TutorViseme.tongue), // s, d
+      (4850, TutorViseme.round), // r, u, ck
+      (5000, TutorViseme.closed), // a breath
+      (5240, TutorViseme.tongue), // T
+      (5290, TutorViseme.wide), // e
+      (5370, TutorViseme.bmp), // m, p
+      (5470, TutorViseme.round), // o, u
+      (5850, TutorViseme.tongue), // n, d, N
+      (6020, TutorViseme.round), // u
+      (6090, TutorViseme.open), // an
+      (6230, TutorViseme.tongue), // c, en
+      (6390, TutorViseme.fv), // f
+      (6490, TutorViseme.open), // e
+      (6580, TutorViseme.ee), // i
+      (6690, TutorViseme.tongue), // l, en
+      (6790, TutorViseme.wide), // his smile
     ]),
   );
 
   /// "Beeindruckend… jetzt weiß ich, wo du stehst. Dann können wir gerne
-  /// loslegen – auf Augenhöhe und bis ins Detail!" (7.17 s)
+  /// loslegen – auf Augenhöhe und bis ins Detail!" (6.58 s)
   ///
   /// Proud, the only time (its own sequence: his eyes closing as he says
   /// "Beeindruckend", a deep nod, his eyes open again), and nothing else but
@@ -1353,80 +1285,70 @@ class OnboardingLine {
         'wir gerne loslegen\u00A0– auf\u00A0Augenhöhe und bis '
         'ins\u00A0Detail!',
     clip: 'audio/onboarding/closing_c1.wav',
-    clearAt: 780,
-    end: 7080,
+    clearAt: 690,
+    end: 6520,
     face: [
       FaceCue(0, mood: TutorMood.proud),
-      FaceCue(4700, gesture: TutorGesture.blink), // the dash
+      FaceCue(4380, gesture: TutorGesture.blink), // the dash
     ],
     mouth: VisemeTrack([
-      (35, TutorViseme.bmp), // B
-      (68, TutorViseme.wide), // e
-      (185, TutorViseme.open), // e
-      (245, TutorViseme.ee), // i
-      (325, TutorViseme.tongue), // n, d
-      (415, TutorViseme.round), // r, u, ck
-      (648, TutorViseme.wide), // e
-      (695, TutorViseme.tongue), // n, d
-      (845, TutorViseme.closed), // the "…" pause
-      (1215, TutorViseme.ee), // j
-      (1255, TutorViseme.wide), // e
-      (1325, TutorViseme.tongue), // t, z, t
-      (1480, TutorViseme.fv), // w
-      (1538, TutorViseme.open), // e
-      (1652, TutorViseme.ee), // i
-      (1718, TutorViseme.tongue), // ß
-      (1818, TutorViseme.wide), // i
-      (1892, TutorViseme.ee), // ch
-      (1985, TutorViseme.closed), // a breath
-      (2068, TutorViseme.fv), // w
-      (2115, TutorViseme.round), // o
-      (2185, TutorViseme.tongue), // d
-      (2222, TutorViseme.round), // u
-      (2295, TutorViseme.sh), // s
-      (2355, TutorViseme.tongue), // t
-      (2422, TutorViseme.wide), // e
-      (2558, TutorViseme.tongue), // s, t
-      (2705, TutorViseme.closed), // the "." pause
-      (2855, TutorViseme.rest), // his smile
-      (3325, TutorViseme.tongue), // d
-      (3358, TutorViseme.open), // a
-      (3398, TutorViseme.tongue), // nn
-      (3475, TutorViseme.round), // k, ö
-      (3605, TutorViseme.tongue), // nn, en
-      (3740, TutorViseme.fv), // w
-      (3770, TutorViseme.ee), // i
-      (3820, TutorViseme.open), // r
-      (3862, TutorViseme.wide), // g, e
-      (3935, TutorViseme.open), // r
-      (3968, TutorViseme.tongue), // n
-      (4008, TutorViseme.wide), // e
-      (4065, TutorViseme.tongue), // l
-      (4130, TutorViseme.round), // o
-      (4225, TutorViseme.tongue), // s, l
-      (4385, TutorViseme.wide), // e, g
-      (4515, TutorViseme.tongue), // en
-      (4665, TutorViseme.closed), // the "–" pause
-      (5032, TutorViseme.open), // a
-      (5110, TutorViseme.round), // u
-      (5140, TutorViseme.fv), // f
-      (5205, TutorViseme.open), // A
-      (5350, TutorViseme.round), // u, g
-      (5425, TutorViseme.tongue), // en
-      (5570, TutorViseme.round), // h, ö
-      (5745, TutorViseme.wide), // e
-      (6025, TutorViseme.round), // u
-      (6080, TutorViseme.tongue), // n, d
-      (6150, TutorViseme.bmp), // b
-      (6248, TutorViseme.wide), // i
-      (6342, TutorViseme.tongue), // s
-      (6495, TutorViseme.wide), // i
-      (6535, TutorViseme.tongue), // n, s, D
-      (6716, TutorViseme.wide), // e
-      (6762, TutorViseme.tongue), // t
-      (6878, TutorViseme.open), // a
-      (6995, TutorViseme.ee), // i, l
-      (7075, TutorViseme.wide), // his smile
+      (60, TutorViseme.wide), // e
+      (100, TutorViseme.open), // e
+      (250, TutorViseme.ee), // i
+      (280, TutorViseme.tongue), // n, d
+      (400, TutorViseme.round), // r, u, ck
+      (620, TutorViseme.tongue), // n, d
+      (710, TutorViseme.closed), // the "…" pause
+      (870, TutorViseme.rest), // his smile
+      (1240, TutorViseme.ee), // j
+      (1320, TutorViseme.wide), // e
+      (1370, TutorViseme.tongue), // t, z, t
+      (1520, TutorViseme.open), // e
+      (1660, TutorViseme.tongue), // ß
+      (1720, TutorViseme.wide), // i
+      (1770, TutorViseme.ee), // ch
+      (1810, TutorViseme.fv), // w
+      (1860, TutorViseme.round), // o
+      (2030, TutorViseme.sh), // s
+      (2090, TutorViseme.tongue), // t
+      (2150, TutorViseme.wide), // e
+      (2290, TutorViseme.tongue), // s, t
+      (2440, TutorViseme.closed), // the "." pause
+      (2600, TutorViseme.rest), // his smile
+      (2960, TutorViseme.open), // a
+      (3040, TutorViseme.tongue), // nn
+      (3120, TutorViseme.round), // k, ö
+      (3230, TutorViseme.tongue), // nn, en
+      (3320, TutorViseme.fv), // w
+      (3360, TutorViseme.ee), // i
+      (3420, TutorViseme.open), // r
+      (3460, TutorViseme.wide), // g, e
+      (3640, TutorViseme.tongue), // n
+      (3670, TutorViseme.wide), // e
+      (3720, TutorViseme.tongue), // l
+      (3850, TutorViseme.round), // o
+      (3920, TutorViseme.tongue), // s, l
+      (4150, TutorViseme.wide), // e, g
+      (4210, TutorViseme.tongue), // en
+      (4340, TutorViseme.closed), // the "–" pause
+      (4500, TutorViseme.rest), // his smile
+      (4810, TutorViseme.open), // a
+      (4860, TutorViseme.round), // u
+      (4890, TutorViseme.fv), // f
+      (5120, TutorViseme.round), // u, g
+      (5220, TutorViseme.tongue), // en
+      (5340, TutorViseme.round), // h, ö
+      (5570, TutorViseme.tongue), // n, d
+      (5720, TutorViseme.bmp), // b
+      (5750, TutorViseme.wide), // i
+      (5820, TutorViseme.tongue), // s
+      (5910, TutorViseme.wide), // i
+      (5980, TutorViseme.tongue), // n, s, D
+      (6180, TutorViseme.wide), // e
+      (6230, TutorViseme.tongue), // t
+      (6290, TutorViseme.open), // a
+      (6430, TutorViseme.ee), // i, l
+      (6520, TutorViseme.wide), // his smile
     ]),
   );
 
@@ -1463,9 +1385,9 @@ class OnboardingLine {
     CefrLevel.c1: closingC1,
   };
 
-  /// What [level] reads under this line in English: its [hint], for the
-  /// bridge's (the level isn't known yet) and for A0 and A1. Everyone else
-  /// follows the German.
+  /// What [level] reads under this line in English: its [hint], before the
+  /// level is known (null: the bridge and the level question) and for A0
+  /// and A1. Everyone else follows the German.
   String? hintFor(CefrLevel? level) => switch (level) {
     null || CefrLevel.a0 || CefrLevel.a1 => hint,
     _ => null,

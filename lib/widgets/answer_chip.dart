@@ -18,6 +18,9 @@ import 'spoken_language.dart';
 /// Each chip keeps [margin] around its pill that also takes taps: chips
 /// side by side are [height] + 2 × [margin] tall to a finger, with
 /// 2 × [margin] between them.
+///
+/// A [hint] puts the same in English under the German, smaller and quieter,
+/// for a learner who may need it; the pill grows to hold both lines.
 class AnswerChip extends StatefulWidget {
   const AnswerChip({
     super.key,
@@ -25,11 +28,15 @@ class AnswerChip extends StatefulWidget {
     required this.selected,
     required this.onPressed,
     this.lead,
+    this.hint,
     this.exclusive = false,
   });
 
   /// What it says, in German.
   final String text;
+
+  /// The same in English, under it; null: none.
+  final String? hint;
 
   /// Said first, in bold (a level's code, "A0"), then " · " and [text].
   final String? lead;
@@ -48,6 +55,9 @@ class AnswerChip extends StatefulWidget {
   static const margin = 4.0;
 
   static const _padding = 14.0;
+
+  /// Above and below the two lines of a chip with a [hint].
+  static const _hintPadding = 6.0;
 
   /// The glass, as on the sign-in buttons: how much white the fill holds,
   /// and how strong the hairline edge is (in the theme's ink).
@@ -112,6 +122,13 @@ class _AnswerChipState extends State<AnswerChip> {
       scheme: context.colors,
     );
     final style = context.text.bodySmall!.copyWith(color: colors.ink);
+    // Quieter than the German, and in the accent once picked.
+    final hintStyle = context.text.bodySmall!.copyWith(
+      fontSize: 12,
+      height: 1.25,
+      color: widget.selected ? colors.ink : context.colors.onSurfaceVariant,
+    );
+    final hint = widget.hint;
     final enabled = widget.onPressed != null;
     return Semantics(
       container: true,
@@ -119,7 +136,9 @@ class _AnswerChipState extends State<AnswerChip> {
       enabled: enabled,
       selected: widget.selected,
       inMutuallyExclusiveGroup: widget.exclusive,
-      attributedLabel: german(widget.label),
+      attributedLabel: hint == null
+          ? german(widget.label)
+          : german(widget.label) + english(', $hint'),
       onTap: widget.onPressed,
       excludeSemantics: true,
       child: GestureDetector(
@@ -138,8 +157,9 @@ class _AnswerChipState extends State<AnswerChip> {
               duration: context.motion(AnswerChip._change),
               curve: AppMotion.curve,
               constraints: const BoxConstraints(minHeight: AnswerChip.height),
-              padding: const EdgeInsets.symmetric(
+              padding: EdgeInsets.symmetric(
                 horizontal: AnswerChip._padding,
+                vertical: hint == null ? 0 : AnswerChip._hintPadding,
               ),
               decoration: ShapeDecoration(
                 color: colors.fill,
@@ -160,22 +180,34 @@ class _AnswerChipState extends State<AnswerChip> {
                       style: style,
                       duration: context.motion(AnswerChip._change),
                       curve: AppMotion.curve,
-                      child: Text.rich(
-                        TextSpan(
-                          children: [
-                            if (widget.lead case final lead?) ...[
-                              TextSpan(
-                                text: lead,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const TextSpan(text: ' · '),
-                            ],
-                            TextSpan(text: widget.text),
-                          ],
-                        ),
-                        textAlign: TextAlign.center,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text.rich(
+                            TextSpan(
+                              children: [
+                                if (widget.lead case final lead?) ...[
+                                  TextSpan(
+                                    text: lead,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const TextSpan(text: ' · '),
+                                ],
+                                TextSpan(text: widget.text),
+                              ],
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                          if (hint != null)
+                            AnimatedDefaultTextStyle(
+                              style: hintStyle,
+                              duration: context.motion(AnswerChip._change),
+                              curve: AppMotion.curve,
+                              child: Text(hint, textAlign: TextAlign.center),
+                            ),
+                        ],
                       ),
                     ),
                   ),

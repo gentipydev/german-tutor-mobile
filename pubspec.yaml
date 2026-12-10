@@ -46,6 +46,7 @@ flutter:
     - assets/audio/onboarding/
     # The mic page's lines (MicLines), recorded the same way.
     - assets/audio/mic/
+    - assets/audio/placement/
     # The confetti under "Herzlich willkommen!" after sign-in: a LottieFiles
     # burst recoloured to the app's soft palette (periwinkle, lavender,
     # apricot, honey, sage, mist blue), at about 1.6–1.85:1 on the paper wash.

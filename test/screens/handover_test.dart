@@ -403,7 +403,9 @@ void main() {
       await frames(880);
       expect(_opacity(tester, find.text(OnboardingLine.bridge.text)), 0);
       expect(_face(tester).mood, TutorMood.encouraging);
-      await frames(2200);
+      // Until the bridge's answers are all in: they start 100 ms before
+      // "Darf" and take 410 ms (2200 on the first takes).
+      await frames(OnboardingLine.bridge.chipsAt! + 730);
       expect(_opacity(tester, find.text(OnboardingLine.bridge.text)), 1);
       await tester.tap(_chip(brief ? 'Nur kurz mein Niveau' : 'Klar, gerne!'));
       await frames(1800);

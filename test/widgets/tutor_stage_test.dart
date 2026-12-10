@@ -42,6 +42,8 @@ Future<void> _stage(
 }
 
 void main() {
+  _overlayTests();
+
   testWidgets('the band keeps its least room: a page with less in it '
       'leaves Nico where he is', (tester) async {
     await _stage(tester, band: 40);
@@ -121,4 +123,84 @@ void main() {
     await _stage(tester, band: 2000, bandRises: true, textScale: 1.5);
     expect(tester.getRect(find.byKey(_band)).height, greaterThan(normal));
   });
+}
+
+void _overlayTests() {
+  for (final (size, padding) in [
+    (const Size(440, 956), const EdgeInsets.only(top: 59, bottom: 34)),
+    (const Size(375, 667), const EdgeInsets.only(top: 20)),
+    (const Size(834, 1194), const EdgeInsets.only(top: 24, bottom: 20)),
+  ]) {
+    for (final textScale in [1.0, 2.0]) {
+      testWidgets('the overlay is told where Nico and the band are '
+          '(${size.width.toInt()}×${size.height.toInt()}, text ×$textScale)', (
+        tester,
+      ) async {
+        tester.view.physicalSize = size * 3;
+        tester.view.devicePixelRatio = 3;
+        tester.view.padding = FakeViewPadding(
+          top: padding.top * 3,
+          bottom: padding.bottom * 3,
+        );
+        addTearDown(tester.view.reset);
+        StageGeometry? told;
+        const faceKey = Key('box');
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(textScale)),
+              child: child!,
+            ),
+            home: TutorStage(
+              faceKey: faceKey,
+              bandRises: true,
+              nico: const SizedBox.expand(),
+              band: const SizedBox(key: _band, height: 900, width: 10),
+              overlay: (context, geometry) {
+                told = geometry;
+                return const Stack();
+              },
+            ),
+          ),
+        );
+        final geometry = told!;
+        final safeTop = padding.top;
+        final box = tester.getRect(find.byKey(faceKey));
+        expect(
+          geometry.box.shift(Offset(0, safeTop)),
+          rectMoreOrLessEquals(box),
+        );
+        expect(
+          geometry.size,
+          Size(size.width, size.height - padding.top - padding.bottom),
+        );
+        // The figure is the artboard fitted in the box, centred.
+        expect(
+          geometry.figure.center,
+          offsetMoreOrLessEquals(geometry.box.center),
+        );
+        expect(
+          geometry.figure.width / geometry.figure.height,
+          moreOrLessEquals(400 / 584),
+        );
+        expect(
+          geometry.figure.width <= geometry.box.width + 0.01 &&
+              geometry.figure.height <= geometry.box.height + 0.01,
+          isTrue,
+        );
+        // A band taller than the room starts where the stage says it may.
+        final band = tester.getRect(find.byKey(_band));
+        expect(
+          band.top,
+          greaterThanOrEqualTo(geometry.bandTop + safeTop - 0.01),
+        );
+        expect(
+          geometry.bandTop,
+          moreOrLessEquals(geometry.figure.bottom + TutorStage.figureGap),
+        );
+      });
+    }
+  }
 }

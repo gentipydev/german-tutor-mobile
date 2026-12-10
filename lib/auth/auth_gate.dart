@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -16,10 +17,12 @@ import '../live/mic_check.dart';
 import '../live/viseme_track.dart';
 import '../live/voice_clip.dart';
 import '../notebook/notebook_store.dart';
+import '../placement/placement_record.dart';
 import '../screens/live_tutor_screen.dart';
 import '../screens/mic_screen.dart';
 import '../screens/notebook_screen.dart';
 import '../screens/onboarding_screen.dart';
+import '../screens/placement_screen.dart';
 import '../screens/sign_in_screen.dart';
 import '../widgets/ambient_backdrop.dart';
 import '../widgets/page_switch.dart';
@@ -50,7 +53,12 @@ import 'sign_in_provider.dart';
 /// same wash. Signing out first shows on the tutor page, which stays until
 /// it's done ([_AuthGateState._signOut]).
 ///
-/// After onboarding, Nico asks for the microphone and for a hello
+/// After onboarding, a learner who gave A0 to B1 is offered Nico's short
+/// placement check ([PlacementScreen]) once (`PLACEMENT_ALWAYS` in `.env`
+/// offers it after every onboarding); what it found is saved after the
+/// onboarding answers, and never changes their level.
+///
+/// After onboarding (and the check), Nico asks for the microphone and for a hello
 /// ([MicScreen]) before the first conversation; the same page comes up when
 /// the orb is tapped while the mic isn't allowed, and hands him back to the
 /// tutor page, which then starts the conversation by itself if the mic is
@@ -78,6 +86,30 @@ class AuthGate extends StatefulWidget {
     required String? owner,
     required String? user,
   }) => visit != null && owner != null && user != null && owner == user;
+
+  /// Whether the placement page shows: it was opened for the learner signed
+  /// in now.
+  static bool showsPlacement({
+    required bool open,
+    required String? owner,
+    required String? user,
+  }) => open && owner != null && user != null && owner == user;
+
+  /// Whether onboarding goes on to the placement check: the learner gave A0
+  /// to B1, and it hasn't been offered to them yet ([offered] null: the
+  /// backend couldn't say, so not), unless it's [always] wanted.
+  static bool offersPlacement(
+    CefrLevel level, {
+    required bool? offered,
+    required bool always,
+  }) =>
+      const {
+        CefrLevel.a0,
+        CefrLevel.a1,
+        CefrLevel.a2,
+        CefrLevel.b1,
+      }.contains(level) &&
+      (always || offered == false);
 
   /// Whether the notebook shows: it was opened, and what it holds is the
   /// signed-in learner's. Never another account's, whatever happened to
@@ -111,6 +143,7 @@ class GateHooks {
     this.mic,
     this.micListener,
     this.tutorSession,
+    this.placementRandom,
   });
 
   final GateAuth? auth;
@@ -131,6 +164,9 @@ class GateHooks {
     ExpressionDirector director,
   )?
   tutorSession;
+
+  /// The placement check's draw of cards and layouts.
+  final math.Random Function()? placementRandom;
 }
 
 class _AuthGateState extends State<AuthGate> {
@@ -200,6 +236,17 @@ class _AuthGateState extends State<AuthGate> {
   /// answer, or the backend's.
   CefrLevel? _level;
 
+  /// Whether Nico has offered this learner the placement check: null until
+  /// the backend says, or if it couldn't.
+  bool? _placementOffered;
+
+  /// The placement page shows, and for whom.
+  bool _placement = false;
+  String? _placementFor;
+
+  /// What the placement check found, until the backend has it.
+  PlacementRecord? _unsavedPlacement;
+
   @override
   void initState() {
     super.initState();
@@ -220,6 +267,7 @@ class _AuthGateState extends State<AuthGate> {
         setState(() {
           _onboarded = me.onboarded;
           _level ??= me.level;
+          _placementOffered = me.placementOffered;
         });
       }
     } catch (e) {
@@ -283,11 +331,46 @@ class _AuthGateState extends State<AuthGate> {
     }
     _unsaved = profile;
     _saving = _save();
+    final user = _auth.session?.user.id;
+    final check = AuthGate.offersPlacement(
+      profile.cefrLevel,
+      offered: _placementOffered,
+      always: Env.alwaysPlacement,
+    );
     setState(() {
       _onboarding = false;
       _onboarded = true;
       _level = profile.cefrLevel;
-      // Before the first conversation, the mic: Nico asks for it himself.
+      if (check && user != null) {
+        // His placement check first, if they'd like it.
+        _placement = true;
+        _placementFor = user;
+      } else {
+        // Before the first conversation, the mic: Nico asks for it himself.
+        _mic = MicVisit.afterOnboarding;
+        _micFor = user;
+      }
+      _handOver = true;
+    });
+    _endHandOver();
+  }
+
+  /// The placement check is over (taken, declined or stopped): what it
+  /// found goes to the backend after the onboarding answers, and Nico on to
+  /// the mic page, as he is.
+  void _placementDone(PlacementRecord record) {
+    if (kDebugMode) debugPrint('AuthGate: placement $record');
+    _unsavedPlacement = record;
+    _placementOffered = true;
+    final before = _saving;
+    _saving = () async {
+      await before;
+      await _savePlacement();
+    }();
+    if (!mounted) return;
+    setState(() {
+      _placement = false;
+      _placementFor = null;
       _mic = MicVisit.afterOnboarding;
       _micFor = _auth.session?.user.id;
       _handOver = true;
@@ -382,12 +465,34 @@ class _AuthGateState extends State<AuthGate> {
     }
   }
 
-  /// Before a conversation connects: the answers must be saved first, as
-  /// the backend builds the tutor's prompt from them. One more try if they
-  /// didn't go through.
+  Future<void> _savePlacement() async {
+    final record = _unsavedPlacement;
+    if (record == null) return;
+    try {
+      await _learners.savePlacement(record);
+      if (identical(_unsavedPlacement, record)) _unsavedPlacement = null;
+    } on LearnerApiException catch (e) {
+      debugPrint('AuthGate: saving the placement check failed: $e');
+      // Refused: trying again wouldn't help.
+      final code = e.statusCode;
+      if (code != null &&
+          code >= 400 &&
+          code < 500 &&
+          identical(_unsavedPlacement, record)) {
+        _unsavedPlacement = null;
+      }
+    } catch (e) {
+      debugPrint('AuthGate: saving the placement check failed: $e');
+    }
+  }
+
+  /// Before a conversation connects: the answers (and the placement check)
+  /// must be saved first, as the backend builds the tutor's prompt from
+  /// them. One more try if they didn't go through.
   Future<void> _beforeConnect() async {
     await _saving;
     if (_unsaved != null) await (_saving = _save());
+    if (_unsavedPlacement != null) await (_saving = _savePlacement());
   }
 
   /// Signing out: the tutor page stays, showing that it's under way, until
@@ -431,6 +536,10 @@ class _AuthGateState extends State<AuthGate> {
     _mic = null;
     _micFor = null;
     _startOnOpen = false;
+    _placementOffered = null;
+    _placement = false;
+    _placementFor = null;
+    _unsavedPlacement = null;
   }
 
   @override
@@ -467,6 +576,19 @@ class _AuthGateState extends State<AuthGate> {
             presence: _nico,
             onDone: _onboardingDone,
             voice: widget.hooks.voice,
+          );
+        } else if (AuthGate.showsPlacement(
+          open: _placement,
+          owner: _placementFor,
+          user: session?.user.id,
+        )) {
+          page = PlacementScreen(
+            key: const ValueKey('placement'),
+            presence: _nico,
+            level: _level ?? CefrLevel.a1,
+            onDone: _placementDone,
+            voice: widget.hooks.voice,
+            random: widget.hooks.placementRandom?.call(),
           );
         } else if (AuthGate.showsMic(
           visit: _mic,

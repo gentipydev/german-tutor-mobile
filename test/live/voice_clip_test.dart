@@ -136,6 +136,72 @@ void main() {
       expect(lipSync.viseme, TutorViseme.bmp);
     });
 
+    test('follows what is heard, not what the player reports', () {
+      const ms = Duration(milliseconds: 1);
+      // Told to play, the player reports 0 for a while: the first sound is
+      // counted down to from the start delay...
+      expect(VoiceClip.heardAt(Duration.zero, Duration.zero), ms * -100);
+      expect(VoiceClip.heardAt(Duration.zero, ms * 40), ms * -60);
+      // ...and waited for just before it when the player takes longer.
+      expect(VoiceClip.heardAt(Duration.zero, ms * 65), ms * -35);
+      expect(VoiceClip.heardAt(Duration.zero, ms * 400), ms * -35);
+      // Once it moves, the sound is the output lag behind it, all the way.
+      expect(VoiceClip.heardAt(ms * 10, ms * 75), ms * -25);
+      expect(VoiceClip.heardAt(ms * 35, ms * 100), Duration.zero);
+      expect(VoiceClip.heardAt(ms * 2000, ms * 2065), ms * 1965);
+      // The hand-over is seamless at the measured start: 65 ms in, 0 or 1 ms
+      // reported are the same moment.
+      expect(
+        (VoiceClip.heardAt(ms, ms * 66) - VoiceClip.heardAt(Duration.zero, ms * 65))
+            .inMilliseconds
+            .abs(),
+        lessThanOrEqualTo(1),
+      );
+    });
+
+    test('before the first sample is heard the mouth rests', () {
+      final lipSync = TutorLipSync();
+      final frames = VoiceClip.analyse(_wav([..._silence(60), ..._tone(400)]));
+      final clip = VoiceClip('x.wav', lipSync, track: track)..frames = frames;
+      var cued = false;
+      clip.cues = [ClipCue(Duration.zero, () => cued = true)];
+      const tick = Duration(milliseconds: 16);
+      // 100 ms before the sound: even a lead ahead is before the clip.
+      clip.follow(const Duration(milliseconds: -100), tick);
+      expect(lipSync.viseme, TutorViseme.rest);
+      expect(lipSync.opening, 0);
+      expect(cued, isFalse, reason: 'a cue at 0 waits for the first sample');
+      clip.follow(Duration.zero, tick);
+      expect(cued, isTrue);
+    });
+
+    test('holds an m, b, p until 45 ms before the sound after it', () {
+      // open from 100 ms, lips together from 300, wide from 360.
+      const held = VisemeTrack([
+        (100, TutorViseme.open),
+        (300, TutorViseme.bmp),
+        (360, TutorViseme.wide),
+      ]);
+      final lipSync = TutorLipSync(); // the face's own lead, 90 ms
+      final frames = VoiceClip.analyse(_wav([..._silence(100), ..._tone(500)]));
+      final clip = VoiceClip('x.wav', lipSync, track: held)..frames = frames;
+      const tick = Duration(milliseconds: 16);
+      clip.follow(const Duration(milliseconds: 200), tick); // 290: still open
+      expect(lipSync.viseme, TutorViseme.open);
+      clip.follow(const Duration(milliseconds: 215), tick); // 305: his lips close
+      expect(lipSync.viseme, TutorViseme.bmp);
+      // A lead before the wide (270) they would part; they are held.
+      clip.follow(const Duration(milliseconds: 280), tick);
+      expect(lipSync.viseme, TutorViseme.bmp);
+      clip.follow(const Duration(milliseconds: 310), tick); // 355 is still the m
+      expect(lipSync.viseme, TutorViseme.bmp);
+      clip.follow(const Duration(milliseconds: 316), tick); // 361: they part
+      expect(lipSync.viseme, TutorViseme.wide);
+      // The lips already aim for the shape that follows.
+      clip.follow(const Duration(milliseconds: 280), tick);
+      expect(lipSync.aheadLips, TutorViseme.wide);
+    });
+
     test('says which shape comes next, 50 ms on; guessing, it can\'t', () {
       final lipSync = TutorLipSync()..lead = const Duration(milliseconds: 40);
       final frames = VoiceClip.analyse(_wav([..._silence(100), ..._tone(400)]));
