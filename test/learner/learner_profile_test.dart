@@ -107,4 +107,12 @@ void main() {
       ),
     );
   });
+
+  test('levels come back from the backend\'s wire values', () {
+    for (final level in CefrLevel.values) {
+      expect(CefrLevel.fromWire(level.wire), level);
+    }
+    expect(CefrLevel.fromWire('C1+'), isNull);
+    expect(CefrLevel.fromWire(null), isNull);
+  });
 }

@@ -9,10 +9,15 @@ import 'package:sensors_plus/sensors_plus.dart' show AccelerometerEvent;
 import '../config/env.dart';
 import '../learner/learner_api.dart';
 import '../learner/learner_profile.dart';
+import '../live/expression_director.dart';
+import '../live/live_tutor_session.dart';
+import '../live/mic_access.dart';
+import '../live/mic_check.dart';
 import '../live/viseme_track.dart';
 import '../live/voice_clip.dart';
 import '../notebook/notebook_store.dart';
 import '../screens/live_tutor_screen.dart';
+import '../screens/mic_screen.dart';
 import '../screens/notebook_screen.dart';
 import '../screens/onboarding_screen.dart';
 import '../screens/sign_in_screen.dart';
@@ -24,7 +29,8 @@ import 'auth_service.dart';
 import 'sign_in_provider.dart';
 
 /// Shows the sign-in screen until there is a session, then onboarding for a
-/// learner who hasn't answered its questions yet, then the tutor.
+/// learner who hasn't answered its questions yet, then the mic page, then the
+/// tutor.
 ///
 /// A sign-in started on the sign-in screen holds it until Nico has said
 /// "Herzlich willkommen!" ([SignInScreen.onWelcomed]), so the auth stream's
@@ -44,6 +50,13 @@ import 'sign_in_provider.dart';
 /// same wash. Signing out first shows on the tutor page, which stays until
 /// it's done ([_AuthGateState._signOut]).
 ///
+/// After onboarding, Nico asks for the microphone and for a hello
+/// ([MicScreen]) before the first conversation; the same page comes up when
+/// the orb is tapped while the mic isn't allowed, and hands him back to the
+/// tutor page, which then starts the conversation by itself if the mic is
+/// allowed now. Like the notebook, it shows only to the learner it was
+/// opened for.
+///
 /// From the tutor page the learner can open their notebook
 /// ([NotebookScreen]), a fifth page with the same Nico, handed over both
 /// ways like the others. Its data ([NotebookStore]) is kept for the app
@@ -56,6 +69,15 @@ class AuthGate extends StatefulWidget {
   /// app passes none, and the gate uses the real ones.
   @visibleForTesting
   final GateHooks hooks;
+
+  /// Whether the mic page shows: it was opened ([visit]) for the learner
+  /// signed in now. Never for another account, whatever happened to the
+  /// session in between.
+  static bool showsMic({
+    required MicVisit? visit,
+    required String? owner,
+    required String? user,
+  }) => visit != null && owner != null && user != null && owner == user;
 
   /// Whether the notebook shows: it was opened, and what it holds is the
   /// signed-in learner's. Never another account's, whatever happened to
@@ -73,9 +95,10 @@ class AuthGate extends StatefulWidget {
 /// Stand-ins for what [AuthGate] reaches outside itself, so a test can drive
 /// the real gate through signing in and out, a session that ends, and
 /// another account: sign-in ([auth]), the learner's profile on the backend
-/// ([learners]), the notebook's data for a learner ([notebookFor]), and the
-/// sign-in and onboarding pages' voice, tilt and clock. Each null is the
-/// real one.
+/// ([learners]), the notebook's data for a learner ([notebookFor]), the
+/// sign-in and onboarding pages' voice, tilt and clock, the microphone's
+/// permission and the mic page's listening ([mic], [micListener]), and the
+/// tutor page's conversation ([tutorSession]). Each null is the real one.
 @visibleForTesting
 class GateHooks {
   const GateHooks({
@@ -85,6 +108,9 @@ class GateHooks {
     this.voice,
     this.tiltEvents,
     this.clock,
+    this.mic,
+    this.micListener,
+    this.tutorSession,
   });
 
   final GateAuth? auth;
@@ -98,6 +124,13 @@ class GateHooks {
   voice;
   final Stream<AccelerometerEvent>? tiltEvents;
   final DateTime Function()? clock;
+  final MicAccess? mic;
+  final MicListener Function()? micListener;
+  final LiveTutorSession Function(
+    TutorLipSync lipSync,
+    ExpressionDirector director,
+  )?
+  tutorSession;
 }
 
 class _AuthGateState extends State<AuthGate> {
@@ -154,6 +187,19 @@ class _AuthGateState extends State<AuthGate> {
   bool _notebook = false;
   NotebookStore? _notebookStore;
 
+  /// The mic page shows, why, and for whom ([AuthGate.showsMic]).
+  MicVisit? _mic;
+  String? _micFor;
+
+  /// The tutor page about to take Nico back from the mic page starts the
+  /// conversation by itself: the learner tapped the orb to talk, and the
+  /// mic is allowed now. Only for the switch that brings it about.
+  bool _startOnOpen = false;
+
+  /// The learner's level, for the mic page's English: their onboarding
+  /// answer, or the backend's.
+  CefrLevel? _level;
+
   @override
   void initState() {
     super.initState();
@@ -169,9 +215,12 @@ class _AuthGateState extends State<AuthGate> {
   Future<void> _check() => _checking ??= () async {
     final learner = _learner;
     try {
-      final onboarded = await _learners.onboarded();
+      final me = await _learners.status();
       if (mounted && learner == _learner) {
-        setState(() => _onboarded = onboarded);
+        setState(() {
+          _onboarded = me.onboarded;
+          _level ??= me.level;
+        });
       }
     } catch (e) {
       debugPrint('AuthGate: asking about onboarding failed: $e');
@@ -237,6 +286,39 @@ class _AuthGateState extends State<AuthGate> {
     setState(() {
       _onboarding = false;
       _onboarded = true;
+      _level = profile.cefrLevel;
+      // Before the first conversation, the mic: Nico asks for it himself.
+      _mic = MicVisit.afterOnboarding;
+      _micFor = _auth.session?.user.id;
+      _handOver = true;
+    });
+    _endHandOver();
+  }
+
+  /// The tutor page has cleared itself away because the orb was tapped
+  /// without the mic: the mic page takes Nico on. Not while signing out,
+  /// and only with a session; false then.
+  bool _openMic() {
+    final user = _auth.session?.user.id;
+    if (_leaving || user == null || !mounted) return false;
+    setState(() {
+      _mic = MicVisit.fromOrb;
+      _micFor = user;
+      _handOver = true;
+    });
+    _endHandOver();
+    return true;
+  }
+
+  /// The mic page is done and has cleared its words away: the tutor page
+  /// takes Nico back, and starts the conversation by itself if the learner
+  /// came from the orb and the mic is allowed now.
+  void _micDone(MicOutcome outcome) {
+    if (!mounted) return;
+    setState(() {
+      _startOnOpen = _mic == MicVisit.fromOrb && outcome.allowed;
+      _mic = null;
+      _micFor = null;
       _handOver = true;
     });
     _endHandOver();
@@ -284,8 +366,10 @@ class _AuthGateState extends State<AuthGate> {
 
   /// Only the switch this frame brings about hands over; any later one
   /// fades.
-  void _endHandOver() =>
-      WidgetsBinding.instance.addPostFrameCallback((_) => _handOver = false);
+  void _endHandOver() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    _handOver = false;
+    _startOnOpen = false;
+  });
 
   Future<void> _save() async {
     final profile = _unsaved;
@@ -343,6 +427,10 @@ class _AuthGateState extends State<AuthGate> {
     _checking = null;
     _unsaved = null;
     _saving = null;
+    _level = null;
+    _mic = null;
+    _micFor = null;
+    _startOnOpen = false;
   }
 
   @override
@@ -380,6 +468,21 @@ class _AuthGateState extends State<AuthGate> {
             onDone: _onboardingDone,
             voice: widget.hooks.voice,
           );
+        } else if (AuthGate.showsMic(
+          visit: _mic,
+          owner: _micFor,
+          user: session?.user.id,
+        )) {
+          page = MicScreen(
+            key: const ValueKey('mic'),
+            presence: _nico,
+            visit: _mic!,
+            level: _level,
+            onDone: _micDone,
+            access: widget.hooks.mic,
+            listener: widget.hooks.micListener,
+            voice: widget.hooks.voice,
+          );
         } else if (AuthGate.showsNotebook(
           open: _notebook,
           owner: _notebookStore?.ownerId,
@@ -398,6 +501,10 @@ class _AuthGateState extends State<AuthGate> {
             onSignOut: _signOut,
             beforeConnect: _beforeConnect,
             onNotebook: _openNotebook,
+            onMicNeeded: _openMic,
+            micAccess: widget.hooks.mic,
+            startOnOpen: _startOnOpen,
+            session: widget.hooks.tutorSession,
           );
         }
         return AmbientWash(

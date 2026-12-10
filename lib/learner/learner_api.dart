@@ -53,7 +53,19 @@ class LearnerApi {
 
   /// Whether the learner has answered the onboarding questions. The first
   /// call for a new learner also creates their profile.
-  Future<bool> onboarded() async => (await _send('GET'))['onboarded'] == true;
+  Future<bool> onboarded() async => (await status()).onboarded;
+
+  /// What the backend keeps about the learner that the app needs before a
+  /// conversation: whether they've answered the onboarding questions, and
+  /// their level (null if none or unknown). The first call for a new
+  /// learner also creates their profile.
+  Future<({bool onboarded, CefrLevel? level})> status() async {
+    final me = await _send('GET');
+    return (
+      onboarded: me['onboarded'] == true,
+      level: CefrLevel.fromWire(me['level']),
+    );
+  }
 
   /// Saves the onboarding answers and marks onboarding done.
   Future<void> saveOnboarding(LearnerProfile profile) =>

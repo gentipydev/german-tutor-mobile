@@ -22,6 +22,15 @@ enum CefrLevel {
   final String wire;
 
   String get label => '$code · $description';
+
+  /// The level the backend keeps as [wire] ("A0" … "C1"); null for anything
+  /// else.
+  static CefrLevel? fromWire(Object? wire) {
+    for (final level in values) {
+      if (level.wire == wire) return level;
+    }
+    return null;
+  }
 }
 
 /// What the learner wants German for (onboarding's second question,

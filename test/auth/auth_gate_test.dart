@@ -9,6 +9,11 @@ import 'package:german_tutor_mobile/auth/auth_gate.dart';
 import 'package:german_tutor_mobile/auth/auth_service.dart';
 import 'package:german_tutor_mobile/auth/sign_in_provider.dart';
 import 'package:german_tutor_mobile/learner/learner_api.dart';
+import 'package:german_tutor_mobile/learner/learner_profile.dart';
+import 'package:german_tutor_mobile/live/expression_director.dart';
+import 'package:german_tutor_mobile/live/live_tutor_session.dart';
+import 'package:german_tutor_mobile/live/mic_access.dart';
+import 'package:german_tutor_mobile/live/mic_check.dart';
 import 'package:german_tutor_mobile/live/viseme_track.dart';
 import 'package:german_tutor_mobile/live/voice_clip.dart';
 import 'package:german_tutor_mobile/notebook/notebook_api.dart';
@@ -16,12 +21,16 @@ import 'package:german_tutor_mobile/notebook/notebook_models.dart';
 import 'package:german_tutor_mobile/notebook/notebook_store.dart';
 import 'package:german_tutor_mobile/screens/greetings.dart';
 import 'package:german_tutor_mobile/screens/live_tutor_screen.dart';
+import 'package:german_tutor_mobile/screens/mic_lines.dart';
+import 'package:german_tutor_mobile/screens/mic_screen.dart';
 import 'package:german_tutor_mobile/screens/notebook_screen.dart';
 import 'package:german_tutor_mobile/screens/onboarding_screen.dart';
 import 'package:german_tutor_mobile/screens/sign_in_screen.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
+import 'package:german_tutor_mobile/widgets/answer_chip.dart';
 import 'package:german_tutor_mobile/widgets/sign_in_button.dart';
 import 'package:german_tutor_mobile/widgets/tutor_character.dart';
+import 'package:german_tutor_mobile/widgets/tutor_orb.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
@@ -154,10 +163,63 @@ class _Notebook implements NotebookSource {
   void close() => closed = true;
 }
 
+/// The mic's permission, as the test sets it.
+class _Mic implements MicAccess {
+  MicPermission now = MicPermission.undetermined;
+
+  @override
+  bool get deniedThisRun => false;
+
+  @override
+  Future<MicPermission> status() async => now;
+
+  @override
+  Future<bool> request() async => true;
+
+  @override
+  Future<bool> openSettings() async => true;
+}
+
+/// The mic page's mic: opens, and hears nothing.
+class _Listener implements MicListener {
+  StreamController<MicChunk>? out;
+  int closes = 0;
+
+  @override
+  Future<Stream<MicChunk>> open() async =>
+      (out = StreamController<MicChunk>()).stream;
+
+  @override
+  Future<void> close() async {
+    if (out == null) return;
+    closes++;
+    unawaited(out?.close());
+    out = null;
+  }
+}
+
+/// The tutor page's conversation: the starts asked for.
+class _Talk extends LiveTutorSession {
+  _Talk(TutorLipSync lipSync, ExpressionDirector director)
+    : super(
+        lipSync: lipSync,
+        director: director,
+        accessToken: () async => null,
+      );
+
+  int starts = 0;
+
+  @override
+  Future<void> start() async => starts++;
+}
+
 class _Run {
   _Run(this.auth);
 
   final _Auth auth;
+  final mic = _Mic();
+  final listener = _Listener();
+  final talks = <_Talk>[];
 
   /// The notebooks the gate made, in order, and their data.
   final stores = <NotebookStore>[];
@@ -175,6 +237,7 @@ Future<_Run> _start(
   String? signedIn,
   Set<String> newLearners = const {},
   Map<String, Completer<void>> holds = const {},
+  Map<String, String> levels = const {},
 }) async {
   tester.view.physicalSize = const Size(440, 956) * 3;
   tester.view.devicePixelRatio = 3;
@@ -196,7 +259,10 @@ Future<_Run> _start(
               run.asked.add(who);
               await holds[who]?.future;
               return http.Response(
-                jsonEncode({'onboarded': !newLearners.contains(who)}),
+                jsonEncode({
+                  'onboarded': !newLearners.contains(who),
+                  'level': levels[who],
+                }),
                 200,
               );
             }),
@@ -217,6 +283,13 @@ Future<_Run> _start(
           voice: _voice,
           tiltEvents: const Stream.empty(),
           clock: () => DateTime(2026, 12, 9, 14),
+          mic: run.mic,
+          micListener: () => run.listener,
+          tutorSession: (lipSync, director) {
+            final talk = _Talk(lipSync, director);
+            run.talks.add(talk);
+            return talk;
+          },
         ),
       ),
     ),
@@ -397,5 +470,79 @@ void main() {
     expect(run.asked, ['mia', 'jan']);
     expect(find.byType(OnboardingScreen), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
+  });
+
+  group('the mic page', () {
+    testWidgets('the orb without the mic: the mic page, in English too for an '
+        'A0 learner (their level from the backend); back with the mic, the '
+        'conversation starts', (tester) async {
+      final run = await _start(tester, signedIn: 'mia', levels: {'mia': 'A0'});
+      await _launch(tester);
+      await tester.tap(find.byType(TutorOrb));
+      await _frames(tester, 1500);
+      expect(find.byType(MicScreen), findsOneWidget);
+      expect(run.talks.single.starts, 0);
+      await _frames(tester, 600 + 300 + 200);
+      expect(find.text(MicLines.ask.text), findsOneWidget);
+      expect(find.text(MicLines.ask.hint!), findsOneWidget);
+      await _frames(tester, MicLines.ask.chipsAt! + 500);
+      await tester.tap(find.text('Mikrofon erlauben'));
+      run.mic.now = MicPermission.granted;
+      // He listens, hears nothing; the learner goes on anyway.
+      await _frames(tester, 1000 + 300 + MicLines.say.end + 250 + 7000);
+      await _frames(tester, 420 + MicLines.quiet.end + 600);
+      expect(find.text(MicLines.quiet.text), findsOneWidget);
+      await tester.tap(find.text('Weiter'));
+      await _frames(tester, 1000);
+      expect(find.byType(LiveTutorScreen), findsOneWidget);
+      await _frames(tester, 1200);
+      expect(run.talks.last.starts, 1);
+    });
+
+    testWidgets('a session that ends on the mic page fades to sign-in; the '
+        'next learner lands on the tutor page', (tester) async {
+      final run = await _start(tester, signedIn: 'mia');
+      await _launch(tester);
+      await tester.tap(find.byType(TutorOrb));
+      await _frames(tester, 1500);
+      expect(find.byType(MicScreen), findsOneWidget);
+      run.auth.end();
+      await _frames(tester, 1000);
+      expect(find.byType(SignInScreen), findsOneWidget);
+      expect(find.byType(MicScreen), findsNothing);
+      await _signInAs(tester, run, 'jan');
+      expect(find.byType(LiveTutorScreen), findsOneWidget);
+      expect(find.byType(MicScreen), findsNothing);
+    });
+
+    testWidgets('after onboarding, the mic page, with the level just given', (
+      tester,
+    ) async {
+      final run = await _start(tester, newLearners: {'jan'});
+      await _signInAs(tester, run, 'jan');
+      expect(find.byType(OnboardingScreen), findsOneWidget);
+      Finder chip(String label) =>
+          find.byWidgetPredicate((w) => w is AnswerChip && w.label == label);
+      await _frames(tester, 1500);
+      await tester.tap(chip('Nur kurz mein Niveau'));
+      await _frames(tester, 1800);
+      await tester.tap(chip('A1 · Grundlagen'));
+      for (var t = 0; t < 12000; t += 16) {
+        await tester.pump(const Duration(milliseconds: 16));
+        if (find.byType(MicScreen).evaluate().isNotEmpty) break;
+      }
+      expect(find.byType(MicScreen), findsOneWidget);
+      expect(
+        tester.widget<MicScreen>(find.byType(MicScreen)).level,
+        CefrLevel.a1,
+      );
+      expect(
+        tester.widget<MicScreen>(find.byType(MicScreen)).visit,
+        MicVisit.afterOnboarding,
+      );
+      await _frames(tester, 2000);
+      expect(find.text(MicLines.ask.text), findsOneWidget);
+      await tester.pump(const Duration(seconds: 10));
+    });
   });
 }

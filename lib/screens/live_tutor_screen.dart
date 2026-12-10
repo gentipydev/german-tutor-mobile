@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../live/expression_director.dart';
 import '../live/live_tutor_session.dart';
+import '../live/mic_access.dart';
 import '../theme/app_tokens.dart';
 import '../theme/theme_context.dart';
 import '../widgets/ambient_backdrop.dart';
@@ -28,7 +29,11 @@ import 'lesson_screen.dart';
 /// smile relaxes on its own, and from then on the conversation sets his face.
 ///
 /// No words ask for the tap that starts a conversation: the orb does, by
-/// itself ([OrbState.inviting]). If no tap comes for a while, Nico glances
+/// itself ([OrbState.inviting]). A tap while the microphone isn't allowed
+/// doesn't bring the system's question cold: the page clears itself away
+/// and hands Nico to the mic page ([onMicNeeded]), where he asks for it
+/// himself; back from there with the mic allowed, the conversation starts
+/// by itself ([startOnOpen]). If no tap comes for a while, Nico glances
 /// down at it and it answers with a wave of light, a few times, further and
 /// further apart. Words come under the orb once there is something to say
 /// (connecting, whose turn it is, an error), in a line it always keeps free,
@@ -56,6 +61,9 @@ class LiveTutorScreen extends StatefulWidget {
     this.presence,
     this.beforeConnect,
     this.onNotebook,
+    this.onMicNeeded,
+    this.micAccess,
+    this.startOnOpen = false,
     this.session,
   });
 
@@ -75,6 +83,21 @@ class LiveTutorScreen extends StatefulWidget {
   /// Nico over ([TutorPresence.handedOverMood]); false if it couldn't, and
   /// the page comes back. Null: no notebook button.
   final bool Function()? onNotebook;
+
+  /// Opens the mic page, once this page has cleared itself away and handed
+  /// Nico over, as for the notebook; false if it couldn't, and the page
+  /// comes back. Null: a tap on the orb starts the conversation whatever the
+  /// mic's permission, and the session asks for it.
+  final bool Function()? onMicNeeded;
+
+  /// The microphone's permission, read when the orb is tapped (with
+  /// [onMicNeeded]); null is the device's ([MicAccess.platform]).
+  final MicAccess? micAccess;
+
+  /// Start the conversation by itself, once the page is in and Nico's face
+  /// has let go of the one he came with ([_carryTime]): the learner tapped
+  /// the orb to talk, went to the mic page, and the mic is allowed now.
+  final bool startOnOpen;
 
   /// Tests only: makes the conversation the page talks through, so a test
   /// can set its status and captions. Null: the page makes its own.
@@ -163,6 +186,15 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// Signing out is under way ([_signOut]).
   bool _signingOut = false;
 
+  /// The orb was tapped and the mic's permission is being read: further
+  /// taps wait for it.
+  late final MicAccess _mic = widget.micAccess ?? MicAccess.platform;
+  bool _checkingMic = false;
+
+  /// The conversation the page starts by itself ([LiveTutorScreen.startOnOpen]).
+  Timer? _startTimer;
+  bool _autoStarted = false;
+
   /// Leaving for the notebook ([_leaveForNotebook]): nothing on the page
   /// takes taps, and his face holds its blinks for the switch. The page's
   /// words fade ([_wordsFading]), then the room they took closes
@@ -219,6 +251,21 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     } else {
       _look.autoGlances = true;
     }
+    if (widget.startOnOpen) {
+      // Once the page is in and his face has let go of the one he came
+      // with: nothing on him changes with the switch.
+      _startTimer = Timer(
+        _carried == TutorMood.proud ? _proudCarry : _carryTime,
+        () {
+          if (!mounted) return;
+          _letGo();
+          if (!_inviting) return;
+          _autoStarted = true;
+          _clearFailure();
+          _session.start();
+        },
+      );
+    }
     _syncInviting();
   }
 
@@ -259,6 +306,15 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// A conversation couldn't start: a toast says why, in words for the
   /// learner (the details go to the debug log), and Nico looks reassuring.
   void _couldNotStart(LiveProblem problem) {
+    // No mic after all (turned off since it was read): Nico asks for it on
+    // the mic page, unless he has just come back from there.
+    final micNeeded = widget.onMicNeeded;
+    if (problem == LiveProblem.microphone &&
+        micNeeded != null &&
+        !_autoStarted) {
+      unawaited(_leaveFor(micNeeded));
+      return;
+    }
     final (title, message) = switch (problem) {
       LiveProblem.unreachable => (
         'Hoppla!',
@@ -374,15 +430,37 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   }
 
   void _onOrb() {
-    if (_exiting) return;
+    if (_exiting || _checkingMic) return;
     switch (_session.status) {
       case LiveStatus.offline || LiveStatus.error:
         _clearFailure();
-        _session.start();
+        if (widget.onMicNeeded == null) {
+          _session.start();
+        } else {
+          unawaited(_startIfMic());
+        }
       case LiveStatus.connecting:
         break;
       case LiveStatus.live:
         if (_session.tutorSpeaking) _session.interrupt();
+    }
+  }
+
+  /// The orb was tapped: with the mic allowed, the conversation starts;
+  /// without it, the page hands Nico to the mic page.
+  Future<void> _startIfMic() async {
+    _checkingMic = true;
+    final MicPermission permission;
+    try {
+      permission = await _mic.status();
+    } finally {
+      _checkingMic = false;
+    }
+    if (!mounted || !_inviting) return;
+    if (permission == MicPermission.granted) {
+      _session.start();
+    } else {
+      await _leaveFor(widget.onMicNeeded!);
     }
   }
 
@@ -419,8 +497,13 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// come back to the learner, and the room the page's words took under
   /// him closes before the switch, so he is in his place on both pages.
   Future<void> _leaveForNotebook() async {
-    final open = widget.onNotebook;
-    if (open == null || _exiting || !_inviting) return;
+    if (widget.onNotebook case final open?) await _leaveFor(open);
+  }
+
+  /// The page clears itself away and [open] switches pages with Nico as he
+  /// is: the notebook, or the mic page.
+  Future<void> _leaveFor(bool Function() open) async {
+    if (_exiting || !_inviting) return;
     final words =
         _session.tutorCaption.isNotEmpty ||
         _session.studentCaption.isNotEmpty ||
@@ -522,6 +605,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
 
   @override
   void dispose() {
+    _startTimer?.cancel();
     _carryTimer?.cancel();
     _comfortTimer?.cancel();
     _toast?.dismiss();

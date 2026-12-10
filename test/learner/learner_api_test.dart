@@ -96,4 +96,18 @@ void main() {
       );
     },
   );
+
+  test('reads the level with onboarding, for the mic page', () async {
+    final a0 = await api(
+      (_) async => me({'onboarded': true, 'level': 'A0'}),
+    ).status();
+    expect(a0.onboarded, isTrue);
+    expect(a0.level, CefrLevel.a0);
+    final c1 = await api((_) async => me({'level': 'C1'})).status();
+    expect(c1.onboarded, isFalse);
+    expect(c1.level, CefrLevel.c1);
+    for (final odd in [null, 'X9', 3]) {
+      expect((await api((_) async => me({'level': odd})).status()).level, null);
+    }
+  });
 }

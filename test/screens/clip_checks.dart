@@ -101,10 +101,14 @@ List<(int, int)> pausesIn(ClipFrames clip, {int least = 120}) {
 /// over from when the clip lets go. Once the voice has ended it may hold to
 /// the clip's end (a smile held with no sound), as long as it starts
 /// within 100 ms of the end of the sound.
+///
+/// [shutShare] is how much of his talking may be with his lips together: a
+/// line that hums ("Hmm…", lips closed) may need more than speech does.
 void fitsItsClip(
   ClipFrames clip,
   VisemeTrack mouth, {
   TutorViseme last = TutorViseme.closed,
+  double shutShare = 0.25,
 }) {
   final frames = clip.frames, loud = clip.loud;
   const near = 10; // frames: 100 ms
@@ -158,6 +162,6 @@ void fitsItsClip(
       final s = shapeAt(i);
       if (s == TutorViseme.closed || s == TutorViseme.bmp) shut++;
     }
-    expect(shut / sound, lessThan(0.25));
+    expect(shut / sound, lessThan(shutShare));
   });
 }

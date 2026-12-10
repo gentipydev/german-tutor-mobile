@@ -44,6 +44,8 @@ flutter:
     # Nico's onboarding questions, his replies to the answers and the closing
     # lines, recorded the same way.
     - assets/audio/onboarding/
+    # The mic page's lines (MicLines), recorded the same way.
+    - assets/audio/mic/
     # The confetti under "Herzlich willkommen!" after sign-in: a LottieFiles
     # burst recoloured to the app's soft palette (periwinkle, lavender,
     # apricot, honey, sage, mist blue), at about 1.6–1.85:1 on the paper wash.
