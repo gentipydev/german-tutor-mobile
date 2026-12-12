@@ -31,7 +31,11 @@ class LessonScreen extends StatefulWidget {
 }
 
 class _LessonScreenState extends State<LessonScreen> {
-  static const _characterScale = 0.75;
+  /// Nico's box, as a share of the room above the orb (both ways). All of
+  /// it since 2026-12-12, from one screen edge to the other: this screen is
+  /// for looking at his moods and gestures, so he is as large as it allows
+  /// (0.75 of a padded room until then).
+  static const _characterScale = 1.0;
 
   late TutorExpression _step = widget.initialStep;
   final _gestures = StreamController<TutorGesture>.broadcast();
@@ -224,31 +228,26 @@ class _LessonScreenState extends State<LessonScreen> {
                     child: Column(
                       children: [
                         Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: Space.lg,
-                            ),
-                            child: Center(
-                              child: FractionallySizedBox(
-                                widthFactor: _characterScale,
-                                heightFactor: _characterScale,
-                                key: _faceKey,
-                                child: AmbientGlow(
-                                  level: _step.lipSync == LipSyncDemo.audio
-                                      ? _audio?.glow
-                                      : null,
-                                  child: TutorCharacter(
-                                    talking: _step.talking,
-                                    mood: _step.mood,
-                                    gestures: _gestures.stream,
-                                    lipSync: _lipSync,
-                                    look: _look,
-                                    // The whole screen tracks touches in this
-                                    // step (below), so the face's own touch
-                                    // area only handles tap reactions.
-                                    followTouch: false,
-                                    onTapReact: _step.look == LookDemo.touch,
-                                  ),
+                          child: Center(
+                            child: FractionallySizedBox(
+                              widthFactor: _characterScale,
+                              heightFactor: _characterScale,
+                              key: _faceKey,
+                              child: AmbientGlow(
+                                level: _step.lipSync == LipSyncDemo.audio
+                                    ? _audio?.glow
+                                    : null,
+                                child: TutorCharacter(
+                                  talking: _step.talking,
+                                  mood: _step.mood,
+                                  gestures: _gestures.stream,
+                                  lipSync: _lipSync,
+                                  look: _look,
+                                  // The whole screen tracks touches in this
+                                  // step (below), so the face's own touch
+                                  // area only handles tap reactions.
+                                  followTouch: false,
+                                  onTapReact: _step.look == LookDemo.touch,
                                 ),
                               ),
                             ),
