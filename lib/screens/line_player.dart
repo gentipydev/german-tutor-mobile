@@ -6,6 +6,7 @@ import '../live/viseme_track.dart';
 import '../live/voice_clip.dart';
 import '../widgets/tutor_character.dart';
 import 'onboarding_lines.dart';
+import 'spoken_progress.dart';
 
 /// Makes the clip Nico speaks a line with: the asset path, his mouth and the
 /// line's mouth track. [VoiceClip.new] plays the recording; tests pass silent
@@ -59,6 +60,12 @@ class LinePlayer {
   static const prefetchPatience = Duration(seconds: 2);
 
   final TutorLipSync lipSync;
+
+  /// His words on screen, lit as he says them (`SpokenText`): each line said
+  /// lights its words as they're heard, and all of them once he's through
+  /// it, stops, or can't say it. A page shows a line unlit by
+  /// [SpokenProgress.start] before he says it.
+  final spoken = SpokenProgress();
 
   /// The page is still up.
   final bool Function() alive;
@@ -208,6 +215,8 @@ class LinePlayer {
       for (final cue in line.face)
         if (cue.at > 0) (at: cue.at, run: () => onFace(cue), sure: false),
       ...moments,
+      // All his words lit once he's through them (also if his voice stalls).
+      (at: line.end, run: () => spoken.whole(line), sure: true),
     ];
     line.face.where((cue) => cue.at == 0).forEach(onFace);
     if (voiced) {
@@ -221,6 +230,8 @@ class LinePlayer {
             ),
             for (final moment in timed)
               ClipCue(Duration(milliseconds: moment.at), now(moment.run)),
+            // Each word lights up as it's heard.
+            ...spoken.cues(line, guard: now),
           ],
         ),
       );
@@ -229,6 +240,8 @@ class LinePlayer {
         if (moment.sure) lineAt(moment.at + stallMs, moment.run);
       }
     } else {
+      // Read, not heard: all lit at once.
+      spoken.whole(line);
       for (final moment in timed) {
         lineAt(moment.at, moment.run);
       }
@@ -244,6 +257,8 @@ class LinePlayer {
     final line = _voiced;
     if (line == null) return;
     _voiced = null;
+    // What he didn't get to say of it stays readable.
+    spoken.whole(line);
     unawaited(_clips[line]!.stop());
     lipSync.set(viseme: TutorViseme.closed, level: 0, held: false);
     at(lipsCloseMs, () {
@@ -253,6 +268,7 @@ class LinePlayer {
 
   void dispose() {
     _disposed = true;
+    spoken.dispose();
     for (final timer in [..._timers, ..._lineTimers]) {
       timer.cancel();
     }

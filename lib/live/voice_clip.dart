@@ -19,10 +19,21 @@ class ClipCue {
   final VoidCallback run;
 }
 
-/// A clip's [ClipCue]s, fired in time order as playback passes them.
+/// A clip's [ClipCue]s, fired in time order as playback passes them; cues
+/// at the same time in the order they were given (a line's word cues can
+/// take a sheet past the length where `List.sort` stops keeping that
+/// order).
 class CueSheet {
-  CueSheet(Iterable<ClipCue> cues)
-    : _cues = [...cues]..sort((a, b) => a.at.compareTo(b.at));
+  CueSheet(Iterable<ClipCue> cues) : _cues = _inOrder(cues);
+
+  static List<ClipCue> _inOrder(Iterable<ClipCue> cues) {
+    final indexed = [...cues.indexed]
+      ..sort((a, b) {
+        final byTime = a.$2.at.compareTo(b.$2.at);
+        return byTime != 0 ? byTime : a.$1.compareTo(b.$1);
+      });
+    return [for (final (_, cue) in indexed) cue];
+  }
 
   final List<ClipCue> _cues;
   int _next = 0;

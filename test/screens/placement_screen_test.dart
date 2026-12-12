@@ -12,10 +12,14 @@ import 'package:german_tutor_mobile/placement/placement_record.dart';
 import 'package:german_tutor_mobile/screens/onboarding_lines.dart';
 import 'package:german_tutor_mobile/screens/placement_lines.dart';
 import 'package:german_tutor_mobile/screens/placement_screen.dart';
+import 'package:german_tutor_mobile/screens/spoken_progress.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/widgets/answer_chip.dart';
 import 'package:german_tutor_mobile/widgets/continue_button.dart';
 import 'package:german_tutor_mobile/widgets/placement/answer_card.dart';
+import 'package:german_tutor_mobile/widgets/placement/level_badge.dart';
+import 'package:german_tutor_mobile/widgets/progress_dot.dart';
+import 'package:lottie/lottie.dart';
 import 'package:german_tutor_mobile/widgets/placement/sentence_card.dart';
 import 'package:german_tutor_mobile/widgets/tutor_character.dart';
 import 'package:german_tutor_mobile/widgets/tutor_presence.dart';
@@ -555,5 +559,75 @@ void main() {
     final hund = await looks('p_hund');
     expect(kaffee, hund);
     expect(kaffee, isNotEmpty, reason: 'he did look');
+  });
+
+  testWidgets('the level reveal (2026-12-12): the gauge climbs as he starts '
+      'his estimate and lands on the level as he says it, with the confetti', (
+    tester,
+  ) async {
+    final page = await _open(tester, level: CefrLevel.b1);
+    final results = {
+      for (final e in PlacementLines.results.entries) e.value.clip: e.key,
+    };
+    expect(await _until(tester, page, _chip('Klar, gerne!')), isTrue);
+    tester.widget<AnswerChip>(_chip('Klar, gerne!')).onPressed!();
+    // Every card right, until his estimate starts.
+    var cards = 0;
+    while (!page.played.any(results.containsKey)) {
+      page.presence.look.advance(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 16));
+      if (_open_(tester).isNotEmpty && cards < 7) {
+        await _answer(tester, PlacementOutcome.right);
+        cards++;
+        for (var t = 0; t < 3000 && _open_(tester).isNotEmpty; t += 16) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+      }
+    }
+    final clip = page.played.lastWhere(results.containsKey);
+    final estimate = results[clip]!;
+    final line = PlacementLines.results[estimate]!;
+    LevelBadge badge() => tester.widget<LevelBadge>(find.byType(LevelBadge));
+    expect(badge().level, estimate);
+    expect(badge().landed, isFalse);
+    // Every card right from B1: an estimate he says out loud (A0's result
+    // says no level).
+    final levelAt = SpokenProgress.wordAt(line, estimate.code);
+    expect(levelAt, isNotNull, reason: '${estimate.code}: ${line.text}');
+    final land = levelAt! - SpokenProgress.leadMs;
+    await _for(tester, page, land - 48);
+    expect(badge().landed, isFalse, reason: 'not before he says it');
+    expect(
+      badge().reached!.value,
+      lessThanOrEqualTo(LevelBadge.placeOf(estimate) + 0.01),
+      reason: 'climbed to just under it',
+    );
+    expect(find.byType(Lottie), findsNothing);
+    await _for(tester, page, 80);
+    expect(badge().landed, isTrue, reason: 'as he says it');
+    expect(find.byType(Lottie), findsOneWidget);
+    await _for(tester, page, 600);
+    expect(
+      badge().reached!.value,
+      closeTo(LevelBadge.placeOf(estimate) + 1, 0.01),
+    );
+  });
+
+  testWidgets('the progress dots: one per card, the card asked now a pill', (
+    tester,
+  ) async {
+    final page = await _open(tester);
+    expect(await _until(tester, page, _chip('Klar, gerne!')), isTrue);
+    tester.widget<AnswerChip>(_chip('Klar, gerne!')).onPressed!();
+    expect(await _until(tester, page, _tappable), isTrue);
+    final marks = [
+      for (final dot in tester.widgetList<ProgressDot>(
+        find.byType(ProgressDot),
+      ))
+        dot.mark,
+    ];
+    expect(marks, hasLength(PlacementEstimate.length));
+    expect(marks.first, StepMark.current);
+    expect(marks.skip(1), everyElement(StepMark.waiting));
   });
 }

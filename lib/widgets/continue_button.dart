@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../theme/app_tokens.dart';
 import '../theme/theme_context.dart';
@@ -6,7 +7,8 @@ import 'spoken_language.dart';
 
 /// A page's way on: onboarding's "Weiter", the placement check's "Los
 /// geht's!". A soft, filled pill in the mic orb's resting colour, flat like
-/// everything on the page, with an arrow.
+/// everything on the page, with an arrow. A press gives a light tap under
+/// the finger (2026-12-12).
 class ContinueButton extends StatelessWidget {
   const ContinueButton({
     super.key,
@@ -25,7 +27,10 @@ class ContinueButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return FilledButton(
-      onPressed: onPressed,
+      onPressed: () {
+        HapticFeedback.lightImpact();
+        onPressed();
+      },
       style: FilledButton.styleFrom(
         backgroundColor: context.colors.primaryContainer,
         foregroundColor: context.colors.onPrimaryContainer,

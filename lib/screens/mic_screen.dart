@@ -14,11 +14,13 @@ import '../widgets/ambient_backdrop.dart';
 import '../widgets/rise.dart';
 import '../widgets/speech_bubble.dart';
 import '../widgets/spoken_language.dart';
+import '../widgets/spoken_text.dart';
 import '../widgets/tutor_character.dart';
 import '../widgets/tutor_life.dart';
 import '../widgets/tutor_orb.dart';
 import '../widgets/tutor_presence.dart';
 import '../widgets/tutor_stage.dart';
+import '../widgets/voice_glow.dart';
 import 'line_player.dart';
 import 'mic_lines.dart';
 import 'onboarding_lines.dart';
@@ -205,6 +207,9 @@ class _MicScreenState extends State<MicScreen> with TickerProviderStateMixin {
   /// The words in his bubble; null before the first.
   OnboardingLine? _words;
 
+  /// His light following his voice, as on the tutor page.
+  late final VoiceGlowFollower _glow;
+
   /// The buttons under them, and the orb.
   _Buttons? _buttons;
   bool _orbShown = false;
@@ -300,6 +305,12 @@ class _MicScreenState extends State<MicScreen> with TickerProviderStateMixin {
   }
 
   void _start() {
+    // His light follows his voice, as on every page before (2026-12-12).
+    _glow = VoiceGlowFollower(
+      vsync: this,
+      lipSync: _nico.lipSync,
+      into: _nico.voiceGlow,
+    );
     final carried = _nico.handedOverMood;
     _nico.handedOverMood = null;
     _look.natural = true;
@@ -341,6 +352,7 @@ class _MicScreenState extends State<MicScreen> with TickerProviderStateMixin {
   /// (they come in with his voice).
   void _show(OnboardingLine line, {_Buttons? buttons, bool orb = false}) {
     _player.next();
+    _player.spoken.start(line);
     _stopLookingDown();
     setState(() {
       _words = line;
@@ -659,6 +671,7 @@ class _MicScreenState extends State<MicScreen> with TickerProviderStateMixin {
   /// ([_takeInMs], silent), then [line]'s come in, and [speak] has him say
   /// it.
   void _takeIn(OnboardingLine line, VoidCallback speak, {_Buttons? buttons}) {
+    _player.spoken.start(line);
     _leaveTo(() => _swap(line, buttons));
     _player.lineAt(_takeInMs, speak);
   }
@@ -927,6 +940,7 @@ class _MicScreenState extends State<MicScreen> with TickerProviderStateMixin {
     final listener = _listener;
     if (listener != null) unawaited(listener.close());
     _player.dispose();
+    _glow.dispose();
     _gestures.close();
     _ripples.close();
     _levelTicker.dispose();
@@ -966,6 +980,7 @@ class _MicScreenState extends State<MicScreen> with TickerProviderStateMixin {
             bandRises: true,
             nico: AmbientGlow(
               drift: _nico.glowDrift,
+              level: _nico.voiceGlow,
               child: TutorCharacter(
                 key: _nico.face,
                 talking: false,
@@ -988,6 +1003,7 @@ class _MicScreenState extends State<MicScreen> with TickerProviderStateMixin {
                       child: _MicBand(
                         key: ValueKey(words),
                         text: words.text,
+                        said: _player.spoken.of(words),
                         hint: words.hintFor(widget.level),
                         shown: _bubbleShown,
                         onAhead: _ahead,
@@ -1080,6 +1096,7 @@ class _MicBand extends StatelessWidget {
   const _MicBand({
     super.key,
     required this.text,
+    required this.said,
     required this.shown,
     this.hint,
     this.onAhead,
@@ -1087,6 +1104,9 @@ class _MicBand extends StatelessWidget {
   });
 
   final String text;
+
+  /// How many of its words he has said ([SpokenText]).
+  final ValueListenable<int> said;
   final String? hint;
   final Animation<double> shown;
   final VoidCallback? onAhead;
@@ -1123,8 +1143,9 @@ class _MicBand extends StatelessWidget {
                           liveRegion: true,
                           onTap: onAhead,
                           excludeSemantics: true,
-                          child: Text(
+                          child: SpokenText(
                             text,
+                            said: said,
                             textAlign: TextAlign.center,
                             textWidthBasis: TextWidthBasis.longestLine,
                             style: context.text.bodyLarge?.copyWith(

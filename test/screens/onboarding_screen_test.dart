@@ -9,9 +9,13 @@ import 'package:german_tutor_mobile/live/viseme_track.dart';
 import 'package:german_tutor_mobile/live/voice_clip.dart';
 import 'package:german_tutor_mobile/screens/onboarding_lines.dart';
 import 'package:german_tutor_mobile/screens/onboarding_screen.dart';
+import 'package:german_tutor_mobile/screens/spoken_progress.dart';
+import 'package:german_tutor_mobile/screens/spoken_words.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/widgets/answer_chip.dart';
+import 'package:german_tutor_mobile/widgets/progress_dot.dart';
 import 'package:german_tutor_mobile/widgets/speech_bubble.dart';
+import 'package:german_tutor_mobile/widgets/spoken_text.dart';
 import 'package:german_tutor_mobile/widgets/tutor_character.dart';
 import 'package:german_tutor_mobile/widgets/tutor_life.dart';
 import 'package:german_tutor_mobile/widgets/tutor_orb.dart';
@@ -3040,5 +3044,117 @@ void main() {
       await _until(tester, now, now + 3000);
       await tester.pumpWidget(const SizedBox());
     }
+  });
+
+  group('his words, lit as he says them (2026-12-12)', () {
+    /// How many words of the line [text] shows as said.
+    int said(WidgetTester tester, String text) => tester
+        .widget<SpokenText>(
+          find.byWidgetPredicate((w) => w is SpokenText && w.text == text),
+        )
+        .said!
+        .value;
+
+    testWidgets('a question waits unlit and each word lights up as his voice '
+        'gets to it; the English under it is never dimmed', (tester) async {
+      await _open(tester);
+      const line = OnboardingLine.bridge;
+      final shown = await _untilShown(tester, 0, line.text);
+      expect(said(tester, line.text), 0);
+      expect(find.text(line.hint!), findsOneWidget);
+      expect(
+        find.byWidgetPredicate((w) => w is SpokenText && w.text == line.hint),
+        findsNothing,
+      );
+      // (Its words are laid out, unseen, from the start; they come in after
+      // the breath.) His voice starts _bridgeSpeakMs after they do; word i
+      // lights at its start, a hair ahead.
+      const voice = _bridgeClip;
+      final starts = spokenWordStarts[line.clip]!;
+      var now = shown;
+      for (final i in [1, 4, starts.length - 1]) {
+        final lit =
+            voice + math.max(0, starts[i] - SpokenProgress.leadMs).toInt();
+        now = await _until(tester, now, lit - 24);
+        expect(said(tester, line.text), lessThanOrEqualTo(i), reason: '$i');
+        now = await _until(tester, now, lit + 24);
+        expect(
+          said(tester, line.text),
+          greaterThanOrEqualTo(i + 1),
+          reason: 'word $i',
+        );
+      }
+      await _until(tester, now, voice + line.end + 40);
+      expect(said(tester, line.text), SpokenText.words(line.text).length);
+    });
+
+    testWidgets('answered while he asks: the rest of the question lights at '
+        'once (he stops; it stays readable)', (tester) async {
+      await _open(tester);
+      final start = await _toLevel(tester, 0);
+      const line = OnboardingLine.level;
+      await _until(tester, start, start + _speakMs + 500);
+      expect(
+        said(tester, line.text),
+        lessThan(SpokenText.words(line.text).length),
+      );
+      await tester.tap(_chip('A2 · Einfache Sätze'));
+      await tester.pump();
+      expect(said(tester, line.text), SpokenText.words(line.text).length);
+    });
+
+    testWidgets(
+      'without his voice his words are read, not heard: lit at once',
+      (tester) async {
+        await _open(tester, loads: false);
+        const line = OnboardingLine.bridge;
+        final shown = await _untilShown(tester, 0, line.text);
+        await _until(tester, shown, _bridgeClip + _patienceMs + 50);
+        expect(said(tester, line.text), SpokenText.words(line.text).length);
+      },
+    );
+  });
+
+  group('progress dots (2026-12-12)', () {
+    List<StepMark> marks(WidgetTester tester) =>
+        tester.widget<ProgressDots>(find.byType(ProgressDots)).marks;
+
+    testWidgets('the full path: three, the question asked now a pill, each '
+        'filled as it is answered', (tester) async {
+      await _open(tester);
+      var t = await _toLevel(tester, 0);
+      expect(marks(tester), [
+        StepMark.current,
+        StepMark.waiting,
+        StepMark.waiting,
+      ]);
+      t = await _until(tester, t, t + 800);
+      await tester.tap(_chip('A2 · Einfache Sätze'));
+      await tester.pump();
+      expect(marks(tester).first, StepMark.done);
+      t = await _untilShown(tester, t, OnboardingLine.goals.text);
+      expect(marks(tester), [
+        StepMark.done,
+        StepMark.current,
+        StepMark.waiting,
+      ]);
+      // At the top of the page, above him.
+      expect(
+        tester.getCenter(find.byType(ProgressDots)).dy,
+        lessThan(tester.getTopLeft(find.byType(TutorCharacter)).dy),
+      );
+    });
+
+    testWidgets('the brief path (one question) has none', (tester) async {
+      await _open(tester);
+      await _toLevel(tester, 0, offer: _brief);
+      expect(find.byType(ProgressDots), findsNothing);
+    });
+
+    testWidgets('none before the learner has said yes', (tester) async {
+      await _open(tester);
+      await _untilShown(tester, 0, OnboardingLine.bridge.text);
+      expect(find.byType(ProgressDots), findsNothing);
+    });
   });
 }

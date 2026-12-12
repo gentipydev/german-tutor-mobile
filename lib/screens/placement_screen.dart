@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -23,16 +24,20 @@ import '../widgets/placement/placement_metrics.dart';
 import '../widgets/placement/sentence_card.dart';
 import '../widgets/placement/sentence_flow.dart';
 import '../widgets/placement/sparkle_burst.dart';
+import '../widgets/progress_dot.dart';
 import '../widgets/rise.dart';
 import '../widgets/speech_bubble.dart';
 import '../widgets/spoken_language.dart';
+import '../widgets/spoken_text.dart';
 import '../widgets/tutor_character.dart';
 import '../widgets/tutor_life.dart';
 import '../widgets/tutor_presence.dart';
 import '../widgets/tutor_stage.dart';
+import '../widgets/voice_glow.dart';
 import 'line_player.dart';
 import 'onboarding_lines.dart';
 import 'placement_lines.dart';
+import 'spoken_progress.dart';
 
 /// The placement check after onboarding (2026-12-10): a short game in which
 /// Nico finds out about where the learner stands, played entirely from his
@@ -68,6 +73,19 @@ import 'placement_lines.dart';
 /// [TutorStage]); calm, the Lesson screen's moods. With reduce motion the
 /// pauses stay, everything is in place at once, and he doesn't look or
 /// gesture.
+///
+/// Since 2026-12-12 (first contact):
+/// - the words in his bubble, and the cards' questions in it, light up as he
+///   says them ([SpokenText], `LinePlayer.spoken`);
+/// - the progress dots speak onboarding's language ([ProgressDot]): the card
+///   asked now a short pill, each filled with a little pop as its spark lands;
+///   they come in one after the other as the game starts;
+/// - the estimate is a reveal: as he starts it ("Ich schätze…"), a gauge of
+///   the levels round the medal climbs, the code in the middle rolling up in
+///   a quiet ink, each level a light tick; it lands on his estimate as he
+///   says the level (its word's time in the clip), with a firm tap, the
+///   accent colour and the confetti ([LevelBadge]);
+/// - his glow warms with his voice, as on the tutor page.
 class PlacementScreen extends StatefulWidget {
   const PlacementScreen({
     super.key,
@@ -280,11 +298,27 @@ class _PlacementScreenState extends State<PlacementScreen>
   /// Between two of his lines that follow each other.
   static const _betweenMs = 260;
 
-  /// The progress dots, centred at the top.
-  static const _dotSize = 8.0;
-  static const _dotStep = 14.0;
-  static const _dotsY = 22.0;
+  /// The progress dots, centred at the top: the app's one progress
+  /// language ([ProgressDot]), as onboarding's; they come in one after the
+  /// other, [_dotsStepMs] apart, as the game starts.
+  static const _dotSize = ProgressDot.size;
+  static const _dotStep = ProgressDot.step;
+  static const _dotsY = ProgressDots.centreY;
   static const _sparkSize = 10.0;
+  static const _dotsStepMs = 45;
+  static const _dotInMs = 360;
+
+  /// The level reveal: the gauge climbs to just under his estimate, ending
+  /// this long before he says the level, and lands on it as he does, over
+  /// [_landMs]. Without a level in his words (A0) it lands [_landA0Ms]
+  /// after the badge.
+  static const _climbEndsBeforeMs = 250;
+  static const _landMs = 240;
+  static const _landA0Ms = 350;
+
+  /// The bubble's quick change between two lines that follow each other
+  /// ([_swap]).
+  static const _swapOutMs = 160;
 
   /// The gathered dots: this big with all of them in, and swelling by this
   /// much as the badge takes over.
@@ -385,6 +419,23 @@ class _PlacementScreenState extends State<PlacementScreen>
   );
   late final _dotsFly = AnimationController(vsync: this);
 
+  /// The progress dots coming in, one after the other, as the game starts.
+  late final _dotsIn = AnimationController(
+    vsync: this,
+    duration: Duration(
+      milliseconds: _dotInMs + (PlacementEstimate.length - 1) * _dotsStepMs,
+    ),
+  );
+
+  /// The level reveal: how many of the gauge's segments are lit, and
+  /// whether he has said the level; the last level a tick was felt for.
+  late final _gauge = AnimationController.unbounded(vsync: this);
+  bool _landed = false;
+  int _ticked = -1;
+
+  /// His light following his voice, as on the tutor page.
+  late final VoiceGlowFollower _glow;
+
   /// The float of the cards: seconds since the page began.
   final _float = ValueNotifier<double>(0);
   late final Ticker _floatTicker = createTicker(
@@ -418,6 +469,12 @@ class _PlacementScreenState extends State<PlacementScreen>
   }
 
   void _start() {
+    _glow = VoiceGlowFollower(
+      vsync: this,
+      lipSync: _nico.lipSync,
+      into: _nico.voiceGlow,
+    );
+    _gauge.addListener(_tick);
     final carried = _nico.handedOverMood;
     _nico.handedOverMood = null;
     _look.natural = true;
@@ -460,6 +517,9 @@ class _PlacementScreenState extends State<PlacementScreen>
     _badgeIn.dispose();
     _sparkle.dispose();
     _dotsFly.dispose();
+    _dotsIn.dispose();
+    _gauge.dispose();
+    _glow.dispose();
     super.dispose();
   }
 
@@ -487,6 +547,7 @@ class _PlacementScreenState extends State<PlacementScreen>
     List<LineMoment> moments = const [],
   }) {
     _player.next();
+    _player.spoken.start(line);
     setState(() {
       _words = line;
       _controls = controls;
@@ -582,6 +643,11 @@ class _PlacementScreenState extends State<PlacementScreen>
     if (_phase != _Phase.offer) return;
     _phase = _Phase.intro;
     setState(() => _gameOn = true);
+    if (context.reduceMotion) {
+      _dotsIn.value = 1;
+    } else {
+      unawaited(_dotsIn.forward(from: 0));
+    }
     _tapped(TutorGesture.nod);
     _clearWords(() {
       final line = PlacementLines.intro;
@@ -717,6 +783,7 @@ class _PlacementScreenState extends State<PlacementScreen>
     // used to be empty meanwhile); it leaves, and the card comes.
     final line = before;
     _player.next();
+    _player.spoken.start(line);
     setState(() {
       _words = line;
       _controls = _BandControls.none;
@@ -853,6 +920,7 @@ class _PlacementScreenState extends State<PlacementScreen>
     });
     _keepOnly([..._needed(), PlacementLines.mFertig]);
     _player.queue(_needed());
+    _player.spoken.start(prompt);
 
     // He starts asking at once; the words (or the sentence) and the cards
     // come in on his first words, so the learner hears him first and then
@@ -1433,12 +1501,21 @@ class _PlacementScreenState extends State<PlacementScreen>
         unawaited(_badgeIn.forward(from: 0));
       }
       setState(() => _controls = _BandControls.result);
+      // The gauge climbs as he starts his estimate, and lands on the level
+      // as he says it.
+      final levelAt = SpokenProgress.wordAt(result, _estimate!.code);
+      final landAt = levelAt == null
+          ? null
+          : math.max(0, levelAt - SpokenProgress.leadMs);
+      _climb(landAt == null ? _landA0Ms : _swapOutMs + _speakAtMs + landAt);
+      if (landAt == null) _player.at(_landA0Ms, _land);
       // "Fertig! Mal sehen…" makes way for his estimate, then for how it
       // compares with the level they gave; the badge stays.
       var compared = false;
       _swap(
         result,
         moments: [
+          if (landAt != null) _sure(landAt, _land),
           _sure(result.end, () {
             if (compared) return;
             compared = true;
@@ -1454,12 +1531,58 @@ class _PlacementScreenState extends State<PlacementScreen>
     });
   }
 
+  /// The gauge climbs to just under his estimate, to end
+  /// [_climbEndsBeforeMs] before he's expected to say it, [landIn] ms from
+  /// now.
+  void _climb(int landIn) {
+    final place = LevelBadge.placeOf(_estimate!);
+    if (context.reduceMotion) return;
+    if (place == 0) return;
+    final ms = (landIn - _climbEndsBeforeMs).clamp(400, 3000);
+    unawaited(
+      _gauge.animateTo(
+        place.toDouble(),
+        duration: Duration(milliseconds: ms),
+        curve: Curves.easeInOutSine,
+      ),
+    );
+  }
+
+  /// He says the level: the gauge lands on it, the code takes the accent,
+  /// and it's felt (once: his voice and its stall timer may both ask).
+  void _land() {
+    if (_landed || !mounted || _estimate == null) return;
+    final top = LevelBadge.placeOf(_estimate!) + 1.0;
+    setState(() => _landed = true);
+    if (context.reduceMotion) {
+      _gauge.value = top;
+    } else {
+      unawaited(
+        _gauge.animateTo(
+          top,
+          duration: const Duration(milliseconds: _landMs),
+          curve: AppMotion.curveEnter,
+        ),
+      );
+      HapticFeedback.mediumImpact();
+    }
+  }
+
+  /// A light tick for each level the gauge climbs past.
+  void _tick() {
+    final at = (_gauge.value - 0.5).floor();
+    if (at <= _ticked) return;
+    _ticked = at;
+    if (!_landed && at >= 0) HapticFeedback.selectionClick();
+  }
+
   /// Only his bubble changes: out quickly, in with [line], which he says.
   void _swap(OnboardingLine line, {List<LineMoment> moments = const []}) {
     _player.next();
     final run = _player.run;
     void show() {
       if (!mounted || run != _player.run || _movedOn) return;
+      _player.spoken.start(line);
       setState(() => _words = line);
       if (context.reduceMotion) {
         _reveal.value = 1;
@@ -1474,7 +1597,7 @@ class _PlacementScreenState extends State<PlacementScreen>
       return;
     }
     _reveal
-        .animateBack(0, duration: const Duration(milliseconds: 160))
+        .animateBack(0, duration: const Duration(milliseconds: _swapOutMs))
         .orCancel
         .then((_) => show(), onError: (Object _) {});
   }
@@ -1699,7 +1822,9 @@ class _PlacementScreenState extends State<PlacementScreen>
       return null;
     }
     return field.globalToLocal(
-      badge.localToGlobal(Offset(badge.size.width / 2, 52)),
+      badge.localToGlobal(
+        Offset(badge.size.width / 2, LevelBadge.medalCentreY),
+      ),
     );
   }
 
@@ -1728,6 +1853,7 @@ class _PlacementScreenState extends State<PlacementScreen>
           top: _topBar(context),
           nico: AmbientGlow(
             drift: _nico.glowDrift,
+            level: _nico.voiceGlow,
             child: TutorCharacter(
               key: _nico.face,
               talking: false,
@@ -1750,6 +1876,7 @@ class _PlacementScreenState extends State<PlacementScreen>
                     child: _Band(
                       key: ValueKey(_controls),
                       text: words.text,
+                      said: _player.spoken.of(words),
                       hint: words.hintFor(widget.level),
                       shown: _bubbleShown,
                       controls: _bandControls(context),
@@ -1813,6 +1940,7 @@ class _PlacementScreenState extends State<PlacementScreen>
           key: _badgeKey,
           // The medal, and its words under it at the learner's text size.
           height:
+              LevelBadge.ringReach +
               LevelBadge.medal +
               8 +
               (MediaQuery.textScalerOf(context).scale(16) * 1.2)
@@ -1824,8 +1952,14 @@ class _PlacementScreenState extends State<PlacementScreen>
                   clipBehavior: Clip.none,
                   alignment: Alignment.topCenter,
                   children: [
-                    if (!context.reduceMotion) const _Confetti(),
-                    LevelBadge(level: _estimate!, shown: _badgeIn),
+                    // The confetti as he says the level.
+                    if (!context.reduceMotion && _landed) const _Confetti(),
+                    LevelBadge(
+                      level: _estimate!,
+                      shown: _badgeIn,
+                      reached: context.reduceMotion ? null : _gauge,
+                      landed: _landed || context.reduceMotion,
+                    ),
                   ],
                 ),
         ),
@@ -1926,8 +2060,9 @@ class _PlacementScreenState extends State<PlacementScreen>
               liveRegion: true,
               attributedLabel: german(round.prompt.text),
               excludeSemantics: true,
-              child: Text(
+              child: SpokenText(
                 round.prompt.text,
+                said: _player.spoken.of(round.prompt),
                 textAlign: TextAlign.center,
                 textWidthBasis: TextWidthBasis.longestLine,
                 style: PlacementMetrics.bubbleStyle(context.text)
@@ -2076,28 +2211,35 @@ class _PlacementScreenState extends State<PlacementScreen>
 
   Widget _dot(BuildContext context, int i) {
     final state = _dots[i];
-    final scheme = context.colors;
     final flight = _dotFlights[i];
-    final filled = state == _DotState.filled;
+    final mark = flight != null
+        ? StepMark.done
+        : switch (state) {
+            _DotState.current => StepMark.current,
+            _DotState.filled => StepMark.done,
+            _ => StepMark.waiting,
+          };
+    // In one after the other as the game starts; out when they're not
+    // needed any more.
+    final total = _dotsIn.duration!.inMilliseconds;
+    final dotIn = CurvedAnimation(
+      parent: _dotsIn,
+      curve: Interval(
+        i * _dotsStepMs / total,
+        (i * _dotsStepMs + _dotInMs) / total,
+        curve: AppMotion.curveEnter,
+      ),
+    );
     final dot = IgnorePointer(
       child: ExcludeSemantics(
         child: AnimatedOpacity(
           opacity: state == _DotState.gone || !_gameOn ? 0 : 1,
           duration: context.motion(AppMotion.standard),
-          child: AnimatedContainer(
-            duration: context.motion(AppMotion.standard),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: filled || flight != null
-                  ? scheme.primary.withValues(alpha: 0.55)
-                  : Colors.transparent,
-              border: Border.all(
-                color: scheme.primary.withValues(
-                  alpha: state == _DotState.current ? 0.7 : 0.3,
-                ),
-                width: 1.2,
-              ),
-            ),
+          child: Rise(
+            progress: dotIn,
+            rise: -4,
+            fromScale: 0.4,
+            child: ProgressDot(mark: mark),
           ),
         ),
       ),
@@ -2106,9 +2248,9 @@ class _PlacementScreenState extends State<PlacementScreen>
       final centre = _dotCentre(i);
       return Positioned(
         key: ValueKey('dot-$i'),
-        left: centre.dx - _dotSize / 2,
+        left: centre.dx - ProgressDot.width / 2,
         top: centre.dy - _dotSize / 2,
-        width: _dotSize,
+        width: ProgressDot.width,
         height: _dotSize,
         child: dot,
       );
@@ -2122,9 +2264,9 @@ class _PlacementScreenState extends State<PlacementScreen>
         final t = _flown(flight.turn);
         final centre = flight.path.at(t);
         return Positioned(
-          left: centre.dx - _dotSize / 2,
+          left: centre.dx - ProgressDot.width / 2,
           top: centre.dy - _dotSize / 2,
-          width: _dotSize,
+          width: ProgressDot.width,
           height: _dotSize,
           child: Opacity(opacity: t >= 1 ? 0 : 1, child: child),
         );
@@ -2227,12 +2369,16 @@ class _Band extends StatelessWidget {
   const _Band({
     super.key,
     required this.text,
+    required this.said,
     required this.shown,
     this.hint,
     this.controls,
   });
 
   final String text;
+
+  /// How many of its words he has said ([SpokenText]).
+  final ValueListenable<int> said;
   final String? hint;
   final Animation<double> shown;
   final Widget? controls;
@@ -2267,8 +2413,9 @@ class _Band extends StatelessWidget {
                           attributedLabel: german(text),
                           liveRegion: true,
                           excludeSemantics: true,
-                          child: Text(
+                          child: SpokenText(
                             text,
+                            said: said,
                             textAlign: TextAlign.center,
                             textWidthBasis: TextWidthBasis.longestLine,
                             style: context.text.bodyLarge?.copyWith(

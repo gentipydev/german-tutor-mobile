@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../learner/learner_profile.dart';
@@ -11,14 +12,18 @@ import '../theme/theme_context.dart';
 import '../widgets/ambient_backdrop.dart';
 import '../widgets/answer_chip.dart';
 import '../widgets/continue_button.dart';
+import '../widgets/progress_dot.dart';
 import '../widgets/rise.dart';
 import '../widgets/speech_bubble.dart';
 import '../widgets/spoken_language.dart';
+import '../widgets/spoken_text.dart';
 import '../widgets/tutor_character.dart';
 import '../widgets/tutor_life.dart';
 import '../widgets/tutor_presence.dart';
 import '../widgets/tutor_stage.dart';
+import '../widgets/voice_glow.dart';
 import 'onboarding_lines.dart';
+import 'spoken_progress.dart';
 
 /// After the welcome, Nico gets to know the learner: first a breath, then
 /// he asks whether he may, then the questions in his own voice, each
@@ -94,6 +99,21 @@ import 'onboarding_lines.dart';
 /// same times on the page's clock. With reduce motion the pauses stay
 /// (they're not motion), everything is in place at once, he doesn't look or
 /// gesture, and he says each question straight away.
+///
+/// Since 2026-12-12 (first contact):
+/// - his words light up as he says them ([SpokenText], timed by the
+///   forced alignment of each clip, [SpokenProgress]): a question or reply
+///   shows whole, its words waiting in a faint ink, each lit as it's heard;
+///   cut short, or without his voice, they're all lit at once; the English
+///   under them is never dimmed;
+/// - on the full path, three progress dots at the top say where the learner
+///   is ([ProgressDots]): the question asked now a short pill, each filled
+///   with a little pop as it's answered; they leave with the closing line's
+///   words. The brief path (one question) has none;
+/// - his glow warms with his voice, as on the tutor page;
+/// - a pick is felt and seen ([AnswerChip]): a light tick, the tint
+///   spreading from the finger, a check on the picks of a question that
+///   takes several.
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({
     super.key,
@@ -264,6 +284,12 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   /// A step's words leaving: up and out, as the welcome's do.
   static const _clearTime = Duration(milliseconds: 400);
 
+  /// The progress dots coming in, or going with the last words.
+  static const _dotsInTime = Duration(milliseconds: 450);
+
+  /// The steps the progress dots stand for, on the full path.
+  static const _dotted = [_Step.level, _Step.goals, _Step.style];
+
   /// What each tap gets besides his glance at it: a brow flash or a nod, in
   /// turn ([TapReactions]).
   late final TapReactions _taps = widget.taps ?? TapReactions();
@@ -277,6 +303,16 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   final _gestures = StreamController<TutorGesture>.broadcast();
   final _faceKey = GlobalKey();
   final _answersKey = GlobalKey();
+
+  /// His words on screen, lit as he says them ([SpokenText]).
+  final _spoken = SpokenProgress();
+
+  /// His light following his voice, as on the tutor page.
+  late final VoiceGlowFollower _glow;
+
+  /// The questions' progress dots, on the full path: in with the first
+  /// question, out with the closing line's words.
+  late final _dotsIn = AnimationController(vsync: this, duration: _dotsInTime);
 
   /// Each line, its load once started, and whether it loaded (null until
   /// then).
@@ -434,6 +470,11 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   }
 
   void _start() {
+    _glow = VoiceGlowFollower(
+      vsync: this,
+      lipSync: _lipSync,
+      into: _nico.voiceGlow,
+    );
     final carried = _nico.handedOverMood;
     _nico.handedOverMood = null;
     // His look moves as on the Lesson screen's demo: the eyes lead, the
@@ -532,6 +573,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     _hushTimers();
     _nextTimer?.cancel();
     _stopLookingDown();
+    _spoken.start(step.question);
     setState(() {
       _step = step;
       _words = step.question;
@@ -542,6 +584,14 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       _answered = false;
       if (_carried == null) _base = TutorMood.attentive;
     });
+    // The full path's questions get their progress dots.
+    if (_offer == _Offer.full && _dotted.contains(step)) {
+      if (context.reduceMotion) {
+        _dotsIn.value = 1;
+      } else if (_dotsIn.value == 0) {
+        unawaited(_dotsIn.forward());
+      }
+    }
     _clear.value = 0;
     _continue.value = 0;
     _offersIn.value = 0;
@@ -653,6 +703,8 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       for (final cue in line.face)
         if (cue.at > 0) (at: cue.at, run: () => _act(cue), sure: false),
       ...moments,
+      // All his words lit once he's through them (also if his voice stalls).
+      (at: line.end, run: () => _spoken.whole(line), sure: true),
     ];
     line.face.where((cue) => cue.at == 0).forEach(_act);
     if (voiced) {
@@ -666,6 +718,8 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             ),
             for (final moment in timed)
               ClipCue(Duration(milliseconds: moment.at), _now(moment.run)),
+            // Each word lights up as it's heard.
+            ..._spoken.cues(line, guard: _now),
           ],
         ),
       );
@@ -674,7 +728,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         if (moment.sure) _lineAt(moment.at + _stallMs, moment.run);
       }
     } else {
-      // Without his voice, the same moments on the page's own clock.
+      // Without his voice his words are read, not heard: all lit at once.
+      // The same moments on the page's own clock.
+      _spoken.whole(line);
       for (final moment in timed) {
         _lineAt(moment.at, moment.run);
       }
@@ -707,6 +763,8 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   /// encouraging while the learner chooses, looking down at the answers now
   /// and then.
   void _saidIt() {
+    // Whatever of the question he didn't get to say stays readable.
+    _spoken.whole(_step.question);
     if (_said) return;
     _said = true;
     _lineAt(_askHoldMs, () {
@@ -719,6 +777,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   /// He has replied (once: his voice and its stall timer may both say so):
   /// he holds his face a moment, then the page goes on.
   void _replied() {
+    if (_reply case final reply?) _spoken.whole(reply);
     if (_said) return;
     _said = true;
     if (_next == null) {
@@ -746,6 +805,8 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     final line = _voiced;
     if (line == null) return;
     _voiced = null;
+    // What he didn't get to say of it stays readable.
+    _spoken.whole(line);
     unawaited(_clips[line]!.stop());
     // Cut off mid-word, his lips close before his mood has his mouth back,
     // as at the end of a line. Handed back straight from an open shape, the
@@ -854,6 +915,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     _run++;
     _hushTimers();
     _stopLookingDown();
+    _spoken.start(reply);
     _setFace(() {
       _reply = reply;
       _said = false;
@@ -1005,6 +1067,10 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       _leaving = true;
       _ahead = null;
     });
+    // The progress dots go with the last words.
+    if (_dotsIn.value > 0) {
+      unawaited(_dotsIn.animateBack(0, duration: context.motion(_clearTime)));
+    }
     _clear
         .animateTo(1, duration: context.motion(_clearTime))
         .whenComplete(_handOver);
@@ -1055,10 +1121,13 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       // He lives on on the next page: not with his mouth stuck mid-word.
       _lipSync.stop();
     }
+    _glow.dispose();
+    _spoken.dispose();
     _reveal.dispose();
     _offersIn.dispose();
     _continue.dispose();
     _clear.dispose();
+    _dotsIn.dispose();
     super.dispose();
   }
 
@@ -1078,8 +1147,10 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         child: TutorStage(
           faceKey: _faceKey,
           bandRises: true,
+          top: _dots(),
           nico: AmbientGlow(
             drift: _nico.glowDrift,
+            level: _nico.voiceGlow,
             child: TutorCharacter(
               key: _nico.face,
               talking: false,
@@ -1105,6 +1176,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                     child: _Deck(
                       key: ValueKey(words),
                       line: words,
+                      said: _spoken.of(words),
                       hint: _hintOf(step, words),
                       questionIn: _questionIn,
                       hintIn: _hintIn,
@@ -1120,10 +1192,46 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                 : _Statement(
                     key: ValueKey(words),
                     text: words.text,
+                    said: _spoken.of(words),
                     hint: words.hintFor(_level),
                     shown: _replyShown,
                     onAhead: _ahead,
                   ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The full path's progress dots, at the top: the question asked now a
+  /// short pill, the answered ones filled. The brief path (one question) has
+  /// none.
+  Widget? _dots() {
+    if (_offer != _Offer.full) return null;
+    final at = _dotted.indexOf(_step);
+    final answered = _reply != null || _movedOn;
+    return IgnorePointer(
+      child: Padding(
+        padding: const EdgeInsets.only(
+          top: ProgressDots.centreY - ProgressDot.size / 2,
+        ),
+        child: Center(
+          child: Rise(
+            progress: CurvedAnimation(
+              parent: _dotsIn,
+              curve: AppMotion.curveEnter,
+            ),
+            rise: -4,
+            child: ProgressDots(
+              marks: [
+                for (var i = 0; i < _dotted.length; i++)
+                  i < at || (i == at && answered)
+                      ? StepMark.done
+                      : i == at
+                      ? StepMark.current
+                      : StepMark.waiting,
+              ],
+            ),
           ),
         ),
       ),
@@ -1201,6 +1309,7 @@ class _Deck extends StatelessWidget {
   const _Deck({
     super.key,
     required this.line,
+    required this.said,
     required this.hint,
     required this.questionIn,
     required this.hintIn,
@@ -1211,6 +1320,9 @@ class _Deck extends StatelessWidget {
   });
 
   final OnboardingLine line;
+
+  /// How many of its words he has said ([SpokenText]).
+  final ValueListenable<int> said;
 
   /// [line] in English, under it; null: none.
   final String? hint;
@@ -1247,7 +1359,7 @@ class _Deck extends StatelessWidget {
                     progress: questionIn,
                     rise: 8,
                     fromScale: 0.96,
-                    child: _Question(line.text),
+                    child: _Question(line.text, said: said),
                   ),
                   if (hint case final hint?) ...[
                     const SizedBox(height: 2),
@@ -1328,12 +1440,16 @@ class _Statement extends StatelessWidget {
   const _Statement({
     super.key,
     required this.text,
+    required this.said,
     required this.shown,
     this.hint,
     this.onAhead,
   });
 
   final String text;
+
+  /// How many of its words he has said ([SpokenText]).
+  final ValueListenable<int> said;
 
   /// The same in English, under it, for a learner who may need it.
   final String? hint;
@@ -1375,8 +1491,9 @@ class _Statement extends StatelessWidget {
                         liveRegion: true,
                         onTap: onAhead,
                         excludeSemantics: true,
-                        child: Text(
+                        child: SpokenText(
                           text,
+                          said: said,
                           textAlign: TextAlign.center,
                           textWidthBasis: TextWidthBasis.longestLine,
                           style: context.text.bodyLarge?.copyWith(
@@ -1402,9 +1519,12 @@ class _Statement extends StatelessWidget {
 
 /// What Nico asks, as he asks it, in German.
 class _Question extends StatelessWidget {
-  const _Question(this.text);
+  const _Question(this.text, {required this.said});
 
   final String text;
+
+  /// How many of its words he has said ([SpokenText]).
+  final ValueListenable<int> said;
 
   @override
   Widget build(BuildContext context) {
@@ -1413,8 +1533,9 @@ class _Question extends StatelessWidget {
       attributedLabel: german(text),
       liveRegion: true,
       excludeSemantics: true,
-      child: Text(
+      child: SpokenText(
         text,
+        said: said,
         textAlign: TextAlign.center,
         style: context.text.titleLarge?.copyWith(
           color: context.colors.onSurface,

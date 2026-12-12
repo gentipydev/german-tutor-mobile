@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../auth/sign_in_provider.dart';
 import '../theme/app_tokens.dart';
@@ -9,6 +10,8 @@ import '../theme/theme_context.dart';
 /// hairline edge and no shadow. Google and Facebook both allow their logo
 /// alone on a round button. Screen readers hear the whole "Continue with
 /// Google".
+///
+/// A tap gives a light tap under the finger (2026-12-12).
 ///
 /// While [busy] a thin ring spins around it (outside its layout box, so it
 /// takes no room) and taps are ignored. Without [onPressed] (another sign-in
@@ -83,7 +86,12 @@ class SignInButton extends StatelessWidget {
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
-                  onTap: busy ? null : onPressed,
+                  onTap: busy || onPressed == null
+                      ? null
+                      : () {
+                          HapticFeedback.lightImpact();
+                          onPressed!();
+                        },
                   child: Center(
                     child: AnimatedOpacity(
                       opacity: busy ? 0.4 : 1,

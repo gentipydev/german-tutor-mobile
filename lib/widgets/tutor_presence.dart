@@ -39,6 +39,11 @@ class TutorPresence {
   ValueListenable<Offset> get glowDrift => _glowDrift;
   final _glowDrift = ValueNotifier(Offset.zero);
 
+  /// How much his voice lights his glow, 0–1, for `AmbientGlow.level`: kept
+  /// by the page showing him (`VoiceGlowFollower`), shared so that it
+  /// carries on unchanged from page to page.
+  final voiceGlow = ValueNotifier<double>(0);
+
   /// The mood the page handing him over left him in, for the next page to
   /// start from; null when no page has. The next page takes it (and clears
   /// it) as it opens.
@@ -52,5 +57,6 @@ class TutorPresence {
       ..dispose();
     lipSync.dispose();
     _glowDrift.dispose();
+    voiceGlow.dispose();
   }
 }
