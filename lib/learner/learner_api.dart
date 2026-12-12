@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import '../auth/auth_service.dart';
 import '../config/env.dart';
+import '../placement/placement_record.dart';
 import 'learner_profile.dart';
 
 /// A call to the backend's learner profile that didn't work: no sign-in, no
@@ -56,20 +57,28 @@ class LearnerApi {
   Future<bool> onboarded() async => (await status()).onboarded;
 
   /// What the backend keeps about the learner that the app needs before a
-  /// conversation: whether they've answered the onboarding questions, and
-  /// their level (null if none or unknown). The first call for a new
-  /// learner also creates their profile.
-  Future<({bool onboarded, CefrLevel? level})> status() async {
+  /// conversation: whether they've answered the onboarding questions, their
+  /// level (null if none or unknown), and whether Nico has offered them the
+  /// placement check yet (they took it, declined it or stopped it). The
+  /// first call for a new learner also creates their profile.
+  Future<({bool onboarded, CefrLevel? level, bool placementOffered})> status() async {
     final me = await _send('GET');
+    final preferences = me['preferences'];
     return (
       onboarded: me['onboarded'] == true,
       level: CefrLevel.fromWire(me['level']),
+      placementOffered: preferences is Map && preferences['placement'] is Map,
     );
   }
 
   /// Saves the onboarding answers and marks onboarding done.
   Future<void> saveOnboarding(LearnerProfile profile) =>
       _send('PATCH', body: profile.toPatch());
+
+  /// Saves how the placement check went (never the level: it doesn't
+  /// change it).
+  Future<void> savePlacement(PlacementRecord record) =>
+      _send('PATCH', body: record.toPatch());
 
   Future<Map<String, dynamic>> _send(String method, {Object? body}) async {
     final token = await _accessToken();

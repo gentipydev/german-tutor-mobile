@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lottie/lottie.dart';
 import 'package:german_tutor_mobile/auth/sign_in_provider.dart';
@@ -9,9 +11,11 @@ import 'package:german_tutor_mobile/live/voice_clip.dart';
 import 'package:german_tutor_mobile/screens/greetings.dart';
 import 'package:german_tutor_mobile/screens/sign_in_screen.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
+import 'package:german_tutor_mobile/theme/app_tokens.dart';
 import 'package:german_tutor_mobile/widgets/sign_in_button.dart';
 import 'package:german_tutor_mobile/widgets/tutor_character.dart';
 import 'package:german_tutor_mobile/widgets/tutor_presence.dart';
+import 'package:german_tutor_mobile/widgets/tutor_stage.dart';
 
 /// Stands in for Nico's recorded voice: silent, it notes what it's asked,
 /// and runs the cues it's given on the clock, as if the clip played from
@@ -431,8 +435,10 @@ void main() {
     now = await _until(tester, now, g + 500 + 10);
     now = await _until(tester, now, g + 500 + 500);
     expect(_opacity(tester, _button), 1);
-    now = await _until(tester, now, row + 500 + 10);
-    await _until(tester, now, row + 500 + 500);
+    // (The row's moment may already have passed: "Google" and "Facebook"
+    // can be under a second apart.)
+    now = await _until(tester, now, math.max(now, row + 500 + 10));
+    await _until(tester, now, math.max(now, row + 500 + 500));
     expect(
       tester.getRect(_facebook).left,
       greaterThan(tester.getRect(_button).right),
@@ -1032,5 +1038,83 @@ void main() {
     expect(presence.lipSync.viseme, TutorViseme.rest);
     expect(presence.handedOverMood, isNull);
     await tester.pump(const Duration(seconds: 8));
+  });
+
+  group('first contact (2026-12-12)', () {
+    testWidgets('his words sit right under him, as every later page\'s do, '
+        'not at the foot of the screen', (tester) async {
+      await _open(tester, onSignIn: (_) async => false);
+      final stage = StageGeometry.of(
+        const Size(390, 844),
+        TutorStage.bandExtent(tester.element(find.byType(TutorStage))),
+      );
+      final greeting = tester.getRect(
+        find.text(greetingFor(DateTime(2026, 11, 28, 14)).text),
+      );
+      expect(greeting.top, greaterThanOrEqualTo(stage.figure.bottom));
+      expect(greeting.top - stage.figure.bottom, lessThan(Space.xl));
+      // The buttons under the introduction, and he hasn't moved.
+      expect(
+        tester.getTopLeft(_button).dy,
+        greaterThan(tester.getBottomLeft(find.text('Nico.')).dy),
+      );
+      expect(
+        tester.getRect(find.byType(TutorCharacter)).top,
+        moreOrLessEquals(stage.box.top),
+      );
+    });
+
+    testWidgets('the welcome is felt, and its confetti is over every page: '
+        'it lands after the page has handed him on', (tester) async {
+      final haptics = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'HapticFeedback.vibrate') {
+            haptics.add(call.arguments as String);
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      var welcomed = false;
+      await _openWithVoices(
+        tester,
+        onSignIn: (_) async => true,
+        onWelcomed: () => welcomed = true,
+        playIntro: true,
+      );
+      await tester.tap(_button);
+      await tester.pump();
+      expect(haptics, contains('HapticFeedbackType.mediumImpact'));
+      var now = await _until(tester, 0, 500);
+      final confetti = find.byType(Lottie);
+      expect(confetti, findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(SignInScreen),
+          matching: find.byType(Lottie),
+        ),
+        findsNothing,
+        reason: 'not the page\'s',
+      );
+      // Round where the buttons were.
+      expect(
+        tester.getCenter(confetti).dx,
+        moreOrLessEquals(tester.getCenter(find.byType(Scaffold)).dx),
+      );
+      // Frame by frame, so the words' way out runs.
+      while (now < Welcome.end + 1100) {
+        now = await _until(tester, now, now + 16);
+      }
+      expect(welcomed, isTrue);
+      expect(confetti, findsOneWidget, reason: 'still in the air');
+      await tester.pumpWidget(const SizedBox());
+    });
   });
 }

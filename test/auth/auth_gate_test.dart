@@ -25,6 +25,7 @@ import 'package:german_tutor_mobile/screens/mic_lines.dart';
 import 'package:german_tutor_mobile/screens/mic_screen.dart';
 import 'package:german_tutor_mobile/screens/notebook_screen.dart';
 import 'package:german_tutor_mobile/screens/onboarding_screen.dart';
+import 'package:german_tutor_mobile/screens/placement_screen.dart';
 import 'package:german_tutor_mobile/screens/sign_in_screen.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/widgets/answer_chip.dart';
@@ -227,6 +228,9 @@ class _Run {
 
   /// Whom the backend was asked about onboarding, in order.
   final asked = <String>[];
+
+  /// What was sent to `PATCH /v1/me`, in order.
+  final patches = <Map<String, dynamic>>[];
 }
 
 /// The gate, signed in as [signedIn] (a saved session) or not. The backend
@@ -238,6 +242,8 @@ Future<_Run> _start(
   Set<String> newLearners = const {},
   Map<String, Completer<void>> holds = const {},
   Map<String, String> levels = const {},
+  Set<String> offered = const {},
+  bool backendDown = false,
 }) async {
   tester.view.physicalSize = const Size(440, 956) * 3;
   tester.view.devicePixelRatio = 3;
@@ -258,10 +264,21 @@ Future<_Run> _start(
               );
               run.asked.add(who);
               await holds[who]?.future;
+              if (request.method == 'PATCH') {
+                run.patches.add(
+                  jsonDecode(request.body) as Map<String, dynamic>,
+                );
+              } else if (backendDown) {
+                return http.Response('down', 503);
+              }
               return http.Response(
                 jsonEncode({
                   'onboarded': !newLearners.contains(who),
                   'level': levels[who],
+                  'preferences': {
+                    if (offered.contains(who))
+                      'placement': {'status': 'declined'},
+                  },
                 }),
                 200,
               );
@@ -518,7 +535,8 @@ void main() {
     testWidgets('after onboarding, the mic page, with the level just given', (
       tester,
     ) async {
-      final run = await _start(tester, newLearners: {'jan'});
+      // Offered the placement check before: straight on.
+      final run = await _start(tester, newLearners: {'jan'}, offered: {'jan'});
       await _signInAs(tester, run, 'jan');
       expect(find.byType(OnboardingScreen), findsOneWidget);
       Finder chip(String label) =>
@@ -543,6 +561,89 @@ void main() {
       await _frames(tester, 2000);
       expect(find.text(MicLines.ask.text), findsOneWidget);
       await tester.pump(const Duration(seconds: 10));
+    });
+  });
+
+  group('the placement check', () {
+    Finder chip(String label) =>
+        find.byWidgetPredicate((w) => w is AnswerChip && w.label == label);
+    Finder tappable(String text) => find
+        .byWidgetPredicate((w) => w is AnswerChip && w.text == text)
+        .hitTestable();
+
+    /// Onboarding's short path to [level], until the next page shows.
+    Future<void> onboard(WidgetTester tester, String level) async {
+      await _frames(tester, 1500);
+      await tester.tap(chip('Nur kurz mein Niveau'));
+      await _frames(tester, 1800);
+      await tester.tap(chip(level));
+      for (var t = 0; t < 12000; t += 16) {
+        await tester.pump(const Duration(milliseconds: 16));
+        if (find.byType(OnboardingScreen).evaluate().isEmpty) break;
+      }
+    }
+
+    testWidgets('after onboarding at A0–B1: offered, declined, then the mic '
+        'page; its record is saved after the answers', (tester) async {
+      final run = await _start(tester, newLearners: {'jan'});
+      await _signInAs(tester, run, 'jan');
+      await onboard(tester, 'A1 · Grundlagen');
+      expect(find.byType(PlacementScreen), findsOneWidget);
+      expect(
+        tester.widget<PlacementScreen>(find.byType(PlacementScreen)).level,
+        CefrLevel.a1,
+      );
+      for (var t = 0; t < 10000; t += 16) {
+        await tester.pump(const Duration(milliseconds: 16));
+        if (tappable('Lieber nicht').evaluate().isNotEmpty) break;
+      }
+      tester.widget<AnswerChip>(tappable('Lieber nicht')).onPressed!();
+      for (var t = 0; t < 10000; t += 16) {
+        await tester.pump(const Duration(milliseconds: 16));
+        if (find.byType(MicScreen).evaluate().isNotEmpty) break;
+      }
+      expect(find.byType(MicScreen), findsOneWidget);
+      expect(run.patches, hasLength(2));
+      expect(run.patches.first['level'], 'A1');
+      expect(run.patches.first['onboarded'], isTrue);
+      expect(run.patches.last.keys, ['preferences']);
+      expect(
+        run.patches.last['preferences']['placement']['status'],
+        'declined',
+      );
+      expect(run.patches.last['preferences']['placement']['self_level'], 'A1');
+      await tester.pump(const Duration(seconds: 10));
+    });
+
+    testWidgets('B2: no check, the mic page', (tester) async {
+      final run = await _start(tester, newLearners: {'jan'});
+      await _signInAs(tester, run, 'jan');
+      await onboard(tester, 'B2 · Fließend & sicher');
+      expect(find.byType(PlacementScreen), findsNothing);
+      expect(find.byType(MicScreen), findsOneWidget);
+      await tester.pump(const Duration(seconds: 10));
+    });
+
+    testWidgets('if the backend couldn\'t say whether it was offered: no '
+        'check', (tester) async {
+      final run = await _start(tester, newLearners: {'jan'}, backendDown: true);
+      await _signInAs(tester, run, 'jan');
+      expect(find.byType(OnboardingScreen), findsOneWidget);
+      await onboard(tester, 'A2 · Einfache Sätze');
+      expect(find.byType(PlacementScreen), findsNothing);
+      expect(find.byType(MicScreen), findsOneWidget);
+      await tester.pump(const Duration(seconds: 10));
+    });
+
+    testWidgets('PLACEMENT_ALWAYS offers it again', (tester) async {
+      dotenv.loadFromString(
+        envString: 'ONBOARDING_ALWAYS=false\nPLACEMENT_ALWAYS=true',
+      );
+      final run = await _start(tester, newLearners: {'jan'}, offered: {'jan'});
+      await _signInAs(tester, run, 'jan');
+      await onboard(tester, 'A0 · Ganz neu');
+      expect(find.byType(PlacementScreen), findsOneWidget);
+      await tester.pump(const Duration(seconds: 30));
     });
   });
 }

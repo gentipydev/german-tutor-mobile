@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:lottie/lottie.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 
@@ -20,6 +21,7 @@ import '../widgets/tutor_character.dart';
 import '../widgets/tutor_presence.dart';
 import '../widgets/tutor_stage.dart';
 import '../widgets/tutor_tilt.dart';
+import '../widgets/voice_glow.dart';
 import 'greetings.dart';
 
 /// The first thing a new learner sees: Nico notices you, says hello and
@@ -55,12 +57,21 @@ import 'greetings.dart';
 /// The greeting follows the time of day. With reduce motion everything is in
 /// place at once, and he says it straight away.
 ///
+/// Since 2026-12-12 (first contact): his words sit right under him, where
+/// every later page puts his words, not at the foot of the screen; his glow
+/// warms and swells a little with his voice, as on the tutor page
+/// ([TutorPresence.voiceGlow]); the one-time nudge sends a soft ring of light
+/// out of each button; and a tap on one is felt.
+///
 /// Once the learner has signed in, the greeting rolls over to "Herzlich
 /// willkommen!" as he says it ([Welcome]), his mouth following his voice as
 /// before; "Ich bin Nico." and the buttons fade as it rolls in, so the
-/// welcome stands alone. A beat after he's said it, the words leave too, and
-/// the page hands Nico, still smiling, to the next one ([onWelcomed]): he
-/// stays exactly where and as he is ([TutorPresence], [TutorStage]).
+/// welcome stands alone. The moment is felt (a firm tap) and celebrated:
+/// confetti bursts where the buttons were, over every page
+/// ([WelcomeConfetti]), so it lands on the next one rather than being cut
+/// off. A beat after he's said it, the words leave too, and the page hands
+/// Nico, still smiling, to the next one ([onWelcomed]): he stays exactly
+/// where and as he is ([TutorPresence], [TutorStage]).
 class SignInScreen extends StatefulWidget {
   const SignInScreen({
     super.key,
@@ -209,6 +220,12 @@ class _SignInScreenState extends State<SignInScreen>
   /// How long Nico stays reassuring after a failed sign-in.
   static const _comfortTime = Duration(seconds: 3);
 
+  /// The nudge's rings: each takes [_pingRingMs], the next setting off
+  /// [_pingStepMs] after the one before.
+  static const _pingRingMs = 1000;
+  static const _pingStepMs = 140;
+  static const _pingMs = _pingRingMs + _pingStepMs;
+
   static const _failedTitle = 'Hoppla!';
   static const _failed = "Sign-in didn't work. Please try again.";
 
@@ -265,10 +282,15 @@ class _SignInScreenState extends State<SignInScreen>
     curve: const Interval(0, 350 / 450, curve: AppMotion.curveEnter),
   );
 
-  /// The one-time "go on" nudge: the buttons breathe once.
+  /// The one-time "go on" nudge: the buttons breathe once, and a soft ring
+  /// of light goes out from each, one after the other ([_ping]).
   late final _nudge = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 600),
+  );
+  late final _ping = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: _pingMs),
   );
   late final _nudgeScale = _nudge.drive(
     TweenSequence([
@@ -303,6 +325,13 @@ class _SignInScreenState extends State<SignInScreen>
   TutorLipSync get _lipSync => _nico.lipSync;
 
   late final _tilt = TutorTilt(_look, events: widget.tiltEvents);
+
+  /// His light following his voice, as on the tutor page.
+  late final _glow = VoiceGlowFollower(
+    vsync: this,
+    lipSync: _lipSync,
+    into: _nico.voiceGlow,
+  );
   final _gestures = StreamController<TutorGesture>.broadcast();
   final _faceKey = GlobalKey();
   final _rowKey = GlobalKey();
@@ -388,6 +417,7 @@ class _SignInScreenState extends State<SignInScreen>
   }
 
   void _start() {
+    _glow; // (made now, so it follows his voice from the first word)
     // A Nico handed back by another page (after signing out) starts afresh,
     // still out of sight: looking ahead, quiet, and without idle glances.
     // His look moves as on the Lesson screen's demo: the eyes lead, the
@@ -634,7 +664,10 @@ class _SignInScreenState extends State<SignInScreen>
   /// touched anything, they breathe once as he does: one gentle "go on".
   void _firstLookDown() {
     if (_phase != _Phase.ready || context.reduceMotion) return;
-    if (!_touched) _nudge.forward(from: 0);
+    if (!_touched) {
+      _nudge.forward(from: 0);
+      _ping.forward(from: 0);
+    }
     _lookDown();
   }
 
@@ -761,6 +794,10 @@ class _SignInScreenState extends State<SignInScreen>
   void _welcomeIn() {
     final voiced = _welcomeLoaded == true;
     setState(() => _phase = _Phase.welcome);
+    // The moment they're in: felt, and celebrated with confetti that plays
+    // to its end over whatever page comes next.
+    HapticFeedback.mediumImpact();
+    if (!context.reduceMotion) _celebrate();
     if (!voiced) {
       _at(_welcomeTime.inMilliseconds, _moveOn);
       return;
@@ -775,6 +812,17 @@ class _SignInScreenState extends State<SignInScreen>
     );
     // If his voice stalls, the page doesn't wait for it.
     _at(Welcome.end + _stallMs + _afterWelcomeMs, _moveOn);
+  }
+
+  /// Confetti bursts from where the buttons were, under the welcome, over
+  /// everything: it isn't the page's, so the page handing Nico on doesn't
+  /// cut it off mid-air (until 2026-12-12 it faded out with the words, 1.8 s
+  /// into its 5 s); it lands, fades at its very end and is gone.
+  void _celebrate() {
+    final row = _rowKey.currentContext?.findRenderObject() as RenderBox?;
+    if (row == null || !row.hasSize) return;
+    final centre = row.localToGlobal(row.size.center(Offset.zero));
+    WelcomeConfetti.burst(context, centre: centre);
   }
 
   /// The welcome is over (once: his voice and its stall timer may both ask):
@@ -808,6 +856,7 @@ class _SignInScreenState extends State<SignInScreen>
     _stopLookingDown();
     _toast?.dismiss();
     _tilt.dispose();
+    _glow.dispose();
     _gestures.close();
     unawaited(_voice.dispose());
     unawaited(_welcomeVoice.dispose());
@@ -822,6 +871,7 @@ class _SignInScreenState extends State<SignInScreen>
     _lead.dispose();
     _row.dispose();
     _nudge.dispose();
+    _ping.dispose();
     _clear.dispose();
     super.dispose();
   }
@@ -843,9 +893,14 @@ class _SignInScreenState extends State<SignInScreen>
       onPointerMove: (e) => _pointAt(e.position),
       child: TutorStage(
         faceKey: _faceKey,
+        // His words come in right under him, as every later page's do, not at
+        // the foot of the screen (since he was made smaller, 2026-12-10, that
+        // left an empty stretch between him and what he says).
+        bandRises: true,
         nico: AmbientGlow(
           drift: _nico.glowDrift,
           reveal: _glowIn,
+          level: _nico.voiceGlow,
           child: Rise(
             progress: _nicoIn,
             rise: 20,
@@ -871,30 +926,32 @@ class _SignInScreenState extends State<SignInScreen>
         band: Rise(
           progress: _wordsStay,
           rise: -6,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Rise(
-                  progress: _greetingIn,
-                  rise: 8,
-                  fromScale: 0.96,
-                  child: _GreetingWord(
-                    text: welcome ? Welcome.text : _greeting.text,
-                  ),
+          child: SizedBox.expand(
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  Space.lg,
+                  Space.sm,
+                  Space.lg,
+                  0,
                 ),
-                const SizedBox(height: Space.xs),
-                fadeForWelcome(_Introduction(words: _wordsIn)),
-                const SizedBox(height: Space.xl),
-                // The buttons give way to confetti under the welcome. It
-                // takes no layout of its own, so the band keeps its height.
-                Stack(
-                  alignment: Alignment.center,
-                  clipBehavior: Clip.none,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (welcome && !context.reduceMotion)
-                      const _WelcomeConfetti(),
+                    Rise(
+                      progress: _greetingIn,
+                      rise: 8,
+                      fromScale: 0.96,
+                      child: _GreetingWord(
+                        text: welcome ? Welcome.text : _greeting.text,
+                      ),
+                    ),
+                    const SizedBox(height: Space.xs),
+                    fadeForWelcome(_Introduction(words: _wordsIn)),
+                    const SizedBox(height: Space.xl),
+                    // The buttons give way to confetti under the welcome
+                    // ([_celebrate]).
                     fadeForWelcome(
                       _SignInRow(
                         key: _rowKey,
@@ -909,15 +966,23 @@ class _SignInScreenState extends State<SignInScreen>
                                 fromScale: i == 0 ? 0.6 : 0.8,
                                 child: IgnorePointer(
                                   ignoring: !_ready.contains(provider),
-                                  child: SignInButton(
-                                    provider: provider,
-                                    // One sign-in at a time: the other dims.
-                                    onPressed: _phase == _Phase.ready
-                                        ? () => _signIn(provider)
-                                        : null,
-                                    busy:
-                                        _phase == _Phase.busy &&
-                                        _busyWith == provider,
+                                  child: _Ping(
+                                    progress: _ping,
+                                    from: i * _pingStepMs / _pingMs,
+                                    to:
+                                        (i * _pingStepMs + _pingRingMs) /
+                                        _pingMs,
+                                    child: SignInButton(
+                                      provider: provider,
+                                      // One sign-in at a time: the other
+                                      // dims.
+                                      onPressed: _phase == _Phase.ready
+                                          ? () => _signIn(provider)
+                                          : null,
+                                      busy:
+                                          _phase == _Phase.busy &&
+                                          _busyWith == provider,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -927,8 +992,7 @@ class _SignInScreenState extends State<SignInScreen>
                     ),
                   ],
                 ),
-                const SizedBox(height: Space.xl),
-              ],
+              ),
             ),
           ),
         ),
@@ -938,12 +1002,13 @@ class _SignInScreenState extends State<SignInScreen>
 }
 
 /// A soft burst of confetti where the sign-in buttons were, under
-/// "Herzlich willkommen!". It plays once from the moment it's built, paints
-/// over the space around the row without taking any, and leaves with the
-/// page's words. The colours are the app's soft palette, baked into the
-/// asset (see pubspec.yaml).
-class _WelcomeConfetti extends StatelessWidget {
-  const _WelcomeConfetti();
+/// "Herzlich willkommen!" ([burst]). It plays once, over everything (the
+/// root overlay), so the page handing Nico on to the next doesn't cut it off
+/// mid-air: it lands, fades over its last moments, and takes itself away.
+/// The colours are the app's soft palette, baked into the asset (see
+/// pubspec.yaml).
+class WelcomeConfetti extends StatefulWidget {
+  const WelcomeConfetti._({required this.centre, required this.onDone});
 
   static const asset = 'assets/lottie/welcome_confetti.json';
 
@@ -951,25 +1016,163 @@ class _WelcomeConfetti extends StatelessWidget {
   /// animation's 16:9 frame.
   static const widthFactor = 0.8;
 
+  /// It fades over this last share of its run.
+  static const _fadeShare = 0.18;
+
+  /// If it can't load or play, it's taken away after this long anyway.
+  static const _atMost = Duration(seconds: 8);
+
+  /// Bursts once around [centre] (in global coordinates), over every page.
+  static void burst(BuildContext context, {required Offset centre}) {
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay == null) return;
+    late final OverlayEntry entry;
+    var gone = false;
+    entry = OverlayEntry(
+      builder: (_) => WelcomeConfetti._(
+        centre: centre,
+        onDone: () {
+          if (gone) return;
+          gone = true;
+          entry.remove();
+        },
+      ),
+    );
+    overlay.insert(entry);
+  }
+
+  final Offset centre;
+  final VoidCallback onDone;
+
+  @override
+  State<WelcomeConfetti> createState() => _WelcomeConfettiState();
+}
+
+class _WelcomeConfettiState extends State<WelcomeConfetti>
+    with SingleTickerProviderStateMixin {
+  late final _run = AnimationController(vsync: this);
+  late final Timer _atMost = Timer(WelcomeConfetti._atMost, widget.onDone);
+
+  @override
+  void initState() {
+    super.initState();
+    _atMost; // (started now)
+  }
+
+  @override
+  void dispose() {
+    _atMost.cancel();
+    _run.dispose();
+    super.dispose();
+  }
+
+  void _loaded(LottieComposition composition) {
+    if (!mounted) return;
+    _run
+      ..duration = composition.duration
+      ..forward().whenComplete(() {
+        if (mounted) widget.onDone();
+      });
+  }
+
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width * widthFactor;
-    return IgnorePointer(
-      child: ExcludeSemantics(
-        child: SizedBox.shrink(
-          child: OverflowBox(
-            minWidth: width,
-            maxWidth: width,
-            minHeight: width * 9 / 16,
-            maxHeight: width * 9 / 16,
-            child: RepaintBoundary(
-              child: Lottie.asset(asset, repeat: false, fit: BoxFit.contain),
+    final width =
+        MediaQuery.sizeOf(context).width * WelcomeConfetti.widthFactor;
+    final height = width * 9 / 16;
+    return Positioned(
+      left: widget.centre.dx - width / 2,
+      top: widget.centre.dy - height / 2,
+      width: width,
+      height: height,
+      child: IgnorePointer(
+        child: ExcludeSemantics(
+          child: RepaintBoundary(
+            child: AnimatedBuilder(
+              animation: _run,
+              builder: (context, child) => Opacity(
+                opacity: ((1 - _run.value) / WelcomeConfetti._fadeShare).clamp(
+                  0.0,
+                  1.0,
+                ),
+                child: child,
+              ),
+              child: Lottie.asset(
+                WelcomeConfetti.asset,
+                controller: _run,
+                onLoaded: _loaded,
+                fit: BoxFit.contain,
+              ),
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// A sign-in button's "tap me" ring: a soft ring of light that goes out
+/// from its edge and fades, once, as [progress] runs from [from] to [to]
+/// (shares of its run). It paints outside the button and takes no room.
+class _Ping extends StatelessWidget {
+  const _Ping({
+    required this.progress,
+    required this.from,
+    required this.to,
+    required this.child,
+  });
+
+  final Animation<double> progress;
+  final double from, to;
+  final Widget child;
+
+  /// How far past the button's edge the ring travels: less than half the
+  /// gap between two buttons, so two rings never cross.
+  static const _reach = 10.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = context.colors.primary;
+    return CustomPaint(
+      painter: _PingPainter(
+        progress: CurvedAnimation(
+          parent: progress,
+          curve: Interval(from, to.clamp(0.0, 1.0)),
+        ),
+        color: color,
+      ),
+      child: child,
+    );
+  }
+}
+
+class _PingPainter extends CustomPainter {
+  _PingPainter({required this.progress, required this.color})
+    : super(repaint: progress);
+
+  final Animation<double> progress;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final t = progress.value;
+    if (t <= 0 || t >= 1) return;
+    final out = Curves.easeOutCubic.transform(t);
+    // A soft ring of light rather than a drawn line.
+    canvas.drawCircle(
+      size.center(Offset.zero),
+      size.shortestSide / 2 + _Ping._reach * out,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3 * (1 - 0.4 * t)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2)
+        ..color = color.withValues(alpha: 0.38 * (1 - t)),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_PingPainter old) =>
+      old.progress != progress || old.color != color;
 }
 
 /// German text for screen readers, so it's read with a German voice.

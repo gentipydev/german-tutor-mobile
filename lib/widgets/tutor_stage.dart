@@ -9,8 +9,82 @@ import 'ambient_backdrop.dart';
 import 'sign_in_button.dart';
 import 'tutor_character.dart';
 
-/// A page with Nico on it: the wash, Nico in the middle, the page's own words
-/// and controls in a band under him, and optionally a row along the top.
+/// Where things are on a stage with a rising band ([TutorStage.bandRises]),
+/// in the page's safe area: for a page that lays its own things out around
+/// Nico ([TutorStage.overlay], the placement check's cards).
+@immutable
+class StageGeometry {
+  const StageGeometry({
+    required this.size,
+    required this.box,
+    required this.figure,
+    required this.bandTop,
+  });
+
+  /// The stage as [TutorStage] lays it out in a safe area of [size], with a
+  /// band of at least [least] ([TutorStage.bandExtent]).
+  factory StageGeometry.of(Size size, double least) {
+    final above = math.max(0.0, size.height - least);
+    final room = Size(math.max(0.0, size.width - 2 * Space.lg), above);
+    final boxSize = room * TutorStage.nicoShare;
+    final box = Rect.fromLTWH(
+      Space.lg + (room.width - boxSize.width) / 2,
+      TutorStage.boxTop(above, boxSize.height),
+      boxSize.width,
+      boxSize.height,
+    );
+    const art = TutorCharacter.artboard;
+    final scale = math.min(box.width / art.width, box.height / art.height);
+    final figure = Rect.fromCenter(
+      center: box.center,
+      width: art.width * scale,
+      height: art.height * scale,
+    );
+    return StageGeometry(
+      size: size,
+      box: box,
+      figure: figure,
+      bandTop: math.min(
+        above,
+        TutorStage.figureBottom(Size(size.width, above)) + TutorStage.figureGap,
+      ),
+    );
+  }
+
+  /// The safe area.
+  final Size size;
+
+  /// Nico's box (what [TutorStage.faceKey] measures).
+  final Rect box;
+
+  /// His artboard as drawn in it ([TutorCharacter.artboard], fitted and
+  /// centred).
+  final Rect figure;
+
+  /// Where the rising band may start, [TutorStage.figureGap] under him.
+  final double bandTop;
+
+  /// Points per artboard unit.
+  double get unit => figure.width / TutorCharacter.artboard.width;
+
+  /// A point of his artboard (in its units) on the page.
+  Offset atArtboard(Offset point) => figure.topLeft + point * unit;
+
+  @override
+  bool operator ==(Object other) =>
+      other is StageGeometry &&
+      other.size == size &&
+      other.box == box &&
+      other.figure == figure &&
+      other.bandTop == bandTop;
+
+  @override
+  int get hashCode => Object.hash(size, box, figure, bandTop);
+}
+
+/// A page with Nico on it: the wash, Nico a little above the middle, the
+/// page's own words and controls in a band under him, and optionally a row
+/// along the top.
 ///
 /// Every page that shows him lays him out here, so he stands in exactly the
 /// same place on each and doesn't move when one page hands him to the next
@@ -28,7 +102,8 @@ class TutorStage extends StatelessWidget {
     this.top,
     this.faceKey,
     this.bandRises = false,
-  });
+    this.overlay,
+  }) : assert(overlay == null || bandRises, 'an overlay needs bandRises');
 
   /// Nico (his glow and face), sized and placed by the stage.
   final Widget nico;
@@ -51,8 +126,27 @@ class TutorStage extends StatelessWidget {
   /// It never covers him: what doesn't fit is the band's to shrink.
   final bool bandRises;
 
+  /// The page's own things laid out around Nico, over him and the band and
+  /// under [top], from where the stage puts everything ([StageGeometry]).
+  /// Only with [bandRises]. Build it from positioned pieces (a `Stack`
+  /// passes taps through where it has nothing), so taps on Nico still reach
+  /// him.
+  final Widget Function(BuildContext context, StageGeometry geometry)? overlay;
+
   /// Nico's box, as a share of the space above the band (both ways).
-  static const nicoShare = 0.8;
+  /// 0.8 until 2026-12-10; smaller, so a page has more room for its words
+  /// under him.
+  static const nicoShare = 0.65;
+
+  /// Where his box sits in the space above the band, from top (-1) to
+  /// bottom (1): a little above the middle, so most of the room his smaller
+  /// box leaves goes to the band under him. 0 (centred) until 2026-12-10.
+  static const nicoAlign = -0.5;
+
+  /// The top of his box, in a space [above] high, for a box [boxHeight]
+  /// high ([nicoAlign]).
+  static double boxTop(double above, double boxHeight) =>
+      (above - boxHeight) * (1 + nicoAlign) / 2;
 
   /// How far under Nico's figure a rising band ([bandRises]) stops.
   static const figureGap = Space.sm;
@@ -65,7 +159,9 @@ class TutorStage extends StatelessWidget {
     final boxHeight = above.height * nicoShare;
     const art = TutorCharacter.artboard;
     final scale = math.min(boxWidth / art.width, boxHeight / art.height);
-    return above.height / 2 + art.height * scale / 2;
+    return boxTop(above.height, boxHeight) +
+        boxHeight / 2 +
+        art.height * scale / 2;
   }
 
   /// The least room the band keeps under Nico, at the learner's text size:
@@ -94,7 +190,8 @@ class TutorStage extends StatelessWidget {
     final least = bandExtent(context);
     final him = Padding(
       padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-      child: Center(
+      child: Align(
+        alignment: const Alignment(0, nicoAlign),
         child: FractionallySizedBox(
           key: faceKey,
           widthFactor: nicoShare,
@@ -148,6 +245,13 @@ class TutorStage extends StatelessWidget {
                               child: band,
                             ),
                           ),
+                          if (overlay case final overlay?)
+                            Positioned.fill(
+                              child: overlay(
+                                context,
+                                StageGeometry.of(constraints.biggest, least),
+                              ),
+                            ),
                           ...toolbar,
                         ],
                       );

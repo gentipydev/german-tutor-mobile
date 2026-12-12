@@ -67,10 +67,19 @@ void main() {
   });
 
   test(
-    'only the bridge and the reply to the beginners\' goals have English '
-    'under them, shown only to A0 and A1 (and before the level is known)',
+    'every line an A0 or A1 learner can meet has English under it, shown '
+    'only to A0 and A1 (and before the level is known); the others have none',
     () {
-      const translated = [OnboardingLine.bridge, OnboardingLine.goalsReplyA];
+      final beginners = [CefrLevel.a0, CefrLevel.a1];
+      final translated = {
+        ...OnboardingLine.questions,
+        OnboardingLine.closing,
+        for (final level in beginners) ...[
+          OnboardingLine.levelReplies[level]!,
+          OnboardingLine.goalsReplies[level]!,
+          OnboardingLine.levelClosings[level]!,
+        ],
+      };
       for (final line in OnboardingLine.all) {
         expect(
           line.hint,
@@ -114,10 +123,10 @@ void main() {
   test('the bridge pauses at its colon, his lips together', () {
     const line = OnboardingLine.bridge;
     final clip = ClipFrames(line.clip);
-    expect(clip.near(1030, clip.offset), isNotEmpty);
-    expect(clip.quietFor(1040, 1460), isTrue);
+    expect(clip.near(1170, clip.offset), isNotEmpty);
+    expect(clip.quietFor(1180, 1720), isTrue);
     expect(
-      line.mouth.at(const Duration(milliseconds: 1250)),
+      line.mouth.at(const Duration(milliseconds: 1280)),
       TutorViseme.closed,
     );
   });
@@ -139,10 +148,10 @@ void main() {
     // The last word's stressed vowel: "kennenLERnen" (its k borrows the e),
     // "DEUTSCH" (eu), "NUTzen" (its n), "LIEBsten" (its l).
     for (final (line, word, shape) in [
-      (OnboardingLine.bridge, 2120, TutorViseme.wide),
-      (OnboardingLine.level, 1705, TutorViseme.round),
-      (OnboardingLine.goals, 1925, TutorViseme.tongue),
-      (OnboardingLine.style, 1000, TutorViseme.tongue),
+      (OnboardingLine.bridge, 2500, TutorViseme.wide),
+      (OnboardingLine.level, 1980, TutorViseme.round),
+      (OnboardingLine.goals, 1950, TutorViseme.tongue),
+      (OnboardingLine.style, 1510, TutorViseme.tongue),
     ]) {
       expect(line.mouth.at(Duration(milliseconds: word)), shape);
       expect(word - line.askAt!, inInclusiveRange(400, 500), reason: line.text);
@@ -177,26 +186,26 @@ void main() {
     // "Bevor", the f of "Perfekt", the sch of "Schritt", the ch of "echten",
     // the ss of "Fluss", the s of "Detail"'s "ins".
     for (final (line, times) in const [
-      (OnboardingLine.bridge, [120, 615, 1580, 1820, 2040]),
-      (OnboardingLine.level, [975]),
-      (OnboardingLine.goals, [1275]),
-      (OnboardingLine.style, [550]),
-      (OnboardingLine.levelA0, [165, 1345, 2385, 2715]),
-      (OnboardingLine.levelA1, [1250, 3950, 4560]),
-      (OnboardingLine.levelA2, [300, 2470]),
-      (OnboardingLine.levelB1, [2360, 2600, 3140, 3410]),
-      (OnboardingLine.levelB2, [2000, 3115, 3745]),
-      (OnboardingLine.levelC1, [2245, 2450, 4075]),
-      (OnboardingLine.goalsReplyA, [50, 1630, 2070]),
-      (OnboardingLine.goalsReplyB, [260, 1770, 2420, 3460, 5580]),
-      (OnboardingLine.goalsReplyC, [210, 480, 1560, 2190, 3290, 5040]),
-      (OnboardingLine.closing, [1290, 1620, 2120, 3340, 4080, 6010]),
-      (OnboardingLine.closingA0, [185, 1565, 5115, 5830, 6490]),
-      (OnboardingLine.closingA1, [1735, 2600, 4540, 5150, 7240]),
-      (OnboardingLine.closingA2, [195, 1395, 2365, 4830, 5565]),
-      (OnboardingLine.closingB1, [1548, 2225, 3838, 5105, 5355, 5898]),
-      (OnboardingLine.closingB2, [1368, 2028, 3705, 4578, 6015, 6190]),
-      (OnboardingLine.closingC1, [1718, 4225, 5140, 6342]),
+      (OnboardingLine.bridge, [140, 760, 1910, 2170, 2450]),
+      (OnboardingLine.level, [1200]),
+      (OnboardingLine.goals, [1260]),
+      (OnboardingLine.style, [750]),
+      (OnboardingLine.levelA0, [130, 1030, 1960, 2300]),
+      (OnboardingLine.levelA1, [1200, 3490, 4010]),
+      (OnboardingLine.levelA2, [230, 1960]),
+      (OnboardingLine.levelB1, [2300, 2570, 3180, 3490]),
+      (OnboardingLine.levelB2, [2070, 3130, 3810]),
+      (OnboardingLine.levelC1, [2200, 2350, 3430]),
+      (OnboardingLine.goalsReplyA, [50, 1450, 1790]),
+      (OnboardingLine.goalsReplyB, [250, 1840, 2510, 3560, 5670]),
+      (OnboardingLine.goalsReplyC, [190, 420, 1520, 2130, 3260, 5040]),
+      (OnboardingLine.closing, [1200, 1920, 3010, 3960, 6110]),
+      (OnboardingLine.closingA0, [170, 1370, 5110, 5800, 6430]),
+      (OnboardingLine.closingA1, [1370, 2020, 3670, 4200, 6040]),
+      (OnboardingLine.closingA2, [200, 1460, 2350, 4540, 5270]),
+      (OnboardingLine.closingB1, [1310, 1980, 3560, 4840, 5080, 5570]),
+      (OnboardingLine.closingB2, [1540, 2250, 3810, 4720, 6230, 6400]),
+      (OnboardingLine.closingC1, [1670, 3930, 4900, 5830]),
     ]) {
       final clip = ClipFrames(line.clip);
       for (final ms in times) {
@@ -285,7 +294,9 @@ void main() {
       ...OnboardingLine.levelClosings.values,
     ]) {
       final clip = ClipFrames(line.clip);
-      final (from, to) = pausesIn(clip).first;
+      // The first real pause, where his lips close: a shorter quiet is a
+      // stop's closure inside the word ("Perfek-t").
+      final (from, to) = pausesIn(clip, least: 180).first;
       expect(line.clearAt, inInclusiveRange(from - 10, from + 30));
       // Gone before he goes on.
       expect(to - line.clearAt!, greaterThanOrEqualTo(400), reason: line.text);
@@ -300,36 +311,36 @@ void main() {
     // Where each line's next sentence starts (its first key): a blink before
     // it belongs to the sentence before. Lines not here are one sentence.
     const sentences = <OnboardingLine, List<int>>{
-      OnboardingLine.goalsReplyA: [1030],
-      OnboardingLine.goalsReplyB: [1310, 4420],
-      OnboardingLine.goalsReplyC: [1210, 3960],
-      OnboardingLine.closing: [4970],
-      OnboardingLine.closingA0: [3025],
-      OnboardingLine.closingA1: [3385],
-      OnboardingLine.closingA2: [3140],
-      OnboardingLine.closingB1: [2935],
-      OnboardingLine.closingB2: [2705],
-      OnboardingLine.closingC1: [3325],
+      OnboardingLine.goalsReplyA: [980],
+      OnboardingLine.goalsReplyB: [1230, 4550],
+      OnboardingLine.goalsReplyC: [1310, 3860],
+      OnboardingLine.closing: [5020],
+      OnboardingLine.closingA0: [2910],
+      OnboardingLine.closingA1: [2790],
+      OnboardingLine.closingA2: [2950],
+      OnboardingLine.closingB1: [2650],
+      OnboardingLine.closingB2: [2990],
+      OnboardingLine.closingC1: [3040],
     };
 
     // Each reply's one gesture, and the key of the stressed syllable it lands
     // on (Proud's replies have none: Proud nods by itself).
     final gestures = <OnboardingLine, (TutorGesture, int)?>{
-      OnboardingLine.levelA0: (TutorGesture.nod, 2480), // entSPANNT (p)
-      OnboardingLine.levelA1: (TutorGesture.nod, 3410), // SCHRITT
-      OnboardingLine.levelA2: (TutorGesture.nod, 2405), // ECHten
-      OnboardingLine.levelB1: (TutorGesture.nod, 2360), // FLUSS
-      OnboardingLine.levelB2: (TutorGesture.nod, 2480), // TEMpo
+      OnboardingLine.levelA0: (TutorGesture.nod, 2020), // entSPANNT (p)
+      OnboardingLine.levelA1: (TutorGesture.nod, 2950), // SCHRITT
+      OnboardingLine.levelA2: (TutorGesture.nod, 1870), // ECHten
+      OnboardingLine.levelB1: (TutorGesture.nod, 2290), // FLUSS
+      OnboardingLine.levelB2: (TutorGesture.nod, 2510), // TEMpo
       OnboardingLine.levelC1: null,
       OnboardingLine.goalsReplyA: (TutorGesture.browFlash, 50), // SUper
-      OnboardingLine.goalsReplyB: (TutorGesture.browFlash, 530), // klAR
-      OnboardingLine.goalsReplyC: (TutorGesture.browFlash, 60), // GUT
-      OnboardingLine.closing: (TutorGesture.nod, 5850), // LOSlegen
-      OnboardingLine.closingA0: (TutorGesture.nod, 5115), // entSPANNT (s)
-      OnboardingLine.closingA1: (TutorGesture.nod, 5150), // SCHRITT
-      OnboardingLine.closingA2: (TutorGesture.nod, 4735), // ECHten
-      OnboardingLine.closingB1: (TutorGesture.nod, 5105), // FLUSS
-      OnboardingLine.closingB2: (TutorGesture.nod, 5165), // TEMpo
+      OnboardingLine.goalsReplyB: (TutorGesture.browFlash, 430), // klAR
+      OnboardingLine.goalsReplyC: (TutorGesture.browFlash, 50), // GUT
+      OnboardingLine.closing: (TutorGesture.nod, 5890), // LOSlegen
+      OnboardingLine.closingA0: (TutorGesture.nod, 5110), // entSPANNT (s)
+      OnboardingLine.closingA1: (TutorGesture.nod, 4200), // SCHRITT
+      OnboardingLine.closingA2: (TutorGesture.nod, 4460), // ECHten
+      OnboardingLine.closingB1: (TutorGesture.nod, 4850), // FLUSS
+      OnboardingLine.closingB2: (TutorGesture.nod, 5240), // TEMpo
       OnboardingLine.closingC1: null,
     };
 

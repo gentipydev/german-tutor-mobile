@@ -21,6 +21,11 @@ import 'package:german_tutor_mobile/widgets/tutor_character.dart';
 import 'package:german_tutor_mobile/widgets/tutor_orb.dart';
 import 'package:german_tutor_mobile/widgets/tutor_presence.dart';
 
+/// Until the bridge's answers are all in and take taps, after the hand-over
+/// (3100 on the first takes): its breath and lead-in (1200 ms), then 100 ms
+/// before "Darf" they start, taking 410 ms, and a little more.
+final _bridgeAnswersIn = OnboardingLine.bridge.chipsAt! + 1630;
+
 /// The tutor page's microphone plugin, answered with nothing.
 const _recorder = MethodChannel('com.llfbandit.record/messages');
 
@@ -351,7 +356,7 @@ void main() {
     final place = tester.getRect(_nico);
     final gate = tester.state<_GateState>(find.byType(_Gate));
     // Onboarding, only the level.
-    await _frames(tester, 3100, face: face, place: place);
+    await _frames(tester, _bridgeAnswersIn, face: face, place: place);
     await tester.tap(
       find.byWidgetPredicate(
         (w) => w is AnswerChip && w.label == 'Nur kurz mein Niveau',

@@ -6,6 +6,7 @@ import '../live/viseme_track.dart';
 import '../live/voice_clip.dart';
 import '../widgets/tutor_character.dart';
 import 'onboarding_lines.dart';
+import 'spoken_progress.dart';
 
 /// Makes the clip Nico speaks a line with: the asset path, his mouth and the
 /// line's mouth track. [VoiceClip.new] plays the recording; tests pass silent
@@ -27,9 +28,13 @@ typedef LineMoment = ({int at, VoidCallback run, bool sure});
 /// clock if his voice can't play); his voice stopped with his lips closed
 /// first; and the page's timers, the line's ones dropped when it's cut short.
 ///
-/// Every load starts in [prefetch] or [ready]; [settled] says when they are
-/// all through. The mic page opens the mic only after that: on iOS a clip's
-/// load sets the sound for the whole app, under an open mic.
+/// Every load starts in [prefetch], [queue] or [ready]; [settled] says when
+/// they are all through. The mic page opens the mic only after that: on iOS
+/// a clip's load sets the sound for the whole app, under an open mic.
+///
+/// A page with many lines (the placement check) keeps only the ones it may
+/// need next loaded: [release] lets one go, and it loads afresh when it's
+/// wanted again.
 class LinePlayer {
   LinePlayer({
     required Iterable<OnboardingLine> lines,
@@ -37,14 +42,11 @@ class LinePlayer {
     required this.alive,
     required this.onFace,
     VoiceMaker? voice,
-  }) : _clips = {
-         for (final line in lines)
-           line: (voice ?? VoiceClip.new)(
-             line.clip,
-             lipSync,
-             track: line.mouth,
-           ),
-       };
+  }) : _voice = voice ?? VoiceClip.new {
+    for (final line in lines) {
+      _clips[line] = _make(line);
+    }
+  }
 
   /// If his voice stalls, what it times comes anyway, this much late.
   static const stallMs = 500;
@@ -59,13 +61,20 @@ class LinePlayer {
 
   final TutorLipSync lipSync;
 
+  /// His words on screen, lit as he says them (`SpokenText`): each line said
+  /// lights its words as they're heard, and all of them once he's through
+  /// it, stops, or can't say it. A page shows a line unlit by
+  /// [SpokenProgress.start] before he says it.
+  final spoken = SpokenProgress();
+
   /// The page is still up.
   final bool Function() alive;
 
   /// A moment of his face as he speaks a line ([FaceCue]).
   final void Function(FaceCue cue) onFace;
 
-  final Map<OnboardingLine, VoiceClip> _clips;
+  final VoiceMaker _voice;
+  final _clips = <OnboardingLine, VoiceClip>{};
   final _loading = <OnboardingLine, Future<bool>>{};
   final _loaded = <OnboardingLine, bool>{};
   Future<void>? _prefetching;
@@ -93,6 +102,35 @@ class LinePlayer {
     }();
   }
 
+  /// Loads [lines] one after another, after whatever is loading in order
+  /// already ([prefetch], an earlier queue): for a page that learns as it
+  /// goes which lines it may need next.
+  void queue(List<OnboardingLine> lines) {
+    final before = _prefetching ?? Future<void>.value();
+    _prefetching = before.then((_) async {
+      for (final line in lines) {
+        if (_disposed) return;
+        if (!_clips.containsKey(line)) continue;
+        await load(line).timeout(prefetchPatience, onTimeout: () => false);
+      }
+    });
+  }
+
+  /// Lets [line]'s clip go (its player is disposed): a fresh one takes its
+  /// place and loads when it's next wanted. Never the line his voice is in.
+  void release(OnboardingLine line) {
+    if (_disposed || identical(_voiced, line)) return;
+    final clip = _clips[line];
+    if (clip == null) return;
+    _clips[line] = _make(line);
+    _loading.remove(line);
+    _loaded.remove(line);
+    unawaited(clip.dispose());
+  }
+
+  /// How many of the lines are loaded (or loading) now.
+  int get held => _loading.length;
+
   /// Every load started so far, and the prefetch, are through, loaded or
   /// not.
   Future<void> get settled async {
@@ -104,12 +142,24 @@ class LinePlayer {
     }
   }
 
-  /// Loads [line], unless it's already loading or loaded.
-  Future<bool> load(OnboardingLine line) =>
-      _loading[line] ??= _clips[line]!.load().then((loaded) {
-        _loaded[line] = loaded;
+  /// Loads [line], unless it's already loading or loaded. What a released
+  /// clip's load finds out is forgotten: the fresh one loads on its own.
+  Future<bool> load(OnboardingLine line) {
+    final clip = _clips[line]!;
+    return _loading[line] ??= clip.load().then(
+      (loaded) {
+        if (identical(_clips[line], clip)) _loaded[line] = loaded;
         return loaded;
-      }, onError: (Object _) => _loaded[line] = false);
+      },
+      onError: (Object _) {
+        if (identical(_clips[line], clip)) _loaded[line] = false;
+        return false;
+      },
+    );
+  }
+
+  VoiceClip _make(OnboardingLine line) =>
+      _voice(line.clip, lipSync, track: line.mouth);
 
   /// Whether [line] can play with his voice, waiting for its load at most
   /// [loadPatience].
@@ -165,6 +215,8 @@ class LinePlayer {
       for (final cue in line.face)
         if (cue.at > 0) (at: cue.at, run: () => onFace(cue), sure: false),
       ...moments,
+      // All his words lit once he's through them (also if his voice stalls).
+      (at: line.end, run: () => spoken.whole(line), sure: true),
     ];
     line.face.where((cue) => cue.at == 0).forEach(onFace);
     if (voiced) {
@@ -178,6 +230,8 @@ class LinePlayer {
             ),
             for (final moment in timed)
               ClipCue(Duration(milliseconds: moment.at), now(moment.run)),
+            // Each word lights up as it's heard.
+            ...spoken.cues(line, guard: now),
           ],
         ),
       );
@@ -186,6 +240,8 @@ class LinePlayer {
         if (moment.sure) lineAt(moment.at + stallMs, moment.run);
       }
     } else {
+      // Read, not heard: all lit at once.
+      spoken.whole(line);
       for (final moment in timed) {
         lineAt(moment.at, moment.run);
       }
@@ -201,6 +257,8 @@ class LinePlayer {
     final line = _voiced;
     if (line == null) return;
     _voiced = null;
+    // What he didn't get to say of it stays readable.
+    spoken.whole(line);
     unawaited(_clips[line]!.stop());
     lipSync.set(viseme: TutorViseme.closed, level: 0, held: false);
     at(lipsCloseMs, () {
@@ -210,6 +268,7 @@ class LinePlayer {
 
   void dispose() {
     _disposed = true;
+    spoken.dispose();
     for (final timer in [..._timers, ..._lineTimers]) {
       timer.cancel();
     }

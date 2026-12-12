@@ -151,7 +151,10 @@ class MouthMixer {
   /// loudness [level] (0–1) ask for.
   ///
   /// - [ahead] is the shape that comes next ([TutorLipSync.aheadBy]
-  ///   later), when the driver knows it.
+  ///   later), when the driver knows it: the jaw starts closing for an m,
+  ///   b, p with it.
+  /// - [lips] is the shape the lips aim for ([TutorLipSync.lipsAheadBy]
+  ///   later); without it they aim for [ahead].
   /// - [timed] says the shapes are timed to the words by hand. Guessed
   ///   from the sound, lip shapes show weaker and are kept longer, and a
   ///   short gap only dips the jaw.
@@ -162,6 +165,7 @@ class MouthMixer {
     TutorViseme viseme,
     double level, {
     TutorViseme? ahead,
+    TutorViseme? lips,
     bool timed = true,
     double warmth = 0,
   }) {
@@ -217,8 +221,9 @@ class MouthMixer {
     // when it is guessed (it may only be the gap of a t or a k).
     _closedFor = viseme == TutorViseme.closed ? _closedFor + seconds : 0;
     _sinceShape += seconds;
+    final coming = lips ?? ahead;
     var wish =
-        (ahead == null ? null : _wishAt(ahead, timed)) ??
+        (coming == null ? null : _wishAt(coming, timed)) ??
         _wishAt(viseme, timed);
     if (_closedFor > _pause) wish = 0;
     if (wish != null &&
@@ -651,6 +656,7 @@ class FlexMouth {
       viseme,
       lipSync.opening,
       ahead: ahead,
+      lips: lipSync.aheadLips,
       timed: timed,
       warmth: flexWarmth(mood),
     );

@@ -9,7 +9,9 @@ import 'package:german_tutor_mobile/live/viseme_track.dart';
 import 'package:german_tutor_mobile/live/voice_analyzer.dart';
 import 'package:german_tutor_mobile/live/voice_clip.dart';
 import 'package:german_tutor_mobile/screens/greetings.dart';
+import 'package:german_tutor_mobile/screens/mic_lines.dart';
 import 'package:german_tutor_mobile/screens/onboarding_lines.dart';
+import 'package:german_tutor_mobile/screens/placement_lines.dart';
 import 'package:german_tutor_mobile/widgets/tutor_character.dart';
 import 'package:german_tutor_mobile/widgets/tutor_mouth.dart';
 
@@ -53,6 +55,7 @@ List<_Moment> _play(
       lipSync.viseme,
       lipSync.opening,
       ahead: lipSync.ahead,
+      lips: lipSync.aheadLips,
       timed: lipSync.ahead != null,
       warmth: warmth,
     );
@@ -305,8 +308,13 @@ void main() {
     });
   });
 
-  group('every onboarding line', () {
-    for (final line in OnboardingLine.all) {
+  // Every other recorded line: onboarding, the mic page, the placement check.
+  group('every onboarding, mic and placement line', () {
+    for (final line in [
+      ...OnboardingLine.all,
+      ...MicLines.all,
+      ...PlacementLines.all,
+    ]) {
       test(line.clip, () {
         final moments = _play(line.clip, track: line.mouth);
         for (final (ms, viseme) in line.mouth.keys) {
@@ -330,9 +338,14 @@ void main() {
         }
         final seconds =
             moments.where((m) => m.viseme != TutorViseme.rest).length * _dt;
+        // Few lip shapes: under four turns a second. A line of under two
+        // seconds (a card's question, "Stimmt!") gets two turns more: its
+        // lips leave rest and come back once whatever it says, and a rate
+        // over half a second counts those as if they came every second.
         expect(
-          _turns(moments.map((m) => m.shape), 0.25) / seconds,
-          lessThan(4),
+          _turns(moments.map((m) => m.shape), 0.25),
+          lessThan(4 * seconds + (seconds < 2 ? 2 : 0)),
+          reason: 'lip turns in ${seconds.toStringAsFixed(2)} s',
         );
         expect(moments.last.open, 0);
         expect(moments.last.shape, 0);
@@ -479,6 +492,8 @@ void main() {
       for (final g in Greeting.all) (g.text, g.clip, g.mouth),
       ('Herzlich willkommen!', Welcome.clip, Welcome.mouth),
       for (final l in OnboardingLine.all) (l.clip, l.clip, l.mouth),
+      for (final l in MicLines.all) (l.clip, l.clip, l.mouth),
+      for (final l in PlacementLines.all) (l.clip, l.clip, l.mouth),
       // As in a live lesson: the shapes guessed from the sound.
       for (final g in Greeting.all) ('${g.text} (guessed)', g.clip, null),
     ];

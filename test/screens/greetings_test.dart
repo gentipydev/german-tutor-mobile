@@ -44,9 +44,10 @@ void main() {
 
       test('"Google" and "Facebook" start where the screen says', () {
         expect(near(invitation(Invitation.google), onset), isNotEmpty);
-        // The f is a hiss, quiet but high: its share of the top band jumps.
+        // The f is a hiss, quiet but high: its share of the top band jumps
+        // (within 20 ms, as ClipFrames.hiss reads one).
         bool hiss(int i) =>
-            frames[i].bands[4] > 0.3 && frames[i - 1].bands[4] < 0.15;
+            frames[i].bands[4] > 0.3 && frames[i - 2].bands[4] < 0.15;
         expect(near(invitation(Invitation.facebook), hiss), isNotEmpty);
       });
 
@@ -106,9 +107,10 @@ void main() {
     test('the z, the w and the k are where his mouth shapes them', () {
       int first(TutorViseme shape) =>
           Welcome.mouth.keys.firstWhere((key) => key.$2 == shape).$1;
-      // The z's s is a hiss: its share of the top band jumps.
+      // The z's s is a hiss: its share of the top band jumps (within 20 ms,
+      // as ClipFrames.hiss reads one).
       bool hiss(int i) =>
-          clip.frames[i].bands[4] > 0.3 && clip.frames[i - 1].bands[4] < 0.15;
+          clip.frames[i].bands[4] > 0.3 && clip.frames[i - 2].bands[4] < 0.15;
       expect(clip.near(first(TutorViseme.tongue), hiss), isNotEmpty);
       expect(clip.near(first(TutorViseme.fv), clip.onset), isNotEmpty);
       // The lips round as the k closes, the sound dropping out.

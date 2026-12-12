@@ -360,11 +360,29 @@ class TutorLipSync extends ChangeNotifier {
   /// How much later than [viseme] the shape in [ahead] comes.
   static const aheadBy = Duration(milliseconds: 50);
 
+  /// How much later than [viseme] the shape in [aheadLips] comes: the lips
+  /// aim for it, so every lip shape (rounded, spread) is on the face that
+  /// much before the jaw's.
+  ///
+  /// Until 2026-12-10 the lips aimed for [ahead], 50 ms on. The round mouth
+  /// of an o or u then came a median 73 ms before its vowel and was gone
+  /// again 26 ms into a short one: of the 296 a, o, u of 100 ms or more in
+  /// the recorded lines, 23 showed their picture for less than half of their
+  /// own sound. At 20 ms it comes 47 ms before the vowel, the lips are
+  /// roundest 13 ms after its middle, and 3 are under half. Measured over
+  /// all 75 lines with tools/face_check/voice_clean_2026_12_10/lipsync
+  /// (AHEAD_MS). An m, b, p still gets its warning from [ahead].
+  static const lipsAheadBy = Duration(milliseconds: 20);
+
   /// The shape that comes next, [aheadBy] later than [viseme], when the
   /// driver knows it (a recording's hand-timed track); null when the shapes
   /// are guessed from the sound. A mouth that eases starts closing for an
   /// m, b, p with it, and rounding for an o.
   TutorViseme? ahead;
+
+  /// The shape the lips aim for, [lipsAheadBy] later than [viseme], when
+  /// the driver knows it; null leaves them [ahead].
+  TutorViseme? aheadLips;
 
   TutorViseme _viseme = TutorViseme.rest;
   double _level = 0;
@@ -452,6 +470,7 @@ class TutorLipSync extends ChangeNotifier {
 
   void stop() {
     ahead = null;
+    aheadLips = null;
     final waiting = _expected;
     _expected = false;
     set(viseme: TutorViseme.rest, level: 0, held: false);
