@@ -1,0 +1,772 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:record/record.dart';
+
+import '../auth/auth_service.dart';
+import '../config/env.dart';
+import '../widgets/tutor_character.dart';
+import 'expression_director.dart';
+import 'gpt_live_client.dart';
+import 'prosody_tracker.dart';
+import 'text_cues.dart';
+import 'viseme_estimator.dart';
+import 'voice_analyzer.dart';
+import 'voice_playback.dart';
+
+enum LiveStatus { offline, connecting, live, error }
+
+/// Why a conversation couldn't start ([LiveTutorSession.problem]).
+enum LiveProblem {
+  /// The learner hasn't allowed the microphone.
+  microphone,
+
+  /// There's no sign-in to send, or the backend didn't accept it.
+  signIn,
+
+  /// The backend didn't answer: it's down, or the phone is offline.
+  unreachable,
+}
+
+/// Voice activity on the learner's mic: adaptive noise floor, quick start,
+/// slower end, so short pauses inside a sentence don't end it.
+class MicVad {
+  static const startAfter = Duration(milliseconds: 90);
+  static const endAfter = Duration(milliseconds: 450);
+
+  double _floor = 0.004;
+  bool _speaking = false;
+  Duration _above = Duration.zero;
+  Duration _below = Duration.zero;
+  double level = 0;
+
+  bool get speaking => _speaking;
+
+  /// Threshold the RMS must pass to count as speech.
+  double get threshold => math.max(_floor * 3.5, 0.01);
+
+  /// Feeds one chunk's RMS lasting [dt]; returns whether speaking changed.
+  bool add(double rms, Duration dt) {
+    final s = dt.inMicroseconds / 1e6;
+    // The floor falls fast to quiet and rises slowly under speech.
+    final tau = rms < _floor ? 0.3 : 6.0;
+    _floor += (rms - _floor) * (1 - math.exp(-s / tau));
+    _floor = _floor.clamp(0.0005, 0.05);
+    level = (rms / (threshold * 4)).clamp(0.0, 1.0);
+    final loud = rms > threshold;
+    if (loud) {
+      _above += dt;
+      _below = Duration.zero;
+    } else {
+      _below += dt;
+      _above = Duration.zero;
+    }
+    final was = _speaking;
+    if (!_speaking && _above >= startAfter) _speaking = true;
+    if (_speaking && _below >= endAfter) _speaking = false;
+    return was != _speaking;
+  }
+
+  void reset() {
+    _speaking = false;
+    _above = _below = Duration.zero;
+  }
+}
+
+/// One live conversation with GPT-Live, and everything the face derives
+/// from it:
+///
+/// - **How he says it:** the tutor's played audio → loudness (jaw), a
+///   spectral viseme guess (mouth shape, ahead of the sound), talking
+///   on/off, and prosody cues (lively, rising, stressed).
+/// - **What he says:** his transcript → moods and gestures, timed to the
+///   moment that part of the voice is heard.
+/// - **What the learner does:** mic voice activity (listening, thinking,
+///   listening nods) and their transcript (empathy cues).
+///
+/// All of it goes through [director], which arbitrates and rate-limits.
+class LiveTutorSession extends ChangeNotifier {
+  LiveTutorSession({
+    required this.lipSync,
+    required this.director,
+    Future<String?> Function()? accessToken,
+    this._beforeConnect,
+  }) : _accessToken = accessToken ?? AuthService.instance.accessToken;
+
+  final TutorLipSync lipSync;
+  final ExpressionDirector director;
+
+  /// The signed-in learner's token for the backend; null when signed out.
+  final Future<String?> Function() _accessToken;
+
+  /// Runs before each connection, e.g. to finish saving the learner's
+  /// onboarding answers: the backend builds the tutor's prompt from their
+  /// profile as the session starts. If it fails, the session starts anyway.
+  final Future<void> Function()? _beforeConnect;
+
+  /// Slow voice level for the tutor's `AmbientGlow`.
+  final glow = ValueNotifier<double>(0);
+
+  /// The learner's voice, 0–1, for the orb: their mic level, smoothed, with
+  /// the room's noise left out ([voiceShare]). 0 while muted, and while he
+  /// talks and the mic is gated.
+  final micLevel = ValueNotifier<double>(0);
+
+  /// Mic level up to this is the room, not the learner.
+  static const _roomLevel = 0.12;
+
+  /// What [level], a raw mic level (0–1), says about the learner's voice.
+  static double voiceShare(double level, {required bool muted}) =>
+      muted ? 0 : ((level - _roomLevel) / (1 - _roomLevel)).clamp(0.0, 1.0);
+
+  /// Mono PCM16 LE both ways; must match the backend's SAMPLE_RATE.
+  static const _rate = 24000;
+
+  static const _frameSamples = _rate ~/ 100;
+
+  /// Voice quiet for this long counts as him having stopped talking.
+  static const _talkHangoverFrames = 50;
+
+  /// While he talks, mic speech this far above the expected echo, for this
+  /// long, is the learner barging in.
+  static const _bargeInRatio = 3.0;
+  static const _bargeInFor = Duration(milliseconds: 260);
+
+  LiveStatus status = LiveStatus.offline;
+  String? error;
+
+  /// Why the last start failed, while [status] is [LiveStatus.error] from
+  /// it; [error] then holds the details. Null for anything that goes wrong
+  /// once a conversation is running.
+  LiveProblem? problem;
+  String tutorCaption = '';
+  String studentCaption = '';
+  bool muted = false;
+  num usageSeconds = 0;
+
+  GptLiveClient? _client;
+  StreamSubscription<LiveEvent>? _events;
+  final _recorder = AudioRecorder();
+  StreamSubscription<Uint8List>? _mic;
+  VoicePlayback? _playback;
+
+  // Tutor voice timeline (frames indexed from the stream start).
+  final _analyzer = VoiceAnalyzer(sampleRate: _rate);
+  final _frames = <VoiceFrame>[];
+  int _frameBase = 0;
+  int _nextFrame = 0;
+  int _lastAudibleFrame = -1000000;
+  final _visemes = VisemeEstimator();
+  final _prosody = ProsodyTracker();
+
+  // Cues on the timeline: (sample index, action), in order.
+  final _cues = <(int, VoidCallback)>[];
+
+  final _tutorText = SentenceSplitter();
+  final _studentText = SentenceSplitter();
+  bool _earlyCueSent = false;
+
+  Timer? _loop;
+  final _loopClock = Stopwatch();
+  Duration _lastLoop = Duration.zero;
+  Duration _lastStudentText = const Duration(days: -1);
+  Duration _studentQuietSince = Duration.zero;
+
+  final _vad = MicVad();
+  double _micRaw = 0;
+  double _echoRatio = 1.0;
+  Duration _bargeAbove = Duration.zero;
+  bool _bargedIn = false;
+  bool _dropOutput = false;
+  int? _micOddByte;
+  int? _outOddByte;
+  bool _wasSpeaking = false;
+  bool _newTutorTurn = true;
+  bool _disposed = false;
+
+  // Timing log (LIVE_TIMING_LOG): when his text arrives, and when each
+  // answer's first frame is heard.
+  bool _timingLog = false;
+  int _answers = 0;
+  int? _answerStart; // stream sample where the answer not yet heard begins
+  DateTime? _answerArrived;
+  int _lastSoundFrame = -1000000; // as it arrives, not as it's heard
+  int _droppedSamples = 0;
+
+  bool get tutorSpeaking => director.talking;
+
+  // ---- Lifecycle ------------------------------------------------------
+
+  Future<void> start() async {
+    if (status == LiveStatus.connecting || status == LiveStatus.live) return;
+    status = LiveStatus.connecting;
+    error = null;
+    problem = null;
+    tutorCaption = studentCaption = '';
+    notifyListeners();
+    try {
+      if (!await _recorder.hasPermission()) {
+        _fail(
+          LiveProblem.microphone,
+          'Microphone permission is needed to talk to the tutor.',
+        );
+        return;
+      }
+      try {
+        await _beforeConnect?.call();
+      } catch (e) {
+        debugPrint('LiveTutorSession: before connecting: $e');
+      }
+      final token = await _accessToken();
+      if (token == null) {
+        _fail(
+          LiveProblem.signIn,
+          'Your sign-in has expired. Please sign in again.',
+        );
+        return;
+      }
+      final playback = VoicePlayback(sampleRate: _rate);
+      await playback.init();
+      _playback = playback;
+      _resetTimeline();
+      _timingLog = Env.liveTimingLog;
+
+      final client = GptLiveClient(token: token);
+      _client = client;
+      _events = client.events.listen(_onEvent);
+      await client.connect();
+      // Start the mic after the player, so the recorder's playAndRecord
+      // session (default-to-speaker) is the one in force.
+      final stream = await _recorder.startStream(
+        RecordConfig(
+          encoder: AudioEncoder.pcm16bits,
+          sampleRate: _rate,
+          numChannels: 1,
+          echoCancel: Env.echoCancel,
+          noiseSuppress: Env.echoCancel,
+          iosConfig: const IosRecordConfig(
+            categoryOptions: [
+              IosAudioCategoryOption.defaultToSpeaker,
+              IosAudioCategoryOption.allowBluetooth,
+              IosAudioCategoryOption.allowBluetoothA2DP,
+            ],
+          ),
+        ),
+      );
+      _mic = stream.listen(_onMic);
+      _loopClock
+        ..reset()
+        ..start();
+      _lastLoop = Duration.zero;
+      _loop = Timer.periodic(const Duration(milliseconds: 16), (_) => _tick());
+    } catch (e) {
+      final text = '$e';
+      final refused = text.contains('not upgraded') || text.contains('401');
+      debugPrint('LiveTutorSession: could not start: $text');
+      _fail(
+        refused ? LiveProblem.signIn : LiveProblem.unreachable,
+        refused
+            ? 'The backend refused your sign-in. Please sign out and in '
+                  'again.\n$text'
+            : 'Could not reach the tutor backend at '
+                  '${Env.backendUrl}: $text',
+      );
+      await _teardown();
+    }
+  }
+
+  Future<void> stop() async {
+    await _teardown();
+    status = LiveStatus.offline;
+    notifyListeners();
+  }
+
+  Future<void> _teardown() async {
+    _loop?.cancel();
+    _loop = null;
+    await _mic?.cancel();
+    _mic = null;
+    if (await _recorder.isRecording()) await _recorder.stop();
+    await _events?.cancel();
+    _events = null;
+    await _client?.dispose();
+    _client = null;
+    await _playback?.dispose();
+    _playback = null;
+    _vad.reset();
+    _micRaw = 0;
+    if (_disposed) return;
+    lipSync.stop();
+    glow.value = 0;
+    micLevel.value = 0;
+    director.reset();
+  }
+
+  void _fail(LiveProblem why, String message) {
+    if (_disposed) return;
+    status = LiveStatus.error;
+    problem = why;
+    error = message;
+    notifyListeners();
+  }
+
+  void _resetTimeline() {
+    _frames.clear();
+    _frameBase = 0;
+    _nextFrame = 0;
+    _lastAudibleFrame = -1000000;
+    _cues.clear();
+    _visemes.reset();
+    _prosody.reset();
+    _analyzer.reset();
+    _answers = _droppedSamples = 0;
+    _answerStart = _answerArrived = null;
+    _lastSoundFrame = -1000000;
+  }
+
+  /// Mute the learner's mic (the model keeps going).
+  void setMuted(bool value) {
+    muted = value;
+    _client?.setMuted(value);
+    notifyListeners();
+  }
+
+  /// Stop him talking now (tap on the orb while he speaks).
+  Future<void> interrupt() async {
+    if (!tutorSpeaking) return;
+    if (_timingLog) _timeFlush('tap');
+    _dropOutput = true;
+    await _playback?.flush();
+    _afterFlush();
+    _client?.appendInstructions(
+      'The learner interrupted you. Stop talking now and listen.',
+    );
+    // Accept his audio again shortly; by then he has stopped.
+    Timer(const Duration(milliseconds: 1200), () => _dropOutput = false);
+  }
+
+  void lessonEvent(LessonEvent e) => director.lessonEvent(e);
+
+  // ---- Server events --------------------------------------------------
+
+  void _onEvent(LiveEvent e) {
+    switch (e) {
+      case LiveStarted():
+        status = LiveStatus.live;
+        notifyListeners();
+      case LiveAudio(:final pcm):
+        if (_dropOutput) {
+          _droppedSamples += pcm.length ~/ 2;
+          return;
+        }
+        final playback = _playback;
+        if (playback == null) return;
+        // Analyser and player must see the very same samples, or frame
+        // indexes drift from playback: even out odd chunks once, here.
+        final even = _evenOut(pcm, _outOddByte, (b) => _outOddByte = b);
+        if (even.isEmpty) return;
+        // Analyse on arrival (ahead of playback), then queue.
+        final fresh = _analyzer.addBytes(even);
+        if (_timingLog) _timeSound(fresh, _frameBase + _frames.length);
+        _frames.addAll(fresh);
+        playback.add(even);
+      case LiveTutorText(:final delta, :final startMs, :final endMs):
+        if (_timingLog) _timeText(delta, startMs, endMs);
+        if (_dropOutput) return;
+        _onTutorText(delta);
+      case LiveStudentText(:final delta):
+        _onStudentText(delta);
+      case LiveDelegation():
+        break;
+      case LiveUsage(:final seconds):
+        if (seconds != null) usageSeconds = seconds;
+        notifyListeners();
+      case LiveError(:final code, :final message):
+        error = code == null ? message : '$code: $message';
+        notifyListeners();
+      case LiveClosed(:final reason):
+        if (status != LiveStatus.offline && !_disposed) {
+          _teardown();
+          status = LiveStatus.offline;
+          error ??= 'Session ended: $reason';
+          notifyListeners();
+        }
+    }
+  }
+
+  /// Text is anchored where the audio stream is now (received), and acted
+  /// on when playback gets there: the face reacts as the words are heard.
+  void _at(VoidCallback action) {
+    final anchor = _playback?.received ?? 0;
+    _cues.add((anchor, action));
+  }
+
+  void _onTutorText(String delta) {
+    _at(() {
+      if (_newTutorTurn) {
+        // First words of a new answer: his previous turn's caption goes.
+        tutorCaption = '';
+        _newTutorTurn = false;
+      }
+      tutorCaption = _trimCaption(tutorCaption + delta);
+      notifyListeners();
+    });
+    final done = _tutorText.add(delta);
+    // Praise or a greeting usually opens the sentence: react early, on the
+    // words, not at the full stop.
+    if (!_earlyCueSent) {
+      final early = TextCues.tutor(_tutorText.pending);
+      if (early != null && early.mood != TutorMood.asking) {
+        _earlyCueSent = true;
+        _at(() => _tutorCue(early));
+      }
+    }
+    for (final sentence in done) {
+      final cue = TextCues.tutor(sentence);
+      final early = _earlyCueSent;
+      _earlyCueSent = false;
+      if (cue == null) continue;
+      // The question's tilt lands at its end; other cues already fired
+      // early don't repeat.
+      if (cue.mood == TutorMood.asking || !early) _at(() => _tutorCue(cue));
+    }
+  }
+
+  void _tutorCue(TextCue cue) {
+    director.tutorCue(cue);
+    final g = cue.gesture;
+    if (g != null) director.tutorGesture(g, '"${cue.reason}"');
+  }
+
+  void _onStudentText(String delta) {
+    _lastStudentText = _loopClock.elapsed;
+    studentCaption = _trimCaption(studentCaption + delta);
+    notifyListeners();
+    for (final sentence in _studentText.add(delta)) {
+      final cue = TextCues.student(sentence);
+      if (cue != null) director.studentCue(cue);
+    }
+  }
+
+  static String _trimCaption(String s) {
+    const max = 160;
+    final t = s.trimLeft();
+    if (t.length <= max) return t;
+    final cut = t.indexOf(' ', t.length - max);
+    return '…${t.substring(cut < 0 ? t.length - max : cut)}';
+  }
+
+  // ---- Learner mic ----------------------------------------------------
+
+  /// PCM16 must have an even byte length; carries a stray byte over.
+  static Uint8List _evenOut(
+    Uint8List chunk,
+    int? carried,
+    void Function(int?) carry,
+  ) {
+    var data = chunk;
+    if (carried != null) {
+      data = Uint8List(chunk.length + 1)
+        ..[0] = carried
+        ..setRange(1, chunk.length + 1, chunk);
+    }
+    carry(null);
+    if (data.length.isOdd) {
+      carry(data.last);
+      data = Uint8List.sublistView(data, 0, data.length - 1);
+    }
+    return data;
+  }
+
+  void _onMic(Uint8List chunk) {
+    final data = _evenOut(chunk, _micOddByte, (b) => _micOddByte = b);
+    if (data.isEmpty) return;
+
+    final view = ByteData.sublistView(data);
+    final n = data.length ~/ 2;
+    var sum = 0.0;
+    for (var i = 0; i < n; i++) {
+      final v = view.getInt16(i * 2, Endian.little) / 32768.0;
+      sum += v * v;
+    }
+    final rms = math.sqrt(sum / n);
+    final dt = Duration(microseconds: n * 1000000 ~/ _rate);
+
+    final tutorRms = _recentTutorRms();
+    var gate = false;
+    if (Env.echoGuard && tutorSpeaking && !_bargedIn) {
+      // Learn how loud his voice comes back through the mic...
+      final expected = tutorRms * _echoRatio;
+      if (rms > math.max(expected * _bargeInRatio, 0.03)) {
+        _bargeAbove += dt;
+      } else {
+        _bargeAbove = Duration.zero;
+        if (tutorRms > 0.01) {
+          final r = (rms / tutorRms).clamp(0.05, 4.0);
+          _echoRatio += (r - _echoRatio) * 0.05;
+        }
+      }
+      // ...and only let the mic through when the learner clearly talks
+      // over him.
+      if (_bargeAbove >= _bargeInFor) {
+        _bargeIn();
+      } else {
+        gate = true;
+      }
+    }
+
+    final vadChanged = gate ? false : _vad.add(rms, dt);
+    _micRaw = gate ? 0 : _vad.level;
+    if (vadChanged) _onVad();
+
+    if (!muted) {
+      _client?.appendAudio(gate ? Uint8List(data.length) : data);
+    }
+  }
+
+  void _onVad() {
+    if (_timingLog) {
+      _timing(_vad.speaking ? 'learner speaking' : 'learner quiet');
+    }
+    if (_vad.speaking) {
+      studentCaption = '';
+      _newTutorTurn = true;
+      notifyListeners();
+    } else {
+      _studentQuietSince = _loopClock.elapsed;
+      _bargedIn = false;
+      if (_dropOutput) {
+        Timer(const Duration(milliseconds: 300), () => _dropOutput = false);
+      }
+    }
+  }
+
+  Future<void> _bargeIn() async {
+    if (_timingLog) _timeFlush('barge-in');
+    _bargedIn = true;
+    _bargeAbove = Duration.zero;
+    // Drop what he was still going to say; GPT-Live hears the learner now
+    // (the mic is no longer gated) and yields. Late audio from the old turn
+    // is dropped until the learner stops.
+    _dropOutput = true;
+    await _playback?.flush();
+    _afterFlush();
+  }
+
+  void _afterFlush() {
+    final p = _playback;
+    if (p == null) return;
+    _nextFrame = p.received ~/ _frameSamples;
+    // Timing log: his answer is over; the next sound starts a new one.
+    _answerStart = null;
+    _lastSoundFrame = -1000000;
+    _cues.removeWhere((c) => c.$1 > p.received);
+    _tutorText.flush();
+    _earlyCueSent = false;
+    _visemes.reset();
+    lipSync.stop();
+  }
+
+  double _recentTutorRms() {
+    final p = _playback;
+    if (p == null) return 0;
+    final f = p.position ~/ _frameSamples - _frameBase;
+    var m = 0.0;
+    for (var i = math.max(0, f - 5); i <= f && i < _frames.length; i++) {
+      m = math.max(m, _frames[i].rms);
+    }
+    return m;
+  }
+
+  // ---- The face loop (~60 Hz) ----------------------------------------
+
+  void _tick() {
+    final p = _playback;
+    if (p == null) return;
+    final now = _loopClock.elapsed;
+    final dt = now - _lastLoop;
+    _lastLoop = now;
+
+    final pos = p.position;
+    if (_timingLog) _timePlay(pos);
+    // Timed cues whose audio is now heard.
+    while (_cues.isNotEmpty && _cues.first.$1 <= pos) {
+      _cues.removeAt(0).$2();
+    }
+
+    // Walk the frames up to "now + lead". Shapes lead the sound: that
+    // covers output latency and real mouths' lead, and the face says how
+    // much it wants.
+    final target =
+        pos ~/ _frameSamples +
+        lipSync.lead.inMicroseconds ~/ VoiceAnalyzer.frame.inMicroseconds;
+    final available = _frameBase + _frames.length;
+    var latest = VoiceFrame.silent;
+    while (_nextFrame <= target && _nextFrame < available) {
+      final i = _nextFrame - _frameBase;
+      if (i >= 0) {
+        final f = _frames[i];
+        final ahead = _frames.sublist(
+          i + 1,
+          math.min(_frames.length, i + 1 + 6),
+        );
+        _visemes.next(f, ahead);
+        if (f.level > 0 && f.rms > 0.003) _lastAudibleFrame = _nextFrame;
+        final cue = _prosody.add(f);
+        if (cue != null) director.prosody(cue);
+        latest = f;
+      }
+      _nextFrame++;
+    }
+
+    final speaking = _nextFrame - _lastAudibleFrame < _talkHangoverFrames;
+    director.setTutorSpeaking(speaking);
+
+    if (speaking) {
+      lipSync
+        // Guessed shapes: nothing is known about what comes next.
+        ..ahead = null
+        ..set(viseme: _visemes.current, held: false)
+        ..pushLoudness(latest.level, dt);
+      glow.value = _smooth(glow.value, latest.level, dt);
+    } else {
+      if (lipSync.viseme != TutorViseme.rest) lipSync.stop();
+      glow.value = _smooth(glow.value, 0, dt);
+      // His turn is over (and nothing of it is still queued): anything
+      // left unpunctuated still counts.
+      if (_wasSpeaking && p.backlog <= 0) {
+        final rest = _tutorText.flush();
+        _earlyCueSent = false;
+        if (rest.isNotEmpty) {
+          final cue = TextCues.tutor(rest);
+          if (cue != null) _tutorCue(cue);
+        }
+      }
+    }
+    _wasSpeaking = speaking;
+
+    micLevel.value = _smooth(
+      micLevel.value,
+      voiceShare(_micRaw, muted: muted),
+      dt,
+    );
+
+    // The learner: mic activity, or their words still arriving.
+    final textRecent =
+        now - _lastStudentText < const Duration(milliseconds: 700);
+    director.setStudentSpeaking(_vad.speaking || (textRecent && !speaking));
+    if (!_vad.speaking &&
+        now - _studentQuietSince > const Duration(milliseconds: 1200)) {
+      final rest = _studentText.flush();
+      if (rest.isNotEmpty) {
+        final cue = TextCues.student(rest);
+        if (cue != null) director.studentCue(cue);
+      }
+    }
+
+    director.tick();
+
+    // Forget heard frames, keeping a little history for the echo estimate.
+    final drop = _nextFrame - _frameBase - 100;
+    if (drop > 500) {
+      _frames.removeRange(0, drop);
+      _frameBase += drop;
+    }
+  }
+
+  // ---- Timing log (LIVE_TIMING_LOG) ------------------------------------
+  //
+  // Stream positions are ms of his audio: `rx` where arriving audio lands
+  // (text is anchored there), `played` how much has been heard.
+
+  void _timing(String line) =>
+      debugPrint('LiveTiming ${_clock(DateTime.now())} $line');
+
+  static String _clock(DateTime t) => t.toIso8601String().substring(11, 23);
+
+  static int _ms(int samples) => samples * 1000 ~/ _rate;
+
+  String get _streamAt {
+    final p = _playback;
+    if (p == null) return 'rx=- played=-';
+    return 'rx=${_ms(p.received)} played=${_ms(p.position)}';
+  }
+
+  void _timeText(String delta, int? startMs, int? endMs) => _timing(
+    'text $_streamAt start_ms=$startMs end_ms=$endMs'
+    '${_dropOutput ? ' dropped' : ''} ${jsonEncode(delta)}',
+  );
+
+  /// GPT-Live streams audio all the time, silence too, so an answer starts
+  /// with the first audible frame after a quiet spell as long as the face's
+  /// (500 ms), as it arrives. [first] is the index of `fresh.first`.
+  void _timeSound(List<VoiceFrame> fresh, int first) {
+    if (_droppedSamples > 0) {
+      _timing('dropped ${_ms(_droppedSamples)} ms of his audio after a flush');
+      _droppedSamples = 0;
+    }
+    for (var k = 0; k < fresh.length; k++) {
+      final f = fresh[k];
+      if (f.level <= 0 || f.rms <= 0.003) continue;
+      final i = first + k;
+      if (i - _lastSoundFrame >= _talkHangoverFrames && _answerStart == null) {
+        _answers++;
+        _answerStart = i * _frameSamples;
+        _answerArrived = DateTime.now();
+        _timing(
+          'audio #$_answers first sound arrived, stream '
+          '${_ms(i * _frameSamples)} ms; $_streamAt',
+        );
+      }
+      _lastSoundFrame = i;
+    }
+  }
+
+  /// The answer's first frame was heard once playback passed it, that is
+  /// (pos − start) samples ago.
+  void _timePlay(int pos) {
+    final start = _answerStart;
+    if (start == null || pos <= start) return;
+    _answerStart = null;
+    final heard = DateTime.now().subtract(
+      Duration(microseconds: (pos - start) * 1000000 ~/ _rate),
+    );
+    final wait = heard.difference(_answerArrived!).inMilliseconds;
+    _timing(
+      'play #$_answers first frame heard ${_clock(heard)}, stream '
+      '${_ms(start)} ms, $wait ms after it arrived',
+    );
+  }
+
+  void _timeFlush(String why) {
+    final p = _playback;
+    if (p == null) return;
+    _timing('flush ($why) $_streamAt unplayed=${_ms(p.backlog)}ms');
+  }
+
+  static double _smooth(double current, double target, Duration dt) {
+    final tau = target > current ? 0.12 : 0.45;
+    final k = 1 - math.exp(-dt.inMicroseconds / 1e6 / tau);
+    return (current + (target - current) * k).clamp(0.0, 1.0);
+  }
+
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    // The lip sync and director belong to the screen and may be disposed
+    // right after this; the async teardown must not touch them.
+    _disposed = true;
+    _teardown().whenComplete(() {
+      _recorder.dispose();
+      glow.dispose();
+      micLevel.dispose();
+    });
+    super.dispose();
+  }
+}

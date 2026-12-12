@@ -25,6 +25,12 @@ abstract final class AppMotion {
   static const quick = Duration(milliseconds: 150);
   static const standard = Duration(milliseconds: 300);
   static const orbPulse = Duration(milliseconds: 1400);
+
+  /// One loop of the inviting orb: a breath, the waves it sends, a rest.
+  static const orbInvite = Duration(milliseconds: 2800);
+
+  /// The single brighter wave it answers with (a tap, or Nico's glance).
+  static const orbAnswer = Duration(milliseconds: 1200);
   static const curve = Curves.easeInOutCubic;
   static const curveEnter = Curves.easeOutCubic;
 }
@@ -39,4 +45,16 @@ abstract final class OrbSize {
 
   /// Peak scale of the gentle listening pulse (1.0 = at rest).
   static const pulseScale = 1.06;
+
+  /// Peak scale of the inviting breath.
+  static const inviteScale = 1.08;
+
+  /// Scale under a finger.
+  static const pressedScale = 0.94;
+
+  /// How far past the orb's edge its waves travel: out to twice its radius.
+  static const waveReach = 44.0;
+
+  /// How far past the edge the halo glows at rest.
+  static const haloReach = 14.0;
 }

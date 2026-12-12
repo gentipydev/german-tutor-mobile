@@ -7,9 +7,20 @@ environment:
   sdk: ^3.13.3
 
 dependencies:
+  audioplayers: ^6.8.1
   flutter:
     sdk: flutter
+  flutter_dotenv: ^6.0.2
+  flutter_pcm_sound: ^3.3.3
+  flutter_web_auth_2: ^6.1.0
+  google_sign_in: ^7.2.0
+  # REST calls to the backend (the learner profile, /v1/me).
+  http: ^1.6.0
+  lottie: ^3.8.2
+  record: ^7.2.0
   rive: ^0.14.11
+  sensors_plus: ^7.1.1
+  supabase_flutter: ^2.18.3
 
 dev_dependencies:
   flutter_test:
@@ -20,8 +31,25 @@ flutter:
   uses-material-design: true
 
   assets:
+    # App settings, read at startup by lib/config/env.dart. Git-ignored;
+    # copy .env.example to make one.
+    - .env
     # Rive community file "Character face animation" (talking face).
     - assets/rive/tutor_character.riv
+    # Wikimedia Lingua Libre German recordings for the real-voice lip-sync demo.
+    - assets/audio/
+    # Nico's sign-in greetings, spoken by GPT-Live in the live voice
+    # (german-tutor-backend/scripts/record_greetings.py).
+    - assets/audio/greetings/
+    # Nico's onboarding questions, his replies to the answers and the closing
+    # lines, recorded the same way.
+    - assets/audio/onboarding/
+    # The mic page's lines (MicLines), recorded the same way.
+    - assets/audio/mic/
+    # The confetti under "Herzlich willkommen!" after sign-in: a LottieFiles
+    # burst recoloured to the app's soft palette (periwinkle, lavender,
+    # apricot, honey, sage, mist blue), at about 1.6–1.85:1 on the paper wash.
+    - assets/lottie/welcome_confetti.json
 
   # Bundled, never fetched at runtime (static instances from Google Fonts, OFL).
   # Family names must match AppFonts in lib/theme/app_text_theme.dart.

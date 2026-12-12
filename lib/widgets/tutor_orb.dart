@@ -1,12 +1,20 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../theme/app_tokens.dart';
 import '../theme/theme_context.dart';
 import '../theme/tutor_colors.dart';
+import 'orb_waves.dart';
 
 /// The state of the lesson, carried by the orb.
 enum OrbState {
   idle('Tap to start a lesson', Icons.mic_none_rounded),
+
+  /// Asking for a tap on its own, with no words beside it.
+  inviting('Tap to start talking with Nico', Icons.mic_rounded),
   listening('Listening', Icons.mic_rounded),
   thinking('Tutor is thinking', Icons.more_horiz_rounded),
   speaking('Tutor is speaking', Icons.graphic_eq_rounded);
@@ -16,20 +24,48 @@ enum OrbState {
   /// Shown as the status line and announced by screen readers.
   final String label;
 
-  /// Each state has its own icon, so the state never relies on color alone.
+  /// The state never relies on color alone: each has its own icon, except
+  /// that [inviting] and [listening] share the mic. Those two differ in how
+  /// they move (see [TutorOrb]).
   final IconData icon;
 }
 
 /// The central tutor orb: one element that shows the state of the lesson.
 ///
-/// The fill animates between states, and the orb pulses gently while the
-/// student speaks. With the system "reduce motion" setting on, it changes
-/// color instantly and doesn't pulse.
+/// The fill animates between states, and the orb moves where the learner's
+/// part comes:
+/// - **inviting**, it breathes by itself and sends soft waves of light
+///   ([OrbInvite]), asking for a tap. A tap answers with a light haptic and
+///   one brighter wave, as does an event on [ripples];
+/// - **listening**, it moves with the learner's voice ([level]) and is still
+///   while they're quiet: what moves by itself wants a tap, what moves with
+///   you hears you. Without a [level] it pulses gently instead.
+///
+/// The light is painted past its own box, behind it, and takes no taps. Every
+/// change eases. With the system "reduce motion" setting on, it changes color
+/// instantly and is still; only a steady halo marks it as inviting.
 class TutorOrb extends StatefulWidget {
-  const TutorOrb({super.key, required this.state, this.onTap});
+  const TutorOrb({
+    super.key,
+    required this.state,
+    this.onTap,
+    this.level,
+    this.ripples,
+    this.glow = 1,
+  });
 
   final OrbState state;
   final VoidCallback? onTap;
+
+  /// The learner's voice, 0–1, while listening.
+  final ValueListenable<double>? level;
+
+  /// Each event sends one brighter wave out.
+  final Stream<void>? ripples;
+
+  /// How much of its light shows, 0–1: less beside words
+  /// ([OrbLight.besideWords]). Its breath stays as it is.
+  final double glow;
 
   /// Fill and icon color for [state]. The fill comes from the orb tokens in
   /// [TutorColors]; the icon uses the matching existing on-role.
@@ -41,6 +77,7 @@ class TutorOrb extends StatefulWidget {
   ) {
     return switch (state) {
       OrbState.idle => (fill: tutor.orbIdle, icon: scheme.onPrimaryContainer),
+      OrbState.inviting ||
       OrbState.listening => (fill: tutor.orbListening, icon: tutor.onSuccess),
       // White on primary at 60 % is too faint in light mode, so the icon
       // uses the dark ink of the primary container instead.
@@ -56,31 +93,115 @@ class TutorOrb extends StatefulWidget {
   State<TutorOrb> createState() => _TutorOrbState();
 }
 
-class _TutorOrbState extends State<TutorOrb>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _pulse = AnimationController(vsync: this);
-  late final Animation<double> _scale = Tween<double>(
-    begin: 1,
-    end: OrbSize.pulseScale,
-  ).animate(CurvedAnimation(parent: _pulse, curve: AppMotion.curve));
+class _TutorOrbState extends State<TutorOrb> with TickerProviderStateMixin {
+  /// The gentle pulse while listening with no [TutorOrb.level].
+  late final _pulse = AnimationController(vsync: this);
+  late final _pulseIn = CurvedAnimation(parent: _pulse, curve: AppMotion.curve);
+
+  /// The inviting loop; runs for as long as any of it shows.
+  late final _loop = AnimationController(
+    vsync: this,
+    duration: AppMotion.orbInvite,
+  );
+
+  /// How much of the invitation, and of hearing the learner, shows.
+  late final _inviting = _presence();
+  late final _hearing = _presence();
+  late final _invitingIn = _eased(_inviting);
+  late final _hearingIn = _eased(_hearing);
+
+  /// How much of the light shows.
+  late final _glow = AnimationController(vsync: this, value: widget.glow);
+
+  /// The answer's wave.
+  late final _answer = AnimationController(
+    vsync: this,
+    duration: AppMotion.orbAnswer,
+  );
+
+  AnimationController _presence() =>
+      AnimationController(vsync: this, duration: AppMotion.standard);
+
+  Animation<double> _eased(AnimationController c) =>
+      CurvedAnimation(parent: c, curve: AppMotion.curve);
+
+  StreamSubscription<void>? _ripples;
+
+  /// How far a finger has pressed it in.
+  late final _press = AnimationController(
+    vsync: this,
+    duration: AppMotion.quick,
+  );
+  late final _pressIn = _eased(_press);
+
+  bool _pulsing = false;
+  bool _placed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _inviting.addStatusListener((status) {
+      // The next invitation starts its loop from the beginning.
+      if (status.isDismissed) _loop.value = 0;
+    });
+    _listenRipples();
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _syncPulse(); // the reduce-motion setting may have changed
+    _syncMotion(); // the reduce-motion setting may have changed
   }
 
   @override
   void didUpdateWidget(TutorOrb oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.state != widget.state) _syncPulse();
+    if (oldWidget.ripples != widget.ripples) _listenRipples();
+    if (oldWidget.state != widget.state || oldWidget.level != widget.level) {
+      _syncMotion();
+    }
+    if (oldWidget.glow != widget.glow) {
+      _glow.animateTo(
+        widget.glow,
+        duration: context.motion(AppMotion.standard),
+        curve: AppMotion.curve,
+      );
+    }
   }
 
-  bool _pulsing = false;
+  void _listenRipples() {
+    _ripples?.cancel();
+    _ripples = widget.ripples?.listen((_) => _sendWave());
+  }
 
-  void _syncPulse() {
-    final shouldPulse =
-        widget.state == OrbState.listening && !context.reduceMotion;
+  void _syncMotion() {
+    final inviting = widget.state == OrbState.inviting;
+    final listening = widget.state == OrbState.listening;
+    final hearing = listening && widget.level != null;
+    final still = context.reduceMotion;
+
+    // It opens in its state; only a change of state eases.
+    _show(_inviting, inviting, atOnce: still || !_placed);
+    _show(_hearing, hearing, atOnce: still || !_placed);
+    _placed = true;
+    if (still) {
+      _loop.value = 0;
+      _answer.value = 0;
+    } else if (inviting && !_loop.isAnimating) {
+      _loop.repeat();
+    }
+    _syncPulse(listening && !hearing && !still);
+  }
+
+  void _show(AnimationController c, bool shown, {required bool atOnce}) {
+    if (atOnce) {
+      c.value = shown ? 1 : 0;
+    } else {
+      shown ? c.forward() : c.reverse();
+    }
+  }
+
+  void _syncPulse(bool shouldPulse) {
     if (shouldPulse == _pulsing) return;
     _pulsing = shouldPulse;
 
@@ -95,9 +216,59 @@ class _TutorOrbState extends State<TutorOrb>
     }
   }
 
+  void _sendWave() {
+    if (!context.reduceMotion) _answer.forward(from: 0);
+  }
+
+  void _pressed(bool down) {
+    if (context.reduceMotion) {
+      _press.value = down ? 1 : 0;
+    } else {
+      down ? _press.forward() : _press.reverse();
+    }
+  }
+
+  void _tap() {
+    if (widget.state == OrbState.inviting) {
+      HapticFeedback.lightImpact();
+      _sendWave();
+    }
+    widget.onTap!();
+  }
+
+  /// The learner's voice, as far as it moves the orb.
+  double get _voice =>
+      context.reduceMotion ? 0 : (widget.level?.value ?? 0).clamp(0.0, 1.0);
+
+  /// The orb's size now: its breath, its pulse or the voice, and the finger.
+  double get _scale =>
+      (1 +
+          (OrbSize.inviteScale - 1) *
+              OrbInvite.breath(_loop.value) *
+              _invitingIn.value +
+          (OrbSize.pulseScale - 1) *
+              (_pulseIn.value + _voice * _hearingIn.value)) *
+      (1 - (1 - OrbSize.pressedScale) * _pressIn.value);
+
+  OrbLight get _light => OrbLight.at(
+    t: _loop.value,
+    inviting: _invitingIn.value,
+    hearing: _hearingIn.value,
+    level: _voice,
+    answer: _answer.value,
+    glow: _glow.value,
+  );
+
   @override
   void dispose() {
+    _ripples?.cancel();
     _pulse.dispose();
+    _loop.dispose();
+    _inviting.dispose();
+    _hearing.dispose();
+    _glow.dispose();
+    _answer.dispose();
+    _press.dispose();
     super.dispose();
   }
 
@@ -109,35 +280,59 @@ class _TutorOrbState extends State<TutorOrb>
       context.tutorColors,
     );
     const shape = CircleBorder();
+    final tappable = widget.onTap != null;
+    final moving = Listenable.merge([
+      _pulse,
+      _loop,
+      _inviting,
+      _hearing,
+      _press,
+      widget.level,
+    ]);
 
     return Semantics(
       container: true,
       label: widget.state.label,
       button: true,
       liveRegion: true,
-      child: ScaleTransition(
-        scale: _scale,
-        child: AnimatedContainer(
-          duration: context.motion(AppMotion.standard),
-          curve: AppMotion.curve,
-          width: OrbSize.diameter,
-          height: OrbSize.diameter,
-          decoration: ShapeDecoration(color: colors.fill, shape: shape),
-          child: Material(
-            type: MaterialType.transparency,
-            shape: shape,
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              customBorder: shape,
-              onTap: widget.onTap,
-              child: Center(
-                child: AnimatedSwitcher(
-                  duration: context.motion(AppMotion.quick),
-                  child: Icon(
-                    widget.state.icon,
-                    key: ValueKey(widget.state),
-                    size: OrbSize.iconSize,
-                    color: colors.icon,
+      child: RepaintBoundary(
+        child: CustomPaint(
+          painter: OrbWavesPainter(
+            light: () => _light,
+            orbScale: () => _scale,
+            color: context.tutorColors.orbListening,
+            repaint: Listenable.merge([moving, _glow, _answer]),
+          ),
+          child: AnimatedBuilder(
+            animation: moving,
+            builder: (context, orb) =>
+                Transform.scale(scale: _scale, child: orb),
+            child: AnimatedContainer(
+              duration: context.motion(AppMotion.standard),
+              curve: AppMotion.curve,
+              width: OrbSize.diameter,
+              height: OrbSize.diameter,
+              decoration: ShapeDecoration(color: colors.fill, shape: shape),
+              child: Material(
+                type: MaterialType.transparency,
+                shape: shape,
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  customBorder: shape,
+                  onTap: tappable ? _tap : null,
+                  onTapDown: tappable ? (_) => _pressed(true) : null,
+                  onTapUp: tappable ? (_) => _pressed(false) : null,
+                  onTapCancel: tappable ? () => _pressed(false) : null,
+                  child: Center(
+                    child: AnimatedSwitcher(
+                      duration: context.motion(AppMotion.quick),
+                      child: Icon(
+                        widget.state.icon,
+                        key: ValueKey(widget.state),
+                        size: OrbSize.iconSize,
+                        color: colors.icon,
+                      ),
+                    ),
                   ),
                 ),
               ),

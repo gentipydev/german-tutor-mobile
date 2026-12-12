@@ -197,17 +197,55 @@ void main() {
     },
   );
 
-  test('the demo shows every mood and every gesture the face has', () {
-    final moods = {for (final step in TutorExpression.values) step.mood};
-    final gestures = {
-      for (final step in TutorExpression.values) ...step.gestures,
-    };
-    expect(moods, containsAll(TutorMood.values));
-    expect(gestures, containsAll(TutorGesture.values));
+  test('the demo lists exactly these 19 steps, in this order', () {
+    expect(TutorExpression.values.map((step) => step.label), [
+      // Moods
+      'Neutral',
+      'Attentive',
+      'Thinking',
+      'Encouraging',
+      'Reassuring',
+      'Asking',
+      'Proud',
+      'Welcome (after sign-in)',
+      // Gestures
+      'Nod',
+      'Brow flash',
+      'Blink',
+      'Wink',
+      'Double blink',
+      'Bounce',
+      'Tilt',
+      // Look
+      'Look around',
+      'Look at this',
+      'Look down',
+      'Follow touch / tilt',
+    ]);
+  });
+
+  testWidgets('no step drives the mouth: it stays at rest throughout', (
+    tester,
+  ) async {
+    usePhoneSize(tester);
+    await tester.pumpWidget(app(const LessonScreen()));
+    final lipSync = tester
+        .widget<TutorCharacter>(find.byType(TutorCharacter))
+        .lipSync!;
+    for (final step in TutorExpression.values) {
+      expect(find.text(step.label), findsOneWidget);
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 33));
+        expect(lipSync.viseme, TutorViseme.rest, reason: step.label);
+        expect(lipSync.level, 0, reason: step.label);
+      }
+      await tester.tap(find.byType(TutorOrb));
+      await tester.pump();
+    }
   });
 
   testWidgets(
-    'each step sends the face its gestures; Greeting greets with its own mood',
+    'each step sends the face its gestures; Proud is its own mood alone',
     (tester) async {
       usePhoneSize(tester);
       await tester.pumpWidget(app(const LessonScreen()));
@@ -231,9 +269,9 @@ void main() {
       for (final step in TutorExpression.values) {
         expect(sent[step], step.gestures, reason: step.label);
       }
-      expect(TutorExpression.greeting.mood, TutorMood.greeting);
-      expect(TutorExpression.greeting.talking, isFalse);
-      expect(sent[TutorExpression.greeting], isEmpty);
+      expect(TutorExpression.proud.mood, TutorMood.proud);
+      expect(TutorExpression.proud.talking, isFalse);
+      expect(sent[TutorExpression.proud], isEmpty);
     },
   );
 
@@ -247,6 +285,17 @@ void main() {
     for (final step in TutorExpression.values.take(3)) {
       expect(find.text(step.label), findsOneWidget);
       await tester.pump(const Duration(seconds: 3));
+    }
+  });
+
+  testWidgets('every step can be the first one (no MediaQuery in initState)', (
+    tester,
+  ) async {
+    for (final step in TutorExpression.values) {
+      await tester.pumpWidget(app(LessonScreen(initialStep: step)));
+      await tester.pump();
+      expect(tester.takeException(), isNull, reason: step.name);
+      await tester.pumpWidget(const SizedBox());
     }
   });
 }

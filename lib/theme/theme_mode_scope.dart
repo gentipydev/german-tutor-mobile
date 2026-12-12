@@ -6,8 +6,8 @@ import 'package:flutter/material.dart';
 ///     builder: (context, mode) => MaterialApp(themeMode: mode, ...),
 ///   )
 ///
-/// Starts by following the system. [toggle] switches to the opposite of what
-/// is on screen; the choice lasts until the app closes.
+/// Starts in light mode whatever the system uses. [toggle] switches to the
+/// opposite of what is on screen; the choice lasts until the app closes.
 class ThemeModeScope extends StatefulWidget {
   const ThemeModeScope({super.key, required this.builder});
 
@@ -25,9 +25,9 @@ class ThemeModeScope extends StatefulWidget {
 }
 
 class _ThemeModeScopeState extends State<ThemeModeScope> {
-  ThemeMode _mode = ThemeMode.system;
+  ThemeMode _mode = ThemeMode.light;
 
-  // Flips what's showing, so the first tap works while following the system.
+  // Flips what's showing.
   void _toggle(Brightness showing) => setState(() {
     _mode = showing == Brightness.dark ? ThemeMode.light : ThemeMode.dark;
   });
