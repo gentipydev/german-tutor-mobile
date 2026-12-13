@@ -461,6 +461,25 @@ void main() {
     final t0 = DateTime(2026);
     DateTime at(int ms) => t0.add(Duration(milliseconds: ms));
 
+    test('an ear tapped lifts his brows and leaves the turns as they are', () {
+      final tap = TutorTapReaction()..down(Offset.zero, at(0));
+      expect(
+        tap.up(Offset.zero, at(80), talking: false, ear: true),
+        TutorGesture.browFlash,
+      );
+      // It counts for the wait between two reactions...
+      tap.down(Offset.zero, at(1000));
+      expect(tap.up(Offset.zero, at(1080), talking: false, ear: true), isNull);
+      // ...and the face's next one is still the first of its turns.
+      tap.down(Offset.zero, at(4000));
+      expect(
+        tap.up(Offset.zero, at(4080), talking: false),
+        TutorTapReaction.gestures.first,
+      );
+      tap.down(Offset.zero, at(8000));
+      expect(tap.up(Offset.zero, at(8080), talking: true, ear: true), isNull);
+    });
+
     test('a quick still tap gets a gesture; gestures take turns', () {
       final tap = TutorTapReaction()..down(Offset.zero, at(0));
       expect(

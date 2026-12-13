@@ -10,9 +10,11 @@ enum TutorLookSource { auto, tilt, touch, event }
 ///
 /// The face turns toward a point in −1..1 on both axes: x is left (−1) to
 /// right (+1) from the viewer's side, y is down (−1) to up (+1). The Rive
-/// file fakes depth by sliding the nose, moustache and mouth further than the
-/// brows and the head (parallax). The eyes follow sideways, up and down;
-/// looking down, the upper lids follow the irises as real lids do (Phase 6).
+/// file slides and leans the head as one and, for depth, narrows the ear he
+/// turns to and opens the other (2026-12-13); the features of the face keep
+/// their places against each other. His hair and shoulders come after the
+/// head (`HeadFollow`). The eyes follow sideways, up and down; looking down,
+/// the upper lids follow the irises as real lids do (Phase 6).
 /// Idle glances and device tilt never lower the eyes: that's for real
 /// moments, like the sign-in buttons below the face.
 ///

@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:rive/rive.dart';
 
 import '../theme/theme_context.dart';
+import 'tutor_follow.dart';
 import 'tutor_life.dart';
 import 'tutor_lip_sync.dart';
 import 'tutor_look.dart';
@@ -144,8 +146,8 @@ class TutorCharacter extends StatefulWidget {
   final bool followTouch;
 
   /// React to a tap on the face with a friendly gesture (brow flash, wink,
-  /// nod in turn), at most every 3 s and never while talking. Needs
-  /// [followTouch].
+  /// nod in turn; an ear wiggles), at most every 3 s and never while
+  /// talking. Needs [followTouch].
   final bool onTapReact;
 
   /// Called once the face has loaded and been drawn for [shownAfter], so
@@ -202,6 +204,27 @@ class _TutorCharacterState extends State<TutorCharacter>
   final _moodLids = MoodLids();
 
   final _tap = TutorTapReaction();
+
+  // His hair and shoulders, which come after the head (wherever it is, from
+  // the file's `Turn` node), and an ear that was tapped. Older assets have
+  // none of these.
+  Component? _turn;
+  ViewModelInstanceNumber? _hairX;
+  ViewModelInstanceNumber? _hairY;
+  ViewModelInstanceNumber? _shoulderL;
+  ViewModelInstanceNumber? _shoulderR;
+  ViewModelInstanceNumber? _earL;
+  ViewModelInstanceNumber? _earR;
+  final _follow = HeadFollow();
+  final _ears = EarWiggle();
+
+  /// Where his head is drawn now.
+  HeadPose get _head {
+    final m = _turn?.worldTransform;
+    return m == null
+        ? HeadPose.rest
+        : HeadPose(m[0], m[1], m[2], m[3], m[4], m[5]);
+  }
 
   // The face's own clock (the look's frames), for [calm]'s turns and holds.
   Duration _clock = Duration.zero;
@@ -335,6 +358,15 @@ class _TutorCharacterState extends State<TutorCharacter>
     _jawOpen = vmi?.number('jawOpen');
     _lipShape = vmi?.number('lipShape');
     _lipRelax = vmi?.number('lipRelax');
+    _hairX = vmi?.number('hairX');
+    _hairY = vmi?.number('hairY');
+    _shoulderL = vmi?.number('shoulderL');
+    _shoulderR = vmi?.number('shoulderR');
+    _earL = vmi?.number('earL');
+    _earR = vmi?.number('earR');
+    _turn?.dispose();
+    _turn = state.controller.artboard.component('Turn');
+    _follow.reset();
     final controller = state.controller;
     if (controller is _FaceController) controller.onFrame = _onFrame;
     _triggers = {
@@ -515,13 +547,15 @@ class _TutorCharacterState extends State<TutorCharacter>
     if (widget.followTouch) widget.look?.touch(e.localPosition, size);
   }
 
-  void _onPointerUp(PointerUpEvent e) {
+  void _onPointerUp(PointerUpEvent e, Size size) {
     if (!widget.onTapReact || widget.look == null) return;
+    final ear = _earAt(e.localPosition, size);
     final gesture = _tap.up(
       e.localPosition,
       DateTime.now(),
       talking: widget.talking || (widget.calm && _speaking),
       calm: widget.calm,
+      ear: ear != null,
     );
     if (gesture == null) return;
     // Calm: a reaction waits its turn, 1.5 s after the last gesture began.
@@ -529,7 +563,22 @@ class _TutorCharacterState extends State<TutorCharacter>
       _debug('skip ${gesture.name} (face tap, too soon)');
       return;
     }
+    if (ear != null && !context.reduceMotion) {
+      _debug('ear ${ear.name}');
+      _ears.start(ear);
+      _controller?.scheduleRepaint();
+    }
     _play(gesture);
+  }
+
+  /// The ear under a finger at [position] in the face's box of [size], or
+  /// null: also where the file has no ears that move.
+  TutorEar? _earAt(Offset position, Size size) {
+    if (_earL == null || _earR == null || size.isEmpty) return null;
+    const art = TutorCharacter.artboard;
+    final scale = math.min(size.width / art.width, size.height / art.height);
+    final corner = size.center(Offset.zero) - art.center(Offset.zero) * scale;
+    return EarWiggle.at((position - corner) / scale, _head);
   }
 
   void _sync() {
@@ -605,11 +654,34 @@ class _TutorCharacterState extends State<TutorCharacter>
     final frame = Duration(microseconds: (seconds * 1e6).round());
     _moodGestures.advance(frame);
     _moodLids.advance(frame);
+    _tickFollow(seconds);
     final lipSync = widget.lipSync;
     if (lipSync == null || !_motion) return false;
     _flex.advance(seconds, lipSync, _moodOnFace);
     _writeMouth();
     return _flex.showing;
+  }
+
+  /// His hair, shoulders and ears for this frame, from where the head was
+  /// drawn in the last one. With reduce motion they rest.
+  void _tickFollow(double seconds) {
+    if (_motion) {
+      if (_turn != null) _follow.advance(seconds, _head);
+      _ears.advance(seconds);
+    } else {
+      _follow.reset();
+      _ears.reset();
+    }
+    void write(ViewModelInstanceNumber? number, double value) {
+      if (number != null && number.value != value) number.value = value;
+    }
+
+    write(_hairX, _follow.hairX);
+    write(_hairY, _follow.hairY);
+    write(_shoulderL, _follow.shoulderL);
+    write(_shoulderR, _follow.shoulderR);
+    write(_earL, _ears.left);
+    write(_earR, _ears.right);
   }
 
   /// Counts the frames the face is drawn in, from the first: once it has
@@ -702,7 +774,11 @@ class _TutorCharacterState extends State<TutorCharacter>
     if (controller.active == active) return;
     controller.active = active;
     _applyLipSync();
-    if (!active) _settle();
+    if (!active) {
+      // The hair and shoulders rest before the face is held still.
+      _tickFollow(0);
+      _settle();
+    }
   }
 
   void _settle() {
@@ -726,6 +802,7 @@ class _TutorCharacterState extends State<TutorCharacter>
     _cueSubscription?.cancel();
     widget.lipSync?.removeListener(_syncLipSync);
     _lookTicker.dispose();
+    _turn?.dispose();
     _loader.dispose();
     super.dispose();
   }
@@ -761,7 +838,7 @@ class _TutorCharacterState extends State<TutorCharacter>
         builder: (context, constraints) => Listener(
           behavior: HitTestBehavior.translucent,
           onPointerDown: (e) => _onPointerDown(e, constraints.biggest),
-          onPointerUp: _onPointerUp,
+          onPointerUp: (e) => _onPointerUp(e, constraints.biggest),
           onPointerMove: (e) => _onPointerMove(e, constraints.biggest),
           child: face,
         ),
@@ -816,12 +893,15 @@ class TutorTapReaction {
   }
 
   /// The gesture to play for this pointer-up, or null. [calm]: login and
-  /// intro's ([calmGestures]).
+  /// intro's ([calmGestures]). [ear]: one of his ears was tapped, which
+  /// wiggles (`EarWiggle`); his brows go up with it, and the turns stay as
+  /// they are.
   TutorGesture? up(
     Offset position,
     DateTime time, {
     required bool talking,
     bool calm = false,
+    bool ear = false,
   }) {
     final downAt = _downAt, downTime = _downTime;
     _downAt = null;
@@ -834,6 +914,7 @@ class TutorTapReaction {
     final last = _last;
     if (last != null && time.difference(last) < throttle) return null;
     _last = time;
+    if (ear) return TutorGesture.browFlash;
     final turns = calm ? calmGestures : gestures;
     final gesture = turns[_next % turns.length];
     _next = (_next + 1) % turns.length;
