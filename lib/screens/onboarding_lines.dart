@@ -255,7 +255,7 @@ class OnboardingLine {
     ]),
   );
 
-  /// "Wie lernst du am liebsten?" (2.05 s)
+  /// "Wie lernst du am liebsten?" (1.77 s)
   ///
   /// How it's said:
   /// - "Wie": w, then a long spread ie.
@@ -268,22 +268,23 @@ class OnboardingLine {
     text: 'Wie lernst du am liebsten?',
     hint: 'How do you like to learn best?',
     clip: 'audio/onboarding/style.wav',
-    // Curious, his tilt on "LIEBsten?" (1510).
-    askAt: 1070,
-    end: 1990,
+    // Curious, his tilt on "LIEBsten?" (1190).
+    askAt: 750,
+    end: 1680,
     mouth: VisemeTrack([
-      (40, TutorViseme.fv), // W
-      (210, TutorViseme.ee), // ie
-      (400, TutorViseme.tongue), // l
-      (540, TutorViseme.wide), // e, r
-      (690, TutorViseme.tongue), // n, s, t, d
-      (970, TutorViseme.round), // u
-      (1300, TutorViseme.open), // a
-      (1380, TutorViseme.bmp), // m
-      (1510, TutorViseme.tongue), // l
-      (1610, TutorViseme.bmp), // b
-      (1660, TutorViseme.tongue), // s, t, n
-      (1990, TutorViseme.closed),
+      (60, TutorViseme.fv), // W
+      (130, TutorViseme.ee), // ie
+      (330, TutorViseme.tongue), // l
+      (430, TutorViseme.wide), // e, r
+      (620, TutorViseme.tongue), // n, s, t, d
+      (830, TutorViseme.round), // u
+      (920, TutorViseme.open), // a
+      (1050, TutorViseme.bmp), // m
+      (1190, TutorViseme.tongue), // l
+      (1240, TutorViseme.ee), // ie
+      (1310, TutorViseme.bmp), // b
+      (1380, TutorViseme.tongue), // s, t, n
+      (1680, TutorViseme.closed),
     ]),
   );
 
@@ -615,43 +616,51 @@ class OnboardingLine {
     ]),
   );
 
-  /// "Super! Dann wähle ich Themen für dich." (2.21 s)
+  /// "Super! Dann suche ich passende Themen für dich aus." (3.30 s)
   ///
   /// His reply to the goals for A0 to A2, whatever was picked, in words a
   /// beginner knows: topics that fit them (the backend picks them by goal).
-  /// Encouraging; a brow flash on "Super!", a blink in the pause after it.
-  /// A0 and A1 also get it in English ([hintFor]).
+  /// Until 2026-12-13 it was "Dann wähle ich Themen für dich", which came out
+  /// rushed in every take. Encouraging; a brow flash on "Super!", a blink in
+  /// the pause after it. A0 and A1 also get it in English ([hintFor]).
   static const goalsReplyA = OnboardingLine(
-    text: 'Super! Dann wähle ich Themen für dich.',
+    text: 'Super! Dann suche ich passende Themen für\u00A0dich\u00A0aus.',
     hint: "Great! Then I'll pick topics for you.",
     clip: 'audio/onboarding/goals_reply_a.wav',
-    end: 2040,
+    end: 3200,
     face: [
       FaceCue(0, gesture: TutorGesture.browFlash), // SUper
-      FaceCue(810, gesture: TutorGesture.blink), // the "!" pause
+      FaceCue(850, gesture: TutorGesture.blink), // the "!" pause
     ],
     mouth: VisemeTrack([
-      (50, TutorViseme.tongue), // S
-      (150, TutorViseme.round), // u
-      (250, TutorViseme.bmp), // p
-      (330, TutorViseme.open), // e, r
-      (460, TutorViseme.closed), // the "!" pause
-      (620, TutorViseme.rest), // his smile
-      (980, TutorViseme.open), // D, a
-      (1050, TutorViseme.tongue), // nn, w
-      (1130, TutorViseme.fv), // w
-      (1160, TutorViseme.wide), // ä
-      (1270, TutorViseme.tongue), // l
-      (1300, TutorViseme.wide), // e, i
-      (1440, TutorViseme.ee), // ch
-      (1490, TutorViseme.tongue), // T, h
-      (1590, TutorViseme.wide), // e
-      (1660, TutorViseme.bmp), // m
-      (1710, TutorViseme.tongue), // en
-      (1790, TutorViseme.fv), // f
-      (1870, TutorViseme.round), // ü
-      (1910, TutorViseme.open), // r, d
-      (1960, TutorViseme.wide), // i
+      (40, TutorViseme.tongue), // S
+      (220, TutorViseme.round), // u
+      (300, TutorViseme.bmp), // p
+      (370, TutorViseme.open), // e, r
+      (550, TutorViseme.closed), // the "!" pause
+      (710, TutorViseme.rest), // his smile
+      (1000, TutorViseme.open), // D, a
+      (1090, TutorViseme.tongue), // nn, s
+      (1280, TutorViseme.round), // u, ch
+      (1480, TutorViseme.wide), // e, i
+      (1640, TutorViseme.ee), // ch
+      (1690, TutorViseme.bmp), // p
+      (1790, TutorViseme.open), // a
+      (1920, TutorViseme.tongue), // ss, en, d
+      (2150, TutorViseme.wide), // e
+      (2250, TutorViseme.tongue), // T, h
+      (2380, TutorViseme.wide), // e
+      (2460, TutorViseme.bmp), // m
+      (2530, TutorViseme.tongue), // en
+      (2620, TutorViseme.fv), // f
+      (2700, TutorViseme.round), // ü
+      (2740, TutorViseme.open), // r, d
+      (2800, TutorViseme.wide), // i
+      (2860, TutorViseme.ee), // ch
+      (2910, TutorViseme.open), // a
+      (3020, TutorViseme.round), // u
+      (3120, TutorViseme.tongue), // s
+      (3200, TutorViseme.wide),
     ]),
   );
 

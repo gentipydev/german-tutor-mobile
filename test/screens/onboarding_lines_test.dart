@@ -151,7 +151,7 @@ void main() {
       (OnboardingLine.bridge, 2500, TutorViseme.wide),
       (OnboardingLine.level, 1980, TutorViseme.round),
       (OnboardingLine.goals, 1950, TutorViseme.tongue),
-      (OnboardingLine.style, 1510, TutorViseme.tongue),
+      (OnboardingLine.style, 1190, TutorViseme.tongue),
     ]) {
       expect(line.mouth.at(Duration(milliseconds: word)), shape);
       expect(word - line.askAt!, inInclusiveRange(400, 500), reason: line.text);
@@ -189,14 +189,14 @@ void main() {
       (OnboardingLine.bridge, [140, 760, 1910, 2170, 2450]),
       (OnboardingLine.level, [1200]),
       (OnboardingLine.goals, [1260]),
-      (OnboardingLine.style, [750]),
+      (OnboardingLine.style, [690]),
       (OnboardingLine.levelA0, [130, 1030, 1960, 2300]),
       (OnboardingLine.levelA1, [1200, 3490, 4010]),
       (OnboardingLine.levelA2, [230, 1960]),
       (OnboardingLine.levelB1, [2300, 2570, 3180, 3490]),
       (OnboardingLine.levelB2, [2070, 3130, 3810]),
       (OnboardingLine.levelC1, [2200, 2350, 3430]),
-      (OnboardingLine.goalsReplyA, [50, 1450, 1790]),
+      (OnboardingLine.goalsReplyA, [1220, 1930, 2630, 3130]),
       (OnboardingLine.goalsReplyB, [250, 1840, 2510, 3560, 5670]),
       (OnboardingLine.goalsReplyC, [190, 420, 1520, 2130, 3260, 5040]),
       (OnboardingLine.closing, [1200, 1920, 3010, 3960, 6110]),
@@ -311,7 +311,7 @@ void main() {
     // Where each line's next sentence starts (its first key): a blink before
     // it belongs to the sentence before. Lines not here are one sentence.
     const sentences = <OnboardingLine, List<int>>{
-      OnboardingLine.goalsReplyA: [980],
+      OnboardingLine.goalsReplyA: [1000],
       OnboardingLine.goalsReplyB: [1230, 4550],
       OnboardingLine.goalsReplyC: [1310, 3860],
       OnboardingLine.closing: [5020],
@@ -332,7 +332,7 @@ void main() {
       OnboardingLine.levelB1: (TutorGesture.nod, 2290), // FLUSS
       OnboardingLine.levelB2: (TutorGesture.nod, 2510), // TEMpo
       OnboardingLine.levelC1: null,
-      OnboardingLine.goalsReplyA: (TutorGesture.browFlash, 50), // SUper
+      OnboardingLine.goalsReplyA: (TutorGesture.browFlash, 40), // SUper
       OnboardingLine.goalsReplyB: (TutorGesture.browFlash, 430), // klAR
       OnboardingLine.goalsReplyC: (TutorGesture.browFlash, 50), // GUT
       OnboardingLine.closing: (TutorGesture.nod, 5890), // LOSlegen

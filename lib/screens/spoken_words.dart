@@ -54,7 +54,7 @@ const spokenWordStarts = <String, List<int>>{
   ],
   'audio/onboarding/goals.wav': [20, 444, 847, 1008, 1411, 1653, 1976],
   'audio/onboarding/goals_reply_a.wav': [
-    101, 966, 1147, 1409, 1530, 1831, 1972,
+    161, 986, 1248, 1590, 1771, 2315, 2657, 2818, 3019,
   ],
   'audio/onboarding/goals_reply_b.wav': [
     60, 340, 1221, 1441, 1782, 1962, 2362, 2642, 2783, 2943, 3343, 3683, 4544,
@@ -64,7 +64,7 @@ const spokenWordStarts = <String, List<int>>{
     40, 221, 341, 1203, 1403, 1624, 1764, 1985, 2586, 2827, 3148, 3849, 4270,
     4391, 4571, 4772, 5072,
   ],
-  'audio/onboarding/style.wav': [161, 502, 964, 1346, 1487],
+  'audio/onboarding/style.wav': [100, 401, 823, 964, 1204],
   'audio/onboarding/closing.wav': [
     60, 1104, 1285, 1425, 1526, 1666, 2027, 2268, 2449, 2770, 2891, 3152, 3332,
     3754, 4336, 4978, 5159, 5420, 5581, 5962,
