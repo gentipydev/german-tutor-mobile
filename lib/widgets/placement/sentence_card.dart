@@ -4,20 +4,25 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../placement/placement_items.dart';
+import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
+import '../light.dart';
+import '../speech_bubble.dart';
 import '../spoken_language.dart';
 import 'answer_card.dart';
 import 'placement_metrics.dart';
 import 'sentence_flow.dart';
 
-/// A gap or build card's sentence: a light paper card that closes up around
-/// the words put into it (2026-12-10).
+/// A gap or build card's sentence: a light paper card, the same paper as
+/// Nico's bubble, that closes up around the words put into it (2026-12-10).
 ///
 /// The words themselves are the cards that fly into the slots; this draws
-/// the paper, the sentence's own words and the empty slots (dashed pills),
-/// each where [SentenceFlow.layout] puts it for [fills], and glides them
-/// there over [move] when [fills] change: the same time and curve as the
-/// card on its way, so word, slot and sentence arrive together.
+/// the paper, the sentence's own words and the empty slots (soft pills with
+/// a thin line; dashed until 2026-12-14), each where [SentenceFlow.layout]
+/// puts it for [fills], and glides them there over [move] when [fills]
+/// change: the same time and curve as the card on its way, so word, slot and
+/// sentence arrive together. A slot that moves to another line comes up
+/// there instead of sliding across the others.
 ///
 /// It fills the room kept for it ([SentenceFlow.reserve], times [scale]),
 /// the paper top-centred in it.
@@ -27,12 +32,13 @@ class SentenceCard extends StatelessWidget {
     required this.item,
     required this.flow,
     required this.fills,
-    required this.dashed,
+    required this.empty,
     required this.move,
-    this.curve = Curves.easeOutCubic,
+    this.curve = AppMotion.settle,
     this.scale = 1,
     this.breath,
     this.expecting,
+    this.ring,
   });
 
   final PlacementItem item;
@@ -41,8 +47,8 @@ class SentenceCard extends StatelessWidget {
   /// One per slot: the width of the card in it (unscaled), null if empty.
   final List<double?> fills;
 
-  /// One per slot: whether its dashes show (they go as a card lands).
-  final List<bool> dashed;
+  /// One per slot: whether it shows as empty (that goes as a card lands).
+  final List<bool> empty;
 
   /// How long a change of [fills] takes.
   final Duration move;
@@ -57,10 +63,16 @@ class SentenceCard extends StatelessWidget {
   /// A word is held down: the empty slots brighten for it.
   final ValueListenable<bool>? expecting;
 
+  /// The ring of light leaving the paper once as this runs 0 → 1 (a sentence
+  /// built right); null: none.
+  final Animation<double>? ring;
+
+  /// The paper's corners.
+  static const radius = 20.0;
+
   @override
   Widget build(BuildContext context) {
     final scheme = context.colors;
-    final dark = scheme.brightness == Brightness.dark;
     final laid = flow.layout(fills);
     final reserve = flow.reserve;
     final left = (reserve.width - laid.size.width) / 2;
@@ -75,15 +87,15 @@ class SentenceCard extends StatelessWidget {
       rect: Offset(left, 0) & laid.size,
       duration: move,
       curve: curve,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: dark
-              ? scheme.surfaceContainerHigh.withValues(alpha: 0.9)
-              : scheme.surfaceContainerLowest.withValues(alpha: 0.92),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: scheme.onSurface.withValues(alpha: dark ? 0.14 : 0.08),
-            width: 0.5,
+      child: LightRing(
+        progress: ring ?? kAlwaysDismissedAnimation,
+        color: context.tutorColors.success,
+        radius: radius,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: SpeechBubble.fillFor(scheme),
+            borderRadius: BorderRadius.circular(radius),
+            boxShadow: SpeechBubble.shadowsFor(scheme),
           ),
         ),
       ),
@@ -132,17 +144,22 @@ class SentenceCard extends StatelessWidget {
                       duration: move,
                       curve: curve,
                       child: AnimatedOpacity(
-                        opacity: dashed[i] ? 1 : 0,
+                        opacity: empty[i] ? 1 : 0,
                         duration: move,
                         // Out as the card lands; back in at once.
-                        curve: dashed[i]
+                        curve: empty[i]
                             ? const Interval(0, 0.5)
                             : const Interval(0.5, 1),
-                        child: _Slot(
-                          color: scheme.primary,
-                          breath: breath,
-                          expecting: expecting,
-                          phase: i * 0.31,
+                        child: _ComesUp(
+                          // Another line: it comes up there.
+                          key: ValueKey(laid.slots[i].top),
+                          after: move,
+                          child: _Slot(
+                            color: scheme.primary,
+                            breath: breath,
+                            expecting: expecting,
+                            phase: i * 0.31,
+                          ),
                         ),
                       ),
                     ),
@@ -156,8 +173,50 @@ class SentenceCard extends StatelessWidget {
   }
 }
 
-/// An empty slot: a dashed pill, as tall as a seated card, breathing a
-/// little and brighter while a word is held.
+/// Brings [child] up over the later part of [after], once, as it's put in
+/// (a slot on its new line); at once if [after] is zero then.
+class _ComesUp extends StatefulWidget {
+  const _ComesUp({super.key, required this.after, required this.child});
+
+  final Duration after;
+  final Widget child;
+
+  @override
+  State<_ComesUp> createState() => _ComesUpState();
+}
+
+class _ComesUpState extends State<_ComesUp>
+    with SingleTickerProviderStateMixin {
+  late final _in = AnimationController(vsync: this, duration: widget.after);
+  late final _shown = CurvedAnimation(
+    parent: _in,
+    curve: const Interval(0.4, 1, curve: Curves.easeOut),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.after == Duration.zero) {
+      _in.value = 1;
+    } else {
+      _in.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _shown.dispose();
+    _in.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      FadeTransition(opacity: _shown, child: widget.child);
+}
+
+/// An empty slot: a soft pill with a thin line, as tall as a seated card,
+/// breathing a little and brighter while a word is held.
 class _Slot extends StatelessWidget {
   const _Slot({
     required this.color,
@@ -171,65 +230,56 @@ class _Slot extends StatelessWidget {
   final ValueListenable<bool>? expecting;
   final double phase;
 
-  /// How strong the dashes are: at rest, breathing between the two; held.
-  static const _low = 0.35, _high = 0.6, _held = 0.85, _still = 0.45;
+  /// How full it is: at rest, breathing between the two; held; still.
+  static const _low = 0.05, _high = 0.10, _held = 0.18, _still = 0.08;
+
+  /// Its line, at rest and while a word is held.
+  static const _line = 0.45, _heldLine = 0.7;
   static const _period = 2.6;
 
   @override
   Widget build(BuildContext context) {
     final breath = this.breath;
     final expecting = this.expecting;
-    final listen = Listenable.merge([breath, expecting]);
     return Padding(
       padding: const EdgeInsets.symmetric(
         vertical: PlacementCard.seatedInset / 2,
       ),
       child: AnimatedBuilder(
-        animation: listen,
+        animation: Listenable.merge([breath, expecting]),
         builder: (context, _) {
-          final double alpha;
-          if (expecting?.value ?? false) {
-            alpha = _held;
-          } else if (breath == null) {
-            alpha = _still;
-          } else {
-            final wave = math.sin(
-              2 * math.pi * (breath.value / _period + phase),
-            );
-            alpha = _low + (_high - _low) * (0.5 + 0.5 * wave);
-          }
-          return CustomPaint(
-            painter: _SlotPainter(color.withValues(alpha: alpha)),
+          final rest = breath == null
+              ? _still
+              : _low +
+                    (_high - _low) *
+                        (0.5 +
+                            0.5 *
+                                math.sin(
+                                  2 *
+                                      math.pi *
+                                      (breath.value / _period + phase),
+                                ));
+          return TweenAnimationBuilder<double>(
+            tween: Tween(end: expecting?.value ?? false ? 1 : 0),
+            duration: context.motion(AppMotion.quick),
+            builder: (context, held, child) => DecoratedBox(
+              decoration: ShapeDecoration(
+                color: color.withValues(alpha: rest + (_held - rest) * held),
+                shape: StadiumBorder(
+                  side: BorderSide(
+                    color: color.withValues(
+                      alpha: _line + (_heldLine - _line) * held,
+                    ),
+                    width: Hairline.state,
+                  ),
+                ),
+              ),
+              child: child,
+            ),
+            child: const SizedBox.expand(),
           );
         },
       ),
     );
   }
-}
-
-class _SlotPainter extends CustomPainter {
-  _SlotPainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rrect = RRect.fromRectAndRadius(
-      (Offset.zero & size).deflate(0.6),
-      Radius.circular(size.height / 2),
-    );
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2;
-    const dash = 5.0, gap = 4.0;
-    for (final metric in (Path()..addRRect(rrect)).computeMetrics()) {
-      for (var d = 0.0; d < metric.length; d += dash + gap) {
-        canvas.drawPath(metric.extractPath(d, d + dash), paint);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_SlotPainter old) => old.color != color;
 }

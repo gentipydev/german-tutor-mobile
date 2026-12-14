@@ -281,7 +281,7 @@ void main() {
     );
     tester.widget<PlacementCard>(tappable).onTap!();
     await _frames(tester, 900, face: face, place: place);
-    await tester.tap(find.text('Beenden'));
+    await tester.tap(find.byIcon(Icons.close_rounded));
     await _frames(
       tester,
       10000,

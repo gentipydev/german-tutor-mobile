@@ -44,6 +44,10 @@ class SpeechBubble extends StatelessWidget {
       ? scheme.surfaceContainerHigh
       : scheme.surfaceContainerLowest;
 
+  /// Its shadow (the placement check's sentence is on the same paper).
+  static List<BoxShadow> shadowsFor(ColorScheme scheme) =>
+      _shadows(scheme.brightness == Brightness.dark);
+
   static List<BoxShadow> _shadows(bool dark) => [
     // A soft shade, and a closer, fainter one that gives it an edge.
     BoxShadow(
@@ -73,7 +77,7 @@ class SpeechBubble extends StatelessWidget {
         child: DecoratedBox(
           decoration: ShapeDecoration(
             color: fillFor(scheme),
-            shadows: _shadows(scheme.brightness == Brightness.dark),
+            shadows: shadowsFor(scheme),
             shape: const _BubbleShape(),
           ),
           child: Padding(

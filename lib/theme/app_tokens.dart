@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 /// Spacing on a 4-point grid. Use these instead of magic numbers.
@@ -18,6 +20,18 @@ abstract final class Radii {
   static const full = Radius.circular(999);
 }
 
+/// How thick a line may be. A shape has one thin edge; a shape that says
+/// something (picked, right, a gap to fill) has the same edge a hair firmer
+/// and says it with its colour and its fill, never with a thick line
+/// (2026-12-14).
+abstract final class Hairline {
+  /// Around a chip, a card, a button at rest.
+  static const shape = 0.5;
+
+  /// Around one that's picked, right, or waiting for a word.
+  static const state = 0.75;
+}
+
 /// Motion. Named AppMotion to avoid clashing with Flutter's own
 /// `Durations` and `Easing` classes. Wrap durations with
 /// `context.motion(...)` so they respect the system "reduce motion" setting.
@@ -33,6 +47,38 @@ abstract final class AppMotion {
   static const orbAnswer = Duration(milliseconds: 1200);
   static const curve = Curves.easeInOutCubic;
   static const curveEnter = Curves.easeOutCubic;
+
+  /// The first pages' one way to move (2026-12-14): settling into place like
+  /// a spring that never overshoots, soft off the mark, with a long easy
+  /// landing. Answers come in, cards glide and lines draw on it.
+  static const Curve settle = SettleCurve();
+
+  /// How an answer comes in: from [enterRise] lower and [enterScale] of its
+  /// size, over [enter], each [enterStep] after the one before.
+  static const enter = Duration(milliseconds: 420);
+  static const enterStep = Duration(milliseconds: 45);
+  static const enterRise = 10.0;
+  static const enterScale = 0.96;
+
+  /// A ring of light leaving something small (`LightRing`), and the wave that
+  /// leaves from behind Nico across the page (`LightWave`).
+  static const ring = Duration(milliseconds: 900);
+  static const wave = Duration(milliseconds: 1500);
+}
+
+/// A critically damped spring as a curve: half way after a fifth of its time,
+/// nine tenths after half, then easing home. (iOS calls it a smooth spring.)
+class SettleCurve extends Curve {
+  const SettleCurve();
+
+  static const _speed = 8.0;
+  static final _end = _spring(1);
+
+  static double _spring(double t) =>
+      1 - (1 + _speed * t) * math.exp(-_speed * t);
+
+  @override
+  double transformInternal(double t) => _spring(t) / _end;
 }
 
 /// Size of the central tutor orb.

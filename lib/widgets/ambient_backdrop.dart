@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/theme_context.dart';
+import 'light.dart';
 
 class AmbientWash extends StatelessWidget {
   const AmbientWash({super.key, required this.child});
@@ -33,6 +34,7 @@ class AmbientGlow extends StatelessWidget {
     this.level,
     this.drift,
     this.reveal,
+    this.wave,
   });
 
   final Widget child;
@@ -49,6 +51,12 @@ class AmbientGlow extends StatelessWidget {
   /// Fades the glow in and grows it from [revealScale] as this runs 0 → 1,
   /// for an entrance. Null shows the glow fully.
   final Animation<double>? reveal;
+
+  /// A wave of the glow's light leaving from behind [child] across the page,
+  /// once, as this runs 0 → 1 ([LightWave]): Nico's welcome. It is painted
+  /// past this box, over the wash and under [child] and the page's words.
+  /// Null, or with reduce motion: none.
+  final Animation<double>? wave;
 
   /// The glow's size when [reveal] starts (1.0 = full size).
   static const revealScale = 0.92;
@@ -88,6 +96,7 @@ class AmbientGlow extends StatelessWidget {
     final level = context.reduceMotion ? null : this.level;
     final drift = context.reduceMotion ? null : this.drift;
     final reveal = this.reveal;
+    final wave = context.reduceMotion ? null : this.wave;
     final voice = voiceColor(glow, context.theme.brightness);
     Widget halo(double v) => DecoratedBox(
       decoration: BoxDecoration(
@@ -139,6 +148,19 @@ class AmbientGlow extends StatelessWidget {
             child: light,
           ),
         ),
+        if (wave != null)
+          IgnorePointer(
+            child: RepaintBoundary(
+              child: CustomPaint(
+                // The glow's own light, a little warmed: his voice is lighting
+                // the glow at the same time.
+                painter: LightWavePainter(
+                  progress: wave,
+                  color: Color.lerp(glow, voice, 0.35)!,
+                ),
+              ),
+            ),
+          ),
         RepaintBoundary(child: child),
       ],
     );

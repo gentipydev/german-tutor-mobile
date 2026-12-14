@@ -107,13 +107,16 @@ import 'spoken_progress.dart';
 ///   cut short, or without his voice, they're all lit at once; the English
 ///   under them is never dimmed;
 /// - on the full path, three progress dots at the top say where the learner
-///   is ([ProgressDots]): the question asked now a short pill, each filled
-///   with a little pop as it's answered; they leave with the closing line's
-///   words. The brief path (one question) has none;
+///   is ([ProgressDots]): the question they're on a short pill, which slides
+///   on as they answer, the answered ones filled; they leave with the
+///   closing line's words. The brief path (one question) has none;
 /// - his glow warms with his voice, as on the tutor page;
 /// - a pick is felt and seen ([AnswerChip]): a light tick, the tint
-///   spreading from the finger, a check on the picks of a question that
-///   takes several.
+///   spreading from the finger.
+///
+/// Calmer since 2026-12-14: its words and answers settle into place, one
+/// after the other, on one curve without a bounce ([AppMotion.settle],
+/// [AppMotion.enter]); they used to pop in.
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({
     super.key,
@@ -208,16 +211,12 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   /// after the other, as on the sign-in page.
   static const _bridgeSpeakAtMs = 300;
   static const _offersLeadMs = 100;
-  static const _offerInMs = 350;
-  static const _offerStepMs = 60;
 
   // The reveal, within [_reveal]: the question, its hint, then each answer.
   static const _revealMs = 800;
   static const _questionInMs = (0, 450);
   static const _hintInMs = (100, 500);
   static const _answersFromMs = 150;
-  static const _answerStepMs = 60;
-  static const _answerInMs = 350;
 
   /// His reply comes in, in its bubble, over this long, within [_reveal];
   /// it leaves with the words ([_clear]).
@@ -383,7 +382,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   );
   late final _questionIn = _span(_questionInMs);
   late final _hintIn = _span(_hintInMs);
-  late final _replyIn = _span((0, _replyInMs));
+  late final _replyIn = _span((0, _replyInMs), curve: AppMotion.curveEnter);
   late final List<Animation<double>> _answerIn = [
     for (var i = 0; i < CefrLevel.values.length; i++) _span(_answerSpan(i)),
   ];
@@ -391,9 +390,8 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   /// The bridge's answers, coming in with his voice.
   late final _offersIn = AnimationController(
     vsync: this,
-    duration: Duration(
-      milliseconds: _offerInMs + (_Offer.values.length - 1) * _offerStepMs,
-    ),
+    duration:
+        AppMotion.enter + AppMotion.enterStep * (_Offer.values.length - 1),
   );
 
   late final List<Animation<double>> _offerIn = [
@@ -401,9 +399,11 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       CurvedAnimation(
         parent: _offersIn,
         curve: Interval(
-          i * _offerStepMs / _offersIn.duration!.inMilliseconds,
-          (i * _offerStepMs + _offerInMs) / _offersIn.duration!.inMilliseconds,
-          curve: AppMotion.curveEnter,
+          (AppMotion.enterStep * i).inMilliseconds /
+              _offersIn.duration!.inMilliseconds,
+          (AppMotion.enterStep * i + AppMotion.enter).inMilliseconds /
+              _offersIn.duration!.inMilliseconds,
+          curve: AppMotion.settle,
         ),
       ),
   ];
@@ -430,18 +430,15 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   late final _replyShown = AnimationMin<double>(_replyIn, _wordsStay);
 
   static (int, int) _answerSpan(int i) {
-    final from = _answersFromMs + i * _answerStepMs;
-    return (from, from + _answerInMs);
+    final from = _answersFromMs + i * AppMotion.enterStep.inMilliseconds;
+    return (from, from + AppMotion.enter.inMilliseconds);
   }
 
-  Animation<double> _span((int, int) ms) => CurvedAnimation(
-    parent: _reveal,
-    curve: Interval(
-      ms.$1 / _revealMs,
-      ms.$2 / _revealMs,
-      curve: AppMotion.curveEnter,
-    ),
-  );
+  Animation<double> _span((int, int) ms, {Curve curve = AppMotion.settle}) =>
+      CurvedAnimation(
+        parent: _reveal,
+        curve: Interval(ms.$1 / _revealMs, ms.$2 / _revealMs, curve: curve),
+      );
 
   TutorMood get _mood => _carried ?? _base;
 
@@ -1203,13 +1200,13 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     );
   }
 
-  /// The full path's progress dots, at the top: the question asked now a
-  /// short pill, the answered ones filled. The brief path (one question) has
-  /// none.
+  /// The full path's progress dots, at the top: the question the learner is
+  /// on a short pill, the answered ones filled; as they answer, the pill
+  /// slides on to the next. The brief path (one question) has none.
   Widget? _dots() {
     if (_offer != _Offer.full) return null;
-    final at = _dotted.indexOf(_step);
     final answered = _reply != null || _movedOn;
+    final on = _dotted.indexOf(_step) + (answered ? 1 : 0);
     return IgnorePointer(
       child: Padding(
         padding: const EdgeInsets.only(
@@ -1225,9 +1222,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             child: ProgressDots(
               marks: [
                 for (var i = 0; i < _dotted.length; i++)
-                  i < at || (i == at && answered)
+                  i < on
                       ? StepMark.done
-                      : i == at
+                      : i == on
                       ? StepMark.current
                       : StepMark.waiting,
               ],
@@ -1407,8 +1404,8 @@ class _Deck extends StatelessWidget {
   }
 }
 
-/// An answer coming in: it pops in from a little smaller, as the sign-in
-/// buttons do, and takes taps once it's [ready] of the way in.
+/// An answer coming in: it settles up into place, and takes taps once it's
+/// [ready] of the way in.
 class _AnswerIn extends StatelessWidget {
   const _AnswerIn({
     required this.progress,
@@ -1426,7 +1423,12 @@ class _AnswerIn extends StatelessWidget {
       animation: progress,
       builder: (context, child) =>
           IgnorePointer(ignoring: progress.value < ready, child: child),
-      child: Rise(progress: progress, rise: 6, fromScale: 0.8, child: child),
+      child: Rise(
+        progress: progress,
+        rise: AppMotion.enterRise,
+        fromScale: AppMotion.enterScale,
+        child: child,
+      ),
     );
   }
 }

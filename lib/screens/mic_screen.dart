@@ -140,8 +140,6 @@ class _MicScreenState extends State<MicScreen> with TickerProviderStateMixin {
   /// The buttons: in this long before the word they come in on, one after
   /// the other, taking taps once [_readyShare] of the way in.
   static const _buttonsLeadMs = 100;
-  static const _buttonInMs = 350;
-  static const _buttonStepMs = 60;
   static const _readyShare = 0.6;
 
   /// He has asked: a moment later encouraging, and looking down at the
@@ -259,16 +257,18 @@ class _MicScreenState extends State<MicScreen> with TickerProviderStateMixin {
   );
   late final _buttonsIn = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: _buttonInMs + _buttonStepMs),
+    duration: AppMotion.enter + AppMotion.enterStep,
   );
   late final List<Animation<double>> _buttonIn = [
     for (var i = 0; i < 2; i++)
       CurvedAnimation(
         parent: _buttonsIn,
         curve: Interval(
-          i * _buttonStepMs / (_buttonInMs + _buttonStepMs),
-          (i * _buttonStepMs + _buttonInMs) / (_buttonInMs + _buttonStepMs),
-          curve: AppMotion.curveEnter,
+          (AppMotion.enterStep * i).inMilliseconds /
+              _buttonsIn.duration!.inMilliseconds,
+          (AppMotion.enterStep * i + AppMotion.enter).inMilliseconds /
+              _buttonsIn.duration!.inMilliseconds,
+          curve: AppMotion.settle,
         ),
       ),
   ];
@@ -1186,8 +1186,8 @@ class _MicBand extends StatelessWidget {
   }
 }
 
-/// A button coming in: it pops in from a little smaller, as onboarding's
-/// answers do, and takes taps (and shows to screen readers) once it's
+/// A button coming in: it settles up into place, as onboarding's answers
+/// do, and takes taps (and shows to screen readers) once it's
 /// [ready] of the way in.
 class _ButtonIn extends StatelessWidget {
   const _ButtonIn({
@@ -1211,7 +1211,12 @@ class _ButtonIn extends StatelessWidget {
           child: child,
         ),
       ),
-      child: Rise(progress: progress, rise: 6, fromScale: 0.8, child: child),
+      child: Rise(
+        progress: progress,
+        rise: AppMotion.enterRise,
+        fromScale: AppMotion.enterScale,
+        child: child,
+      ),
     );
   }
 }

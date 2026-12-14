@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/placement/placement_items.dart';
@@ -43,13 +45,7 @@ typedef _Laid = ({
   List<Size> cards,
 });
 
-_Laid _lay(
-  BuildContext context,
-  Size safe,
-  double scale,
-  PlacementItem item,
-  int seed,
-) {
+_Laid _lay(BuildContext context, Size safe, double scale, PlacementItem item) {
   final text = Theme.of(context).textTheme;
   final scaler = TextScaler.linear(scale);
   final stage = StageGeometry.of(safe, TutorStage.bandExtent(context));
@@ -83,7 +79,6 @@ _Laid _lay(
     prompt: prompt,
     cards: cards,
     unsure: PlacementMetrics.unsure(text: text, scaler: scaler),
-    seed: seed,
   );
   return (layout: layout, stage: stage, prompt: prompt, cards: cards);
 }
@@ -104,72 +99,68 @@ void main() {
       final context = tester.element(find.byKey(const Key('ctx')));
       for (final screen in _screens) {
         for (final item in PlacementItems.all) {
-          for (final seed in [1, 2, 3]) {
-            final laid = _lay(context, screen.size, scale, item, seed);
-            final where =
-                '${screen.name} ${item.id} seed $seed '
-                '(${laid.layout.template})';
-            final rects = [for (final s in laid.layout.all) s.rect];
-            final shrunk = laid.layout.scale < 1;
-            final up = laid.layout.template.endsWith('+up');
-            for (final (i, r) in rects.indexed) {
-              expect(r.left, greaterThanOrEqualTo(0), reason: where);
+          final laid = _lay(context, screen.size, scale, item);
+          final where = '${screen.name} ${item.id} (${laid.layout.template})';
+          final rects = [for (final s in laid.layout.all) s.rect];
+          final shrunk = laid.layout.scale < 1;
+          final up = laid.layout.template.endsWith('+up');
+          for (final (i, r) in rects.indexed) {
+            expect(r.left, greaterThanOrEqualTo(0), reason: where);
+            expect(
+              r.right,
+              lessThanOrEqualTo(screen.size.width),
+              reason: where,
+            );
+            if (up && i == rects.length - 1) {
+              // "Weiß nicht" up in the top bar, left of the progress dots.
+              expect(r.top, greaterThanOrEqualTo(0), reason: where);
+              expect(r.bottom, lessThanOrEqualTo(48), reason: where);
               expect(
                 r.right,
-                lessThanOrEqualTo(screen.size.width),
-                reason: where,
+                lessThan(screen.size.width / 2 - 45),
+                reason: '$where: over the dots',
               );
-              if (up && i == rects.length - 1) {
-                // "Weiß nicht" up in the top bar, left of the progress dots.
-                expect(r.top, greaterThanOrEqualTo(0), reason: where);
-                expect(r.bottom, lessThanOrEqualTo(48), reason: where);
-                expect(
-                  r.right,
-                  lessThan(screen.size.width / 2 - 45),
-                  reason: '$where: over the dots',
-                );
-                continue;
-              }
-              expect(r.top, greaterThanOrEqualTo(44), reason: where);
-              expect(
-                r.bottom,
-                lessThanOrEqualTo(screen.size.height),
-                reason: where,
-              );
-              expect(
-                NicoOutline.clear(r, laid.stage),
-                isTrue,
-                reason: '$where: card $i over Nico',
-              );
-              expect(
-                r.overlaps(laid.layout.prompt),
-                isFalse,
-                reason: '$where: card $i over the prompt',
-              );
-              for (final other in rects.sublist(0, i)) {
-                expect(
-                  r.overlaps(other),
-                  isFalse,
-                  reason: '$where: cards overlap',
-                );
-              }
+              continue;
             }
-            // Only large text, small phones or long replies may need the
-            // cards shrunk, and replies never below two thirds.
-            final roomy = screen.name != 'small Android' && screen.name != 'SE';
-            if (scale <= 1.3 && roomy) {
-              // Long replies and a build's sentence of slots may shrink a
-              // little; picture and gap cards never.
-              if (item.kind == PlacementKind.talk ||
-                  item.kind == PlacementKind.build) {
-                expect(
-                  laid.layout.scale,
-                  greaterThanOrEqualTo(0.65),
-                  reason: where,
-                );
-              } else {
-                expect(shrunk, isFalse, reason: '$where shrank');
-              }
+            expect(r.top, greaterThanOrEqualTo(44), reason: where);
+            expect(
+              r.bottom,
+              lessThanOrEqualTo(screen.size.height),
+              reason: where,
+            );
+            expect(
+              NicoOutline.clear(r, laid.stage),
+              isTrue,
+              reason: '$where: card $i over Nico',
+            );
+            expect(
+              r.overlaps(laid.layout.prompt),
+              isFalse,
+              reason: '$where: card $i over the prompt',
+            );
+            for (final other in rects.sublist(0, i)) {
+              expect(
+                r.overlaps(other),
+                isFalse,
+                reason: '$where: cards overlap',
+              );
+            }
+          }
+          // Only large text, small phones or long replies may need the
+          // cards shrunk, and replies never below two thirds.
+          final roomy = screen.name != 'small Android' && screen.name != 'SE';
+          if (scale <= 1.3 && roomy) {
+            // Long replies and a build's sentence of slots may shrink a
+            // little; picture and gap cards never.
+            if (item.kind == PlacementKind.talk ||
+                item.kind == PlacementKind.build) {
+              expect(
+                laid.layout.scale,
+                greaterThanOrEqualTo(0.65),
+                reason: where,
+              );
+            } else {
+              expect(shrunk, isFalse, reason: '$where shrank');
             }
           }
         }
@@ -177,8 +168,9 @@ void main() {
     });
   }
 
-  testWidgets('on common phones the cards spread out beside him, not in a '
-      'grid under him', (tester) async {
+  testWidgets('on common phones the pictures are dispersed around him, not in '
+      'a grid: two beside his jaw, two under his question; composed, not '
+      'thrown: each pair level, and balanced about the middle', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light,
@@ -186,51 +178,42 @@ void main() {
       ),
     );
     final context = tester.element(find.byKey(const Key('ctx')));
-    for (final screen in _screens.where(
-      (s) => s.name == '390' || s.name == 'Pro Max',
-    )) {
-      var beside = 0, layouts = 0;
+    for (final screen in [
+      ..._screens.where((s) => s.name == '390' || s.name == 'Pro Max'),
+      (name: '17 Pro', size: const Size(402, 778)),
+      (name: 'Pixel', size: const Size(412, 840)),
+    ]) {
       for (final item in PlacementItems.all.where(
         (i) => i.kind == PlacementKind.picture,
       )) {
-        for (final seed in [1, 2, 3, 4, 5, 6]) {
-          final laid = _lay(context, screen.size, 1, item, seed);
-          layouts++;
-          if (laid.layout.template.startsWith('diamond')) {
-            beside++;
-            // A pair: one on each side of him, above the band, level with
-            // each other; never one alone.
-            final pockets = [
-              for (final s in laid.layout.cards)
-                if (s.rect.bottom < laid.stage.bandTop) s.rect,
-            ];
-            expect(pockets, hasLength(2), reason: '${item.id} seed $seed');
-            final middle = screen.size.width / 2;
-            expect(
-              pockets.where((r) => r.center.dx < middle),
-              hasLength(1),
-              reason: 'one on each side',
-            );
-            expect(
-              (pockets[0].top - pockets[1].top).abs(),
-              lessThan(24),
-              reason: 'level with each other',
-            );
-          }
+        final laid = _lay(context, screen.size, 1, item);
+        final where = '${screen.name} ${item.id}';
+        expect(laid.layout.template, 'diamond', reason: where);
+        final rects = [for (final s in laid.layout.cards) s.rect];
+        final beside = rects
+            .where((r) => r.bottom < laid.stage.bandTop)
+            .toList();
+        final under = rects
+            .where((r) => r.top >= laid.layout.prompt.bottom)
+            .toList();
+        expect(beside, hasLength(2), reason: where);
+        expect(under, hasLength(2), reason: where);
+        final middle = screen.size.width / 2;
+        for (final pair in [beside, under]) {
+          expect(pair[0].top, pair[1].top, reason: '$where: level');
+          expect(
+            (pair[0].center.dx + pair[1].center.dx) / 2,
+            closeTo(middle, 0.01),
+            reason: '$where: balanced',
+          );
+          expect(pair[0].center.dx, lessThan(middle), reason: where);
         }
       }
-      expect(
-        beside,
-        layouts,
-        reason:
-            '${screen.name}: every picture layout '
-            'puts cards beside him',
-      );
     }
   });
 
-  testWidgets('a sentence\'s words are together under it, and "Weiß nicht" '
-      'lies level, centred under the cards', (tester) async {
+  testWidgets('every row and column is balanced about the middle of the page, '
+      'for every item on every screen', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light,
@@ -240,35 +223,98 @@ void main() {
     final context = tester.element(find.byKey(const Key('ctx')));
     for (final screen in _screens) {
       for (final item in PlacementItems.all) {
-        for (final seed in [1, 2, 3, 4, 5, 6]) {
-          final laid = _lay(context, screen.size, 1, item, seed);
-          final where =
-              '${screen.name} ${item.id} seed $seed '
-              '(${laid.layout.template})';
-          expect(laid.layout.unsure.angle, 0, reason: where);
-          if (!laid.layout.template.endsWith('+up')) {
+        final laid = _lay(context, screen.size, 1, item);
+        final where = '${screen.name} ${item.id} (${laid.layout.template})';
+        final middle = screen.size.width / 2;
+        final rects = [for (final s in laid.layout.cards) s.rect];
+        // Cards that share a row (the arc's middle ones hang 12 lower).
+        final rows = <List<Rect>>[];
+        for (final r in rects) {
+          final row = rows
+              .where((row) => (row.first.top - r.top).abs() <= 12.01)
+              .firstOrNull;
+          row == null ? rows.add([r]) : row.add(r);
+        }
+        for (final row in rows) {
+          final left = row.map((r) => r.left).reduce(math.min);
+          final right = row.map((r) => r.right).reduce(math.max);
+          expect((left + right) / 2, closeTo(middle, 0.5), reason: where);
+        }
+        if (item.kind == PlacementKind.talk) {
+          expect(rows, hasLength(rects.length), reason: '$where: one a row');
+        }
+      }
+    }
+  });
+
+  testWidgets('a card comes in from close by and from his question, never '
+      'across him', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: const SizedBox(key: Key('ctx')),
+      ),
+    );
+    final context = tester.element(find.byKey(const Key('ctx')));
+    for (final screen in _screens) {
+      for (final item in PlacementItems.all) {
+        final laid = _lay(context, screen.size, 1, item);
+        final ask = laid.layout.prompt.center;
+        for (final slot in laid.layout.all) {
+          final where = '${screen.name} ${item.id}';
+          final there = slot.rect.center;
+          expect((slot.from - there).distance, lessThan(25), reason: where);
+          if (slot.rect.bottom < laid.stage.bandTop && slot.rect.top > 48) {
+            // Beside him: straight up.
+            expect(slot.from.dx, there.dx, reason: where);
+            expect(slot.from.dy, greaterThan(there.dy), reason: where);
+          } else if (slot.rect.top >= laid.layout.prompt.bottom) {
             expect(
-              laid.layout.unsure.rect.center.dx,
-              closeTo(screen.size.width / 2, 0.5),
+              (slot.from - ask).distance,
+              lessThan((there - ask).distance),
               reason: where,
             );
-            for (final card in laid.layout.cards) {
-              expect(
-                laid.layout.unsure.rect.top,
-                greaterThanOrEqualTo(card.rect.top),
-                reason: '$where: under the cards',
-              );
-            }
           }
-          if (item.kind == PlacementKind.gap ||
-              item.kind == PlacementKind.build) {
-            for (final card in laid.layout.cards) {
-              expect(
-                card.rect.top,
-                greaterThanOrEqualTo(laid.layout.prompt.bottom),
-                reason: '$where: a word beside him',
-              );
-            }
+        }
+      }
+    }
+  });
+
+  testWidgets('a sentence\'s words are together under it, and "Weiß nicht" '
+      'lies centred under the cards', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: const SizedBox(key: Key('ctx')),
+      ),
+    );
+    final context = tester.element(find.byKey(const Key('ctx')));
+    for (final screen in _screens) {
+      for (final item in PlacementItems.all) {
+        final laid = _lay(context, screen.size, 1, item);
+        final where = '${screen.name} ${item.id} (${laid.layout.template})';
+        if (!laid.layout.template.endsWith('+up')) {
+          expect(
+            laid.layout.unsure.rect.center.dx,
+            closeTo(screen.size.width / 2, 0.5),
+            reason: where,
+          );
+          for (final card in laid.layout.cards) {
+            expect(
+              laid.layout.unsure.rect.top,
+              greaterThanOrEqualTo(card.rect.top),
+              reason: '$where: under the cards',
+            );
+          }
+        }
+        if (item.kind == PlacementKind.gap ||
+            item.kind == PlacementKind.build) {
+          for (final card in laid.layout.cards) {
+            expect(
+              card.rect.top,
+              greaterThanOrEqualTo(laid.layout.prompt.bottom),
+              reason: '$where: a word beside him',
+            );
           }
         }
       }
@@ -291,42 +337,38 @@ void main() {
       (name: 'tall Android', size: const Size(360, 752)),
     ]) {
       for (final item in PlacementItems.all) {
-        for (final seed in [1, 2, 3, 4]) {
-          final laid = _lay(context, screen.size, 1, item, seed);
-          final before = CardField.layout(
-            stage: laid.stage.ungrown,
-            kind: item.kind,
-            prompt: laid.prompt,
-            cards: laid.cards,
-            unsure: laid.layout.unsure.rect.size / laid.layout.scale,
-            seed: seed,
-          );
-          final where = '${screen.name} ${item.id} seed $seed';
-          expect(laid.layout.template, before.template, reason: where);
-          expect(laid.layout.prompt, before.prompt, reason: where);
-          for (final (i, slot) in laid.layout.all.indexed) {
-            final was = before.all[i].rect;
-            if (was.bottom < laid.stage.bandTop && was.top > 48) {
-              expect(
-                (slot.rect.center - was.center).distance,
-                lessThan(16),
-                reason: '$where: card $i beside him',
-              );
-            } else {
-              expect(
-                slot.rect,
-                rectMoreOrLessEquals(was),
-                reason: '$where: card $i',
-              );
-            }
+        final laid = _lay(context, screen.size, 1, item);
+        final before = CardField.layout(
+          stage: laid.stage.ungrown,
+          kind: item.kind,
+          prompt: laid.prompt,
+          cards: laid.cards,
+          unsure: laid.layout.unsure.rect.size / laid.layout.scale,
+        );
+        final where = '${screen.name} ${item.id}';
+        expect(laid.layout.template, before.template, reason: where);
+        expect(laid.layout.prompt, before.prompt, reason: where);
+        for (final (i, slot) in laid.layout.all.indexed) {
+          final was = before.all[i].rect;
+          if (was.bottom < laid.stage.bandTop && was.top > 48) {
+            expect(
+              (slot.rect.center - was.center).distance,
+              lessThan(16),
+              reason: '$where: card $i beside him',
+            );
+          } else {
+            expect(
+              slot.rect,
+              rectMoreOrLessEquals(was),
+              reason: '$where: card $i',
+            );
           }
         }
       }
     }
   });
 
-  testWidgets('the same sizes and seed give the same layout; another seed, '
-      'another constellation', (tester) async {
+  testWidgets('the same sizes give the same layout', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light,
@@ -334,23 +376,10 @@ void main() {
       ),
     );
     final context = tester.element(find.byKey(const Key('ctx')));
-    final item = PlacementItems.byId('p_hund');
-    final a = _lay(context, const Size(440, 863), 1, item, 7).layout;
-    final b = _lay(context, const Size(440, 863), 1, item, 7).layout;
-    expect([for (final s in a.all) s.rect], [for (final s in b.all) s.rect]);
-    final others = {
-      for (final seed in [1, 2, 3, 4, 5, 6, 8, 9])
-        [
-          for (final s in _lay(
-            context,
-            const Size(440, 863),
-            1,
-            item,
-            seed,
-          ).layout.all)
-            s.rect.topLeft,
-        ].join(),
-    };
-    expect(others.length, greaterThan(4), reason: 'layouts vary by seed');
+    for (final item in PlacementItems.all) {
+      final a = _lay(context, const Size(440, 863), 1, item).layout;
+      final b = _lay(context, const Size(440, 863), 1, item).layout;
+      expect([for (final s in a.all) s.rect], [for (final s in b.all) s.rect]);
+    }
   });
 }

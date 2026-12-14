@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
-import 'package:lottie/lottie.dart';
 
 import '../learner/learner_profile.dart';
 import '../placement/placement_estimate.dart';
@@ -18,12 +17,10 @@ import '../widgets/answer_chip.dart';
 import '../widgets/continue_button.dart';
 import '../widgets/placement/answer_card.dart';
 import '../widgets/placement/card_field.dart';
-import '../widgets/placement/dot_path.dart';
-import '../widgets/placement/level_badge.dart';
+import '../widgets/placement/level_arc.dart';
 import '../widgets/placement/placement_metrics.dart';
 import '../widgets/placement/sentence_card.dart';
 import '../widgets/placement/sentence_flow.dart';
-import '../widgets/placement/sparkle_burst.dart';
 import '../widgets/progress_dot.dart';
 import '../widgets/rise.dart';
 import '../widgets/speech_bubble.dart';
@@ -54,38 +51,45 @@ import 'spoken_progress.dart';
 ///
 /// He starts each question first; its words and cards come in on his first
 /// words (the user's ask, 2026-12-10: the learner hears him, then looks at
-/// the options). The cards are dealt in from the page's edges and settle
-/// around him, in the room beside his jaw and in the band under him
-/// ([CardField]), floating a little. After the first question of a kind he
-/// looks them over the way the Lesson demo's "Look at this" does: at the
-/// cluster, then one half and the other (never at one card, so his eyes
-/// never give an answer away); and his eyes follow the learner's finger. A tap: he takes it in, then reacts, right ("Genau!", a nod, a
-/// sparkle on the card), wrong (gently; the right card lights up) or "Weiß
-/// nicht" ("Macht nichts!"); the answered card goes into its progress dot.
+/// the options). The cards come out of his question, one after another, to
+/// their places around him, in the room beside his jaw and in the band under
+/// him ([CardField]), and breathe there a little, together. After the first
+/// question of a kind he looks them over the way the Lesson demo's "Look at
+/// this" does: at the cluster, then one half and the other (never at one
+/// card, so his eyes never give an answer away); and his eyes follow the
+/// learner's finger.
 ///
-/// At the end: "Fertig! Mal sehen…", the dots fly into a badge, his estimate
-/// ("Ich schätze: ungefähr A2…") and how it compares with the level they
-/// gave ([PlacementLines.comparing]); "Los geht's!" hands him on. The
-/// learner's level never changes (the user's decision, 2026-12-10): the
-/// page hands back a [PlacementRecord] to save.
+/// A tap: a word goes into its sentence; a picture or a reply stays where it
+/// is, picked. The others fade back, all alike, while he takes it in: which
+/// one is right, he says. Then he reacts. Right ("Genau!", a nod): the card
+/// turns sage, goes to his question and sends one soft ring of light out.
+/// Wrong (gently), or "Weiß nicht" ("Macht nichts!"): the right card lights
+/// up where it is. Then all of it goes, and the progress pill slides on.
 ///
-/// He stays where and as the page before left him ([TutorPresence],
-/// [TutorStage]); calm, the Lesson screen's moods. With reduce motion the
-/// pauses stay, everything is in place at once, and he doesn't look or
-/// gesture.
+/// At the end: "Fertig! Mal sehen…", and a fine line draws itself, the
+/// levels he can find ([LevelArc]); his estimate ("Ich schätze: ungefähr
+/// A2…") and how it compares with the level they gave
+/// ([PlacementLines.comparing]); "Los geht's!" hands him on. The learner's
+/// level never changes (the user's decision, 2026-12-10): the page hands back
+/// a [PlacementRecord] to save.
 ///
-/// Since 2026-12-12 (first contact):
-/// - the words in his bubble, and the cards' questions in it, light up as he
-///   says them ([SpokenText], `LinePlayer.spoken`);
-/// - the progress dots speak onboarding's language ([ProgressDot]): the card
-///   asked now a short pill, each filled with a little pop as its spark lands;
-///   they come in one after the other as the game starts;
-/// - the estimate is a reveal: as he starts it ("Ich schätze…"), a gauge of
-///   the levels round the medal climbs, the code in the middle rolling up in
-///   a quiet ink, each level a light tick; it lands on his estimate as he
-///   says the level (its word's time in the clip), with a firm tap, the
-///   accent colour and the confetti ([LevelBadge]);
-/// - his glow warms with his voice, as on the tutor page.
+/// The estimate is a reveal: as he starts it, the arc climbs, the code in its
+/// middle rolling up in a quiet ink, each level a light tick; it lands on his
+/// estimate as he says the level (its word's time in the clip), with a firm
+/// tap, the accent colour and a ring of light.
+///
+/// Calm since 2026-12-14 (the user's ask: lighter, not overloaded): things
+/// travel only where the journey means something (a word into its sentence,
+/// a right answer to his question), on one curve without a bounce
+/// ([AppMotion.settle]); light in place of confetti, sparkles and dots
+/// flying round his head.
+///
+/// The words in his bubble, and the cards' questions in it, light up as he
+/// says them ([SpokenText], `LinePlayer.spoken`), and his glow warms with
+/// his voice, as on the tutor page. He stays where and as the page before
+/// left him ([TutorPresence], [TutorStage]); calm, the Lesson screen's
+/// moods. With reduce motion the pauses stay, everything is in place at
+/// once, and he doesn't look or gesture.
 class PlacementScreen extends StatefulWidget {
   const PlacementScreen({
     super.key,
@@ -146,7 +150,6 @@ class _Card {
 
   Rect? to; // where it's going now; null: its slot
   Duration move = Duration.zero;
-  Curve curve = Curves.easeOutCubic;
   double opacity = 1;
   CardLook look = CardLook.idle;
   bool lifted = false;
@@ -184,10 +187,10 @@ class _Round {
   final SentenceFlow? flow;
 
   /// What sits in each slot of the sentence (null: nothing yet), whether
-  /// each slot's dashes show, and how long the sentence takes to follow the
+  /// each slot shows as empty, and how long the sentence takes to follow the
   /// last change.
   late final List<_Card?> fill = List.filled(flow?.slots ?? 0, null);
-  late final List<bool> dashed = List.filled(flow?.slots ?? 0, true);
+  late final List<bool> empty = List.filled(flow?.slots ?? 0, true);
   Duration flowMove = Duration.zero;
   final ({OnboardingLine right, OnboardingLine wrong, OnboardingLine unsure})
   reactions;
@@ -224,15 +227,23 @@ class _PlacementScreenState extends State<PlacementScreen>
   static const _clearTime = Duration(milliseconds: 400);
 
   /// The offer's answers come in this long before their word, one after
-  /// the other, taking taps once [_readyShare] of the way in.
+  /// the other ([AppMotion.enter]), taking taps once [_readyShare] of the way
+  /// in.
   static const _chipsLeadMs = 100;
-  static const _chipInMs = 350;
-  static const _chipStepMs = 60;
   static const _readyShare = 0.6;
 
   /// A card comes in over [_dealMs], each [_dealStepMs] after the last.
   static const _dealMs = 480;
-  static const _dealStepMs = 90;
+  static const _dealStepMs = 60;
+
+  /// While they wait, the cards rise and sink by [_floatBy] points, one breath
+  /// of [_breathS] seconds going through them, each [_lag] of it after the
+  /// one before. A finger down calms them.
+  static const _floatBy = 1.5;
+  static const _breathS = 5.2;
+  static const _lag = 0.08;
+  static const _calmIn = Duration(milliseconds: 180);
+  static const _calmOut = Duration(milliseconds: 500);
 
   /// A card's question: his voice first; its words and cards come in this
   /// long after his first sound is heard.
@@ -262,15 +273,16 @@ class _PlacementScreenState extends State<PlacementScreen>
   static const _eyeContact = Duration(seconds: 2);
   static const _takeInMs = 420;
 
-  /// His question or the sentence comes in.
-  static const _promptIn = Duration(milliseconds: 260);
-
-  /// Moves of a card.
-  static const _toStage = Duration(milliseconds: 420);
+  /// Moves of a card: into the sentence, or to his question; the cards out
+  /// of the running making way for it; and all of it fading as the next card
+  /// comes.
+  static const _toStage = Duration(milliseconds: 480);
+  static const _aside = Duration(milliseconds: 160);
   static const _away = Duration(milliseconds: 300);
 
-  /// The answer's spark, around his head into its progress dot.
-  static const _intoDot = Duration(milliseconds: 560);
+  /// A right answer's ring of light leaves it this long after he reacts, as
+  /// the card gets to his question.
+  static const _ringAtMs = 170;
 
   /// A gap's wrong word steps down; the right one sets off this long after.
   static const _swapMs = 120;
@@ -284,12 +296,9 @@ class _PlacementScreenState extends State<PlacementScreen>
   /// After his reaction, the answer stays this long before it goes.
   static const _holdMs = 500;
 
-  /// The finale: the dots stream around his head and gather where the badge
-  /// will be, a beat, then it grows out of them.
-  static const _dotsFlyMs = 760;
-  static const _dotStepMs = 55;
-  static const _beatMs = 300;
-  static const _popMs = 500;
+  /// The finale: the arc's line draws itself over this long, from "Mal
+  /// sehen…" on.
+  static const _drawMs = 800;
 
   /// After his last line, he settles, and the page goes on.
   static const _afterLastMs = 650;
@@ -301,17 +310,13 @@ class _PlacementScreenState extends State<PlacementScreen>
   /// The progress dots, centred at the top: the app's one progress
   /// language ([ProgressDot]), as onboarding's; they come in one after the
   /// other, [_dotsStepMs] apart, as the game starts.
-  static const _dotSize = ProgressDot.size;
-  static const _dotStep = ProgressDot.step;
-  static const _dotsY = ProgressDots.centreY;
-  static const _sparkSize = 10.0;
   static const _dotsStepMs = 45;
-  static const _dotInMs = 360;
+  static const _dotInMs = 420;
 
-  /// The level reveal: the gauge climbs to just under his estimate, ending
+  /// The level reveal: the arc climbs to just under his estimate, ending
   /// this long before he says the level, and lands on it as he does, over
   /// [_landMs]. Without a level in his words (A0) it lands [_landA0Ms]
-  /// after the badge.
+  /// after he has taken his moment.
   static const _climbEndsBeforeMs = 250;
   static const _landMs = 240;
   static const _landA0Ms = 350;
@@ -319,11 +324,6 @@ class _PlacementScreenState extends State<PlacementScreen>
   /// The bubble's quick change between two lines that follow each other
   /// ([_swap]).
   static const _swapOutMs = 160;
-
-  /// The gathered dots: this big with all of them in, and swelling by this
-  /// much as the badge takes over.
-  static const _gatherSize = 22.0;
-  static const _gatherSwell = 2.6;
 
   // ---- State --------------------------------------------------------------
 
@@ -348,7 +348,6 @@ class _PlacementScreenState extends State<PlacementScreen>
   final _faceKey = GlobalKey();
   final _fieldKey = GlobalKey();
   final _clusterKey = GlobalKey();
-  final _badgeKey = GlobalKey();
 
   _Phase _phase = _Phase.opening;
   bool _begun = false;
@@ -365,13 +364,6 @@ class _PlacementScreenState extends State<PlacementScreen>
     (_) => _DotState.waiting,
   );
 
-  /// The finale's dots on their way: each dot's path and its turn.
-  final _dotFlights = <int, ({DotPath path, int turn})>{};
-
-  /// Where they gather (the badge's middle).
-  Offset? _gatherAt;
-  final _sparks = <_SparkState>[];
-  int _sparkId = 0;
   final _kinds = <PlacementKind>{}; // kinds shown so far
   final _promptCount = <PlacementKind, int>{};
   final _bands = <PlacementBand>{}; // bands shown so far
@@ -379,6 +371,11 @@ class _PlacementScreenState extends State<PlacementScreen>
   int _unsureRun = 0;
   final _turns = <String, int>{}; // reaction rotation
   bool _gameOn = false; // the dots show from "Klar, gerne!" on
+  bool? _taken; // the offer's answer; null: none yet
+
+  /// What he says over the arc, one after the other: the arc keeps room for
+  /// the longest, so it stays where it is as they change.
+  List<OnboardingLine> _lastLines = const [];
   CefrLevel? _estimate;
   PlacementRecord? _record;
 
@@ -407,17 +404,11 @@ class _PlacementScreenState extends State<PlacementScreen>
   );
   late final _chipsIn = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: _chipInMs + _chipStepMs),
+    duration: AppMotion.enter + AppMotion.enterStep,
   );
-  late final _badgeIn = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: _popMs),
-  );
-  late final _sparkle = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 650),
-  );
-  late final _dotsFly = AnimationController(vsync: this);
+
+  /// The ring of light leaving a right answer.
+  late final _ring = AnimationController(vsync: this, duration: AppMotion.ring);
 
   /// The progress dots coming in, one after the other, as the game starts.
   late final _dotsIn = AnimationController(
@@ -427,11 +418,21 @@ class _PlacementScreenState extends State<PlacementScreen>
     ),
   );
 
-  /// The level reveal: how many of the gauge's segments are lit, and
-  /// whether he has said the level; the last level a tick was felt for.
+  /// The level reveal: the arc's line drawing itself, how many of its
+  /// segments are lit, and whether he has said the level; the last level a
+  /// tick was felt for; and the ring of light leaving it.
+  late final _arcIn = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: _drawMs),
+  );
   late final _gauge = AnimationController.unbounded(vsync: this);
+  late final _arcDrawn = _arcIn.drive(CurveTween(curve: AppMotion.curve));
   bool _landed = false;
   int _ticked = -1;
+  late final _levelRing = AnimationController(
+    vsync: this,
+    duration: AppMotion.ring,
+  );
 
   /// His light following his voice, as on the tutor page.
   late final VoiceGlowFollower _glow;
@@ -440,6 +441,13 @@ class _PlacementScreenState extends State<PlacementScreen>
   final _float = ValueNotifier<double>(0);
   late final Ticker _floatTicker = createTicker(
     (elapsed) => _float.value = elapsed.inMicroseconds / 1e6,
+  );
+
+  /// 1: a finger is down, and they're still.
+  late final _calm = AnimationController(
+    vsync: this,
+    duration: _calmIn,
+    reverseDuration: _calmOut,
   );
 
   TutorMood get _mood => _carried ?? _base;
@@ -514,9 +522,10 @@ class _PlacementScreenState extends State<PlacementScreen>
     _reveal.dispose();
     _clear.dispose();
     _chipsIn.dispose();
-    _badgeIn.dispose();
-    _sparkle.dispose();
-    _dotsFly.dispose();
+    _ring.dispose();
+    _arcIn.dispose();
+    _levelRing.dispose();
+    _calm.dispose();
     _dotsIn.dispose();
     _gauge.dispose();
     _glow.dispose();
@@ -642,7 +651,10 @@ class _PlacementScreenState extends State<PlacementScreen>
   void _yes() {
     if (_phase != _Phase.offer) return;
     _phase = _Phase.intro;
-    setState(() => _gameOn = true);
+    setState(() {
+      _taken = true;
+      _gameOn = true;
+    });
     if (context.reduceMotion) {
       _dotsIn.value = 1;
     } else {
@@ -678,6 +690,7 @@ class _PlacementScreenState extends State<PlacementScreen>
   void _no() {
     if (_phase != _Phase.offer) return;
     _phase = _Phase.leaving;
+    setState(() => _taken = false);
     _tapped(TutorGesture.nod);
     _record = PlacementRecord(
       status: PlacementStatus.declined,
@@ -757,7 +770,8 @@ class _PlacementScreenState extends State<PlacementScreen>
 
   /// The next card, after what he says between cards, or the finale.
   void _nextItem() {
-    if (!mounted || _movedOn) return;
+    // (Stopped while the last card was still fading: no more cards.)
+    if (!mounted || _movedOn || _phase == _Phase.leaving) return;
     if (_check.done) {
       _finale();
       return;
@@ -825,8 +839,7 @@ class _PlacementScreenState extends State<PlacementScreen>
     final scaler = MediaQuery.textScalerOf(context);
     final width = stage.size.width;
     final number = _check.answered + 1;
-    final seed = _seed + number * 101;
-    final draw = math.Random(seed);
+    final draw = math.Random(_seed + number * 101);
 
     // The options, shuffled; a build's tiles never already in order.
     final order = [for (var i = 0; i < item.options.length; i++) i];
@@ -866,8 +879,6 @@ class _PlacementScreenState extends State<PlacementScreen>
       prompt: promptSize,
       cards: sizes,
       unsure: unsure,
-      seed: seed,
-      top: _dotsY + 22,
     );
     final cards = <_Card>[
       for (final (n, i) in order.indexed)
@@ -1083,7 +1094,7 @@ class _PlacementScreenState extends State<PlacementScreen>
           ..look = CardLook.idle;
         for (var i = 0; i < slots; i++) {
           round.fill[i] = i < left.length ? left[i] : null;
-          round.dashed[i] = i >= left.length;
+          round.empty[i] = i >= left.length;
           if (i < left.length) left[i].placed = i;
         }
         _reflow(round, context.motion(_away));
@@ -1095,7 +1106,7 @@ class _PlacementScreenState extends State<PlacementScreen>
         ..placed = at
         ..look = CardLook.chosen;
       round.fill[at] = card;
-      round.dashed[at] = false;
+      round.empty[at] = false;
       _reflow(round, context.motion(_toStage));
     });
     if (round.built.length == slots) {
@@ -1157,20 +1168,12 @@ class _PlacementScreenState extends State<PlacementScreen>
     }
   }
 
-  /// What the learner's answer left on the page, for the sparkle and for
-  /// the spark that goes into the progress dot: the sentence (gap, build),
-  /// the chosen card, or his question after "Weiß nicht".
-  Rect _answerRect(_Round round) {
-    final kind = round.item.kind;
-    if (kind == PlacementKind.build) return _sentenceRect(round);
-    if (kind == PlacementKind.gap && round.fill.first != null) {
-      final seated = round.fill.first!;
-      return seated.to ?? seated.slot.rect;
-    }
-    final chosen = round.chosen;
-    if (chosen == null || chosen.unsure) return round.layout.prompt;
-    return chosen.to ?? chosen.slot.rect;
-  }
+  /// Where the answer to his question is on the page: the sentence (gap,
+  /// build) or the right card.
+  Rect _answerRect(_Round round) => switch (round.item.kind) {
+    PlacementKind.gap || PlacementKind.build => _sentenceRect(round),
+    _ => round.correct.to ?? round.correct.slot.rect,
+  };
 
   void _answer(_Round round, _Card card, {bool? built}) {
     if (round.answered) return;
@@ -1196,39 +1199,19 @@ class _PlacementScreenState extends State<PlacementScreen>
     _look.tapped();
     _player.lineAt(_eyesUpMs, _eyesOnLearner);
 
-    final kind = round.item.kind;
     setState(() {
+      // The cards not picked fade back where they are, all alike: which one
+      // is right, he says ([_reactTo]).
       for (final other in round.cards) {
-        final keep =
-            identical(other, card) ||
-            other.placed != null ||
-            (other.correct && outcome != PlacementOutcome.right) ||
-            (kind == PlacementKind.build && !other.unsure);
-        if (keep) continue;
-        other
-          ..to = other.slot.rect.shift(const Offset(0, 16))
-          ..move = context.motion(_away)
-          ..opacity = 0
-          ..gone = true;
+        if (identical(other, card) || other.placed != null) continue;
+        other.look = CardLook.dimmed;
       }
-      if (!card.unsure && kind == PlacementKind.gap) {
+      card.look = CardLook.chosen;
+      if (!card.unsure && round.item.kind == PlacementKind.gap) {
         // Into the gap, which opens to its width.
-        card.look = CardLook.chosen;
         round.fill[0] = card;
-        round.dashed[0] = false;
+        round.empty[0] = false;
         _reflow(round, context.motion(_toStage));
-      } else if (!card.unsure && kind != PlacementKind.build) {
-        card
-          ..look = CardLook.chosen
-          ..move = context.motion(_toStage)
-          ..to = round.layout.stageFor(card.size);
-      }
-      if (card.unsure) {
-        card
-          ..to = card.slot.rect.shift(const Offset(0, 16))
-          ..move = context.motion(_away)
-          ..opacity = 0
-          ..gone = true;
       }
     });
     _keepOnly([
@@ -1269,6 +1252,12 @@ class _PlacementScreenState extends State<PlacementScreen>
             }
           } else {
             card.look = CardLook.right;
+            // To his question. (A word is in its sentence already.)
+            if (kind != PlacementKind.gap) {
+              card
+                ..move = context.motion(_toStage)
+                ..to = round.layout.stageFor(card.size);
+            }
           }
         case PlacementOutcome.wrong || PlacementOutcome.unsure:
           if (kind == PlacementKind.build) {
@@ -1277,12 +1266,10 @@ class _PlacementScreenState extends State<PlacementScreen>
               ..sort((a, b) => a.order!.compareTo(b.order!));
             for (final (i, tile) in tiles.indexed) {
               round.fill[i] = tile;
-              round.dashed[i] = false;
+              round.empty[i] = false;
               tile
                 ..look = CardLook.reveal
-                ..placed = i
-                ..opacity = 1
-                ..gone = false;
+                ..placed = i;
             }
             _reflow(round, context.motion(_toStage));
           } else if (kind == PlacementKind.gap) {
@@ -1291,12 +1278,9 @@ class _PlacementScreenState extends State<PlacementScreen>
             final correct = round.correct;
             round.fill[0] = correct;
             round.flowMove = context.motion(_toStage);
-            correct
-              ..look = CardLook.reveal
-              ..opacity = 1
-              ..gone = false;
+            correct.look = CardLook.reveal;
             void land() {
-              round.dashed[0] = false;
+              round.empty[0] = false;
               _reflow(round, context.motion(_toStage));
             }
 
@@ -1323,44 +1307,45 @@ class _PlacementScreenState extends State<PlacementScreen>
               if (reduce) {
                 land();
               } else {
-                round.dashed[0] = true;
+                round.empty[0] = true;
                 _player.at(_swapMs, () {
                   if (live()) setState(land);
                 });
               }
             }
           } else {
-            if (!card.unsure) {
-              // Back to its own place, dimmed: under his question it could
-              // lie on the right card (a reply's place is just below).
-              card
-                ..look = CardLook.dimmed
-                ..move = context.motion(_away)
-                ..to = null;
-            }
-            round.correct
-              ..look = CardLook.reveal
-              ..opacity = 1
-              ..gone = false
-              ..move = context.motion(_toStage)
-              ..to = round.correct.slot.rect;
+            // Both where they are: the wrong one back with the others, the
+            // right one lit.
+            if (!card.unsure) card.look = CardLook.dimmed;
+            round.correct.look = CardLook.reveal;
           }
+      }
+      // The rest leave; what was picked and what was right stay.
+      for (final other in round.cards) {
+        final stays =
+            !other.unsure &&
+            (kind == PlacementKind.build ||
+                other.correct ||
+                identical(other, card));
+        if (stays) continue;
+        other
+          ..opacity = 0
+          ..gone = true;
       }
     });
     _player.next();
     if (outcome == PlacementOutcome.right) {
       HapticFeedback.lightImpact();
-      if (!reduce) unawaited(_sparkle.forward(from: 0));
+      if (!reduce) {
+        _player.lineAt(_ringAtMs, () {
+          if (live()) unawaited(_ring.forward(from: 0));
+        });
+      }
     } else if (!reduce) {
       // A glance at the right one, as it lights up.
       _player.lineAt(300, () {
         if (!live()) return;
-        final correct = switch (kind) {
-          PlacementKind.build => _sentenceRect(round).center,
-          PlacementKind.gap => _answerRect(round).center,
-          _ => (round.correct.to ?? round.correct.slot.rect).center,
-        };
-        final point = _gaze(correct);
+        final point = _gaze(_answerRect(round).center);
         if (point != null) {
           _look.glanceAt(point, duration: const Duration(milliseconds: 500));
         }
@@ -1379,50 +1364,39 @@ class _PlacementScreenState extends State<PlacementScreen>
     );
   }
 
-  /// The answer goes into its dot, and the next card comes.
+  /// All of it fades, the progress pill slides on, and the next card comes.
   void _closeRound(_Round round) {
     if (!identical(round, _round) || _movedOn || round.closing) return;
-    final from = _answerRect(round).topCenter;
-    final dot = _dotCentre(round.number - 1);
-    final stage = _stage;
-    final id = _sparkId++;
     setState(() {
-      round.closing = true;
-      for (final card in round.cards) {
-        card
-          ..opacity = 0
-          ..gone = true
-          ..move = context.motion(_away);
-      }
-      if (stage != null) {
-        _sparks.add(
-          _SparkState(
-            id,
-            DotPath(
-              from,
-              dot,
-              stage,
-              // The side its dot is on.
-              left: round.number - 1 < _dots.length / 2,
-            ),
-          ),
-        );
-      }
+      _fade(round);
+      _dots[round.number - 1] = _DotState.filled;
+      if (!_check.done) _dots[round.number] = _DotState.current;
     });
-    final into = context.motion(_intoDot);
-    _player.at(into.inMilliseconds, () {
+    _player.at(context.motion(_away).inMilliseconds, () {
       if (!mounted) return;
-      setState(() {
-        _sparks.removeWhere((s) => s.id == id);
-        _dots[round.number - 1] = _DotState.filled;
-        if (identical(_round, round)) _round = null;
-      });
-      // Its cards are gone with this frame; then its controller.
-      SchedulerBinding.instance.addPostFrameCallback(
-        (_) => round.dealt.dispose(),
-      );
+      if (identical(_round, round)) _dropRound();
       _nextItem();
     });
+  }
+
+  /// [round]'s question and cards fade where they are (in a setState).
+  void _fade(_Round round) {
+    round.closing = true;
+    for (final card in round.cards) {
+      card
+        ..opacity = 0
+        ..gone = true;
+    }
+  }
+
+  /// The round leaves the page; its controller goes once its cards have.
+  void _dropRound() {
+    final round = _round;
+    if (round == null) return;
+    setState(() => _round = null);
+    SchedulerBinding.instance.addPostFrameCallback(
+      (_) => round.dealt.dispose(),
+    );
   }
 
   // ---- The finale ---------------------------------------------------------
@@ -1443,74 +1417,50 @@ class _PlacementScreenState extends State<PlacementScreen>
       }
     });
     final line = PlacementLines.mFertig;
+    _lastLines = [line, result, compare];
     _show(
       line,
-      controls: _BandControls.badge,
-      moments: [_sure(line.end, () => _dotsIntoBadge(result, compare))],
+      controls: _BandControls.result,
+      moments: [
+        _sure(SpokenProgress.wordAt(line, 'Mal') ?? 0, _drawArc),
+        _sure(line.end, () => _sayEstimate(result, compare)),
+      ],
     );
   }
 
-  bool _flying = false;
-  void _dotsIntoBadge(OnboardingLine result, OnboardingLine compare) {
-    if (_flying) return;
-    _flying = true;
-    final target = _badgeCentre();
-    final stage = _stage;
-    final filled = [
-      for (var i = 0; i < _dots.length; i++)
-        if (_dots[i] == _DotState.filled) i,
-    ];
-    final fly =
-        target != null &&
-        stage != null &&
-        filled.isNotEmpty &&
-        !context.reduceMotion;
-    final flight = fly ? (filled.length - 1) * _dotStepMs + _dotsFlyMs : 0;
-    if (fly) {
-      setState(() {
-        _gatherAt = target;
-        for (final (n, i) in filled.indexed) {
-          _dotFlights[i] = (
-            path: DotPath(
-              _dotCentre(i),
-              target,
-              stage,
-              // Down the side each is on.
-              left: i < _dots.length / 2,
-            ),
-            turn: n,
-          );
-        }
-      });
-      _dotsFly.duration = Duration(milliseconds: flight);
-      unawaited(_dotsFly.forward(from: 0));
-    }
-    _player.at(flight, () {
-      if (!mounted) return;
-      setState(() {
-        for (final i in filled) {
-          _dots[i] = _DotState.gone;
-        }
-      });
-    });
-    _player.at(flight + (fly ? _beatMs : 0), () {
-      if (!mounted || _movedOn) return;
-      if (context.reduceMotion) {
-        _badgeIn.value = 1;
-      } else {
-        unawaited(_badgeIn.forward(from: 0));
+  /// "Mal sehen…": the dots have done their part, and the arc's line draws
+  /// itself (once: his voice and its stall timer may both ask).
+  void _drawArc() {
+    if (_arcIn.value > 0 || _arcIn.isAnimating) return;
+    setState(() {
+      for (var i = 0; i < _dots.length; i++) {
+        _dots[i] = _DotState.gone;
       }
-      setState(() => _controls = _BandControls.result);
-      // The gauge climbs as he starts his estimate, and lands on the level
-      // as he says it.
+    });
+    if (context.reduceMotion) {
+      _arcIn.value = 1;
+    } else {
+      unawaited(_arcIn.forward());
+    }
+  }
+
+  /// A moment later his estimate, then how it compares with the level they
+  /// gave; the arc stays.
+  bool _estimating = false;
+  void _sayEstimate(OnboardingLine result, OnboardingLine compare) {
+    if (_estimating) return;
+    _estimating = true;
+    _drawArc(); // if his voice stalled before it
+    _player.at(_betweenMs, () {
+      if (!mounted || _movedOn) return;
+      // The arc climbs as he starts his estimate, and lands on the level as
+      // he says it.
       final levelAt = SpokenProgress.wordAt(result, _estimate!.code);
       final landAt = levelAt == null
           ? null
           : math.max(0, levelAt - SpokenProgress.leadMs);
       _climb(landAt == null ? _landA0Ms : _swapOutMs + _speakAtMs + landAt);
       if (landAt == null) _player.at(_landA0Ms, _land);
-      // "Fertig! Mal sehen…" makes way for his estimate, then for how it
-      // compares with the level they gave; the badge stays.
       var compared = false;
       _swap(
         result,
@@ -1531,11 +1481,11 @@ class _PlacementScreenState extends State<PlacementScreen>
     });
   }
 
-  /// The gauge climbs to just under his estimate, to end
+  /// The arc climbs to just under his estimate, to end
   /// [_climbEndsBeforeMs] before he's expected to say it, [landIn] ms from
   /// now.
   void _climb(int landIn) {
-    final place = LevelBadge.placeOf(_estimate!);
+    final place = LevelArc.placeOf(_estimate!);
     if (context.reduceMotion) return;
     if (place == 0) return;
     final ms = (landIn - _climbEndsBeforeMs).clamp(400, 3000);
@@ -1548,11 +1498,12 @@ class _PlacementScreenState extends State<PlacementScreen>
     );
   }
 
-  /// He says the level: the gauge lands on it, the code takes the accent,
-  /// and it's felt (once: his voice and its stall timer may both ask).
+  /// He says the level: the arc lands on it, the code takes the accent, a
+  /// ring of light leaves it, and it's felt (once: his voice and its stall
+  /// timer may both ask).
   void _land() {
     if (_landed || !mounted || _estimate == null) return;
-    final top = LevelBadge.placeOf(_estimate!) + 1.0;
+    final top = LevelArc.placeOf(_estimate!) + 1.0;
     setState(() => _landed = true);
     if (context.reduceMotion) {
       _gauge.value = top;
@@ -1564,11 +1515,12 @@ class _PlacementScreenState extends State<PlacementScreen>
           curve: AppMotion.curveEnter,
         ),
       );
+      unawaited(_levelRing.forward(from: 0));
       HapticFeedback.mediumImpact();
     }
   }
 
-  /// A light tick for each level the gauge climbs past.
+  /// A light tick for each level the arc climbs past.
   void _tick() {
     final at = (_gauge.value - 0.5).floor();
     if (at <= _ticked) return;
@@ -1632,15 +1584,28 @@ class _PlacementScreenState extends State<PlacementScreen>
     _tapped(TutorGesture.nod);
     final round = _round;
     setState(() {
-      _round = null;
-      round?.answered = true;
       for (var i = 0; i < _dots.length; i++) {
         if (_dots[i] != _DotState.filled) _dots[i] = _DotState.gone;
       }
+      round?.answered = true;
+      if (round != null) _fade(round);
     });
     _player.queue([PlacementLines.decline]);
-    final line = PlacementLines.decline;
-    _show(line, moments: [_sure(line.end, _lastSaid)]);
+    // Once what's on the page has gone.
+    void say() => _show(
+      PlacementLines.decline,
+      moments: [_sure(PlacementLines.decline.end, _lastSaid)],
+    );
+    if (round != null) {
+      _player.at(context.motion(_away).inMilliseconds, () {
+        _dropRound();
+        say();
+      });
+    } else if (_words != null) {
+      _clearWords(say);
+    } else {
+      say();
+    }
   }
 
   bool _lastDone = false;
@@ -1681,8 +1646,8 @@ class _PlacementScreenState extends State<PlacementScreen>
     _player.next();
     _player.stopVoice();
     _stopLookingDown();
+    _dropRound();
     setState(() {
-      _round = null;
       for (var i = 0; i < _dots.length; i++) {
         _dots[i] = _DotState.gone;
       }
@@ -1795,6 +1760,16 @@ class _PlacementScreenState extends State<PlacementScreen>
     _lookingDown?.cancel();
   }
 
+  /// A finger is down, or gone: the cards ease to rest, or back afloat.
+  void _held(bool down) {
+    _pointerDown = down;
+    if (down) {
+      _calm.forward();
+    } else {
+      _calm.reverse();
+    }
+  }
+
   void _pointAt(Offset position) {
     if (context.reduceMotion) return;
     if (_lookingDown?.isActive == true) {
@@ -1805,27 +1780,6 @@ class _PlacementScreenState extends State<PlacementScreen>
     if (box == null || !box.hasSize) return;
     final face = box.localToGlobal(Offset.zero) & box.size;
     _look.pointAt(position, face, MediaQuery.sizeOf(context));
-  }
-
-  // ---- Positions ------------------------------------------------------------
-
-  Offset _dotCentre(int i) {
-    final width = _stage?.size.width ?? MediaQuery.sizeOf(context).width;
-    final first = width / 2 - (_dots.length - 1) * _dotStep / 2;
-    return Offset(first + i * _dotStep, _dotsY);
-  }
-
-  Offset? _badgeCentre() {
-    final badge = _badgeKey.currentContext?.findRenderObject() as RenderBox?;
-    final field = _fieldKey.currentContext?.findRenderObject() as RenderBox?;
-    if (badge == null || field == null || !badge.hasSize || !field.hasSize) {
-      return null;
-    }
-    return field.globalToLocal(
-      badge.localToGlobal(
-        Offset(badge.size.width / 2, LevelBadge.medalCentreY),
-      ),
-    );
   }
 
   // ---- The page -------------------------------------------------------------
@@ -1841,12 +1795,12 @@ class _PlacementScreenState extends State<PlacementScreen>
       child: Listener(
         behavior: HitTestBehavior.translucent,
         onPointerDown: (e) {
-          _pointerDown = true;
+          _held(true);
           _pointAt(e.position);
         },
         onPointerMove: (e) => _pointAt(e.position),
-        onPointerUp: (_) => _pointerDown = false,
-        onPointerCancel: (_) => _pointerDown = false,
+        onPointerUp: (_) => _held(false),
+        onPointerCancel: (_) => _held(false),
         child: TutorStage(
           faceKey: _faceKey,
           bandRises: true,
@@ -1879,6 +1833,7 @@ class _PlacementScreenState extends State<PlacementScreen>
                       said: _player.spoken.of(words),
                       hint: words.hintFor(widget.level),
                       shown: _bubbleShown,
+                      room: _bubbleRoom(context),
                       controls: _bandControls(context),
                     ),
                   ),
@@ -1902,23 +1857,17 @@ class _PlacementScreenState extends State<PlacementScreen>
         duration: context.motion(AppMotion.standard),
         child: IgnorePointer(
           ignoring: !playing,
+          // Only the ×, as the tutor page's icons; screen readers hear
+          // "Beenden".
           child: Semantics(
             button: true,
             attributedLabel: german('Beenden'),
+            onTap: _stop,
             excludeSemantics: true,
-            child: TextButton.icon(
+            child: IconButton(
               onPressed: _stop,
-              icon: const Icon(Icons.close_rounded, size: 18),
-              label: Text(
-                'Beenden',
-                style: context.text.labelLarge?.copyWith(
-                  color: context.colors.onSurfaceVariant,
-                ),
-              ),
-              style: TextButton.styleFrom(
-                foregroundColor: context.colors.onSurfaceVariant,
-                minimumSize: const Size(48, 48),
-              ),
+              color: context.colors.onSurfaceVariant,
+              icon: const Icon(Icons.close_rounded),
             ),
           ),
         ),
@@ -1926,56 +1875,48 @@ class _PlacementScreenState extends State<PlacementScreen>
     );
   }
 
+  /// The height kept for his bubble ([_lastLines]); null: as tall as it is.
+  double? _bubbleRoom(BuildContext context) => _lastLines.isEmpty
+      ? null
+      : _lastLines
+            .map(
+              (line) => PlacementMetrics.bubble(
+                line.text,
+                hint: line.hintFor(widget.level),
+                text: context.text,
+                scaler: MediaQuery.textScalerOf(context),
+                screenWidth:
+                    _stage?.size.width ?? MediaQuery.sizeOf(context).width,
+              ).height,
+            )
+            .reduce(math.max);
+
   Widget? _bandControls(BuildContext context) => switch (_controls) {
     _BandControls.none => null,
     _BandControls.offer => _Chips(
       progress: _chipsIn,
       ready: _readyShare,
-      chips: [('Klar, gerne!', _yes), ('Lieber nicht', _no)],
+      chips: [
+        ('Klar, gerne!', _taken == true, _yes),
+        ('Lieber nicht', _taken == false, _no),
+      ],
     ),
-    _BandControls.badge || _BandControls.result => Column(
+    _BandControls.result => Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        SizedBox(
-          key: _badgeKey,
-          // The medal, and its words under it at the learner's text size.
-          height:
-              LevelBadge.ringReach +
-              LevelBadge.medal +
-              8 +
-              (MediaQuery.textScalerOf(context).scale(16) * 1.2)
-                  .ceilToDouble() +
-              4,
-          child: _estimate == null || _controls == _BandControls.badge
-              ? const SizedBox(width: LevelBadge.medal)
-              : Stack(
-                  clipBehavior: Clip.none,
-                  alignment: Alignment.topCenter,
-                  children: [
-                    // The confetti as he says the level.
-                    if (!context.reduceMotion && _landed) const _Confetti(),
-                    LevelBadge(
-                      level: _estimate!,
-                      shown: _badgeIn,
-                      reached: context.reduceMotion ? null : _gauge,
-                      landed: _landed || context.reduceMotion,
-                    ),
-                  ],
-                ),
+        LevelArc(
+          level: _estimate!,
+          drawn: _arcDrawn,
+          reached: _gauge,
+          landed: _landed,
+          ring: _levelRing,
         ),
         const SizedBox(height: Space.md),
         // The way on: the app's own button, not one more answer chip.
         SizedBox(
           height: ContinueButton.height,
           child: _ChipIn(
-            progress: CurvedAnimation(
-              parent: _chipsIn,
-              curve: const Interval(
-                0,
-                _chipInMs / (_chipInMs + _chipStepMs),
-                curve: AppMotion.curveEnter,
-              ),
-            ),
+            progress: _chipsIn.drive(_chipCurve(0, of: _chipsIn.duration!)),
             ready: _readyShare,
             child: ContinueButton(text: "Los geht's!", onPressed: _go),
           ),
@@ -1984,8 +1925,8 @@ class _PlacementScreenState extends State<PlacementScreen>
     ),
   };
 
-  /// The cards, his question or sentence, the progress dots and the sparks,
-  /// over the stage.
+  /// The cards, his question or sentence and the progress dots, over the
+  /// stage.
   Widget _field(BuildContext context, StageGeometry geometry) {
     final round = _round;
     final reduce = context.reduceMotion;
@@ -1993,45 +1934,48 @@ class _PlacementScreenState extends State<PlacementScreen>
       key: _fieldKey,
       clipBehavior: Clip.none,
       children: [
-        // The progress dots.
-        for (var i = 0; i < _dots.length; i++) _dot(context, i),
-        if (round != null) ...[
-          // His looks at the cards measure this.
+        Positioned(
+          top: ProgressDots.centreY - ProgressDot.size / 2,
+          left: 0,
+          right: 0,
+          child: IgnorePointer(child: Center(child: _progress(context))),
+        ),
+        // His looks at the cards measure this.
+        if (round != null)
           Positioned.fromRect(
             rect: round.layout.cluster,
             child: IgnorePointer(child: SizedBox(key: _clusterKey)),
           ),
-        ],
-        // On his first words ([_showRound]).
+        // On his first words ([_showRound]): the cards go on a sentence, but
+        // pass behind his bubble, never over his words.
         if (round != null && round.shown) ...[
-          Positioned.fromRect(
-            rect: round.layout.prompt,
-            child: _promptView(context, round),
-          ),
-          // A wrong answer on its way out (struck, dimmed) passes under
-          // the right one, never over it.
+          if (round.flow != null) _prompt(context, round),
+          // A card out of the running (struck, dimmed) lies under the
+          // others, never over them.
           for (final card in round.cards)
             if (_under(card)) _cardView(context, round, card, reduce),
           for (final card in round.cards)
             if (!_under(card)) _cardView(context, round, card, reduce),
-          if (round.outcome == PlacementOutcome.right && round.chosen != null)
-            Positioned.fromRect(
-              rect: _answerRect(round).inflate(40),
-              child: SparkleBurst(
-                progress: _sparkle,
-                radius: 56,
-                // A built sentence sparkles along its whole length.
-                spread: round.item.kind == PlacementKind.build
-                    ? math.max(0, _answerRect(round).width - 110) / 2
-                    : 0,
-              ),
-            ),
+          if (round.flow == null) _prompt(context, round),
         ],
-        for (final spark in _sparks) _sparkView(context, spark),
-        if (_gatherAt case final at?) _gathered(context, at),
       ],
     );
   }
+
+  /// His question in its place; it takes no taps.
+  Widget _prompt(BuildContext context, _Round round) => Positioned.fromRect(
+    key: const ValueKey('prompt'),
+    rect: round.layout.prompt,
+    child: IgnorePointer(child: _promptView(context, round)),
+  );
+
+  /// Whether the ring of light leaves [round]'s [card] (or, null, its built
+  /// sentence): the learner's own right answer.
+  bool _shines(_Round round, [_Card? card]) =>
+      round.outcome == PlacementOutcome.right &&
+      (round.item.kind == PlacementKind.build
+          ? card == null
+          : identical(card, round.chosen));
 
   static bool _under(_Card card) =>
       card.look == CardLook.struck || card.look == CardLook.dimmed;
@@ -2043,11 +1987,12 @@ class _PlacementScreenState extends State<PlacementScreen>
         item: item,
         flow: round.flow!,
         fills: _fills(round),
-        dashed: List.of(round.dashed),
+        empty: List.of(round.empty),
         move: round.flowMove,
         scale: round.layout.scale,
         breath: context.reduceMotion || round.answered ? null : _float,
         expecting: _wordDown,
+        ring: _shines(round) ? _ring : null,
       ),
       _ => Align(
         alignment: Alignment.topCenter,
@@ -2073,17 +2018,16 @@ class _PlacementScreenState extends State<PlacementScreen>
         ),
       ),
     };
-    // In with a short rise, every round alike (it used to fade in after
-    // some cards and pop in after others); out with the cards.
+    // In with a short rise, every round alike; out with the cards.
     return TweenAnimationBuilder<double>(
       key: ValueKey('prompt-${round.number}'),
       tween: Tween(begin: 0, end: 1),
-      duration: context.motion(_promptIn),
-      curve: Curves.easeOutCubic,
+      duration: context.motion(AppMotion.enter),
+      curve: AppMotion.settle,
       builder: (context, t, child) => Opacity(
-        opacity: t,
+        opacity: t.clamp(0, 1),
         child: Transform.translate(
-          offset: Offset(0, 6 * (1 - t)),
+          offset: Offset(0, AppMotion.enterRise * (1 - t)),
           child: child,
         ),
       ),
@@ -2101,92 +2045,70 @@ class _PlacementScreenState extends State<PlacementScreen>
     _Card card,
     bool reduce,
   ) {
-    final n = round.cards.length;
-    final total = _dealMs + _dealStepMs * (n - 1);
+    // Its own part of the cards' coming in.
+    final total = _dealMs + _dealStepMs * (round.cards.length - 1);
     final start = card.index * _dealStepMs / total;
-    final end = (card.index * _dealStepMs + _dealMs) / total;
-    final dealIn = CurvedAnimation(
-      parent: round.dealt,
-      curve: Interval(start, end.clamp(0.0, 1.0)),
-    );
-    final rect = card.to ?? card.slot.rect;
+    final dealt = Interval(start, math.min(1, start + _dealMs / total));
     final tappable = round.open && !round.answered && !card.gone && !_movedOn;
     final seated = round.seated(card);
-    // Level and still: in the sentence, once answered, and "Weiß nicht"
-    // (a way out, not a card).
-    final level = seated || round.answered || card.unsure;
+    // Still: in the sentence, once answered, and "Weiß nicht" (a way out,
+    // not a card).
+    final still = reduce || seated || round.answered || card.unsure;
     return AnimatedPositioned.fromRect(
       key: ValueKey('card-${round.number}-${card.index}'),
-      rect: rect,
+      rect: card.to ?? card.slot.rect,
       duration: card.move,
-      curve: card.curve,
+      curve: AppMotion.settle,
       child: IgnorePointer(
         ignoring: !tappable,
         child: AnimatedOpacity(
           opacity: card.opacity,
-          duration: context.motion(_away),
-          child: AnimatedBuilder(
-            animation: dealIn,
-            builder: (context, child) {
-              final t = dealIn.value;
-              if (t >= 1 || reduce) return child!;
-              final move = Curves.easeOutBack.transform(t);
-              final offset =
-                  (card.slot.from - card.slot.rect.center) * (1 - move);
-              final tilt =
-                  (card.slot.from.dx < card.slot.rect.center.dx ? -1 : 1) *
-                  8 *
-                  math.pi /
-                  180 *
-                  (1 - t);
-              return Opacity(
-                opacity: (t / 0.35).clamp(0, 1),
-                child: Transform.translate(
-                  offset: offset,
-                  child: Transform.rotate(angle: tilt, child: child),
-                ),
-              );
-            },
-            child: TweenAnimationBuilder<double>(
-              // 1: afloat and tilted; 0: level and still.
-              tween: Tween(end: level ? 0 : 1),
-              duration: context.motion(const Duration(milliseconds: 240)),
-              curve: Curves.easeOutCubic,
-              builder: (context, loose, child) =>
-                  ValueListenableBuilder<double>(
-                    valueListenable: _float,
-                    builder: (context, seconds, child) {
-                      final still = reduce || _pointerDown;
-                      final phase =
-                          2 *
-                          math.pi *
-                          (seconds / card.slot.period + card.slot.phase);
-                      final bob = still ? 0.0 : 2.5 * math.sin(phase) * loose;
-                      final sway = still
-                          ? 0.0
-                          : 0.5 * math.pi / 180 * math.cos(phase) * loose;
-                      return Transform.translate(
-                        offset: Offset(0, bob),
-                        child: Transform.rotate(
-                          angle: card.slot.angle * loose + sway,
-                          child: child,
-                        ),
-                      );
-                    },
-                    child: child,
+          duration: context.motion(round.closing ? _away : _aside),
+          child: TweenAnimationBuilder<double>(
+            // 1: afloat; 0: still.
+            tween: Tween(end: still ? 0 : 1),
+            duration: context.motion(AppMotion.enter),
+            curve: AppMotion.settle,
+            builder: (context, loose, child) => AnimatedBuilder(
+              animation: Listenable.merge([round.dealt, _float, _calm]),
+              builder: (context, child) {
+                final t = dealt.transform(round.dealt.value);
+                final left = 1 - AppMotion.settle.transform(t);
+                final breath = math.sin(
+                  2 * math.pi * (_float.value / _breathS - card.index * _lag),
+                );
+                final afloat =
+                    loose * (1 - Curves.easeInOut.transform(_calm.value));
+                final at =
+                    (card.slot.from - card.slot.rect.center) * left +
+                    Offset(0, _floatBy * breath * afloat);
+                return Opacity(
+                  opacity: (t / 0.4).clamp(0, 1),
+                  child: Transform.translate(
+                    offset: at,
+                    child: Transform.scale(
+                      scale: 1 - (1 - AppMotion.enterScale) * left,
+                      child: child,
+                    ),
                   ),
-              child: AnimatedSlide(
-                offset: Offset(0, card.lifted ? -2 / card.size.height : 0),
-                duration: context.motion(const Duration(milliseconds: 220)),
-                curve: Curves.easeOutCubic,
+                );
+              },
+              child: child,
+            ),
+            child: AnimatedSlide(
+              offset: Offset(0, card.lifted ? -2 / card.size.height : 0),
+              duration: context.motion(AppMotion.standard),
+              curve: AppMotion.settle,
+              // Painted once, then only moved.
+              child: RepaintBoundary(
                 child: PlacementCard(
                   option: card.option,
                   kind: round.item.kind,
                   size: card.size,
-                  tint: card.index,
                   look: card.look,
                   scale: round.layout.scale,
                   seated: seated,
+                  ring: _shines(round, card) ? _ring : null,
                   onTap: tappable ? () => _tap(card) : null,
                   onPress: card.unsure || round.flow == null
                       ? null
@@ -2200,171 +2122,46 @@ class _PlacementScreenState extends State<PlacementScreen>
     );
   }
 
-  /// How far the finale's dot of [turn] is along its way (0 → 1), each
-  /// setting off [_dotStepMs] after the one before.
-  double _flown(int turn) {
-    final total = _dotsFly.duration?.inMilliseconds ?? 0;
-    if (total == 0) return 1;
-    final t = (_dotsFly.value * total - turn * _dotStepMs) / _dotsFlyMs;
-    return Curves.easeInOutCubic.transform(t.clamp(0.0, 1.0));
-  }
-
-  Widget _dot(BuildContext context, int i) {
-    final state = _dots[i];
-    final flight = _dotFlights[i];
-    final mark = flight != null
-        ? StepMark.done
-        : switch (state) {
+  /// The progress dots: in one after the other as the game starts; each out
+  /// when it's not needed any more.
+  Widget _progress(BuildContext context) {
+    final total = _dotsIn.duration!.inMilliseconds;
+    return ProgressDots(
+      marks: [
+        for (final state in _dots)
+          switch (state) {
             _DotState.current => StepMark.current,
             _DotState.filled => StepMark.done,
             _ => StepMark.waiting,
-          };
-    // In one after the other as the game starts; out when they're not
-    // needed any more.
-    final total = _dotsIn.duration!.inMilliseconds;
-    final dotIn = CurvedAnimation(
-      parent: _dotsIn,
-      curve: Interval(
-        i * _dotsStepMs / total,
-        (i * _dotsStepMs + _dotInMs) / total,
-        curve: AppMotion.curveEnter,
-      ),
-    );
-    final dot = IgnorePointer(
-      child: ExcludeSemantics(
-        child: AnimatedOpacity(
-          opacity: state == _DotState.gone || !_gameOn ? 0 : 1,
-          duration: context.motion(AppMotion.standard),
-          child: Rise(
-            progress: dotIn,
-            rise: -4,
-            fromScale: 0.4,
-            child: ProgressDot(mark: mark),
+          },
+      ],
+      wrap: (i, dot) => AnimatedOpacity(
+        opacity: _dots[i] == _DotState.gone || !_gameOn ? 0 : 1,
+        duration: context.motion(AppMotion.standard),
+        child: Rise(
+          progress: _dotsIn.drive(
+            CurveTween(
+              curve: Interval(
+                i * _dotsStepMs / total,
+                (i * _dotsStepMs + _dotInMs) / total,
+                curve: AppMotion.settle,
+              ),
+            ),
           ),
+          rise: -4,
+          child: dot,
         ),
       ),
-    );
-    if (flight == null) {
-      final centre = _dotCentre(i);
-      return Positioned(
-        key: ValueKey('dot-$i'),
-        left: centre.dx - ProgressDot.width / 2,
-        top: centre.dy - _dotSize / 2,
-        width: ProgressDot.width,
-        height: _dotSize,
-        child: dot,
-      );
-    }
-    // Around his head to where the badge will be; there it joins the
-    // others (drawn as one, [_gathered]).
-    return AnimatedBuilder(
-      key: ValueKey('dot-$i'),
-      animation: _dotsFly,
-      builder: (context, child) {
-        final t = _flown(flight.turn);
-        final centre = flight.path.at(t);
-        return Positioned(
-          left: centre.dx - ProgressDot.width / 2,
-          top: centre.dy - _dotSize / 2,
-          width: ProgressDot.width,
-          height: _dotSize,
-          child: Opacity(opacity: t >= 1 ? 0 : 1, child: child),
-        );
-      },
-      child: dot,
-    );
-  }
-
-  /// The finale's dots, gathered: one dot that swells with each that
-  /// arrives, and that the badge grows out of.
-  Widget _gathered(BuildContext context, Offset at) {
-    final scheme = context.colors;
-    final count = _dotFlights.length;
-    return AnimatedBuilder(
-      animation: Listenable.merge([_dotsFly, _badgeIn]),
-      builder: (context, _) {
-        var arrived = 0.0;
-        for (final flight in _dotFlights.values) {
-          // Each joins over the last tenth of its way.
-          arrived += ((_flown(flight.turn) - 0.9) / 0.1).clamp(0.0, 1.0);
-        }
-        final share = count == 0 ? 0.0 : arrived / count;
-        final pop = (_badgeIn.value / 0.4).clamp(0.0, 1.0);
-        final size =
-            (_dotSize + (_gatherSize - _dotSize) * share) *
-            (1 + (_gatherSwell - 1) * Curves.easeOut.transform(pop));
-        final opacity = arrived.clamp(0.0, 1.0) * (1 - pop);
-        return Positioned(
-          left: at.dx - size / 2,
-          top: at.dy - size / 2,
-          width: size,
-          height: size,
-          child: IgnorePointer(
-            child: ExcludeSemantics(
-              child: Opacity(
-                opacity: opacity,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: scheme.primary.withValues(alpha: 0.55),
-                    boxShadow: [
-                      BoxShadow(
-                        color: scheme.primary.withValues(alpha: 0.3),
-                        blurRadius: 14 * share,
-                        spreadRadius: 1.5 * share,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _sparkView(BuildContext context, _SparkState spark) {
-    return TweenAnimationBuilder<double>(
-      key: ValueKey('spark-${spark.id}'),
-      tween: Tween(begin: 0, end: 1),
-      duration: context.motion(_intoDot),
-      curve: Curves.easeInOutCubic,
-      builder: (context, t, _) {
-        final at = spark.path.at(t);
-        // It buds from the answer's top edge rather than appearing on it.
-        final size = _sparkSize * (t / 0.2).clamp(0.0, 1.0);
-        return Positioned(
-          left: at.dx - size / 2,
-          top: at.dy - size / 2,
-          width: size,
-          height: size,
-          child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: context.colors.primary.withValues(alpha: 0.7),
-              ),
-            ),
-          ),
-        );
-      },
     );
   }
 }
 
 enum _DotState { waiting, current, filled, gone }
 
-class _SparkState {
-  _SparkState(this.id, this.path);
-  final int id;
-  final DotPath path;
-}
-
-enum _BandControls { none, offer, badge, result }
+enum _BandControls { none, offer, result }
 
 /// His words in the band: his bubble (and its English for A0/A1), and what
-/// comes with them (the offer's answers, the badge and "Los geht's!").
+/// comes with them (the offer's answers, the level and "Los geht's!").
 class _Band extends StatelessWidget {
   const _Band({
     super.key,
@@ -2372,6 +2169,7 @@ class _Band extends StatelessWidget {
     required this.said,
     required this.shown,
     this.hint,
+    this.room,
     this.controls,
   });
 
@@ -2381,6 +2179,10 @@ class _Band extends StatelessWidget {
   final ValueListenable<int> said;
   final String? hint;
   final Animation<double> shown;
+
+  /// The least height kept for the bubble, so what's under it stays put as
+  /// his words change.
+  final double? room;
   final Widget? controls;
 
   @override
@@ -2403,43 +2205,50 @@ class _Band extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  SpeechBubble(
-                    shown: shown,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Semantics(
-                          container: true,
-                          attributedLabel: german(text),
-                          liveRegion: true,
-                          excludeSemantics: true,
-                          child: SpokenText(
-                            text,
-                            said: said,
-                            textAlign: TextAlign.center,
-                            textWidthBasis: TextWidthBasis.longestLine,
-                            style: context.text.bodyLarge?.copyWith(
-                              color: context.colors.onSurface,
-                            ),
-                          ),
-                        ),
-                        if (hint case final hint?) ...[
-                          const SizedBox(height: 4),
-                          Semantics(
-                            container: true,
-                            attributedLabel: english(hint),
-                            excludeSemantics: true,
-                            child: Text(
-                              hint,
-                              textAlign: TextAlign.center,
-                              textWidthBasis: TextWidthBasis.longestLine,
-                              style: context.text.bodySmall?.copyWith(
-                                color: context.colors.onSurfaceVariant,
+                  ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: room ?? 0),
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      heightFactor: 1,
+                      child: SpeechBubble(
+                        shown: shown,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Semantics(
+                              container: true,
+                              attributedLabel: german(text),
+                              liveRegion: true,
+                              excludeSemantics: true,
+                              child: SpokenText(
+                                text,
+                                said: said,
+                                textAlign: TextAlign.center,
+                                textWidthBasis: TextWidthBasis.longestLine,
+                                style: context.text.bodyLarge?.copyWith(
+                                  color: context.colors.onSurface,
+                                ),
                               ),
                             ),
-                          ),
-                        ],
-                      ],
+                            if (hint case final hint?) ...[
+                              const SizedBox(height: 4),
+                              Semantics(
+                                container: true,
+                                attributedLabel: english(hint),
+                                excludeSemantics: true,
+                                child: Text(
+                                  hint,
+                                  textAlign: TextAlign.center,
+                                  textWidthBasis: TextWidthBasis.longestLine,
+                                  style: context.text.bodySmall?.copyWith(
+                                    color: context.colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                   if (controls case final controls?) ...[
@@ -2467,36 +2276,43 @@ class _Chips extends StatelessWidget {
 
   final AnimationController progress;
   final double ready;
-  final List<(String, VoidCallback)> chips;
+
+  /// What each says, whether it's picked, and what a tap does.
+  final List<(String, bool, VoidCallback)> chips;
 
   @override
   Widget build(BuildContext context) {
-    const total = 350 + 60;
     return Wrap(
       alignment: WrapAlignment.center,
       spacing: Space.sm,
       runSpacing: Space.sm,
       children: [
-        for (final (i, (text, onPressed)) in chips.indexed)
+        for (final (i, (text, picked, onPressed)) in chips.indexed)
           _ChipIn(
-            progress: CurvedAnimation(
-              parent: progress,
-              curve: Interval(
-                (i * 60) / total,
-                ((i * 60) + 350) / total,
-                curve: AppMotion.curveEnter,
-              ),
-            ),
+            progress: progress.drive(_chipCurve(i, of: progress.duration!)),
             ready: ready,
             child: AnswerChip(
               text: text,
-              selected: false,
+              exclusive: true,
+              selected: picked,
               onPressed: onPressed,
             ),
           ),
       ],
     );
   }
+}
+
+/// Where chip [i]'s coming in is within the [of] the whole row takes.
+CurveTween _chipCurve(int i, {required Duration of}) {
+  final from = AppMotion.enterStep * i, total = of.inMicroseconds;
+  return CurveTween(
+    curve: Interval(
+      from.inMicroseconds / total,
+      math.min(1, (from + AppMotion.enter).inMicroseconds / total),
+      curve: AppMotion.settle,
+    ),
+  );
 }
 
 class _ChipIn extends StatelessWidget {
@@ -2517,32 +2333,11 @@ class _ChipIn extends StatelessWidget {
       ignoring: progress.value < ready,
       child: ExcludeSemantics(excluding: progress.value < ready, child: child),
     ),
-    child: Rise(progress: progress, rise: 6, fromScale: 0.8, child: child),
+    child: Rise(
+      progress: progress,
+      rise: AppMotion.enterRise,
+      fromScale: AppMotion.enterScale,
+      child: child,
+    ),
   );
-}
-
-/// The welcome's soft confetti, behind the badge, once.
-class _Confetti extends StatelessWidget {
-  const _Confetti();
-
-  static const asset = 'assets/lottie/welcome_confetti.json';
-
-  @override
-  Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width * 0.8;
-    return Positioned(
-      top: -20,
-      child: IgnorePointer(
-        child: ExcludeSemantics(
-          child: SizedBox(
-            width: width,
-            height: width * 9 / 16,
-            child: RepaintBoundary(
-              child: Lottie.asset(asset, repeat: false, fit: BoxFit.contain),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

@@ -17,10 +17,10 @@ import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/widgets/answer_chip.dart';
 import 'package:german_tutor_mobile/widgets/continue_button.dart';
 import 'package:german_tutor_mobile/widgets/placement/answer_card.dart';
-import 'package:german_tutor_mobile/widgets/placement/level_badge.dart';
+import 'package:german_tutor_mobile/widgets/placement/level_arc.dart';
 import 'package:german_tutor_mobile/widgets/progress_dot.dart';
-import 'package:lottie/lottie.dart';
 import 'package:german_tutor_mobile/widgets/placement/sentence_card.dart';
+import 'package:german_tutor_mobile/widgets/speech_bubble.dart';
 import 'package:german_tutor_mobile/widgets/tutor_character.dart';
 import 'package:german_tutor_mobile/widgets/tutor_presence.dart';
 
@@ -183,6 +183,9 @@ final _go = find
     .byWidgetPredicate((w) => w is ContinueButton && w.text == "Los geht's!")
     .hitTestable();
 
+/// The way out of the game: only a ×.
+final _stop = find.byIcon(Icons.close_rounded);
+
 /// The cards that take taps now.
 List<PlacementCard> _open_(WidgetTester tester) => tester
     .widgetList<PlacementCard>(find.byType(PlacementCard))
@@ -232,6 +235,18 @@ PlacementItem _item(WidgetTester tester) {
         shown.length == i.options.length,
   );
 }
+
+/// How each card looks, and where its middle is, by what it says.
+Map<String, CardLook> _looks(WidgetTester tester) => {
+  for (final c in tester.widgetList<PlacementCard>(find.byType(PlacementCard)))
+    if (c.option != null) c.option!.text: c.look,
+};
+
+Map<String, Offset> _places(WidgetTester tester) => {
+  for (final e in find.byType(PlacementCard).evaluate())
+    if ((e.widget as PlacementCard).option case final option?)
+      option.text: tester.getCenter(find.byWidget(e.widget)),
+};
 
 Future<void> _tapCard(WidgetTester tester, String? text) async {
   final card = find.byWidgetPredicate(
@@ -362,6 +377,28 @@ void main() {
     expect(page.said(PlacementLines.higher.clip), isTrue);
   });
 
+  testWidgets('the offer\'s answer shows as picked while its words leave', (
+    tester,
+  ) async {
+    for (final (text, other) in [
+      ('Klar, gerne!', 'Lieber nicht'),
+      ('Lieber nicht', 'Klar, gerne!'),
+    ]) {
+      final page = await _open(tester);
+      expect(await _until(tester, page, _chip(text)), isTrue);
+      await _for(tester, page, 600);
+      await tester.tap(_chip(text));
+      await _for(tester, page, 48);
+      bool picked(String text) => tester
+          .widget<AnswerChip>(
+            find.byWidgetPredicate((w) => w is AnswerChip && w.text == text),
+          )
+          .selected;
+      expect(picked(text), isTrue);
+      expect(picked(other), isFalse);
+    }
+  });
+
   testWidgets('three "Weiß nicht" in a row end it early, kindly', (
     tester,
   ) async {
@@ -411,7 +448,13 @@ void main() {
     expect(await _until(tester, page, _tappable, ms: 30000), isTrue);
     await _answer(tester, PlacementOutcome.right);
     await _for(tester, page, 600);
-    await tester.tap(find.text('Beenden'));
+    await tester.tap(_stop);
+    await _for(tester, page, 100);
+    // What's on the page fades; it doesn't vanish.
+    expect(find.byType(PlacementCard), findsWidgets);
+    expect(page.said(PlacementLines.decline.clip), isFalse);
+    await _for(tester, page, 300);
+    expect(find.byType(PlacementCard), findsNothing);
     await _for(tester, page, 7000);
     expect(page.said(PlacementLines.decline.clip), isTrue);
     expect(page.done.single.status, PlacementStatus.stopped);
@@ -561,21 +604,39 @@ void main() {
     expect(kaffee, isNotEmpty, reason: 'he did look');
   });
 
-  testWidgets('the level reveal (2026-12-12): the gauge climbs as he starts '
-      'his estimate and lands on the level as he says it, with the confetti', (
-    tester,
-  ) async {
+  testWidgets('the level reveal: the arc draws itself while he takes a '
+      'moment, climbs as he starts his estimate and lands on the level as he '
+      'says it, with a ring of light', (tester) async {
     final page = await _open(tester, level: CefrLevel.b1);
     final results = {
       for (final e in PlacementLines.results.entries) e.value.clip: e.key,
     };
     expect(await _until(tester, page, _chip('Klar, gerne!')), isTrue);
     tester.widget<AnswerChip>(_chip('Klar, gerne!')).onPressed!();
+    LevelArc arc() => tester.widget<LevelArc>(find.byType(LevelArc));
     // Every card right, until his estimate starts.
     var cards = 0;
+    var drewAt = -1, drawn = 0.0;
+    double? arcTop; // it stays put as his bubble above it changes
+    void inPlace() {
+      final top = tester.getTopLeft(find.byType(LevelArc)).dy;
+      expect(top, closeTo(arcTop ??= top, 0.01));
+    }
+
     while (!page.played.any(results.containsKey)) {
       page.presence.look.advance(const Duration(milliseconds: 16));
       await tester.pump(const Duration(milliseconds: 16));
+      if (find.byType(LevelArc).evaluate().isNotEmpty) {
+        inPlace();
+        // Not a word of the level before he says it: not on the page...
+        expect(arc().landed, isFalse);
+        final was = drawn;
+        drawn = arc().drawn.value;
+        expect(drawn, greaterThanOrEqualTo(was));
+        if (was == 0 && drawn > 0) drewAt = page.played.length;
+        // ...and not to a screen reader.
+        expect(find.bySemanticsLabel(RegExp('^[AB][012], ')), findsNothing);
+      }
       if (_open_(tester).isNotEmpty && cards < 7) {
         await _answer(tester, PlacementOutcome.right);
         cards++;
@@ -584,33 +645,224 @@ void main() {
         }
       }
     }
+    expect(page.said(PlacementLines.mFertig.clip), isTrue);
+    expect(drewAt, page.played.length - 1, reason: 'during "Mal sehen…"');
+    expect(drawn, 1, reason: 'all there as he starts his estimate');
     final clip = page.played.lastWhere(results.containsKey);
     final estimate = results[clip]!;
     final line = PlacementLines.results[estimate]!;
-    LevelBadge badge() => tester.widget<LevelBadge>(find.byType(LevelBadge));
-    expect(badge().level, estimate);
-    expect(badge().landed, isFalse);
+    expect(arc().level, estimate);
+    expect(arc().landed, isFalse);
     // Every card right from B1: an estimate he says out loud (A0's result
     // says no level).
     final levelAt = SpokenProgress.wordAt(line, estimate.code);
     expect(levelAt, isNotNull, reason: '${estimate.code}: ${line.text}');
     final land = levelAt! - SpokenProgress.leadMs;
     await _for(tester, page, land - 48);
-    expect(badge().landed, isFalse, reason: 'not before he says it');
+    expect(arc().landed, isFalse, reason: 'not before he says it');
     expect(
-      badge().reached!.value,
-      lessThanOrEqualTo(LevelBadge.placeOf(estimate) + 0.01),
+      arc().reached!.value,
+      lessThanOrEqualTo(LevelArc.placeOf(estimate) + 0.01),
       reason: 'climbed to just under it',
     );
-    expect(find.byType(Lottie), findsNothing);
+    expect(arc().ring.value, 0);
     await _for(tester, page, 80);
-    expect(badge().landed, isTrue, reason: 'as he says it');
-    expect(find.byType(Lottie), findsOneWidget);
+    expect(arc().landed, isTrue, reason: 'as he says it');
+    expect(arc().ring.value, greaterThan(0), reason: 'its ring of light');
     await _for(tester, page, 600);
-    expect(
-      badge().reached!.value,
-      closeTo(LevelBadge.placeOf(estimate) + 1, 0.01),
+    expect(arc().reached!.value, closeTo(LevelArc.placeOf(estimate) + 1, 0.01));
+    inPlace();
+    await _for(tester, page, 600);
+    expect(arc().ring.value, 1, reason: 'once, then gone');
+    // Through how it compares, to the end.
+    expect(await _until(tester, page, _go), isTrue);
+    inPlace();
+  });
+
+  // Every kind of card, with one item of each.
+  for (final id in ['p_hund', 't_woher', 'g_meiner']) {
+    testWidgets('$id, answered wrong: nothing gives the right one away until '
+        'he reacts; then it lights up and the wrong one stays dimmed', (
+      tester,
+    ) async {
+      final page = await _open(tester, bank: [PlacementItems.byId(id)]);
+      expect(await _until(tester, page, _chip('Klar, gerne!')), isTrue);
+      tester.widget<AnswerChip>(_chip('Klar, gerne!')).onPressed!();
+      expect(await _until(tester, page, _tappable, ms: 30000), isTrue);
+      await _for(tester, page, 900);
+      final item = PlacementItems.byId(id);
+      final wrong = item.options[1].text, right = item.correct.text;
+      final places = _places(tester);
+      await _tapCard(tester, wrong);
+      for (var t = 0; t < 380; t += 16) {
+        await _for(tester, page, 16);
+        final looks = _looks(tester);
+        expect(looks[wrong], CardLook.chosen, reason: 'at $t ms');
+        expect(
+          {
+            for (final o in item.options)
+              if (o.text != wrong) looks[o.text],
+          },
+          {CardLook.dimmed},
+          reason: 'all alike, at $t ms',
+        );
+      }
+      // He reacts.
+      await _for(tester, page, 900);
+      final looks = _looks(tester);
+      expect(looks[right], CardLook.reveal);
+      if (item.kind == PlacementKind.gap) {
+        expect(looks[wrong], CardLook.struck);
+        return;
+      }
+      expect(looks[wrong], CardLook.dimmed);
+      // Both where they were: nothing flew about.
+      final after = _places(tester);
+      expect((after[wrong]! - places[wrong]!).distance, lessThan(4));
+      expect((after[right]! - places[right]!).distance, lessThan(4));
+    });
+  }
+
+  testWidgets('a right answer goes to his question and sends one ring of '
+      'light out, for the learner\'s own answers only', (tester) async {
+    for (final how in [PlacementOutcome.right, PlacementOutcome.wrong]) {
+      final page = await _open(tester, bank: [PlacementItems.byId('p_hund')]);
+      expect(await _until(tester, page, _chip('Klar, gerne!')), isTrue);
+      tester.widget<AnswerChip>(_chip('Klar, gerne!')).onPressed!();
+      expect(await _until(tester, page, _tappable, ms: 30000), isTrue);
+      await _for(tester, page, 900);
+      await _answer(tester, how);
+      var rings = 0, shining = false;
+      for (var t = 0; t < 2400; t += 16) {
+        await _for(tester, page, 16);
+        final now = tester
+            .widgetList<PlacementCard>(find.byType(PlacementCard))
+            .any((c) {
+              final at = c.ring?.value ?? 0;
+              return at > 0 && at < 1;
+            });
+        if (now && !shining) rings++;
+        shining = now;
+        if (t == 1200 && how == PlacementOutcome.right) {
+          final card = _places(tester)['🐶']!;
+          final bubble = tester.getRect(find.byType(SpeechBubble));
+          expect(card.dx, closeTo(bubble.center.dx, 1));
+          expect(card.dy, inInclusiveRange(bubble.bottom, bubble.bottom + 60));
+        }
+      }
+      expect(rings, how == PlacementOutcome.right ? 1 : 0, reason: '$how');
+    }
+  });
+
+  testWidgets('with reduce motion nothing floats, glides or shines: a right '
+      'answer is at his question at once, the level there as he says it', (
+    tester,
+  ) async {
+    final page = await _open(
+      tester,
+      bank: [PlacementItems.byId('p_hund')],
+      reduceMotion: true,
     );
+    expect(await _until(tester, page, _chip('Klar, gerne!')), isTrue);
+    tester.widget<AnswerChip>(_chip('Klar, gerne!')).onPressed!();
+    expect(await _until(tester, page, _tappable, ms: 30000), isTrue);
+    final places = _places(tester);
+    await _for(tester, page, 1600);
+    for (final MapEntry(:key, :value) in _places(tester).entries) {
+      expect(value, places[key], reason: 'still');
+    }
+    await _answer(tester, PlacementOutcome.right);
+    // He takes it in, then it is there in one frame.
+    var moved = 0;
+    var at = _places(tester)['🐶']!;
+    for (var t = 0; t < 1500; t += 16) {
+      await _for(tester, page, 16);
+      final now = _places(tester)['🐶'];
+      if (now == null) break;
+      if (now != at) moved++;
+      at = now;
+      for (final c in tester.widgetList<PlacementCard>(
+        find.byType(PlacementCard),
+      )) {
+        expect(c.ring?.value ?? 0, 0);
+      }
+    }
+    expect(moved, 1);
+    // The level: no climb, no ring.
+    expect(await _until(tester, page, _go, ms: 30000), isTrue);
+    final arc = tester.widget<LevelArc>(find.byType(LevelArc));
+    expect(arc.landed, isTrue);
+    expect(arc.ring.value, 0);
+    expect(arc.reached!.value, LevelArc.placeOf(arc.level) + 1);
+  });
+
+  testWidgets('waiting, the cards breathe together, a little; a finger down '
+      'eases them to rest without a jump', (tester) async {
+    final page = await _open(tester, bank: [PlacementItems.byId('p_hund')]);
+    expect(await _until(tester, page, _chip('Klar, gerne!')), isTrue);
+    tester.widget<AnswerChip>(_chip('Klar, gerne!')).onPressed!();
+    expect(await _until(tester, page, _tappable, ms: 30000), isTrue);
+    await _for(tester, page, 1200);
+    final low = <String, double>{}, high = <String, double>{};
+    var last = _places(tester);
+    Future<double> step() async {
+      await _for(tester, page, 16);
+      final now = _places(tester);
+      var most = 0.0;
+      for (final MapEntry(:key, :value) in now.entries) {
+        low[key] = math.min(low[key] ?? value.dy, value.dy);
+        high[key] = math.max(high[key] ?? value.dy, value.dy);
+        most = math.max(most, (value - last[key]!).distance);
+      }
+      last = now;
+      return most;
+    }
+
+    for (var t = 0; t < 5600; t += 16) {
+      expect(await step(), lessThan(0.35), reason: 'at $t ms');
+    }
+    for (final text in low.keys) {
+      expect(high[text]! - low[text]!, inInclusiveRange(1.0, 5.1));
+    }
+    // (His eyes lift a half a little as they pass; nothing more.)
+    final finger = await tester.startGesture(const Offset(220, 700));
+    for (var t = 0; t < 600; t += 16) {
+      expect(await step(), lessThan(0.5), reason: 'finger down, $t ms');
+    }
+    final rest = _places(tester);
+    for (var t = 0; t < 1000; t += 16) {
+      await step();
+    }
+    for (final text in rest.keys) {
+      expect((last[text]! - rest[text]!).distance, lessThan(0.05));
+    }
+    await finger.up();
+    for (var t = 0; t < 900; t += 16) {
+      expect(await step(), lessThan(0.5), reason: 'finger up, $t ms');
+    }
+  });
+
+  testWidgets('stopped while a card is on its way out: no other card comes', (
+    tester,
+  ) async {
+    final page = await _open(tester);
+    expect(await _until(tester, page, _chip('Klar, gerne!')), isTrue);
+    tester.widget<AnswerChip>(_chip('Klar, gerne!')).onPressed!();
+    expect(await _until(tester, page, _tappable, ms: 30000), isTrue);
+    await _answer(tester, PlacementOutcome.right);
+    // Until its cards fade: the next dot is the one asked.
+    List<StepMark> marks() =>
+        tester.widget<ProgressDots>(find.byType(ProgressDots)).marks;
+    for (var t = 0; t < 6000 && marks()[1] != StepMark.current; t += 16) {
+      await _for(tester, page, 16);
+    }
+    expect(marks()[1], StepMark.current);
+    await _for(tester, page, 96);
+    final played = page.played.length;
+    await tester.tap(_stop);
+    await _for(tester, page, 7000);
+    expect(page.played.sublist(played), [PlacementLines.decline.clip]);
+    expect(page.done.single.status, PlacementStatus.stopped);
   });
 
   testWidgets('the progress dots: one per card, the card asked now a pill', (

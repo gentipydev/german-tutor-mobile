@@ -170,10 +170,16 @@ class ArticleChip extends StatelessWidget {
       _ => (c.articleDas, c.onArticleDas, c.articleDasEdge),
     };
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: Space.sm, vertical: 2),
-      decoration: ShapeDecoration(
-        color: fill,
-        shape: StadiumBorder(side: BorderSide(color: edge, width: 1)),
+      padding: const EdgeInsets.symmetric(
+        horizontal: Space.sm + 1,
+        vertical: 3,
+      ),
+      decoration: ShapeDecoration(color: fill, shape: const StadiumBorder()),
+      // On top: as the decoration it would pad the chip by its width.
+      foregroundDecoration: ShapeDecoration(
+        shape: StadiumBorder(
+          side: BorderSide(color: edge, width: Hairline.state),
+        ),
       ),
       child: GermanText(
         article,

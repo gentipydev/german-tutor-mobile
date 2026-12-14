@@ -5,28 +5,21 @@ import '../theme/theme_context.dart';
 
 /// Where one step of a short run of questions stands.
 enum StepMark {
-  /// Still to come: a hairline ring.
+  /// Still to come: a faint dot.
   waiting,
 
-  /// Being asked now: a short filled pill, stretched out of the dot.
+  /// Being asked now: a short pill, stretched out of the dot.
   current,
 
   /// Answered: a filled dot.
   done,
 }
 
-/// One step of a short run of questions, in the app's one progress language
-/// (2026-12-12), shared by onboarding's questions and the placement check's
-/// cards, at the same place at the top of the page: a hairline ring waiting,
-/// a short pill for the one being asked (it stretches out of the dot with a
-/// little give), a filled dot once answered. No right or wrong in it: only
-/// where the learner is.
-///
-/// It takes [width] (room for the pill) by [size], whatever its mark, so a
-/// row of them never moves; the pill is centred in it. As a step is
-/// answered its pill snaps back into a dot with a little pop ([_popScale]);
-/// with reduce motion every change is instant.
-class ProgressDot extends StatefulWidget {
+/// One step of a short run of questions ([ProgressDots]): a faint dot
+/// waiting, a short pill while it's being asked, a fuller dot once answered.
+/// No right or wrong in it: only where the learner is. No outline either
+/// (rings until 2026-12-14): only how full it is.
+class ProgressDot extends StatelessWidget {
   const ProgressDot({super.key, required this.mark});
 
   final StepMark mark;
@@ -35,143 +28,67 @@ class ProgressDot extends StatefulWidget {
   static const size = 7.0;
   static const pill = 18.0;
 
-  /// Its room: the pill's length.
-  static const width = pill;
+  static const _change = Duration(milliseconds: 480);
 
-  /// Centre to centre, in a row.
-  static const step = 16.0;
-
-  static const _change = Duration(milliseconds: 320);
-  static const _popTime = Duration(milliseconds: 380);
-  static const _popScale = 1.45;
+  /// How full each is (the accent's alpha).
+  static double fullness(StepMark mark) => switch (mark) {
+    StepMark.waiting => 0.2,
+    StepMark.current => 0.85,
+    StepMark.done => 0.5,
+  };
 
   @override
-  State<ProgressDot> createState() => _ProgressDotState();
+  Widget build(BuildContext context) => AnimatedContainer(
+    duration: context.motion(_change),
+    curve: AppMotion.settle,
+    width: mark == StepMark.current ? pill : size,
+    height: size,
+    decoration: BoxDecoration(
+      color: context.colors.primary.withValues(alpha: fullness(mark)),
+      borderRadius: BorderRadius.circular(size / 2),
+    ),
+  );
 }
 
-class _ProgressDotState extends State<ProgressDot>
-    with SingleTickerProviderStateMixin {
-  late final _pop = AnimationController(
-    vsync: this,
-    duration: ProgressDot._popTime,
-  );
-  late final _popScale = _pop.drive(
-    TweenSequence([
-      TweenSequenceItem(
-        tween: Tween(
-          begin: 1.0,
-          end: ProgressDot._popScale,
-        ).chain(CurveTween(curve: AppMotion.curveEnter)),
-        weight: 35,
-      ),
-      TweenSequenceItem(
-        tween: Tween(
-          begin: ProgressDot._popScale,
-          end: 1.0,
-        ).chain(CurveTween(curve: Curves.easeInOutSine)),
-        weight: 65,
-      ),
-    ]),
-  );
-
-  @override
-  void didUpdateWidget(ProgressDot oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.mark == StepMark.done &&
-        oldWidget.mark != StepMark.done &&
-        !context.reduceMotion) {
-      _pop.forward(from: 0);
-    }
-  }
-
-  @override
-  void dispose() {
-    _pop.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    const size = ProgressDot.size;
-    final mark = widget.mark;
-    final accent = context.colors.primary;
-    final (fill, edge) = switch (mark) {
-      StepMark.waiting => (
-        accent.withValues(alpha: 0),
-        accent.withValues(alpha: 0.32),
-      ),
-      StepMark.current => (
-        accent.withValues(alpha: 0.85),
-        accent.withValues(alpha: 0),
-      ),
-      StepMark.done => (
-        accent.withValues(alpha: 0.5),
-        accent.withValues(alpha: 0),
-      ),
-    };
-    final long = mark == StepMark.current ? ProgressDot.pill : size;
-    return SizedBox(
-      width: ProgressDot.width,
-      height: size,
-      child: Center(
-        child: ScaleTransition(
-          scale: _popScale,
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(end: long),
-            duration: context.motion(ProgressDot._change),
-            // A little give as it stretches, none as it shrinks back.
-            curve: mark == StepMark.current
-                ? Curves.easeOutBack
-                : AppMotion.curve,
-            builder: (context, length, child) => SizedBox(
-              width: length.clamp(size, ProgressDot.pill + 2),
-              height: size,
-              child: child,
-            ),
-            child: AnimatedContainer(
-              duration: context.motion(ProgressDot._change),
-              curve: AppMotion.curve,
-              decoration: BoxDecoration(
-                color: fill,
-                borderRadius: BorderRadius.circular(size / 2),
-                border: Border.all(color: edge, width: 1.1),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A row of [ProgressDot]s, one per step of [marks], centred, [ProgressDot.step]
-/// apart.
+/// Where the learner is in a short run of questions: the app's one progress
+/// language (2026-12-12), shared by onboarding's questions and the placement
+/// check's cards, at the same place at the top of the page.
+///
+/// The steps of [marks] in a row, [gap] apart. As one is answered and the
+/// next is asked, its pill draws in while the next one's stretches out, at
+/// the same time and on one curve, so the pill slides on and no other dot
+/// moves. With reduce motion every change is instant.
 class ProgressDots extends StatelessWidget {
-  const ProgressDots({super.key, required this.marks});
+  const ProgressDots({super.key, required this.marks, this.wrap});
 
   final List<StepMark> marks;
 
+  /// Puts something around each dot (how it comes in, or goes); null:
+  /// nothing.
+  final Widget Function(int i, Widget dot)? wrap;
+
+  /// Between two dots, whatever their marks.
+  static const gap = 9.0;
+
   /// Where a page's row of dots sits: its centre this far under the top of
-  /// the safe area, on every page that has one.
-  static const centreY = 22.0;
+  /// the safe area, on every page that has one: the middle of the top row
+  /// (the placement check's ×).
+  static const centreY = OrbSize.minTapTarget / 2;
 
   @override
   Widget build(BuildContext context) {
+    final wrap = this.wrap;
     return ExcludeSemantics(
-      child: SizedBox(
-        width: ProgressDot.width + (marks.length - 1) * ProgressDot.step,
-        height: ProgressDot.size,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            for (final (i, mark) in marks.indexed)
-              Positioned(
-                left: i * ProgressDot.step,
-                top: 0,
-                child: ProgressDot(mark: mark),
-              ),
-          ],
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: gap,
+        children: [
+          for (final (i, mark) in marks.indexed)
+            if (wrap == null)
+              ProgressDot(mark: mark)
+            else
+              wrap(i, ProgressDot(mark: mark)),
+        ],
       ),
     );
   }

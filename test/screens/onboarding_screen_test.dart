@@ -12,6 +12,7 @@ import 'package:german_tutor_mobile/screens/onboarding_screen.dart';
 import 'package:german_tutor_mobile/screens/spoken_progress.dart';
 import 'package:german_tutor_mobile/screens/spoken_words.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
+import 'package:german_tutor_mobile/theme/app_tokens.dart';
 import 'package:german_tutor_mobile/widgets/answer_chip.dart';
 import 'package:german_tutor_mobile/widgets/progress_dot.dart';
 import 'package:german_tutor_mobile/widgets/speech_bubble.dart';
@@ -80,7 +81,8 @@ class _FakeVoice extends VoiceClip {
 const _breathMs = 900; // the bridge, after the hand-over
 const _bridgeSpeakMs = 300; // the bridge's line, after its start
 const _offersLeadMs = 100; // its answers, before "Darf"
-const _offersInMs = 410; // both answers coming in
+// Both answers coming in.
+final _offersInMs = (AppMotion.enter + AppMotion.enterStep).inMilliseconds;
 const _speakMs = 450; // its line, after its start
 const _clearMs = 400; // words leaving
 const _nextMs = 600; // the first question, after the bridge's answer
@@ -3119,8 +3121,8 @@ void main() {
     List<StepMark> marks(WidgetTester tester) =>
         tester.widget<ProgressDots>(find.byType(ProgressDots)).marks;
 
-    testWidgets('the full path: three, the question asked now a pill, each '
-        'filled as it is answered', (tester) async {
+    testWidgets('the full path: three, the question the learner is on a '
+        'pill, which slides on as they answer', (tester) async {
       await _open(tester);
       var t = await _toLevel(tester, 0);
       expect(marks(tester), [
@@ -3131,13 +3133,15 @@ void main() {
       t = await _until(tester, t, t + 800);
       await tester.tap(_chip('A2 · Einfache Sätze'));
       await tester.pump();
-      expect(marks(tester).first, StepMark.done);
-      t = await _untilShown(tester, t, OnboardingLine.goals.text);
-      expect(marks(tester), [
-        StepMark.done,
-        StepMark.current,
-        StepMark.waiting,
-      ]);
+      for (final _ in [0, 1]) {
+        // At once, and still there as he asks the next.
+        expect(marks(tester), [
+          StepMark.done,
+          StepMark.current,
+          StepMark.waiting,
+        ]);
+        t = await _untilShown(tester, t, OnboardingLine.goals.text);
+      }
       // At the top of the page, above his hair (the top of his box is empty:
       // his artboard is fitted in it, and his hair starts 16 units down).
       final box = tester.getRect(find.byType(TutorCharacter));

@@ -47,16 +47,17 @@ abstract final class OrbInvite {
     return [
       for (final w in _waves)
         if (ms > w.at && ms < end)
-          _travel((ms - w.at) / (end - w.at), w.reach, w.strength),
+          travel((ms - w.at) / (end - w.at), w.reach, w.strength),
     ];
   }
 
   /// The answer's wave, [p] (0–1) of the way through [AppMotion.orbAnswer].
   static OrbWave? answer(double p) =>
-      p <= 0 || p >= 1 ? null : _travel(p, OrbSize.waveReach, answerStrength);
+      p <= 0 || p >= 1 ? null : travel(p, OrbSize.waveReach, answerStrength);
 
   /// Out fast, then drifting; in over the first 15 %, then fading all the way.
-  static OrbWave _travel(double p, double reach, double strength) {
+  /// (Every light in the app travels like this: `LightRing`, `LightWave`.)
+  static OrbWave travel(double p, double reach, double strength) {
     final rise = Curves.easeOut.transform((p / 0.15).clamp(0.0, 1.0));
     final left = 1 - p;
     return (

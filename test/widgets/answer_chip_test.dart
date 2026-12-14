@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
+import 'package:german_tutor_mobile/theme/app_tokens.dart';
 import 'package:german_tutor_mobile/widgets/answer_chip.dart';
 
 /// A chip in a row of two, so a chip that grew would push the other.
@@ -175,52 +176,34 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('a pick of several carries a check on its corner, taking no '
-      'room; a pick of one has none', (tester) async {
-    Future<void> show({required bool several, required bool picked}) =>
-        tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.light,
-            home: Scaffold(
-              body: Center(
-                child: AnswerChip(
-                  text: 'Reisen',
-                  exclusive: !several,
-                  selected: picked,
-                  onPressed: () {},
-                ),
-              ),
-            ),
-          ),
-        );
-    final chip = find.byType(AnswerChip);
-    double check() {
-      final checks = find.descendant(
-        of: chip,
-        matching: find.byWidgetPredicate(
-          (w) => w is ScaleTransition && w.child is SizedBox,
-        ),
-      );
-      if (checks.evaluate().isEmpty) return -1;
-      return tester.widget<ScaleTransition>(checks).scale.value;
+  testWidgets('picked, it says so with its fill and its colour: its line '
+      'stays thin, and nothing is put on it', (tester) async {
+    for (final theme in [AppTheme.light, AppTheme.dark]) {
+      await _chips(tester, selected: false, theme: theme);
+      int parts() => find
+          .descendant(of: _b1, matching: find.byWidgetPredicate((_) => true))
+          .evaluate()
+          .length;
+      StadiumBorder edge() =>
+          (tester
+                          .widget<AnimatedContainer>(
+                            find.descendant(
+                              of: _b1,
+                              matching: find.byType(AnimatedContainer),
+                            ),
+                          )
+                          .foregroundDecoration!
+                      as ShapeDecoration)
+                  .shape
+              as StadiumBorder;
+      final before = parts();
+      expect(edge().side.width, Hairline.shape);
+      await _chips(tester, selected: true, theme: theme);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(parts(), before, reason: 'no badge, no extra outline');
+      expect(edge().side.width, Hairline.state);
+      expect(Hairline.state, lessThan(1));
     }
-
-    await show(several: true, picked: false);
-    final size = tester.getSize(chip);
-    expect(check(), 0);
-    await show(several: true, picked: true);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(check(), closeTo(1, 0.01));
-    expect(tester.getSize(chip), size);
-    await show(several: true, picked: false);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(check(), 0);
-
-    await show(several: false, picked: true);
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(check(), -1, reason: 'one answer: no check');
   });
 
   testWidgets('a tap is felt: a light tick', (tester) async {

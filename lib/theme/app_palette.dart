@@ -41,8 +41,8 @@ abstract final class AppPalette {
   static const lightAmbientWashTop = Color(0xFFFCFBF8);
   static const lightAmbientWashBottom = Color(0xFFF3EEE5);
 
-  // Notebook (NOTEBOOK_HANDOFF.md §3.6). Article chips in the confetti's
-  // soft palette (pubspec.yaml), the usual der/die/das blue, red, green with
+  // Notebook (NOTEBOOK_HANDOFF.md §3.6). Article chips in a soft palette,
+  // the usual der/die/das blue, red, green with
   // red never used: der mist blue, die apricot, das sage. A soft fill, dark
   // ink, an edge of the same hue. "Wird besser": honey.
   static const lightArticleDer = Color(0xFF97C1DB);

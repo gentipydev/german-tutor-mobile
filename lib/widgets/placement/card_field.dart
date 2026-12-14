@@ -13,28 +13,15 @@ enum CardSide { left, right }
 /// Where one card goes, on the page (the stage's safe area).
 @immutable
 class CardSlot {
-  const CardSlot({
-    required this.rect,
-    required this.angle,
-    required this.from,
-    required this.phase,
-    required this.period,
-  });
+  const CardSlot({required this.rect, required this.from});
 
-  /// Where it rests.
+  /// Where it rests, level.
   final Rect rect;
 
-  /// Its rest tilt, in radians.
-  final double angle;
-
-  /// Where its centre is dealt from: the nearest edge of the page, so it
-  /// never crosses him.
+  /// Where its centre comes in from, close by: nearer Nico's question, as if
+  /// he laid the cards out from it; beside him, a little lower, so it never
+  /// crosses him.
   final Offset from;
-
-  /// Its float: where in the cycle it starts (0–1), and how long a cycle
-  /// takes (seconds).
-  final double phase;
-  final double period;
 
   CardSide sideIn(double width) =>
       rect.center.dx < width / 2 ? CardSide.left : CardSide.right;
@@ -86,7 +73,7 @@ class CardLayout {
     return ones.reduce((a, b) => a + b) / ones.length.toDouble();
   }
 
-  /// Where a chosen card goes to be looked at: centred under the prompt.
+  /// Where a right answer goes: centred under his question.
   Rect stageFor(Size size) => Rect.fromLTWH(
     (width - size.width) / 2,
     prompt.bottom + CardField.gap,
@@ -96,15 +83,16 @@ class CardLayout {
 }
 
 /// Lays the cards of a placement item out around Nico: in the free room
-/// beside his jaw and in the band under him, scattered like cards put down
-/// on a table rather than a grid (2026-12-10).
+/// beside his jaw and in the band under him, dispersed rather than in a grid
+/// (2026-12-10), and composed rather than thrown down (2026-12-14; they used
+/// to be jittered, tilted and mirrored at random): everything level and
+/// balanced about the middle of the page, the same for every item of a kind.
 ///
-/// Hand-made constellations, tried in a seeded order (and mirrored at
-/// random); the first whose every card, at its extremes (float, lift, tilt),
-/// stays on the page, clear of him ([NicoOutline]), of his question and of
-/// the other cards, is used, with a little seeded jitter if that still fits.
-/// What fits nowhere goes in one loose column, shrunk if it must (large
-/// text). Pure: the same sizes, stage and seed give the same layout.
+/// Hand-made constellations, tried in order: the first whose every card,
+/// with [reach] around it, stays on the page, clear of him ([NicoOutline]),
+/// of his question and of the other cards is used. What fits nowhere goes in
+/// one column, shrunk if it must (large text). Pure: the same sizes and
+/// stage give the same layout.
 abstract final class CardField {
   /// Between cards, and under the prompt.
   static const gap = 10.0;
@@ -112,11 +100,15 @@ abstract final class CardField {
   /// Between a question's replies, stacked.
   static const replyGap = 8.0;
 
-  /// Around a card for its float, its lift and its tilt.
+  /// Around a card: for its float, and to breathe.
   static const reach = 8.0;
 
   /// Keeps off the page's sides.
   static const side = 12.0;
+
+  /// How far a card comes in: toward its place from his question, or up to
+  /// it beside him.
+  static const _travel = 24.0, _rise = 16.0;
 
   static CardLayout layout({
     required StageGeometry stage,
@@ -124,10 +116,8 @@ abstract final class CardField {
     required Size prompt,
     required List<Size> cards,
     required Size unsure,
-    required int seed,
     double top = 44,
   }) {
-    final random = math.Random(seed);
     final width = stage.size.width;
     final field = Rect.fromLTRB(side, top, width - side, stage.size.height - 8);
     final promptRect = Rect.fromLTWH(
@@ -137,12 +127,11 @@ abstract final class CardField {
       prompt.height,
     );
     final wide = kind == PlacementKind.talk;
-    final mirror = random.nextBool();
-    // Balanced (2026-12-10): beside him only as a pair, one on each side
-    // (never one card alone by his shoulder); a sentence's words always
-    // together under it, where their way into it is short.
+    // Beside him only as a pair, one on each side (never one card alone by
+    // his shoulder); a sentence's words always together under it, where
+    // their way into it is short.
     final names = switch (kind) {
-      PlacementKind.talk => const ['stagger'],
+      PlacementKind.talk => const ['stack'],
       PlacementKind.picture => const ['diamond', 'arc', 'brick'],
       PlacementKind.gap || PlacementKind.build => const ['arc', 'brick'],
     };
@@ -153,59 +142,35 @@ abstract final class CardField {
       // (long replies, small phones), up in the top bar instead.
       for (final up in [false, true]) {
         for (final name in names) {
-          var rects = _template(
+          final rects = _template(
             name,
             stage: stage,
             field: field,
             prompt: promptRect,
             cards: sized,
             unsure: pill,
-            mirror: mirror,
             up: up,
           );
-          if (rects == null) continue;
-          if (!_fits(
-            rects,
-            stage: stage,
-            field: field,
-            prompt: promptRect,
-            up: up,
-          )) {
+          if (rects == null ||
+              !_fits(
+                rects,
+                stage: stage,
+                field: field,
+                prompt: promptRect,
+                up: up,
+              )) {
             continue;
           }
-          rects = _spread(
-            rects,
-            prompt: promptRect,
-            field: field,
-            wide: wide,
-            up: up,
-          );
-          // A little out of line, like cards put down on a table: all of
-          // them if that still fits, else only those under his question
-          // (the room beside him is tight), else none.
-          final jittered = _jitter(rects, random, wide: wide);
-          final under = [
-            for (final (i, r) in rects.indexed)
-              r.top >= promptRect.bottom ? jittered[i] : r,
-          ];
-          bool fits(List<Rect> them) => _fits(
-            them,
-            stage: stage,
-            field: field,
-            prompt: promptRect,
-            up: up,
-          );
-          final use = fits(jittered)
-              ? jittered
-              : fits(under)
-              ? under
-              : rects;
           return _laid(
-            use,
-            random,
+            _spread(
+              rects,
+              prompt: promptRect,
+              field: field,
+              wide: wide,
+              up: up,
+            ),
             stage: stage,
             prompt: promptRect,
-            wide: wide,
             scale: scale,
             template: up ? '$name+up' : name,
           );
@@ -227,20 +192,17 @@ abstract final class CardField {
       prompt.width * s,
       prompt.height * s,
     );
-    final rects = [
-      ..._column(
-        [for (final c in cards) c * s],
-        top: small.bottom + gap,
-        width: width,
-      ),
-      _bar(unsure * s, field: field, mirror: mirror, width: width),
-    ];
     return _laid(
-      rects,
-      random,
+      [
+        ..._column(
+          [for (final c in cards) c * s],
+          top: small.bottom + gap,
+          width: width,
+        ),
+        _bar(unsure * s, field: field, width: width),
+      ],
       stage: stage,
       prompt: small,
-      wide: wide,
       scale: s,
       template: 'column+up',
     );
@@ -251,59 +213,38 @@ abstract final class CardField {
 
   /// "Weiß nicht" up in the top bar, on the side away from "Beenden", left
   /// of the progress dots (shrunk to fit there with large text).
-  static Rect _bar(
-    Size size, {
-    required Rect field,
-    required bool mirror,
-    required double width,
-  }) {
+  static Rect _bar(Size size, {required Rect field, required double width}) {
     final room = width / 2 - dotsHalf - 4 - field.left;
     final s = math.min(1.0, math.min(room / size.width, 48 / size.height));
     return Rect.fromLTWH(field.left, 0, size.width * s, size.height * s);
   }
 
   static CardLayout _laid(
-    List<Rect> rects,
-    math.Random random, {
+    List<Rect> rects, {
     required StageGeometry stage,
     required Rect prompt,
-    required bool wide,
     required double scale,
     required String template,
   }) {
-    final width = stage.size.width, height = stage.size.height;
-    final tilt = wide ? 1.0 : 3.0;
-    CardSlot slot(Rect r, {bool level = false}) {
-      final left = r.center.dx < width / 2;
-      // Beside him: in from the nearest side; under him: up from the bottom.
-      final besideHim = r.bottom < stage.bandTop;
-      final from = besideHim
-          ? Offset(left ? -r.width : width + r.width, r.center.dy + 30)
-          : Offset(
-              r.center.dx + (r.center.dx - width / 2) * 0.25,
-              height + r.height,
-            );
+    CardSlot slot(Rect r) {
+      if (r.bottom < stage.bandTop) {
+        return CardSlot(rect: r, from: r.center + const Offset(0, _rise));
+      }
+      final way = prompt.center - r.center;
       return CardSlot(
         rect: r,
-        angle: level ? 0 : (random.nextDouble() * 2 - 1) * tilt * math.pi / 180,
-        from: from,
-        phase: random.nextDouble(),
-        period: 3.2 + 1.4 * random.nextDouble(),
+        from: r.center + way / math.max(1, way.distance) * _travel,
       );
     }
 
-    final slots = [
-      for (final (i, r) in rects.indexed)
-        // "Weiß nicht" lies level.
-        slot(r, level: i == rects.length - 1),
-    ];
+    final slots = [for (final r in rects) slot(r)];
     return CardLayout(
       prompt: prompt,
       cards: slots.sublist(0, slots.length - 1),
       unsure: slots.last,
       scale: scale,
       template: template,
-      width: width,
+      width: stage.size.width,
     );
   }
 
@@ -316,45 +257,32 @@ abstract final class CardField {
     required Rect prompt,
     required List<Size> cards,
     required Size unsure,
-    required bool mirror,
     bool up = false,
   }) {
     final width = stage.size.width;
-    final bar = _bar(unsure, field: field, mirror: mirror, width: width);
     final cx = width / 2;
     final bandTop = prompt.bottom + gap;
-    double x(double share) => mirror ? width - share * width : share * width;
     Rect at(double centreX, double top, Size s) =>
         Rect.fromLTWH(centreX - s.width / 2, top, s.width, s.height);
     double tallest(Iterable<Size> sizes) =>
         sizes.fold(0.0, (a, s) => math.max(a, s.height));
+    // "Weiß nicht": in the middle, under the cards.
+    Rect wayOut(double top) =>
+        up ? _bar(unsure, field: field, width: width) : at(cx, top, unsure);
 
     switch (name) {
       case 'diamond':
-        // Two beside him, the rest in a row under his question.
-        if (cards.length < 3) return null;
-        final first = _pocket(
-          cards[0],
-          left: !mirror,
-          stage: stage,
-          field: field,
-        );
-        final second = _pocket(
-          cards[1],
-          left: mirror,
-          stage: stage,
-          field: field,
-        );
-        if (first == null || second == null) return null;
-        final rest = cards.sublist(2);
-        final shares = rest.length == 1 ? [0.5] : [0.3, 0.7];
-        if (rest.length > 2) return null;
-        final row = [
-          for (var i = 0; i < rest.length; i++)
-            at(x(shares[i]), bandTop, rest[i]),
+        // Two beside him, two in a row under his question.
+        if (cards.length != 4) return null;
+        final pair = _pair(cards[0], cards[1], stage: stage, field: field);
+        if (pair == null) return null;
+        return [
+          pair.$1,
+          pair.$2,
+          at(width * 0.3, bandTop, cards[2]),
+          at(width * 0.7, bandTop, cards[3]),
+          wayOut(bandTop + tallest(cards.sublist(2)) + gap),
         ];
-        final below = bandTop + tallest(rest) + gap;
-        return [first, second, ...row, up ? bar : at(x(0.5), below, unsure)];
       case 'arc':
         // All in one row, a smile: the middle ones a little lower.
         final n = cards.length;
@@ -370,43 +298,39 @@ abstract final class CardField {
           );
           left += s.width + gap;
         }
-        final below = bandTop + 12 + tallest(cards) + gap;
-        return [...rects, up ? bar : at(x(0.5), below, unsure)];
+        return [...rects, wayOut(bandTop + 12 + tallest(cards) + gap)];
       case 'brick':
-        // Rows of two, each row offset from the one above.
+        // Rows of two, each in the middle of the page.
         final rects = <Rect>[];
         var top = bandTop;
         for (var i = 0; i < cards.length; i += 2) {
           final row = cards.sublist(i, math.min(i + 2, cards.length));
-          final odd = (i ~/ 2).isOdd;
-          final shares = row.length == 1
-              ? [odd ? 0.62 : 0.38]
-              : (odd ? [0.36, 0.74] : [0.26, 0.64]);
-          for (var j = 0; j < row.length; j++) {
-            rects.add(at(x(shares[j]), top, row[j]));
+          final total =
+              row.fold(0.0, (a, s) => a + s.width) + _rowGap * (row.length - 1);
+          if (total > field.width) return null;
+          var left = cx - total / 2;
+          for (final s in row) {
+            rects.add(Rect.fromLTWH(left, top, s.width, s.height));
+            left += s.width + _rowGap;
           }
           top += tallest(row) + gap;
         }
-        return [...rects, up ? bar : at(x(0.5), top, unsure)];
-      case 'stagger':
-        // His question's replies: one under the other, each a little aside.
-        const offsets = [-14.0, 18.0, -6.0, 10.0];
+        return [...rects, wayOut(top)];
+      case 'stack':
+        // The replies to his question, one under the other.
         final rects = <Rect>[];
         var top = bandTop;
-        for (var i = 0; i < cards.length; i++) {
-          final s = cards[i];
-          final dx = offsets[i % offsets.length] * (mirror ? -1 : 1);
-          final left = (cx - s.width / 2 + dx).clamp(
-            field.left,
-            math.max(field.left, field.right - s.width),
-          );
-          rects.add(Rect.fromLTWH(left.toDouble(), top, s.width, s.height));
+        for (final s in cards) {
+          rects.add(at(cx, top, s));
           top += s.height + replyGap;
         }
-        return [...rects, up ? bar : at(cx, top, unsure)];
+        return [...rects, wayOut(top)];
     }
     return null;
   }
+
+  /// Between two words side by side in rows of two.
+  static const _rowGap = 16.0;
 
   /// The cards under his question, moved down into the band's free room
   /// (two fifths of it, at most 70 pt; replies at most 36, to stay near his
@@ -437,69 +361,80 @@ abstract final class CardField {
   /// How far a card may reach past [side] where it rests, if it must.
   static const _overSide = 4.0;
 
-  /// A spot beside his jaw (on his [left] or right) for a card of [size]:
-  /// the lowest that keeps clear of him, centred in the room there. None
-  /// where there was none before he grew ([StageGeometry.ungrown]): his size
-  /// moves the cards beside him, never which constellation is used. Where
-  /// the card only just fits beside him now (phones 400 wide), looked for
-  /// again in finer steps and a little into the page's side ([_overSide]).
-  static Rect? _pocket(
-    Size size, {
-    required bool left,
+  /// Two spots beside his jaw, for a card on his left and one on his right:
+  /// level with each other, as far from their side of the page as each
+  /// other, the lowest that keep clear of him. None where there were none
+  /// before he grew ([StageGeometry.ungrown]): his size moves the cards
+  /// beside him, never which constellation is used. Where they only just fit
+  /// beside him now (phones 400 wide), looked for again in finer steps and a
+  /// little into the page's sides ([_overSide]).
+  static (Rect, Rect)? _pair(
+    Size onLeft,
+    Size onRight, {
     required StageGeometry stage,
     required Rect field,
   }) {
-    Rect? look(StageGeometry stage, {double step = 4, double over = 0}) =>
-        _pocketIn(
-          size,
-          left: left,
-          stage: stage,
-          field: Rect.fromLTRB(
-            field.left - over,
-            field.top,
-            field.right + over,
-            field.bottom,
-          ),
-          step: step,
-        );
+    (Rect, Rect)? look(
+      StageGeometry stage, {
+      double step = 4,
+      double over = 0,
+    }) => _pairIn(
+      onLeft,
+      onRight,
+      stage: stage,
+      field: Rect.fromLTRB(
+        field.left - over,
+        field.top,
+        field.right + over,
+        field.bottom,
+      ),
+      step: step,
+    );
     if (look(stage.ungrown) == null) return null;
     return look(stage) ?? look(stage, step: 1, over: _overSide);
   }
 
-  static Rect? _pocketIn(
-    Size size, {
-    required bool left,
+  static (Rect, Rect)? _pairIn(
+    Size onLeft,
+    Size onRight, {
     required StageGeometry stage,
     required Rect field,
     required double step,
   }) {
+    final width = stage.size.width;
     // Beside his jaw and neck: below the middle of his figure, above the band.
     final highest = math.max(
       field.top + reach,
       stage.figure.top + stage.figure.height / 2,
     );
-    for (var y = stage.bandTop - gap - size.height; y >= highest; y -= step) {
-      final top = y - reach, bottom = y + size.height + reach;
-      final double from, to;
-      if (left) {
-        final edge = NicoOutline.leftOf(top, bottom, stage);
-        if (edge == null) continue;
-        from = field.left;
-        to = edge - reach;
-      } else {
-        final edge = NicoOutline.rightOf(top, bottom, stage);
-        if (edge == null) continue;
-        from = edge + reach;
-        to = field.right;
-      }
-      if (to - from < size.width) continue;
-      final rect = Rect.fromLTWH(
-        from + (to - from - size.width) / 2,
-        y,
-        size.width,
-        size.height,
+    final tall = math.max(onLeft.height, onRight.height);
+    for (var y = stage.bandTop - gap - tall; y >= highest; y -= step) {
+      final top = y - reach, bottom = y + tall + reach;
+      final left = NicoOutline.leftOf(top, bottom, stage);
+      final right = NicoOutline.rightOf(top, bottom, stage);
+      if (left == null || right == null) continue;
+      // The free room on each side, the card in its middle; both then as
+      // near the page's side as the nearer one.
+      final roomLeft = left - reach - field.left;
+      final roomRight = field.right - (right + reach);
+      if (roomLeft < onLeft.width || roomRight < onRight.width) continue;
+      final inset = math.min(
+        field.left + (roomLeft - onLeft.width) / 2,
+        width - field.right + (roomRight - onRight.width) / 2,
       );
-      if (NicoOutline.clear(rect, stage, margin: reach)) return rect;
+      final pair = (
+        Rect.fromLTWH(inset, y, onLeft.width, onLeft.height),
+        Rect.fromLTWH(
+          width - inset - onRight.width,
+          y,
+          onRight.width,
+          onRight.height,
+        ),
+      );
+      if (NicoOutline.clear(pair.$1, stage, margin: reach) &&
+          NicoOutline.clear(pair.$2, stage, margin: reach)) {
+        return pair;
+      }
     }
     return null;
   }
@@ -517,24 +452,6 @@ abstract final class CardField {
     }
     return rects;
   }
-
-  static List<Rect> _jitter(
-    List<Rect> rects,
-    math.Random random, {
-    required bool wide,
-  }) => [
-    for (final (i, r) in rects.indexed)
-      // "Weiß nicht" keeps its place: a way out, not one of the cards.
-      if (i == rects.length - 1)
-        r
-      else
-        r.shift(
-          Offset(
-            (random.nextDouble() * 2 - 1) * (wide ? 4 : 8),
-            (random.nextDouble() * 2 - 1) * (wide ? 3 : 6),
-          ),
-        ),
-  ];
 
   /// Every card at its extremes stays on the page, clear of him, of the
   /// prompt and of each other.
@@ -564,7 +481,7 @@ abstract final class CardField {
       if (!NicoOutline.clear(r, stage, margin: reach)) return false;
       if (out.overlaps(prompt)) return false;
       for (var j = 0; j < i; j++) {
-        // At rest at least 8 pt apart ([gap] in the templates, less jitter).
+        // At least 8 pt apart ([replyGap], the least in the templates).
         if (r.inflate(4).overlaps(rects[j].inflate(4))) {
           return false;
         }

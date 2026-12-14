@@ -23,8 +23,8 @@ abstract final class PlacementMetrics {
   static double replyMaxWidth(double screenWidth) =>
       (screenWidth * 0.9).clamp(0, 380).toDouble();
 
-  /// "Weiß nicht": a dashed pill, drawn 40 tall in a 48 tall tap area.
-  static const unsureText = '🤷 Weiß nicht';
+  /// "Weiß nicht": quiet words with no outline, 48 tall to a finger.
+  static const unsureText = 'Weiß nicht';
   static const unsurePadding = EdgeInsets.symmetric(horizontal: 16);
 
   /// The sentence card of a gap or build item.
@@ -37,7 +37,11 @@ abstract final class PlacementMetrics {
   static TextStyle wordStyle(TextTheme text) => text.titleMedium!;
   static TextStyle replyStyle(TextTheme text) => text.bodyLarge!;
   static TextStyle unsureStyle(TextTheme text) => text.labelLarge!;
-  static TextStyle sentenceStyle(TextTheme text) => text.titleMedium!;
+
+  /// The sentence in plain weight, at its words' size and on their line, so
+  /// the word put into it stands out.
+  static TextStyle sentenceStyle(TextTheme text) =>
+      wordStyle(text).copyWith(fontWeight: FontWeight.w400);
   static TextStyle bubbleStyle(TextTheme text) => text.bodyLarge!;
 
   static Size _text(

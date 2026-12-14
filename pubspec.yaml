@@ -16,7 +16,6 @@ dependencies:
   google_sign_in: ^7.2.0
   # REST calls to the backend (the learner profile, /v1/me).
   http: ^1.6.0
-  lottie: ^3.8.2
   record: ^7.2.0
   rive: ^0.14.11
   sensors_plus: ^7.1.1
@@ -47,10 +46,6 @@ flutter:
     # The mic page's lines (MicLines), recorded the same way.
     - assets/audio/mic/
     - assets/audio/placement/
-    # The confetti under "Herzlich willkommen!" after sign-in: a LottieFiles
-    # burst recoloured to the app's soft palette (periwinkle, lavender,
-    # apricot, honey, sage, mist blue), at about 1.6–1.85:1 on the paper wash.
-    - assets/lottie/welcome_confetti.json
 
   # Bundled, never fetched at runtime (static instances from Google Fonts, OFL).
   # Family names must match AppFonts in lib/theme/app_text_theme.dart.

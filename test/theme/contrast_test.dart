@@ -4,6 +4,7 @@ import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/theme/tutor_colors.dart';
 import 'package:german_tutor_mobile/theme/app_tokens.dart';
 import 'package:german_tutor_mobile/widgets/answer_chip.dart';
+import 'package:german_tutor_mobile/widgets/placement/answer_card.dart';
 import 'package:german_tutor_mobile/widgets/orb_waves.dart';
 import 'package:german_tutor_mobile/widgets/tutor_orb.dart';
 
@@ -212,7 +213,36 @@ void main() {
           });
           if (selected) {
             test('picked chip edge / $name >= 3.0', () {
-              expect(contrast(c.edge, wash), greaterThanOrEqualTo(3.0));
+              // As painted: the line is thin and lets the page through.
+              expect(
+                contrast(Color.alphaBlend(c.edge, wash), wash),
+                greaterThanOrEqualTo(3.0),
+              );
+            });
+          }
+        }
+      }
+
+      // The placement check's cards, in the same glass: their words on the
+      // fill as painted, and the thin sage line of a right one.
+      for (final look in CardLook.values) {
+        final c = PlacementCard.colorsFor(look, scheme: s, tutor: t);
+        for (final (name, wash) in [
+          ('ambientWashTop', t.ambientWashTop),
+          ('ambientWashBottom', t.ambientWashBottom),
+        ]) {
+          test('${look.name} card words / fill on $name >= 4.5', () {
+            final painted = Color.alphaBlend(c.fill, wash);
+            expect(contrast(c.ink, painted), greaterThanOrEqualTo(4.5));
+          });
+          if (look == CardLook.right ||
+              look == CardLook.reveal ||
+              look == CardLook.chosen) {
+            test('${look.name} card edge / $name >= 3.0', () {
+              expect(
+                contrast(Color.alphaBlend(c.edge, wash), wash),
+                greaterThanOrEqualTo(3.0),
+              );
             });
           }
         }

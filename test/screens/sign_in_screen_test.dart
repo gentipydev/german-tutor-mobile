@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lottie/lottie.dart';
 import 'package:german_tutor_mobile/auth/sign_in_provider.dart';
 import 'package:german_tutor_mobile/live/viseme_track.dart';
 import 'package:german_tutor_mobile/live/voice_clip.dart';
@@ -12,6 +11,8 @@ import 'package:german_tutor_mobile/screens/greetings.dart';
 import 'package:german_tutor_mobile/screens/sign_in_screen.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/theme/app_tokens.dart';
+import 'package:german_tutor_mobile/widgets/ambient_backdrop.dart';
+import 'package:german_tutor_mobile/widgets/light.dart';
 import 'package:german_tutor_mobile/widgets/sign_in_button.dart';
 import 'package:german_tutor_mobile/widgets/tutor_character.dart';
 import 'package:german_tutor_mobile/widgets/tutor_presence.dart';
@@ -242,6 +243,15 @@ Future<void> _settleSwitch(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 500));
   await tester.pump();
 }
+
+/// The page's wave of light: its painter, and how far it has got.
+final _waves = find.byWidgetPredicate(
+  (w) => w is CustomPaint && w.painter is LightWavePainter,
+);
+double _wave(WidgetTester tester) =>
+    (tester.widget<CustomPaint>(_waves).painter! as LightWavePainter)
+        .progress
+        .value;
 
 void main() {
   testWidgets('the button signs in, and is disabled while it runs', (
@@ -830,7 +840,7 @@ void main() {
     expect(welcome.lipSync, same(_face(tester).lipSync));
     // Ready, but quiet until someone has signed in.
     expect(welcome.calls, ['load']);
-    expect(find.byType(Lottie), findsNothing);
+    expect(_wave(tester), 0);
 
     await tester.tap(_button);
     await tester.pump();
@@ -845,13 +855,9 @@ void main() {
     expect(_introductionOpacity(tester), 0);
     expect(_opacity(tester, _button), 0);
     expect(_opacity(tester, _facebook), 0);
-    // ...and confetti takes the buttons' place, under the welcome.
-    final confetti = find.byType(Lottie);
-    expect(confetti, findsOneWidget);
-    expect(
-      tester.getCenter(confetti).dy,
-      greaterThan(tester.getCenter(find.text(Welcome.text)).dy),
-    );
+    // ...and his light is on its way across the page.
+    now = await _until(tester, now, 560);
+    expect(_wave(tester), inExclusiveRange(0.0, 1.0));
 
     // He has said it at Welcome.end; a beat later his words drift up and
     // fade...
@@ -927,7 +933,8 @@ void main() {
     expect(_face(tester).mood, TutorMood.encouraging);
   });
 
-  testWidgets('with reduce motion he still says the welcome', (tester) async {
+  testWidgets('with reduce motion he still says the welcome, without the wave '
+      'of light', (tester) async {
     final voices = await _openWithVoices(
       tester,
       onSignIn: (_) async => true,
@@ -938,6 +945,9 @@ void main() {
     await tester.pump();
     expect(voices.welcome.calls, ['load', 'play']);
     expect(find.text(Welcome.text), findsOneWidget);
+    await _until(tester, 0, 900);
+    expect(_waves, findsNothing);
+    expect(find.byType(ShaderMask), findsNothing);
   });
 
   testWidgets('backing out gets no welcome', (tester) async {
@@ -1064,8 +1074,10 @@ void main() {
       );
     });
 
-    testWidgets('the welcome is felt, and its confetti is over every page: '
-        'it lands after the page has handed him on', (tester) async {
+    testWidgets('the welcome is felt, and one wave of his light crosses the '
+        'page and its words: over before the next page has him', (
+      tester,
+    ) async {
       final haptics = <String>[];
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         SystemChannels.platform,
@@ -1092,28 +1104,30 @@ void main() {
       await tester.tap(_button);
       await tester.pump();
       expect(haptics, contains('HapticFeedbackType.mediumImpact'));
-      var now = await _until(tester, 0, 500);
-      final confetti = find.byType(Lottie);
-      expect(confetti, findsOneWidget);
+      // It leaves once the words are coming in, and is painted behind him.
+      var now = await _until(tester, 0, 200);
+      expect(_wave(tester), 0);
+      now = await _until(tester, now, 280);
+      now = await _until(tester, now, 340);
+      expect(_wave(tester), greaterThan(0));
       expect(
-        find.descendant(
-          of: find.byType(SignInScreen),
-          matching: find.byType(Lottie),
-        ),
-        findsNothing,
-        reason: 'not the page\'s',
+        find.descendant(of: find.byType(AmbientGlow), matching: _waves),
+        findsOneWidget,
       );
-      // Round where the buttons were.
-      expect(
-        tester.getCenter(confetti).dx,
-        moreOrLessEquals(tester.getCenter(find.byType(Scaffold)).dx),
-      );
+      // The words catch it as it passes: not yet, then, then no more.
+      var lit = 0;
+      final glow = tester.widget<AmbientGlow>(find.byType(AmbientGlow));
       // Frame by frame, so the words' way out runs.
       while (now < Welcome.end + 1100) {
         now = await _until(tester, now, now + 16);
+        if (find.byType(ShaderMask).evaluate().isNotEmpty) lit = now;
+        if (!welcomed) continue;
+        // The page has handed him on: the wave has run its course.
+        expect(glow.wave!.value, 1, reason: 'at $now ms');
       }
       expect(welcomed, isTrue);
-      expect(confetti, findsOneWidget, reason: 'still in the air');
+      expect(lit, greaterThan(1000));
+      expect(find.byType(ShaderMask), findsNothing);
       await tester.pumpWidget(const SizedBox());
     });
   });
