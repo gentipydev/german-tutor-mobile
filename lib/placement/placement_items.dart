@@ -1,6 +1,6 @@
 /// The placement check's cards (2026-12-10): 32 items in five difficulty
 /// bands and four kinds. Nico's own questions are recorded
-/// (`PlacementLines.promptFor`); gap and build cards share his short prompts.
+/// (`PlacementScript.promptFor`); gap and build cards share his short prompts.
 ///
 /// Every item has exactly one correct option: authored first here, shuffled
 /// on screen with a seed per item. Picture cards carry English labels for

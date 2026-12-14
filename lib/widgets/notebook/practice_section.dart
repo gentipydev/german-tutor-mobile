@@ -4,6 +4,8 @@ import '../../notebook/notebook_models.dart';
 import '../../notebook/notebook_store.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
+import '../../tutors/tutor.dart';
+import '../../tutors/tutor_texts.dart';
 import '../spoken_language.dart';
 import 'notebook_parts.dart';
 
@@ -14,12 +16,15 @@ import 'notebook_parts.dart';
 class PracticeSection extends StatefulWidget {
   const PracticeSection({
     super.key,
+    required this.tutor,
     required this.store,
     required this.actions,
     required this.help,
     this.focus,
   });
 
+  /// Who teaches now.
+  final Tutor tutor;
   final NotebookStore store;
   final NotebookActions actions;
   final bool help;
@@ -27,10 +32,6 @@ class PracticeSection extends StatefulWidget {
   /// A pattern to open and scroll to ("Als Nächstes" on the overview).
   final String? focus;
 
-  static const empty =
-      'Noch nichts zu üben. Was öfter vorkommt, notiert Nico hier.';
-  static const emptyEn =
-      'Nothing to practise yet. What keeps coming up, Nico notes here.';
   static const emptyA0 = 'Für den Anfang sammeln wir Wörter.';
   static const emptyA0En = 'For a start, we collect words.';
 
@@ -57,8 +58,8 @@ class _PracticeSectionState extends State<PracticeSection> {
               help: help ? PracticeSection.emptyA0En : null,
             )
           : NotebookEmpty(
-              PracticeSection.empty,
-              help: help ? PracticeSection.emptyEn : null,
+              widget.tutor.nothingToPractise,
+              help: help ? widget.tutor.nothingToPractiseEn : null,
             );
     }
     final groups = [

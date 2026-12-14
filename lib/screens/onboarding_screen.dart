@@ -9,6 +9,7 @@ import '../live/viseme_track.dart';
 import '../live/voice_clip.dart';
 import '../theme/app_tokens.dart';
 import '../theme/theme_context.dart';
+import '../tutors/tutor_lines.dart';
 import '../widgets/ambient_backdrop.dart';
 import '../widgets/answer_chip.dart';
 import '../widgets/continue_button.dart';
@@ -50,7 +51,7 @@ import 'spoken_progress.dart';
 /// - "Klar, gerne!": all three questions;
 /// - "Nur kurz mein Niveau": only the first; the level is all the tutor
 ///   needs to pitch his German, and the last thing he asks here
-///   ([OnboardingLine.levelClosings]).
+///   ([OnboardingScript.levelClosings]).
 ///
 /// Each question comes in the way the sign-in page's words and buttons do,
 /// with English under it and under each answer for A0 and A1. The level
@@ -72,8 +73,8 @@ import 'spoken_progress.dart';
 /// nobody is in a hurry:
 /// - he takes it in, silent, for [_takeInMs], his eyes coming up from what
 ///   was tapped;
-/// - he replies ([OnboardingLine.levelReplies] and so on; to the goals, in
-///   words for their level, [OnboardingLine.goalsReplies], with English under
+/// - he replies ([OnboardingScript.levelReplies] and so on; to the goals, in
+///   words for their level, [OnboardingScript.goalsReplies], with English under
 ///   them for A0 and A1), his face scored to the words; they take the
 ///   question's place, in his speech bubble right under him ([SpeechBubble]),
 ///   after his first word for a level (until then another level can be
@@ -81,7 +82,7 @@ import 'spoken_progress.dart';
 /// - he holds his face for [_afterReplyMs] before his words leave and he
 ///   settles back to attentive for the next question.
 ///
-/// The reply to the last answer ([OnboardingLine.closings]: to the styles, or
+/// The reply to the last answer ([OnboardingScript.closings]: to the styles, or
 /// to just the level) is the closing line too, one line on one screen: what he
 /// takes from the answer, that he has what he needs, and that they can start.
 /// He settles back to attentive [_settleAfterClosingMs] after his voice ends,
@@ -168,15 +169,18 @@ enum _Offer {
 
 /// The page's steps: the bridge, then the three questions.
 enum _Step {
-  bridge(OnboardingLine.bridge),
-  level(OnboardingLine.level),
-  goals(OnboardingLine.goals),
-  style(OnboardingLine.style);
-
-  const _Step(this.question);
+  bridge,
+  level,
+  goals,
+  style;
 
   /// What he asks.
-  final OnboardingLine question;
+  OnboardingLine questionIn(OnboardingScript script) => switch (this) {
+    bridge => script.bridge,
+    level => script.level,
+    goals => script.goals,
+    style => script.style,
+  };
 
   /// Any number of answers, then "Weiter".
   bool get multi => this == goals || this == style;
@@ -296,6 +300,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   /// Nico: his face, gaze, mouth and glow, from the page before and on to
   /// the next.
   late final TutorPresence _nico = widget.presence ?? TutorPresence();
+
+  /// What he says here.
+  OnboardingScript get _script => _nico.tutor.lines.onboarding;
   TutorLook get _look => _nico.look;
   TutorLipSync get _lipSync => _nico.lipSync;
 
@@ -316,7 +323,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   /// Each line, its load once started, and whether it loaded (null until
   /// then).
   late final Map<OnboardingLine, VoiceClip> _clips = {
-    for (final line in OnboardingLine.all)
+    for (final line in _script.all)
       line: (widget.voice ?? VoiceClip.new)(
         line.clip,
         _lipSync,
@@ -347,7 +354,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   OnboardingLine? _reply;
 
   /// The words on screen: the step's line, until his reply takes its place.
-  OnboardingLine _words = OnboardingLine.bridge;
+  late OnboardingLine _words = _script.bridge;
 
   /// What a tap anywhere does: goes on from where he is. Null while the
   /// learner has an answer to give.
@@ -503,7 +510,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   /// the first ones are ready first and it never all happens at once. One
   /// that takes too long doesn't hold up the rest.
   Future<void> _prefetch() async {
-    for (final line in OnboardingLine.all) {
+    for (final line in _script.all) {
       await _load(line).timeout(_prefetchPatience, onTimeout: () => false);
       if (!mounted) return;
     }
@@ -556,11 +563,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   OnboardingLine get _replyToAnswer => switch (_step) {
     _Step.bridge => throw StateError('no spoken reply to the bridge'),
     _Step.level =>
-      (_next == null
-          ? OnboardingLine.levelClosings
-          : OnboardingLine.levelReplies)[_level!]!,
-    _Step.goals => OnboardingLine.goalsReplies[_level!]!,
-    _Step.style => OnboardingLine.closing,
+      (_next == null ? _script.levelClosings : _script.levelReplies)[_level!]!,
+    _Step.goals => _script.goalsReplies[_level!]!,
+    _Step.style => _script.closing,
   };
 
   /// A step starts: its words come in, then he says his line, his eyes on
@@ -570,10 +575,11 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     _hushTimers();
     _nextTimer?.cancel();
     _stopLookingDown();
-    _spoken.start(step.question);
+    final question = step.questionIn(_script);
+    _spoken.start(question);
     setState(() {
       _step = step;
-      _words = step.question;
+      _words = question;
       _reply = null;
       _ahead = null;
       _leaving = false;
@@ -616,7 +622,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       !_leaving &&
       !_movedOn &&
       _reply == null &&
-      _words == _step.question &&
+      _words == _step.questionIn(_script) &&
       (!_answered || _step.multi);
 
   /// While the learner chooses: a look down at the answers and back to the
@@ -663,7 +669,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   /// He asks the step's question.
   Future<void> _speak(_Step step) async {
     final run = _run;
-    final line = step.question;
+    final line = step.questionIn(_script);
     var loaded = _loaded[line];
     if (loaded == null) {
       loaded = await _load(line).timeout(_loadPatience, onTimeout: () => false);
@@ -761,7 +767,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   /// and then.
   void _saidIt() {
     // Whatever of the question he didn't get to say stays readable.
-    _spoken.whole(_step.question);
+    _spoken.whole(_step.questionIn(_script));
     if (_said) return;
     _said = true;
     _lineAt(_askHoldMs, () {
@@ -853,7 +859,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   /// and he reacts. A level is the whole answer: he takes it in and replies.
   void _pick(Enum answer) {
     final step = _step;
-    if (_leaving || _words != step.question) return;
+    if (_leaving || _words != step.questionIn(_script)) return;
     // The same one-answer pick again, while the page is going on from it.
     final goingOn = _reply != null || _nextTimer?.isActive == true;
     if (!step.multi && _picked(answer) && goingOn) return;
@@ -1150,6 +1156,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             level: _nico.voiceGlow,
             child: TutorCharacter(
               key: _nico.face,
+              figure: _nico.tutor.figure,
               talking: false,
               mood: _mood,
               gestures: _gestures.stream,
@@ -1166,7 +1173,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           ),
           band: IgnorePointer(
             ignoring: _leaving,
-            child: words == step.question
+            child: words == step.questionIn(_script)
                 ? Rise(
                     progress: _wordsStay,
                     rise: -6,

@@ -1,6 +1,22 @@
 import '../widgets/tutor_lip_sync.dart';
 import 'voice_analyzer.dart';
 
+/// Where a voice's vowels lie in its spectrum: what
+/// [VisemeEstimator.classify] tells them apart by. The defaults are Nico's
+/// (`cedar`), measured on real German recordings; another voice brings its
+/// own (`TutorVoice.vowels`), as a higher one carries its energy higher up.
+class VowelBands {
+  const VowelBands({this.open = 0.3, this.spread = 0.45, this.round = 0.12});
+
+  /// The first formant's energy (600–1300 Hz) against the band under it,
+  /// from which a vowel is an open one (a, ä).
+  final double open;
+
+  /// The second formant's energy (1500–3000 Hz) against the first's: from
+  /// [spread] up a vowel is a spread i, under [round] a round o or u.
+  final double spread, round;
+}
+
 /// Guesses a mouth shape for each 10 ms voice frame from its spectrum,
 /// without phonemes (GPT-Live sends none).
 ///
@@ -10,6 +26,11 @@ import 'voice_analyzer.dart';
 ///
 /// Call [next] with frames in playback order; it keeps the hysteresis state.
 class VisemeEstimator {
+  VisemeEstimator({this.vowels = const VowelBands()});
+
+  /// The voice it listens to.
+  final VowelBands vowels;
+
   /// Frames a new shape must persist before it shows (debounce).
   static const confirmFrames = 2;
 
@@ -31,7 +52,12 @@ class VisemeEstimator {
   /// The shape for [frame]; [ahead] holds the frames that follow it (may be
   /// empty at the end of the buffer).
   TutorViseme next(VoiceFrame frame, List<VoiceFrame> ahead) {
-    final raw = classify(frame, ahead, silentFor: _silentFrames);
+    final raw = classify(
+      frame,
+      ahead,
+      silentFor: _silentFrames,
+      vowels: vowels,
+    );
     _silentFrames = frame.level <= 0 ? _silentFrames + 1 : 0;
     _shownFrames++;
 
@@ -70,6 +96,7 @@ class VisemeEstimator {
     VoiceFrame f,
     List<VoiceFrame> ahead, {
     int silentFor = 0,
+    VowelBands vowels = const VowelBands(),
   }) {
     final b = f.bands;
     if (f.level <= 0) {
@@ -115,9 +142,9 @@ class VisemeEstimator {
     if (f.voiced && f.level < 0.15 && f1High < 0.08 && b[2] < 0.015) {
       return TutorViseme.bmp;
     }
-    if (f1High >= 0.3) return TutorViseme.open;
-    if (front >= 0.45) return TutorViseme.ee;
-    if (front < 0.12) return TutorViseme.round;
+    if (f1High >= vowels.open) return TutorViseme.open;
+    if (front >= vowels.spread) return TutorViseme.ee;
+    if (front < vowels.round) return TutorViseme.round;
     return TutorViseme.wide;
   }
 }

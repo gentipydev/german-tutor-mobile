@@ -1,15 +1,15 @@
 import 'package:flutter/foundation.dart';
 
 import '../live/voice_clip.dart';
+import '../tutors/tutors.dart';
 import '../widgets/spoken_text.dart';
 import 'onboarding_lines.dart';
-import 'spoken_words.dart';
 
 /// How far Nico has got in each line he says on a page, word by word, for
 /// the captions that light up as he speaks ([SpokenText]).
 ///
 /// A line shown before he says it waits unlit ([start]); while he says it,
-/// its [cues] light each word as it's heard (from [spokenWordStarts], the
+/// its [cues] light each word as it's heard (from [Tutors.wordStarts], the
 /// forced alignment of the installed clips); once he's through it, or stops,
 /// or it goes by without his voice, it's [whole]. A line without word times
 /// is always whole.
@@ -29,7 +29,7 @@ class SpokenProgress {
 
   /// Whether [line] has word times (else it's always shown whole).
   static bool timed(OnboardingLine line) {
-    final starts = spokenWordStarts[line.clip];
+    final starts = Tutors.wordStarts(line.clip);
     return starts != null && starts.length == count(line);
   }
 
@@ -52,7 +52,7 @@ class SpokenProgress {
     VoidCallback Function(VoidCallback action)? guard,
   }) {
     if (!timed(line)) return const [];
-    final starts = spokenWordStarts[line.clip]!;
+    final starts = Tutors.wordStarts(line.clip)!;
     final said = _of(line);
     return [
       for (final (i, start) in starts.indexed)
@@ -71,7 +71,7 @@ class SpokenProgress {
     if (!timed(line)) return null;
     final words = SpokenText.words(line.text);
     final i = words.indexWhere((w) => w.contains(part));
-    return i < 0 ? null : spokenWordStarts[line.clip]![i];
+    return i < 0 ? null : Tutors.wordStarts(line.clip)![i];
   }
 
   void dispose() {

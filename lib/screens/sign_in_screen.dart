@@ -12,6 +12,8 @@ import '../live/viseme_track.dart';
 import '../live/voice_clip.dart';
 import '../theme/app_tokens.dart';
 import '../theme/theme_context.dart';
+import '../tutors/tutor.dart';
+import '../tutors/tutor_lines.dart';
 import '../widgets/ambient_backdrop.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/light.dart';
@@ -22,7 +24,6 @@ import '../widgets/tutor_presence.dart';
 import '../widgets/tutor_stage.dart';
 import '../widgets/tutor_tilt.dart';
 import '../widgets/voice_glow.dart';
-import 'greetings.dart';
 
 /// The first thing a new learner sees: Nico notices you, says hello and
 /// invites you in, and the two ways in, round Google and Facebook buttons,
@@ -37,8 +38,8 @@ import 'greetings.dart';
 /// - he says the greeting out loud in his live voice, then "Ich bin Nico."
 ///   and "Melde dich mit Google oder Facebook an, dann können wir
 ///   sprechen.", his mouth shaping each sound (timed by hand: see
-///   greetings.dart). The greeting and "Ich bin Nico." arrive as he says
-///   them, like captions;
+///   greetings.dart; [TutorLines] for every tutor's). The greeting and "Ich
+///   bin Nico." arrive as he says them, like captions;
 /// - just before "Google" he looks down to where the buttons come in, and
 ///   the round "G" pops in under his gaze as he says it. As he says
 ///   "Facebook" the row opens: the "f" slides out from behind the "G", the
@@ -64,7 +65,7 @@ import 'greetings.dart';
 /// out of each button; and a tap on one is felt.
 ///
 /// Once the learner has signed in, the greeting rolls over to "Herzlich
-/// willkommen!" as he says it ([Welcome]), his mouth following his voice as
+/// willkommen!" as he says it ([WelcomeLine]), his mouth following his voice as
 /// before; "Ich bin Nico." and the buttons fade as it rolls in, so the
 /// welcome stands alone. The moment is felt (a firm tap) and shines: one wave
 /// of his light leaves from behind him across the page ([LightWave],
@@ -103,7 +104,7 @@ class SignInScreen extends StatefulWidget {
   /// an empty stream, so no sensor plugin starts.
   final Stream<AccelerometerEvent>? tiltEvents;
 
-  /// Makes the clips Nico speaks with (the greeting, then the [Welcome]),
+  /// Makes the clips Nico speaks with (the greeting, then the welcome),
   /// from the asset path, his mouth and the clip's mouth track; null plays
   /// the recordings ([VoiceClip]). Tests pass silent ones.
   final VoiceClip Function(
@@ -192,9 +193,9 @@ class _SignInScreenState extends State<SignInScreen>
   /// How long he holds his look at the buttons while he names them: from
   /// his look down to the end of "an,", less the nudge [TutorLook.present]
   /// starts with.
-  static final _namingDwell =
+  late final _namingDwell =
       Duration(
-        milliseconds: Invitation.lookBack - Invitation.google + _lookLeadMs,
+        milliseconds: _invitation.lookBack - _invitation.google + _lookLeadMs,
       ) -
       TutorLook.presentNudge;
 
@@ -339,6 +340,9 @@ class _SignInScreenState extends State<SignInScreen>
 
   /// Nico: his face, gaze, mouth and glow, handed on to the next page.
   late final TutorPresence _nico = widget.presence ?? TutorPresence();
+  Tutor get _tutor => _nico.tutor;
+  InvitationLine get _invitation => _tutor.lines.invitation;
+  WelcomeLine get _welcome => _tutor.lines.welcome;
   TutorLook get _look => _nico.look;
 
   /// Nico's mouth, while his voice has it.
@@ -357,9 +361,11 @@ class _SignInScreenState extends State<SignInScreen>
   final _rowKey = GlobalKey();
   final _timers = <Timer>[];
 
-  late final _greeting = greetingFor((widget.clock ?? DateTime.now)());
+  late final _greeting = _tutor.lines.greetings.at(
+    (widget.clock ?? DateTime.now)(),
+  );
 
-  /// Nico saying [_greeting], "Ich bin Nico." and the [Invitation], and
+  /// Nico saying [_greeting], "Ich bin Nico." and the [_invitation], and
   /// whether it loaded (null while loading).
   late final VoiceClip _voice = (widget.voice ?? VoiceClip.new)(
     _greeting.clip,
@@ -372,9 +378,9 @@ class _SignInScreenState extends State<SignInScreen>
   /// Nico saying "Herzlich willkommen!", ready before anyone has signed in,
   /// and whether it loaded (null while loading).
   late final VoiceClip _welcomeVoice = (widget.voice ?? VoiceClip.new)(
-    Welcome.clip,
+    _welcome.clip,
     _lipSync,
-    track: Welcome.mouth,
+    track: _welcome.mouth,
   );
   bool? _welcomeLoaded;
 
@@ -491,7 +497,7 @@ class _SignInScreenState extends State<SignInScreen>
         return;
       }
       _voice.play(
-        cues: [ClipCue(_greeting.invitationAt(Invitation.end), _saidIt)],
+        cues: [ClipCue(_greeting.invitationAt(_invitation.end), _saidIt)],
       );
     });
   }
@@ -557,15 +563,15 @@ class _SignInScreenState extends State<SignInScreen>
         Duration(milliseconds: greeting.introAt - _captionLeadMs),
         _showIntroduction,
       ),
-      (greeting.invitationAt(Invitation.google - _captionLeadMs), _showLead),
-      (greeting.invitationAt(Invitation.facebook - _rowLeadMs), _openRow),
-      (greeting.invitationAt(Invitation.end), _saidIt),
+      (greeting.invitationAt(_invitation.google - _captionLeadMs), _showLead),
+      (greeting.invitationAt(_invitation.facebook - _rowLeadMs), _openRow),
+      (greeting.invitationAt(_invitation.end), _saidIt),
     ];
     _voice.play(
       cues: [
         for (final (at, run) in timed) ClipCue(at, run),
         ClipCue(
-          greeting.invitationAt(Invitation.google - _lookLeadMs),
+          greeting.invitationAt(_invitation.google - _lookLeadMs),
           () => _lookAtButtons(_namingDwell),
         ),
         // His face with his words (no stall timers: not for words unsaid).
@@ -580,7 +586,7 @@ class _SignInScreenState extends State<SignInScreen>
         // The invitation's one blink: in the pause of "an,", as his eyes
         // come back from the buttons.
         ClipCue(
-          greeting.invitationAt(Invitation.lookBack + _pauseBlinkMs),
+          greeting.invitationAt(_invitation.lookBack + _pauseBlinkMs),
           _blinkInPause,
         ),
       ],
@@ -824,13 +830,13 @@ class _SignInScreenState extends State<SignInScreen>
     _welcomeVoice.play(
       cues: [
         ClipCue(
-          const Duration(milliseconds: Welcome.end),
+          Duration(milliseconds: _welcome.end),
           () => _at(_afterWelcomeMs, _moveOn),
         ),
       ],
     );
     // If his voice stalls, the page doesn't wait for it.
-    _at(Welcome.end + _stallMs + _afterWelcomeMs, _moveOn);
+    _at(_welcome.end + _stallMs + _afterWelcomeMs, _moveOn);
   }
 
   /// The welcome is over (once: his voice and its stall timer may both ask):
@@ -916,6 +922,7 @@ class _SignInScreenState extends State<SignInScreen>
             rise: 20,
             child: TutorCharacter(
               key: _nico.face,
+              figure: _tutor.figure,
               talking: false,
               mood: _mood,
               gestures: _gestures.stream,
@@ -954,13 +961,15 @@ class _SignInScreenState extends State<SignInScreen>
                       rise: 8,
                       fromScale: 0.96,
                       child: _GreetingWord(
-                        text: welcome ? Welcome.text : _greeting.text,
+                        text: welcome ? _welcome.text : _greeting.text,
                         wave: _wave,
                         source: _faceKey,
                       ),
                     ),
                     const SizedBox(height: Space.xs),
-                    fadeForWelcome(_Introduction(words: _wordsIn)),
+                    fadeForWelcome(
+                      _Introduction(name: _tutor.name, words: _wordsIn),
+                    ),
                     const SizedBox(height: Space.xl),
                     fadeForWelcome(
                       _SignInRow(
@@ -1091,19 +1100,19 @@ class _GreetingWord extends StatelessWidget {
 
 /// "Ich bin Nico.", arriving word by word like a caption.
 class _Introduction extends StatelessWidget {
-  const _Introduction({required this.words});
+  const _Introduction({required this.name, required this.words});
 
+  final String name;
   final List<Animation<double>> words;
-
-  static const _text = ['Ich', 'bin', 'Nico.'];
 
   @override
   Widget build(BuildContext context) {
+    final text = ['Ich', 'bin', '$name.'];
     final style = context.text.headlineMedium;
     final space =
         MediaQuery.textScalerOf(context).scale(style?.fontSize ?? 28) * 0.27;
     return Semantics(
-      attributedLabel: _german(_text.join(' ')),
+      attributedLabel: _german(text.join(' ')),
       excludeSemantics: true,
       child: FittedBox(
         fit: BoxFit.scaleDown,
@@ -1111,11 +1120,11 @@ class _Introduction extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           spacing: space,
           children: [
-            for (var i = 0; i < _text.length; i++)
+            for (var i = 0; i < text.length; i++)
               Rise(
                 progress: words[i],
                 rise: 6,
-                child: Text(_text[i], style: style),
+                child: Text(text[i], style: style),
               ),
           ],
         ),

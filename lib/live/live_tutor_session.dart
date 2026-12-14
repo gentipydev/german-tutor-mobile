@@ -91,9 +91,16 @@ class LiveTutorSession extends ChangeNotifier {
   LiveTutorSession({
     required this.lipSync,
     required this.director,
+    this.tutor,
+    VowelBands vowels = const VowelBands(),
     Future<String?> Function()? accessToken,
     this._beforeConnect,
-  }) : _accessToken = accessToken ?? AuthService.instance.accessToken;
+  }) : _visemes = VisemeEstimator(vowels: vowels),
+       _accessToken = accessToken ?? AuthService.instance.accessToken;
+
+  /// Who teaches: the id the backend knows the tutor on screen by, so that
+  /// the voice is always theirs. Null leaves it to the learner's profile.
+  final String? tutor;
 
   final TutorLipSync lipSync;
   final ExpressionDirector director;
@@ -158,7 +165,7 @@ class LiveTutorSession extends ChangeNotifier {
   int _frameBase = 0;
   int _nextFrame = 0;
   int _lastAudibleFrame = -1000000;
-  final _visemes = VisemeEstimator();
+  final VisemeEstimator _visemes;
   final _prosody = ProsodyTracker();
 
   // Cues on the timeline: (sample index, action), in order.
@@ -233,7 +240,7 @@ class LiveTutorSession extends ChangeNotifier {
       _resetTimeline();
       _timingLog = Env.liveTimingLog;
 
-      final client = GptLiveClient(token: token);
+      final client = GptLiveClient(token: token, tutor: tutor);
       _client = client;
       _events = client.events.listen(_onEvent);
       await client.connect();

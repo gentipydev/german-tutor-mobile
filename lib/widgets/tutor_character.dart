@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:rive/rive.dart';
 
 import '../theme/theme_context.dart';
+import '../tutors/tutor_figure.dart';
 import 'tutor_follow.dart';
 import 'tutor_life.dart';
 import 'tutor_lip_sync.dart';
@@ -71,6 +72,7 @@ class TutorCharacter extends StatefulWidget {
   const TutorCharacter({
     super.key,
     required this.talking,
+    this.figure = TutorFigure.nico,
     this.mood = TutorMood.neutral,
     this.gestures,
     this.lipSync,
@@ -132,6 +134,10 @@ class TutorCharacter extends StatefulWidget {
   }
 
   final bool talking;
+
+  /// Whose face it is. The same one for the face's whole life: another tutor
+  /// is another face, with a key of its own (`TutorPresence`).
+  final TutorFigure figure;
   final TutorMood mood;
   final Stream<TutorGesture>? gestures;
 
@@ -165,14 +171,13 @@ class TutorCharacter extends StatefulWidget {
 
 class _TutorCharacterState extends State<TutorCharacter>
     with SingleTickerProviderStateMixin {
-  static const _asset = 'assets/rive/tutor_character.riv';
   static const _artboard = ArtboardNamed('Character ');
   static const _stateMachine = StateMachineNamed('State Machine 1');
 
   static const _settleSeconds = 10.0;
 
   late final FileLoader _loader = FileLoader.fromAsset(
-    _asset,
+    widget.figure.asset,
     riveFactory: Factory.rive,
   );
 
@@ -301,6 +306,10 @@ class _TutorCharacterState extends State<TutorCharacter>
   @override
   void didUpdateWidget(TutorCharacter oldWidget) {
     super.didUpdateWidget(oldWidget);
+    assert(
+      widget.figure == oldWidget.figure,
+      'A face stays the same tutor: give another one its own key.',
+    );
     // Another page has him (TutorPresence): its manner from now on.
     if (widget.calm != oldWidget.calm) _blinks.calm = widget.calm;
     if (widget.gestures != oldWidget.gestures) {
@@ -835,14 +844,31 @@ class _TutorCharacterState extends State<TutorCharacter>
     // Without a look, or with neither flag, the handlers do nothing.
     return ExcludeSemantics(
       child: LayoutBuilder(
-        builder: (context, constraints) => Listener(
-          behavior: HitTestBehavior.translucent,
-          onPointerDown: (e) => _onPointerDown(e, constraints.biggest),
-          onPointerUp: (e) => _onPointerUp(e, constraints.biggest),
-          onPointerMove: (e) => _onPointerMove(e, constraints.biggest),
-          child: face,
+        builder: (context, constraints) => _placed(
+          constraints.biggest,
+          Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: (e) => _onPointerDown(e, constraints.biggest),
+            onPointerUp: (e) => _onPointerUp(e, constraints.biggest),
+            onPointerMove: (e) => _onPointerMove(e, constraints.biggest),
+            child: face,
+          ),
         ),
       ),
+    );
+  }
+
+  /// [face] where and as big as its [TutorFigure] says in a box of [size]
+  /// (touches with it, so its ears stay where they're drawn); as it is for a
+  /// figure drawn to fit.
+  Widget _placed(Size size, Widget face) {
+    final figure = widget.figure;
+    if (figure.asDrawn) return face;
+    const art = TutorCharacter.artboard;
+    final unit = math.min(size.width / art.width, size.height / art.height);
+    return Transform.translate(
+      offset: figure.offset * unit,
+      child: Transform.scale(scale: figure.scale, child: face),
     );
   }
 }

@@ -8,6 +8,8 @@ import '../live/live_tutor_session.dart';
 import '../live/mic_access.dart';
 import '../theme/app_tokens.dart';
 import '../theme/theme_context.dart';
+import '../tutors/tutor.dart';
+import '../tutors/tutor_texts.dart';
 import '../widgets/ambient_backdrop.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/orb_waves.dart';
@@ -150,6 +152,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   static const _proudCarry = Duration(milliseconds: 2600);
 
   late final TutorPresence _nico = widget.presence ?? TutorPresence();
+  Tutor get _tutor => _nico.tutor;
   TutorLook get _look => _nico.look;
 
   final _director = ExpressionDirector();
@@ -158,6 +161,8 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       LiveTutorSession(
         lipSync: _nico.lipSync,
         director: _director,
+        tutor: _tutor.id,
+        vowels: _tutor.voice.vowels,
         beforeConnect: widget.beforeConnect,
       );
   ConversationPhase _lastPhase = ConversationPhase.idle;
@@ -316,14 +321,8 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       return;
     }
     final (title, message) = switch (problem) {
-      LiveProblem.unreachable => (
-        'Hoppla!',
-        "Nico can't be reached right now. Please try again in a moment.",
-      ),
-      LiveProblem.microphone => (
-        'Microphone needed',
-        'Allow the microphone in Settings to talk with Nico.',
-      ),
+      LiveProblem.unreachable => ('Hoppla!', _tutor.unreachable),
+      LiveProblem.microphone => ('Microphone needed', _tutor.micToTalk),
       LiveProblem.signIn => (
         'Hoppla!',
         'Your sign-in has run out. Please sign out and in again.',
@@ -597,7 +596,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     LiveStatus.connecting => 'Connecting…',
     LiveStatus.live => switch (_director.phase) {
       ConversationPhase.speaking => 'Tap to interrupt',
-      ConversationPhase.thinking => 'Nico is thinking',
+      ConversationPhase.thinking => _tutor.isThinking,
       ConversationPhase.listening => 'Listening…',
       ConversationPhase.idle => 'Your turn: just speak',
     },
@@ -640,7 +639,9 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
               onSignOut: widget.onSignOut == null ? null : _signOut,
               signingOut: _signingOut,
               onTour: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const LessonScreen()),
+                MaterialPageRoute<void>(
+                  builder: (_) => LessonScreen(figure: _tutor.figure),
+                ),
               ),
               onNotebook: _notebookOffered ? _leaveForNotebook : null,
             ),
@@ -650,6 +651,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
             drift: _nico.glowDrift,
             child: TutorCharacter(
               key: _nico.face,
+              figure: _tutor.figure,
               talking: _director.talking,
               mood: _mood,
               gestures: _director.gestures,
@@ -681,6 +683,9 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
                       child: TutorOrb(
                         key: _orbKey,
                         state: _signingOut ? OrbState.idle : _orb,
+                        label: !_signingOut && _orb == OrbState.inviting
+                            ? _tutor.tapToTalk
+                            : null,
                         onTap: _signingOut ? null : _onOrb,
                         level: _session.micLevel,
                         ripples: _ripples.stream,

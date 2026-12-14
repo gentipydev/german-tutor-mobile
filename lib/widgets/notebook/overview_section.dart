@@ -5,6 +5,9 @@ import '../../notebook/notebook_models.dart';
 import '../../notebook/notebook_store.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
+import '../../tutors/tutor.dart';
+import '../../tutors/tutor_texts.dart';
+import '../../tutors/tutors.dart';
 import '../spoken_language.dart';
 import 'notebook_parts.dart';
 
@@ -13,26 +16,24 @@ import 'notebook_parts.dart';
 class OverviewSection extends StatelessWidget {
   const OverviewSection({
     super.key,
+    required this.tutor,
     required this.store,
     required this.actions,
     this.now,
   });
 
+  /// Who teaches now.
+  final Tutor tutor;
   final NotebookStore store;
   final NotebookActions actions;
 
   /// Today, for "gestern"; the clock's when null.
   final DateTime? now;
 
-  static const firstRun =
-      'Nach jedem Gespräch notiert Nico hier Wörter, Übungen und einen kurzen '
-      'Rückblick.';
-  static const firstRunEn =
-      'After each conversation, Nico notes words, practice and a short recap '
-      'here.';
-  static const talk = 'Mit Nico sprechen';
-  static const writing = 'Nico schreibt noch seine Notizen …';
-  static const writingEn = 'Nico is still writing his notes…';
+  /// As Nico's notebook puts it ([TutorTexts] for every tutor's).
+  static final firstRun = Tutors.nico.notesHere;
+  static final talk = Tutors.nico.talk;
+  static final writing = Tutors.nico.stillWriting;
 
   @override
   Widget build(BuildContext context) {
@@ -46,14 +47,14 @@ class OverviewSection extends StatelessWidget {
     final help = overview.help;
     if (overview.isEmpty) {
       return NotebookEmpty(
-        firstRun,
-        help: help ? firstRunEn : null,
+        tutor.notesHere,
+        help: help ? tutor.notesHereEn : null,
         action: FilledButton.tonal(
           onPressed: actions.talk,
           child: Semantics(
-            attributedLabel: german(talk),
+            attributedLabel: german(tutor.talk),
             excludeSemantics: true,
-            child: const Text(talk),
+            child: Text(tutor.talk),
           ),
         ),
       );
@@ -95,18 +96,19 @@ class _RecapCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final day = germanDay(latest.startedAt, now: now);
     final recap = latest.recapDe;
+    final tutor = Tutors.whoTaught(latest.tutor);
     final Widget body = switch (latest.status) {
       ReviewStatus.reviewing => Column(
         key: const ValueKey('writing'),
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           GermanText(
-            OverviewSection.writing,
+            tutor.stillWriting,
             style: context.text.bodyMedium?.copyWith(
               color: context.colors.onSurfaceVariant,
             ),
           ),
-          if (help) const HelpLine(OverviewSection.writingEn),
+          if (help) HelpLine(tutor.stillWritingEn),
         ],
       ),
       _ when recap != null => Column(

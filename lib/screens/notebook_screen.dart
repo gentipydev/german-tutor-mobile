@@ -386,6 +386,7 @@ class _NotebookScreenState extends State<NotebookScreen>
         drift: _nico.glowDrift,
         child: TutorCharacter(
           key: _nico.face,
+          figure: _nico.tutor.figure,
           talking: false,
           mood: _mood,
           gestures: _gestures.stream,
@@ -466,6 +467,7 @@ class _NotebookScreenState extends State<NotebookScreen>
       null => switch (section) {
         NotebookSection.overview => OverviewSection(
           key: const ValueKey('overview'),
+          tutor: _nico.tutor,
           store: _store,
           actions: actions,
           now: widget.now,
@@ -479,6 +481,7 @@ class _NotebookScreenState extends State<NotebookScreen>
         ),
         NotebookSection.practice => PracticeSection(
           key: ValueKey('practice-$_focus'),
+          tutor: _nico.tutor,
           store: _store,
           actions: actions,
           help: help,

@@ -5,6 +5,8 @@ import '../../notebook/notebook_models.dart';
 import '../../notebook/notebook_store.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
+import '../../tutors/tutor_texts.dart';
+import '../../tutors/tutors.dart';
 import '../answer_chip.dart';
 import 'notebook_parts.dart';
 
@@ -152,11 +154,12 @@ class _WordRowState extends State<WordRow> {
     final muted = context.text.bodySmall?.copyWith(
       color: context.colors.onSurfaceVariant,
     );
+    final tutor = Tutors.whoTaught(w.tutor);
     final (how, howEn, day) = w.saved
         ? ('Gemerkt', 'Saved', w.savedAt ?? w.firstSeenAt)
         : switch (w.source) {
             WordSource.asked => ('Gefragt', 'You asked', w.firstSeenAt),
-            _ => ('Nico hat es erklärt', 'Nico explained it', w.firstSeenAt),
+            _ => (tutor.explainedIt, tutor.explainedItEn, w.firstSeenAt),
           };
     return KeyedSubtree(
       key: _key,

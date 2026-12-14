@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../theme/app_tokens.dart';
 import '../theme/theme_context.dart';
+import '../tutors/tutor_figure.dart';
 import '../widgets/ambient_backdrop.dart';
 import '../widgets/theme_toggle_button.dart';
 import '../widgets/tutor_character.dart';
@@ -17,10 +18,13 @@ import 'tutor_expression.dart';
 class LessonScreen extends StatefulWidget {
   const LessonScreen({
     super.key,
+    this.figure = TutorFigure.nico,
     this.autoAdvance,
     this.initialStep = TutorExpression.neutral,
   });
 
+  /// Whose moods and gestures it shows.
+  final TutorFigure figure;
   final Duration? autoAdvance;
 
   /// The demo step shown first.
@@ -238,6 +242,7 @@ class _LessonScreenState extends State<LessonScreen> {
                                     ? _audio?.glow
                                     : null,
                                 child: TutorCharacter(
+                                  figure: widget.figure,
                                   talking: _step.talking,
                                   mood: _step.mood,
                                   gestures: _gestures.stream,

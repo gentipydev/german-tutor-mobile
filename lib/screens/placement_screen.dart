@@ -12,6 +12,7 @@ import '../placement/placement_items.dart';
 import '../placement/placement_record.dart';
 import '../theme/app_tokens.dart';
 import '../theme/theme_context.dart';
+import '../tutors/tutor_lines.dart';
 import '../widgets/ambient_backdrop.dart';
 import '../widgets/answer_chip.dart';
 import '../widgets/continue_button.dart';
@@ -33,7 +34,6 @@ import '../widgets/tutor_stage.dart';
 import '../widgets/voice_glow.dart';
 import 'line_player.dart';
 import 'onboarding_lines.dart';
-import 'placement_lines.dart';
 import 'spoken_progress.dart';
 
 /// The placement check after onboarding (2026-12-10): a short game in which
@@ -69,7 +69,7 @@ import 'spoken_progress.dart';
 /// At the end: "Fertig! Mal sehen…", and a fine line draws itself, the
 /// levels he can find ([LevelArc]); his estimate ("Ich schätze: ungefähr
 /// A2…") and how it compares with the level they gave
-/// ([PlacementLines.comparing]); "Los geht's!" hands him on. The learner's
+/// ([PlacementScript.comparing]); "Los geht's!" hands him on. The learner's
 /// level never changes (the user's decision, 2026-12-10): the page hands back
 /// a [PlacementRecord] to save.
 ///
@@ -328,6 +328,9 @@ class _PlacementScreenState extends State<PlacementScreen>
   // ---- State --------------------------------------------------------------
 
   late final TutorPresence _nico = widget.presence ?? TutorPresence();
+
+  /// What he says here.
+  PlacementScript get _script => _nico.tutor.lines.placement;
   TutorLook get _look => _nico.look;
   late final math.Random _random = widget.random ?? math.Random();
   late final int _seed = _random.nextInt(1 << 30);
@@ -337,7 +340,7 @@ class _PlacementScreenState extends State<PlacementScreen>
     random: math.Random(_seed),
   );
   late final LinePlayer _player = LinePlayer(
-    lines: PlacementLines.all,
+    lines: _script.all,
     lipSync: _nico.lipSync,
     voice: widget.voice,
     alive: () => mounted,
@@ -493,11 +496,7 @@ class _PlacementScreenState extends State<PlacementScreen>
       _look.reset();
       _nico.lipSync.stop();
     }
-    _player.prefetch([
-      PlacementLines.offer,
-      PlacementLines.intro,
-      PlacementLines.decline,
-    ]);
+    _player.prefetch([_script.offer, _script.intro, _script.decline]);
     if (!context.reduceMotion) unawaited(_floatTicker.start());
     _player.at(_breathMs, _offer);
   }
@@ -618,7 +617,7 @@ class _PlacementScreenState extends State<PlacementScreen>
   void _offer() {
     if (!mounted || _movedOn) return;
     _phase = _Phase.offer;
-    final line = PlacementLines.offer;
+    final line = _script.offer;
     _show(
       line,
       controls: _BandControls.offer,
@@ -662,7 +661,7 @@ class _PlacementScreenState extends State<PlacementScreen>
     }
     _tapped(TutorGesture.nod);
     _clearWords(() {
-      final line = PlacementLines.intro;
+      final line = _script.intro;
       _show(line, moments: [_sure(line.end, _introSaid)]);
     });
     _player.queue(_needed());
@@ -678,9 +677,9 @@ class _PlacementScreenState extends State<PlacementScreen>
           _words = null;
           _controls = _BandControls.none;
         });
-        _player.release(PlacementLines.offer);
-        _player.release(PlacementLines.intro);
-        _player.release(PlacementLines.decline);
+        _player.release(_script.offer);
+        _player.release(_script.intro);
+        _player.release(_script.decline);
         _nextItem();
       });
     });
@@ -697,7 +696,7 @@ class _PlacementScreenState extends State<PlacementScreen>
       self: _check.self,
     );
     _clearWords(() {
-      final line = PlacementLines.decline;
+      final line = _script.decline;
       _show(line, moments: [_sure(line.end, _lastSaid)]);
     });
   }
@@ -741,25 +740,25 @@ class _PlacementScreenState extends State<PlacementScreen>
           want.add(_promptFor(next));
         }
       }
-      want.addAll([PlacementLines.mKniffliger, PlacementLines.mLetzte]);
-      want.add(PlacementLines.mFertig);
+      want.addAll([_script.harder, _script.last]);
+      want.add(_script.done);
     } else if (now != null) {
       want.add(_promptFor(now));
-      want.addAll([PlacementLines.mKniffliger, PlacementLines.mLetzte]);
+      want.addAll([_script.harder, _script.last]);
     }
     if (_check.answered >= PlacementEstimate.earliestEnd - 1) {
-      want.add(PlacementLines.mFertig);
+      want.add(_script.done);
     }
     return want.toList();
   }
 
   OnboardingLine _promptFor(PlacementItem item) =>
-      PlacementLines.promptFor(item, nth: _promptCount[item.kind] ?? 0);
+      _script.promptFor(item, nth: _promptCount[item.kind] ?? 0);
 
   /// Lets go of every clip but [keep] and what's in play.
   void _keepOnly(Iterable<OnboardingLine> keep) {
     final wanted = keep.toSet();
-    for (final line in PlacementLines.all) {
+    for (final line in _script.all) {
       if (!wanted.contains(line)) _player.release(line);
     }
   }
@@ -779,14 +778,14 @@ class _PlacementScreenState extends State<PlacementScreen>
     final item = _check.next()!;
     OnboardingLine? before;
     if (_check.nextIsLast) {
-      before = PlacementLines.mLetzte;
+      before = _script.last;
     } else if (item.band.index >= PlacementBand.a2.index &&
         _bands.isNotEmpty &&
         !_bands.contains(item.band) &&
         item.band.index > _bands.map((b) => b.index).reduce(math.max) &&
         _harder < 2) {
       _harder++;
-      before = PlacementLines.mKniffliger;
+      before = _script.harder;
     }
     _bands.add(item.band);
     if (before == null) {
@@ -859,7 +858,7 @@ class _PlacementScreenState extends State<PlacementScreen>
     ];
     final unsure = PlacementMetrics.unsure(text: text, scaler: scaler);
     final nth = _promptCount[item.kind] ?? 0;
-    final prompt = PlacementLines.promptFor(item, nth: nth);
+    final prompt = _script.promptFor(item, nth: nth);
     _promptCount[item.kind] = nth + 1;
     final flow = item.sentence == null
         ? null
@@ -879,6 +878,7 @@ class _PlacementScreenState extends State<PlacementScreen>
       prompt: promptSize,
       cards: sizes,
       unsure: unsure,
+      outline: _nico.tutor.outline,
     );
     final cards = <_Card>[
       for (final (n, i) in order.indexed)
@@ -920,16 +920,16 @@ class _PlacementScreenState extends State<PlacementScreen>
       dealt: dealt,
       flow: flow,
       reactions: (
-        right: _turn('right', PlacementLines.right),
-        wrong: _turn('wrong', PlacementLines.wrong),
-        unsure: _turn('unsure', PlacementLines.unsure),
+        right: _turn('right', _script.right),
+        wrong: _turn('wrong', _script.wrong),
+        unsure: _turn('unsure', _script.unsure),
       ),
     );
     setState(() {
       _round = round;
       _dots[number - 1] = _DotState.current;
     });
-    _keepOnly([..._needed(), PlacementLines.mFertig]);
+    _keepOnly([..._needed(), _script.done]);
     _player.queue(_needed());
     _player.spoken.start(prompt);
 
@@ -1406,17 +1406,17 @@ class _PlacementScreenState extends State<PlacementScreen>
     _phase = _Phase.finale;
     final estimate = _estimate = _check.estimate;
     _record = PlacementRecord.from(_check, status: PlacementStatus.done);
-    final result = PlacementLines.results[estimate]!;
-    final compare = PlacementLines.comparing(estimate, _check.self);
-    _keepOnly([PlacementLines.mFertig, result, compare]);
-    _player.queue([PlacementLines.mFertig, result, compare]);
+    final result = _script.results[estimate]!;
+    final compare = _script.comparing(estimate, _check.self);
+    _keepOnly([_script.done, result, compare]);
+    _player.queue([_script.done, result, compare]);
     setState(() {
       // The dots of cards not given fade.
       for (var i = 0; i < _dots.length; i++) {
         if (_dots[i] != _DotState.filled) _dots[i] = _DotState.gone;
       }
     });
-    final line = PlacementLines.mFertig;
+    final line = _script.done;
     _lastLines = [line, result, compare];
     _show(
       line,
@@ -1590,11 +1590,11 @@ class _PlacementScreenState extends State<PlacementScreen>
       round?.answered = true;
       if (round != null) _fade(round);
     });
-    _player.queue([PlacementLines.decline]);
+    _player.queue([_script.decline]);
     // Once what's on the page has gone.
     void say() => _show(
-      PlacementLines.decline,
-      moments: [_sure(PlacementLines.decline.end, _lastSaid)],
+      _script.decline,
+      moments: [_sure(_script.decline.end, _lastSaid)],
     );
     if (round != null) {
       _player.at(context.motion(_away).inMilliseconds, () {
@@ -1810,6 +1810,7 @@ class _PlacementScreenState extends State<PlacementScreen>
             level: _nico.voiceGlow,
             child: TutorCharacter(
               key: _nico.face,
+              figure: _nico.tutor.figure,
               talking: false,
               mood: _mood,
               gestures: _gestures.stream,

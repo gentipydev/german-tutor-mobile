@@ -6,8 +6,10 @@ import '../../notebook/notebook_models.dart';
 import '../../notebook/notebook_store.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
+import '../../tutors/tutor.dart';
+import '../../tutors/tutor_texts.dart';
+import '../../tutors/tutors.dart';
 import '../spoken_language.dart';
-import 'conversations_section.dart';
 import 'notebook_parts.dart';
 
 /// One conversation opened (NOTEBOOK_HANDOFF.md §1.6): its day, its recap,
@@ -38,8 +40,9 @@ class ConversationView extends StatelessWidget {
 
   static const back = '‹ Zurück';
   static const wordsTitle = 'Neue Wörter in diesem Gespräch';
-  static const recast = 'Nico hat es im Gespräch verbessert.';
-  static const recastEn = 'Nico corrected it in the conversation.';
+
+  /// As Nico's says it ([TutorTexts] for every tutor's).
+  static final recast = Tutors.nico.recast;
 
   @override
   Widget build(BuildContext context) {
@@ -109,6 +112,7 @@ class _Transcript extends StatelessWidget {
     final muted = context.text.bodySmall?.copyWith(
       color: context.colors.onSurfaceVariant,
     );
+    final tutor = Tutors.whoTaught(talk.tutor);
     final seqs = {for (final t in talk.turns) t.seq};
     final byTurn = <int, List<CorrectionMark>>{};
     final elsewhere = <CorrectionMark>[];
@@ -134,8 +138,8 @@ class _Transcript extends StatelessWidget {
           ),
         const SizedBox(height: Space.xs),
         if (talk.status == ReviewStatus.reviewing) ...[
-          GermanText(ConversationsSection.looking, style: muted),
-          if (help) const HelpLine(ConversationsSection.lookingEn),
+          GermanText(tutor.stillLooking, style: muted),
+          if (help) HelpLine(tutor.stillLookingEn),
         ] else if (talk.recapDe case final recap?) ...[
           GermanText(recap, style: context.text.bodyMedium),
           if (help && talk.recapEn != null) HelpLine(talk.recapEn!),
@@ -146,6 +150,7 @@ class _Transcript extends StatelessWidget {
             key: ValueKey('line-${turn.seq}'),
             turn: turn,
             marks: byTurn[turn.seq] ?? const [],
+            tutor: tutor,
             name: name,
             help: help,
             onLook: onLook,
@@ -153,7 +158,7 @@ class _Transcript extends StatelessWidget {
         for (final m in elsewhere)
           Padding(
             padding: const EdgeInsets.only(bottom: Space.sm),
-            child: _MarkCard(mark: m, help: help),
+            child: _MarkCard(mark: m, tutor: tutor, help: help),
           ),
         if (talk.words.isNotEmpty) ...[
           SectionHeading(
@@ -191,6 +196,7 @@ class _Line extends StatefulWidget {
     super.key,
     required this.turn,
     required this.marks,
+    required this.tutor,
     required this.help,
     required this.onLook,
     this.name,
@@ -198,6 +204,9 @@ class _Line extends StatefulWidget {
 
   final TranscriptTurn turn;
   final List<CorrectionMark> marks;
+
+  /// Who the conversation was with.
+  final Tutor tutor;
   final bool help;
   final String? name;
   final void Function(GlobalKey key) onLook;
@@ -293,7 +302,7 @@ class _LineState extends State<_Line> {
       at = m.end!;
     }
     if (at < text.length) spans.add(TextSpan(text: text.substring(at)));
-    final label = learner ? (widget.name ?? 'Ich') : 'Nico';
+    final label = learner ? (widget.name ?? 'Ich') : widget.tutor.name;
     final open = _open;
     return KeyedSubtree(
       key: _key,
@@ -325,12 +334,20 @@ class _LineState extends State<_Line> {
             if (open != null && _placed.any((p) => identical(p.$1, open)))
               Padding(
                 padding: const EdgeInsets.only(top: Space.xs),
-                child: _MarkCard(mark: open, help: widget.help),
+                child: _MarkCard(
+                  mark: open,
+                  tutor: widget.tutor,
+                  help: widget.help,
+                ),
               ),
             for (final m in _under)
               Padding(
                 padding: const EdgeInsets.only(top: Space.xs),
-                child: _MarkCard(mark: m, help: widget.help),
+                child: _MarkCard(
+                  mark: m,
+                  tutor: widget.tutor,
+                  help: widget.help,
+                ),
               ),
           ],
         ),
@@ -342,9 +359,14 @@ class _LineState extends State<_Line> {
 /// A correction: the correct form on the correction colour, its name and
 /// what it is about; whether Nico recast it himself.
 class _MarkCard extends StatelessWidget {
-  const _MarkCard({required this.mark, required this.help});
+  const _MarkCard({
+    required this.mark,
+    required this.tutor,
+    required this.help,
+  });
 
   final CorrectionMark mark;
+  final Tutor tutor;
   final bool help;
 
   @override
@@ -385,8 +407,8 @@ class _MarkCard extends StatelessWidget {
             HelpLine(mark.descriptionEn),
           if (mark.tutorCorrected) ...[
             const SizedBox(height: Space.xs),
-            GermanText(ConversationView.recast, style: muted),
-            if (help) const HelpLine(ConversationView.recastEn),
+            GermanText(tutor.recast, style: muted),
+            if (help) HelpLine(tutor.recastEn),
           ],
         ],
       ),

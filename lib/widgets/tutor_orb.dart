@@ -48,6 +48,7 @@ class TutorOrb extends StatefulWidget {
   const TutorOrb({
     super.key,
     required this.state,
+    this.label,
     this.onTap,
     this.level,
     this.ripples,
@@ -55,6 +56,9 @@ class TutorOrb extends StatefulWidget {
   });
 
   final OrbState state;
+
+  /// What screen readers say for it; null for [state]'s own words.
+  final String? label;
   final VoidCallback? onTap;
 
   /// The learner's voice, 0–1, while listening.
@@ -292,7 +296,7 @@ class _TutorOrbState extends State<TutorOrb> with TickerProviderStateMixin {
 
     return Semantics(
       container: true,
-      label: widget.state.label,
+      label: widget.label ?? widget.state.label,
       button: true,
       liveRegion: true,
       child: RepaintBoundary(

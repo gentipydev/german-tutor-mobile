@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import '../../placement/placement_items.dart';
 import '../tutor_stage.dart';
 import 'nico_outline.dart';
+import 'tutor_outline.dart';
 
 /// Which half of the page a card is on: his eyes sweep one half, then the
 /// other, never one card.
@@ -89,7 +90,7 @@ class CardLayout {
 /// balanced about the middle of the page, the same for every item of a kind.
 ///
 /// Hand-made constellations, tried in order: the first whose every card,
-/// with [reach] around it, stays on the page, clear of him ([NicoOutline]),
+/// with [reach] around it, stays on the page, clear of him ([TutorOutline]),
 /// of his question and of the other cards is used. What fits nowhere goes in
 /// one column, shrunk if it must (large text). Pure: the same sizes and
 /// stage give the same layout.
@@ -116,6 +117,7 @@ abstract final class CardField {
     required Size prompt,
     required List<Size> cards,
     required Size unsure,
+    TutorOutline outline = NicoOutline.outline,
     double top = 44,
   }) {
     final width = stage.size.width;
@@ -144,6 +146,7 @@ abstract final class CardField {
         for (final name in names) {
           final rects = _template(
             name,
+            outline: outline,
             stage: stage,
             field: field,
             prompt: promptRect,
@@ -154,6 +157,7 @@ abstract final class CardField {
           if (rects == null ||
               !_fits(
                 rects,
+                outline: outline,
                 stage: stage,
                 field: field,
                 prompt: promptRect,
@@ -252,6 +256,7 @@ abstract final class CardField {
   /// if it can't take these cards.
   static List<Rect>? _template(
     String name, {
+    required TutorOutline outline,
     required StageGeometry stage,
     required Rect field,
     required Rect prompt,
@@ -274,7 +279,13 @@ abstract final class CardField {
       case 'diamond':
         // Two beside him, two in a row under his question.
         if (cards.length != 4) return null;
-        final pair = _pair(cards[0], cards[1], stage: stage, field: field);
+        final pair = _pair(
+          cards[0],
+          cards[1],
+          outline: outline,
+          stage: stage,
+          field: field,
+        );
         if (pair == null) return null;
         return [
           pair.$1,
@@ -371,6 +382,7 @@ abstract final class CardField {
   static (Rect, Rect)? _pair(
     Size onLeft,
     Size onRight, {
+    required TutorOutline outline,
     required StageGeometry stage,
     required Rect field,
   }) {
@@ -381,6 +393,7 @@ abstract final class CardField {
     }) => _pairIn(
       onLeft,
       onRight,
+      outline: outline,
       stage: stage,
       field: Rect.fromLTRB(
         field.left - over,
@@ -397,6 +410,7 @@ abstract final class CardField {
   static (Rect, Rect)? _pairIn(
     Size onLeft,
     Size onRight, {
+    required TutorOutline outline,
     required StageGeometry stage,
     required Rect field,
     required double step,
@@ -410,8 +424,8 @@ abstract final class CardField {
     final tall = math.max(onLeft.height, onRight.height);
     for (var y = stage.bandTop - gap - tall; y >= highest; y -= step) {
       final top = y - reach, bottom = y + tall + reach;
-      final left = NicoOutline.leftOf(top, bottom, stage);
-      final right = NicoOutline.rightOf(top, bottom, stage);
+      final left = outline.leftOf(top, bottom, stage);
+      final right = outline.rightOf(top, bottom, stage);
       if (left == null || right == null) continue;
       // The free room on each side, the card in its middle; both then as
       // near the page's side as the nearer one.
@@ -431,8 +445,8 @@ abstract final class CardField {
           onRight.height,
         ),
       );
-      if (NicoOutline.clear(pair.$1, stage, margin: reach) &&
-          NicoOutline.clear(pair.$2, stage, margin: reach)) {
+      if (outline.clear(pair.$1, stage, margin: reach) &&
+          outline.clear(pair.$2, stage, margin: reach)) {
         return pair;
       }
     }
@@ -457,6 +471,7 @@ abstract final class CardField {
   /// prompt and of each other.
   static bool _fits(
     List<Rect> rects, {
+    required TutorOutline outline,
     required StageGeometry stage,
     required Rect field,
     required Rect prompt,
@@ -466,7 +481,7 @@ abstract final class CardField {
       final r = rects[i];
       // Up in the bar, "Weiß nicht" only has to stay clear of him.
       if (up && i == rects.length - 1) {
-        if (!NicoOutline.clear(r, stage, margin: reach)) return false;
+        if (!outline.clear(r, stage, margin: reach)) return false;
         continue;
       }
       // At its extremes a card may reach the page's last few points; where
@@ -478,7 +493,7 @@ abstract final class CardField {
           out.bottom > stage.size.height - 2) {
         return false;
       }
-      if (!NicoOutline.clear(r, stage, margin: reach)) return false;
+      if (!outline.clear(r, stage, margin: reach)) return false;
       if (out.overlaps(prompt)) return false;
       for (var j = 0; j < i; j++) {
         // At least 8 pt apart ([replyGap], the least in the templates).

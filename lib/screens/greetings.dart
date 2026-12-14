@@ -5,8 +5,8 @@ import '../widgets/tutor_lip_sync.dart';
 /// recording of him saying it, then "Ich bin Nico." and the [Invitation] to
 /// sign in, with his mouth for all of it. Once signed in, the [Welcome].
 class Greeting {
-  /// [greeting] is the mouth for the greeting take; the invitation's
-  /// follows from [inviteAt].
+  /// [greeting] is the mouth for the greeting take; the [invitation]'s
+  /// (another tutor's own; Nico's by default) follows from [inviteAt].
   Greeting({
     required this.text,
     required this.clip,
@@ -16,7 +16,9 @@ class Greeting {
     required this.wordAt,
     required this.nameAt,
     this.pauseAt,
-  }) : mouth = greeting.then(Invitation.mouth, at: inviteAt);
+    VisemeTrack invitation = Invitation.mouth,
+  }) : alone = greeting,
+       mouth = greeting.then(invitation, at: inviteAt);
 
   final String text;
 
@@ -28,6 +30,20 @@ class Greeting {
   /// The mouth shapes, timed by hand to [clip]'s sounds. A re-take needs
   /// them re-timed; test/screens/greetings_test.dart checks they still fit.
   final VisemeTrack mouth;
+
+  /// The same for the greeting take by itself, up to "Nico." ([aloneClip]).
+  final VisemeTrack alone;
+
+  /// The greeting take by itself, without the invitation: what a tutor says
+  /// in the carousel (`TutorChoiceScreen`). The recorder cuts it out of the
+  /// same build as [clip], so every time up to the name holds for both.
+  String get aloneClip => clip.replaceFirstMapped(
+    RegExp(r'/([^/]+)$'),
+    (file) => '/alone/${file[1]}',
+  );
+
+  /// "Nico." has ended, in ms.
+  int get introEnd => alone.keys.last.$1;
 
   /// Where "Ich bin Nico." starts in [clip], in ms.
   final int introAt;
@@ -94,12 +110,27 @@ class Greeting {
   static final all = [gutenMorgen, hallo, gutenAbend, nochWach];
 }
 
-/// The greeting for the time of day.
-Greeting greetingFor(DateTime now) => switch (now.hour) {
-  >= 5 && < 11 => Greeting.gutenMorgen,
-  >= 11 && < 18 => Greeting.hallo,
-  >= 18 => Greeting.gutenAbend,
-  _ => Greeting.nochWach,
+/// The part of the day a greeting is for.
+enum DayPart {
+  morning,
+  day,
+  evening,
+  night;
+
+  static DayPart of(DateTime now) => switch (now.hour) {
+    >= 5 && < 11 => morning,
+    >= 11 && < 18 => day,
+    >= 18 => evening,
+    _ => night,
+  };
+}
+
+/// Nico's greeting for the time of day.
+Greeting greetingFor(DateTime now) => switch (DayPart.of(now)) {
+  DayPart.morning => Greeting.gutenMorgen,
+  DayPart.day => Greeting.hallo,
+  DayPart.evening => Greeting.gutenAbend,
+  DayPart.night => Greeting.nochWach,
 };
 
 /// What Nico says after every greeting, while the sign-in buttons come in:

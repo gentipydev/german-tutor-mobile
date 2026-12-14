@@ -68,10 +68,16 @@ class LiveClosed extends LiveEvent {
 /// starts the GPT-Live session (model, voice, prompt); this sends mic audio
 /// and receives the same GPT-Live events, forwarded unchanged.
 class GptLiveClient {
-  GptLiveClient({Uri? uri, required this.token})
-    : uri = uri ?? Uri.parse('${Env.backendUrl}/v1/live');
+  GptLiveClient({Uri? uri, required this.token, String? tutor})
+    : uri = withTutor(uri ?? Uri.parse('${Env.backendUrl}/v1/live'), tutor);
 
   final Uri uri;
+
+  /// [uri] asking for [tutor] by id (`?tutor=emma`): the backend then
+  /// speaks with their voice and persona. Null asks for nobody.
+  static Uri withTutor(Uri uri, String? tutor) => tutor == null
+      ? uri
+      : uri.replace(queryParameters: {...uri.queryParameters, 'tutor': tutor});
 
   /// The learner's Supabase access token; the backend verifies it.
   final String token;

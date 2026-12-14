@@ -130,6 +130,7 @@ class LatestConversation {
     required this.status,
     this.recapDe,
     this.recapEn,
+    this.tutor,
   });
 
   factory LatestConversation.fromJson(Json json) => LatestConversation(
@@ -139,6 +140,7 @@ class LatestConversation {
     status: ReviewStatus.parse(json['status']),
     recapDe: _maybeText(json, 'recap_de'),
     recapEn: _maybeText(json, 'recap_en'),
+    tutor: _maybeText(json, 'tutor'),
   );
 
   final String id;
@@ -146,6 +148,9 @@ class LatestConversation {
   final int minutes;
   final ReviewStatus status;
   final String? recapDe, recapEn;
+
+  /// Who it was with (`Tutors.whoTaught`); null for Nico.
+  final String? tutor;
 }
 
 class PatternRef {
@@ -216,6 +221,7 @@ class NotebookWord {
     required this.firstSeenAt,
     required this.lastSeenAt,
     this.isNew = false,
+    this.tutor,
   });
 
   factory NotebookWord.fromJson(Json json) => NotebookWord(
@@ -234,6 +240,7 @@ class NotebookWord {
     firstSeenAt: _date(json, 'first_seen_at'),
     lastSeenAt: _date(json, 'last_seen_at'),
     isNew: _bool(json, 'new'),
+    tutor: _maybeText(json, 'tutor'),
   );
 
   final int id;
@@ -251,6 +258,9 @@ class NotebookWord {
 
   /// First met in the latest reviewed conversation.
   final bool isNew;
+
+  /// Whose conversation it first came up in; null for Nico's.
+  final String? tutor;
 }
 
 class WordPage {
@@ -350,6 +360,7 @@ class ConversationSummary {
     this.recapEn,
     this.corrections = 0,
     this.words = 0,
+    this.tutor,
   });
 
   factory ConversationSummary.fromJson(Json json) => ConversationSummary(
@@ -361,6 +372,7 @@ class ConversationSummary {
     recapEn: _maybeText(json, 'recap_en'),
     corrections: _int(json, 'corrections'),
     words: _int(json, 'words'),
+    tutor: _maybeText(json, 'tutor'),
   );
 
   final String id;
@@ -369,6 +381,9 @@ class ConversationSummary {
   final ReviewStatus status;
   final String? recapDe, recapEn;
   final int corrections, words;
+
+  /// Who it was with (`Tutors.whoTaught`); null for Nico.
+  final String? tutor;
 }
 
 class ConversationPage {
@@ -479,6 +494,7 @@ class ConversationDetail {
     this.turns = const [],
     this.marks = const [],
     this.words = const [],
+    this.tutor,
   });
 
   factory ConversationDetail.fromJson(Json json) => ConversationDetail(
@@ -491,6 +507,7 @@ class ConversationDetail {
     turns: _list(json, 'turns', TranscriptTurn.fromJson),
     marks: _list(json, 'marks', CorrectionMark.fromJson),
     words: _list(json, 'words', ConversationWord.fromJson),
+    tutor: _maybeText(json, 'tutor'),
   );
 
   final String id;
@@ -501,4 +518,7 @@ class ConversationDetail {
   final List<TranscriptTurn> turns;
   final List<CorrectionMark> marks;
   final List<ConversationWord> words;
+
+  /// Who it was with (`Tutors.whoTaught`); null for Nico.
+  final String? tutor;
 }

@@ -5,6 +5,8 @@ import '../../notebook/notebook_models.dart';
 import '../../notebook/notebook_store.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
+import '../../tutors/tutor_texts.dart';
+import '../../tutors/tutors.dart';
 import 'notebook_parts.dart';
 
 /// Gespräche (NOTEBOOK_HANDOFF.md §1.6): past conversations, newest first,
@@ -25,8 +27,6 @@ class ConversationsSection extends StatelessWidget {
 
   static const empty = 'Noch keine Gespräche.';
   static const emptyEn = 'No conversations yet.';
-  static const looking = 'Nico schaut noch drüber …';
-  static const lookingEn = 'Nico is still looking it over…';
 
   @override
   Widget build(BuildContext context) {
@@ -102,6 +102,7 @@ class _ConversationRowState extends State<ConversationRow> {
   @override
   Widget build(BuildContext context) {
     final t = widget.talk;
+    final tutor = Tutors.whoTaught(t.tutor);
     final help = widget.help;
     final muted = context.text.bodySmall?.copyWith(
       color: context.colors.onSurfaceVariant,
@@ -127,8 +128,8 @@ class _ConversationRowState extends State<ConversationRow> {
               ),
             if (t.status == ReviewStatus.reviewing) ...[
               const SizedBox(height: Space.xs),
-              GermanText(ConversationsSection.looking, style: muted),
-              if (help) const HelpLine(ConversationsSection.lookingEn),
+              GermanText(tutor.stillLooking, style: muted),
+              if (help) HelpLine(tutor.stillLookingEn),
             ] else ...[
               if (first != null) ...[
                 const SizedBox(height: Space.xs),

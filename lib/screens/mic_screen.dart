@@ -10,6 +10,7 @@ import '../live/mic_access.dart';
 import '../live/mic_check.dart';
 import '../theme/app_tokens.dart';
 import '../theme/theme_context.dart';
+import '../tutors/tutor_lines.dart';
 import '../widgets/ambient_backdrop.dart';
 import '../widgets/rise.dart';
 import '../widgets/speech_bubble.dart';
@@ -22,7 +23,6 @@ import '../widgets/tutor_presence.dart';
 import '../widgets/tutor_stage.dart';
 import '../widgets/voice_glow.dart';
 import 'line_player.dart';
-import 'mic_lines.dart';
 import 'onboarding_lines.dart';
 
 /// How the learner came to the mic page.
@@ -64,15 +64,15 @@ enum MicOutcome {
 /// face the Lesson screen's moods and gestures, calm.
 ///
 /// After a breath ([_breathMs]), by what the permission is ([MicAccess]):
-/// - never asked: he asks ([MicLines.ask]) and two buttons come in on
+/// - never asked: he asks ([MicScript.ask]) and two buttons come in on
 ///   "Mikrofon": "Mikrofon erlauben" (the system's question) and "Später"
 ///   (on without it);
-/// - allowed: he asks for a hello ([MicLines.say]), and the orb under his
+/// - allowed: he asks for a hello ([MicScript.say]), and the orb under his
 ///   words listens, on the device only ([MicListener]); his voice moves it.
-///   Heard ([HelloCheck]): "Super… ich höre dich gut!" ([MicLines.heard]),
+///   Heard ([HelloCheck]): "Super… ich höre dich gut!" ([MicScript.heard]),
 ///   and the page hands him on. Not heard in [_listenMs]: he says so
-///   ([MicLines.quiet]): "Nochmal" listens again, "Weiter" goes on;
-/// - turned down: he's fine with it ([MicLines.denied], or [MicLines.off] if
+///   ([MicScript.quiet]): "Nochmal" listens again, "Weiter" goes on;
+/// - turned down: he's fine with it ([MicScript.denied], or [MicScript.off] if
 ///   it was already off), with "Einstellungen öffnen" (the app's Settings
 ///   page) and "Weiter". Back from Settings with the mic allowed, he asks
 ///   for the hello.
@@ -184,10 +184,13 @@ class _MicScreenState extends State<MicScreen> with TickerProviderStateMixin {
   static const _overtimeMs = 1200;
 
   late final TutorPresence _nico = widget.presence ?? TutorPresence();
+
+  /// What he says here.
+  MicScript get _script => _nico.tutor.lines.mic;
   TutorLook get _look => _nico.look;
   late final MicAccess _access = widget.access ?? MicAccess.platform;
   late final LinePlayer _player = LinePlayer(
-    lines: MicLines.all,
+    lines: _script.all,
     lipSync: _nico.lipSync,
     voice: widget.voice,
     alive: () => mounted,
@@ -322,7 +325,7 @@ class _MicScreenState extends State<MicScreen> with TickerProviderStateMixin {
       _look.reset();
       _nico.lipSync.stop();
     }
-    _player.prefetch(MicLines.all);
+    _player.prefetch(_script.all);
     final status = _access.status();
     // The breath, with reduce motion too: it's a pause, not motion.
     _player.at(_breathMs, () async {
@@ -338,9 +341,9 @@ class _MicScreenState extends State<MicScreen> with TickerProviderStateMixin {
       case MicPermission.granted:
         _toListen(voiced: true);
       case MicPermission.denied:
-        _toDenied(MicLines.off);
+        _toDenied(_script.off);
       case MicPermission.unknown when _access.deniedThisRun:
-        _toDenied(MicLines.off);
+        _toDenied(_script.off);
       case MicPermission.undetermined || MicPermission.unknown:
         _toAsk();
     }
@@ -431,7 +434,7 @@ class _MicScreenState extends State<MicScreen> with TickerProviderStateMixin {
 
   void _toAsk() {
     _phase = _Phase.ask;
-    final line = MicLines.ask;
+    final line = _script.ask;
     _show(line, buttons: _Buttons.ask);
     _speak(
       line,
@@ -452,7 +455,7 @@ class _MicScreenState extends State<MicScreen> with TickerProviderStateMixin {
     if (allowed) {
       _leaveTo(() => _toListen(voiced: true));
     } else {
-      _leaveTo(() => _toDenied(MicLines.denied));
+      _leaveTo(() => _toDenied(_script.denied));
     }
   }
 
@@ -489,7 +492,7 @@ class _MicScreenState extends State<MicScreen> with TickerProviderStateMixin {
     _phase = _Phase.listen;
     _check.reset();
     _overtime = false;
-    final line = MicLines.say;
+    final line = _script.say;
     _show(line, orb: !voiced);
     _eyesOnLearner();
     if (voiced) {
@@ -580,7 +583,7 @@ class _MicScreenState extends State<MicScreen> with TickerProviderStateMixin {
       _notHeard();
     } else {
       _phase = _Phase.denied;
-      _leaveTo(() => _toDenied(MicLines.off));
+      _leaveTo(() => _toDenied(_script.off));
     }
   }
 
@@ -630,8 +633,8 @@ class _MicScreenState extends State<MicScreen> with TickerProviderStateMixin {
     _react(TutorGesture.browFlash);
     _setFace(() => _base = TutorMood.encouraging);
     _said = false;
-    _takeIn(MicLines.heard, () {
-      final line = MicLines.heard;
+    _takeIn(_script.heard, () {
+      final line = _script.heard;
       _speak(line, now: true, moments: [_sure(line.end, _lastSaid)]);
       _player.lineAt(
         _aheadAfterMs,
@@ -649,8 +652,8 @@ class _MicScreenState extends State<MicScreen> with TickerProviderStateMixin {
     final voiced = _quiets == 1;
     _setFace(() => _base = TutorMood.attentive);
     _said = false;
-    _takeIn(MicLines.quiet, buttons: _Buttons.quiet, () {
-      final line = MicLines.quiet;
+    _takeIn(_script.quiet, buttons: _Buttons.quiet, () {
+      final line = _script.quiet;
       if (voiced) {
         _speak(
           line,
@@ -711,8 +714,8 @@ class _MicScreenState extends State<MicScreen> with TickerProviderStateMixin {
 
   // ---- Turned down ----------------------------------------------------
 
-  /// The mic isn't allowed: he's fine with it ([MicLines.denied] just now,
-  /// [MicLines.off] before), with the way to Settings.
+  /// The mic isn't allowed: he's fine with it ([MicScript.denied] just now,
+  /// [MicScript.off] before), with the way to Settings.
   void _toDenied(OnboardingLine line) {
     _phase = _Phase.denied;
     _show(line, buttons: _Buttons.denied);
@@ -983,6 +986,7 @@ class _MicScreenState extends State<MicScreen> with TickerProviderStateMixin {
               level: _nico.voiceGlow,
               child: TutorCharacter(
                 key: _nico.face,
+                figure: _nico.tutor.figure,
                 talking: false,
                 mood: _mood,
                 gestures: _gestures.stream,
