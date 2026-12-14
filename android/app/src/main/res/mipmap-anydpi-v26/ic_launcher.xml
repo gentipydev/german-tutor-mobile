@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 8+: the launcher fills its own icon shape with these two layers
-     (tools/face_check/app_icon_2026_12_08/make_adaptive_icon.py). -->
+<!-- Android 8+: the launcher fills its own icon shape with the background and the foreground. Android 13+ with themed
+     icons on takes the monochrome layer's shape and colours it itself. All three come from tools/brand/make_icons.py. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@mipmap/ic_launcher_background" />
     <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+    <monochrome android:drawable="@mipmap/ic_launcher_monochrome" />
 </adaptive-icon>
