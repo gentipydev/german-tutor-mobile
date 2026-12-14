@@ -434,20 +434,51 @@ abstract final class CardField {
     ];
   }
 
+  /// How far a card may reach past [side] where it rests, if it must.
+  static const _overSide = 4.0;
+
   /// A spot beside his jaw (on his [left] or right) for a card of [size]:
-  /// the lowest that keeps clear of him, centred in the room there.
+  /// the lowest that keeps clear of him, centred in the room there. None
+  /// where there was none before he grew ([StageGeometry.ungrown]): his size
+  /// moves the cards beside him, never which constellation is used. Where
+  /// the card only just fits beside him now (phones 400 wide), looked for
+  /// again in finer steps and a little into the page's side ([_overSide]).
   static Rect? _pocket(
     Size size, {
     required bool left,
     required StageGeometry stage,
     required Rect field,
   }) {
+    Rect? look(StageGeometry stage, {double step = 4, double over = 0}) =>
+        _pocketIn(
+          size,
+          left: left,
+          stage: stage,
+          field: Rect.fromLTRB(
+            field.left - over,
+            field.top,
+            field.right + over,
+            field.bottom,
+          ),
+          step: step,
+        );
+    if (look(stage.ungrown) == null) return null;
+    return look(stage) ?? look(stage, step: 1, over: _overSide);
+  }
+
+  static Rect? _pocketIn(
+    Size size, {
+    required bool left,
+    required StageGeometry stage,
+    required Rect field,
+    required double step,
+  }) {
     // Beside his jaw and neck: below the middle of his figure, above the band.
     final highest = math.max(
       field.top + reach,
       stage.figure.top + stage.figure.height / 2,
     );
-    for (var y = stage.bandTop - gap - size.height; y >= highest; y -= 4) {
+    for (var y = stage.bandTop - gap - size.height; y >= highest; y -= step) {
       final top = y - reach, bottom = y + size.height + reach;
       final double from, to;
       if (left) {
@@ -524,8 +555,8 @@ abstract final class CardField {
       // At its extremes a card may reach the page's last few points; where
       // it rests ([field]) keeps clear of the edges.
       final out = r.inflate(reach);
-      if (r.left < field.left - 4 ||
-          r.right > field.right + 4 ||
+      if (r.left < field.left - _overSide ||
+          r.right > field.right + _overSide ||
           out.top < field.top ||
           out.bottom > stage.size.height - 2) {
         return false;

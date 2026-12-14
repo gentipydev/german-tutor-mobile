@@ -72,15 +72,53 @@ void main() {
     expect(tester.getRect(find.byKey(_face)).height, lessThan(normal.height));
   });
 
-  testWidgets('Nico stands in 80 % of the space above the band, inside the '
-      'side margins', (tester) async {
+  testWidgets('Nico stands in his share of the space above the band, grown, '
+      'inside the side margins', (tester) async {
     await _stage(tester, band: 0);
     final box = tester.getRect(find.byKey(_face));
     final context = tester.element(find.byKey(_face));
-    final band = TutorStage.bandExtent(context);
-    expect(box.width, moreOrLessEquals((440 - 2 * 24) * TutorStage.nicoShare));
-    expect(box.height, moreOrLessEquals((956 - band) * TutorStage.nicoShare));
+    final above = 956 - TutorStage.bandExtent(context);
+    const share = TutorStage.nicoShare * TutorStage.nicoGrowth;
+    expect(box.width, moreOrLessEquals((440 - 2 * 24) * share));
+    expect(box.height, moreOrLessEquals(above * share));
     expect(box.center.dx, moreOrLessEquals(220));
+    expect(box.left, greaterThanOrEqualTo(24));
+  });
+
+  test('he grows up from where his figure ends: nothing under him moves, and '
+      'his hair keeps clear of the top row', () {
+    for (final width in [360.0, 375.0, 390.0, 402.0, 440.0, 834.0]) {
+      for (var height = 250.0; height < 900; height += 10) {
+        final above = Size(width, height);
+        final where = '$width×$height';
+        final grown = TutorStage.grownBy(above);
+        expect(grown, inInclusiveRange(1, TutorStage.nicoGrowth));
+        final box = TutorStage.nicoBox(above);
+        const art = Size(400, 584);
+        final unit = [
+          box.width / art.width,
+          box.height / art.height,
+        ].reduce((a, b) => a < b ? a : b);
+        final figure = Rect.fromCenter(
+          center: box.center,
+          width: art.width * unit,
+          height: art.height * unit,
+        );
+        expect(
+          figure.bottom,
+          moreOrLessEquals(TutorStage.figureBottom(above)),
+          reason: where,
+        );
+        // Where there isn't the room for it, he stays as he was.
+        if (grown > 1) {
+          expect(
+            figure.top + 16 * unit,
+            greaterThanOrEqualTo(TutorStage.headroom - 0.01),
+            reason: where,
+          );
+        }
+      }
+    }
   });
 
   testWidgets('a rising band leaves Nico exactly where he is, and reaches up '

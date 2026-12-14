@@ -19,20 +19,14 @@ class StageGeometry {
     required this.box,
     required this.figure,
     required this.bandTop,
+    this.grown = 1,
   });
 
   /// The stage as [TutorStage] lays it out in a safe area of [size], with a
   /// band of at least [least] ([TutorStage.bandExtent]).
   factory StageGeometry.of(Size size, double least) {
     final above = math.max(0.0, size.height - least);
-    final room = Size(math.max(0.0, size.width - 2 * Space.lg), above);
-    final boxSize = room * TutorStage.nicoShare;
-    final box = Rect.fromLTWH(
-      Space.lg + (room.width - boxSize.width) / 2,
-      TutorStage.boxTop(above, boxSize.height),
-      boxSize.width,
-      boxSize.height,
-    );
+    final box = TutorStage.nicoBox(Size(size.width, above));
     const art = TutorCharacter.artboard;
     final scale = math.min(box.width / art.width, box.height / art.height);
     final figure = Rect.fromCenter(
@@ -41,6 +35,7 @@ class StageGeometry {
       height: art.height * scale,
     );
     return StageGeometry(
+      grown: TutorStage.grownBy(Size(size.width, above)),
       size: size,
       box: box,
       figure: figure,
@@ -64,6 +59,26 @@ class StageGeometry {
   /// Where the rising band may start, [TutorStage.figureGap] under him.
   final double bandTop;
 
+  /// How much he has grown ([TutorStage.nicoGrowth]).
+  final double grown;
+
+  /// The same stage with him as he was before he grew: what is laid out
+  /// around him is chosen by this, so his size doesn't change the choice.
+  StageGeometry get ungrown {
+    Rect back(Rect r) => Rect.fromLTRB(
+      figure.center.dx + (r.left - figure.center.dx) / grown,
+      figure.bottom + (r.top - figure.bottom) / grown,
+      figure.center.dx + (r.right - figure.center.dx) / grown,
+      figure.bottom + (r.bottom - figure.bottom) / grown,
+    );
+    return StageGeometry(
+      size: size,
+      box: back(box),
+      figure: back(figure),
+      bandTop: bandTop,
+    );
+  }
+
   /// Points per artboard unit.
   double get unit => figure.width / TutorCharacter.artboard.width;
 
@@ -76,10 +91,11 @@ class StageGeometry {
       other.size == size &&
       other.box == box &&
       other.figure == figure &&
-      other.bandTop == bandTop;
+      other.bandTop == bandTop &&
+      other.grown == grown;
 
   @override
-  int get hashCode => Object.hash(size, box, figure, bandTop);
+  int get hashCode => Object.hash(size, box, figure, bandTop, grown);
 }
 
 /// A page with Nico on it: the wash, Nico a little above the middle, the
@@ -133,9 +149,9 @@ class TutorStage extends StatelessWidget {
   /// him.
   final Widget Function(BuildContext context, StageGeometry geometry)? overlay;
 
-  /// Nico's box, as a share of the space above the band (both ways).
-  /// 0.8 until 2026-12-10; smaller, so a page has more room for its words
-  /// under him.
+  /// Nico's box, as a share of the space above the band (both ways), before
+  /// [nicoGrowth]. 0.8 until 2026-12-10; smaller, so a page has more room
+  /// for its words under him.
   static const nicoShare = 0.65;
 
   /// Where his box sits in the space above the band, from top (-1) to
@@ -144,24 +160,68 @@ class TutorStage extends StatelessWidget {
   static const nicoAlign = -0.5;
 
   /// The top of his box, in a space [above] high, for a box [boxHeight]
-  /// high ([nicoAlign]).
+  /// high ([nicoAlign]), before [nicoGrowth].
   static double boxTop(double above, double boxHeight) =>
       (above - boxHeight) * (1 + nicoAlign) / 2;
+
+  /// How much bigger he is than [nicoShare] lays him out (2026-12-14). He
+  /// grows up and to the sides from where his figure ends ([figureBottom]),
+  /// so nothing under him moves; less where his hair would come up to the
+  /// [top] row ([headroom]), on short screens or with large text.
+  static const nicoGrowth = 1.1;
+
+  /// His hair stays this far under the top of the space above the band when
+  /// he grows: clear of the [top] row.
+  static const headroom = OrbSize.minTapTarget + Space.sm;
+
+  /// The highest his hair gets in his artboard, in its units
+  /// (`NicoOutline`'s first row).
+  static const _hairTop = 16.0;
+
+  /// How much he grows in the space above the band, [above]:
+  /// [nicoGrowth], or what [headroom] leaves.
+  static double grownBy(Size above) {
+    final feet = figureBottom(above);
+    final hair = (TutorCharacter.artboard.height - _hairTop) * _unit(above);
+    return hair > 0 ? ((feet - headroom) / hair).clamp(1.0, nicoGrowth) : 1.0;
+  }
+
+  /// Nico's box in the space above the band, [above] (the page's whole
+  /// width): the one rule for where he stands.
+  static Rect nicoBox(Size above) {
+    final grown = grownBy(above);
+    final width = math.max(0.0, above.width - 2 * Space.lg) * nicoShare * grown;
+    final height = above.height * nicoShare;
+    final feet = figureBottom(above);
+    return Rect.fromLTWH(
+      (above.width - width) / 2,
+      feet - (feet - boxTop(above.height, height)) * grown,
+      width,
+      height * grown,
+    );
+  }
+
+  /// Points per artboard unit before he grows ([nicoGrowth]): his artboard
+  /// fitted in [nicoShare] of the room.
+  static double _unit(Size above) {
+    const art = TutorCharacter.artboard;
+    return math.min(
+      math.max(0.0, above.width - 2 * Space.lg) * nicoShare / art.width,
+      above.height * nicoShare / art.height,
+    );
+  }
 
   /// How far under Nico's figure a rising band ([bandRises]) stops.
   static const figureGap = Space.sm;
 
   /// Where Nico's figure ends, measured from the top of the space above the
   /// band, [above]: the bottom of his artboard drawn to fit his box, centred
-  /// (`TutorCharacter.artboard`).
+  /// (`TutorCharacter.artboard`). The same whatever [nicoGrowth] is.
   static double figureBottom(Size above) {
-    final boxWidth = math.max(0.0, above.width - 2 * Space.lg) * nicoShare;
     final boxHeight = above.height * nicoShare;
-    const art = TutorCharacter.artboard;
-    final scale = math.min(boxWidth / art.width, boxHeight / art.height);
     return boxTop(above.height, boxHeight) +
         boxHeight / 2 +
-        art.height * scale / 2;
+        TutorCharacter.artboard.height * _unit(above) / 2;
   }
 
   /// The least room the band keeps under Nico, at the learner's text size:
@@ -188,17 +248,9 @@ class TutorStage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final least = bandExtent(context);
-    final him = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-      child: Align(
-        alignment: const Alignment(0, nicoAlign),
-        child: FractionallySizedBox(
-          key: faceKey,
-          widthFactor: nicoShare,
-          heightFactor: nicoShare,
-          child: nico,
-        ),
-      ),
+    final him = CustomSingleChildLayout(
+      delegate: const _NicoPlace(),
+      child: SizedBox.expand(key: faceKey, child: nico),
     );
     final toolbar = [
       if (top case final top?)
@@ -280,4 +332,20 @@ class TutorStage extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Puts Nico in his box ([TutorStage.nicoBox]) in the space above the band.
+class _NicoPlace extends SingleChildLayoutDelegate {
+  const _NicoPlace();
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      BoxConstraints.tight(TutorStage.nicoBox(constraints.biggest).size);
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) =>
+      TutorStage.nicoBox(size).topLeft;
+
+  @override
+  bool shouldRelayout(_NicoPlace oldDelegate) => false;
 }

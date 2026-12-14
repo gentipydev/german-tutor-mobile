@@ -3138,10 +3138,15 @@ void main() {
         StepMark.current,
         StepMark.waiting,
       ]);
-      // At the top of the page, above him.
+      // At the top of the page, above his hair (the top of his box is empty:
+      // his artboard is fitted in it, and his hair starts 16 units down).
+      final box = tester.getRect(find.byType(TutorCharacter));
+      const art = TutorCharacter.artboard;
+      final unit = math.min(box.width / art.width, box.height / art.height);
+      final hair = box.center.dy - (art.height / 2 - 16) * unit;
       expect(
-        tester.getCenter(find.byType(ProgressDots)).dy,
-        lessThan(tester.getTopLeft(find.byType(TutorCharacter)).dy),
+        tester.getRect(find.byType(ProgressDots)).bottom,
+        lessThan(hair - 16),
       );
     });
 

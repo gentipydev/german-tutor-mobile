@@ -275,6 +275,56 @@ void main() {
     }
   });
 
+  testWidgets('his growth moves only the cards beside him: the same '
+      'constellation, and everything under him where it was', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: const SizedBox(key: Key('ctx')),
+      ),
+    );
+    final context = tester.element(find.byKey(const Key('ctx')));
+    for (final screen in [
+      ..._screens,
+      // Where a card only just fits beside him.
+      (name: '17 Pro', size: const Size(402, 778)),
+      (name: 'tall Android', size: const Size(360, 752)),
+    ]) {
+      for (final item in PlacementItems.all) {
+        for (final seed in [1, 2, 3, 4]) {
+          final laid = _lay(context, screen.size, 1, item, seed);
+          final before = CardField.layout(
+            stage: laid.stage.ungrown,
+            kind: item.kind,
+            prompt: laid.prompt,
+            cards: laid.cards,
+            unsure: laid.layout.unsure.rect.size / laid.layout.scale,
+            seed: seed,
+          );
+          final where = '${screen.name} ${item.id} seed $seed';
+          expect(laid.layout.template, before.template, reason: where);
+          expect(laid.layout.prompt, before.prompt, reason: where);
+          for (final (i, slot) in laid.layout.all.indexed) {
+            final was = before.all[i].rect;
+            if (was.bottom < laid.stage.bandTop && was.top > 48) {
+              expect(
+                (slot.rect.center - was.center).distance,
+                lessThan(16),
+                reason: '$where: card $i beside him',
+              );
+            } else {
+              expect(
+                slot.rect,
+                rectMoreOrLessEquals(was),
+                reason: '$where: card $i',
+              );
+            }
+          }
+        }
+      }
+    }
+  });
+
   testWidgets('the same sizes and seed give the same layout; another seed, '
       'another constellation', (tester) async {
     await tester.pumpWidget(
