@@ -12,10 +12,8 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/live/voice_clip.dart';
-import 'package:german_tutor_mobile/screens/greetings.dart';
-import 'package:german_tutor_mobile/screens/mic_lines.dart';
-import 'package:german_tutor_mobile/screens/onboarding_lines.dart';
-import 'package:german_tutor_mobile/screens/placement_lines.dart';
+import 'package:german_tutor_mobile/tutors/tutor.dart';
+import 'package:german_tutor_mobile/tutors/tutors.dart';
 
 /// The recorder's LEVEL: the speech RMS every clip is brought to.
 const _level = 2540.1;
@@ -73,19 +71,42 @@ class _Clip {
 }
 
 void main() {
+  for (final tutor in Tutors.all) {
+    group(tutor.name, () => _clips(tutor));
+  }
+}
+
+void _clips(Tutor tutor) {
+  final lines = tutor.lines, greetings = tutor.lines.greetings.all;
   final clips = <String>[
-    for (final g in Greeting.all) g.clip,
-    Welcome.clip,
-    for (final l in OnboardingLine.all) l.clip,
-    for (final l in MicLines.all) l.clip,
-    for (final l in PlacementLines.all) l.clip,
+    for (final g in greetings) g.clip,
+    lines.welcome.clip,
+    for (final l in lines.onboarding.all) l.clip,
+    for (final l in lines.mic.all) l.clip,
+    for (final l in lines.placement.all) l.clip,
   ];
+
+  // The carousel's: each greeting without the invitation, and that alone.
+  final alone = [for (final g in greetings) g.aloneClip, lines.invitation.clip];
 
   test('there are 75 of them, each its own file', () {
     expect(clips.toSet(), hasLength(75));
   });
 
-  for (final asset in clips) {
+  test('every recording in their folder is one a page says, and the other '
+      'way round', () {
+    final folder = 'assets/${tutor.clips}';
+    final there = {
+      for (final part in ['greetings', 'onboarding', 'mic', 'placement'])
+        for (final file in Directory('$folder/$part').listSync(recursive: true))
+          if (file.path.endsWith('.wav')) file.path,
+    };
+    expect(there, {
+      for (final clip in [...clips, ...alone]) 'assets/$clip',
+    });
+  });
+
+  for (final asset in [...clips, ...alone]) {
     test('$asset: one loudness, soft ends, no long pause', () {
       final clip = _Clip(asset);
       expect(clip.rate, 24000);
@@ -121,7 +142,7 @@ void main() {
 
   // A greeting's clip is two takes: both as loud as every other clip, so the
   // first thing he says is neither louder nor quieter than what follows.
-  for (final g in Greeting.all) {
+  for (final g in greetings) {
     test('${g.clip}: the greeting and the invitation are equally loud', () {
       final clip = _Clip(g.clip);
       final cut = g.inviteAt * clip.rate ~/ 1000;

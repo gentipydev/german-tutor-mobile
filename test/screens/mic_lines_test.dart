@@ -1,7 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
-import 'package:german_tutor_mobile/screens/mic_lines.dart';
 import 'package:german_tutor_mobile/screens/onboarding_lines.dart';
+import 'package:german_tutor_mobile/tutors/tutor.dart';
+import 'package:german_tutor_mobile/tutors/tutors.dart';
 import 'package:german_tutor_mobile/widgets/tutor_character.dart';
 import 'package:german_tutor_mobile/widgets/tutor_life.dart';
 
@@ -9,19 +10,28 @@ import 'clip_checks.dart';
 
 // The mic page's lines are timed by hand to these exact recordings, as
 // onboarding's are. If one is re-recorded (record_greetings.py mic_…), these
-// fail until mic_lines.dart is re-timed.
+// fail until that tutor's (Nico's: mic_lines.dart) are re-timed.
 void main() {
+  for (final tutor in Tutors.all) {
+    group(tutor.name, () => _lines(tutor));
+  }
+}
+
+void _lines(Tutor tutor) {
+  final script = tutor.lines.mic;
+  final List<OnboardingLine> onboarding = tutor.lines.onboarding.all;
+
   test('six lines, none of them onboarding\'s', () {
-    expect(MicLines.all, hasLength(6));
-    expect(MicLines.all.map((l) => l.clip).toSet(), hasLength(6));
-    for (final line in MicLines.all) {
-      expect(OnboardingLine.all, isNot(contains(line)));
-      expect(line.clip, startsWith('audio/mic/'));
+    expect(script.all, hasLength(6));
+    expect(script.all.map((l) => l.clip).toSet(), hasLength(6));
+    for (final line in script.all) {
+      expect(onboarding, isNot(contains(line)));
+      expect(line.clip, startsWith('${tutor.clips}/mic/'));
     }
-    expect(OnboardingLine.all, hasLength(20));
+    expect(onboarding, hasLength(20));
   });
 
-  for (final line in MicLines.all) {
+  for (final line in script.all) {
     group(line.clip, () {
       final clip = ClipFrames(line.clip);
 
@@ -31,7 +41,7 @@ void main() {
         clip,
         line.mouth,
         last: TutorViseme.wide,
-        shutShare: line == MicLines.quiet ? 0.3 : 0.25,
+        shutShare: line == script.quiet ? 0.3 : 0.25,
       );
 
       test('he starts at once, so his voice comes with the words', () {
@@ -153,7 +163,7 @@ void main() {
 
   test('what he says is set well: the German dash, and no small word left '
       'alone at the end of a line', () {
-    for (final line in MicLines.all) {
+    for (final line in script.all) {
       expect(line.text, isNot(contains('—')));
       expect(line.text, isNot(contains('...')));
       expect(line.text, isNot(contains(' –')), reason: line.text);
@@ -166,7 +176,7 @@ void main() {
   });
 
   test('each has its English, shown only to A0, A1 and an unknown level', () {
-    for (final line in MicLines.all) {
+    for (final line in script.all) {
       expect(line.hint, isNotEmpty);
       for (final level in [null, ...CefrLevel.values]) {
         final shown =
@@ -177,8 +187,8 @@ void main() {
   });
 
   test('the lines with buttons say when they come in; the others don\'t', () {
-    for (final line in MicLines.all) {
-      final buttons = line != MicLines.say && line != MicLines.heard;
+    for (final line in script.all) {
+      final buttons = line != script.say && line != script.heard;
       expect(line.chipsAt != null, buttons, reason: line.text);
     }
   });

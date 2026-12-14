@@ -1,16 +1,32 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/screens/onboarding_lines.dart';
+import 'package:german_tutor_mobile/tutors/tutor.dart';
+import 'package:german_tutor_mobile/tutors/tutors.dart';
 import 'package:german_tutor_mobile/widgets/tutor_character.dart';
 import 'package:german_tutor_mobile/widgets/tutor_life.dart';
 
 import 'clip_checks.dart';
+import 'line_facts.dart';
 
 // The mouths and the moments are timed by hand to these exact recordings.
 // If a line is re-recorded (record_greetings.py onboarding_…), these fail
-// until onboarding_lines.dart is re-timed.
+// until that tutor's lines (Nico's: onboarding_lines.dart) are re-timed.
 void main() {
-  for (final line in OnboardingLine.all) {
+  for (final tutor in Tutors.all) {
+    group(tutor.name, () => _lines(tutor));
+  }
+}
+
+void _lines(Tutor tutor) {
+  final script = tutor.lines.onboarding;
+  final facts = lineFacts[tutor.id]!;
+  String named(OnboardingLine line) =>
+      line.clip.split('/').last.split('.').first;
+  OnboardingLine byName(String name) =>
+      script.all.singleWhere((line) => named(line) == name);
+
+  for (final line in script.all) {
     group(line.clip, () {
       final clip = ClipFrames(line.clip);
 
@@ -20,7 +36,7 @@ void main() {
       fitsItsClip(
         clip,
         line.mouth,
-        last: OnboardingLine.statements.contains(line)
+        last: script.statements.contains(line)
             ? TutorViseme.wide
             : TutorViseme.closed,
       );
@@ -46,7 +62,7 @@ void main() {
 
   test('what he says in answer is set well: the German dash, and no small '
       'word left alone at the end of a line', () {
-    for (final line in OnboardingLine.statements) {
+    for (final line in script.statements) {
       expect(line.text, isNot(contains('—')));
       expect(line.text, isNot(contains('...')));
       expect(
@@ -72,15 +88,15 @@ void main() {
     () {
       final beginners = [CefrLevel.a0, CefrLevel.a1];
       final translated = {
-        ...OnboardingLine.questions,
-        OnboardingLine.closing,
+        ...script.questions,
+        script.closing,
         for (final level in beginners) ...[
-          OnboardingLine.levelReplies[level]!,
-          OnboardingLine.goalsReplies[level]!,
-          OnboardingLine.levelClosings[level]!,
+          script.levelReplies[level]!,
+          script.goalsReplies[level]!,
+          script.levelClosings[level]!,
         ],
       };
-      for (final line in OnboardingLine.all) {
+      for (final line in script.all) {
         expect(
           line.hint,
           translated.contains(line) ? isNotEmpty : isNull,
@@ -96,43 +112,40 @@ void main() {
   );
 
   test('his reply to the goals comes in three, for A, B and C+', () {
-    expect(OnboardingLine.goalsReplies.keys, CefrLevel.values);
-    expect(OnboardingLine.goalsReplies.values.toSet(), {
-      OnboardingLine.goalsReplyA,
-      OnboardingLine.goalsReplyB,
-      OnboardingLine.goalsReplyC,
-    });
+    expect(script.goalsReplies.keys, CefrLevel.values);
+    final a = byName('goals_reply_a');
+    final b = byName('goals_reply_b');
+    final c = byName('goals_reply_c');
+    expect(script.goalsReplies.values.toSet(), {a, b, c});
     for (final (level, line) in [
-      (CefrLevel.a0, OnboardingLine.goalsReplyA),
-      (CefrLevel.a1, OnboardingLine.goalsReplyA),
-      (CefrLevel.a2, OnboardingLine.goalsReplyA),
-      (CefrLevel.b1, OnboardingLine.goalsReplyB),
-      (CefrLevel.b2, OnboardingLine.goalsReplyB),
-      (CefrLevel.c1, OnboardingLine.goalsReplyC),
+      (CefrLevel.a0, a),
+      (CefrLevel.a1, a),
+      (CefrLevel.a2, a),
+      (CefrLevel.b1, b),
+      (CefrLevel.b2, b),
+      (CefrLevel.c1, c),
     ]) {
-      expect(OnboardingLine.goalsReplies[level], line);
+      expect(script.goalsReplies[level], line);
     }
     // Any number of goals can be picked, so none is about one ("ein Ziel"):
     // the beginners' is short, and its sentences simple.
-    expect(
-      OnboardingLine.goalsReplyA.text.split(RegExp(r'[ \u00A0]+')).length,
-      lessThan(10),
-    );
+    expect(a.text.split(RegExp(r'[ \u00A0]+')).length, lessThan(10));
   });
 
   test('the bridge pauses at its colon, his lips together', () {
-    const line = OnboardingLine.bridge;
+    final line = script.bridge;
     final clip = ClipFrames(line.clip);
-    expect(clip.near(1170, clip.offset), isNotEmpty);
-    expect(clip.quietFor(1180, 1720), isTrue);
+    final (from, to) = facts.bridgePause;
+    expect(clip.near(from, clip.offset), isNotEmpty);
+    expect(clip.quietFor(from + 10, to), isTrue);
     expect(
-      line.mouth.at(const Duration(milliseconds: 1280)),
+      line.mouth.at(Duration(milliseconds: from + 110)),
       TutorViseme.closed,
     );
   });
 
   test('the answers come in on "Darf", the D on its onset', () {
-    const line = OnboardingLine.bridge;
+    final line = script.bridge;
     final clip = ClipFrames(line.clip);
     expect(clip.near(line.chipsAt!, clip.onset), isNotEmpty);
     expect(
@@ -145,14 +158,10 @@ void main() {
 
   test('he turns curious 0.4 to 0.5 s before each question\'s last word, so '
       'that asking\'s own tilt (0.55 s) lands on it', () {
-    // The last word's stressed vowel: "kennenLERnen" (its k borrows the e),
-    // "DEUTSCH" (eu), "NUTzen" (its n), "LIEBsten" (its l).
-    for (final (line, word, shape) in [
-      (OnboardingLine.bridge, 2500, TutorViseme.wide),
-      (OnboardingLine.level, 1980, TutorViseme.round),
-      (OnboardingLine.goals, 1950, TutorViseme.tongue),
-      (OnboardingLine.style, 1190, TutorViseme.tongue),
-    ]) {
+    expect(facts.asks.keys, [for (final q in script.questions) named(q)]);
+    for (final MapEntry(key: name, value: (word, shape))
+        in facts.asks.entries) {
+      final line = byName(name);
       expect(line.mouth.at(Duration(milliseconds: word)), shape);
       expect(word - line.askAt!, inInclusiveRange(400, 500), reason: line.text);
       // Not before the answers have come (the bridge's come with "Darf").
@@ -160,7 +169,7 @@ void main() {
         expect(line.askAt!, greaterThan(chips));
       }
     }
-    for (final line in OnboardingLine.statements) {
+    for (final line in script.statements) {
       expect(line.askAt, isNull);
     }
   });
@@ -168,7 +177,7 @@ void main() {
   test('no pause inside a line is long enough to count as him having '
       'stopped speaking (the face holds blinks for 0.8 s after his mouth '
       'last moved)', () {
-    for (final line in OnboardingLine.all) {
+    for (final line in script.all) {
       final keys = line.mouth.keys;
       for (var i = 0; i + 1 < keys.length; i++) {
         if (keys[i].$2 != TutorViseme.rest) continue;
@@ -182,31 +191,11 @@ void main() {
   });
 
   test('the hisses are where the mouth shapes them', () {
-    // Each one a hiss near the key that shapes it, e.g. the v (said f) of
-    // "Bevor", the f of "Perfekt", the sch of "Schritt", the ch of "echten",
-    // the ss of "Fluss", the s of "Detail"'s "ins".
-    for (final (line, times) in const [
-      (OnboardingLine.bridge, [140, 760, 1910, 2170, 2450]),
-      (OnboardingLine.level, [1200]),
-      (OnboardingLine.goals, [1260]),
-      (OnboardingLine.style, [690]),
-      (OnboardingLine.levelA0, [130, 1030, 1960, 2300]),
-      (OnboardingLine.levelA1, [1200, 3490, 4010]),
-      (OnboardingLine.levelA2, [230, 1960]),
-      (OnboardingLine.levelB1, [2300, 2570, 3180, 3490]),
-      (OnboardingLine.levelB2, [2070, 3130, 3810]),
-      (OnboardingLine.levelC1, [2200, 2350, 3430]),
-      (OnboardingLine.goalsReplyA, [1220, 1930, 2630, 3130]),
-      (OnboardingLine.goalsReplyB, [250, 1840, 2510, 3560, 5670]),
-      (OnboardingLine.goalsReplyC, [190, 420, 1520, 2130, 3260, 5040]),
-      (OnboardingLine.closing, [1200, 1920, 3010, 3960, 6110]),
-      (OnboardingLine.closingA0, [170, 1370, 5110, 5800, 6430]),
-      (OnboardingLine.closingA1, [1370, 2020, 3670, 4200, 6040]),
-      (OnboardingLine.closingA2, [200, 1460, 2350, 4540, 5270]),
-      (OnboardingLine.closingB1, [1310, 1980, 3560, 4840, 5080, 5570]),
-      (OnboardingLine.closingB2, [1540, 2250, 3810, 4720, 6230, 6400]),
-      (OnboardingLine.closingC1, [1670, 3930, 4900, 5830]),
-    ]) {
+    expect(facts.hisses.keys.toSet(), {
+      for (final line in script.all) named(line),
+    });
+    for (final MapEntry(key: name, value: times) in facts.hisses.entries) {
+      final line = byName(name);
       final clip = ClipFrames(line.clip);
       for (final ms in times) {
         expect(
@@ -219,7 +208,7 @@ void main() {
   });
 
   test('every key lies on a sound, or next to one', () {
-    for (final line in OnboardingLine.statements) {
+    for (final line in script.statements) {
       final clip = ClipFrames(line.clip);
       // (The last key is the smile he ends in.)
       for (final (ms, shape) in line.mouth.keys.take(
@@ -243,7 +232,7 @@ void main() {
   });
 
   group('a reply', () {
-    for (final line in OnboardingLine.statements) {
+    for (final line in script.statements) {
       test('"${line.text}" breathes: it pauses, and not for long', () {
         final clip = ClipFrames(line.clip);
         final pauses = pausesIn(clip);
@@ -287,11 +276,11 @@ void main() {
   });
 
   test("a level's words clear in the pause after its first one", () {
-    expect(OnboardingLine.levelReplies.keys, CefrLevel.values);
-    expect(OnboardingLine.levelClosings.keys, CefrLevel.values);
+    expect(script.levelReplies.keys, CefrLevel.values);
+    expect(script.levelClosings.keys, CefrLevel.values);
     for (final line in [
-      ...OnboardingLine.levelReplies.values,
-      ...OnboardingLine.levelClosings.values,
+      ...script.levelReplies.values,
+      ...script.levelClosings.values,
     ]) {
       final clip = ClipFrames(line.clip);
       // The first real pause, where his lips close: a shorter quiet is a
@@ -301,52 +290,16 @@ void main() {
       // Gone before he goes on.
       expect(to - line.clearAt!, greaterThanOrEqualTo(400), reason: line.text);
     }
-    for (final line in OnboardingLine.goalsReplies.values) {
+    for (final line in script.goalsReplies.values) {
       expect(line.clearAt, isNull);
     }
-    expect(OnboardingLine.closing.clearAt, isNull);
+    expect(script.closing.clearAt, isNull);
   });
 
   group("the face's score (the user's brief, 2026-12-08)", () {
-    // Where each line's next sentence starts (its first key): a blink before
-    // it belongs to the sentence before. Lines not here are one sentence.
-    const sentences = <OnboardingLine, List<int>>{
-      OnboardingLine.goalsReplyA: [1000],
-      OnboardingLine.goalsReplyB: [1230, 4550],
-      OnboardingLine.goalsReplyC: [1310, 3860],
-      OnboardingLine.closing: [5020],
-      OnboardingLine.closingA0: [2910],
-      OnboardingLine.closingA1: [2790],
-      OnboardingLine.closingA2: [2950],
-      OnboardingLine.closingB1: [2650],
-      OnboardingLine.closingB2: [2990],
-      OnboardingLine.closingC1: [3040],
-    };
-
-    // Each reply's one gesture, and the key of the stressed syllable it lands
-    // on (Proud's replies have none: Proud nods by itself).
-    final gestures = <OnboardingLine, (TutorGesture, int)?>{
-      OnboardingLine.levelA0: (TutorGesture.nod, 2020), // entSPANNT (p)
-      OnboardingLine.levelA1: (TutorGesture.nod, 2950), // SCHRITT
-      OnboardingLine.levelA2: (TutorGesture.nod, 1870), // ECHten
-      OnboardingLine.levelB1: (TutorGesture.nod, 2290), // FLUSS
-      OnboardingLine.levelB2: (TutorGesture.nod, 2510), // TEMpo
-      OnboardingLine.levelC1: null,
-      OnboardingLine.goalsReplyA: (TutorGesture.browFlash, 40), // SUper
-      OnboardingLine.goalsReplyB: (TutorGesture.browFlash, 430), // klAR
-      OnboardingLine.goalsReplyC: (TutorGesture.browFlash, 50), // GUT
-      OnboardingLine.closing: (TutorGesture.nod, 5890), // LOSlegen
-      OnboardingLine.closingA0: (TutorGesture.nod, 5110), // entSPANNT (s)
-      OnboardingLine.closingA1: (TutorGesture.nod, 4200), // SCHRITT
-      OnboardingLine.closingA2: (TutorGesture.nod, 4460), // ECHten
-      OnboardingLine.closingB1: (TutorGesture.nod, 4850), // FLUSS
-      OnboardingLine.closingB2: (TutorGesture.nod, 5240), // TEMpo
-      OnboardingLine.closingC1: null,
-    };
-
     test('only the Lesson demo\'s moods and gestures, in time order, within '
         'the line', () {
-      for (final line in OnboardingLine.all) {
+      for (final line in script.all) {
         final times = [for (final cue in line.face) cue.at];
         expect(times, orderedEquals([...times]..sort()));
         for (final cue in line.face) {
@@ -376,16 +329,16 @@ void main() {
         'the face he is handed on in) for the styles\' closing, as he '
         'starts; never Reassuring', () {
       List<OnboardingLine> wearing(TutorMood mood) => [
-        for (final line in OnboardingLine.all)
+        for (final line in script.all)
           if (line.face.any((c) => c.mood == mood)) line,
       ];
       expect(wearing(TutorMood.proud), [
-        OnboardingLine.levelC1,
-        OnboardingLine.closingC1,
+        script.levelReplies[CefrLevel.c1],
+        script.levelClosings[CefrLevel.c1],
       ]);
-      expect(wearing(TutorMood.attentive), [OnboardingLine.closing]);
+      expect(wearing(TutorMood.attentive), [script.closing]);
       expect(wearing(TutorMood.reassuring), isEmpty);
-      for (final line in OnboardingLine.all) {
+      for (final line in script.all) {
         for (final cue in line.face) {
           if (cue.mood != null) expect(cue.at, 0, reason: line.text);
         }
@@ -395,14 +348,15 @@ void main() {
     test('one gesture a reply, on its stressed word: a nod on the key word '
         'of a level, a brow flash on the goals\' first word, the closing '
         'nod on "loslegen"; Proud\'s replies none of their own', () {
-      expect(gestures.keys.toSet(), OnboardingLine.statements.toSet());
-      for (final MapEntry(key: line, value: wanted) in gestures.entries) {
+      for (final line in script.statements) {
+        final wanted = facts.gestures[named(line)];
         final own = [
           for (final cue in line.face)
             if (cue.gesture != null && cue.gesture != TutorGesture.blink) cue,
         ];
         if (wanted == null) {
           expect(own, isEmpty, reason: line.text);
+          expect(line.face.first.mood, TutorMood.proud, reason: line.text);
           continue;
         }
         final (gesture, word) = wanted;
@@ -421,7 +375,7 @@ void main() {
           reason: line.text,
         );
       }
-      for (final line in OnboardingLine.questions) {
+      for (final line in script.questions) {
         expect(
           line.face.where((c) => c.gesture != TutorGesture.blink),
           isEmpty,
@@ -432,13 +386,13 @@ void main() {
 
     test('his blinks come in his pauses, at most one a sentence, 2 s apart, '
         'never in his gesture', () {
-      for (final line in OnboardingLine.all) {
+      for (final line in script.all) {
         final clip = ClipFrames(line.clip);
         final blinks = [
           for (final cue in line.face)
             if (cue.gesture == TutorGesture.blink) cue.at,
         ];
-        final starts = sentences[line] ?? const <int>[];
+        final starts = facts.sentences[named(line)] ?? const <int>[];
         final perSentence = <int, int>{};
         for (var i = 0; i < blinks.length; i++) {
           final at = blinks[i];
@@ -478,13 +432,13 @@ void main() {
 
   test('his reply to the last answer wraps up: short, what he has, and '
       '"loslegen", which answers the bridge', () {
-    expect(OnboardingLine.bridge.text, contains('Bevor wir loslegen'));
-    expect(OnboardingLine.closings.toSet(), {
-      OnboardingLine.closing,
-      ...OnboardingLine.levelClosings.values,
+    expect(script.bridge.text, contains('Bevor wir loslegen'));
+    expect(script.closings.toSet(), {
+      script.closing,
+      ...script.levelClosings.values,
     });
-    expect(OnboardingLine.closings.toSet(), hasLength(7));
-    for (final line in OnboardingLine.closings) {
+    expect(script.closings.toSet(), hasLength(7));
+    for (final line in script.closings) {
       final text = line.text.replaceAll('\u00A0', ' ');
       expect(text, contains(RegExp('Dann können wir gerne .*loslegen')));
       expect(text, endsWith('!'));
@@ -493,31 +447,28 @@ void main() {
       expect(text.length, lessThanOrEqualTo(124), reason: text);
     }
     expect(
-      OnboardingLine.closing.text.replaceAll('\u00A0', ' '),
+      script.closing.text.replaceAll('\u00A0', ' '),
       contains('ein gutes Bild von dir und passe mich deinem Lernstil an.'),
     );
     for (final MapEntry(key: level, value: line)
-        in OnboardingLine.levelClosings.entries) {
+        in script.levelClosings.entries) {
       final text = line.text.replaceAll('\u00A0', ' ');
       expect(text, contains('… jetzt weiß ich, wo du stehst. '));
       // He opens as he opens his reply to that level.
       String opening(String text) => text.split('…').first;
       expect(
         opening(text),
-        opening(OnboardingLine.levelReplies[level]!.text),
+        opening(script.levelReplies[level]!.text),
         reason: level.code,
       );
     }
   });
 
   test('every line is loaded, each once', () {
-    expect(OnboardingLine.all, hasLength(20));
-    expect(OnboardingLine.all.toSet(), {
-      ...OnboardingLine.questions,
-      ...OnboardingLine.statements,
-    });
+    expect(script.all, hasLength(20));
+    expect(script.all.toSet(), {...script.questions, ...script.statements});
     expect({
-      for (final line in OnboardingLine.all) line.clip,
-    }, hasLength(OnboardingLine.all.length));
+      for (final line in script.all) line.clip,
+    }, hasLength(script.all.length));
   });
 }

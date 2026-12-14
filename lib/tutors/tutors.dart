@@ -1,3 +1,4 @@
+import 'emma/emma.dart' as data;
 import 'nico/nico.dart' as data;
 import 'tutor.dart';
 
@@ -5,8 +6,9 @@ import 'tutor.dart';
 abstract final class Tutors {
   /// The first, and who a learner has who never chose.
   static final nico = data.nico;
+  static final emma = data.emma;
 
-  static final all = List<Tutor>.unmodifiable([nico]);
+  static final all = List<Tutor>.unmodifiable([nico, emma]);
 
   /// The tutor the backend or the device's store calls [id]; null for one
   /// this app doesn't know.

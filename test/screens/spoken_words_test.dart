@@ -1,27 +1,38 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/screens/onboarding_lines.dart';
-import 'package:german_tutor_mobile/screens/placement_lines.dart';
 import 'package:german_tutor_mobile/screens/spoken_progress.dart';
-import 'package:german_tutor_mobile/screens/spoken_words.dart';
+import 'package:german_tutor_mobile/tutors/tutor.dart';
+import 'package:german_tutor_mobile/tutors/tutors.dart';
 import 'package:german_tutor_mobile/widgets/spoken_text.dart';
 
 /// The lines whose words are shown as he says them: all of onboarding's,
 /// and the placement check's but his reactions (said, never shown).
-final _shown = [
-  ...OnboardingLine.all,
-  ...PlacementLines.all.where(
-    (line) =>
-        !PlacementLines.right.contains(line) &&
-        !PlacementLines.wrong.contains(line) &&
-        !PlacementLines.unsure.contains(line),
-  ),
-];
+List<OnboardingLine> _shown(Tutor tutor) {
+  final placement = tutor.lines.placement;
+  return [
+    ...tutor.lines.onboarding.all,
+    ...placement.all.where(
+      (line) =>
+          !placement.right.contains(line) &&
+          !placement.wrong.contains(line) &&
+          !placement.unsure.contains(line),
+    ),
+  ];
+}
 
 void main() {
+  for (final tutor in Tutors.all) {
+    group(tutor.name, () => _words(tutor));
+  }
+}
+
+void _words(Tutor tutor) {
+  final spokenWordStarts = tutor.lines.words;
+
   test('every shown line has a start for each of its words, in order, '
       'within its clip', () {
-    for (final line in _shown) {
+    for (final line in _shown(tutor)) {
       final starts = spokenWordStarts[line.clip];
       expect(starts, isNotNull, reason: '${line.clip} has no word times');
       expect(
@@ -47,7 +58,7 @@ void main() {
     () {
       final progress = SpokenProgress();
       addTearDown(progress.dispose);
-      const line = OnboardingLine.bridge;
+      final line = tutor.lines.onboarding.bridge;
       final said = progress.of(line);
       expect(said.value, 0, reason: 'unlit until he says it');
       final cues = progress.cues(line);
@@ -75,15 +86,28 @@ void main() {
       CefrLevel.b1,
       CefrLevel.b2,
     ]) {
-      final line = PlacementLines.results[level]!;
+      final line = tutor.lines.placement.results[level]!;
       final at = SpokenProgress.wordAt(line, level.code);
       expect(at, isNotNull, reason: '${level.code} is in "${line.text}"');
       expect(at, lessThan(line.end));
     }
     // A0's result says no level.
     expect(
-      SpokenProgress.wordAt(PlacementLines.results[CefrLevel.a0]!, 'A0'),
+      SpokenProgress.wordAt(tutor.lines.placement.results[CefrLevel.a0]!, 'A0'),
       isNull,
     );
+  });
+
+  test('the carousel\'s greetings have one too, "Ich" and the name among '
+      'them', () {
+    for (final greeting in tutor.lines.greetings.all) {
+      final starts = spokenWordStarts[greeting.aloneClip]!;
+      final words = SpokenText.words('${greeting.text} Ich bin ${tutor.name}.');
+      expect(starts, hasLength(words.length), reason: greeting.aloneClip);
+      expect(starts, orderedEquals([...starts]..sort()));
+      final ich = starts[words.length - 3], name = starts.last;
+      expect((ich - greeting.introAt).abs(), lessThanOrEqualTo(60));
+      expect((name - greeting.nameAt).abs(), lessThanOrEqualTo(110));
+    }
   });
 }

@@ -1,48 +1,58 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/placement/placement_items.dart';
-import 'package:german_tutor_mobile/screens/mic_lines.dart';
 import 'package:german_tutor_mobile/screens/onboarding_lines.dart';
-import 'package:german_tutor_mobile/screens/placement_lines.dart';
+import 'package:german_tutor_mobile/tutors/tutor.dart';
+import 'package:german_tutor_mobile/tutors/tutors.dart';
 import 'package:german_tutor_mobile/widgets/tutor_character.dart';
 import 'package:german_tutor_mobile/widgets/tutor_life.dart';
 
 import 'clip_checks.dart';
 
-/// The lines that may carry English for A0 and A1: the offer and its
-/// answers, and his estimate. A card's question or a reaction never does.
-final _framing = {
-  PlacementLines.offer,
-  PlacementLines.intro,
-  PlacementLines.decline,
-  ...PlacementLines.results.values,
-  PlacementLines.same,
-  PlacementLines.higher,
-  PlacementLines.lower,
-};
-
-/// Lines without a nod or brow flash of their own: a talk card's question
-/// (his Asking tilt is its gesture) and a reaction to a wrong answer.
-final _quiet = {
-  ...PlacementLines.prompts.entries
-      .where((e) => e.key.startsWith('t_'))
-      .map((e) => e.value),
-  ...PlacementLines.wrong,
-};
-
 bool _question(OnboardingLine line) => line.text.trimRight().endsWith('?');
 
 // Timed by hand rules (make_lines.py) to these exact recordings. If one is
 // re-recorded (record_greetings.py placement_…), these fail until
-// placement_lines.dart is made again.
+// that tutor's (Nico's: placement_lines.dart) are made again.
 void main() {
-  test('44 lines of their own, all in assets/audio/placement', () {
-    expect(PlacementLines.all, hasLength(44));
-    expect(PlacementLines.all.map((l) => l.clip).toSet(), hasLength(44));
-    for (final line in PlacementLines.all) {
-      expect(line.clip, startsWith('audio/placement/'));
-      expect(OnboardingLine.all, isNot(contains(line)));
-      expect(MicLines.all, isNot(contains(line)));
+  for (final tutor in Tutors.all) {
+    group(tutor.name, () => _lines(tutor));
+  }
+}
+
+void _lines(Tutor tutor) {
+  final script = tutor.lines.placement;
+  OnboardingLine byName(String name) =>
+      script.all.singleWhere((line) => line.clip.endsWith('/$name.wav'));
+
+  // The lines that may carry English for A0 and A1: the offer and its
+  // answers, and his estimate. A card's question or a reaction never does.
+  final framing = {
+    script.offer,
+    script.intro,
+    script.decline,
+    ...script.results.values,
+    script.same,
+    script.higher,
+    script.lower,
+  };
+
+  // Lines without a nod or brow flash of their own: a talk card's question
+  // (his Asking tilt is its gesture) and a reaction to a wrong answer.
+  final quiet = {
+    ...script.prompts.entries
+        .where((e) => e.key.startsWith('t_'))
+        .map((e) => e.value),
+    ...script.wrong,
+  };
+
+  test('44 lines of their own, all in the tutor\'s placement folder', () {
+    expect(script.all, hasLength(44));
+    expect(script.all.map((l) => l.clip).toSet(), hasLength(44));
+    for (final line in script.all) {
+      expect(line.clip, startsWith('${tutor.clips}/placement/'));
+      expect(tutor.lines.onboarding.all, isNot(contains(line)));
+      expect(tutor.lines.mic.all, isNot(contains(line)));
     }
   });
 
@@ -51,51 +61,40 @@ void main() {
     for (final item in PlacementItems.all) {
       if (item.hasOwnPrompt) {
         expect(
-          PlacementLines.promptFor(item).clip,
-          'audio/placement/${item.id}.wav',
+          script.promptFor(item).clip,
+          '${tutor.clips}/placement/${item.id}.wav',
         );
       }
     }
     final gap = PlacementItems.byId('g_bin');
     expect(
-      [for (var n = 0; n < 4; n++) PlacementLines.promptFor(gap, nth: n)],
+      [for (var n = 0; n < 4; n++) script.promptFor(gap, nth: n)],
       [
-        PlacementLines.sFehlt,
-        PlacementLines.sPasst,
-        PlacementLines.sHier,
-        PlacementLines.sFehlt,
+        for (final name in ['s_fehlt', 's_passt', 's_hier', 's_fehlt'])
+          byName(name),
       ],
     );
     final build = PlacementItems.byId('b_wann');
-    expect(PlacementLines.promptFor(build, nth: 1), PlacementLines.sJetzt);
+    expect(script.promptFor(build, nth: 1), byName('s_jetzt'));
   });
 
   test('an estimate for every level the check gives, and how it compares', () {
-    expect(PlacementLines.results.keys, [
+    expect(script.results.keys, [
       CefrLevel.a0,
       CefrLevel.a1,
       CefrLevel.a2,
       CefrLevel.b1,
       CefrLevel.b2,
     ]);
-    expect(
-      PlacementLines.comparing(CefrLevel.a2, CefrLevel.a2),
-      PlacementLines.same,
-    );
-    expect(
-      PlacementLines.comparing(CefrLevel.b1, CefrLevel.a1),
-      PlacementLines.higher,
-    );
-    expect(
-      PlacementLines.comparing(CefrLevel.a0, CefrLevel.a1),
-      PlacementLines.lower,
-    );
+    expect(script.comparing(CefrLevel.a2, CefrLevel.a2), script.same);
+    expect(script.comparing(CefrLevel.b1, CefrLevel.a1), script.higher);
+    expect(script.comparing(CefrLevel.a0, CefrLevel.a1), script.lower);
   });
 
   test('English only where it gives nothing away, shown to A0, A1 and an '
       'unknown level', () {
-    for (final line in PlacementLines.all) {
-      if (_framing.contains(line)) {
+    for (final line in script.all) {
+      if (framing.contains(line)) {
         expect(line.hint, isNotEmpty, reason: line.text);
         for (final level in [null, ...CefrLevel.values]) {
           final shown =
@@ -110,7 +109,7 @@ void main() {
 
   test('what he says is set well: the German dash, and no small word left '
       'alone at the end of a line', () {
-    for (final line in PlacementLines.all) {
+    for (final line in script.all) {
       expect(line.text, isNot(contains('—')));
       expect(line.text, isNot(contains('...')));
       expect(line.text, isNot(contains(' –')), reason: line.text);
@@ -122,7 +121,7 @@ void main() {
     }
   });
 
-  for (final line in PlacementLines.all) {
+  for (final line in script.all) {
     group(line.clip, () {
       final clip = ClipFrames(line.clip);
 
@@ -131,6 +130,10 @@ void main() {
         clip,
         line.mouth,
         last: _question(line) ? TutorViseme.closed : TutorViseme.wide,
+        // Emma's "Stimmt!" is a third hummed mm.
+        shutShare: line.clip == 'audio/emma/placement/r_stimmt.wav'
+            ? 0.45
+            : 0.25,
       );
 
       test('he starts at once, so his voice comes with the words', () {
@@ -208,7 +211,7 @@ void main() {
         for (final cue in line.face) {
           expect(cue.at, inInclusiveRange(0, line.end));
           if (cue.glance != null) {
-            expect(line, PlacementLines.mFertig, reason: 'his thinking look');
+            expect(line, script.done, reason: 'his thinking look');
           }
           if (cue.mood != null) {
             expect(cue.at, 0);
@@ -231,7 +234,7 @@ void main() {
           for (final cue in line.face)
             if (cue.gesture != null && cue.gesture != TutorGesture.blink) cue,
         ];
-        expect(own, hasLength(_quiet.contains(line) ? 0 : 1));
+        expect(own, hasLength(quiet.contains(line) ? 0 : 1));
         for (final cue in own) {
           // A nod's dip, a flash's top: while he's sounding.
           expect(clip.quietFor(cue.at + 60, cue.at + 250), isFalse);
