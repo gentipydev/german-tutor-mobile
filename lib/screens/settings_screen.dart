@@ -17,17 +17,23 @@ import '../widgets/rise.dart';
 import '../widgets/settings/settings_parts.dart';
 import '../widgets/spoken_language.dart';
 import '../widgets/tutor_character.dart';
+import '../widgets/tutor_placement.dart';
 import '../widgets/tutor_presence.dart';
 import '../widgets/tutor_stage.dart';
 
 /// The learner's settings ("Einstellungen"), under the same tutor, built as
 /// the notebook is ([NotebookScreen]'s page).
 ///
-/// The tutor comes over from the tutor page as they are ([TutorPresence]):
-/// same face, same place, the mood they were in for a second
-/// ([_carryTime]); only the page's own controls come in. The settings scroll
-/// in the band under them, which rises as high as their figure and never
-/// moves them (`TutorStage.bandRises`).
+/// The tutor comes over from the tutor page's menu as they are
+/// ([TutorPresence]): same face, the mood they were in for a second
+/// ([_carryTime]), in their round portrait at the top left, where the menu
+/// had them ([TutorPresence.handedOverPlace]); only the page's own things
+/// come in. Beside the portrait, who teaches and "Tutor wechseln"; under
+/// it, the settings, which get the rest of the screen (2026-12-15). As the
+/// list scrolls, the portrait goes up into the bar, small, with the name
+/// beside it. From the carousel ("Bei Nico bleiben") the tutor comes big,
+/// on the stage, and goes up into the portrait as the page comes in; to the
+/// carousel they go back down to the stage first ([TutorPlacement]).
 ///
 /// What's on it: who teaches ("Tutor wechseln" opens the carousel), how
 /// they speak and explain, a daily goal, interests, the theme and signing
@@ -41,7 +47,7 @@ import '../widgets/tutor_stage.dart';
 /// every [_nodGap]), look encouraging for a while when the daily goal goes
 /// up, and look at what the learner touches. Back (the arrow, Android's
 /// back, a swipe from the left edge on iOS) clears the page's controls and
-/// hands them back ([onClose]).
+/// hands them back to the menu, in the portrait ([onClose]).
 ///
 /// Signing out shows here, where it was asked for, until it's done
 /// ([onSignOut]): the button says it's under way, everything else dims and
@@ -92,7 +98,7 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   static const _enterMs = 700;
 
   /// The mood they came in with lasts this long; their blinks wait for it
@@ -127,6 +133,20 @@ class _SettingsScreenState extends State<SettingsScreen>
   late final _bandIn = _span(0, 450);
   bool _entered = false;
 
+  /// Where the tutor is: 0 on the stage, 1 in the portrait.
+  late final AnimationController _place;
+  static const _placeTime = Duration(milliseconds: 560);
+
+  /// The list, and how far the portrait has gone up into the bar with it
+  /// (0–1): over the portrait's own height of scrolling.
+  final _scroll = ScrollController(keepScrollOffset: false);
+  final _collapse = ValueNotifier<double>(0);
+  double _collapseSpan = PortraitGeometry.diameter;
+
+  /// Whether the tutor moves now: drawn at the size they're laid out at
+  /// while they do, at the size they're shown at rest.
+  bool _moving = false;
+
   final _faceKey = GlobalKey(debugLabel: 'settings stage');
   final _gestures = StreamController<TutorGesture>.broadcast();
   Timer? _nodWait, _lookWait, _carryTimer, _momentTimer;
@@ -156,6 +176,15 @@ class _SettingsScreenState extends State<SettingsScreen>
     super.initState();
     _carried = _tutorHere.handedOverMood;
     _tutorHere.handedOverMood = null;
+    // From the menu, in the portrait; from anywhere else, on the stage, and
+    // up into the portrait as the page comes in.
+    _place = AnimationController(
+      vsync: this,
+      duration: _placeTime,
+      value: _tutorHere.handedOverPlace == TutorPlace.portrait ? 1 : 0,
+    )..addStatusListener((_) => _syncMoving());
+    _tutorHere.handedOverPlace = null;
+    _scroll.addListener(_onScroll);
     // Eyes on the learner, the natural motion of the calm pages; no idle
     // glances while they're with the settings.
     _look
@@ -177,8 +206,26 @@ class _SettingsScreenState extends State<SettingsScreen>
     if (!_entered) {
       _entered = true;
       _enter.forward();
+      if (_place.value < 1) {
+        _place.animateTo(1, curve: AppMotion.settle);
+      }
     }
-    if (context.reduceMotion && !_leaving) _enter.value = 1;
+    if (context.reduceMotion && !_leaving) {
+      _enter.value = 1;
+      _place.value = 1;
+    }
+  }
+
+  void _onScroll() {
+    if (!_scroll.hasClients || _collapseSpan <= 0) return;
+    _collapse.value = (_scroll.offset / _collapseSpan).clamp(0.0, 1.0);
+    _syncMoving();
+  }
+
+  void _syncMoving() {
+    final c = _collapse.value;
+    final moving = _place.isAnimating || (c > 0 && c < 1);
+    if (moving != _moving && mounted) setState(() => _moving = moving);
   }
 
   @override
@@ -238,9 +285,12 @@ class _SettingsScreenState extends State<SettingsScreen>
   void _pointAt(Offset position) {
     if (_leaving || context.reduceMotion) return;
     final box = _faceKey.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null || !box.hasSize) return;
-    final face = box.localToGlobal(Offset.zero) & box.size;
-    _look.pointAt(position, face, MediaQuery.sizeOf(context));
+    if (box == null || !box.hasSize || !box.attached) return;
+    _look.pointAt(
+      position,
+      TutorLook.drawnRect(box),
+      MediaQuery.sizeOf(context),
+    );
   }
 
   // ---- Changes ---------------------------------------------------------------
@@ -288,28 +338,32 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   // ---- Leaving ---------------------------------------------------------------
 
-  /// Back: the page clears itself away and hands the tutor back.
+  /// Back: the page clears itself away and hands the tutor back to the
+  /// menu, in the portrait.
   void _back() {
     if (_leaving || _signingOut) return;
     unawaited(
       _leaveFor(() {
         widget.onClose();
         return true;
-      }),
+      }, to: TutorPlace.portrait),
     );
   }
 
+  /// "Tutor wechseln": the carousel has them big, so they go back down to
+  /// the stage as the page clears away.
   void _switchTutor() {
     final open = widget.onSwitchTutor;
     if (open == null || _leaving || _signingOut) return;
-    unawaited(_leaveFor(open));
+    unawaited(_leaveFor(open, to: TutorPlace.stage));
   }
 
-  /// The page's controls leave and [open] switches pages with the tutor as
-  /// they are: their blinks wait ([TutorCharacter.handingOver]) and a
-  /// finger's aim lets go, so nothing moves them on the switch. If [open]
-  /// can't, the page comes back.
-  Future<void> _leaveFor(bool Function() open) async {
+  /// The page's things leave, the portrait comes back down from the bar,
+  /// and the tutor goes [to] their place on the next page; then [open]
+  /// switches pages with them as they are: their blinks wait
+  /// ([TutorCharacter.handingOver]) and a finger's aim lets go, so nothing
+  /// moves them on the switch. If [open] can't, the page comes back.
+  Future<void> _leaveFor(bool Function() open, {required TutorPlace to}) async {
     setState(() => _leaving = true);
     _carryTimer?.cancel();
     _momentTimer?.cancel();
@@ -318,26 +372,41 @@ class _SettingsScreenState extends State<SettingsScreen>
       ..tapped(duration: Duration.zero)
       ..interestIn(null)
       ..release();
+    final place = to == TutorPlace.stage ? 0.0 : 1.0;
     if (context.reduceMotion) {
       _enter.value = 0;
+      _place.value = place;
+      if (_scroll.hasClients) _scroll.jumpTo(0);
     } else {
       try {
-        await _enter
-            .animateBack(0, duration: _leaveTime, curve: AppMotion.curve)
-            .orCancel;
+        await Future.wait([
+          _enter
+              .animateBack(0, duration: _leaveTime, curve: AppMotion.curve)
+              .orCancel,
+          if (_place.value != place)
+            _place.animateTo(place, curve: AppMotion.settle).orCancel,
+          if (_scroll.hasClients && _scroll.offset > 0)
+            _scroll.animateTo(0, duration: _leaveTime, curve: AppMotion.curve),
+        ]);
       } on TickerCanceled {
         return;
       }
     }
     if (!mounted) return;
-    _tutorHere.handedOverMood = _mood;
+    _tutorHere
+      ..handedOverMood = _mood
+      ..handedOverPlace = to;
     if (open()) return;
-    _tutorHere.handedOverMood = null;
+    _tutorHere
+      ..handedOverMood = null
+      ..handedOverPlace = null;
     setState(() => _leaving = false);
     if (context.reduceMotion) {
       _enter.value = 1;
+      _place.value = 1;
     } else {
       unawaited(_enter.forward());
+      unawaited(_place.animateTo(1, curve: AppMotion.settle));
     }
   }
 
@@ -357,6 +426,9 @@ class _SettingsScreenState extends State<SettingsScreen>
     }
     unawaited(_gestures.close());
     _enter.dispose();
+    _place.dispose();
+    _scroll.dispose();
+    _collapse.dispose();
     super.dispose();
   }
 
@@ -365,15 +437,25 @@ class _SettingsScreenState extends State<SettingsScreen>
   @override
   Widget build(BuildContext context) {
     final busy = _leaving || _signingOut;
+    final help = _store.settings?.help ?? false;
     final stage = TutorStage(
       faceKey: _faceKey,
-      bandRises: true,
+      place: _place,
+      collapse: _collapse,
       top: Rise(
         progress: _barIn,
-        child: _SettingsBar(onBack: busy ? null : _back),
+        child: _SettingsBar(
+          tutor: _tutor,
+          collapse: _collapse,
+          onBack: busy ? null : _back,
+          onSwitchTutor: widget.onSwitchTutor == null || busy
+              ? null
+              : _switchTutor,
+        ),
       ),
       nico: AmbientGlow(
         drift: _tutorHere.glowDrift,
+        reveal: TutorPlacement.glowFor(_place),
         child: TutorCharacter(
           key: _tutorHere.face,
           figure: _tutor.figure,
@@ -388,16 +470,21 @@ class _SettingsScreenState extends State<SettingsScreen>
           // No blink on either switch: not while the mood they came with
           // lasts, nor as the page leaves.
           handingOver: _leaving || _carried != null,
+          travels: _moving,
         ),
       ),
-      band: IgnorePointer(
-        ignoring: _leaving,
-        child: Rise(
-          progress: _bandIn,
-          rise: 12,
-          child: SizedBox.expand(child: _band()),
-        ),
-      ),
+      band: const SizedBox.shrink(),
+      portraitContent: (context, geometry) {
+        _collapseSpan = geometry.slot.height;
+        return IgnorePointer(
+          ignoring: _leaving,
+          child: Rise(
+            progress: _bandIn,
+            rise: 12,
+            child: _content(geometry, help),
+          ),
+        );
+      },
     );
     return PopScope(
       canPop: false,
@@ -434,43 +521,70 @@ class _SettingsScreenState extends State<SettingsScreen>
     );
   }
 
-  Widget _band() {
+  /// The page's own things, under the bar: who teaches beside the portrait,
+  /// then the settings; a change that wasn't saved says so at the bottom,
+  /// wherever the list is.
+  Widget _content(PortraitGeometry geometry, bool help) {
     final settings = _store.settings;
-    final help = settings?.help ?? false;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Stack(
       children: [
-        // The page's name, for screen readers: no title over the tutor.
-        Semantics(
-          header: true,
-          attributedLabel: german(SettingsScreen.title),
-          child: const SizedBox(width: double.infinity),
-        ),
-        SettingsUnsavedLine(unsaved: _store.unsaved, help: help),
-        Expanded(
-          child: ListView(
-            key: const PageStorageKey('settings'),
-            padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.lg),
-            children: [
-              Dimmed(
-                dim: _signingOut,
-                child: SettingsNote(help: help),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // The page's name, for screen readers: no title on screen.
+            Semantics(
+              header: true,
+              attributedLabel: german(SettingsScreen.title),
+              child: const SizedBox(
+                width: double.infinity,
+                height: PortraitGeometry.barHeight,
               ),
-              Dimmed(dim: _signingOut, child: _tutorSection(help)),
-              if (settings != null)
-                Dimmed(dim: _signingOut, child: _learnerSections(settings))
-              else if (_store.readFailed)
-                Dimmed(
-                  dim: _signingOut,
-                  child: SettingsReadError(onRetry: _store.retry),
-                )
-              else
-                const Padding(
-                  padding: EdgeInsets.only(top: Space.md),
-                  child: NotebookPlaceholders(rows: 3, inList: true),
+            ),
+            Expanded(
+              child: ClipRect(
+                child: ListView(
+                  controller: _scroll,
+                  padding: const EdgeInsets.fromLTRB(
+                    Space.lg,
+                    0,
+                    Space.lg,
+                    Space.xl,
+                  ),
+                  children: [
+                    Dimmed(dim: _signingOut, child: _header(geometry, help)),
+                    Dimmed(
+                      dim: _signingOut,
+                      child: SettingsNote(help: help),
+                    ),
+                    if (settings != null)
+                      Dimmed(
+                        dim: _signingOut,
+                        child: _learnerSections(settings),
+                      )
+                    else if (_store.readFailed)
+                      Dimmed(
+                        dim: _signingOut,
+                        child: SettingsReadError(onRetry: _store.retry),
+                      )
+                    else
+                      const Padding(
+                        padding: EdgeInsets.only(top: Space.md),
+                        child: NotebookPlaceholders(rows: 3, inList: true),
+                      ),
+                    _appSection(help),
+                  ],
                 ),
-              _appSection(help),
-            ],
+              ),
+            ),
+          ],
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: _Pinned(
+            shown: _store.unsaved,
+            child: SettingsUnsavedLine(unsaved: _store.unsaved, help: help),
           ),
         ),
       ],
@@ -479,51 +593,53 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   // ---- The parts -------------------------------------------------------------
 
-  Widget _tutorSection(bool help) {
+  /// Beside the portrait: who teaches, how, and the way to someone else. It
+  /// scrolls with the list; the portrait goes up into the bar instead.
+  Widget _header(PortraitGeometry geometry, bool help) {
     final tutor = _tutor;
-    return SettingsSection(
-      title: tutor.gender.noun,
-      help: help ? 'Your tutor' : null,
-      children: [
-        const SizedBox(height: Space.sm),
-        NotebookCard(
-          child: Row(
+    return Padding(
+      padding: EdgeInsets.only(
+        top: geometry.slot.top - PortraitGeometry.barHeight,
+        left: geometry.textLeft - Space.lg,
+        bottom: Space.md,
+      ),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: geometry.slot.height),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          heightFactor: 1,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    GermanText(tutor.name, style: context.text.titleMedium),
-                    GermanText(
-                      tutor.teaches,
-                      style: context.text.bodySmall?.copyWith(
-                        color: context.colors.onSurfaceVariant,
-                      ),
-                    ),
-                    if (help) HelpLine(tutor.teachesEn),
-                  ],
+              Semantics(
+                attributedLabel: german('${tutor.name}, ${tutor.gender.noun}'),
+                excludeSemantics: true,
+                child: Text(
+                  tutor.name,
+                  style: context.text.titleLarge?.copyWith(
+                    color: context.colors.onSurface,
+                  ),
                 ),
               ),
+              const SizedBox(height: 2),
+              // Plain spaces: in this narrow column the carousel's
+              // unbreakable ones would split a word at large text.
+              GermanText(
+                tutor.teaches.replaceAll('\u00A0', ' '),
+                style: context.text.bodySmall?.copyWith(
+                  color: context.colors.onSurfaceVariant,
+                ),
+              ),
+              if (help) HelpLine(tutor.teachesEn.replaceAll('\u00A0', ' ')),
+              if (widget.onSwitchTutor != null) ...[
+                const SizedBox(height: Space.sm + 2),
+                _SwitchPill(key: _key('switch'), onPressed: _switchTutor),
+              ],
             ],
           ),
         ),
-        if (widget.onSwitchTutor != null) ...[
-          const SizedBox(height: Space.sm),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: FilledButton.tonalIcon(
-              key: _key('switch'),
-              onPressed: _switchTutor,
-              icon: const Icon(Icons.people_alt_outlined, size: 20),
-              label: Semantics(
-                attributedLabel: german(SettingsScreen.switchTutor),
-                excludeSemantics: true,
-                child: const Text(SettingsScreen.switchTutor),
-              ),
-            ),
-          ),
-        ],
-      ],
+      ),
     );
   }
 
@@ -787,27 +903,188 @@ class _SettingsScreenState extends State<SettingsScreen>
       label.isEmpty ? label : label[0].toLowerCase() + label.substring(1);
 }
 
-/// Back on the left; no title (on a short phone it would sit on the
-/// tutor's hair), as on the notebook.
+/// Back on the left. As the list scrolls the portrait comes up beside it,
+/// small, and with it the tutor's name and, on the right, "Tutor wechseln";
+/// a hairline under the bar then sets it off from the list.
 class _SettingsBar extends StatelessWidget {
-  const _SettingsBar({required this.onBack});
+  const _SettingsBar({
+    required this.tutor,
+    required this.collapse,
+    required this.onBack,
+    required this.onSwitchTutor,
+  });
 
+  final Tutor tutor;
+  final ValueListenable<double> collapse;
   final VoidCallback? onBack;
+  final VoidCallback? onSwitchTutor;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: Space.sm),
-    child: Row(
-      children: [
-        IconButton(
-          tooltip: 'Zurück',
-          onPressed: onBack,
-          icon: const Icon(Icons.arrow_back_rounded),
-        ),
-        const Spacer(),
-      ],
+  Widget build(BuildContext context) => SizedBox(
+    height: PortraitGeometry.barHeight,
+    child: ValueListenableBuilder<double>(
+      valueListenable: collapse,
+      builder: (context, c, _) {
+        // The bar's own things come in over the last part of the way up.
+        final shown = ((c - 0.5) / 0.5).clamp(0.0, 1.0);
+        final glass = AnswerChip.colorsFor(
+          selected: false,
+          scheme: context.colors,
+        );
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: glass.edge.withValues(alpha: glass.edge.a * c),
+                width: Hairline.shape,
+              ),
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.sm),
+            child: Row(
+              children: [
+                IconButton(
+                  tooltip: 'Zurück',
+                  onPressed: onBack,
+                  icon: const Icon(Icons.arrow_back_rounded),
+                ),
+                if (c > 0) ...[
+                  // The portrait's place in the bar (the tutor themselves
+                  // are drawn there by the stage).
+                  const SizedBox(
+                    width:
+                        PortraitGeometry.barLeft -
+                        Space.sm -
+                        OrbSize.minTapTarget +
+                        PortraitGeometry.barDiameter +
+                        Space.sm,
+                  ),
+                  Expanded(
+                    child: Opacity(
+                      opacity: shown,
+                      child: ExcludeSemantics(
+                        child: Text(
+                          tutor.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.text.titleSmall?.copyWith(
+                            color: context.colors.onSurface,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (onSwitchTutor case final open?)
+                    IgnorePointer(
+                      ignoring: shown < 0.5,
+                      child: Opacity(
+                        opacity: shown,
+                        child: IconButton(
+                          tooltip: SettingsScreen.switchTutor,
+                          onPressed: open,
+                          icon: const Icon(Icons.swap_horiz_rounded),
+                        ),
+                      ),
+                    ),
+                ] else
+                  const Spacer(),
+              ],
+            ),
+          ),
+        );
+      },
     ),
   );
+}
+
+/// A line pinned at the bottom, over the list: the wash behind it, a
+/// hairline over it, while it [shown].
+class _Pinned extends StatelessWidget {
+  const _Pinned({required this.shown, required this.child});
+
+  final bool shown;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final glass = AnswerChip.colorsFor(selected: false, scheme: context.colors);
+    return AnimatedContainer(
+      duration: context.motion(AppMotion.standard),
+      padding: EdgeInsets.only(top: shown ? Space.sm + 4 : 0),
+      decoration: BoxDecoration(
+        color: shown
+            ? context.tutorColors.ambientWashBottom
+            : context.tutorColors.ambientWashBottom.withValues(alpha: 0),
+        border: Border(
+          top: BorderSide(
+            color: shown ? glass.edge : glass.edge.withValues(alpha: 0),
+            width: Hairline.shape,
+          ),
+        ),
+      ),
+      child: child,
+    );
+  }
+}
+
+/// "Tutor wechseln" beside the portrait: a glass pill with a hairline, as
+/// the chips are.
+class _SwitchPill extends StatelessWidget {
+  const _SwitchPill({super.key, required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final glass = AnswerChip.colorsFor(selected: false, scheme: context.colors);
+    const shape = StadiumBorder();
+    return Semantics(
+      button: true,
+      attributedLabel: german(SettingsScreen.switchTutor),
+      excludeSemantics: true,
+      child: Material(
+        color: glass.fill,
+        shape: shape.copyWith(
+          side: BorderSide(color: glass.edge, width: glass.edgeWidth),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () {
+            unawaited(HapticFeedback.selectionClick());
+            onPressed();
+          },
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              Space.sm + 4,
+              Space.sm,
+              Space.md,
+              Space.sm,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.swap_horiz_rounded,
+                  size: 18,
+                  color: context.colors.primary,
+                ),
+                const SizedBox(width: Space.sm - 2),
+                Flexible(
+                  child: Text(
+                    SettingsScreen.switchTutor,
+                    style: context.text.labelLarge?.copyWith(
+                      color: context.colors.onSurface,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// "Abmelden"; while it's under way, "Wird abgemeldet …" in its place,

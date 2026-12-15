@@ -35,6 +35,7 @@ import '../tutors/tutors.dart';
 import '../widgets/ambient_backdrop.dart';
 import '../widgets/page_switch.dart';
 import '../widgets/tutor_lip_sync.dart';
+import '../widgets/tutor_placement.dart';
 import '../widgets/tutor_presence.dart';
 import 'auth_service.dart';
 import 'sign_in_provider.dart';
@@ -673,9 +674,10 @@ class _AuthGateState extends State<AuthGate> {
     if (store != null) Timer(_storeGone, store.dispose);
   }
 
-  /// "Themen": the topics page comes. No tutor there, so nothing is handed
-  /// over: the tutor page fades out and the topics fade in. Not while
-  /// signing out, and only with a session; false then.
+  /// "Themen": the topics page comes. No tutor there: the menu's card has
+  /// grown to fill the screen, and the topics take over from it at once,
+  /// under its cover (`TopicsArrival.fromCard`). Not while signing out, and
+  /// only with a session; false then.
   bool _openTopics() {
     final user = _auth.session?.user.id;
     if (_leaving || user == null || !mounted) return false;
@@ -685,13 +687,19 @@ class _AuthGateState extends State<AuthGate> {
           widget.hooks.topicsFor?.call(user) ??
           TopicStore.forLearner(user, level: _level);
     }
-    setState(() => _topics = true);
+    setState(() {
+      _topics = true;
+      _handOver = true;
+    });
+    _endHandOver();
     return true;
   }
 
-  /// The topics page leaves: back to the tutor page, the same way.
+  /// The topics page leaves: the tutor page fades in, with the menu open
+  /// and Nico in his portrait, where the learner came from.
   void _closeTopics() {
     if (!_topics || !mounted) return;
+    _nico.handedOverPlace = TutorPlace.portrait;
     setState(() => _topics = false);
   }
 
@@ -946,6 +954,7 @@ class _AuthGateState extends State<AuthGate> {
             key: const ValueKey('topics'),
             store: _topicsStore!,
             onClose: _closeTopics,
+            arrival: TopicsArrival.fromCard,
             random: widget.hooks.topicsRandom?.call(),
           );
         } else {
@@ -959,6 +968,7 @@ class _AuthGateState extends State<AuthGate> {
             onMicNeeded: _openMic,
             micAccess: widget.hooks.mic,
             startOnOpen: _startOnOpen,
+            help: _level == CefrLevel.a0 || _level == CefrLevel.a1,
             session: widget.hooks.tutorSession,
           );
         }

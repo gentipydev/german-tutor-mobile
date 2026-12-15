@@ -20,13 +20,10 @@ abstract final class TopicDrawings {
 
   /// Every stroke's length, and all of them together.
   static ({List<double> each, double total}) lengths(TopicDrawing drawing) =>
-      _lengths.putIfAbsent(drawing, () {
-        final each = [
-          for (final path in strokes(drawing))
-            path.computeMetrics().fold(0.0, (sum, m) => sum + m.length),
-        ];
-        return (each: each, total: each.fold(0.0, (a, b) => a + b));
-      });
+      _lengths.putIfAbsent(
+        drawing,
+        () => StrokesPainter.lengthsOf(strokes(drawing)),
+      );
 
   static final _lengths = <TopicDrawing, ({List<double> each, double total})>{};
 
@@ -164,26 +161,60 @@ abstract final class TopicDrawings {
 
 /// Paints [drawing] in thin round strokes, as far as [progress] (0–1) has
 /// drawn it: stroke after stroke, as a hand would.
-class TopicDrawingPainter extends CustomPainter {
+class TopicDrawingPainter extends StrokesPainter {
   TopicDrawingPainter({
     required this.drawing,
+    required super.progress,
+    required super.color,
+    super.stroke,
+  }) : super(
+         strokes: TopicDrawings.strokes(drawing),
+         lengths: TopicDrawings.lengths(drawing),
+         box: TopicDrawings.box,
+       );
+
+  final TopicDrawing drawing;
+}
+
+/// Paints hand-made [strokes], drawn in a [box], fitted and centred, in thin
+/// round lines, as far as [progress] (0–1) has drawn them: stroke after
+/// stroke, as a hand would. The topics' drawings and the menu's.
+class StrokesPainter extends CustomPainter {
+  StrokesPainter({
+    required this.strokes,
+    required this.lengths,
+    required this.box,
     required this.progress,
     required this.color,
     this.stroke = 1.4,
   }) : super(repaint: progress);
 
-  final TopicDrawing drawing;
+  /// The strokes, in drawing order, and their lengths ([lengthsOf]).
+  final List<Path> strokes;
+  final ({List<double> each, double total}) lengths;
+
+  /// The box the strokes are drawn in.
+  final Size box;
+
   final Animation<double> progress;
   final Color color;
 
   /// The line's width on screen, whatever the size.
   final double stroke;
 
+  /// Every stroke's length, and all of them together.
+  static ({List<double> each, double total}) lengthsOf(List<Path> strokes) {
+    final each = [
+      for (final path in strokes)
+        path.computeMetrics().fold(0.0, (sum, m) => sum + m.length),
+    ];
+    return (each: each, total: each.fold(0.0, (a, b) => a + b));
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     final t = progress.value.clamp(0.0, 1.0);
     if (t <= 0) return;
-    const box = TopicDrawings.box;
     final scale = math.min(size.width / box.width, size.height / box.height);
     canvas
       ..save()
@@ -198,13 +229,11 @@ class TopicDrawingPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
       ..color = color;
-    final strokes = TopicDrawings.strokes(drawing);
     if (t >= 1) {
       for (final path in strokes) {
         canvas.drawPath(path, paint);
       }
     } else {
-      final lengths = TopicDrawings.lengths(drawing);
       var left = lengths.total * t;
       for (final (i, path) in strokes.indexed) {
         if (left <= 0) break;
@@ -235,8 +264,9 @@ class TopicDrawingPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(TopicDrawingPainter old) =>
-      old.drawing != drawing ||
+  bool shouldRepaint(StrokesPainter old) =>
+      !identical(old.strokes, strokes) ||
+      old.box != box ||
       old.progress != progress ||
       old.color != color ||
       old.stroke != stroke;

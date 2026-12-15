@@ -421,13 +421,20 @@ class TutorLook extends ChangeNotifier {
     return Offset(dx, dy);
   }
 
+  /// [box] on the screen as drawn: also when the face is drawn smaller
+  /// than it's laid out (the portrait, `TutorPlacement`).
+  static Rect drawnRect(RenderBox box) => MatrixUtils.transformRect(
+    box.getTransformTo(null),
+    Offset.zero & box.size,
+  );
+
   static Offset? _screenRelative(GlobalKey key, GlobalKey faceKey) {
     final context = key.currentContext;
     final target = context?.findRenderObject() as RenderBox?;
     final face = faceKey.currentContext?.findRenderObject() as RenderBox?;
     if (context == null || target == null || face == null) return null;
     if (!target.hasSize || !face.hasSize) return null;
-    final faceRect = face.localToGlobal(Offset.zero) & face.size;
+    final faceRect = drawnRect(face);
     final centre = target.localToGlobal(target.size.center(Offset.zero));
     return _onScreen(centre, faceRect, MediaQuery.sizeOf(context));
   }
@@ -648,11 +655,11 @@ class TutorLook extends ChangeNotifier {
     if (target == null || face == null || !target.hasSize || !face.hasSize) {
       return null;
     }
-    final faceCentre = face.localToGlobal(face.size.center(Offset.zero));
+    final faceRect = drawnRect(face);
     final targetCentre = target.localToGlobal(target.size.center(Offset.zero));
-    final delta = targetCentre - faceCentre;
+    final delta = targetCentre - faceRect.center;
     // A full turn at about one face-width away.
-    final reach = face.size.shortestSide;
+    final reach = faceRect.shortestSide;
     return Offset(delta.dx / reach, -delta.dy / reach);
   }
 }

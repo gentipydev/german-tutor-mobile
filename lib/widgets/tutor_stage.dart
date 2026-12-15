@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -8,6 +9,7 @@ import '../theme/theme_context.dart';
 import 'ambient_backdrop.dart';
 import 'sign_in_button.dart';
 import 'tutor_character.dart';
+import 'tutor_placement.dart';
 
 /// Where things are on a stage with a rising band ([TutorStage.bandRises]),
 /// in the page's safe area: for a page that lays its own things out around
@@ -119,7 +121,15 @@ class TutorStage extends StatelessWidget {
     this.faceKey,
     this.bandRises = false,
     this.overlay,
-  }) : assert(overlay == null || bandRises, 'an overlay needs bandRises');
+    this.place,
+    this.collapse,
+    this.portraitContent,
+  }) : assert(overlay == null || bandRises, 'an overlay needs bandRises'),
+       assert(
+         place == null || (!bandRises && overlay == null),
+         'a page with a portrait lays its own things out (portraitContent)',
+       ),
+       assert(collapse == null || place != null, 'collapse needs a place');
 
   /// Nico (his glow and face), sized and placed by the stage.
   final Widget nico;
@@ -148,6 +158,38 @@ class TutorStage extends StatelessWidget {
   /// passes taps through where it has nothing), so taps on Nico still reach
   /// him.
   final Widget Function(BuildContext context, StageGeometry geometry)? overlay;
+
+  /// Where the tutor is, from their place on the stage (0) to the round
+  /// portrait at the top left (1, [PortraitGeometry]): the pages that need
+  /// the room (the menu, the settings, the notebook) move them there and
+  /// back in one continuous motion, the same face all the way
+  /// ([TutorPlacement]). Null: always on the stage, laid out as before.
+  ///
+  /// With a place, the tutor is drawn over the [band] and the
+  /// [portraitContent], and their stage box is the one the plain stage
+  /// gives them, so at 0 they are exactly where every other page has them.
+  final Animation<double>? place;
+
+  /// How far the portrait has gone up into the bar (0–1,
+  /// [PortraitGeometry.at]): the settings, scrolled.
+  final ValueListenable<double>? collapse;
+
+  /// With a [place]: the page's own things around the portrait, over the
+  /// whole safe area, under the tutor and the [top] row.
+  final Widget Function(BuildContext context, PortraitGeometry geometry)?
+  portraitContent;
+
+  /// Where [key]'s widget is on the screen, as drawn: also when the tutor
+  /// it is part of is drawn smaller ([TutorPlacement]). Null if it isn't
+  /// laid out.
+  static Rect? drawnRect(GlobalKey key) {
+    final box = key.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize || !box.attached) return null;
+    return MatrixUtils.transformRect(
+      box.getTransformTo(null),
+      Offset.zero & box.size,
+    );
+  }
 
   /// Nico's box, as a share of the space above the band (both ways), before
   /// [nicoGrowth]. 0.8 until 2026-12-10; smaller, so a page has more room
@@ -248,6 +290,7 @@ class TutorStage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final least = bandExtent(context);
+    if (place case final place?) return _withPlace(context, place, least);
     final him = CustomSingleChildLayout(
       delegate: const _NicoPlace(),
       child: SizedBox.expand(key: faceKey, child: nico),
@@ -332,6 +375,114 @@ class TutorStage extends StatelessWidget {
       ),
     );
   }
+}
+
+extension on TutorStage {
+  /// The stage with a [place]: the band at the bottom as the plain stage has
+  /// it, the page's own things over the safe area, and the tutor over both,
+  /// on their way between the stage and the portrait.
+  Widget _withPlace(
+    BuildContext context,
+    Animation<double> place,
+    double least,
+  ) {
+    final collapse = this.collapse;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: context.theme.brightness == Brightness.dark
+          ? SystemUiOverlayStyle.light
+          : SystemUiOverlayStyle.dark,
+      child: Scaffold(
+        body: AmbientWash(
+          child: SafeArea(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final geometry = PortraitGeometry.of(constraints.biggest);
+                final face = SizedBox.expand(key: faceKey, child: nico);
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    CustomMultiChildLayout(
+                      delegate: _PlacedLayout(least),
+                      children: [
+                        LayoutId(
+                          id: _Slot.band,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(minHeight: least),
+                            child: Align(
+                              alignment: Alignment.bottomCenter,
+                              heightFactor: 1,
+                              child: band,
+                            ),
+                          ),
+                        ),
+                        if (portraitContent case final content?)
+                          LayoutId(
+                            id: _Slot.content,
+                            child: content(context, geometry),
+                          ),
+                        // Laid out in the space above the band, as the plain
+                        // stage lays him out: his box follows the band.
+                        LayoutId(
+                          id: _Slot.him,
+                          child: LayoutBuilder(
+                            builder: (context, above) {
+                              final box = TutorStage.nicoBox(above.biggest);
+                              return AnimatedBuilder(
+                                animation: Listenable.merge([place, collapse]),
+                                builder: (context, face) => TutorPlacement(
+                                  place: place.value,
+                                  stage: box,
+                                  portrait: geometry.at(collapse?.value ?? 0),
+                                  child: face!,
+                                ),
+                                child: face,
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (top case final top?)
+                      Positioned(top: 0, left: 0, right: 0, child: top),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+enum _Slot { band, content, him }
+
+/// The stage with a place: the band at the bottom, at least [least] high
+/// (as the plain stage's column has it); the page's own things over all of
+/// it; the tutor's space above the band.
+class _PlacedLayout extends MultiChildLayoutDelegate {
+  _PlacedLayout(this.least);
+
+  final double least;
+
+  @override
+  void performLayout(Size size) {
+    final band = layoutChild(
+      _Slot.band,
+      BoxConstraints(maxWidth: size.width, maxHeight: size.height),
+    );
+    positionChild(_Slot.band, Offset(0, size.height - band.height));
+    if (hasChild(_Slot.content)) {
+      layoutChild(_Slot.content, BoxConstraints.tight(size));
+      positionChild(_Slot.content, Offset.zero);
+    }
+    final above = math.max(0.0, size.height - band.height);
+    layoutChild(_Slot.him, BoxConstraints.tight(Size(size.width, above)));
+    positionChild(_Slot.him, Offset.zero);
+  }
+
+  @override
+  bool shouldRelayout(_PlacedLayout oldDelegate) => oldDelegate.least != least;
 }
 
 /// Puts Nico in his box ([TutorStage.nicoBox]) in the space above the band.

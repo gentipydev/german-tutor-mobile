@@ -9,6 +9,7 @@ import '../theme/theme_context.dart';
 import '../topics/topic_models.dart';
 import '../topics/topic_store.dart';
 import '../widgets/answer_chip.dart';
+import '../widgets/loose_columns.dart';
 import '../widgets/notebook/notebook_parts.dart';
 import '../widgets/rise.dart';
 import '../widgets/spoken_language.dart';
@@ -32,6 +33,10 @@ import '../widgets/topics/training_view.dart';
 ///
 /// Back (the arrow, Android's back, a swipe from the left edge on iOS)
 /// closes an open training first; otherwise it leaves the page.
+///
+/// From the tutor page's menu, its card has grown into the page
+/// ([TopicsArrival.fromCard]): the page starts under that card's solid
+/// glass ([coverOf]), which dissolves as the page comes in.
 class TopicsScreen extends StatefulWidget {
   const TopicsScreen({
     super.key,
@@ -39,9 +44,13 @@ class TopicsScreen extends StatefulWidget {
     required this.onClose,
     this.random,
     this.firstStep = 0,
+    this.arrival = TopicsArrival.fade,
   });
 
   final TopicStore store;
+
+  /// How the page comes in.
+  final TopicsArrival arrival;
 
   /// The page leaves: back to the tutor page.
   final VoidCallback onClose;
@@ -65,8 +74,28 @@ class TopicsScreen extends StatefulWidget {
   /// How long the drawings take to draw themselves as the page opens.
   static const drawing = Duration(milliseconds: 1600);
 
+  /// How long the menu card's cover takes to dissolve.
+  static const uncover = Duration(milliseconds: 380);
+
+  /// A card's glass made solid over the wash: what a card growing into the
+  /// page fills it with.
+  static Color coverOf(BuildContext context) => Color.alphaBlend(
+    AnswerChip.colorsFor(selected: false, scheme: context.colors).fill,
+    context.tutorColors.ambientWashTop,
+  );
+
   @override
   State<TopicsScreen> createState() => _TopicsScreenState();
+}
+
+/// How the topics page comes in.
+enum TopicsArrival {
+  /// The gate fades it in.
+  fade,
+
+  /// Out of the tutor page's menu card, grown to fill the screen: the page
+  /// starts under the card's cover, which dissolves.
+  fromCard,
 }
 
 class _TopicsScreenState extends State<TopicsScreen>
@@ -92,6 +121,13 @@ class _TopicsScreenState extends State<TopicsScreen>
     duration: TopicsScreen.grow,
   );
   late final _grown = CurvedAnimation(parent: _grow, curve: AppMotion.settle);
+
+  /// The menu card's cover, still over the page (1) until it dissolves.
+  late final _cover = AnimationController(
+    vsync: this,
+    duration: TopicsScreen.uncover,
+    value: widget.arrival == TopicsArrival.fromCard ? 1 : 0,
+  );
 
   final _stack = GlobalKey(debugLabel: 'topics page');
   final _cards = <String, GlobalKey>{};
@@ -129,7 +165,11 @@ class _TopicsScreenState extends State<TopicsScreen>
       _headIn.value = 1;
       _cardsIn.value = 1;
       _drawn.value = 1;
+      _cover.value = 0;
       return;
+    }
+    if (_cover.value > 0) {
+      unawaited(_cover.animateBack(0, curve: AppMotion.curve));
     }
     unawaited(_headIn.forward());
     _after(const Duration(milliseconds: 120), () => _cardsIn.forward());
@@ -151,6 +191,7 @@ class _TopicsScreenState extends State<TopicsScreen>
     }
     _headIn.dispose();
     _cardsIn.dispose();
+    _cover.dispose();
     _drawn.dispose();
     _grown.dispose();
     _grow.dispose();
@@ -271,6 +312,15 @@ class _TopicsScreenState extends State<TopicsScreen>
         child: Stack(
           children: [
             page,
+            // The menu card's cover, dissolving.
+            Positioned.fill(
+              child: IgnorePointer(
+                child: FadeTransition(
+                  opacity: _cover,
+                  child: ColoredBox(color: TopicsScreen.coverOf(context)),
+                ),
+              ),
+            ),
             if (defaultTargetPlatform == TargetPlatform.iOS)
               Positioned(
                 left: 0,
@@ -381,68 +431,41 @@ class _TopicsScreenState extends State<TopicsScreen>
   );
 
   /// Loose in two columns, the right one lower; with large text one column,
-  /// every other card a little in.
+  /// every other card a little in ([LooseColumns]).
   Widget _cardsOf(BuildContext context, List<Topic> topics, bool help) {
-    final one = MediaQuery.textScalerOf(context).scale(16) > 16 * 1.3;
-    Widget card(int i) {
+    Widget card(BuildContext context, int i) {
       final topic = topics[i];
       final start = 0.1 * i;
-      return Padding(
-        padding: EdgeInsets.only(
-          bottom: Space.md,
-          left: one && i.isOdd ? Space.lg : 0,
-          right: one && i.isEven ? Space.lg : 0,
-        ),
-        child: RiseIn(
-          progress: _cardsIn,
-          index: i,
-          count: topics.length,
-          child: KeyedSubtree(
-            key: _cardKey(topic.id),
-            child: TopicCard(
-              topic: topic,
-              help: help,
-              drawn: _drawn.drive(
-                CurveTween(
-                  curve: Interval(
-                    math.min(start, 0.6),
-                    math.min(1.0, start + 0.7),
-                    curve: Curves.easeInOutSine,
-                  ),
+      return RiseIn(
+        progress: _cardsIn,
+        index: i,
+        count: topics.length,
+        child: KeyedSubtree(
+          key: _cardKey(topic.id),
+          child: TopicCard(
+            topic: topic,
+            help: help,
+            drawn: _drawn.drive(
+              CurveTween(
+                curve: Interval(
+                  math.min(start, 0.6),
+                  math.min(1.0, start + 0.7),
+                  curve: Curves.easeInOutSine,
                 ),
               ),
-              drawingKey: _drawingKey(topic.id),
-              showDrawing: _open?.id != topic.id,
-              onTap: () => _openTopic(topic),
             ),
+            drawingKey: _drawingKey(topic.id),
+            showDrawing: _open?.id != topic.id,
+            onTap: () => _openTopic(topic),
           ),
         ),
       );
     }
 
-    if (one) {
-      return Column(
-        children: [for (var i = 0; i < topics.length; i++) card(i)],
-      );
-    }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Column(
-            children: [for (var i = 0; i < topics.length; i += 2) card(i)],
-          ),
-        ),
-        const SizedBox(width: Space.sm + 4),
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.only(top: Space.xxl),
-            child: Column(
-              children: [for (var i = 1; i < topics.length; i += 2) card(i)],
-            ),
-          ),
-        ),
-      ],
+    return LooseColumns(
+      count: topics.length,
+      oneColumn: LooseColumns.oneColumnFor(context),
+      itemBuilder: card,
     );
   }
 
@@ -461,10 +484,7 @@ class _TopicsScreenState extends State<TopicsScreen>
         selected: false,
         scheme: context.colors,
       );
-      final fill = Color.alphaBlend(
-        glass.fill,
-        context.tutorColors.ambientWashTop,
-      );
+      final fill = TopicsScreen.coverOf(context);
       final radius = BorderRadius.circular(TopicCard.radius * (1 - t));
       final solid = t < 0.75 ? 1.0 : 1 - (t - 0.75) / 0.25;
       final words = (1 - t / 0.3).clamp(0.0, 1.0);

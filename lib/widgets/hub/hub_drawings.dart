@@ -1,0 +1,166 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../../theme/theme_context.dart';
+import '../topics/topic_drawing.dart';
+
+/// The menu's drawings, one per kind of place (2026-12-15).
+enum HubDrawing {
+  /// Two cards, one on the other, two lines on the front one: Themen.
+  cards,
+
+  /// An open book with lines on its pages: the notebook.
+  book,
+
+  /// Three sliders, each knob somewhere else: the settings.
+  sliders,
+}
+
+/// The menu's fine line drawings, hand-made strokes in a [box] of 120 × 80
+/// as the topics' are (`TopicDrawings`), drawn in the order a hand would.
+abstract final class HubDrawings {
+  static const box = Size(120, 80);
+
+  /// The strokes of [drawing], in drawing order.
+  static List<Path> strokes(HubDrawing drawing) =>
+      _cache.putIfAbsent(drawing, () => _make(drawing));
+
+  static final _cache = <HubDrawing, List<Path>>{};
+
+  /// Every stroke's length, and all of them together.
+  static ({List<double> each, double total}) lengths(HubDrawing drawing) =>
+      _lengths.putIfAbsent(
+        drawing,
+        () => StrokesPainter.lengthsOf(strokes(drawing)),
+      );
+
+  static final _lengths = <HubDrawing, ({List<double> each, double total})>{};
+
+  /// A card [w] × [h] about [centre], turned [degrees].
+  static Path _card(Offset centre, double w, double h, double degrees) {
+    final card = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset.zero, width: w, height: h),
+          const Radius.circular(6),
+        ),
+      );
+    final turn = degrees * math.pi / 180;
+    return card.transform(
+      (Matrix4.rotationZ(
+        turn,
+      )..setTranslationRaw(centre.dx, centre.dy, 0)).storage,
+    );
+  }
+
+  /// A line from [a] to [b], turned with a card about [centre].
+  static Path _line(Offset a, Offset b, Offset centre, double degrees) {
+    final turn = degrees * math.pi / 180;
+    Offset turned(Offset p) {
+      final d = p - centre;
+      return centre +
+          Offset(
+            d.dx * math.cos(turn) - d.dy * math.sin(turn),
+            d.dx * math.sin(turn) + d.dy * math.cos(turn),
+          );
+    }
+
+    final from = turned(a), to = turned(b);
+    return Path()
+      ..moveTo(from.dx, from.dy)
+      ..lineTo(to.dx, to.dy);
+  }
+
+  static List<Path> _make(HubDrawing drawing) => switch (drawing) {
+    HubDrawing.cards => () {
+      const back = Offset(52, 40), front = Offset(68, 44);
+      final behind = _card(back, 44, 56, -9);
+      final before = _card(front, 44, 56, 7);
+      return [
+        // The card behind, leaning left, as much of it as shows; then the
+        // one in front, leaning right, and its two lines.
+        Path.combine(PathOperation.difference, behind, before),
+        before,
+        _line(const Offset(56, 36), const Offset(80, 36), front, 7),
+        _line(const Offset(56, 46), const Offset(74, 46), front, 7),
+      ];
+    }(),
+    HubDrawing.book => [
+      // The left page from the spine out and back, then the right one.
+      Path()
+        ..moveTo(60, 22)
+        ..cubicTo(48, 15, 32, 14, 18, 18)
+        ..lineTo(18, 64)
+        ..cubicTo(32, 60, 48, 61, 60, 68),
+      Path()
+        ..moveTo(60, 22)
+        ..cubicTo(72, 15, 88, 14, 102, 18)
+        ..lineTo(102, 64)
+        ..cubicTo(88, 60, 72, 61, 60, 68),
+      // The spine.
+      Path()
+        ..moveTo(60, 22)
+        ..lineTo(60, 68),
+      // A few lines on each page.
+      Path()
+        ..moveTo(26, 30)
+        ..quadraticBezierTo(38, 27.5, 51, 30),
+      Path()
+        ..moveTo(26, 40)
+        ..quadraticBezierTo(38, 37.5, 51, 40),
+      Path()
+        ..moveTo(69, 30)
+        ..quadraticBezierTo(82, 27.5, 94, 30),
+      Path()
+        ..moveTo(69, 40)
+        ..quadraticBezierTo(80, 37.5, 88, 40),
+    ],
+    HubDrawing.sliders => [
+      for (final (y, knob) in const [
+        (24.0, 70.0),
+        (40.0, 42.0),
+        (56.0, 84.0),
+      ]) ...[
+        // The track up to the knob, the knob, the track after it.
+        Path()
+          ..moveTo(20, y)
+          ..lineTo(knob - 6, y),
+        Path()..addOval(Rect.fromCircle(center: Offset(knob, y), radius: 5.5)),
+        Path()
+          ..moveTo(knob + 6, y)
+          ..lineTo(100, y),
+      ],
+    ],
+  };
+}
+
+/// A menu drawing in the accent's ink, drawn as far as [progress], as the
+/// topics' are (`TopicDrawingView`).
+class HubDrawingView extends StatelessWidget {
+  const HubDrawingView({
+    super.key,
+    required this.drawing,
+    this.progress = kAlwaysCompleteAnimation,
+    this.stroke = 1.4,
+  });
+
+  final HubDrawing drawing;
+  final Animation<double> progress;
+  final double stroke;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: CustomPaint(
+      painter: StrokesPainter(
+        strokes: HubDrawings.strokes(drawing),
+        lengths: HubDrawings.lengths(drawing),
+        box: HubDrawings.box,
+        progress: progress,
+        color: context.colors.primary.withValues(alpha: TopicDrawingView.ink),
+        stroke: stroke,
+      ),
+      child: const SizedBox.expand(),
+    ),
+  );
+}

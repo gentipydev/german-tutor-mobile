@@ -23,6 +23,8 @@ import 'package:german_tutor_mobile/screens/live_tutor_screen.dart';
 import 'package:german_tutor_mobile/screens/settings_screen.dart';
 import 'package:german_tutor_mobile/screens/sign_in_screen.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
+import 'package:german_tutor_mobile/widgets/hub/hub_button.dart';
+import 'package:german_tutor_mobile/widgets/hub/hub_card.dart';
 import 'package:german_tutor_mobile/widgets/sign_in_button.dart';
 import 'package:german_tutor_mobile/widgets/tutor_character.dart';
 import 'package:german_tutor_mobile/screens/tutor_choice_screen.dart';
@@ -329,6 +331,22 @@ Future<void> _frames(WidgetTester tester, int ms) async {
   }
 }
 
+/// From the tutor page: its menu (unless it's open already, back from a page
+/// it led to), then the card [title].
+Future<void> _fromMenu(WidgetTester tester, String title) async {
+  final menu = find.byTooltip(HubButton.openLabel);
+  if (menu.evaluate().isNotEmpty) {
+    await tester.tap(menu);
+    await _frames(tester, 1600);
+  }
+  final card = find.byWidgetPredicate(
+    (w) => w is HubCard && w.entry.title == title,
+  );
+  await tester.ensureVisible(card);
+  await tester.pump();
+  await tester.tap(card);
+}
+
 /// The device's store, in memory.
 class _Store implements ChoiceStore {
   _Store([Map<String, String>? values]) : values = values ?? {};
@@ -362,7 +380,7 @@ Future<void> _carousel(WidgetTester tester) => _frames(tester, 6000);
 
 /// The tutor page's gear, then the settings.
 Future<void> _openSettings(WidgetTester tester) async {
-  await tester.tap(find.byTooltip('Einstellungen'));
+  await _fromMenu(tester, 'Einstellungen');
   await _frames(tester, 1500);
 }
 
@@ -486,7 +504,7 @@ void main() {
         'preferences': {'tutor': 'emma'},
       },
     ]);
-    expect(find.byTooltip('Einstellungen'), findsOneWidget);
+    expect(find.byTooltip(HubButton.openLabel), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
   });
 
@@ -592,7 +610,7 @@ void main() {
         'preferences': {'tutor': 'emma'},
       },
     ]);
-    await tester.tap(find.byTooltip('Notizbuch'));
+    await _fromMenu(tester, 'Notizbuch');
     await _frames(tester, 1500);
     expect(find.text('Notizen von mia.'), findsOneWidget);
     expect(_onScreen(tester), Tutors.emma);

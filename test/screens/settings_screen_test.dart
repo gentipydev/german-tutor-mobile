@@ -410,11 +410,16 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
         expect(_picked(tester, _chipIn(label, chip)), before);
-        // Over the list, wherever it is scrolled.
+        // Pinned at the bottom, over the list, wherever it is scrolled (the
+        // header beside the portrait stays where it is).
         expect(find.text(SettingsUnsavedLine.text), findsOneWidget);
+        final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+        final safeBottom =
+            screen.height -
+            tester.view.padding.bottom / tester.view.devicePixelRatio;
         expect(
-          tester.getTopLeft(find.text(SettingsUnsavedLine.text)).dy,
-          lessThan(tester.getTopLeft(_chipIn(label, chip)).dy),
+          tester.getBottomLeft(find.text(SettingsUnsavedLine.text)).dy,
+          inInclusiveRange(safeBottom - 60, safeBottom),
         );
         // A while later, it goes.
         await tester.pump(const Duration(seconds: 6));
@@ -612,7 +617,7 @@ void main() {
       await _open(tester);
       await _settle(tester);
       expect(find.text(SettingsNote.textEn), findsOneWidget);
-      expect(find.text('Your tutor'), findsOneWidget);
+      // Beside the portrait: how the tutor teaches, in English too.
       expect(find.text(Tutors.nico.teachesEn), findsOneWidget);
       for (final (german, english) in const [
         ('Sprechen', 'Speaking'),
@@ -892,12 +897,21 @@ void main() {
       final page = await _open(tester)
         ..switchOpens = false;
       await _settle(tester);
+      final portrait = tester.getRect(find.byType(TutorCharacter));
       await tester.tap(find.text(SettingsScreen.switchTutor));
       await tester.pump();
       expect(page.switched, isEmpty);
       expect(_face(tester).handingOver, isTrue);
-      await tester.pump(const Duration(milliseconds: 400));
+      // The carousel has them big: they go back down to the stage first.
+      for (var t = 0; t < 700; t += 16) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
       expect(page.switched, [1]);
+      expect(
+        tester.getRect(find.byType(TutorCharacter)).width,
+        greaterThan(portrait.width * 1.5),
+      );
+      expect(page.presence.handedOverPlace, isNull);
       await tester.pump(const Duration(milliseconds: 800));
       // Back as it was: taking taps, the tutor at rest.
       expect(_face(tester).handingOver, isFalse);

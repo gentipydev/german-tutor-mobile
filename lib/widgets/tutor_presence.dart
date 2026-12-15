@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import '../tutors/tutor.dart';
 import '../tutors/tutors.dart';
 import 'tutor_character.dart';
+import 'tutor_placement.dart';
 
 /// Nico as he goes from page to page: one face, one gaze, one mouth and one
 /// glow, shared by the pages that show him, so a page can hand him to the
@@ -58,6 +59,12 @@ class TutorPresence {
   /// start from; null when no page has. The next page takes it (and clears
   /// it) as it opens.
   TutorMood? handedOverMood;
+
+  /// Where the page handing him over left him: in the portrait (the menu,
+  /// the settings, the notebook keep him there from one to the next), or on
+  /// the stage (null, as every other page has him). The next page takes it
+  /// (and clears it) as it opens.
+  TutorPlace? handedOverPlace;
 
   void _lean() => _glowDrift.value = Offset(look.x, -look.y) * driftShare;
 

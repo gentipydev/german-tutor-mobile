@@ -31,6 +31,8 @@ import 'package:german_tutor_mobile/screens/sign_in_screen.dart';
 import 'package:german_tutor_mobile/screens/topics_screen.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/topics/topic_store.dart';
+import 'package:german_tutor_mobile/widgets/hub/hub_button.dart';
+import 'package:german_tutor_mobile/widgets/hub/hub_card.dart';
 import 'package:german_tutor_mobile/widgets/answer_chip.dart';
 import 'package:german_tutor_mobile/widgets/sign_in_button.dart';
 import 'package:german_tutor_mobile/widgets/tutor_character.dart';
@@ -347,8 +349,24 @@ Future<void> _frames(WidgetTester tester, int ms) async {
   }
 }
 
+/// From the tutor page: its menu (unless it's open already, back from a page
+/// it led to), then the card [title].
+Future<void> _fromMenu(WidgetTester tester, String title) async {
+  final menu = find.byTooltip(HubButton.openLabel);
+  if (menu.evaluate().isNotEmpty) {
+    await tester.tap(menu);
+    await _frames(tester, 1600);
+  }
+  final card = find.byWidgetPredicate(
+    (w) => w is HubCard && w.entry.title == title,
+  );
+  await tester.ensureVisible(card);
+  await tester.pump();
+  await tester.tap(card);
+}
+
 Future<void> _openNotebook(WidgetTester tester) async {
-  await tester.tap(find.byTooltip('Notizbuch'));
+  await _fromMenu(tester, 'Notizbuch');
   await _frames(tester, 1500);
 }
 
@@ -370,7 +388,7 @@ Finder _notes(String owner) => find.text('Notizen von $owner.');
 
 /// The tutor page's gear, then the settings.
 Future<void> _openSettings(WidgetTester tester) async {
-  await tester.tap(find.byTooltip('Einstellungen'));
+  await _fromMenu(tester, 'Einstellungen');
   await _frames(tester, 1500);
 }
 
@@ -423,7 +441,7 @@ void main() {
       'page', (tester) async {
     final run = await _start(tester, signedIn: 'mia');
     await _launch(tester);
-    await tester.tap(find.byTooltip('Themen'));
+    await _fromMenu(tester, 'Themen');
     await _frames(tester, 1500);
     expect(find.byType(TopicsScreen), findsOneWidget);
     expect(find.byType(TutorCharacter), findsNothing);
@@ -434,7 +452,7 @@ void main() {
     expect(find.byType(LiveTutorScreen), findsOneWidget);
     expect(find.byType(TopicsScreen), findsNothing);
     // Opened again: the same learner's, kept.
-    await tester.tap(find.byTooltip('Themen'));
+    await _fromMenu(tester, 'Themen');
     await _frames(tester, 1500);
     expect(run.topicStores, hasLength(1));
     await tester.pump(const Duration(seconds: 3));
@@ -443,7 +461,7 @@ void main() {
   testWidgets('one learner\'s topics never show to another', (tester) async {
     final run = await _start(tester, signedIn: 'mia');
     await _launch(tester);
-    await tester.tap(find.byTooltip('Themen'));
+    await _fromMenu(tester, 'Themen');
     await _frames(tester, 1500);
     expect(find.text('12/14'), findsOneWidget);
 
@@ -457,7 +475,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(run.topicSources.first.closed, isTrue);
     expect(find.byType(LiveTutorScreen), findsOneWidget);
-    await tester.tap(find.byTooltip('Themen'));
+    await _fromMenu(tester, 'Themen');
     await _frames(tester, 1500);
     expect(run.topicStores.map((s) => s.ownerId), ['mia', 'jan']);
     expect(find.text('12/14'), findsNothing); // not hers

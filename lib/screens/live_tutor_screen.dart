@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../live/expression_director.dart';
 import '../live/live_tutor_session.dart';
@@ -10,14 +11,21 @@ import '../theme/theme_context.dart';
 import '../tutors/tutor.dart';
 import '../tutors/tutor_texts.dart';
 import '../widgets/ambient_backdrop.dart';
+import '../widgets/answer_chip.dart';
 import '../widgets/app_toast.dart';
+import '../widgets/hub/hub_button.dart';
+import '../widgets/hub/hub_card.dart';
+import '../widgets/hub/hub_entries.dart';
+import '../widgets/hub/hub_view.dart';
 import '../widgets/orb_waves.dart';
 import '../widgets/rise.dart';
 import '../widgets/tutor_character.dart';
 import '../widgets/tutor_orb.dart';
+import '../widgets/tutor_placement.dart';
 import '../widgets/tutor_presence.dart';
 import '../widgets/tutor_stage.dart';
 import 'lesson_screen.dart';
+import 'topics_screen.dart';
 
 /// Talking with Nico: he stands where the sign-in page left him
 /// ([TutorStage]), with the mic orb under him and a toolbar along the top.
@@ -44,17 +52,22 @@ import 'lesson_screen.dart';
 /// page does, and Nico looks reassuring for a moment; the orb is ready for
 /// another try at once.
 ///
-/// The notebook (a book in the toolbar, while no conversation runs) takes
-/// Nico on as the pages before hand him here: this page clears its own
-/// words first (the last conversation's captions, a line under the orb),
-/// so the room they took closes and he is back in his place, then its
-/// controls leave, then [onNotebook] switches pages with him as he is. The
-/// settings (a gear beside the book) take him on the same way
-/// ([onSettings]); "Tutor wechseln", the theme and signing out are there.
+/// While no conversation runs, one glass button at the top right opens the
+/// menu (2026-12-15), and so does a swipe up: Nico makes room. The page's
+/// words clear first (the last conversation's captions, a line under the
+/// orb), so the room they took closes and he is back in his place; the orb
+/// sinks away, and he glides up into his round portrait at the top left
+/// ([TutorPlacement]), the same face all the way; beside him his name, and
+/// under him the places the page leads to come in as cards ([HubView]).
+/// The button's dots have turned into a ×; it, a swipe down or Android's
+/// back closes the menu the same way back.
 ///
-/// "Themen" (cards, before the book) opens the topic trainings
-/// ([onTopics]). No tutor there, so nothing is handed over: the page stops
-/// taking taps and the gate fades it out (and back in the same way).
+/// From the menu, the notebook ([onNotebook]) and the settings
+/// ([onSettings]) take him on in the portrait as he is: the menu's own
+/// things leave, then the page switches, and he doesn't move. Back from
+/// them, the page opens with the menu open, his portrait where it was
+/// ([TutorPresence.handedOverPlace]). "Themen" ([onTopics]) has no tutor:
+/// its card grows into the page, and the topics take over from it.
 class LiveTutorScreen extends StatefulWidget {
   const LiveTutorScreen({
     super.key,
@@ -66,6 +79,7 @@ class LiveTutorScreen extends StatefulWidget {
     this.onMicNeeded,
     this.micAccess,
     this.startOnOpen = false,
+    this.help = false,
     this.session,
   });
 
@@ -77,19 +91,19 @@ class LiveTutorScreen extends StatefulWidget {
   /// its own. The same one for the page's whole life.
   final TutorPresence? presence;
 
-  /// Opens the notebook, once this page has cleared itself away and handed
-  /// Nico over ([TutorPresence.handedOverMood]); false if it couldn't, and
-  /// the page comes back. Null: no notebook button.
+  /// Opens the notebook from the menu, once the menu's own things have
+  /// gone and Nico is handed over in his portrait
+  /// ([TutorPresence.handedOverMood], [TutorPresence.handedOverPlace]);
+  /// false if it couldn't, and the menu comes back. Null: not in the menu.
   final bool Function()? onNotebook;
 
-  /// Opens the settings ("Einstellungen", a gear), once this page has
-  /// cleared itself away and handed Nico over, as for the notebook; false if
-  /// it couldn't, and the page comes back. Null: no gear.
+  /// Opens the settings ("Einstellungen") from the menu, as the notebook.
   final bool Function()? onSettings;
 
-  /// Opens the topic trainings ("Themen"); false if it couldn't, and the
-  /// page stays. No hand-over: the gate fades this page out. Null: no such
-  /// button.
+  /// Opens the topic trainings ("Themen") from the menu, once its card has
+  /// grown into the page: the topics page takes over from that at once,
+  /// with no fade (`TopicsArrival.fromCard`). False if it couldn't, and the
+  /// menu comes back. Null: not in the menu.
   final bool Function()? onTopics;
 
   /// Opens the mic page, once this page has cleared itself away and handed
@@ -101,6 +115,9 @@ class LiveTutorScreen extends StatefulWidget {
   /// The microphone's permission, read when the orb is tapped (with
   /// [onMicNeeded]); null is the device's ([MicAccess.platform]).
   final MicAccess? micAccess;
+
+  /// English under the menu's German (A0–A1).
+  final bool help;
 
   /// Start the conversation by itself, once the page is in and Nico's face
   /// has let go of the one he came with ([_carryTime]): the learner tapped
@@ -178,6 +195,12 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     duration: const Duration(milliseconds: _enterMs),
   );
   late final _orbIn = _span(0, 450);
+
+  /// The orb: in with the page, away with the menu.
+  late final Animation<double> _orbShown = AnimationMin<double>(
+    _orbIn,
+    _orbStays,
+  );
   late final _barIn = _span(200, 700);
   bool _entered = false;
 
@@ -214,6 +237,92 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     value: 1,
   );
 
+  /// The menu (2026-12-15): 0 closed, Nico on the stage and the orb under
+  /// him; 1 open, Nico in his portrait and the menu's places under him. It
+  /// runs on [AppMotion.settle] itself, so every part of the way eases.
+  late final _hub = AnimationController(vsync: this);
+
+  /// Where Nico is: he has arrived in his portrait a little before the menu
+  /// has finished opening.
+  late final Animation<double> _place = _hub.drive(
+    CurveTween(curve: const Interval(0, _placeShare)),
+  );
+  static const _placeShare = 0.85;
+
+  /// The orb sinks away over the first part of the way.
+  late final Animation<double> _orbStays = ReverseAnimation(
+    _hub.drive(CurveTween(curve: const Interval(0, 0.3))),
+  );
+
+  /// The menu's own things, shown (1): they leave before the menu hands Nico
+  /// on, and come in when the page opens with the menu open.
+  late final _hubItems = AnimationController(
+    vsync: this,
+    value: 1,
+    duration: AppMotion.enter,
+  );
+  late final Animation<double> _headIn = AnimationMin<double>(
+    _hub.drive(CurveTween(curve: const Interval(0.45, 1))),
+    _hubItems,
+  );
+  late final Animation<double> _cardsIn = AnimationMin<double>(
+    _hub.drive(CurveTween(curve: const Interval(0.3, 1))),
+    _hubItems,
+  );
+
+  /// The cards' drawings, drawing themselves as the menu opens.
+  late final _drawn = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1300),
+  );
+  Timer? _drawTimer;
+
+  /// A finger pulling the menu's cards down past their top closes it, as
+  /// a drag on the page does.
+  bool _overscrolling = false;
+  double _dragTotal = 0;
+
+  /// Whether the menu is open or opening (or following a finger).
+  bool _hubWanted = false;
+  bool _dragging = false;
+
+  /// A drag that started while words still showed: they clear first, and
+  /// the drag only says which way to go.
+  bool _dragQuiet = false;
+
+  /// The menu's cards, to measure.
+  final _hubCards = <String, GlobalKey>{};
+  GlobalKey _hubCard(String id) =>
+      _hubCards.putIfAbsent(id, () => GlobalKey(debugLabel: 'menu $id'));
+
+  /// The card growing into its page ("Themen"), and from where.
+  late final _grow = AnimationController(
+    vsync: this,
+    duration: TopicsScreen.grow,
+  );
+  String? _growing;
+  Rect? _growFrom;
+
+  static const _hubOpenTime = Duration(milliseconds: 760);
+  static const _hubCloseTime = Duration(milliseconds: 620);
+  static const _hubItemsLeave = Duration(milliseconds: 300);
+
+  /// How far a finger moves the menu all the way open, as a share of the
+  /// screen's height.
+  static const _dragShare = 0.4;
+
+  /// Faster than this (menu lengths a second) and a drag's direction
+  /// decides, whatever its distance.
+  static const _flingSpeed = 1.2;
+
+  /// Nico looks at the cards once as they come, for this long.
+  static const _cardsLook = Duration(milliseconds: 900);
+
+  /// The cards' drawings start once the first card is on its way.
+  static const _drawAfter = Duration(milliseconds: 220);
+
+  bool get _inHub => _hubWanted || _hub.value > 0;
+
   /// A start that failed: its toast, and Nico's reassuring look for
   /// [_comfortTime] ([_comfort]).
   static const _comfortTime = Duration(seconds: 3);
@@ -245,18 +354,33 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     _session.addListener(_onSession);
     _carried = _nico.handedOverMood;
     _nico.handedOverMood = null;
+    // Back from a page the menu led to: the menu is open, Nico in his
+    // portrait as that page left him; only the menu's own things come in.
+    final inPortrait = _nico.handedOverPlace == TutorPlace.portrait;
+    _nico.handedOverPlace = null;
+    if (inPortrait) {
+      _hubWanted = true;
+      _hub.value = 1;
+      _hubItems.value = 0;
+      _drawn.value = 1;
+    }
+    _hub.addStatusListener(_onHubStatus);
     // The sign-in and onboarding pages move his look as the Lesson demo
-    // does; this page keeps the motion it has (2026-12-08).
-    _look.natural = false;
-    if (_carried != null) {
-      // Eyes on the learner while he smiles; idle glances once he lets go.
+    // does; this page keeps the motion it has (2026-12-08), but the menu is
+    // a calm page's.
+    _look.natural = inPortrait;
+    if (inPortrait || _carried != null) {
+      // Eyes on the learner while he smiles; idle glances once he lets go
+      // (none in the menu).
       _look.autoGlances = false;
+    } else {
+      _look.autoGlances = true;
+    }
+    if (_carried != null) {
       _carryTimer = Timer(
         _carried == TutorMood.proud ? _proudCarry : _carryTime,
         _letGo,
       );
-    } else {
-      _look.autoGlances = true;
     }
     if (widget.startOnOpen) {
       // Once the page is in and his face has let go of the one he came
@@ -283,8 +407,18 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     if (!_entered) {
       _entered = true;
       _enter.forward();
+      if (_hubWanted && _hubItems.value == 0) {
+        _hubItems.animateTo(
+          1,
+          duration: AppMotion.enter,
+          curve: AppMotion.settle,
+        );
+      }
     }
-    if (context.reduceMotion && !_exiting) _enter.value = 1;
+    if (context.reduceMotion && !_exiting) {
+      _enter.value = 1;
+      if (_hubWanted) _hubItems.value = 1;
+    }
   }
 
   /// The welcome's smile relaxes; the conversation has his face now.
@@ -299,6 +433,11 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   void _onSession() {
     final status = _session.status;
     if (status != LiveStatus.offline) _letGo();
+    // The menu cleared the last conversation's words; a new one has its own.
+    if (status == LiveStatus.connecting && _wordsGone && !_exiting) {
+      _wordsGone = _wordsFading = false;
+      _wordsRoom.value = 1;
+    }
     if (status != _lastStatus) {
       _lastStatus = status;
       final problem = _session.problem;
@@ -369,13 +508,17 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// Starts the wait for the next glance, or starts it over.
   void _awaitGlance() {
     _glanceTimer?.cancel();
-    if (!_inviting || _glances >= _glanceWaits.length) return;
+    if (!_inviting || _inHub || _glances >= _glanceWaits.length) return;
     _glanceTimer = Timer(_glanceWaits[_glances], _glanceAtOrb);
   }
 
   /// A touch anywhere has his attention: a glance lets go, and the wait for
   /// the next one starts over.
-  void _touched() {
+  void _touched(Offset position) {
+    if (_inHub) {
+      _pointAt(position);
+      return;
+    }
     if (!_inviting) return;
     _answerTimer?.cancel();
     _look.release();
@@ -389,6 +532,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     final seen =
         (ModalRoute.of(context)?.isCurrent ?? true) &&
         (app == null || app == AppLifecycleState.resumed);
+    if (_inHub) return;
     if (seen && _carried == null && !context.reduceMotion) {
       _glances++;
       _look.presentToward(
@@ -416,6 +560,13 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
 
   void _syncGlances() {
     if (_exiting) return;
+    if (_inHub) {
+      // The menu is a calm page: eyes on the learner, no idle glances.
+      _look
+        ..autoGlances = false
+        ..interestIn(null);
+      return;
+    }
     final phase = _director.phase;
     _look.autoGlances =
         _carried == null &&
@@ -471,46 +622,43 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       _session.status == LiveStatus.offline ||
       _session.status == LiveStatus.error;
 
-  /// The page clears itself away for the notebook and hands Nico over (see
-  /// the class doc). Nothing on it moves him: his face turns calm and holds
-  /// its blinks for the switch (`TutorCharacter.handingOver`), his eyes
-  /// come back to the learner, and the room the page's words took under
-  /// him closes before the switch, so he is in his place on both pages.
-  Future<void> _leaveForNotebook() async {
-    if (widget.onNotebook case final open?) await _leaveFor(open);
-  }
+  /// Whether the page shows words under or over the orb: the last
+  /// conversation's captions, or an error line.
+  bool get _hasWords =>
+      !_wordsGone &&
+      (_session.tutorCaption.isNotEmpty ||
+          _session.studentCaption.isNotEmpty ||
+          _shownError != null);
 
-  /// "Themen": no tutor on the other side, so no hand-over. The page stops
-  /// taking taps (the orb mustn't start a call while it fades out) and lets
-  /// go of his look; the gate fades it out. If it can't open, all comes back.
-  void _leaveForTopics() {
-    final open = widget.onTopics;
-    if (open == null || _exiting || !_inviting) return;
-    setState(() => _exiting = true);
-    _carryTimer?.cancel();
-    _glanceTimer?.cancel();
-    _answerTimer?.cancel();
-    _comfortTimer?.cancel();
-    _toast?.dismiss();
-    _toast = null;
-    _look
-      ..autoGlances = false
-      ..interestIn(null)
-      ..release();
-    if (open()) return;
-    setState(() => _exiting = false);
-    _syncGlances();
-    _syncInviting();
+  /// The page's words fade, then the room they took under Nico closes, so
+  /// he is back in his place. False if the page went away meanwhile.
+  Future<bool> _clearWords() async {
+    if (!_hasWords) return true;
+    setState(() => _wordsFading = true);
+    if (context.reduceMotion) {
+      _wordsRoom.value = 0;
+    } else {
+      await Future<void>.delayed(_wordsFade);
+      if (!mounted) return false;
+      try {
+        await _wordsRoom.animateTo(0, curve: AppMotion.curve).orCancel;
+      } on TickerCanceled {
+        return false;
+      }
+    }
+    if (!mounted) return false;
+    setState(() => _wordsGone = true);
+    return true;
   }
 
   /// The page clears itself away and [open] switches pages with Nico as he
-  /// is: the notebook, the settings, or the mic page.
+  /// is, on the stage: the mic page. Nothing on it moves him: his face turns
+  /// calm and holds its blinks for the switch (`TutorCharacter.handingOver`),
+  /// his eyes come back to the learner, and the room the page's words took
+  /// under him closes before the switch, so he is in his place on both
+  /// pages.
   Future<void> _leaveFor(bool Function() open) async {
     if (_exiting || !_inviting) return;
-    final words =
-        _session.tutorCaption.isNotEmpty ||
-        _session.studentCaption.isNotEmpty ||
-        _shownError != null;
     setState(() => _exiting = true);
     _carryTimer?.cancel();
     _glanceTimer?.cancel();
@@ -523,30 +671,14 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       ..tapped(duration: Duration.zero)
       ..interestIn(null)
       ..release();
-    final still = context.reduceMotion;
-    if (words) {
-      setState(() => _wordsFading = true);
-      if (still) {
-        _wordsRoom.value = 0;
-      } else {
-        await Future<void>.delayed(_wordsFade);
-        if (!mounted) return;
-        try {
-          await _wordsRoom.animateTo(0, curve: AppMotion.curve).orCancel;
-        } on TickerCanceled {
-          return;
-        }
-      }
-      if (!mounted) return;
-      setState(() => _wordsGone = true);
-    }
+    if (!await _clearWords() || !mounted) return;
     // A call the server ended is still being torn down for a moment: its
     // light under him fades out before the switch, as on the next page.
     for (var i = 0; i < 20 && _session.glow.value > 0.001; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 50));
       if (!mounted) return;
     }
-    if (still) {
+    if (context.reduceMotion) {
       _enter.value = 0;
     } else {
       try {
@@ -568,6 +700,287 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     _enter.forward();
     _syncGlances();
     _syncInviting();
+  }
+
+  // ---- The menu ---------------------------------------------------------------
+
+  /// The places the menu leads to, as this page has them.
+  List<HubEntry> get _entries => [
+    if (widget.onTopics != null)
+      HubEntry.topics(() => unawaited(_growTopics())),
+    if (widget.onNotebook case final open?)
+      HubEntry.notebook(() => unawaited(_leaveHubFor(open))),
+    if (widget.onSettings case final open?)
+      HubEntry.settings(() => unawaited(_leaveHubFor(open))),
+  ];
+
+  /// Whether the menu can open now: no conversation running or starting,
+  /// and the page not on its way out.
+  bool get _hubOffered => _pagesOffered && !_exiting;
+
+  void _toggleHub() => _hubWanted ? _closeHub() : unawaited(_openHub());
+
+  /// The menu opens: the words clear, then the orb sinks away and Nico goes
+  /// up into his portrait as the cards come.
+  Future<void> _openHub() async {
+    if (_hubWanted || !_hubOffered) return;
+    setState(() => _hubWanted = true);
+    _calmForHub();
+    if (!await _clearWords() || !mounted || !_hubWanted) return;
+    _toHub(open: true);
+  }
+
+  /// Back: the cards go, the orb comes back, Nico comes down to his place.
+  void _closeHub() {
+    if (!_hubWanted || _exiting) return;
+    setState(() => _hubWanted = false);
+    _look
+      ..interestIn(null)
+      ..release();
+    _toHub(open: false);
+  }
+
+  /// The menu is a calm page: no glances at the orb, no idle glances, eyes
+  /// on the learner (natural motion, as the settings have).
+  void _calmForHub() {
+    _glanceTimer?.cancel();
+    _answerTimer?.cancel();
+    _toast?.dismiss();
+    _toast = null;
+    _look
+      ..autoGlances = false
+      ..natural = true
+      ..interestIn(null)
+      ..release();
+  }
+
+  /// The menu settles open or closed from where it is (a finger may have
+  /// left it anywhere), on [AppMotion.settle].
+  void _toHub({required bool open}) {
+    final target = open ? 1.0 : 0.0;
+    if (open && _drawn.value == 0 && !(_drawTimer?.isActive ?? false)) {
+      // The drawings draw themselves the first time the menu opens.
+      if (context.reduceMotion) {
+        _drawn.value = 1;
+      } else {
+        _drawTimer = Timer(_drawAfter, () {
+          if (mounted) _drawn.forward();
+        });
+      }
+    }
+    final left = (target - _hub.value).abs();
+    if (context.reduceMotion || left == 0) {
+      _hub.value = target;
+      if (left == 0) _onHubStatus(_hub.status);
+      return;
+    }
+    final time = (open ? _hubOpenTime : _hubCloseTime) * (0.4 + 0.6 * left);
+    if (open) {
+      _hub.animateTo(1, duration: time, curve: AppMotion.settle);
+    } else {
+      _hub.animateBack(0, duration: time, curve: AppMotion.settle);
+    }
+  }
+
+  void _onHubStatus(AnimationStatus status) {
+    if (!mounted) return;
+    if (!_dragging && !_overscrolling && !status.isAnimating) {
+      if (_hub.value == 1 && _hubWanted) _hubOpened();
+      if (_hub.value == 0 && !_hubWanted) _leftHub();
+    }
+    // He's drawn at the size he's laid out at only while he moves.
+    setState(() {});
+  }
+
+  /// Open: he looks at the cards once.
+  void _hubOpened() {
+    if (context.reduceMotion || _exiting) return;
+    final first = _entries.firstOrNull;
+    if (first == null) return;
+    _look.presentToward(
+      _hubCard(first.id),
+      faceKey: _nico.face,
+      dwell: _cardsLook,
+      browLift: false,
+      headShare: 0.75,
+    );
+  }
+
+  /// Closed: the tutor page's own motion and glances again.
+  void _leftHub() {
+    if (_exiting) return;
+    _look.natural = false;
+    _glances = 0;
+    _syncGlances();
+    _awaitGlance();
+  }
+
+  /// Any touch in the menu aims his eyes, as on the calm pages.
+  void _pointAt(Offset position) {
+    if (_exiting || context.reduceMotion) return;
+    final box = _nico.face.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize || !box.attached) return;
+    _look.pointAt(
+      position,
+      TutorLook.drawnRect(box),
+      MediaQuery.sizeOf(context),
+    );
+  }
+
+  double get _dragSpan => MediaQuery.sizeOf(context).height * _dragShare;
+
+  /// A finger on the page moves the menu: up opens it, down closes it.
+  void _dragStart(DragStartDetails details) {
+    if (!_hubOffered) return;
+    _dragging = true;
+    _dragTotal = 0;
+    _hub.stop();
+    if (!_hubWanted) {
+      _hubWanted = true;
+      _calmForHub();
+      // Words still showing clear first; this drag only says which way.
+      _dragQuiet = _hasWords;
+      if (_dragQuiet) unawaited(_clearWords());
+    }
+    setState(() {});
+  }
+
+  void _dragUpdate(DragUpdateDetails details) {
+    if (!_dragging) return;
+    final dy = details.primaryDelta ?? 0;
+    _dragTotal += dy;
+    if (_dragQuiet) return;
+    _hub.value = (_hub.value - dy / _dragSpan).clamp(0.0, 1.0);
+  }
+
+  void _dragEnd([DragEndDetails? details]) {
+    if (!_dragging) return;
+    final speed = -(details?.primaryVelocity ?? 0) / _dragSpan;
+    final bool open;
+    if (_dragQuiet) {
+      open = _dragTotal < -_dragSpan * 0.08 || speed > _flingSpeed;
+    } else if (speed.abs() > _flingSpeed) {
+      open = speed > 0;
+    } else {
+      open = _hub.value > 0.5;
+    }
+    _settleDrag(open);
+  }
+
+  void _settleDrag(bool open) {
+    _dragging = _dragQuiet = _overscrolling = false;
+    if (open != _hubWanted || (open ? _hub.value < 1 : _hub.value > 0)) {
+      unawaited(HapticFeedback.selectionClick());
+    }
+    setState(() => _hubWanted = open);
+    if (!open) {
+      _look
+        ..interestIn(null)
+        ..release();
+    }
+    _toHub(open: open);
+  }
+
+  /// Pulling the menu's cards down past their top closes the menu, as a
+  /// drag on the page does.
+  bool _onHubScroll(ScrollNotification n) {
+    if (!_hubWanted || _exiting || _dragging) return false;
+    if (n is OverscrollNotification &&
+        n.dragDetails != null &&
+        n.overscroll < 0) {
+      if (!_overscrolling) {
+        _overscrolling = true;
+        _hub.stop();
+        setState(() {});
+      }
+      _hub.value = (_hub.value + n.overscroll / _dragSpan).clamp(0.0, 1.0);
+    } else if (n is ScrollEndNotification && _overscrolling) {
+      final speed = (n.dragDetails?.primaryVelocity ?? 0) / _dragSpan;
+      _settleDrag(!(speed > _flingSpeed || _hub.value < 0.8));
+    }
+    return false;
+  }
+
+  /// From the menu to a page that takes Nico on as he is, in his portrait
+  /// (the notebook, the settings): the menu's own things and the toolbar
+  /// leave, then [open] switches pages. If it can't, the menu comes back.
+  Future<void> _leaveHubFor(bool Function() open) async {
+    if (_exiting || !_hubWanted) return;
+    setState(() => _exiting = true);
+    _drawTimer?.cancel();
+    _carryTimer?.cancel();
+    _look
+      ..tapped(duration: Duration.zero)
+      ..interestIn(null)
+      ..release();
+    if (context.reduceMotion) {
+      _hubItems.value = 0;
+      _enter.value = 0;
+    } else {
+      try {
+        await Future.wait([
+          _hubItems
+              .animateBack(0, duration: _hubItemsLeave, curve: AppMotion.curve)
+              .orCancel,
+          _enter
+              .animateBack(0, duration: _controlsLeave, curve: AppMotion.curve)
+              .orCancel,
+        ]);
+      } on TickerCanceled {
+        return;
+      }
+    }
+    if (!mounted) return;
+    _nico
+      ..handedOverMood = _mood
+      ..handedOverPlace = TutorPlace.portrait;
+    if (open()) return;
+    _nico
+      ..handedOverMood = null
+      ..handedOverPlace = null;
+    setState(() => _exiting = false);
+    if (context.reduceMotion) {
+      _hubItems.value = 1;
+      _enter.value = 1;
+    } else {
+      unawaited(_hubItems.forward());
+      unawaited(_enter.forward());
+    }
+  }
+
+  /// "Themen": no tutor there. Its card grows into the page, solid, and the
+  /// topics take over from that at once (`TopicsArrival.fromCard`).
+  Future<void> _growTopics() async {
+    final open = widget.onTopics;
+    if (open == null || _exiting || !_hubWanted) return;
+    final from = TutorStage.drawnRect(_hubCard('topics'));
+    setState(() {
+      _exiting = true;
+      _growing = 'topics';
+      _growFrom = from;
+    });
+    _drawTimer?.cancel();
+    _look
+      ..tapped(duration: Duration.zero)
+      ..interestIn(null)
+      ..release();
+    if (context.reduceMotion || from == null) {
+      _grow.value = 1;
+    } else {
+      try {
+        await _grow.forward(from: 0).orCancel;
+      } on TickerCanceled {
+        return;
+      }
+    }
+    if (!mounted) return;
+    if (open()) return;
+    setState(() {
+      _exiting = false;
+      _growing = null;
+      _growFrom = null;
+    });
+    _grow.value = 0;
   }
 
   OrbState get _orb => switch (_session.status) {
@@ -608,6 +1021,11 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
 
   @override
   void dispose() {
+    _drawTimer?.cancel();
+    _hub.dispose();
+    _hubItems.dispose();
+    _drawn.dispose();
+    _grow.dispose();
     _startTimer?.cancel();
     _carryTimer?.cancel();
     _comfortTimer?.cancel();
@@ -628,102 +1046,236 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   @override
   Widget build(BuildContext context) {
     final live = _session.status == LiveStatus.live;
-    return Listener(
-      onPointerDown: (_) => _touched(),
+    final entries = _entries;
+    final drags = _hubOffered && !_overscrolling;
+    final page = Listener(
+      onPointerDown: (e) => _touched(e.position),
       child: IgnorePointer(
         ignoring: _exiting,
-        child: TutorStage(
-          top: Rise(
-            progress: _barIn,
-            child: _TopBar(
-              live: live,
-              muted: _session.muted,
-              onMute: () => _session.setMuted(!_session.muted),
-              onStop: _session.stop,
-              onTour: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => LessonScreen(figure: _tutor.figure),
-                ),
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          excludeFromSemantics: true,
+          onVerticalDragStart: drags ? _dragStart : null,
+          onVerticalDragUpdate: drags ? _dragUpdate : null,
+          onVerticalDragEnd: drags ? _dragEnd : null,
+          onVerticalDragCancel: drags ? _dragEnd : null,
+          child: TutorStage(
+            place: _place,
+            top: Rise(
+              progress: _barIn,
+              child: _TopBar(
+                live: live,
+                muted: _session.muted,
+                onMute: () => _session.setMuted(!_session.muted),
+                onStop: _session.stop,
+                hub: _hub,
+                onHub: _hubOffered || (_hubWanted && !_exiting)
+                    ? _toggleHub
+                    : null,
+                showsHub: _pagesOffered,
               ),
-              onTopics: _pagesOffered && widget.onTopics != null
-                  ? _leaveForTopics
-                  : null,
-              onNotebook: _pagesOffered && widget.onNotebook != null
-                  ? _leaveForNotebook
-                  : null,
-              onSettings: switch (widget.onSettings) {
-                final open? when _pagesOffered => () => unawaited(
-                  _leaveFor(open),
-                ),
-                _ => null,
-              },
             ),
-          ),
-          nico: AmbientGlow(
-            level: _session.glow,
-            drift: _nico.glowDrift,
-            child: TutorCharacter(
-              key: _nico.face,
-              figure: _tutor.figure,
-              talking: _director.talking,
-              mood: _mood,
-              gestures: _director.gestures,
-              lipSync: _nico.lipSync,
-              look: _look,
-              followTouch: true,
-              onTapReact: true,
-              // Leaving for the notebook: calm, and no blink on the switch.
-              calm: _exiting,
-              handingOver: _exiting,
+            nico: AmbientGlow(
+              level: _session.glow,
+              drift: _nico.glowDrift,
+              reveal: TutorPlacement.glowFor(_place),
+              child: TutorCharacter(
+                key: _nico.face,
+                figure: _tutor.figure,
+                talking: _director.talking,
+                mood: _mood,
+                gestures: _director.gestures,
+                lipSync: _nico.lipSync,
+                look: _look,
+                followTouch: true,
+                onTapReact: true,
+                // Leaving, and in the menu: calm, and no blink on a switch.
+                calm: _exiting || _inHub,
+                handingOver: _exiting,
+                // Drawn at the size he's laid out at while he moves; at
+                // rest, at the size he's shown (crisp in the portrait).
+                travels: _hub.isAnimating || _dragging || _overscrolling,
+              ),
             ),
-          ),
-          band: Column(
-            mainAxisSize: MainAxisSize.min,
-            // From the bottom up, so the orb is painted first and its light
-            // passes behind every word near it.
-            verticalDirection: VerticalDirection.up,
-            children: [
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const SizedBox(height: Space.sm),
-                  Rise(
-                    progress: _orbIn,
-                    rise: 12,
-                    fromScale: 0.85,
-                    child: TutorOrb(
-                      key: _orbKey,
-                      state: _orb,
-                      label: _orb == OrbState.inviting
-                          ? _tutor.tapToTalk
-                          : null,
-                      onTap: _onOrb,
-                      level: _session.micLevel,
-                      ripples: _ripples.stream,
-                      glow: _orbGlow,
+            portraitContent: (context, geometry) => IgnorePointer(
+              ignoring: !_inHub || _exiting,
+              child: ExcludeSemantics(
+                excluding: !_inHub,
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: _onHubScroll,
+                  child: HubView(
+                    geometry: geometry,
+                    tutor: _tutor,
+                    entries: entries,
+                    help: widget.help,
+                    headIn: _headIn,
+                    cardsIn: _cardsIn,
+                    drawn: _drawn,
+                    cardKey: _hubCard,
+                    growing: _growing,
+                    onTour: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => LessonScreen(figure: _tutor.figure),
+                      ),
                     ),
                   ),
-                  const SizedBox(height: Space.sm),
-                  _Hint(
-                    _wordsGone ? '' : _shownError ?? _hint,
-                    error: !_wordsGone && _shownError != null,
-                    fading: _wordsFading,
-                    room: _wordsRoom,
-                  ),
-                  const SizedBox(height: Space.md),
-                ],
+                ),
               ),
-              if (live) _LessonButtons(onEvent: _session.lessonEvent),
-              _Captions(
-                tutor: _wordsGone ? '' : _session.tutorCaption,
-                student: _wordsGone ? '' : _session.studentCaption,
-                fading: _wordsFading,
-                room: _wordsRoom,
-              ),
-            ],
+            ),
+            band: Column(
+              mainAxisSize: MainAxisSize.min,
+              // From the bottom up, so the orb is painted first and its light
+              // passes behind every word near it.
+              verticalDirection: VerticalDirection.up,
+              children: [
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(height: Space.sm),
+                    IgnorePointer(
+                      ignoring: _inHub,
+                      child: Rise(
+                        progress: _orbShown,
+                        rise: 12,
+                        fromScale: 0.85,
+                        child: TutorOrb(
+                          key: _orbKey,
+                          state: _orb,
+                          label: _orb == OrbState.inviting
+                              ? _tutor.tapToTalk
+                              : null,
+                          onTap: _onOrb,
+                          level: _session.micLevel,
+                          ripples: _ripples.stream,
+                          glow: _orbGlow,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: Space.sm),
+                    _Hint(
+                      _wordsGone ? '' : _shownError ?? _hint,
+                      error: !_wordsGone && _shownError != null,
+                      fading: _wordsFading,
+                      room: _wordsRoom,
+                    ),
+                    const SizedBox(height: Space.md),
+                  ],
+                ),
+                if (live) _LessonButtons(onEvent: _session.lessonEvent),
+                _Captions(
+                  tutor: _wordsGone ? '' : _session.tutorCaption,
+                  student: _wordsGone ? '' : _session.studentCaption,
+                  fading: _wordsFading,
+                  room: _wordsRoom,
+                ),
+              ],
+            ),
           ),
         ),
       ),
+    );
+    return PopScope(
+      canPop: !_inHub,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _closeHub();
+      },
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          page,
+          if (_growing case final id?)
+            if (_growFrom case final from?)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: _GrowingCard(
+                    grow: _grow,
+                    from: from,
+                    entry: entries.firstWhere((e) => e.id == id),
+                    help: widget.help,
+                  ),
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A menu card on its way to fill the page ("Themen"): the card's glass,
+/// made solid over the wash, grows to the whole screen; its words fade over
+/// the first part of the way, its corners straighten. It ends as the topics
+/// page's own cover (`TopicsScreen.coverOf`), which takes over from it.
+class _GrowingCard extends StatelessWidget {
+  const _GrowingCard({
+    required this.grow,
+    required this.from,
+    required this.entry,
+    required this.help,
+  });
+
+  final Animation<double> grow;
+  final Rect from;
+  final HubEntry entry;
+  final bool help;
+
+  @override
+  Widget build(BuildContext context) {
+    final grown = CurvedAnimation(parent: grow, curve: AppMotion.settle);
+    return AnimatedBuilder(
+      animation: grown,
+      builder: (context, _) {
+        final t = grown.value;
+        final page = Offset.zero & MediaQuery.sizeOf(context);
+        final glass = AnswerChip.colorsFor(
+          selected: false,
+          scheme: context.colors,
+        );
+        final radius = BorderRadius.circular(HubCard.radius * (1 - t));
+        final words = (1 - t / 0.3).clamp(0.0, 1.0);
+        return Stack(
+          children: [
+            Positioned.fromRect(
+              rect: Rect.lerp(from, page, t)!,
+              child: ClipRRect(
+                borderRadius: radius,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: TopicsScreen.coverOf(context),
+                    borderRadius: radius,
+                    border: Border.all(
+                      color: glass.edge.withValues(
+                        alpha: glass.edge.a * (1 - t),
+                      ),
+                      width: glass.edgeWidth,
+                    ),
+                  ),
+                  child: Stack(
+                    clipBehavior: Clip.hardEdge,
+                    children: [
+                      Positioned(
+                        left: 0,
+                        top: 0,
+                        width: from.width,
+                        height: from.height,
+                        child: Opacity(
+                          opacity: words,
+                          child: ExcludeSemantics(
+                            child: HubCard(
+                              entry: entry,
+                              help: help,
+                              onTap: () {},
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -780,76 +1332,56 @@ class _Hint extends StatelessWidget {
   }
 }
 
-/// The tour on the left (while developing); on the right, during a
-/// conversation, the mic and the way to end it, and otherwise the notebook
-/// and the settings.
+/// The top row: during a conversation, the mic and the way to end it;
+/// otherwise the menu's one button ([HubButton]), its dots a × while the
+/// menu is open.
 class _TopBar extends StatelessWidget {
   const _TopBar({
     required this.live,
     required this.muted,
     required this.onMute,
     required this.onStop,
-    required this.onTour,
-    this.onTopics,
-    this.onNotebook,
-    this.onSettings,
+    required this.hub,
+    required this.onHub,
+    required this.showsHub,
   });
 
   final bool live, muted;
-  final VoidCallback onMute, onStop, onTour;
+  final VoidCallback onMute, onStop;
 
-  /// The topics' button; null hides it (during a conversation).
-  final VoidCallback? onTopics;
+  /// How far the menu is open.
+  final Animation<double> hub;
 
-  /// The notebook's button; null hides it (during a conversation).
-  final VoidCallback? onNotebook;
+  /// The menu's button; null: it takes no tap now.
+  final VoidCallback? onHub;
 
-  /// The settings' gear; null hides it (during a conversation).
-  final VoidCallback? onSettings;
+  /// Whether the button shows (not during a conversation).
+  final bool showsHub;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: Space.sm),
-      child: Row(
-        children: [
-          IconButton(
-            tooltip: 'Expression tour',
-            onPressed: onTour,
-            icon: const Icon(Icons.theater_comedy_outlined),
-          ),
-          const Spacer(),
-          if (live) ...[
-            IconButton(
-              tooltip: muted ? 'Unmute microphone' : 'Mute microphone',
-              onPressed: onMute,
-              icon: Icon(muted ? Icons.mic_off_rounded : Icons.mic_rounded),
-            ),
-            IconButton(
-              tooltip: 'End the conversation',
-              onPressed: onStop,
-              icon: const Icon(Icons.call_end_rounded),
-            ),
+      child: SizedBox(
+        height: OrbSize.minTapTarget,
+        child: Row(
+          children: [
+            const Spacer(),
+            if (live) ...[
+              IconButton(
+                tooltip: muted ? 'Unmute microphone' : 'Mute microphone',
+                onPressed: onMute,
+                icon: Icon(muted ? Icons.mic_off_rounded : Icons.mic_rounded),
+              ),
+              IconButton(
+                tooltip: 'End the conversation',
+                onPressed: onStop,
+                icon: const Icon(Icons.call_end_rounded),
+              ),
+            ],
+            if (showsHub) HubButton(open: hub, onPressed: onHub),
           ],
-          if (onTopics case final open?)
-            IconButton(
-              tooltip: 'Themen',
-              onPressed: open,
-              icon: const Icon(Icons.style_outlined),
-            ),
-          if (onNotebook case final open?)
-            IconButton(
-              tooltip: 'Notizbuch',
-              onPressed: open,
-              icon: const Icon(Icons.menu_book_rounded),
-            ),
-          if (onSettings case final open?)
-            IconButton(
-              tooltip: 'Einstellungen',
-              onPressed: open,
-              icon: const Icon(Icons.settings_outlined),
-            ),
-        ],
+        ),
       ),
     );
   }

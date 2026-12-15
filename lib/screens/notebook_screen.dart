@@ -17,26 +17,32 @@ import '../widgets/notebook/transcript_view.dart';
 import '../widgets/notebook/words_section.dart';
 import '../widgets/rise.dart';
 import '../widgets/theme_toggle_button.dart';
+import '../widgets/spoken_language.dart';
 import '../widgets/tutor_character.dart';
 import '../widgets/tutor_life.dart';
+import '../widgets/tutor_placement.dart';
 import '../widgets/tutor_presence.dart';
 import '../widgets/tutor_stage.dart';
 
 /// The learner's notebook (NOTEBOOK_HANDOFF.md): the words Nico taught,
 /// what to practise, and past conversations, under the same Nico.
 ///
-/// He comes over from the tutor page as he is ([TutorPresence]): same face,
-/// same place, the mood he was in for a second ([_carryTime]); only the
-/// notebook's own controls come in. The notebook lives in the band under
-/// him, which rises as high as his figure and never moves him
-/// (`TutorStage.bandRises`).
+/// He comes over from the tutor page's menu as he is ([TutorPresence]):
+/// same face, the mood he was in for a second ([_carryTime]), in his round
+/// portrait at the top left, where the menu had him
+/// ([TutorPresence.handedOverPlace]); only the notebook's own things come
+/// in (2026-12-15). Beside the portrait his name and "Notizbuch"; under it
+/// the sections, which get the rest of the screen. Coming from anywhere
+/// else, he goes up into the portrait as the page comes in
+/// ([TutorPlacement]).
 ///
 /// A calm page, as sign-in and onboarding: he never speaks here. He looks
 /// at what the learner touches and opens, nods at what was mastered, and is
 /// proud once per app run of a pattern the latest review resolved. Back
 /// (the arrow, Android's back, a swipe from the left edge on iOS) closes an
 /// open conversation first; otherwise the page clears its words away and
-/// hands him back ([onClose]).
+/// hands him back to the menu, in the portrait ([onClose]). "Talk" from the
+/// notebook hands him back on the stage instead, so the orb is there.
 class NotebookScreen extends StatefulWidget {
   const NotebookScreen({
     super.key,
@@ -56,12 +62,15 @@ class NotebookScreen extends StatefulWidget {
   /// Today, for "gestern"; the clock's when null.
   final DateTime? now;
 
+  static const title = 'Notizbuch';
+  static const titleEn = 'Notebook';
+
   @override
   State<NotebookScreen> createState() => _NotebookScreenState();
 }
 
 class _NotebookScreenState extends State<NotebookScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   static const _enterMs = 700;
 
   /// The mood he came in with lasts this long; his blinks wait for it too,
@@ -97,6 +106,10 @@ class _NotebookScreenState extends State<NotebookScreen>
   late final _bandIn = _span(0, 450);
   bool _entered = false;
 
+  /// Where he is: 0 on the stage, 1 in the portrait.
+  late final AnimationController _place;
+  static const _placeTime = Duration(milliseconds: 560);
+
   final _faceKey = GlobalKey(debugLabel: 'notebook stage');
   final _contentKey = GlobalKey(debugLabel: 'notebook content');
   final _gestures = StreamController<TutorGesture>.broadcast();
@@ -130,6 +143,14 @@ class _NotebookScreenState extends State<NotebookScreen>
     super.initState();
     _carried = _nico.handedOverMood;
     _nico.handedOverMood = null;
+    // From the menu, in the portrait; from anywhere else, on the stage, and
+    // up into the portrait as the page comes in.
+    _place = AnimationController(
+      vsync: this,
+      duration: _placeTime,
+      value: _nico.handedOverPlace == TutorPlace.portrait ? 1 : 0,
+    )..addStatusListener((_) => mounted ? setState(() {}) : null);
+    _nico.handedOverPlace = null;
     // Eyes on the learner, the natural motion of the calm pages; no idle
     // glances while he is with the notebook.
     _look
@@ -156,8 +177,12 @@ class _NotebookScreenState extends State<NotebookScreen>
     if (!_entered) {
       _entered = true;
       _enter.forward().whenComplete(_entrance);
+      if (_place.value < 1) _place.animateTo(1, curve: AppMotion.settle);
     }
-    if (context.reduceMotion && !_leaving) _enter.value = 1;
+    if (context.reduceMotion && !_leaving) {
+      _enter.value = 1;
+      _place.value = 1;
+    }
   }
 
   void _letGo() {
@@ -270,9 +295,12 @@ class _NotebookScreenState extends State<NotebookScreen>
   void _pointAt(Offset position) {
     if (_leaving || context.reduceMotion) return;
     final box = _faceKey.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null || !box.hasSize) return;
-    final face = box.localToGlobal(Offset.zero) & box.size;
-    _look.pointAt(position, face, MediaQuery.sizeOf(context));
+    if (box == null || !box.hasSize || !box.attached) return;
+    _look.pointAt(
+      position,
+      TutorLook.drawnRect(box),
+      MediaQuery.sizeOf(context),
+    );
   }
 
   // ---- Moving around ---------------------------------------------------------
@@ -312,13 +340,21 @@ class _NotebookScreenState extends State<NotebookScreen>
       _store.closeConversation();
       return;
     }
-    unawaited(_leave());
+    unawaited(_leave(TutorPlace.portrait));
   }
 
-  /// The page clears its words away and hands Nico back as he is: his
+  /// "Talk" from the notebook: back to the tutor page with the orb there,
+  /// so he comes down to the stage on the way.
+  void _backToTalk() {
+    if (_leaving) return;
+    unawaited(_leave(TutorPlace.stage));
+  }
+
+  /// The page clears its words away and hands Nico back as he is, [to] his
+  /// place on the tutor page (the menu's portrait, or the stage): his
   /// blinks wait ([TutorCharacter.handingOver]) and a finger's aim lets go,
   /// so nothing moves him on the switch.
-  Future<void> _leave() async {
+  Future<void> _leave(TutorPlace to) async {
     setState(() => _leaving = true);
     _carryTimer?.cancel();
     _momentTimer?.cancel();
@@ -329,19 +365,27 @@ class _NotebookScreenState extends State<NotebookScreen>
       ..interestIn(null)
       ..release();
     _store.hide();
+    final place = to == TutorPlace.stage ? 0.0 : 1.0;
     if (context.reduceMotion) {
       _enter.value = 0;
+      _place.value = place;
     } else {
       try {
-        await _enter
-            .animateBack(0, duration: _leaveTime, curve: AppMotion.curve)
-            .orCancel;
+        await Future.wait([
+          _enter
+              .animateBack(0, duration: _leaveTime, curve: AppMotion.curve)
+              .orCancel,
+          if (_place.value != place)
+            _place.animateTo(place, curve: AppMotion.settle).orCancel,
+        ]);
       } on TickerCanceled {
         return;
       }
     }
     if (!mounted) return;
-    _nico.handedOverMood = _mood;
+    _nico
+      ..handedOverMood = _mood
+      ..handedOverPlace = to;
     widget.onClose();
   }
 
@@ -366,6 +410,7 @@ class _NotebookScreenState extends State<NotebookScreen>
     }
     unawaited(_gestures.close());
     _enter.dispose();
+    _place.dispose();
     super.dispose();
   }
 
@@ -377,13 +422,14 @@ class _NotebookScreenState extends State<NotebookScreen>
     final help = overview?.help ?? false;
     final stage = TutorStage(
       faceKey: _faceKey,
-      bandRises: true,
+      place: _place,
       top: Rise(
         progress: _barIn,
         child: _NotebookBar(onBack: _back, dim: _leaving),
       ),
       nico: AmbientGlow(
         drift: _nico.glowDrift,
+        reveal: TutorPlacement.glowFor(_place),
         child: TutorCharacter(
           key: _nico.face,
           figure: _nico.tutor.figure,
@@ -398,14 +444,24 @@ class _NotebookScreenState extends State<NotebookScreen>
           // No blink on either switch: not while the mood he came with
           // lasts, nor as the page leaves.
           handingOver: _leaving || _carried != null,
+          travels: _place.isAnimating,
         ),
       ),
-      band: IgnorePointer(
+      band: const SizedBox.shrink(),
+      portraitContent: (context, geometry) => IgnorePointer(
         ignoring: _leaving,
         child: Rise(
           progress: _bandIn,
           rise: 12,
-          child: SizedBox.expand(child: _band(help, overview)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(height: geometry.slot.top),
+              _header(geometry, help),
+              const SizedBox(height: Space.md),
+              Expanded(child: _band(help, overview)),
+            ],
+          ),
         ),
       ),
     );
@@ -444,10 +500,47 @@ class _NotebookScreenState extends State<NotebookScreen>
     );
   }
 
+  /// Beside the portrait: whose notebook it is.
+  Widget _header(PortraitGeometry geometry, bool help) => Padding(
+    padding: EdgeInsets.only(left: geometry.textLeft, right: Space.lg),
+    child: ConstrainedBox(
+      constraints: BoxConstraints(minHeight: geometry.slot.height),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        heightFactor: 1,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Semantics(
+              header: true,
+              attributedLabel: german(NotebookScreen.title),
+              excludeSemantics: true,
+              child: Text(
+                NotebookScreen.title,
+                style: context.text.titleLarge?.copyWith(
+                  color: context.colors.onSurface,
+                ),
+              ),
+            ),
+            if (help) const HelpLine(NotebookScreen.titleEn),
+            const SizedBox(height: 2),
+            GermanText(
+              _nico.tutor.name,
+              style: context.text.bodyMedium?.copyWith(
+                color: context.colors.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
   Widget _band(bool help, NotebookOverview? overview) {
     final actions = NotebookActions(
       look: _lookAt,
-      talk: _back,
+      talk: _backToTalk,
       practise: _practise,
       openConversation: _openConversation,
       cardOpened: _cardOpened,

@@ -80,7 +80,8 @@ class AmbientGlow extends StatelessWidget {
         .toColor();
   }
 
-  static const _reach = Size(1.7, 1.4);
+  /// How far the glow reaches past its box, as a share of the box (both ways).
+  static const reach = Size(1.7, 1.4);
 
   static const _sharpness = 2.6;
   static final _stops = [for (var i = 0; i <= 8; i++) i / 8];
@@ -141,11 +142,15 @@ class AmbientGlow extends StatelessWidget {
       fit: StackFit.expand,
       clipBehavior: Clip.none,
       children: [
-        RepaintBoundary(
-          child: FractionallySizedBox(
-            widthFactor: _reach.width,
-            heightFactor: _reach.height,
-            child: light,
+        // Light only: it never takes a tap (a page may draw the tutor over
+        // its own things, `TutorStage.place`).
+        IgnorePointer(
+          child: RepaintBoundary(
+            child: FractionallySizedBox(
+              widthFactor: reach.width,
+              heightFactor: reach.height,
+              child: light,
+            ),
           ),
         ),
         if (wave != null)
