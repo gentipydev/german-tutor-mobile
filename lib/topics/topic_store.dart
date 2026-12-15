@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../config/env.dart';
+import '../learner/learner_profile.dart';
+import 'local_topics.dart';
 import 'topic_api.dart';
 import 'topic_models.dart';
 
@@ -19,9 +22,19 @@ class TopicStore extends ChangeNotifier {
   TopicStore(this._source, {required this.ownerId, DateTime Function()? clock})
     : _clock = clock ?? DateTime.now;
 
-  /// The backend's topics.
-  factory TopicStore.forLearner(String ownerId) =>
-      TopicStore(TopicApi(), ownerId: ownerId);
+  /// The backend's topics; with `TOPICS_LOCAL=true` in `.env`, the app's own,
+  /// results kept on the device ([LocalTopics]), with English help for an
+  /// A0–A1 [level] as the backend would give it.
+  factory TopicStore.forLearner(String ownerId, {CefrLevel? level}) =>
+      TopicStore(
+        Env.topicsLocal
+            ? LocalTopics(
+                ownerId: ownerId,
+                help: level == CefrLevel.a0 || level == CefrLevel.a1,
+              )
+            : TopicApi(),
+        ownerId: ownerId,
+      );
 
   final TopicSource _source;
   final DateTime Function() _clock;

@@ -39,6 +39,9 @@ flutter:
     - assets/rive/tutor_character.riv
     # Emma's face, on the same contract (lib/tutors/tutor_figure.dart).
     - assets/rive/emma.riv
+    # The topic trainings, for TOPICS_LOCAL=true (written by the backend's
+    # scripts/topics_app_data.py).
+    - assets/topics/topics.json
     # Wikimedia Lingua Libre German recordings for the real-voice lip-sync demo.
     - assets/audio/
     # Nico's sign-in greetings, spoken by GPT-Live in the live voice

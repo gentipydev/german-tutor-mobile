@@ -681,7 +681,9 @@ class _AuthGateState extends State<AuthGate> {
     if (_leaving || user == null || !mounted) return false;
     if (_topicsStore?.ownerId != user) {
       _dropTopics();
-      _topicsStore = (widget.hooks.topicsFor ?? TopicStore.forLearner)(user);
+      _topicsStore =
+          widget.hooks.topicsFor?.call(user) ??
+          TopicStore.forLearner(user, level: _level);
     }
     setState(() => _topics = true);
     return true;

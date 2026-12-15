@@ -5,29 +5,36 @@ import 'dart:io';
 import 'package:german_tutor_mobile/topics/topic_api.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 
-/// What the backend sends (fixtures written from its own response models by
-/// ~/tools/topics_session/tools/app_fixtures.py).
-Json fixture(String name) =>
-    jsonDecode(File('test/topics/fixtures/$name.json').readAsStringSync())
-        as Json;
+/// What the backend sends: the app's own copy of every topic
+/// (`assets/topics/topics.json`, written from the backend's response models
+/// by its scripts/topics_app_data.py), with the learner's own fields added.
+List<Json> _topics() => [
+  for (final t
+      in (jsonDecode(File('assets/topics/topics.json').readAsStringSync())
+              as Json)['topics']
+          as List)
+    t as Json,
+];
 
 /// The four topics, with [help] and results as asked.
-Json listJson({bool help = false, Map<String, Json> progress = const {}}) {
-  final json = fixture('topics');
-  json['help'] = help;
-  for (final t in json['topics'] as List<dynamic>) {
-    final topic = t as Json;
-    topic['progress'] = progress[topic['id']];
-  }
-  return json;
-}
+Json listJson({bool help = false, Map<String, Json> progress = const {}}) => {
+  'help': help,
+  'topics': [
+    for (final t in _topics())
+      {...t, 'progress': progress[t['id']]}..remove('steps'),
+  ],
+};
 
-Json detailJson(String id, {bool help = false, List<String> saved = const []}) {
-  final json = fixture('topic_$id');
-  json['help'] = help;
-  json['saved'] = saved;
-  return json;
-}
+Json detailJson(
+  String id, {
+  bool help = false,
+  List<String> saved = const [],
+}) => {
+  ..._topics().firstWhere((t) => t['id'] == id),
+  'help': help,
+  'saved': saved,
+  'progress': null,
+};
 
 Json progressJson(int best, int last, {int total = 14, int times = 1}) => {
   'best_correct': best,
