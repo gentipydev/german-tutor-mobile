@@ -63,6 +63,7 @@ class LiveTutorScreen extends StatefulWidget {
     this.presence,
     this.beforeConnect,
     this.onNotebook,
+    this.onSwitchTutor,
     this.onMicNeeded,
     this.micAccess,
     this.startOnOpen = false,
@@ -85,6 +86,11 @@ class LiveTutorScreen extends StatefulWidget {
   /// Nico over ([TutorPresence.handedOverMood]); false if it couldn't, and
   /// the page comes back. Null: no notebook button.
   final bool Function()? onNotebook;
+
+  /// Opens the carousel to choose another tutor ("Tutor wechseln"), once this
+  /// page has cleared itself away and handed Nico over, as for the notebook;
+  /// false if it couldn't, and the page comes back. Null: no such button.
+  final bool Function()? onSwitchTutor;
 
   /// Opens the mic page, once this page has cleared itself away and handed
   /// Nico over, as for the notebook; false if it couldn't, and the page
@@ -644,6 +650,9 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
                 ),
               ),
               onNotebook: _notebookOffered ? _leaveForNotebook : null,
+              onSwitchTutor: _notebookOffered && widget.onSwitchTutor != null
+                  ? () => unawaited(_leaveFor(widget.onSwitchTutor!))
+                  : null,
             ),
           ),
           nico: AmbientGlow(
@@ -783,6 +792,7 @@ class _TopBar extends StatelessWidget {
     this.onSignOut,
     this.signingOut = false,
     this.onNotebook,
+    this.onSwitchTutor,
   });
 
   final bool live, muted, signingOut;
@@ -791,6 +801,10 @@ class _TopBar extends StatelessWidget {
 
   /// The notebook's button; null hides it (during a conversation).
   final VoidCallback? onNotebook;
+
+  /// "Tutor wechseln"; null hides it (during a conversation, or with one
+  /// tutor to have).
+  final VoidCallback? onSwitchTutor;
 
   @override
   Widget build(BuildContext context) {
@@ -819,6 +833,15 @@ class _TopBar extends StatelessWidget {
               icon: const Icon(Icons.call_end_rounded),
             ),
           ],
+          if (onSwitchTutor case final open?)
+            _Dimmed(
+              dim: signingOut,
+              child: IconButton(
+                tooltip: 'Tutor wechseln',
+                onPressed: open,
+                icon: const Icon(Icons.people_alt_outlined),
+              ),
+            ),
           if (onNotebook case final open?)
             _Dimmed(
               dim: signingOut,

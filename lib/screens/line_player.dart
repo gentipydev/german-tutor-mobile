@@ -252,14 +252,16 @@ class LinePlayer {
   /// and that the page went on without, so it can't come back over the next
   /// line. One that has finished is left alone (stopping it would take his
   /// mouth from the next). Cut off mid-word, his lips close before his mood
-  /// has his mouth back, as at the end of a line.
-  void stopVoice() {
+  /// has his mouth back, as at the end of a line. With [fade] his voice
+  /// fades out ([VoiceClip.fadeOut]) rather than breaking off: the learner
+  /// is leaving him, not answering.
+  void stopVoice({bool fade = false}) {
     final line = _voiced;
     if (line == null) return;
     _voiced = null;
     // What he didn't get to say of it stays readable.
     spoken.whole(line);
-    unawaited(_clips[line]!.stop());
+    unawaited(fade ? _clips[line]!.fadeOut() : _clips[line]!.stop());
     lipSync.set(viseme: TutorViseme.closed, level: 0, held: false);
     at(lipsCloseMs, () {
       if (_voiced == null) lipSync.stop();

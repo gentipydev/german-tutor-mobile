@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import '../auth/auth_service.dart';
 import '../config/env.dart';
 import '../placement/placement_record.dart';
+import '../tutors/tutor.dart';
 import 'learner_profile.dart';
 
 /// A call to the backend's learner profile that didn't work: no sign-in, no
@@ -58,18 +59,34 @@ class LearnerApi {
 
   /// What the backend keeps about the learner that the app needs before a
   /// conversation: whether they've answered the onboarding questions, their
-  /// level (null if none or unknown), and whether Nico has offered them the
-  /// placement check yet (they took it, declined it or stopped it). The
+  /// level (null if none or unknown), whether Nico has offered them the
+  /// placement check yet (they took it, declined it or stopped it), and who
+  /// they chose to teach them (a tutor's id; null before they chose). The
   /// first call for a new learner also creates their profile.
-  Future<({bool onboarded, CefrLevel? level, bool placementOffered})> status() async {
+  Future<
+    ({bool onboarded, CefrLevel? level, bool placementOffered, String? tutor})
+  >
+  status() async {
     final me = await _send('GET');
     final preferences = me['preferences'];
     return (
       onboarded: me['onboarded'] == true,
       level: CefrLevel.fromWire(me['level']),
       placementOffered: preferences is Map && preferences['placement'] is Map,
+      tutor: preferences is Map && preferences['tutor'] is String
+          ? preferences['tutor'] as String
+          : null,
     );
   }
+
+  /// Saves who teaches the learner: the backend's voice and persona for them
+  /// from now on, on every device.
+  Future<void> saveTutor(Tutor tutor) => _send(
+    'PATCH',
+    body: {
+      'preferences': {'tutor': tutor.id},
+    },
+  );
 
   /// Saves the onboarding answers and marks onboarding done.
   Future<void> saveOnboarding(LearnerProfile profile) =>

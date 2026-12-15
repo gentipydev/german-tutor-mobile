@@ -82,6 +82,7 @@ class TutorCharacter extends StatefulWidget {
     this.onShown,
     this.calm = false,
     this.handingOver = false,
+    this.travels = false,
   });
 
   /// Login and intro's manner (the user's brief, 2026-12-08), for the
@@ -102,6 +103,11 @@ class TutorCharacter extends StatefulWidget {
   /// moment after the next page has him ([TutorBlinks.afterHandOver]). The
   /// onboarding sets it after its closing line (2026-12-08).
   final bool handingOver;
+
+  /// The page moves and scales him (the carousel): his picture is drawn at
+  /// the size he's laid out at and only scaled on screen. Otherwise Rive
+  /// makes it anew for every size he passes through.
+  final bool travels;
 
   /// Checks only: what the face does, as it does it ("mood asking", "fire
   /// nod", "skip wink (calm)", "blink random", "idle shift"…).
@@ -833,6 +839,9 @@ class _TutorCharacterState extends State<TutorCharacter>
         RiveLoaded(:final controller) => RiveWidget(
           controller: controller,
           fit: Fit.contain,
+          renderResolution: widget.travels
+              ? const RenderResolution.layout()
+              : null,
         ),
         RiveLoading() || RiveFailed() => const SizedBox.expand(),
       },

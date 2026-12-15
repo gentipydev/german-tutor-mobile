@@ -204,7 +204,10 @@ class VoiceClip {
       (_) => _onTick(run),
     );
     try {
-      if (_played) await player.seek(Duration.zero);
+      if (_played) {
+        await player.setVolume(1);
+        await player.seek(Duration.zero);
+      }
       _played = true;
       await player.resume();
     } catch (e, s) {
@@ -305,6 +308,35 @@ class VoiceClip {
     lipSync.stop();
     try {
       await _player?.stop();
+    } catch (_) {}
+  }
+
+  /// How long [fadeOut] takes: too short to hear as a fade, long enough not
+  /// to click or to sound cut off.
+  static const fade = Duration(milliseconds: 120);
+
+  /// [stop], his voice fading out over [fade] first: for a line the learner
+  /// leaves while he's in it (the carousel). The cues not reached yet are
+  /// dropped and the mouth is given back at once.
+  Future<void> fadeOut() async {
+    final player = _player;
+    if (_disposed || player == null || _tick == null) return stop();
+    _cues?.cancel();
+    final run = _halt();
+    lipSync.stop();
+    const steps = 8;
+    for (var i = 1; i <= steps; i++) {
+      await Future<void>.delayed(fade ~/ steps);
+      // Played again, or gone: the volume is theirs.
+      if (_disposed || run != _run) return;
+      try {
+        await player.setVolume(1 - i / steps);
+      } catch (_) {}
+    }
+    if (_disposed || run != _run) return;
+    await stop();
+    try {
+      await player.setVolume(1);
     } catch (_) {}
   }
 

@@ -231,13 +231,21 @@ class TutorLook extends ChangeNotifier {
   static const glance = Duration(milliseconds: 300);
 
   /// Looks at [point] (−1..1 each) for [duration], as a UI event. The head
-  /// turns with [headEase] when given, instead of [ease] / [easeHome].
-  void lookAt(Offset point, {Duration duration = hold, Duration? headEase}) {
+  /// turns with [headEase] when given, instead of [ease] / [easeHome], and
+  /// [headShare] of the eyes' way (all of it unless told).
+  void lookAt(
+    Offset point, {
+    Duration duration = hold,
+    Duration? headEase,
+    double headShare = 1,
+  }) {
     _script.clear();
+    final p = _inCircle(point);
     _aims[TutorLookSource.event] = _Aim(
-      _inCircle(point),
+      p,
       _clock + duration,
       headEase: headEase,
+      head: headShare == 1 ? null : p * headShare,
     );
   }
 

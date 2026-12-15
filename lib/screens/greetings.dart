@@ -57,6 +57,12 @@ class Greeting {
   /// one long n, so the N has no key of its own).
   final int nameAt;
 
+  /// When his brows go up, and when his nod sets off: the flash rises over
+  /// 117 ms, so it comes just before the word; the nod comes down onto the
+  /// name's stressed syllable.
+  int get browAt => wordAt - 50;
+  int get nodAt => nameAt - 30;
+
   /// Where he blinks in a pause of the greeting take, if it has one (after
   /// "Na, noch wach?"), in ms: the greeting sentence's one
   /// blink, away from its brow flash and its nod. Null: none.

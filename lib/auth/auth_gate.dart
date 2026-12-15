@@ -24,6 +24,10 @@ import '../screens/notebook_screen.dart';
 import '../screens/onboarding_screen.dart';
 import '../screens/placement_screen.dart';
 import '../screens/sign_in_screen.dart';
+import '../screens/tutor_choice_screen.dart';
+import '../tutors/tutor.dart';
+import '../tutors/tutor_choice.dart';
+import '../tutors/tutors.dart';
 import '../widgets/ambient_backdrop.dart';
 import '../widgets/page_switch.dart';
 import '../widgets/tutor_lip_sync.dart';
@@ -70,8 +74,24 @@ import 'sign_in_provider.dart';
 /// ways like the others. Its data ([NotebookStore]) is kept for the app
 /// run, for the signed-in learner only: a new sign-in or a sign-out drops
 /// it, and it never shows to another account.
+///
+/// With a [choice] (the app passes the device's), the learner picks who
+/// teaches them: signed out, the carousel ([TutorChoiceScreen]) comes before
+/// the sign-in page and hands the chosen tutor to it, who goes on with the
+/// invitation (and Android's back, or a swipe from the left edge on iOS,
+/// goes back to the carousel). Every page then shows that tutor, from its
+/// own [TutorPresence]; the choice is kept on the device and sent to the
+/// backend, which speaks with their voice. On the tutor page, "Tutor
+/// wechseln" opens the carousel again: the new tutor welcomes the learner
+/// and takes them back to the tutor page; level, notebook and progress stay
+/// as they are. A saved session on a device that hasn't chosen takes the
+/// backend's choice. Without a [choice]: Nico, and no carousel, as before
+/// there were two tutors.
 class AuthGate extends StatefulWidget {
-  const AuthGate({super.key, this.hooks = const GateHooks()});
+  const AuthGate({super.key, this.choice, this.hooks = const GateHooks()});
+
+  /// Who teaches, on this device; null: Nico, without the carousel.
+  final TutorChoice? choice;
 
   /// Tests only: stand-ins for what the gate reaches outside itself. The
   /// app passes none, and the gate uses the real ones.
@@ -176,8 +196,31 @@ class _AuthGateState extends State<AuthGate> {
   late final GateAuth _auth = widget.hooks.auth ?? AuthService.instance;
   late final LearnerApi _learners = widget.hooks.learners ?? LearnerApi();
 
-  /// Nico, on whichever screen shows.
-  final _nico = TutorPresence();
+  /// Every tutor's presence, each made when first needed and kept for the app
+  /// run: one face each.
+  final _presences = <Tutor, TutorPresence>{};
+  TutorPresence _presenceOf(Tutor tutor) =>
+      _presences.putIfAbsent(tutor, () => TutorPresence(tutor: tutor));
+
+  /// Who teaches now: the device's choice, the backend's, or Nico.
+  late Tutor _tutor = widget.choice?.chosen ?? Tutors.nico;
+
+  /// Nico (or whoever teaches), on whichever screen shows.
+  TutorPresence get _nico => _presenceOf(_tutor);
+
+  /// Signed out, the learner has chosen in the carousel: the sign-in page
+  /// shows, the tutor going on from their greeting. Forgotten once someone
+  /// is signed in: the next time, the carousel comes first again.
+  bool _chosen = false;
+
+  /// How the carousel comes up next: as the first page, or taking back the
+  /// tutor from the sign-in page.
+  ChoiceArrival _arrival = ChoiceArrival.opening;
+
+  /// Signed in, the carousel is open from the tutor page; and the learner has
+  /// chosen someone else there, who welcomes them.
+  bool _switchOpen = false;
+  bool _welcomeSwitch = false;
 
   /// True from the moment a sign-in starts on the sign-in screen until its
   /// welcome has played. Set before signing in, so it's already up when the
@@ -268,6 +311,14 @@ class _AuthGateState extends State<AuthGate> {
           _onboarded = me.onboarded;
           _level ??= me.level;
           _placementOffered = me.placementOffered;
+          // A saved session on a device that hasn't chosen: the backend's
+          // choice, before any page shows a face.
+          final theirs = Tutors.byId(me.tutor);
+          final choice = widget.choice;
+          if (_waiting && theirs != null && choice?.chosen == null) {
+            _tutor = theirs;
+            unawaited(choice?.choose(theirs));
+          }
         });
       }
     } catch (e) {
@@ -297,6 +348,7 @@ class _AuthGateState extends State<AuthGate> {
       if (signedIn) {
         // During the welcome, so the answer is there when it ends.
         unawaited(_check());
+        unawaited(_saveTutor());
       } else if (mounted) {
         setState(() => _welcoming = false);
       }
@@ -314,6 +366,8 @@ class _AuthGateState extends State<AuthGate> {
       if (_auth.session == null) {
         _attempt++;
       } else {
+        _chosen = false;
+        _arrival = ChoiceArrival.opening;
         // If the backend can't say, he asks: three quick questions do no
         // harm.
         _onboarding = Env.alwaysOnboard || _onboarded != true;
@@ -321,6 +375,87 @@ class _AuthGateState extends State<AuthGate> {
       }
     });
     _endHandOver();
+  }
+
+  /// The learner has chosen [presence]'s tutor in the carousel: the sign-in
+  /// page takes them over, as they are.
+  void _chose(TutorPresence presence) {
+    unawaited(widget.choice?.choose(presence.tutor));
+    setState(() {
+      _tutor = presence.tutor;
+      _chosen = true;
+      _handOver = true;
+    });
+    _endHandOver();
+  }
+
+  /// Back from the sign-in page to the carousel, with the tutor as they are.
+  void _backToChoice() {
+    if (!mounted) return;
+    setState(() {
+      _chosen = false;
+      _arrival = ChoiceArrival.back;
+      _handOver = true;
+    });
+    _endHandOver();
+  }
+
+  /// "Tutor wechseln": the tutor page has cleared itself away, and the
+  /// carousel takes its tutor on. Not while signing out, and only with a
+  /// session; false then.
+  bool _openChoice() {
+    if (_leaving || _auth.session == null || !mounted) return false;
+    setState(() {
+      _switchOpen = true;
+      _handOver = true;
+    });
+    _endHandOver();
+    return true;
+  }
+
+  /// Back from the carousel to the tutor page, nothing changed.
+  void _closeChoice() {
+    if (!mounted) return;
+    setState(() {
+      _switchOpen = false;
+      _handOver = true;
+    });
+    _endHandOver();
+  }
+
+  /// The learner has gone over to [presence]'s tutor: kept, sent to the
+  /// backend, and the new tutor welcomes them.
+  void _switchTo(TutorPresence presence) {
+    unawaited(widget.choice?.choose(presence.tutor));
+    setState(() {
+      _tutor = presence.tutor;
+      _switchOpen = false;
+      _welcomeSwitch = true;
+      _handOver = true;
+    });
+    unawaited(_saveTutor());
+    _endHandOver();
+  }
+
+  /// The new tutor has welcomed the learner: on to the tutor page.
+  void _switched() {
+    if (!mounted) return;
+    setState(() {
+      _welcomeSwitch = false;
+      _handOver = true;
+    });
+    _endHandOver();
+  }
+
+  /// Sends who teaches to the backend, which speaks with their voice from
+  /// now on (on every device). Only where there is a choice to send.
+  Future<void> _saveTutor() async {
+    if (widget.choice == null) return;
+    try {
+      await _learners.saveTutor(_tutor);
+    } catch (e) {
+      debugPrint('AuthGate: saving the tutor failed: $e');
+    }
   }
 
   /// Onboarding is over: its answers go to the backend, and Nico on to the
@@ -517,6 +652,8 @@ class _AuthGateState extends State<AuthGate> {
     setState(() {
       _leaving = false;
       _onboarding = false;
+      _chosen = false;
+      _arrival = ChoiceArrival.opening;
       _forgetLearner();
     });
   }
@@ -547,7 +684,9 @@ class _AuthGateState extends State<AuthGate> {
     _waitTimer?.cancel();
     _learners.close();
     _notebookStore?.dispose();
-    _nico.dispose();
+    for (final presence in _presences.values) {
+      presence.dispose();
+    }
     super.dispose();
   }
 
@@ -558,12 +697,54 @@ class _AuthGateState extends State<AuthGate> {
       builder: (context, snapshot) {
         final session = snapshot.data?.session ?? _auth.session;
         final Widget page;
-        if ((session == null && !_leaving) || _welcoming) {
+        final choice = widget.choice;
+        if (((session == null && !_leaving) || _welcoming) &&
+            choice != null &&
+            !_chosen) {
+          final chosen = choice.chosen;
+          page = TutorChoiceScreen(
+            key: ValueKey('choice-$_attempt'),
+            tutors: [for (final tutor in choice.order) _presenceOf(tutor)],
+            first: chosen == null ? 0 : choice.order.indexOf(_tutor),
+            arrival: _arrival,
+            nudges: chosen == null,
+            onChosen: _chose,
+            voice: widget.hooks.voice,
+            clock: widget.hooks.clock,
+          );
+        } else if ((session == null && !_leaving) || _welcoming) {
           page = SignInScreen(
-            key: ValueKey('sign-in-$_attempt'),
+            key: ValueKey('sign-in-$_attempt-${_tutor.id}'),
             presence: _nico,
+            entry: _chosen ? SignInEntry.greeted : SignInEntry.opening,
+            onBack: _chosen ? _backToChoice : null,
             onSignIn: _signIn,
             onWelcomed: _welcomed,
+            voice: widget.hooks.voice,
+            tiltEvents: widget.hooks.tiltEvents,
+            clock: widget.hooks.clock,
+          );
+        } else if (_switchOpen && choice != null) {
+          page = TutorChoiceScreen(
+            key: const ValueKey('choice-switch'),
+            tutors: [for (final tutor in choice.order) _presenceOf(tutor)],
+            first: choice.order.indexOf(_tutor),
+            arrival: ChoiceArrival.switching,
+            current: _nico,
+            onBack: _closeChoice,
+            onChosen: _switchTo,
+            nudges: false,
+            voice: widget.hooks.voice,
+            clock: widget.hooks.clock,
+          );
+        } else if (_welcomeSwitch) {
+          page = SignInScreen(
+            key: ValueKey('welcome-${_tutor.id}'),
+            presence: _nico,
+            entry: SignInEntry.welcoming,
+            // (Signed in already: nobody signs in here.)
+            onSignIn: (_) async => false,
+            onWelcomed: _switched,
             voice: widget.hooks.voice,
             tiltEvents: widget.hooks.tiltEvents,
             clock: widget.hooks.clock,
@@ -618,8 +799,9 @@ class _AuthGateState extends State<AuthGate> {
           );
         } else {
           page = LiveTutorScreen(
-            key: const ValueKey('tutor'),
+            key: ValueKey('tutor-${_tutor.id}'),
             presence: _nico,
+            onSwitchTutor: choice == null ? null : _openChoice,
             onSignOut: _signOut,
             beforeConnect: _beforeConnect,
             onNotebook: _openNotebook,

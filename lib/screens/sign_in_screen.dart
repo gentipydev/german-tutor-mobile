@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 
@@ -16,6 +15,7 @@ import '../tutors/tutor.dart';
 import '../tutors/tutor_lines.dart';
 import '../widgets/ambient_backdrop.dart';
 import '../widgets/app_toast.dart';
+import '../widgets/greeting_words.dart';
 import '../widgets/light.dart';
 import '../widgets/rise.dart';
 import '../widgets/sign_in_button.dart';
@@ -79,10 +79,21 @@ class SignInScreen extends StatefulWidget {
     required this.onSignIn,
     this.onWelcomed,
     this.presence,
+    this.entry = SignInEntry.opening,
+    this.onBack,
     this.clock,
     this.tiltEvents,
     this.voice,
   });
+
+  /// How the page comes up: as the app's first page, or taking the tutor
+  /// over from the carousel.
+  final SignInEntry entry;
+
+  /// Back to the carousel (Android's back, a swipe from the left edge on
+  /// iOS), while nobody is signing in: the page clears its buttons away and
+  /// hands the tutor back as they are. Null: no way back.
+  final VoidCallback? onBack;
 
   /// Signs in with the provider tapped; resolves to false if the learner
   /// backed out.
@@ -118,6 +129,24 @@ class SignInScreen extends StatefulWidget {
   State<SignInScreen> createState() => _SignInScreenState();
 }
 
+/// How the sign-in page comes up ([SignInScreen.entry]).
+enum SignInEntry {
+  /// The app's first page: he notices the learner, says hello and invites
+  /// them in.
+  opening,
+
+  /// From the carousel, the moment the learner has chosen: the tutor is
+  /// there, their greeting and name under them, lit, as the carousel left
+  /// them. They go straight on with the invitation, its clip by itself
+  /// ([InvitationLine.clip]), the buttons coming in as they name them.
+  greeted,
+
+  /// A signed-in learner has gone over to this tutor ("Tutor wechseln"): the
+  /// greeting rolls over to "Herzlich willkommen!" as they say it, and the
+  /// page hands them on ([SignInScreen.onWelcomed]).
+  welcoming,
+}
+
 enum _Phase { ready, busy, welcome }
 
 class _SignInScreenState extends State<SignInScreen>
@@ -137,9 +166,9 @@ class _SignInScreenState extends State<SignInScreen>
 
   // His face on his first words (the user's brief, 2026-12-08): a brow
   // flash as the greeting word starts, a slow nod on "Nico" (no bounce: it
-  // couldn't end before "Nico", the user's choice). The flash rises over
-  // 117 ms, so it comes just before the word; the nod comes down onto the
-  // stressed "Ni".
+  // couldn't end before "Nico", the user's choice): [Greeting.browAt] and
+  // [Greeting.nodAt]. Without his voice, this long ahead of the page's own
+  // times for them.
   static const _browLeadMs = 50;
   static const _nodLeadMs = 30;
 
@@ -205,6 +234,12 @@ class _SignInScreenState extends State<SignInScreen>
   /// it, the intro's fade had run before he could be seen, and he popped in
   /// just before its blink.
   static const _faceWaitMs = 1500;
+
+  /// Taken over from the carousel, he goes on with the invitation this long
+  /// after the page has him (the carousel's words have just left); his
+  /// recording may keep him waiting this much longer.
+  static const _goOnMs = 250;
+  static const _takeOverPatience = Duration(milliseconds: 600);
 
   /// How long Nico welcomes a learner who just signed in, when his voice
   /// can't say it.
@@ -367,11 +402,23 @@ class _SignInScreenState extends State<SignInScreen>
 
   /// Nico saying [_greeting], "Ich bin Nico." and the [_invitation], and
   /// whether it loaded (null while loading).
-  late final VoiceClip _voice = (widget.voice ?? VoiceClip.new)(
-    _greeting.clip,
-    _lipSync,
-    track: _greeting.mouth,
-  );
+  late final VoiceClip _voice = widget.entry == SignInEntry.opening
+      ? (widget.voice ?? VoiceClip.new)(
+          _greeting.clip,
+          _lipSync,
+          track: _greeting.mouth,
+        )
+      : (widget.voice ?? VoiceClip.new)(
+          _invitation.clip,
+          _lipSync,
+          track: _invitation.mouth,
+        );
+
+  /// Where [ms] into the invitation falls in what he says here: after the
+  /// greeting, or the invitation by itself.
+  Duration _inv(int ms) => widget.entry == SignInEntry.opening
+      ? _greeting.invitationAt(ms)
+      : Duration(milliseconds: ms);
   bool? _voiceLoaded;
   late final Future<bool> _voiceLoading;
 
@@ -444,6 +491,10 @@ class _SignInScreenState extends State<SignInScreen>
 
   void _start() {
     _glow; // (made now, so it follows his voice from the first word)
+    if (widget.entry != SignInEntry.opening) {
+      _takeOver();
+      return;
+    }
     // A Nico handed back by another page (after signing out) starts afresh,
     // still out of sight: looking ahead, quiet, and without idle glances.
     // His look moves as on the Lesson screen's demo: the eyes lead, the
@@ -482,6 +533,51 @@ class _SignInScreenState extends State<SignInScreen>
     _at(_faceWaitMs, _beginIntro);
   }
 
+  /// Taken over from the carousel or the tutor page: they are in front of the
+  /// learner, as they were there, with their greeting and name. Nothing on
+  /// them changes: they go on.
+  void _takeOver() {
+    _look
+      ..autoGlances = false
+      ..natural = true;
+    _nico.handedOverMood = null;
+    _introBegun = true;
+    _intro.value = 1;
+    _captions.value = 1;
+    final welcome = _welcomeVoice.load().then((loaded) {
+      if (mounted) _welcomeLoaded = loaded;
+      return loaded;
+    });
+    if (widget.entry == SignInEntry.welcoming) {
+      // As soon as the welcome can be heard (or can't).
+      _voiceLoading = Future.value(false);
+      welcome.timeout(_takeOverPatience, onTimeout: () => false).then((_) {
+        if (mounted && _phase == _Phase.ready) _welcomeIn();
+      });
+      return;
+    }
+    _voiceLoading = _voice.load()
+      ..then((loaded) {
+        if (mounted) _voiceLoaded = loaded;
+      });
+    if (context.reduceMotion) {
+      _finishIntro();
+      _sayAtOnce();
+      return;
+    }
+    _at(_goOnMs, () {
+      _voiceLoading.timeout(_takeOverPatience, onTimeout: () => false).then((
+        _,
+      ) {
+        if (!mounted) return;
+        if (_voiceLoaded == true && _phase == _Phase.ready) {
+          _lipSync.expect();
+        }
+        _speak();
+      });
+    });
+  }
+
   /// His face shows: the intro starts, if it was waiting for it.
   void _faceShown() {
     if (mounted) _beginIntro();
@@ -496,9 +592,7 @@ class _SignInScreenState extends State<SignInScreen>
         _saidIt();
         return;
       }
-      _voice.play(
-        cues: [ClipCue(_greeting.invitationAt(_invitation.end), _saidIt)],
-      );
+      _voice.play(cues: [ClipCue(_inv(_invitation.end), _saidIt)]);
     });
   }
 
@@ -558,37 +652,35 @@ class _SignInScreenState extends State<SignInScreen>
       return;
     }
     final greeting = _greeting;
+    final opening = widget.entry == SignInEntry.opening;
     final timed = [
-      (
-        Duration(milliseconds: greeting.introAt - _captionLeadMs),
-        _showIntroduction,
-      ),
-      (greeting.invitationAt(_invitation.google - _captionLeadMs), _showLead),
-      (greeting.invitationAt(_invitation.facebook - _rowLeadMs), _openRow),
-      (greeting.invitationAt(_invitation.end), _saidIt),
+      if (opening)
+        (
+          Duration(milliseconds: greeting.introAt - _captionLeadMs),
+          _showIntroduction,
+        ),
+      (_inv(_invitation.google - _captionLeadMs), _showLead),
+      (_inv(_invitation.facebook - _rowLeadMs), _openRow),
+      (_inv(_invitation.end), _saidIt),
     ];
     _voice.play(
       cues: [
         for (final (at, run) in timed) ClipCue(at, run),
         ClipCue(
-          greeting.invitationAt(_invitation.google - _lookLeadMs),
+          _inv(_invitation.google - _lookLeadMs),
           () => _lookAtButtons(_namingDwell),
         ),
         // His face with his words (no stall timers: not for words unsaid).
-        ClipCue(
-          Duration(milliseconds: greeting.wordAt - _browLeadMs),
-          _browFlash,
-        ),
-        ClipCue(Duration(milliseconds: greeting.nameAt - _nodLeadMs), _nod),
-        // A long pause in the greeting take gets its one blink.
-        if (greeting.pauseAt case final at?)
-          ClipCue(Duration(milliseconds: at), _blinkInPause),
+        if (opening) ...[
+          ClipCue(Duration(milliseconds: greeting.browAt), _browFlash),
+          ClipCue(Duration(milliseconds: greeting.nodAt), _nod),
+          // A long pause in the greeting take gets its one blink.
+          if (greeting.pauseAt case final at?)
+            ClipCue(Duration(milliseconds: at), _blinkInPause),
+        ],
         // The invitation's one blink: in the pause of "an,", as his eyes
         // come back from the buttons.
-        ClipCue(
-          greeting.invitationAt(_invitation.lookBack + _pauseBlinkMs),
-          _blinkInPause,
-        ),
+        ClipCue(_inv(_invitation.lookBack + _pauseBlinkMs), _blinkInPause),
       ],
     );
     // If his voice stalls, the page doesn't wait for it.
@@ -600,6 +692,18 @@ class _SignInScreenState extends State<SignInScreen>
   /// The page's own times, when his voice can't set them: the brow flash as
   /// the greeting word rises, the nod as "Nico." comes in.
   void _keepTime() {
+    if (widget.entry != SignInEntry.opening) {
+      // The invitation's own times.
+      final inv = _invitation;
+      _at(
+        inv.google - _lookLeadMs,
+        () => _lookAtButtons(TutorLook.presentDwell),
+      );
+      _at(inv.google - _captionLeadMs, _showLead);
+      _at(inv.facebook - _rowLeadMs, _openRow);
+      _at(inv.end, _saidIt);
+      return;
+    }
     int fromNow(int ms) => ms - _speakMs;
     _at(fromNow(_greetingRiseMs - _browLeadMs), _browFlash);
     _at(fromNow(_wordsMs + 200 - _nodLeadMs), _nod);
@@ -743,6 +847,35 @@ class _SignInScreenState extends State<SignInScreen>
       if (mounted) action();
     }),
   );
+
+  /// Back to the carousel (once, and only while nobody is signing in): his
+  /// voice fades out, the buttons go, and the page hands him back as he is,
+  /// his greeting and name where they are.
+  Future<void> _goBack() async {
+    final back = widget.onBack;
+    if (back == null || _goingBack || _phase != _Phase.ready) return;
+    setState(() => _goingBack = true);
+    _stopLookingDown();
+    _toast?.dismiss();
+    unawaited(_voice.fadeOut());
+    _look
+      ..release()
+      ..autoGlances = false;
+    await Future<void>.delayed(context.motion(_backTime));
+    if (!mounted) return;
+    _lipSync.stop();
+    _nico.handedOverMood = _mood;
+    back();
+  }
+
+  /// The buttons going, on the way back to the carousel.
+  static const _backTime = Duration(milliseconds: 220);
+  bool _goingBack = false;
+
+  /// A swipe from the left edge on iOS: how wide the edge, how far.
+  static const _edge = 20.0;
+  static const _edgeSwipe = 60.0;
+  double _swipe = 0;
 
   /// Call inside setState.
   void _setBeat(TutorMood mood, Duration hold) {
@@ -898,11 +1031,11 @@ class _SignInScreenState extends State<SignInScreen>
     // rolls in, keeping their space so nothing shifts.
     Widget fadeForWelcome(Widget child) => AnimatedOpacity(
       opacity: welcome ? 0 : 1,
-      duration: context.motion(_GreetingWord._roll),
+      duration: context.motion(GreetingWord.roll),
       curve: AppMotion.curve,
       child: child,
     );
-    return Listener(
+    final page = Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (e) => _pointAt(e.position),
       onPointerMove: (e) => _pointAt(e.position),
@@ -960,7 +1093,7 @@ class _SignInScreenState extends State<SignInScreen>
                       progress: _greetingIn,
                       rise: 8,
                       fromScale: 0.96,
-                      child: _GreetingWord(
+                      child: GreetingWord(
                         text: welcome ? _welcome.text : _greeting.text,
                         wave: _wave,
                         source: _faceKey,
@@ -968,44 +1101,50 @@ class _SignInScreenState extends State<SignInScreen>
                     ),
                     const SizedBox(height: Space.xs),
                     fadeForWelcome(
-                      _Introduction(name: _tutor.name, words: _wordsIn),
+                      Introduction(name: _tutor.name, words: _wordsIn),
                     ),
                     const SizedBox(height: Space.xl),
                     fadeForWelcome(
-                      _SignInRow(
-                        key: _rowKey,
-                        open: _rowOpen,
-                        children: [
-                          for (final (i, provider)
-                              in SignInProvider.values.indexed)
-                            ScaleTransition(
-                              scale: _nudgeScale,
-                              child: Rise(
-                                progress: i == 0 ? _leadIn : _othersIn,
-                                fromScale: i == 0 ? 0.6 : 0.8,
-                                child: IgnorePointer(
-                                  ignoring: !_ready.contains(provider),
-                                  child: LightRing(
-                                    progress: _pingOf(i),
-                                    color: context.colors.primary,
-                                    reach: _pingReach,
-                                    strength: 0.7,
-                                    child: SignInButton(
-                                      provider: provider,
-                                      // One sign-in at a time: the other
-                                      // dims.
-                                      onPressed: _phase == _Phase.ready
-                                          ? () => _signIn(provider)
-                                          : null,
-                                      busy:
-                                          _phase == _Phase.busy &&
-                                          _busyWith == provider,
+                      AnimatedOpacity(
+                        // Back to the carousel: the buttons go first.
+                        opacity: _goingBack ? 0 : 1,
+                        duration: context.motion(_backTime),
+                        curve: AppMotion.curve,
+                        child: _SignInRow(
+                          key: _rowKey,
+                          open: _rowOpen,
+                          children: [
+                            for (final (i, provider)
+                                in SignInProvider.values.indexed)
+                              ScaleTransition(
+                                scale: _nudgeScale,
+                                child: Rise(
+                                  progress: i == 0 ? _leadIn : _othersIn,
+                                  fromScale: i == 0 ? 0.6 : 0.8,
+                                  child: IgnorePointer(
+                                    ignoring: !_ready.contains(provider),
+                                    child: LightRing(
+                                      progress: _pingOf(i),
+                                      color: context.colors.primary,
+                                      reach: _pingReach,
+                                      strength: 0.7,
+                                      child: SignInButton(
+                                        provider: provider,
+                                        // One sign-in at a time: the other
+                                        // dims.
+                                        onPressed: _phase == _Phase.ready
+                                            ? () => _signIn(provider)
+                                            : null,
+                                        busy:
+                                            _phase == _Phase.busy &&
+                                            _busyWith == provider,
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ],
@@ -1016,118 +1155,34 @@ class _SignInScreenState extends State<SignInScreen>
         ),
       ),
     );
-  }
-}
-
-/// German text for screen readers, so it's read with a German voice.
-AttributedString _german(String text) => AttributedString(
-  text,
-  attributes: [
-    LocaleStringAttribute(
-      range: TextRange(start: 0, end: text.length),
-      locale: const Locale('de'),
-    ),
-  ],
-);
-
-/// The greeting, big and in the accent colour. When it changes to the
-/// welcome, the new words roll in like an odometer: the old word up and out,
-/// the new one up from below; and they catch his [wave] of light as it
-/// passes ([CatchesLight]).
-class _GreetingWord extends StatelessWidget {
-  const _GreetingWord({
-    required this.text,
-    required this.wave,
-    required this.source,
-  });
-
-  final String text;
-  final Animation<double> wave;
-
-  /// The box his light leaves from.
-  final GlobalKey source;
-
-  static const _roll = Duration(milliseconds: 380);
-
-  @override
-  Widget build(BuildContext context) {
-    final ink = context.colors.primary;
-    final style = context.text.displaySmall?.copyWith(color: ink);
-    return Semantics(
-      attributedLabel: _german(text),
-      excludeSemantics: true,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(
-          minWidth: double.infinity,
-          minHeight: OrbSize.minTapTarget,
-        ),
-        child: ClipRect(
-          child: AnimatedSwitcher(
-            duration: context.motion(_roll),
-            switchInCurve: AppMotion.curve,
-            switchOutCurve: AppMotion.curve,
-            // A new builder each build, so the outgoing word is rebuilt with
-            // it and leaves upward.
-            transitionBuilder: (child, animation) {
-              final incoming = child.key == ValueKey(text);
-              return SlideTransition(
-                position: animation.drive(
-                  Tween(
-                    begin: Offset(0, incoming ? 0.7 : -0.7),
-                    end: Offset.zero,
-                  ),
-                ),
-                child: FadeTransition(opacity: animation, child: child),
-              );
-            },
-            child: FittedBox(
-              key: ValueKey(text),
-              fit: BoxFit.scaleDown,
-              child: CatchesLight(
-                wave: wave,
-                source: source,
-                ink: ink,
-                light: LightWave.onWords(ink, context.theme.brightness),
-                child: Text(text, maxLines: 1, softWrap: false, style: style),
+    if (widget.onBack == null) return page;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_goBack());
+      },
+      child: Stack(
+        children: [
+          page,
+          if (defaultTargetPlatform == TargetPlatform.iOS)
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: _edge,
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                excludeFromSemantics: true,
+                onHorizontalDragStart: (_) => _swipe = 0,
+                onHorizontalDragUpdate: (d) => _swipe += d.delta.dx,
+                onHorizontalDragEnd: (d) {
+                  if (_swipe > _edgeSwipe || (d.primaryVelocity ?? 0) > 400) {
+                    unawaited(_goBack());
+                  }
+                },
               ),
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// "Ich bin Nico.", arriving word by word like a caption.
-class _Introduction extends StatelessWidget {
-  const _Introduction({required this.name, required this.words});
-
-  final String name;
-  final List<Animation<double>> words;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = ['Ich', 'bin', '$name.'];
-    final style = context.text.headlineMedium;
-    final space =
-        MediaQuery.textScalerOf(context).scale(style?.fontSize ?? 28) * 0.27;
-    return Semantics(
-      attributedLabel: _german(text.join(' ')),
-      excludeSemantics: true,
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: space,
-          children: [
-            for (var i = 0; i < text.length; i++)
-              Rise(
-                progress: words[i],
-                rise: 6,
-                child: Text(text[i], style: style),
-              ),
-          ],
-        ),
+        ],
       ),
     );
   }

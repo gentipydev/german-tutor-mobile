@@ -3,6 +3,16 @@ import 'tutor.dart';
 /// Every text with a tutor's name in it, with the forms that go with the
 /// name: in one place, so no page can be about the wrong one.
 extension TutorTexts on Tutor {
+  // The carousel.
+  String get learnWith => 'Mit $name lernen';
+  String get learnWithEn => 'Learn with $name';
+  String get stayWith => 'Bei $name bleiben';
+  String get stayWithEn => 'Stay with $name';
+
+  /// "Emma, Tutorin, 2 von 2": who is in the middle, for screen readers.
+  String placeOf(int place, int count) =>
+      '$name, ${gender.noun}, $place von $count';
+
   // The tutor page.
   String get tapToTalk => 'Tap to start talking with $name';
   String get isThinking => '$name is thinking';

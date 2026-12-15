@@ -1,6 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 
 import '../live/viseme_estimator.dart';
+import '../screens/onboarding_lines.dart';
+import '../widgets/tutor_character.dart';
 import '../widgets/placement/tutor_outline.dart';
 import 'tutor_figure.dart';
 import 'tutor_lines.dart';
@@ -64,6 +68,25 @@ class Tutor {
 
   /// What they say from them.
   final TutorLines lines;
+
+  /// "Hallo! Ich bin Emma.": how they introduce themselves in the carousel at
+  /// this time of day, as a line like any other: a brow flash as they start, a
+  /// nod on their name, a blink in the greeting's long pause if it has one.
+  OnboardingLine introduction(DateTime now) {
+    final greeting = lines.greetings.at(now);
+    return OnboardingLine(
+      text: '${greeting.text} Ich bin $name.',
+      clip: greeting.aloneClip,
+      mouth: greeting.alone,
+      end: greeting.introEnd,
+      face: [
+        FaceCue(math.max(1, greeting.browAt), gesture: TutorGesture.browFlash),
+        if (greeting.pauseAt case final at?)
+          FaceCue(at, gesture: TutorGesture.blink),
+        FaceCue(greeting.nodAt, gesture: TutorGesture.nod),
+      ],
+    );
+  }
 
   @override
   String toString() => 'Tutor($id)';
