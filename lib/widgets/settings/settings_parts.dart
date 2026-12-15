@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
@@ -7,7 +11,8 @@ import '../notebook/notebook_parts.dart';
 import '../spoken_language.dart';
 
 /// One part of the settings ("Sprechen", "Ziele"): a heading screen readers
-/// hear as one, its English help for A0–A1, and its settings.
+/// hear as one, its English help for A0–A1, and its settings (a
+/// [SettingsCard]).
 class SettingsSection extends StatelessWidget {
   const SettingsSection({
     super.key,
@@ -24,7 +29,7 @@ class SettingsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: Space.md),
+    padding: const EdgeInsets.only(top: Space.lg),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -39,48 +44,485 @@ class SettingsSection extends StatelessWidget {
   );
 }
 
-/// One setting: its name, its English help for A0–A1, and its choices as
-/// chips that wrap onto more lines when the learner's text is large.
-class SettingGroup extends StatelessWidget {
-  const SettingGroup({
-    super.key,
-    required this.label,
-    required this.chips,
-    this.help,
-  });
+/// A part's settings on the app's glass, as the menu's and the notebook's
+/// cards are: a translucent fill, a hairline edge, no shadow. Its rows are
+/// parted by hairlines that start where their words do.
+class SettingsCard extends StatelessWidget {
+  const SettingsCard({super.key, required this.children});
 
-  /// Its name, in German; null: the section's heading names it.
-  final String? label;
-  final String? help;
-  final List<Widget> chips;
+  /// Its rows ([SettingRow]s).
+  final List<Widget> children;
+
+  static const radius = Radii.md;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    explicitChildNodes: true,
-    child: Padding(
+  Widget build(BuildContext context) {
+    final glass = AnswerChip.colorsFor(selected: false, scheme: context.colors);
+    const shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.all(radius),
+    );
+    return Padding(
       padding: const EdgeInsets.only(top: Space.sm),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (label case final label?)
-            GermanText(
-              label,
-              style: context.text.labelMedium?.copyWith(
-                color: context.colors.onSurfaceVariant,
-              ),
+      child: Container(
+        width: double.infinity,
+        clipBehavior: Clip.antiAlias,
+        decoration: ShapeDecoration(color: glass.fill, shape: shape),
+        // The edge on top: as the decoration it would pad the card by its
+        // width.
+        foregroundDecoration: ShapeDecoration(
+          shape: shape.copyWith(
+            side: BorderSide(color: glass.edge, width: glass.edgeWidth),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (i, row) in children.indexed) ...[
+              if (i > 0)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(
+                    start: SettingRow.inset,
+                  ),
+                  child: SizedBox(
+                    height: Hairline.shape,
+                    child: ColoredBox(color: glass.edge),
+                  ),
+                ),
+              row,
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One setting, as a row of its card: its name, under it what it's set to
+/// now (in the accent, as a picked chip's words), each with its English for
+/// A0–A1, and a chevron.
+///
+/// A tap on it opens its [choices] in its place ([open]): the value steps
+/// out, the chevron turns, and the choices come in under the name; they
+/// leave the same way. The page keeps one open at a time, and closes it
+/// after a pick.
+class SettingRow extends StatelessWidget {
+  const SettingRow({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.open,
+    required this.onToggle,
+    required this.choices,
+    this.help,
+    this.valueHelp,
+    this.valueLocale,
+    this.valueLines,
+  });
+
+  /// Its name, in German.
+  final String label;
+
+  /// [label] in English, for A0–A1; null: none.
+  final String? help;
+
+  /// What it's set to now, in German (or in [valueLocale]).
+  final String value;
+
+  /// [value] in English, for A0–A1; null: none.
+  final String? valueHelp;
+
+  /// The language [value] is in when it isn't German (a language named in
+  /// itself: "Español"), for screen readers.
+  final Locale? valueLocale;
+
+  /// At most this many lines of [value] and of [valueHelp] (a list of
+  /// topics); null: all of it.
+  final int? valueLines;
+
+  /// Its [choices] show, under the name, in the value's place.
+  final bool open;
+
+  /// A tap on it: open or close. Null: it takes no taps.
+  final VoidCallback? onToggle;
+
+  /// What it can be set to: [SettingOption]s, or [SettingChips].
+  final Widget choices;
+
+  /// Where its words start, from the card's edge.
+  static const inset = Space.md;
+
+  /// How long its choices take to come in and to leave.
+  static const openTime = AppMotion.enter;
+
+  /// Its head's least height: a full tap target.
+  static const minHeight = 52.0;
+
+  static const _padV = Space.sm + 2;
+
+  /// What screen readers say: "Sprechtempo: Automatisch · langsam" (only
+  /// the name while it's open, as its choices follow), in German, the
+  /// English after it for A0–A1.
+  AttributedString _spoken() {
+    final name = german(label);
+    final nameEn = help;
+    if (open) return nameEn == null ? name : name + english(', $nameEn');
+    final now = switch (valueLocale) {
+      final locale? => spoken(value, locale),
+      null => german(value),
+    };
+    final said = name + german(': ') + now;
+    return switch ((nameEn, valueHelp)) {
+      (final n?, final v?) => said + english(', $n: $v'),
+      (final n?, null) => said + english(', $n'),
+      (null, final v?) => said + english(', $v'),
+      (null, null) => said,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final help = this.help;
+    final valueHelp = this.valueHelp;
+    final head = Semantics(
+      container: true,
+      button: true,
+      expanded: open,
+      enabled: onToggle != null,
+      onTap: onToggle,
+      attributedLabel: _spoken(),
+      excludeSemantics: true,
+      child: _Pressable(
+        onTap: onToggle,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(
+            inset,
+            _padV,
+            Space.sm + 4,
+            _padV,
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: minHeight - 2 * _padV),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        label,
+                        style: context.text.bodyMedium?.copyWith(
+                          color: colors.onSurface,
+                        ),
+                      ),
+                      if (help != null) HelpLine(help),
+                      _Reveal(
+                        shown: !open,
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                value,
+                                maxLines: valueLines,
+                                overflow: valueLines == null
+                                    ? null
+                                    : TextOverflow.ellipsis,
+                                style: context.text.bodySmall?.copyWith(
+                                  color: colors.primary,
+                                ),
+                              ),
+                              if (valueHelp != null)
+                                HelpLine(valueHelp, maxLines: valueLines),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: Space.sm),
+                AnimatedRotation(
+                  turns: open ? 0.5 : 0,
+                  duration: context.motion(openTime),
+                  curve: AppMotion.settle,
+                  child: Icon(
+                    Icons.expand_more_rounded,
+                    size: 22,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ),
-          if (help case final help?) HelpLine(help),
-          const SizedBox(height: Space.xs),
-          // The chips' own margin lines them up with the words above.
-          Transform.translate(
-            offset: const Offset(-AnswerChip.margin, 0),
-            child: Wrap(children: chips),
+          ),
+        ),
+      ),
+    );
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          head,
+          _Reveal(
+            shown: open,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: Space.sm),
+              child: choices,
+            ),
           ),
         ],
       ),
+    );
+  }
+}
+
+/// One of a setting's choices, in its open row, on a line of its own: its
+/// words (German, or a language's name in itself, read in its own voice)
+/// with their English under them for A0–A1. The one picked has a check
+/// mark and the accent's ink, as a picked chip's words; no fill and no
+/// outline of its own.
+class SettingOption extends StatelessWidget {
+  const SettingOption({
+    super.key,
+    required this.text,
+    required this.selected,
+    required this.onPressed,
+    this.hint,
+    this.locale,
+  });
+
+  /// What it says, in German (or in [locale]).
+  final String text;
+
+  /// The same in English, under it; null: none.
+  final String? hint;
+
+  /// The language [text] is in, for screen readers, when it isn't German.
+  final Locale? locale;
+
+  final bool selected;
+  final VoidCallback? onPressed;
+
+  /// Where its words start: a step in from the row's name, so the choices
+  /// read as the name's.
+  static const indent = SettingRow.inset + Space.sm + 4;
+
+  /// Its least height: a full tap target.
+  static const minHeight = 44.0;
+
+  static const _padV = Space.sm + 2;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final hint = this.hint;
+    final said = switch (locale) {
+      final locale? => spoken(text, locale),
+      null => german(text),
+    };
+    final change = context.motion(AppMotion.quick);
+    return Semantics(
+      container: true,
+      button: true,
+      enabled: onPressed != null,
+      selected: selected,
+      inMutuallyExclusiveGroup: true,
+      onTap: onPressed,
+      attributedLabel: hint == null ? said : said + english(', $hint'),
+      excludeSemantics: true,
+      child: _Pressable(
+        onTap: onPressed,
+        haptic: true,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(
+            indent,
+            _padV,
+            Space.sm + 4,
+            _padV,
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: minHeight - 2 * _padV),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AnimatedDefaultTextStyle(
+                        duration: change,
+                        curve: AppMotion.curve,
+                        style: context.text.bodyMedium!.copyWith(
+                          color: selected ? colors.primary : colors.onSurface,
+                        ),
+                        child: Text(text),
+                      ),
+                      if (hint != null)
+                        AnimatedDefaultTextStyle(
+                          duration: change,
+                          curve: AppMotion.curve,
+                          style: context.text.bodySmall!.copyWith(
+                            color: selected
+                                ? colors.primary
+                                : colors.onSurfaceVariant,
+                          ),
+                          child: Text(hint),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: Space.sm),
+                AnimatedOpacity(
+                  opacity: selected ? 1 : 0,
+                  duration: change,
+                  curve: AppMotion.curve,
+                  child: Icon(
+                    Icons.check_rounded,
+                    size: 20,
+                    color: colors.primary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The interests in their open row: several can be picked, so they stay
+/// chips, wrapping onto more lines, lined up with the choices' words (their
+/// own margin taken off).
+class SettingChips extends StatelessWidget {
+  const SettingChips({super.key, required this.chips});
+
+  final List<Widget> chips;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsetsDirectional.fromSTEB(
+      SettingOption.indent - AnswerChip.margin,
+      0,
+      Space.sm,
+      0,
     ),
+    child: Wrap(children: chips),
   );
+}
+
+/// What a finger presses in a card: a faint tint of the accent while it's
+/// down, then [onTap] (with a light tick, for a pick).
+class _Pressable extends StatefulWidget {
+  const _Pressable({
+    required this.onTap,
+    required this.child,
+    this.haptic = false,
+  });
+
+  final VoidCallback? onTap;
+  final bool haptic;
+  final Widget child;
+
+  @override
+  State<_Pressable> createState() => _PressableState();
+}
+
+class _PressableState extends State<_Pressable> {
+  bool _down = false;
+
+  void _press(bool down) {
+    if (_down != down) setState(() => _down = down);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final onTap = widget.onTap;
+    final scheme = context.colors;
+    final tint = scheme.primary.withValues(
+      alpha: scheme.brightness == Brightness.dark ? 0.12 : 0.07,
+    );
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      onTapDown: onTap == null ? null : (_) => _press(true),
+      onTapUp: onTap == null ? null : (_) => _press(false),
+      onTapCancel: onTap == null ? null : () => _press(false),
+      onTap: onTap == null
+          ? null
+          : () {
+              if (widget.haptic) {
+                unawaited(HapticFeedback.selectionClick());
+              }
+              onTap();
+            },
+      child: AnimatedContainer(
+        duration: context.motion(AppMotion.quick),
+        curve: AppMotion.curve,
+        color: _down ? tint : tint.withValues(alpha: 0),
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+/// [child] while [shown]: it comes in growing down from its top as it fades
+/// in, on the page's one way to move, and leaves shrinking back up as it
+/// fades. What's leaving takes no taps, and screen readers skip it.
+class _Reveal extends StatelessWidget {
+  const _Reveal({required this.shown, required this.child});
+
+  final bool shown;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+    duration: context.motion(SettingRow.openTime),
+    switchInCurve: AppMotion.settle,
+    // Leaving runs backwards: flipped, it starts quick and lands softly too.
+    switchOutCurve: AppMotion.settle.flipped,
+    layoutBuilder: (current, previous) => Stack(
+      alignment: AlignmentDirectional.topStart,
+      children: [...previous, ?current],
+    ),
+    transitionBuilder: (child, animation) => SizeTransition(
+      sizeFactor: animation,
+      alignment: AlignmentDirectional.topStart,
+      child: FadeTransition(
+        opacity: animation,
+        child: _Leaving(animation: animation, child: child),
+      ),
+    ),
+    child: shown
+        ? KeyedSubtree(key: const ValueKey(true), child: child)
+        : const SizedBox(key: ValueKey(false), width: double.infinity),
+  );
+}
+
+/// [child], untouchable and unheard while [animation] runs it out.
+class _Leaving extends AnimatedWidget {
+  const _Leaving({required Animation<double> animation, required this.child})
+    : super(listenable: animation);
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = (listenable as Animation<double>).status;
+    final leaving =
+        status == AnimationStatus.reverse ||
+        status == AnimationStatus.dismissed;
+    return IgnorePointer(
+      ignoring: leaving,
+      child: ExcludeSemantics(excluding: leaving, child: child),
+    );
+  }
 }
 
 /// The quiet line that opens the settings: changes apply from the next

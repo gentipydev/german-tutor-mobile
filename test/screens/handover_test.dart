@@ -32,6 +32,7 @@ import 'package:german_tutor_mobile/widgets/hub/hub_card.dart';
 import 'package:german_tutor_mobile/widgets/hub/hub_view.dart';
 import 'package:german_tutor_mobile/widgets/orb_waves.dart';
 import 'package:german_tutor_mobile/widgets/page_switch.dart';
+import 'package:german_tutor_mobile/widgets/settings/settings_parts.dart';
 import 'package:german_tutor_mobile/widgets/sign_in_button.dart';
 import 'package:german_tutor_mobile/widgets/tutor_character.dart';
 import 'package:german_tutor_mobile/widgets/tutor_orb.dart';
@@ -1618,12 +1619,13 @@ void main() {
           expect(_face(tester).handingOver, isFalse);
           expect(_face(tester).mood, TutorMood.neutral);
 
-          // A change: he nods, and stays where he is.
-          final speed = find.byWidgetPredicate(
-            (w) => w is AnswerChip && w.text == 'Normal',
+          // A change: he nods, and stays where he is. Its row opens first,
+          // in its place.
+          final speedRow = find.byWidgetPredicate(
+            (w) => w is SettingRow && w.label == 'Sprechtempo',
           );
           await tester.scrollUntilVisible(
-            speed.first,
+            speedRow,
             80,
             scrollable: find
                 .byWidgetPredicate(
@@ -1632,14 +1634,29 @@ void main() {
                 )
                 .last,
           );
+          await tester.pump();
+          await tester.tap(
+            find.descendant(of: speedRow, matching: find.text('Sprechtempo')),
+          );
+          for (var t = 0; t < 900; t += 16) {
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+          final speed = find.descendant(
+            of: speedRow,
+            matching: find.byWidgetPredicate(
+              (w) => w is SettingOption && w.text == 'Normal',
+            ),
+          );
+          await tester.ensureVisible(speed);
           // Scrolled, the portrait has gone up into the bar: small, still
           // him.
           await tester.pump(const Duration(milliseconds: 16));
           final inBar = tester.getRect(_nico);
           expect(inBar.width, lessThan(place.width));
           expect(inBar.top, lessThan(place.top));
-          await tester.tap(speed.first);
-          for (var t = 0; t < 600; t += 16) {
+          await tester.tap(speed);
+          // The pick, and its row closing after it.
+          for (var t = 0; t < 1000; t += 16) {
             await tester.pump(const Duration(milliseconds: 16));
             expect(tester.getRect(_nico), inBar);
           }

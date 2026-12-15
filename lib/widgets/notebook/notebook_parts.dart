@@ -63,10 +63,13 @@ class GermanText extends StatelessWidget {
 
 /// The small English line for A0–A1 learners (NOTEBOOK_HANDOFF.md §1.9).
 class HelpLine extends StatelessWidget {
-  const HelpLine(this.text, {super.key, this.textAlign});
+  const HelpLine(this.text, {super.key, this.textAlign, this.maxLines});
 
   final String text;
   final TextAlign? textAlign;
+
+  /// At most this many lines, the rest cut with "…"; null: all of it.
+  final int? maxLines;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -75,6 +78,8 @@ class HelpLine extends StatelessWidget {
     child: Text(
       text,
       textAlign: textAlign,
+      maxLines: maxLines,
+      overflow: maxLines == null ? null : TextOverflow.ellipsis,
       style: context.text.bodySmall?.copyWith(
         color: context.colors.onSurfaceVariant,
       ),

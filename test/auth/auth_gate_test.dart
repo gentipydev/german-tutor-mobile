@@ -33,6 +33,7 @@ import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/topics/topic_store.dart';
 import 'package:german_tutor_mobile/widgets/hub/hub_button.dart';
 import 'package:german_tutor_mobile/widgets/hub/hub_card.dart';
+import 'package:german_tutor_mobile/widgets/settings/settings_parts.dart';
 import 'package:german_tutor_mobile/widgets/answer_chip.dart';
 import 'package:german_tutor_mobile/widgets/sign_in_button.dart';
 import 'package:german_tutor_mobile/widgets/tutor_character.dart';
@@ -783,11 +784,25 @@ void main() {
       // A1: the English help.
       expect(find.text('Changes apply from the next conversation.'), findsOne);
 
-      await tester.tap(
-        find
-            .byWidgetPredicate((w) => w is AnswerChip && w.text == 'Normal')
-            .first,
+      // Its row opened, then the pick.
+      final speedRow = find.byWidgetPredicate(
+        (w) => w is SettingRow && w.label == 'Sprechtempo',
       );
+      await tester.ensureVisible(speedRow);
+      await tester.pump();
+      await tester.tap(
+        find.descendant(of: speedRow, matching: find.text('Sprechtempo')),
+      );
+      await _frames(tester, 900);
+      final speed = find.descendant(
+        of: speedRow,
+        matching: find.byWidgetPredicate(
+          (w) => w is SettingOption && w.text == 'Normal',
+        ),
+      );
+      await tester.ensureVisible(speed);
+      await tester.pump();
+      await tester.tap(speed);
       await _frames(tester, 500);
       expect(run.patches.last, {
         'preferences': {'speaking_pace': 'normal'},

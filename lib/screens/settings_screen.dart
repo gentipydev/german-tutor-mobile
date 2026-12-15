@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../settings/learner_settings.dart';
@@ -37,11 +38,15 @@ import '../widgets/tutor_stage.dart';
 ///
 /// What's on it: who teaches ("Tutor wechseln" opens the carousel), how
 /// they speak and explain, a daily goal, interests, the theme and signing
-/// out. Each preference that can be left to the tutor offers "Automatisch"
-/// first, with what that means for this learner now (the backend's
-/// `automatic`). A change shows and saves at once ([SettingsStore]); one
-/// that isn't saved goes back, with a quiet line at the top of the band,
-/// where another line says changes apply from the next conversation.
+/// out. Each setting is a row of a glass card that says what it's set to
+/// now ([SettingRow]); a tap opens its choices in its place, one row at a
+/// time, and a pick closes it again (2026-12-15: fifty chips at once were
+/// too heavy). Each preference that can be left to the tutor offers
+/// "Automatisch" first, with what that means for this learner now (the
+/// backend's `automatic`). A change shows and saves at once
+/// ([SettingsStore]); one that isn't saved goes back, with a quiet line at
+/// the bottom of the band, and a line at the top of the list says changes
+/// apply from the next conversation.
 ///
 /// A calm page: the tutor never speaks here. They nod at a change (at most
 /// every [_nodGap]), look encouraging for a while when the daily goal goes
@@ -85,6 +90,10 @@ class SettingsScreen extends StatefulWidget {
   static const signingOut = 'Wird abgemeldet …';
   static const noGoal = 'Kein festes Ziel';
   static const noGoalEn = 'No fixed goal';
+  static const interests = 'Interessen';
+  static const interestsEn = 'Interests';
+  static const noInterests = 'Noch keine';
+  static const noInterestsEn = 'None yet';
 
   /// "Automatisch · langsam": what automatic means now ([now], inline), if
   /// the backend said.
@@ -115,6 +124,14 @@ class _SettingsScreenState extends State<SettingsScreen>
   /// They look at what is touched at most this often.
   static const _lookGap = Duration(milliseconds: 2500);
   static const _lookDwell = Duration(milliseconds: 900);
+
+  /// A pick's check mark lands, then its row closes after this long.
+  static const _pickBeat = AppMotion.standard;
+
+  /// An opened row is brought into view this long after it's open (its
+  /// opening starts a frame after the tap), with this much room around it.
+  static const _revealAfter = Duration(milliseconds: 100);
+  static const _revealRoom = Space.sm;
 
   /// A swipe from the left edge on iOS: how wide the edge, how far.
   static const _edge = 20.0;
@@ -154,7 +171,12 @@ class _SettingsScreenState extends State<SettingsScreen>
   bool _leaving = false, _signingOut = false;
   double _swipe = 0;
 
-  /// What the learner touches, to look at: each setting's chips, and the
+  /// The row whose choices show, by its name below ("pace"); null: none.
+  /// One at a time.
+  String? _openRow;
+  Timer? _closeWait, _revealWait;
+
+  /// What the learner touches, to look at: each setting's row, and the
   /// buttons.
   final _keys = <String, GlobalKey>{};
   GlobalKey _key(String name) =>
@@ -234,6 +256,10 @@ class _SettingsScreenState extends State<SettingsScreen>
     if (oldWidget.store != widget.store) {
       oldWidget.store.removeListener(_onStore);
       widget.store.addListener(_onStore);
+      // Someone else's settings: all of them shut.
+      _closeWait?.cancel();
+      _revealWait?.cancel();
+      _openRow = null;
       unawaited(widget.store.show());
     }
   }
@@ -293,13 +319,91 @@ class _SettingsScreenState extends State<SettingsScreen>
     );
   }
 
+  // ---- Rows ------------------------------------------------------------------
+
+  /// A tap on the row [where]: its choices open (and any other row's
+  /// close), or close if they show.
+  void _toggle(String where) {
+    if (_leaving || _signingOut) return;
+    _closeWait?.cancel();
+    _revealWait?.cancel();
+    final opening = _openRow != where;
+    setState(() => _openRow = opening ? where : null);
+    if (opening) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _reveal(where));
+    }
+  }
+
+  /// A pick in the row [where]: its check mark lands, then the row closes
+  /// and says what's picked now.
+  void _closeSoon(String where) {
+    _closeWait?.cancel();
+    _closeWait = Timer(_pickBeat, () {
+      if (mounted && _openRow == where) setState(() => _openRow = null);
+    });
+  }
+
+  /// Once the row [where] has opened: scrolled just enough to show the last
+  /// of its choices; a row taller than the list brings its name to the top.
+  /// Either way with a little room ([_revealRoom]), so its card's edge shows.
+  /// Measured a moment after it's open ([_revealAfter]), at its full height.
+  void _reveal(String where) {
+    _revealWait?.cancel();
+    if (!mounted) return;
+    final after = context.reduceMotion
+        ? Duration.zero
+        : SettingRow.openTime + _revealAfter;
+    _revealWait = Timer(after, () {
+      final row = _key(where).currentContext;
+      if (!mounted || _leaving || _openRow != where || row == null) return;
+      final box = row.findRenderObject();
+      if (box is! RenderBox || !box.hasSize || !_scroll.hasClients) return;
+      final viewport = RenderAbstractViewport.maybeOf(box);
+      if (viewport == null) return;
+      final position = _scroll.position;
+      final double target;
+      if (box.size.height + 2 * _revealRoom > position.viewportDimension) {
+        target = viewport.getOffsetToReveal(box, 0).offset - _revealRoom;
+      } else {
+        final end = viewport.getOffsetToReveal(box, 1).offset + _revealRoom;
+        // Already in view: nothing moves.
+        if (position.pixels >= end) return;
+        target = end;
+      }
+      final to = target.clamp(
+        position.minScrollExtent,
+        position.maxScrollExtent,
+      );
+      if ((to - position.pixels).abs() < 0.5) return;
+      if (context.reduceMotion) {
+        _scroll.jumpTo(to);
+      } else {
+        unawaited(
+          _scroll.animateTo(
+            to,
+            duration: AppMotion.standard,
+            curve: AppMotion.settle,
+          ),
+        );
+      }
+    });
+  }
+
   // ---- Changes ---------------------------------------------------------------
 
-  /// [setting] to [value], from the chips at [where].
-  void _set(Setting setting, Object? value, String where) {
+  /// [setting] to [value], from the row at [where]; a row of one pick
+  /// closes after it ([closes]), even if it was picked already.
+  void _set(
+    Setting setting,
+    Object? value,
+    String where, {
+    bool closes = true,
+  }) {
     if (_leaving || _signingOut) return;
     final before = _store.settings?[setting];
-    if (!_store.change(setting, value)) return;
+    final changed = _store.change(setting, value);
+    if (closes) _closeSoon(where);
+    if (!changed) return;
     _lookAt(_key(where));
     _nod();
     if (setting == Setting.dailyGoal &&
@@ -308,14 +412,16 @@ class _SettingsScreenState extends State<SettingsScreen>
     }
   }
 
+  /// Interests: several can be picked, so their row stays open.
   void _toggleInterest(String wire) {
     final topics = [...?_store.settings?.topics];
     if (!topics.remove(wire)) topics.add(wire);
-    _set(Setting.topics, topics, 'topics');
+    _set(Setting.topics, topics, 'topics', closes: false);
   }
 
   void _setTheme(Brightness brightness) {
     if (_leaving || _signingOut) return;
+    _closeSoon('theme');
     if (context.theme.brightness == brightness) return;
     ThemeModeScope.choose(context, brightness);
     _lookAt(_key('theme'));
@@ -368,6 +474,9 @@ class _SettingsScreenState extends State<SettingsScreen>
     _carryTimer?.cancel();
     _momentTimer?.cancel();
     _nodWait?.cancel();
+    // The page stays still as it leaves: an open row stays open.
+    _closeWait?.cancel();
+    _revealWait?.cancel();
     _look
       ..tapped(duration: Duration.zero)
       ..interestIn(null)
@@ -416,6 +525,8 @@ class _SettingsScreenState extends State<SettingsScreen>
     _momentTimer?.cancel();
     _nodWait?.cancel();
     _lookWait?.cancel();
+    _closeWait?.cancel();
+    _revealWait?.cancel();
     _store.removeListener(_onStore);
     if (!_leaving) {
       // Gone without leaving (signed out, a session that ended): nothing of
@@ -643,10 +754,39 @@ class _SettingsScreenState extends State<SettingsScreen>
     );
   }
 
+  /// The row at [where], open while it's the one ([_openRow]).
+  SettingRow _row(
+    String where, {
+    required String label,
+    required String? help,
+    required String value,
+    required String? valueHelp,
+    required Widget choices,
+    Locale? valueLocale,
+    int? valueLines,
+  }) => SettingRow(
+    key: _key(where),
+    label: label,
+    help: help,
+    value: value,
+    valueHelp: valueHelp,
+    valueLocale: valueLocale,
+    valueLines: valueLines,
+    open: _openRow == where,
+    onToggle: () => _toggle(where),
+    choices: choices,
+  );
+
+  /// A row's choices, one under the other.
+  static Widget _options(List<Widget> options) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: MainAxisSize.min,
+    children: options,
+  );
+
   Widget _learnerSections(LearnerSettings settings) {
     final help = settings.help;
-    final hints = _hints(help);
-    Widget choices(
+    SettingRow choices(
       Setting setting,
       String where,
       List<SettingChoice> options, {
@@ -658,33 +798,37 @@ class _SettingsScreenState extends State<SettingsScreen>
       final autoChoice = auto == null
           ? null
           : options.where((o) => o.wire == auto).firstOrNull;
-      return SettingGroup(
-        key: _key(where),
+      final picked = options.where((o) => o.wire == now).firstOrNull;
+      final automatic = SettingsScreen.automaticLabel(
+        autoChoice == null ? null : _inline(autoChoice.label),
+      );
+      final automaticEn = SettingsScreen.automaticLabelEn(
+        autoChoice?.english.toLowerCase(),
+      );
+      return _row(
+        where,
         label: label,
         help: help ? labelEn : null,
-        chips: [
-          AnswerChip(
-            text: SettingsScreen.automaticLabel(
-              autoChoice == null ? null : _inline(autoChoice.label),
-            ),
-            hint: hints
-                ? SettingsScreen.automaticLabelEn(
-                    autoChoice?.english.toLowerCase(),
-                  )
-                : null,
+        // One the backend has that isn't offered here: as it says it.
+        value: picked?.label ?? (now == null ? automatic : '$now'),
+        valueHelp: !help
+            ? null
+            : picked?.english ?? (now == null ? automaticEn : null),
+        choices: _options([
+          SettingOption(
+            text: automatic,
+            hint: help ? automaticEn : null,
             selected: now == null,
-            exclusive: true,
             onPressed: () => _set(setting, null, where),
           ),
           for (final option in options)
-            AnswerChip(
+            SettingOption(
               text: option.label,
-              hint: hints ? option.english : null,
+              hint: help ? option.english : null,
               selected: now == option.wire,
-              exclusive: true,
               onPressed: () => _set(setting, option.wire, where),
             ),
-        ],
+        ]),
       );
     }
 
@@ -695,19 +839,23 @@ class _SettingsScreenState extends State<SettingsScreen>
           title: 'Sprechen',
           help: help ? 'Speaking' : null,
           children: [
-            choices(
-              Setting.pace,
-              'pace',
-              SpeakingPace.values,
-              label: 'Sprechtempo',
-              labelEn: 'Speaking pace',
-            ),
-            choices(
-              Setting.address,
-              'address',
-              Address.values,
-              label: 'Anrede',
-              labelEn: 'Informal or formal German',
+            SettingsCard(
+              children: [
+                choices(
+                  Setting.pace,
+                  'pace',
+                  SpeakingPace.values,
+                  label: 'Sprechtempo',
+                  labelEn: 'Speaking pace',
+                ),
+                choices(
+                  Setting.address,
+                  'address',
+                  Address.values,
+                  label: 'Anrede',
+                  labelEn: 'Informal or formal German',
+                ),
+              ],
             ),
           ],
         ),
@@ -715,38 +863,47 @@ class _SettingsScreenState extends State<SettingsScreen>
           title: 'Erklärungen',
           help: help ? 'Explanations' : null,
           children: [
-            _languages(settings, hints: hints),
-            choices(
-              Setting.explanationAmount,
-              'amount',
-              ExplanationAmount.values,
-              label: 'Wie oft in dieser Sprache',
-              labelEn: 'How often in that language',
-            ),
-            choices(
-              Setting.corrections,
-              'corrections',
-              Corrections.values,
-              label: 'Korrekturen',
-              labelEn: 'How mistakes are corrected',
+            SettingsCard(
+              children: [
+                _languages(settings),
+                choices(
+                  Setting.explanationAmount,
+                  'amount',
+                  ExplanationAmount.values,
+                  label: 'Wie oft in dieser Sprache',
+                  labelEn: 'How often in that language',
+                ),
+                choices(
+                  Setting.corrections,
+                  'corrections',
+                  Corrections.values,
+                  label: 'Korrekturen',
+                  labelEn: 'How mistakes are corrected',
+                ),
+              ],
             ),
           ],
         ),
         SettingsSection(
           title: 'Ziele',
           help: help ? 'Goals' : null,
-          children: [_dailyGoal(settings, hints: hints)],
+          children: [
+            SettingsCard(children: [_dailyGoal(settings)]),
+          ],
         ),
         SettingsSection(
           title: 'Themen',
           help: help ? 'Topics to talk about' : null,
-          children: [_interests(settings, hints: hints)],
+          children: [
+            SettingsCard(children: [_interests(settings)]),
+          ],
         ),
       ],
     );
   }
 
-  Widget _languages(LearnerSettings settings, {required bool hints}) {
+  SettingRow _languages(LearnerSettings settings) {
+    final help = settings.help;
     final now = settings[Setting.explanationsIn] as String?;
     final auto = settings.automatic[Setting.explanationsIn];
     final languages = [
@@ -756,64 +913,75 @@ class _SettingsScreenState extends State<SettingsScreen>
         ExplanationLanguage.of(now),
     ];
     final autoLanguage = auto == null ? null : ExplanationLanguage.of(auto);
-    return SettingGroup(
-      key: _key('language'),
+    final picked = now == null ? null : ExplanationLanguage.of(now);
+    final automatic = SettingsScreen.automaticLabel(autoLanguage?.german);
+    final automaticEn = SettingsScreen.automaticLabelEn(autoLanguage?.english);
+    // Its English for A0–A1, unless its own name is the English one.
+    String? inEnglish(ExplanationLanguage language) =>
+        help && language.own != language.english ? language.english : null;
+    return _row(
+      'language',
       label: 'Sprache',
-      help: settings.help ? 'Language for explanations' : null,
-      chips: [
-        AnswerChip(
-          text: SettingsScreen.automaticLabel(autoLanguage?.german),
-          hint: hints
-              ? SettingsScreen.automaticLabelEn(autoLanguage?.english)
-              : null,
+      help: help ? 'Language for explanations' : null,
+      value: picked?.own ?? automatic,
+      valueLocale: picked?.locale,
+      valueHelp: picked == null
+          ? (help ? automaticEn : null)
+          : inEnglish(picked),
+      choices: _options([
+        SettingOption(
+          text: automatic,
+          hint: help ? automaticEn : null,
           selected: now == null,
-          exclusive: true,
           onPressed: () => _set(Setting.explanationsIn, null, 'language'),
         ),
         for (final language in languages)
-          AnswerChip(
+          SettingOption(
             text: language.own,
             locale: language.locale,
-            hint: hints && language.own != language.english
-                ? language.english
-                : null,
+            hint: inEnglish(language),
             selected: now == language.code,
-            exclusive: true,
             onPressed: () =>
                 _set(Setting.explanationsIn, language.code, 'language'),
           ),
-      ],
+      ]),
     );
   }
 
-  Widget _dailyGoal(LearnerSettings settings, {required bool hints}) {
+  SettingRow _dailyGoal(LearnerSettings settings) {
+    final help = settings.help;
     final now = settings.dailyGoal;
     final steps = {...dailyGoalSteps, ?now}.toList()..sort();
-    return SettingGroup(
-      key: _key('goal'),
+    // Minutes read the same in English: only "no goal" has its own.
+    final noGoalEn = help ? SettingsScreen.noGoalEn : null;
+    return _row(
+      'goal',
       label: 'Pro Tag',
-      help: settings.help ? 'Minutes a day' : null,
-      chips: [
-        AnswerChip(
+      help: help ? 'Minutes a day' : null,
+      value: now == null ? SettingsScreen.noGoal : '$now Min.',
+      valueHelp: now == null ? noGoalEn : null,
+      choices: _options([
+        SettingOption(
           text: SettingsScreen.noGoal,
-          hint: hints ? SettingsScreen.noGoalEn : null,
+          hint: noGoalEn,
           selected: now == null,
-          exclusive: true,
           onPressed: () => _set(Setting.dailyGoal, null, 'goal'),
         ),
         for (final minutes in steps)
-          AnswerChip(
+          SettingOption(
             text: '$minutes Min.',
-            hint: hints ? '$minutes min' : null,
             selected: now == minutes,
-            exclusive: true,
             onPressed: () => _set(Setting.dailyGoal, minutes, 'goal'),
           ),
-      ],
+      ]),
     );
   }
 
-  Widget _interests(LearnerSettings settings, {required bool hints}) {
+  /// Interests: the only setting with several picks, so its choices stay
+  /// chips; the row says which are picked, in the order they were.
+  SettingRow _interests(LearnerSettings settings) {
+    final help = settings.help;
+    final hints = _hints(help);
     final topics = settings.topics;
     // Topics the backend keeps that aren't offered stay, and can be taken
     // away.
@@ -821,35 +989,52 @@ class _SettingsScreenState extends State<SettingsScreen>
       for (final topic in topics)
         if (Interest.byWire(topic) == null) topic,
     ];
-    return SettingGroup(
-      key: _key('topics'),
-      label: null,
-      chips: [
-        for (final interest in Interest.values)
-          AnswerChip(
-            text: interest.label,
-            hint: hints ? interest.english : null,
-            selected: topics.contains(interest.wire),
-            onPressed: () => _toggleInterest(interest.wire),
-          ),
-        for (final topic in others)
-          AnswerChip(
-            text: topic.replaceAll('_', ' '),
-            selected: true,
-            onPressed: () => _toggleInterest(topic),
-          ),
-      ],
+    String named(String topic) => topic.replaceAll('_', ' ');
+    final names = [
+      for (final topic in topics) Interest.byWire(topic)?.label ?? named(topic),
+    ];
+    final namesEn = [
+      for (final topic in topics)
+        Interest.byWire(topic)?.english ?? named(topic),
+    ];
+    return _row(
+      'topics',
+      label: SettingsScreen.interests,
+      help: help ? SettingsScreen.interestsEn : null,
+      value: names.isEmpty ? SettingsScreen.noInterests : names.join(', '),
+      valueHelp: !help
+          ? null
+          : namesEn.isEmpty
+          ? SettingsScreen.noInterestsEn
+          : namesEn.join(', '),
+      valueLines: 2,
+      choices: SettingChips(
+        chips: [
+          for (final interest in Interest.values)
+            AnswerChip(
+              text: interest.label,
+              hint: hints ? interest.english : null,
+              selected: topics.contains(interest.wire),
+              onPressed: () => _toggleInterest(interest.wire),
+            ),
+          for (final topic in others)
+            AnswerChip(
+              text: named(topic),
+              selected: true,
+              onPressed: () => _toggleInterest(topic),
+            ),
+        ],
+      ),
     );
   }
 
-  /// The English under each chip, for A0–A1, unless the text is set large
-  /// (as onboarding's answers).
+  /// The English under each topic's chip, for A0–A1, unless the text is set
+  /// large (as onboarding's answers).
   bool _hints(bool help) =>
       help && MediaQuery.textScalerOf(context).scale(14) / 14 < 1.15;
 
   Widget _appSection(bool help) {
     final dark = context.theme.brightness == Brightness.dark;
-    final hints = _hints(help);
     // Signing out, all of it steps back but its button.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -859,24 +1044,28 @@ class _SettingsScreenState extends State<SettingsScreen>
           child: SettingsSection(
             title: 'App',
             children: [
-              SettingGroup(
-                key: _key('theme'),
-                label: 'Darstellung',
-                help: help ? 'Appearance' : null,
-                chips: [
-                  AnswerChip(
-                    text: 'Hell',
-                    hint: hints ? 'Light' : null,
-                    selected: !dark,
-                    exclusive: true,
-                    onPressed: () => _setTheme(Brightness.light),
-                  ),
-                  AnswerChip(
-                    text: 'Dunkel',
-                    hint: hints ? 'Dark' : null,
-                    selected: dark,
-                    exclusive: true,
-                    onPressed: () => _setTheme(Brightness.dark),
+              SettingsCard(
+                children: [
+                  _row(
+                    'theme',
+                    label: 'Darstellung',
+                    help: help ? 'Appearance' : null,
+                    value: dark ? 'Dunkel' : 'Hell',
+                    valueHelp: help ? (dark ? 'Dark' : 'Light') : null,
+                    choices: _options([
+                      SettingOption(
+                        text: 'Hell',
+                        hint: help ? 'Light' : null,
+                        selected: !dark,
+                        onPressed: () => _setTheme(Brightness.light),
+                      ),
+                      SettingOption(
+                        text: 'Dunkel',
+                        hint: help ? 'Dark' : null,
+                        selected: dark,
+                        onPressed: () => _setTheme(Brightness.dark),
+                      ),
+                    ]),
                   ),
                 ],
               ),

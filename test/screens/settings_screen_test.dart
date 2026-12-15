@@ -202,28 +202,56 @@ Future<void> _settle(WidgetTester tester) async {
 TutorCharacter _face(WidgetTester tester) =>
     tester.widget<TutorCharacter>(find.byType(TutorCharacter));
 
-Finder _chip(String text) =>
-    find.byWidgetPredicate((w) => w is AnswerChip && w.text == text);
+/// Every setting's row, by its name, top to bottom.
+const _rows = [
+  'Sprechtempo',
+  'Anrede',
+  'Sprache',
+  'Wie oft in dieser Sprache',
+  'Korrekturen',
+  'Pro Tag',
+  'Interessen',
+  'Darstellung',
+];
 
-/// The chip saying [text] in the group of [label] ("Sprechtempo").
-Finder _chipIn(String label, String text) => find.descendant(
-  of: find.byWidgetPredicate(
+/// The row of the setting called [label] ("Sprechtempo").
+Finder _row(String label) =>
+    find.byWidgetPredicate((w) => w is SettingRow && w.label == label);
+
+SettingRow _rowOf(WidgetTester tester, String label) =>
+    tester.widget<SettingRow>(_row(label));
+
+/// What [label]'s row says it's set to.
+String _value(WidgetTester tester, String label) => _rowOf(tester, label).value;
+
+/// The choice saying [text] in [label]'s row, while it's open: one of its
+/// options, or an interest's chip.
+Finder _choice(String label, String text) => find.descendant(
+  of: _row(label),
+  matching: find.byWidgetPredicate(
     (w) =>
-        w is SettingGroup &&
-        (w.label == label || (label == '' && w.label == null)),
+        (w is SettingOption && w.text == text) ||
+        (w is AnswerChip && w.text == text),
   ),
-  matching: _chip(text),
 );
 
-bool _picked(WidgetTester tester, Finder chip) =>
-    tester.widget<AnswerChip>(chip).selected;
+bool _picked(WidgetTester tester, Finder choice) =>
+    switch (tester.widget(choice)) {
+      final SettingOption option => option.selected,
+      final AnswerChip chip => chip.selected,
+      final other => throw StateError('not a choice: $other'),
+    };
+
+/// The settings' own list.
+Finder get _list => find
+    .byWidgetPredicate(
+      (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+    )
+    .last;
 
 /// The settings' own list, scrolled until [finder] shows.
 Future<void> _scrollTo(WidgetTester tester, Finder finder) async {
-  final lists = find.byWidgetPredicate(
-    (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
-  );
-  await tester.scrollUntilVisible(finder, 80, scrollable: lists.last);
+  await tester.scrollUntilVisible(finder, 80, scrollable: _list);
   await tester.pump();
 }
 
@@ -231,6 +259,31 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
   await _scrollTo(tester, finder);
   await tester.tap(finder);
   await tester.pump();
+}
+
+/// Through a row's opening or closing, and the scroll that shows it.
+Future<void> _rowSettles(WidgetTester tester) async {
+  for (var t = 0; t < 900; t += 50) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+/// A tap on [label]'s row, where its name is.
+Future<void> _tapRow(WidgetTester tester, String label) =>
+    _tap(tester, find.descendant(of: _row(label), matching: find.text(label)));
+
+/// [label]'s row opened, if it isn't, with its choices in.
+Future<void> _openRow(WidgetTester tester, String label) async {
+  await _scrollTo(tester, _row(label));
+  if (_rowOf(tester, label).open) return;
+  await _tapRow(tester, label);
+  await _rowSettles(tester);
+}
+
+/// [text] picked in [label]'s row, opening it first if it isn't open.
+Future<void> _choose(WidgetTester tester, String label, String text) async {
+  await _openRow(tester, label);
+  await _tap(tester, _choice(label, text));
 }
 
 /// Every word on the page.
@@ -241,7 +294,8 @@ Iterable<String> _words(WidgetTester tester) => [
     w.text.toPlainText(),
 ];
 
-/// Every change the page makes, the chip to tap, and the patch it sends.
+/// Every change the page makes: the row, the choice to tap, and the patch
+/// it sends. Each row then says the choice.
 final _changes = <(String label, String chip, Map<String, Object?> patch)>[
   (
     'Sprechtempo',
@@ -280,7 +334,7 @@ final _changes = <(String label, String chip, Map<String, Object?> patch)>[
   ),
   ('Pro Tag', '20 Min.', {'daily_goal_minutes': 20}),
   (
-    '',
+    'Interessen',
     'Musik',
     {
       'topics': ['music'],
@@ -300,33 +354,33 @@ void main() {
       ('Wie oft in dieser Sprache', 'Automatisch · bei Bedarf'),
       ('Korrekturen', 'Automatisch · gründlich'),
     ]) {
-      final chips = tester
-          .widgetList<AnswerChip>(
+      // The row says it, closed ...
+      expect(_value(tester, label), auto, reason: label);
+      // ... and open, it's the first choice, picked.
+      await _openRow(tester, label);
+      final options = tester
+          .widgetList<SettingOption>(
             find.descendant(
-              of: find.byWidgetPredicate(
-                (w) => w is SettingGroup && w.label == label,
-              ),
-              matching: find.byType(AnswerChip),
+              of: _row(label),
+              matching: find.byType(SettingOption),
             ),
           )
           .toList();
-      expect(chips.first.text, auto, reason: label);
-      expect(chips.first.selected, isTrue, reason: label);
-      expect(chips.skip(1).where((c) => c.selected), isEmpty, reason: label);
-      expect(chips.every((c) => c.exclusive), isTrue, reason: label);
+      expect(options.first.text, auto, reason: label);
+      expect(options.first.selected, isTrue, reason: label);
+      expect(options.skip(1).where((o) => o.selected), isEmpty, reason: label);
     }
     // The daily goal can't be automatic: it can be left open.
-    expect(_picked(tester, _chipIn('Pro Tag', 'Kein festes Ziel')), isTrue);
+    expect(_value(tester, 'Pro Tag'), SettingsScreen.noGoal);
     await tester.pump(const Duration(seconds: 4));
   });
 
   testWidgets('A1: slow, often, gentle on automatic', (tester) async {
     await _open(tester);
     await _settle(tester);
-    expect(_chip('Automatisch · langsam'), findsOneWidget);
-    expect(_chip('Automatisch · oft'), findsOneWidget);
-    await _scrollTo(tester, _chip('Automatisch · sanft'));
-    expect(_chip('Automatisch · sanft'), findsOneWidget);
+    expect(_value(tester, 'Sprechtempo'), 'Automatisch · langsam');
+    expect(_value(tester, 'Wie oft in dieser Sprache'), 'Automatisch · oft');
+    expect(_value(tester, 'Korrekturen'), 'Automatisch · sanft');
     await tester.pump(const Duration(seconds: 4));
   });
 
@@ -334,46 +388,301 @@ void main() {
       'just "Automatisch"', (tester) async {
     await _open(tester, backend: _Backend(withAutomatic: false));
     await _settle(tester);
-    expect(_chipIn('Sprechtempo', 'Automatisch'), findsOneWidget);
-    expect(_chipIn('Sprache', 'Automatisch'), findsOneWidget);
+    expect(_value(tester, 'Sprechtempo'), 'Automatisch');
+    expect(_value(tester, 'Sprache'), 'Automatisch');
+    await _openRow(tester, 'Sprechtempo');
+    expect(_picked(tester, _choice('Sprechtempo', 'Automatisch')), isTrue);
     await tester.pump(const Duration(seconds: 4));
   });
 
-  testWidgets('what the learner chose shows picked', (tester) async {
-    await _open(
+  group('the rows', () {
+    testWidgets('at rest, no choice is on the page: each row says what '
+        'it\'s set to', (tester) async {
+      await _open(
+        tester,
+        backend: _Backend(
+          level: 'B1',
+          preferences: {
+            'speaking_pace': 'slow',
+            'address': 'sie',
+            'explanations_in': 'tr',
+            'explanation_amount': 'often',
+            'corrections': 'light',
+          },
+          topics: ['music', 'gardening'],
+          dailyGoal: 25,
+        ),
+      );
+      await _settle(tester);
+      expect(find.byType(SettingOption), findsNothing);
+      expect(find.byType(AnswerChip), findsNothing);
+      for (final (label, value) in const [
+        ('Sprechtempo', 'Langsam'),
+        ('Anrede', 'Formell'),
+        ('Sprache', 'Türkçe'),
+        ('Wie oft in dieser Sprache', 'Oft'),
+        ('Korrekturen', 'Sanft'),
+        // A goal off the steps, and a topic not offered, as they are.
+        ('Pro Tag', '25 Min.'),
+        ('Interessen', 'Musik, gardening'),
+        ('Darstellung', 'Hell'),
+      ]) {
+        await _scrollTo(tester, _row(label));
+        expect(_value(tester, label), value, reason: label);
+        expect(_rowOf(tester, label).open, isFalse, reason: label);
+      }
+      expect(find.byType(SettingRow), findsNWidgets(_rows.length));
+      expect(find.byType(SettingOption), findsNothing);
+      // A language named in itself is read in its own voice.
+      expect(_rowOf(tester, 'Sprache').valueLocale, const Locale('tr'));
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('what the learner chose shows picked when its row opens', (
       tester,
-      backend: _Backend(
-        level: 'B1',
-        preferences: {
-          'speaking_pace': 'slow',
-          'address': 'sie',
-          'explanations_in': 'tr',
-          'explanation_amount': 'often',
-          'corrections': 'light',
-        },
-        topics: ['music', 'gardening'],
-        dailyGoal: 25,
-      ),
-    );
-    await _settle(tester);
-    expect(_picked(tester, _chipIn('Sprechtempo', 'Langsam')), isTrue);
-    expect(_picked(tester, _chipIn('Anrede', 'Formell')), isTrue);
-    expect(_picked(tester, _chipIn('Sprache', 'Türkçe')), isTrue);
-    expect(
-      _picked(tester, _chipIn('Wie oft in dieser Sprache', 'Oft')),
-      isTrue,
-    );
-    expect(_picked(tester, _chipIn('Korrekturen', 'Sanft')), isTrue);
-    expect(
-      _picked(tester, _chipIn('Sprechtempo', 'Automatisch · normal')),
-      isFalse,
-    );
-    // A goal off the steps, and a topic not offered, stay as they are.
-    expect(_picked(tester, _chipIn('Pro Tag', '25 Min.')), isTrue);
-    expect(_picked(tester, _chipIn('', 'Musik')), isTrue);
-    expect(_picked(tester, _chipIn('', 'gardening')), isTrue);
-    expect(_picked(tester, _chipIn('', 'Reisen')), isFalse);
-    await tester.pump(const Duration(seconds: 4));
+    ) async {
+      await _open(
+        tester,
+        backend: _Backend(
+          level: 'B1',
+          preferences: {
+            'speaking_pace': 'slow',
+            'address': 'sie',
+            'explanations_in': 'tr',
+            'explanation_amount': 'often',
+            'corrections': 'light',
+          },
+          topics: ['music', 'gardening'],
+          dailyGoal: 25,
+        ),
+      );
+      await _settle(tester);
+      for (final (label, picked) in const [
+        ('Sprechtempo', 'Langsam'),
+        ('Anrede', 'Formell'),
+        ('Sprache', 'Türkçe'),
+        ('Wie oft in dieser Sprache', 'Oft'),
+        ('Korrekturen', 'Sanft'),
+        ('Pro Tag', '25 Min.'),
+      ]) {
+        await _openRow(tester, label);
+        expect(_picked(tester, _choice(label, picked)), isTrue, reason: label);
+        final others = tester
+            .widgetList<SettingOption>(
+              find.descendant(
+                of: _row(label),
+                matching: find.byType(SettingOption),
+              ),
+            )
+            .where((o) => o.selected && o.text != picked);
+        expect(others, isEmpty, reason: label);
+      }
+      await _openRow(tester, 'Interessen');
+      expect(_picked(tester, _choice('Interessen', 'Musik')), isTrue);
+      expect(_picked(tester, _choice('Interessen', 'gardening')), isTrue);
+      expect(_picked(tester, _choice('Interessen', 'Reisen')), isFalse);
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('one row is open at a time; a tap on its name closes it; '
+        'screen readers hear it open and what it says', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await _open(tester);
+      await _settle(tester);
+      final name = find.descendant(
+        of: _row('Sprechtempo'),
+        matching: find.text('Sprechtempo'),
+      );
+      expect(
+        tester.getSemantics(name),
+        isSemantics(
+          label:
+              'Sprechtempo: Automatisch · langsam, Speaking pace: '
+              'Automatic · slow',
+          isButton: true,
+          hasExpandedState: true,
+          isExpanded: false,
+        ),
+      );
+
+      // Opened where it is: it fits under the portrait, so nothing scrolls.
+      await tester.tap(name);
+      await tester.pump();
+      await _rowSettles(tester);
+      expect(tester.state<ScrollableState>(_list).position.pixels, 0);
+      expect(_rowOf(tester, 'Sprechtempo').open, isTrue);
+      expect(find.byType(SettingOption), findsNWidgets(4));
+      expect(
+        tester.getSemantics(name),
+        isSemantics(
+          label: 'Sprechtempo, Speaking pace',
+          isButton: true,
+          hasExpandedState: true,
+          isExpanded: true,
+        ),
+      );
+      expect(
+        tester.getSemantics(_choice('Sprechtempo', 'Langsam')),
+        isSemantics(
+          label: 'Langsam, Slow',
+          isButton: true,
+          isInMutuallyExclusiveGroup: true,
+          isSelected: false,
+        ),
+      );
+
+      // Another opens: the first closes.
+      await _openRow(tester, 'Anrede');
+      expect(_rowOf(tester, 'Anrede').open, isTrue);
+      expect(_rowOf(tester, 'Sprechtempo').open, isFalse);
+      expect(
+        find.descendant(
+          of: _row('Sprechtempo'),
+          matching: find.byType(SettingOption),
+        ),
+        findsNothing,
+      );
+      expect(find.byType(SettingOption), findsNWidgets(3));
+
+      // A tap on its name closes it, nothing picked.
+      await _tapRow(tester, 'Anrede');
+      await _rowSettles(tester);
+      expect(_rowOf(tester, 'Anrede').open, isFalse);
+      expect(find.byType(SettingOption), findsNothing);
+      semantics.dispose();
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('a pick shows at once, then its row closes and says it', (
+      tester,
+    ) async {
+      final page = await _open(tester);
+      await _settle(tester);
+      await _choose(tester, 'Korrekturen', 'Gründlich');
+      expect(_picked(tester, _choice('Korrekturen', 'Gründlich')), isTrue);
+      expect(page.backend.patches, hasLength(1));
+      // The check mark lands first.
+      expect(_rowOf(tester, 'Korrekturen').open, isTrue);
+      await tester.pump(const Duration(milliseconds: 320));
+      expect(_rowOf(tester, 'Korrekturen').open, isFalse);
+      await _rowSettles(tester);
+      expect(find.byType(SettingOption), findsNothing);
+      expect(_value(tester, 'Korrekturen'), 'Gründlich');
+
+      // What's picked already closes it too, and saves nothing.
+      await _choose(tester, 'Korrekturen', 'Gründlich');
+      await tester.pump(const Duration(milliseconds: 320));
+      expect(_rowOf(tester, 'Korrekturen').open, isFalse);
+      expect(page.backend.patches, hasLength(1));
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('interests: the row stays open through several picks, and '
+        'says which; "Noch keine" without any', (tester) async {
+      await _open(tester);
+      await _settle(tester);
+      expect(_value(tester, 'Interessen'), SettingsScreen.noInterests);
+      expect(
+        _rowOf(tester, 'Interessen').valueHelp,
+        SettingsScreen.noInterestsEn,
+      );
+      await _openRow(tester, 'Interessen');
+      await _tap(tester, _choice('Interessen', 'Musik'));
+      await _tap(tester, _choice('Interessen', 'Reisen'));
+      await tester.pump(const Duration(seconds: 1));
+      expect(_rowOf(tester, 'Interessen').open, isTrue);
+      expect(_value(tester, 'Interessen'), 'Musik, Reisen');
+      expect(_rowOf(tester, 'Interessen').valueHelp, 'Music, Travel');
+      // Closed by its name, it says them.
+      await _tapRow(tester, 'Interessen');
+      await _rowSettles(tester);
+      expect(find.byType(AnswerChip), findsNothing);
+      expect(
+        find.descendant(
+          of: _row('Interessen'),
+          matching: find.text('Musik, Reisen'),
+        ),
+        findsOneWidget,
+      );
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('a row opened low on the screen scrolls its choices into '
+        'view; one taller than the list brings its name to the top', (
+      tester,
+    ) async {
+      await _open(tester, size: const Size(375, 667));
+      await _settle(tester);
+      final list = tester.getRect(_list);
+      ScrollPosition position() =>
+          tester.state<ScrollableState>(_list).position;
+      // Not scrolled: the row shows, low on the screen.
+      expect(position().pixels, 0);
+      expect(tester.getRect(_row('Sprechtempo')).bottom, lessThan(list.bottom));
+      await tester.tap(
+        find.descendant(
+          of: _row('Sprechtempo'),
+          matching: find.text('Sprechtempo'),
+        ),
+      );
+      await tester.pump();
+      await _rowSettles(tester);
+      // Opened, it scrolled just enough for its last choice, and a little
+      // room under it.
+      expect(position().pixels, greaterThan(0));
+      expect(
+        tester.getRect(_row('Sprechtempo')).bottom,
+        moreOrLessEquals(list.bottom - 8, epsilon: 0.5),
+      );
+      expect(
+        tester.getRect(_choice('Sprechtempo', 'Natürlich')).bottom,
+        lessThan(list.bottom),
+      );
+
+      // Thirteen languages, more than the list holds: shown lower down,
+      // and opened, the name goes to the top.
+      await _scrollTo(tester, _row('Sprache'));
+      await tester.timedDrag(
+        _list,
+        const Offset(0, 160),
+        const Duration(milliseconds: 600),
+      );
+      await _rowSettles(tester);
+      expect(tester.getRect(_row('Sprache')).top, greaterThan(list.top + 100));
+      await tester.tap(
+        find.descendant(of: _row('Sprache'), matching: find.text('Sprache')),
+      );
+      await tester.pump();
+      await _rowSettles(tester);
+      expect(tester.getRect(_row('Sprache')).height, greaterThan(list.height));
+      expect(
+        tester.getRect(_row('Sprache')).top,
+        moreOrLessEquals(list.top + 8, epsilon: 0.5),
+      );
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('with reduce motion, rows open and close at once', (
+      tester,
+    ) async {
+      await _open(tester, reduceMotion: true);
+      await _settle(tester);
+      final closed = tester.getSize(_row('Sprechtempo')).height;
+      await _tapRow(tester, 'Sprechtempo');
+      await tester.pump();
+      final open = tester.getSize(_row('Sprechtempo')).height;
+      expect(open, greaterThan(closed));
+      expect(find.byType(SettingOption), findsNWidgets(4));
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.getSize(_row('Sprechtempo')).height, open);
+
+      await _tap(tester, _choice('Sprechtempo', 'Normal'));
+      // The check mark's beat, then shut at once.
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
+      expect(tester.getSize(_row('Sprechtempo')).height, closed);
+      await tester.pump(const Duration(seconds: 4));
+    });
   });
 
   group('each change', () {
@@ -382,14 +691,16 @@ void main() {
         final page = await _open(tester);
         await _settle(tester);
         final hold = page.backend.hold = Completer<void>();
-        await _tap(tester, _chipIn(label, chip));
+        await _choose(tester, label, chip);
         // Shown before the backend answers.
-        expect(_picked(tester, _chipIn(label, chip)), isTrue);
+        expect(_picked(tester, _choice(label, chip)), isTrue);
+        expect(_value(tester, label), chip);
         expect(page.backend.patches, [patch]);
         hold.complete();
         await page.store.settled;
         await tester.pump();
-        expect(_picked(tester, _chipIn(label, chip)), isTrue);
+        await _rowSettles(tester);
+        expect(_value(tester, label), chip);
         expect(find.text(SettingsUnsavedLine.text), findsNothing);
         await tester.pump(const Duration(seconds: 4));
       });
@@ -399,17 +710,17 @@ void main() {
       ) async {
         final page = await _open(tester);
         await _settle(tester);
-        final before = _picked(tester, _chipIn(label, chip));
+        final before = _value(tester, label);
         page.backend
           ..failing = true
           ..hold = Completer<void>();
-        await _tap(tester, _chipIn(label, chip));
-        expect(_picked(tester, _chipIn(label, chip)), !before);
+        await _choose(tester, label, chip);
+        expect(_value(tester, label), chip);
         page.backend.hold!.complete();
         await page.store.settled;
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 400));
-        expect(_picked(tester, _chipIn(label, chip)), before);
+        await _rowSettles(tester);
+        expect(_value(tester, label), before);
         // Pinned at the bottom, over the list, wherever it is scrolled (the
         // header beside the portrait stays where it is).
         expect(find.text(SettingsUnsavedLine.text), findsOneWidget);
@@ -436,7 +747,8 @@ void main() {
         backend: _Backend(preferences: {'corrections': 'thorough'}),
       );
       await _settle(tester);
-      await _tap(tester, _chipIn('Korrekturen', 'Automatisch · sanft'));
+      expect(_value(tester, 'Korrekturen'), 'Gründlich');
+      await _choose(tester, 'Korrekturen', 'Automatisch · sanft');
       await page.store.settled;
       await tester.pump();
       expect(page.backend.patches, [
@@ -444,11 +756,13 @@ void main() {
           'preferences': {'corrections': null},
         },
       ]);
-      expect(_picked(tester, _chipIn('Korrekturen', 'Gründlich')), isFalse);
+      expect(_picked(tester, _choice('Korrekturen', 'Gründlich')), isFalse);
       expect(
-        _picked(tester, _chipIn('Korrekturen', 'Automatisch · sanft')),
+        _picked(tester, _choice('Korrekturen', 'Automatisch · sanft')),
         isTrue,
       );
+      await _rowSettles(tester);
+      expect(_value(tester, 'Korrekturen'), 'Automatisch · sanft');
       await tester.pump(const Duration(seconds: 4));
     });
 
@@ -459,10 +773,11 @@ void main() {
         backend: _Backend(topics: ['gardening']),
       );
       await _settle(tester);
-      await _tap(tester, _chipIn('', 'Reisen'));
-      await _tap(tester, _chipIn('', 'Musik'));
-      await _tap(tester, _chipIn('', 'Reisen'));
-      await _tap(tester, _chipIn('', 'gardening'));
+      await _openRow(tester, 'Interessen');
+      await _tap(tester, _choice('Interessen', 'Reisen'));
+      await _tap(tester, _choice('Interessen', 'Musik'));
+      await _tap(tester, _choice('Interessen', 'Reisen'));
+      await _tap(tester, _choice('Interessen', 'gardening'));
       await page.store.settled;
       await tester.pump();
       expect(page.backend.patches, [
@@ -480,7 +795,8 @@ void main() {
         },
       ]);
       expect(page.backend.topics, ['music']);
-      expect(_chipIn('', 'gardening'), findsNothing);
+      expect(_choice('Interessen', 'gardening'), findsNothing);
+      expect(_value(tester, 'Interessen'), 'Musik');
       await tester.pump(const Duration(seconds: 4));
     });
 
@@ -491,17 +807,15 @@ void main() {
       page.backend
         ..failing = true
         ..hold = Completer<void>();
-      await _tap(tester, _chipIn('Sprechtempo', 'Normal'));
-      await _tap(tester, _chipIn('Sprechtempo', 'Natürlich'));
-      expect(_picked(tester, _chipIn('Sprechtempo', 'Natürlich')), isTrue);
+      await _choose(tester, 'Sprechtempo', 'Normal');
+      await _choose(tester, 'Sprechtempo', 'Natürlich');
+      expect(_picked(tester, _choice('Sprechtempo', 'Natürlich')), isTrue);
       page.backend.hold!.complete();
       await page.store.settled;
       await tester.pump();
+      await _rowSettles(tester);
       // Both failed: back to what the backend has (automatic).
-      expect(
-        _picked(tester, _chipIn('Sprechtempo', 'Automatisch · langsam')),
-        isTrue,
-      );
+      expect(_value(tester, 'Sprechtempo'), 'Automatisch · langsam');
       expect(page.backend.patches, hasLength(2));
 
       // The first fails, the second goes through: the second stays.
@@ -549,20 +863,33 @@ void main() {
       final gestures = <TutorGesture>[];
       final sub = _face(tester).gestures!.listen(gestures.add);
       addTearDown(sub.cancel);
-      await _tap(tester, _chipIn('Sprechtempo', 'Normal'));
+      // Opening a row changes nothing: no nod. Opened where it is, not
+      // scrolled, its choices are under him.
+      await tester.tap(
+        find.descendant(
+          of: _row('Sprechtempo'),
+          matching: find.text('Sprechtempo'),
+        ),
+      );
+      await tester.pump();
+      await _rowSettles(tester);
+      expect(gestures, isEmpty);
+      await tester.tap(_choice('Sprechtempo', 'Normal'));
+      await tester.pump();
       expect(gestures, [TutorGesture.nod]);
       // Under him: he looks down at it (up is positive).
       await tester.pump(const Duration(milliseconds: 200));
       expect(page.presence.look.target.dy, lessThan(0));
-      await tester.pump(const Duration(milliseconds: 800));
-      await _tap(tester, _chipIn('Sprechtempo', 'Langsam'));
+      // About 1.6 s after the nod: none.
+      await tester.pump(const Duration(milliseconds: 500));
+      await _choose(tester, 'Sprechtempo', 'Langsam');
       expect(gestures, [TutorGesture.nod]);
       await tester.pump(const Duration(milliseconds: 1800));
-      await _tap(tester, _chipIn('Sprechtempo', 'Natürlich'));
+      await _choose(tester, 'Sprechtempo', 'Natürlich');
       expect(gestures, [TutorGesture.nod, TutorGesture.nod]);
       // A tap on what's already picked changes nothing: no nod.
       await tester.pump(const Duration(seconds: 3));
-      await _tap(tester, _chipIn('Sprechtempo', 'Natürlich'));
+      await _choose(tester, 'Sprechtempo', 'Natürlich');
       expect(gestures, hasLength(2));
       expect(gestures.every((g) => g == TutorGesture.nod), isTrue);
       await tester.pump(const Duration(seconds: 4));
@@ -572,18 +899,18 @@ void main() {
         'goes down', (tester) async {
       await _open(tester, backend: _Backend(dailyGoal: 10));
       await _settle(tester);
-      await _tap(tester, _chipIn('Pro Tag', '15 Min.'));
+      await _choose(tester, 'Pro Tag', '15 Min.');
       expect(_face(tester).mood, TutorMood.encouraging);
       await tester.pump(const Duration(milliseconds: 2900));
       expect(_face(tester).mood, TutorMood.encouraging);
       await tester.pump(const Duration(milliseconds: 200));
       expect(_face(tester).mood, TutorMood.neutral);
-      await _tap(tester, _chipIn('Pro Tag', '5 Min.'));
+      await _choose(tester, 'Pro Tag', '5 Min.');
       expect(_face(tester).mood, TutorMood.neutral);
-      await _tap(tester, _chipIn('Pro Tag', 'Kein festes Ziel'));
+      await _choose(tester, 'Pro Tag', 'Kein festes Ziel');
       expect(_face(tester).mood, TutorMood.neutral);
       // From none, any goal is up.
-      await _tap(tester, _chipIn('Pro Tag', '5 Min.'));
+      await _choose(tester, 'Pro Tag', '5 Min.');
       expect(_face(tester).mood, TutorMood.encouraging);
       await tester.pump(const Duration(seconds: 4));
     });
@@ -602,7 +929,7 @@ void main() {
       );
       expect(tester.widget<FadeTransition>(bar.first).opacity.value, 1);
       await _settle(tester);
-      await _tap(tester, _chipIn('Sprechtempo', 'Normal'));
+      await _choose(tester, 'Sprechtempo', 'Normal');
       await tester.pump(const Duration(milliseconds: 300));
       expect(gestures, isEmpty);
       expect(page.presence.look.target, Offset.zero);
@@ -625,15 +952,39 @@ void main() {
         ('Erklärungen', 'Explanations'),
         ('Ziele', 'Goals'),
         ('Themen', 'Topics to talk about'),
+        ('Interessen', 'Interests'),
         ('Darstellung', 'Appearance'),
       ]) {
         await _scrollTo(tester, find.text(german));
         expect(find.text(english), findsOneWidget, reason: german);
       }
-      // And under each choice.
-      expect(_chip('Natürlich'), findsOneWidget);
-      final natural = tester.widget<AnswerChip>(_chip('Natürlich'));
+      // Under what each row says ...
+      expect(_rowOf(tester, 'Darstellung').valueHelp, 'Light');
+      await _scrollTo(tester, _row('Sprechtempo'));
+      expect(_rowOf(tester, 'Sprechtempo').valueHelp, 'Automatic · slow');
+      // ... and under each choice, at any text size.
+      await _openRow(tester, 'Sprechtempo');
+      final natural = tester.widget<SettingOption>(
+        _choice('Sprechtempo', 'Natürlich'),
+      );
       expect(natural.hint, 'Natural');
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('A1, text set large: English under choices, none in the '
+        'topics\' chips (as onboarding\'s answers)', (tester) async {
+      await _open(tester, textScale: 1.3);
+      await _settle(tester);
+      await _openRow(tester, 'Anrede');
+      expect(
+        tester.widget<SettingOption>(_choice('Anrede', 'Formell')).hint,
+        'Formal',
+      );
+      await _openRow(tester, 'Interessen');
+      expect(
+        tester.widget<AnswerChip>(_choice('Interessen', 'Musik')).hint,
+        isNull,
+      );
       await tester.pump(const Duration(seconds: 4));
     });
 
@@ -641,6 +992,20 @@ void main() {
       await _open(tester, backend: _Backend(level: 'B1'));
       await _settle(tester);
       expect(find.byType(HelpLine), findsNothing);
+      for (final label in _rows) {
+        await _scrollTo(tester, _row(label));
+        final row = _rowOf(tester, label);
+        expect(row.help, isNull, reason: label);
+        expect(row.valueHelp, isNull, reason: label);
+      }
+      await _openRow(tester, 'Sprache');
+      expect(
+        tester
+            .widgetList<SettingOption>(find.byType(SettingOption))
+            .map((o) => o.hint),
+        everyElement(isNull),
+      );
+      await _openRow(tester, 'Interessen');
       expect(
         tester
             .widgetList<AnswerChip>(find.byType(AnswerChip))
@@ -656,15 +1021,21 @@ void main() {
       await _open(tester);
       await _settle(tester);
       final address = RegExp(r'\b(du|dich|dir|dein\w*|Sie|Ihnen|Ihr\w*)\b');
-      final list = find.byWidgetPredicate(
-        (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
-      );
-      for (var i = 0; i < 12; i++) {
+      void check() {
         for (final words in _words(tester)) {
           expect(address.hasMatch(words), isFalse, reason: words);
         }
-        await tester.drag(list.last, const Offset(0, -200));
+      }
+
+      for (var i = 0; i < 12; i++) {
+        check();
+        await tester.drag(_list, const Offset(0, -200));
         await tester.pump();
+      }
+      // And every row's choices.
+      for (final label in _rows) {
+        await _openRow(tester, label);
+        check();
       }
       await tester.pump(const Duration(seconds: 4));
     });
@@ -673,12 +1044,18 @@ void main() {
         'voice', (tester) async {
       await _open(tester, backend: _Backend(level: 'B1'));
       await _settle(tester);
-      final chip = tester.widget<AnswerChip>(_chipIn('Sprache', 'Español'));
+      await _openRow(tester, 'Sprache');
+      final chip = tester.widget<SettingOption>(_choice('Sprache', 'Español'));
       expect(chip.locale, const Locale('es'));
-      final german = tester.widget<AnswerChip>(
-        _chipIn('Sprache', 'Automatisch · Englisch'),
+      final german = tester.widget<SettingOption>(
+        _choice('Sprache', 'Automatisch · Englisch'),
       );
       expect(german.locale, isNull);
+      // Picked, the row says it in its own voice too.
+      await _tap(tester, _choice('Sprache', 'Español'));
+      await _rowSettles(tester);
+      expect(_value(tester, 'Sprache'), 'Español');
+      expect(_rowOf(tester, 'Sprache').valueLocale, const Locale('es'));
       await tester.pump(const Duration(seconds: 4));
     });
 
@@ -718,7 +1095,7 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(find.text('Nico'), findsOneWidget);
       await _scrollTo(tester, find.text(SettingsScreen.signOut));
-      expect(find.text('Hell'), findsOneWidget);
+      expect(_value(tester, 'Darstellung'), 'Hell');
       backend.hold!.complete();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
@@ -752,14 +1129,18 @@ void main() {
       await _settle(tester);
       BuildContext page() => tester.element(find.byType(TutorCharacter));
       expect(Theme.of(page()).brightness, Brightness.light);
-      await _scrollTo(tester, _chipIn('Darstellung', 'Hell'));
-      expect(_picked(tester, _chipIn('Darstellung', 'Hell')), isTrue);
-      await _tap(tester, _chipIn('Darstellung', 'Dunkel'));
+      await _scrollTo(tester, _row('Darstellung'));
+      expect(_value(tester, 'Darstellung'), 'Hell');
+      await _openRow(tester, 'Darstellung');
+      expect(_picked(tester, _choice('Darstellung', 'Hell')), isTrue);
+      await _tap(tester, _choice('Darstellung', 'Dunkel'));
       await tester.pump(const Duration(milliseconds: 400));
       expect(Theme.of(page()).brightness, Brightness.dark);
-      expect(_picked(tester, _chipIn('Darstellung', 'Dunkel')), isTrue);
+      await _rowSettles(tester);
+      expect(_rowOf(tester, 'Darstellung').open, isFalse);
+      expect(_value(tester, 'Darstellung'), 'Dunkel');
       await tester.pump(const Duration(seconds: 3));
-      await _tap(tester, _chipIn('Darstellung', 'Hell'));
+      await _choose(tester, 'Darstellung', 'Hell');
       await tester.pump(const Duration(milliseconds: 400));
       expect(Theme.of(page()).brightness, Brightness.light);
       await tester.pump(const Duration(seconds: 4));
@@ -784,7 +1165,7 @@ void main() {
       expect(find.text(SettingsScreen.signingOut), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(gestures, [TutorGesture.nod]);
-      expect(dimmed(find.text('Hell')), lessThan(1));
+      expect(dimmed(find.text('Darstellung')), lessThan(1));
       expect(dimmed(find.text('App')), lessThan(1));
       // Only its own button stays as it is.
       expect(
@@ -804,9 +1185,10 @@ void main() {
       );
       // Taps do nothing meanwhile.
       await tester.tap(find.text(SettingsScreen.signingOut));
-      await tester.tap(_chipIn('Darstellung', 'Dunkel'), warnIfMissed: false);
+      await tester.tap(find.text('Darstellung'), warnIfMissed: false);
       await tester.pump(const Duration(milliseconds: 100));
       expect(page.signOuts, 1);
+      expect(_rowOf(tester, 'Darstellung').open, isFalse);
       expect(page.backend.patches, isEmpty);
       await tester.binding.handlePopRoute();
       await tester.pump(const Duration(milliseconds: 500));
@@ -817,7 +1199,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text(SettingsScreen.signOut), findsOneWidget);
-      expect(dimmed(find.text('Hell')), 1);
+      expect(dimmed(find.text('Darstellung')), 1);
       await tester.pump(const Duration(seconds: 4));
     });
 
@@ -827,7 +1209,7 @@ void main() {
       await _open(tester, switching: false, signOut: false);
       await _settle(tester);
       expect(find.text(SettingsScreen.switchTutor), findsNothing);
-      await _scrollTo(tester, find.text('Hell'));
+      await _scrollTo(tester, find.text('Darstellung'));
       expect(find.text(SettingsScreen.signOut), findsNothing);
       await tester.pump(const Duration(seconds: 4));
     });
@@ -838,7 +1220,7 @@ void main() {
         'back, their blinks held, mood handed over', (tester) async {
       final page = await _open(tester, handedOver: null);
       await _settle(tester);
-      await _tap(tester, _chipIn('Pro Tag', '10 Min.'));
+      await _choose(tester, 'Pro Tag', '10 Min.');
       expect(_face(tester).mood, TutorMood.encouraging);
       await tester.tap(find.byTooltip('Zurück'));
       await tester.pump();
@@ -916,7 +1298,7 @@ void main() {
       // Back as it was: taking taps, the tutor at rest.
       expect(_face(tester).handingOver, isFalse);
       expect(page.presence.handedOverMood, isNull);
-      await _tap(tester, _chipIn('Sprechtempo', 'Normal'));
+      await _choose(tester, 'Sprechtempo', 'Normal');
       expect(page.backend.patches, hasLength(1));
       await tester.pump(const Duration(seconds: 4));
     });
@@ -928,7 +1310,8 @@ void main() {
         for (final level in const ['A1', 'B1']) {
           testWidgets(
             '${size.width.round()}×${size.height.round()}, text ×$textScale, '
-            '$level: all of it, down to signing out',
+            '$level: all of it, down to signing out, and the longest row '
+            'open',
             (tester) async {
               await _open(
                 tester,
@@ -937,6 +1320,11 @@ void main() {
                 textScale: textScale,
               );
               await _settle(tester);
+              expect(tester.takeException(), isNull);
+              await _scrollTo(tester, find.text(SettingsScreen.signOut));
+              expect(tester.takeException(), isNull);
+              // Thirteen languages, each with its English for A1.
+              await _openRow(tester, 'Sprache');
               expect(tester.takeException(), isNull);
               await _scrollTo(tester, find.text(SettingsScreen.signOut));
               expect(tester.takeException(), isNull);
@@ -971,6 +1359,42 @@ void main() {
         });
       }
     }
+  }
+
+  // A row open: its choices in its place. Sprechtempo opened where it is,
+  // not scrolled; Sprache, at large text, from the top of the list.
+  for (final (tutor, name, brightness, size, textScale, row) in [
+    (Tutors.nico, 'light', Brightness.light, 'small', 1.0, 'Sprechtempo'),
+    (Tutors.emma, 'dark', Brightness.dark, 'large', 2.0, 'Sprache'),
+  ]) {
+    testWidgets('golden: ${tutor.id}, $name, $size text, $row open', (
+      tester,
+    ) async {
+      await _open(
+        tester,
+        tutor: tutor,
+        brightness: brightness,
+        textScale: textScale,
+        handedOver: null,
+      );
+      await _settle(tester);
+      if (textScale == 1.0) {
+        await tester.tap(
+          find.descendant(of: _row(row), matching: find.text(row)),
+        );
+        await tester.pump();
+        await _rowSettles(tester);
+      } else {
+        await _openRow(tester, row);
+      }
+      await tester.pump(const Duration(seconds: 4));
+      await expectLater(
+        find.byType(SettingsScreen),
+        matchesGoldenFile(
+          'goldens/settings_${tutor.id}_${name}_${size}_open.png',
+        ),
+      );
+    });
   }
 }
 
