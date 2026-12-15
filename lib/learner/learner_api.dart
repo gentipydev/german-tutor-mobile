@@ -6,6 +6,8 @@ import 'package:http/http.dart' as http;
 import '../auth/auth_service.dart';
 import '../config/env.dart';
 import '../placement/placement_record.dart';
+import '../settings/learner_settings.dart';
+import '../settings/settings_store.dart';
 import '../tutors/tutor.dart';
 import 'learner_profile.dart';
 
@@ -22,12 +24,13 @@ class LearnerApiException implements Exception {
 }
 
 /// The signed-in learner's profile on the backend (`/v1/me`): whether they
-/// have answered the onboarding questions, and saving the answers.
+/// have answered the onboarding questions, saving the answers, and the
+/// settings page's settings ([SettingsSource]).
 ///
 /// Signs each call with the learner's Supabase access token, as the live
 /// session does. The backend builds the tutor's prompt from this profile
 /// when a session starts, so answers saved here set up the next session.
-class LearnerApi {
+class LearnerApi implements SettingsSource {
   LearnerApi({
     http.Client? client,
     this._baseUrl,
@@ -96,6 +99,18 @@ class LearnerApi {
   /// change it).
   Future<void> savePlacement(PlacementRecord record) =>
       _send('PATCH', body: record.toPatch());
+
+  /// The settings page's settings, and what each preference means on
+  /// automatic for the learner now.
+  @override
+  Future<LearnerSettings> readSettings() async =>
+      LearnerSettings.fromJson(await _send('GET'));
+
+  /// Saves one setting ([patch] is `Setting.patch`'s body); the learner as
+  /// saved.
+  @override
+  Future<LearnerSettings> saveSetting(Map<String, Object?> patch) async =>
+      LearnerSettings.fromJson(await _send('PATCH', body: patch));
 
   Future<Map<String, dynamic>> _send(String method, {Object? body}) async {
     final token = await _accessToken();

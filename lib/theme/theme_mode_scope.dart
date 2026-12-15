@@ -7,7 +7,8 @@ import 'package:flutter/material.dart';
 ///   )
 ///
 /// Starts in light mode whatever the system uses. [toggle] switches to the
-/// opposite of what is on screen; the choice lasts until the app closes.
+/// opposite of what is on screen, [choose] to one (the settings' "Hell" and
+/// "Dunkel"); the choice lasts until the app closes.
 class ThemeModeScope extends StatefulWidget {
   const ThemeModeScope({super.key, required this.builder});
 
@@ -18,6 +19,16 @@ class ThemeModeScope extends StatefulWidget {
     final scope = context.getInheritedWidgetOfExactType<_Toggle>();
     assert(scope != null, 'No ThemeModeScope above this widget.');
     scope?.toggle(Theme.of(context).brightness);
+  }
+
+  /// Switches the app to [brightness], whatever shows now.
+  static void choose(BuildContext context, Brightness brightness) {
+    final scope = context.getInheritedWidgetOfExactType<_Toggle>();
+    assert(scope != null, 'No ThemeModeScope above this widget.');
+    // The toggle flips what shows: say the opposite shows.
+    scope?.toggle(
+      brightness == Brightness.dark ? Brightness.light : Brightness.dark,
+    );
   }
 
   @override

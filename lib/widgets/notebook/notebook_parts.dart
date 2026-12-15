@@ -192,9 +192,13 @@ class ArticleChip extends StatelessWidget {
 /// Quiet blocks where the content will be, breathing slowly while it loads
 /// (still with reduce motion). Never a picture of Nico, never a spinner.
 class NotebookPlaceholders extends StatefulWidget {
-  const NotebookPlaceholders({super.key, this.rows = 4});
+  const NotebookPlaceholders({super.key, this.rows = 4, this.inList = false});
 
   final int rows;
+
+  /// Inside a list of its own (the settings'): as tall as its blocks, with
+  /// the list's padding.
+  final bool inList;
 
   static const breath = Duration(milliseconds: 1200);
 
@@ -240,7 +244,10 @@ class _NotebookPlaceholdersState extends State<NotebookPlaceholders>
           ).animate(CurvedAnimation(parent: _breath, curve: Curves.easeInOut)),
           child: ListView(
             physics: const NeverScrollableScrollPhysics(),
-            padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+            shrinkWrap: widget.inList,
+            padding: widget.inList
+                ? EdgeInsets.zero
+                : const EdgeInsets.symmetric(horizontal: Space.lg),
             children: [
               for (var i = 0; i < widget.rows; i++)
                 Padding(

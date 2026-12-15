@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../live/expression_director.dart';
 import '../live/live_tutor_session.dart';
@@ -14,7 +13,6 @@ import '../widgets/ambient_backdrop.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/orb_waves.dart';
 import '../widgets/rise.dart';
-import '../widgets/theme_toggle_button.dart';
 import '../widgets/tutor_character.dart';
 import '../widgets/tutor_orb.dart';
 import '../widgets/tutor_presence.dart';
@@ -46,33 +44,25 @@ import 'lesson_screen.dart';
 /// page does, and Nico looks reassuring for a moment; the orb is ready for
 /// another try at once.
 ///
-/// Signing out shows at once, in the place it was asked for: the button
-/// turns into a small spinning ring, the other controls dim and stop taking
-/// taps, the orb goes quiet, "Signing out…" comes under it, and Nico gives
-/// a calm nod. The page stays like that until [onSignOut] is done.
-///
 /// The notebook (a book in the toolbar, while no conversation runs) takes
 /// Nico on as the pages before hand him here: this page clears its own
 /// words first (the last conversation's captions, a line under the orb),
 /// so the room they took closes and he is back in his place, then its
-/// controls leave, then [onNotebook] switches pages with him as he is.
+/// controls leave, then [onNotebook] switches pages with him as he is. The
+/// settings (a gear beside the book) take him on the same way
+/// ([onSettings]); "Tutor wechseln", the theme and signing out are there.
 class LiveTutorScreen extends StatefulWidget {
   const LiveTutorScreen({
     super.key,
-    this.onSignOut,
     this.presence,
     this.beforeConnect,
     this.onNotebook,
-    this.onSwitchTutor,
+    this.onSettings,
     this.onMicNeeded,
     this.micAccess,
     this.startOnOpen = false,
     this.session,
   });
-
-  /// Shown as a button while no conversation is running. The page shows
-  /// that signing out is under way until the future completes.
-  final Future<void> Function()? onSignOut;
 
   /// Runs before each conversation connects (`LiveTutorSession`), e.g. to
   /// finish saving the onboarding answers it's personalised from.
@@ -87,10 +77,10 @@ class LiveTutorScreen extends StatefulWidget {
   /// the page comes back. Null: no notebook button.
   final bool Function()? onNotebook;
 
-  /// Opens the carousel to choose another tutor ("Tutor wechseln"), once this
-  /// page has cleared itself away and handed Nico over, as for the notebook;
-  /// false if it couldn't, and the page comes back. Null: no such button.
-  final bool Function()? onSwitchTutor;
+  /// Opens the settings ("Einstellungen", a gear), once this page has
+  /// cleared itself away and handed Nico over, as for the notebook; false if
+  /// it couldn't, and the page comes back. Null: no gear.
+  final bool Function()? onSettings;
 
   /// Opens the mic page, once this page has cleared itself away and handed
   /// Nico over, as for the notebook; false if it couldn't, and the page
@@ -194,9 +184,6 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   int _glances = 0;
   bool _wasInviting = false;
 
-  /// Signing out is under way ([_signOut]).
-  bool _signingOut = false;
-
   /// The orb was tapped and the mic's permission is being read: further
   /// taps wait for it.
   late final MicAccess _mic = widget.micAccess ?? MicAccess.platform;
@@ -226,7 +213,6 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   LiveStatus _lastStatus = LiveStatus.offline;
 
   bool get _inviting =>
-      !_signingOut &&
       !_exiting &&
       (_session.status == LiveStatus.offline ||
           _session.status == LiveStatus.error);
@@ -469,32 +455,11 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     }
   }
 
-  /// The learner signs out: everything on the page says it's under way
-  /// until [LiveTutorScreen.onSignOut] is done (see the class doc).
-  Future<void> _signOut() async {
-    final signOut = widget.onSignOut;
-    if (signOut == null || _signingOut || _exiting) return;
-    unawaited(HapticFeedback.selectionClick());
-    setState(() => _signingOut = true);
-    _syncInviting();
-    _director.farewell();
-    try {
-      await signOut();
-    } finally {
-      // Normally the page is gone by now; if it isn't, it comes back.
-      if (mounted) {
-        setState(() => _signingOut = false);
-        _syncInviting();
-      }
-    }
-  }
-
-  /// Whether the notebook button shows: no conversation running or
-  /// starting.
-  bool get _notebookOffered =>
-      widget.onNotebook != null &&
-      (_session.status == LiveStatus.offline ||
-          _session.status == LiveStatus.error);
+  /// Whether the notebook's and the settings' buttons show: no
+  /// conversation running or starting.
+  bool get _pagesOffered =>
+      _session.status == LiveStatus.offline ||
+      _session.status == LiveStatus.error;
 
   /// The page clears itself away for the notebook and hands Nico over (see
   /// the class doc). Nothing on it moves him: his face turns calm and holds
@@ -506,7 +471,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   }
 
   /// The page clears itself away and [open] switches pages with Nico as he
-  /// is: the notebook, or the mic page.
+  /// is: the notebook, the settings, or the mic page.
   Future<void> _leaveFor(bool Function() open) async {
     if (_exiting || !_inviting) return;
     final words =
@@ -642,17 +607,20 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
               muted: _session.muted,
               onMute: () => _session.setMuted(!_session.muted),
               onStop: _session.stop,
-              onSignOut: widget.onSignOut == null ? null : _signOut,
-              signingOut: _signingOut,
               onTour: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => LessonScreen(figure: _tutor.figure),
                 ),
               ),
-              onNotebook: _notebookOffered ? _leaveForNotebook : null,
-              onSwitchTutor: _notebookOffered && widget.onSwitchTutor != null
-                  ? () => unawaited(_leaveFor(widget.onSwitchTutor!))
+              onNotebook: _pagesOffered && widget.onNotebook != null
+                  ? _leaveForNotebook
                   : null,
+              onSettings: switch (widget.onSettings) {
+                final open? when _pagesOffered => () => unawaited(
+                  _leaveFor(open),
+                ),
+                _ => null,
+              },
             ),
           ),
           nico: AmbientGlow(
@@ -687,31 +655,25 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
                     progress: _orbIn,
                     rise: 12,
                     fromScale: 0.85,
-                    child: _Dimmed(
-                      dim: _signingOut,
-                      child: TutorOrb(
-                        key: _orbKey,
-                        state: _signingOut ? OrbState.idle : _orb,
-                        label: !_signingOut && _orb == OrbState.inviting
-                            ? _tutor.tapToTalk
-                            : null,
-                        onTap: _signingOut ? null : _onOrb,
-                        level: _session.micLevel,
-                        ripples: _ripples.stream,
-                        glow: _signingOut ? OrbLight.besideWords : _orbGlow,
-                      ),
+                    child: TutorOrb(
+                      key: _orbKey,
+                      state: _orb,
+                      label: _orb == OrbState.inviting
+                          ? _tutor.tapToTalk
+                          : null,
+                      onTap: _onOrb,
+                      level: _session.micLevel,
+                      ripples: _ripples.stream,
+                      glow: _orbGlow,
                     ),
                   ),
                   const SizedBox(height: Space.sm),
-                  if (_signingOut)
-                    const _Hint('Signing out…', error: false)
-                  else
-                    _Hint(
-                      _wordsGone ? '' : _shownError ?? _hint,
-                      error: !_wordsGone && _shownError != null,
-                      fading: _wordsFading,
-                      room: _wordsRoom,
-                    ),
+                  _Hint(
+                    _wordsGone ? '' : _shownError ?? _hint,
+                    error: !_wordsGone && _shownError != null,
+                    fading: _wordsFading,
+                    room: _wordsRoom,
+                  ),
                   const SizedBox(height: Space.md),
                 ],
               ),
@@ -782,6 +744,9 @@ class _Hint extends StatelessWidget {
   }
 }
 
+/// The tour on the left (while developing); on the right, during a
+/// conversation, the mic and the way to end it, and otherwise the notebook
+/// and the settings.
 class _TopBar extends StatelessWidget {
   const _TopBar({
     required this.live,
@@ -789,22 +754,18 @@ class _TopBar extends StatelessWidget {
     required this.onMute,
     required this.onStop,
     required this.onTour,
-    this.onSignOut,
-    this.signingOut = false,
     this.onNotebook,
-    this.onSwitchTutor,
+    this.onSettings,
   });
 
-  final bool live, muted, signingOut;
+  final bool live, muted;
   final VoidCallback onMute, onStop, onTour;
-  final VoidCallback? onSignOut;
 
   /// The notebook's button; null hides it (during a conversation).
   final VoidCallback? onNotebook;
 
-  /// "Tutor wechseln"; null hides it (during a conversation, or with one
-  /// tutor to have).
-  final VoidCallback? onSwitchTutor;
+  /// The settings' gear; null hides it (during a conversation).
+  final VoidCallback? onSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -812,13 +773,10 @@ class _TopBar extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: Space.sm),
       child: Row(
         children: [
-          _Dimmed(
-            dim: signingOut,
-            child: IconButton(
-              tooltip: 'Expression tour',
-              onPressed: onTour,
-              icon: const Icon(Icons.theater_comedy_outlined),
-            ),
+          IconButton(
+            tooltip: 'Expression tour',
+            onPressed: onTour,
+            icon: const Icon(Icons.theater_comedy_outlined),
           ),
           const Spacer(),
           if (live) ...[
@@ -833,93 +791,19 @@ class _TopBar extends StatelessWidget {
               icon: const Icon(Icons.call_end_rounded),
             ),
           ],
-          if (onSwitchTutor case final open?)
-            _Dimmed(
-              dim: signingOut,
-              child: IconButton(
-                tooltip: 'Tutor wechseln',
-                onPressed: open,
-                icon: const Icon(Icons.people_alt_outlined),
-              ),
-            ),
           if (onNotebook case final open?)
-            _Dimmed(
-              dim: signingOut,
-              child: IconButton(
-                tooltip: 'Notizbuch',
-                onPressed: open,
-                icon: const Icon(Icons.menu_book_rounded),
-              ),
+            IconButton(
+              tooltip: 'Notizbuch',
+              onPressed: open,
+              icon: const Icon(Icons.menu_book_rounded),
             ),
-          _Dimmed(dim: signingOut, child: const ThemeToggleButton()),
-          if (!live && onSignOut != null)
-            _SignOutButton(busy: signingOut, onPressed: onSignOut!),
+          if (onSettings case final open?)
+            IconButton(
+              tooltip: 'Einstellungen',
+              onPressed: open,
+              icon: const Icon(Icons.settings_outlined),
+            ),
         ],
-      ),
-    );
-  }
-}
-
-/// Signing out, in the place it was asked for: the icon gives way to a
-/// small spinning ring until it's done, and further taps do nothing.
-class _SignOutButton extends StatelessWidget {
-  const _SignOutButton({required this.busy, required this.onPressed});
-
-  final bool busy;
-  final VoidCallback onPressed;
-
-  static const _ring = 18.0;
-
-  @override
-  Widget build(BuildContext context) {
-    return IconButton(
-      tooltip: busy ? 'Signing out…' : 'Sign out',
-      // Disabled while busy; the ring keeps its own color.
-      onPressed: busy ? null : onPressed,
-      icon: AnimatedSwitcher(
-        duration: context.motion(AppMotion.standard),
-        switchInCurve: AppMotion.curveEnter,
-        switchOutCurve: AppMotion.curve,
-        transitionBuilder: (child, animation) => FadeTransition(
-          opacity: animation,
-          child: ScaleTransition(
-            scale: Tween(begin: 0.6, end: 1.0).animate(animation),
-            child: child,
-          ),
-        ),
-        child: busy
-            ? SizedBox.square(
-                key: const ValueKey('signing-out'),
-                dimension: _ring,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  strokeCap: StrokeCap.round,
-                  color: context.colors.primary,
-                ),
-              )
-            : const Icon(Icons.logout_rounded, key: ValueKey('sign-out')),
-      ),
-    );
-  }
-}
-
-/// A control that steps back while the page is busy (signing out): it
-/// fades down and stops taking taps, and screen readers skip it.
-class _Dimmed extends StatelessWidget {
-  const _Dimmed({required this.dim, required this.child});
-
-  final bool dim;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedOpacity(
-      opacity: dim ? 0.38 : 1,
-      duration: context.motion(AppMotion.standard),
-      curve: AppMotion.curve,
-      child: IgnorePointer(
-        ignoring: dim,
-        child: ExcludeSemantics(excluding: dim, child: child),
       ),
     );
   }

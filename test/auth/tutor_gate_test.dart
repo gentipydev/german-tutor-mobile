@@ -20,6 +20,7 @@ import 'package:german_tutor_mobile/notebook/notebook_api.dart';
 import 'package:german_tutor_mobile/notebook/notebook_models.dart';
 import 'package:german_tutor_mobile/notebook/notebook_store.dart';
 import 'package:german_tutor_mobile/screens/live_tutor_screen.dart';
+import 'package:german_tutor_mobile/screens/settings_screen.dart';
 import 'package:german_tutor_mobile/screens/sign_in_screen.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/widgets/sign_in_button.dart';
@@ -359,6 +360,30 @@ Tutor _onScreen(WidgetTester tester) {
 /// The carousel through its first greeting.
 Future<void> _carousel(WidgetTester tester) => _frames(tester, 6000);
 
+/// The tutor page's gear, then the settings.
+Future<void> _openSettings(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Einstellungen'));
+  await _frames(tester, 1500);
+}
+
+/// From the tutor page: the settings, down to "Abmelden", and a tap on it.
+Future<void> _signOut(WidgetTester tester) async {
+  await _openSettings(tester);
+  final list = find.descendant(
+    of: find.byType(SettingsScreen),
+    matching: find.byWidgetPredicate(
+      (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+    ),
+  );
+  await tester.scrollUntilVisible(
+    find.text(SettingsScreen.signOut),
+    100,
+    scrollable: list.last,
+  );
+  await tester.pump();
+  await tester.tap(find.text(SettingsScreen.signOut));
+}
+
 /// Brings the next tutor to the middle.
 Future<void> _swipe(WidgetTester tester) async {
   await tester.dragFrom(const Offset(380, 400), const Offset(-260, 0));
@@ -461,7 +486,7 @@ void main() {
         'preferences': {'tutor': 'emma'},
       },
     ]);
-    expect(find.byTooltip('Tutor wechseln'), findsOneWidget);
+    expect(find.byTooltip('Einstellungen'), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
   });
 
@@ -527,7 +552,7 @@ void main() {
     final run = await _start(tester, signedIn: 'mia', choice: device);
     await _launch(tester);
     expect(_onScreen(tester), Tutors.emma);
-    await tester.tap(find.byTooltip('Sign out'));
+    await _signOut(tester);
     await _frames(tester, 2200);
     expect(find.byType(TutorChoiceScreen), findsOneWidget);
     final carousel = tester.widget<TutorChoiceScreen>(
@@ -547,7 +572,8 @@ void main() {
     final run = await _start(tester, signedIn: 'mia', choice: device);
     await _launch(tester);
     expect(_onScreen(tester), Tutors.nico);
-    await tester.tap(find.byTooltip('Tutor wechseln'));
+    await _openSettings(tester);
+    await tester.tap(find.text(SettingsScreen.switchTutor));
     await _frames(tester, 1500);
     expect(find.byType(TutorChoiceScreen), findsOneWidget);
     expect(find.text('Bei Nico bleiben'), findsOneWidget);
@@ -573,15 +599,19 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   });
 
-  testWidgets('"Bei Nico bleiben": back to the tutor page, nothing changed', (
-    tester,
-  ) async {
+  testWidgets('"Bei Nico bleiben": back to the settings, nothing changed; '
+      'and from there to the tutor page', (tester) async {
     final device = await _device(chosen: Tutors.nico);
     final run = await _start(tester, signedIn: 'mia', choice: device);
     await _launch(tester);
-    await tester.tap(find.byTooltip('Tutor wechseln'));
+    await _openSettings(tester);
+    await tester.tap(find.text(SettingsScreen.switchTutor));
     await _frames(tester, 1500);
     await tester.tap(find.text('Bei Nico bleiben'));
+    await _frames(tester, 1500);
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    expect(_onScreen(tester), Tutors.nico);
+    await tester.tap(find.byTooltip('Zurück'));
     await _frames(tester, 1500);
     expect(find.byType(LiveTutorScreen), findsOneWidget);
     expect(_onScreen(tester), Tutors.nico);
@@ -605,7 +635,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 450));
     await tester.pump(const Duration(seconds: 2));
     expect(find.byType(LiveTutorScreen), findsOneWidget);
-    expect(find.byTooltip('Tutor wechseln'), findsNothing);
+    await _openSettings(tester);
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    expect(find.text(SettingsScreen.switchTutor), findsNothing);
     expect(run.patches, isEmpty);
     await tester.pump(const Duration(seconds: 3));
   });

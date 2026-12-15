@@ -18,11 +18,13 @@ import '../live/viseme_track.dart';
 import '../live/voice_clip.dart';
 import '../notebook/notebook_store.dart';
 import '../placement/placement_record.dart';
+import '../settings/settings_store.dart';
 import '../screens/live_tutor_screen.dart';
 import '../screens/mic_screen.dart';
 import '../screens/notebook_screen.dart';
 import '../screens/onboarding_screen.dart';
 import '../screens/placement_screen.dart';
+import '../screens/settings_screen.dart';
 import '../screens/sign_in_screen.dart';
 import '../screens/tutor_choice_screen.dart';
 import '../tutors/tutor.dart';
@@ -54,8 +56,8 @@ import 'sign_in_provider.dart';
 /// controls come in. Onboarding hands him to the tutor the same way. Any
 /// other change (signing out, a welcome that ended without a session, a
 /// saved session opening) fades one screen out and the next in, over the
-/// same wash. Signing out first shows on the tutor page, which stays until
-/// it's done ([_AuthGateState._signOut]).
+/// same wash. Signing out first shows on the settings page, which stays
+/// until it's done ([_AuthGateState._signOut]).
 ///
 /// After onboarding, a learner who gave A0 to B1 is offered Nico's short
 /// placement check ([PlacementScreen]) once (`PLACEMENT_ALWAYS` in `.env`
@@ -73,7 +75,9 @@ import 'sign_in_provider.dart';
 /// ([NotebookScreen]), a fifth page with the same Nico, handed over both
 /// ways like the others. Its data ([NotebookStore]) is kept for the app
 /// run, for the signed-in learner only: a new sign-in or a sign-out drops
-/// it, and it never shows to another account.
+/// it, and it never shows to another account. The settings
+/// ([SettingsScreen]) are a sixth page, opened and kept the same way
+/// ([SettingsStore]); signing out and "Tutor wechseln" are there.
 ///
 /// With a [choice] (the app passes the device's), the learner picks who
 /// teaches them: signed out, the carousel ([TutorChoiceScreen]) comes before
@@ -81,9 +85,10 @@ import 'sign_in_provider.dart';
 /// invitation (and Android's back, or a swipe from the left edge on iOS,
 /// goes back to the carousel). Every page then shows that tutor, from its
 /// own [TutorPresence]; the choice is kept on the device and sent to the
-/// backend, which speaks with their voice. On the tutor page, "Tutor
+/// backend, which speaks with their voice. In the settings, "Tutor
 /// wechseln" opens the carousel again: the new tutor welcomes the learner
-/// and takes them back to the tutor page; level, notebook and progress stay
+/// and takes them on to the tutor page (back from the carousel without
+/// choosing goes back to the settings); level, notebook and progress stay
 /// as they are. A saved session on a device that hasn't chosen takes the
 /// backend's choice. Without a [choice]: Nico, and no carousel, as before
 /// there were two tutors.
@@ -139,6 +144,17 @@ class AuthGate extends StatefulWidget {
     required String? owner,
     required String? user,
   }) => open && owner != null && user != null && owner == user;
+
+  /// Whether the settings show: they were opened, and they are the
+  /// signed-in learner's; or the learner is signing out from them
+  /// ([leaving]: the session is gone at once, and the page shows it's under
+  /// way until it's done). Never another account's.
+  static bool showsSettings({
+    required bool open,
+    required String? owner,
+    required String? user,
+    required bool leaving,
+  }) => open && owner != null && (user == null ? leaving : owner == user);
 
   @override
   State<AuthGate> createState() => _AuthGateState();
@@ -251,7 +267,7 @@ class _AuthGateState extends State<AuthGate> {
   bool _waiting = false;
   Timer? _waitTimer;
 
-  /// Signing out is under way: the tutor page stays until it's done
+  /// Signing out is under way: the settings page stays until it's done
   /// ([_signOut]).
   bool _leaving = false;
   static const _signOutAtLeast = Duration(milliseconds: 1000);
@@ -265,6 +281,11 @@ class _AuthGateState extends State<AuthGate> {
   /// app run (made on first open).
   bool _notebook = false;
   NotebookStore? _notebookStore;
+
+  /// The settings show, and what they show: one learner's, kept for the app
+  /// run (made on first open).
+  bool _settings = false;
+  SettingsStore? _settingsStore;
 
   /// The mic page shows, why, and for whom ([AuthGate.showsMic]).
   MicVisit? _mic;
@@ -339,6 +360,7 @@ class _AuthGateState extends State<AuthGate> {
 
   Future<bool> _signIn(SignInProvider provider) async {
     _dropNotebook();
+    _dropSettings();
     // Whoever signs in now is asked afresh: a session that ended by itself
     // (not through [_signOut]) left the last learner's answers behind.
     _forgetLearner();
@@ -361,6 +383,7 @@ class _AuthGateState extends State<AuthGate> {
 
   void _welcomed() {
     _dropNotebook();
+    _dropSettings();
     setState(() {
       _welcoming = false;
       if (_auth.session == null) {
@@ -400,8 +423,8 @@ class _AuthGateState extends State<AuthGate> {
     _endHandOver();
   }
 
-  /// "Tutor wechseln": the tutor page has cleared itself away, and the
-  /// carousel takes its tutor on. Not while signing out, and only with a
+  /// "Tutor wechseln": the settings have cleared themselves away, and the
+  /// carousel takes their tutor on. Not while signing out, and only with a
   /// session; false then.
   bool _openChoice() {
     if (_leaving || _auth.session == null || !mounted) return false;
@@ -413,7 +436,7 @@ class _AuthGateState extends State<AuthGate> {
     return true;
   }
 
-  /// Back from the carousel to the tutor page, nothing changed.
+  /// Back from the carousel to the settings, nothing changed.
   void _closeChoice() {
     if (!mounted) return;
     setState(() {
@@ -424,12 +447,14 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   /// The learner has gone over to [presence]'s tutor: kept, sent to the
-  /// backend, and the new tutor welcomes them.
+  /// backend, and the new tutor welcomes them, then takes them on to the
+  /// tutor page.
   void _switchTo(TutorPresence presence) {
     unawaited(widget.choice?.choose(presence.tutor));
     setState(() {
       _tutor = presence.tutor;
       _switchOpen = false;
+      _settings = false;
       _welcomeSwitch = true;
       _handOver = true;
     });
@@ -582,6 +607,43 @@ class _AuthGateState extends State<AuthGate> {
 
   static const _storeGone = Duration(seconds: 1);
 
+  /// The tutor page has cleared itself away: the settings take Nico on. Not
+  /// while signing out, and only with a session; false then.
+  bool _openSettings() {
+    final user = _auth.session?.user.id;
+    if (_leaving || user == null || !mounted) return false;
+    if (_settingsStore?.ownerId != user) {
+      _dropSettings();
+      _settingsStore = SettingsStore(_learners, ownerId: user);
+    }
+    setState(() {
+      _settings = true;
+      _handOver = true;
+    });
+    _endHandOver();
+    return true;
+  }
+
+  /// The settings have cleared themselves away: back to the tutor page.
+  void _closeSettings() {
+    if (!_settings || !mounted) return;
+    setState(() {
+      _settings = false;
+      _handOver = true;
+    });
+    _endHandOver();
+  }
+
+  /// Forgets the settings (a sign-in, a sign-out): the next learner never
+  /// sees this one's. Disposed once a page still fading out with them is
+  /// gone.
+  void _dropSettings() {
+    _settings = false;
+    final store = _settingsStore;
+    _settingsStore = null;
+    if (store != null) Timer(_storeGone, store.dispose);
+  }
+
   /// Only the switch this frame brings about hands over; any later one
   /// fades.
   void _endHandOver() => WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -630,8 +692,8 @@ class _AuthGateState extends State<AuthGate> {
     if (_unsavedPlacement != null) await (_saving = _savePlacement());
   }
 
-  /// Signing out: the tutor page stays, showing that it's under way, until
-  /// it's done, then fades to the sign-in page. It stays at least
+  /// Signing out: the settings page stays, showing that it's under way,
+  /// until it's done, then fades to the sign-in page (or the carousel). It stays at least
   /// [_signOutAtLeast], so the learner sees it happen and Nico's nod
   /// lands, and at most [_signOutAtMost]: the local session is gone at
   /// once, and a server that's slow to revoke it needn't hold anyone up.
@@ -649,6 +711,7 @@ class _AuthGateState extends State<AuthGate> {
     }
     if (!mounted) return;
     _dropNotebook();
+    _dropSettings();
     setState(() {
       _leaving = false;
       _onboarding = false;
@@ -684,6 +747,7 @@ class _AuthGateState extends State<AuthGate> {
     _waitTimer?.cancel();
     _learners.close();
     _notebookStore?.dispose();
+    _settingsStore?.dispose();
     for (final presence in _presences.values) {
       presence.dispose();
     }
@@ -797,14 +861,27 @@ class _AuthGateState extends State<AuthGate> {
             store: _notebookStore!,
             onClose: _closeNotebook,
           );
+        } else if (AuthGate.showsSettings(
+          open: _settings,
+          owner: _settingsStore?.ownerId,
+          user: session?.user.id,
+          leaving: _leaving,
+        )) {
+          page = SettingsScreen(
+            key: ValueKey('settings-${_tutor.id}'),
+            presence: _nico,
+            store: _settingsStore!,
+            onClose: _closeSettings,
+            onSwitchTutor: choice == null ? null : _openChoice,
+            onSignOut: _signOut,
+          );
         } else {
           page = LiveTutorScreen(
             key: ValueKey('tutor-${_tutor.id}'),
             presence: _nico,
-            onSwitchTutor: choice == null ? null : _openChoice,
-            onSignOut: _signOut,
             beforeConnect: _beforeConnect,
             onNotebook: _openNotebook,
+            onSettings: _openSettings,
             onMicNeeded: _openMic,
             micAccess: widget.hooks.mic,
             startOnOpen: _startOnOpen,

@@ -26,6 +26,7 @@ import 'package:german_tutor_mobile/screens/mic_screen.dart';
 import 'package:german_tutor_mobile/screens/notebook_screen.dart';
 import 'package:german_tutor_mobile/screens/onboarding_screen.dart';
 import 'package:german_tutor_mobile/screens/placement_screen.dart';
+import 'package:german_tutor_mobile/screens/settings_screen.dart';
 import 'package:german_tutor_mobile/screens/sign_in_screen.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/widgets/answer_chip.dart';
@@ -349,6 +350,31 @@ Future<void> _signInAs(WidgetTester tester, _Run run, String user) async {
 
 Finder _notes(String owner) => find.text('Notizen von $owner.');
 
+/// The tutor page's gear, then the settings.
+Future<void> _openSettings(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Einstellungen'));
+  await _frames(tester, 1500);
+}
+
+/// From the tutor page (or, [open] false, the settings): the settings, down
+/// to "Abmelden", and a tap on it.
+Future<void> _signOut(WidgetTester tester, {bool open = true}) async {
+  if (open) await _openSettings(tester);
+  final list = find.descendant(
+    of: find.byType(SettingsScreen),
+    matching: find.byWidgetPredicate(
+      (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+    ),
+  );
+  await tester.scrollUntilVisible(
+    find.text(SettingsScreen.signOut),
+    100,
+    scrollable: list.last,
+  );
+  await tester.pump();
+  await tester.tap(find.text(SettingsScreen.signOut));
+}
+
 void main() {
   setUp(() {
     dotenv.loadFromString(envString: 'ONBOARDING_ALWAYS=false');
@@ -376,7 +402,7 @@ void main() {
     await tester.tap(find.byTooltip('Zurück'));
     await _frames(tester, 1500);
     await tester.pump(const Duration(seconds: 2));
-    await tester.tap(find.byTooltip('Sign out'));
+    await _signOut(tester);
     await _frames(tester, 2200); // held a second, then fades to sign-in
     expect(find.byType(SignInScreen), findsOneWidget);
     await tester.pump(const Duration(seconds: 1));
@@ -430,7 +456,7 @@ void main() {
     await tester.tap(find.byTooltip('Zurück'));
     await _frames(tester, 1500);
     await tester.pump(const Duration(seconds: 2));
-    await tester.tap(find.byTooltip('Sign out'));
+    await _signOut(tester);
     await _frames(tester, 2200);
     await _signInAs(tester, run, 'mia');
     await _openNotebook(tester);
@@ -644,6 +670,99 @@ void main() {
       await onboard(tester, 'A0 · Ganz neu');
       expect(find.byType(PlacementScreen), findsOneWidget);
       await tester.pump(const Duration(seconds: 30));
+    });
+  });
+
+  group('the settings', () {
+    testWidgets('read for the signed-in learner, a change saved to their '
+        'profile; signing out shows there until it is done', (tester) async {
+      final run = await _start(tester, signedIn: 'mia', levels: {'mia': 'A1'});
+      await _launch(tester);
+      await _openSettings(tester);
+      expect(find.byType(SettingsScreen), findsOneWidget);
+      final store = tester
+          .widget<SettingsScreen>(find.byType(SettingsScreen))
+          .store;
+      expect(store.ownerId, 'mia');
+      expect(run.asked.last, 'mia');
+      // A1: the English help.
+      expect(find.text('Changes apply from the next conversation.'), findsOne);
+
+      await tester.tap(
+        find
+            .byWidgetPredicate((w) => w is AnswerChip && w.text == 'Normal')
+            .first,
+      );
+      await _frames(tester, 500);
+      expect(run.patches.last, {
+        'preferences': {'speaking_pace': 'normal'},
+      });
+
+      await tester.pump(const Duration(seconds: 3));
+      await _signOut(tester, open: false);
+      await _frames(tester, 500);
+      // Held on the settings, saying so.
+      expect(find.byType(SettingsScreen), findsOneWidget);
+      expect(find.text(SettingsScreen.signingOut), findsOneWidget);
+      expect(find.byType(SignInScreen), findsNothing);
+      await _frames(tester, 1700);
+      expect(find.byType(SignInScreen), findsOneWidget);
+      expect(find.byType(SettingsScreen), findsNothing);
+      await tester.pump(const Duration(seconds: 2));
+
+      // The next learner gets their own.
+      await _signInAs(tester, run, 'jan');
+      await _openSettings(tester);
+      expect(
+        tester
+            .widget<SettingsScreen>(find.byType(SettingsScreen))
+            .store
+            .ownerId,
+        'jan',
+      );
+      expect(run.asked.last, 'jan');
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('a session that ends while the settings show fades to '
+        'sign-in; the next account never sees them', (tester) async {
+      final run = await _start(tester, signedIn: 'mia');
+      await _launch(tester);
+      await _openSettings(tester);
+      expect(find.byType(SettingsScreen), findsOneWidget);
+      run.auth.end();
+      await _frames(tester, 1000);
+      expect(find.byType(SignInScreen), findsOneWidget);
+      expect(find.byType(SettingsScreen), findsNothing);
+      await _signInAs(tester, run, 'jan');
+      expect(find.byType(LiveTutorScreen), findsOneWidget);
+      expect(find.byType(SettingsScreen), findsNothing);
+      await _openSettings(tester);
+      expect(
+        tester
+            .widget<SettingsScreen>(find.byType(SettingsScreen))
+            .store
+            .ownerId,
+        'jan',
+      );
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    test('they show only to their owner, or while that owner signs out', () {
+      bool shows(bool open, String? owner, String? user, bool leaving) =>
+          AuthGate.showsSettings(
+            open: open,
+            owner: owner,
+            user: user,
+            leaving: leaving,
+          );
+      expect(shows(true, 'mia', 'mia', false), isTrue);
+      expect(shows(true, 'mia', 'jan', false), isFalse);
+      expect(shows(true, 'mia', 'jan', true), isFalse);
+      expect(shows(true, 'mia', null, true), isTrue);
+      expect(shows(true, 'mia', null, false), isFalse);
+      expect(shows(false, 'mia', 'mia', false), isFalse);
+      expect(shows(true, null, 'mia', false), isFalse);
     });
   });
 }

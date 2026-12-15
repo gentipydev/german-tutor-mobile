@@ -17,7 +17,10 @@ import 'package:german_tutor_mobile/screens/live_tutor_screen.dart';
 import 'package:german_tutor_mobile/screens/notebook_screen.dart';
 import 'package:german_tutor_mobile/screens/onboarding_lines.dart';
 import 'package:german_tutor_mobile/screens/onboarding_screen.dart';
+import 'package:german_tutor_mobile/screens/settings_screen.dart';
 import 'package:german_tutor_mobile/screens/sign_in_screen.dart';
+import 'package:german_tutor_mobile/settings/learner_settings.dart';
+import 'package:german_tutor_mobile/settings/settings_store.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/widgets/answer_chip.dart';
 import 'package:german_tutor_mobile/widgets/orb_waves.dart';
@@ -92,11 +95,27 @@ class _Session extends LiveTutorSession {
   }
 }
 
+/// The learner's settings on a backend that answers at once.
+class _SettingsBackend implements SettingsSource {
+  final saved = <Map<String, Object?>>[];
+
+  @override
+  Future<LearnerSettings> readSettings() async =>
+      LearnerSettings.fromJson(const {'level': 'B1', 'topics': <String>[]});
+
+  @override
+  Future<LearnerSettings> saveSetting(Map<String, Object?> patch) async {
+    saved.add(patch);
+    return readSettings();
+  }
+}
+
 /// Stands in for the auth gate: the sign-in page until its welcome is over,
 /// then onboarding if [onboard], then the tutor page, all showing one Nico
 /// ([presence]), through a [PageSwitch] that hands over after the welcome
 /// and after onboarding, and fades otherwise. The tutor page opens the
-/// notebook, handed over both ways, as `AuthGate` does.
+/// notebook and the settings, each handed over both ways, as `AuthGate`
+/// does.
 class _Gate extends StatefulWidget {
   const _Gate({
     required this.presence,
@@ -123,10 +142,14 @@ class _GateState extends State<_Gate> {
   final answers = <LearnerProfile>[];
   bool _notebook = false;
   NotebookStore? store;
+  bool _settings = false;
+  SettingsStore? settingsStore;
+  final settingsBackend = _SettingsBackend();
 
   @override
   void dispose() {
     store?.dispose();
+    settingsStore?.dispose();
     super.dispose();
   }
 
@@ -176,6 +199,13 @@ class _GateState extends State<_Gate> {
             store: store!,
             onClose: () => _handOn(() => _notebook = false),
           )
+        : _settings
+        ? SettingsScreen(
+            key: const ValueKey('settings'),
+            presence: widget.presence,
+            store: settingsStore!,
+            onClose: () => _handOn(() => _settings = false),
+          )
         : LiveTutorScreen(
             key: const ValueKey('tutor'),
             presence: widget.presence,
@@ -185,6 +215,11 @@ class _GateState extends State<_Gate> {
                 ownerId: 'mia',
               );
               _handOn(() => _notebook = true);
+              return true;
+            },
+            onSettings: () {
+              settingsStore ??= SettingsStore(settingsBackend, ownerId: 'mia');
+              _handOn(() => _settings = true);
               return true;
             },
             session: widget.sessions == null
@@ -520,62 +555,54 @@ void main() {
     expect(_opacity(tester, find.byTooltip('Expression tour')), 1);
   });
 
-  testWidgets('signing out shows on the tutor page until it is done: a ring '
-      'in the button, the other controls dimmed, a quiet orb, words under '
-      'it', (tester) async {
-    final done = Completer<void>();
-    var calls = 0;
+  testWidgets('the toolbar: the tour, the notebook and the settings; '
+      'signing out, the theme and "Tutor wechseln" are in the settings; '
+      'during a call, only the mic and the way to end it', (tester) async {
+    final presence = TutorPresence();
+    addTearDown(presence.dispose);
+    final sessions = <_Session>[];
     await _show(
       tester,
-      LiveTutorScreen(
-        onSignOut: () {
-          calls++;
-          return done.future;
-        },
-        onNotebook: () => false,
-      ),
+      _Gate(presence: presence, signedIn: true, sessions: sessions),
     );
-    await tester.pump(const Duration(milliseconds: 700));
-    double dimmed(String tooltip) => tester
-        .widget<AnimatedOpacity>(
-          find
-              .ancestor(
-                of: find.byTooltip(tooltip),
-                matching: find.byType(AnimatedOpacity),
-              )
-              .first,
-        )
-        .opacity;
-    expect(_orb(tester).onTap, isNotNull);
-    expect(dimmed('Expression tour'), 1);
-    expect(find.byType(CircularProgressIndicator), findsNothing);
+    await tester.pump(const Duration(seconds: 2));
+    Iterable<String?> tooltips() => tester
+        .widgetList<IconButton>(find.byType(IconButton))
+        .map((b) => b.tooltip);
+    expect(tooltips(), ['Expression tour', 'Notizbuch', 'Einstellungen']);
+    expect(find.byIcon(Icons.settings_outlined), findsOneWidget);
+    for (final gone in ['Sign out', 'Tutor wechseln']) {
+      expect(find.byTooltip(gone), findsNothing);
+    }
+    expect(find.byIcon(Icons.dark_mode_outlined), findsNothing);
+    expect(find.byIcon(Icons.light_mode_outlined), findsNothing);
 
-    await tester.tap(find.byTooltip('Sign out'));
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(calls, 1);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    expect(find.byTooltip('Signing out…'), findsOneWidget);
-    expect(find.text('Signing out…'), findsOneWidget);
-    expect(_orb(tester).onTap, isNull);
-    expect(_orb(tester).state, OrbState.idle);
-    expect(dimmed('Expression tour'), lessThan(1));
-    expect(dimmed('Notizbuch'), lessThan(1));
-
-    // Another tap on the button does nothing.
-    await tester.tap(find.byTooltip('Signing out…'), warnIfMissed: false);
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(calls, 1);
-
-    // Done, but the page still here: it comes back as it was.
-    done.complete();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(find.byType(CircularProgressIndicator), findsNothing);
-    expect(find.byTooltip('Sign out'), findsOneWidget);
-    expect(find.text('Signing out…'), findsNothing);
-    expect(_orb(tester).onTap, isNotNull);
-    expect(dimmed('Expression tour'), 1);
-    expect(dimmed('Notizbuch'), 1);
+    for (final (status, offered) in const [
+      (LiveStatus.connecting, false),
+      (LiveStatus.live, false),
+      (LiveStatus.error, true),
+      (LiveStatus.offline, true),
+    ]) {
+      sessions.last.show(status: status);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(
+        find.byTooltip('Einstellungen'),
+        offered ? findsOneWidget : findsNothing,
+        reason: '$status',
+      );
+      expect(
+        find.byTooltip('Notizbuch'),
+        offered ? findsOneWidget : findsNothing,
+        reason: '$status',
+      );
+      if (status == LiveStatus.live) {
+        expect(tooltips(), [
+          'Expression tour',
+          'Mute microphone',
+          'End the conversation',
+        ]);
+      }
+    }
   });
 
   group('the invitation to talk', () {
@@ -1178,6 +1205,239 @@ void main() {
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }
+    });
+  });
+
+  group('the settings', () {
+    /// The tutor page, signed in, its entrance over.
+    Future<_GateState> tutor(
+      WidgetTester tester,
+      TutorPresence presence, {
+      List<_Session>? sessions,
+      Size size = const Size(440, 956),
+      double textScale = 1,
+    }) async {
+      await _show(
+        tester,
+        _Gate(presence: presence, signedIn: true, sessions: sessions),
+        size: size,
+        textScale: textScale,
+      );
+      await tester.pump(const Duration(seconds: 2));
+      return tester.state<_GateState>(find.byType(_Gate));
+    }
+
+    /// Frames of 16 ms until [page] shows (at most [ms]); on every one, one
+    /// tutor, the same face, at [place] when given.
+    Future<int> until(
+      WidgetTester tester,
+      Type page, {
+      required State face,
+      Rect? place,
+      int ms = 2000,
+    }) async {
+      for (var t = 0; t < ms; t += 16) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(_nico, findsOneWidget);
+        expect(tester.state(_nico), same(face));
+        if (place != null) expect(tester.getRect(_nico), place);
+        if (find.byType(page).evaluate().isNotEmpty) return t;
+      }
+      fail('$page never showed');
+    }
+
+    for (final size in const [Size(440, 956), Size(375, 667), Size(390, 844)]) {
+      for (final textScale in const [1.0, 1.3, 2.0]) {
+        testWidgets('the tutor keeps face, place and mood into the settings '
+            'and back (${size.width.round()}×${size.height.round()}, text '
+            '×$textScale)', (tester) async {
+          final presence = TutorPresence();
+          addTearDown(presence.dispose);
+          await tutor(tester, presence, size: size, textScale: textScale);
+          final face = tester.state(_nico);
+          final place = tester.getRect(_nico);
+          final mood = _face(tester).mood;
+
+          await tester.tap(find.byTooltip('Einstellungen'));
+          await tester.pump();
+          // Leaving: calm, its blinks held for the switch.
+          expect(_face(tester).calm, isTrue);
+          expect(_face(tester).handingOver, isTrue);
+          final took = await until(
+            tester,
+            SettingsScreen,
+            face: face,
+            place: place,
+          );
+          expect(took, lessThan(900));
+          expect(find.byType(LiveTutorScreen), findsNothing);
+          expect(_pageOpacity(tester), 1);
+          expect(_face(tester).mood, mood);
+          expect(_face(tester).calm, isTrue);
+          expect(_face(tester).handingOver, isTrue);
+          expect(presence.handedOverMood, isNull);
+          expect(presence.look.natural, isTrue);
+          for (var t = 0; t < 1200; t += 16) {
+            await tester.pump(const Duration(milliseconds: 16));
+            expect(tester.state(_nico), same(face));
+            expect(tester.getRect(_nico), place);
+          }
+          expect(_face(tester).handingOver, isFalse);
+          expect(_face(tester).mood, TutorMood.neutral);
+
+          // A change: he nods, and stays where he is.
+          final speed = find.byWidgetPredicate(
+            (w) => w is AnswerChip && w.text == 'Normal',
+          );
+          await tester.scrollUntilVisible(
+            speed.first,
+            80,
+            scrollable: find
+                .byWidgetPredicate(
+                  (w) =>
+                      w is Scrollable && w.axisDirection == AxisDirection.down,
+                )
+                .last,
+          );
+          await tester.tap(speed.first);
+          for (var t = 0; t < 600; t += 16) {
+            await tester.pump(const Duration(milliseconds: 16));
+            expect(tester.getRect(_nico), place);
+          }
+          expect(tester.takeException(), isNull);
+
+          // And back, the same way.
+          await tester.tap(find.byTooltip('Zurück'));
+          await tester.pump();
+          expect(_face(tester).handingOver, isTrue);
+          await until(tester, LiveTutorScreen, face: face, place: place);
+          expect(find.byType(SettingsScreen), findsNothing);
+          expect(_face(tester).calm, isFalse);
+          expect(presence.look.natural, isFalse);
+          for (var t = 0; t < 800; t += 16) {
+            await tester.pump(const Duration(milliseconds: 16));
+            expect(tester.getRect(_nico), place);
+          }
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
+
+    testWidgets('a finished call\'s captions clear before the switch: he is '
+        'in his place on the switch frame', (tester) async {
+      final presence = TutorPresence();
+      addTearDown(presence.dispose);
+      final sessions = <_Session>[];
+      await tutor(tester, presence, sessions: sessions);
+      final face = tester.state(_nico);
+      final home = tester.getRect(_nico);
+      sessions.last.show(
+        tutor: 'Super, dann bis morgen! Wir sprechen dann über das Wetter.',
+        student: 'Ja, bis morgen! Ich freue mich schon sehr darauf.',
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.getRect(_nico).height, lessThan(home.height));
+      await tester.tap(find.byTooltip('Einstellungen'));
+      await until(tester, SettingsScreen, face: face);
+      expect(tester.getRect(_nico), home);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(tester.getRect(_nico), home);
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    testWidgets('while the tutor page leaves, nothing on it takes a tap', (
+      tester,
+    ) async {
+      final presence = TutorPresence();
+      addTearDown(presence.dispose);
+      final sessions = <_Session>[];
+      await tutor(tester, presence, sessions: sessions);
+      await tester.tap(find.byTooltip('Einstellungen'));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.byType(TutorOrb), warnIfMissed: false);
+      await tester.tap(find.byTooltip('Notizbuch'), warnIfMissed: false);
+      _orb(tester).onTap?.call();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(sessions.last.starts, 0);
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.byType(SettingsScreen), findsOneWidget);
+      expect(find.byType(NotebookScreen), findsNothing);
+    });
+
+    testWidgets('Android\'s back closes the settings, not the app', (
+      tester,
+    ) async {
+      final presence = TutorPresence();
+      addTearDown(presence.dispose);
+      final left = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          left.add(call.method);
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await tutor(tester, presence);
+      final face = tester.state(_nico);
+      final place = tester.getRect(_nico);
+      await tester.tap(find.byTooltip('Einstellungen'));
+      await until(tester, SettingsScreen, face: face, place: place);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.binding.handlePopRoute();
+      await until(tester, LiveTutorScreen, face: face, place: place);
+      expect(left, isNot(contains('SystemNavigator.pop')));
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    testWidgets('on iOS a swipe from the left edge goes back', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      try {
+        final presence = TutorPresence();
+        addTearDown(presence.dispose);
+        await tutor(tester, presence);
+        final face = tester.state(_nico);
+        await tester.tap(find.byTooltip('Einstellungen'));
+        await until(tester, SettingsScreen, face: face);
+        await tester.pump(const Duration(seconds: 1));
+        await tester.dragFrom(const Offset(6, 600), const Offset(140, 0));
+        await until(tester, LiveTutorScreen, face: face);
+        await tester.pump(const Duration(seconds: 2));
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+    testWidgets('settings that can\'t open leave the tutor page as it was', (
+      tester,
+    ) async {
+      var asked = 0;
+      await _show(
+        tester,
+        LiveTutorScreen(
+          onSettings: () {
+            asked++;
+            return false;
+          },
+        ),
+      );
+      await tester.pump(const Duration(seconds: 2));
+      final place = tester.getRect(_nico);
+      await tester.tap(find.byTooltip('Einstellungen'));
+      for (var t = 0; t < 1500; t += 16) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(asked, 1);
+      expect(_opacity(tester, find.byTooltip('Einstellungen')), 1);
+      expect(_opacity(tester, find.byType(TutorOrb)), 1);
+      expect(_orb(tester).onTap, isNotNull);
+      expect(_face(tester).handingOver, isFalse);
+      expect(tester.getRect(_nico), place);
     });
   });
 }

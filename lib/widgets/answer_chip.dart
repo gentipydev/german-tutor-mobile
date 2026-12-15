@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/app_tokens.dart';
@@ -37,10 +38,15 @@ class AnswerChip extends StatefulWidget {
     this.lead,
     this.hint,
     this.exclusive = false,
+    this.locale,
   });
 
-  /// What it says, in German.
+  /// What it says, in German (or in [locale]).
   final String text;
+
+  /// The language [text] is in, for screen readers, when it isn't German (a
+  /// language named in itself: "Español").
+  final Locale? locale;
 
   /// The same in English, under it; null: none.
   final String? hint;
@@ -159,6 +165,11 @@ class _AnswerChipState extends State<AnswerChip>
     if (_pressed != pressed) setState(() => _pressed = pressed);
   }
 
+  AttributedString _spoken(String text) => switch (widget.locale) {
+    final locale? => spoken(text, locale),
+    null => german(text),
+  };
+
   void _tap() {
     final onPressed = widget.onPressed;
     if (onPressed == null) return;
@@ -196,8 +207,8 @@ class _AnswerChipState extends State<AnswerChip>
       selected: widget.selected,
       inMutuallyExclusiveGroup: widget.exclusive,
       attributedLabel: hint == null
-          ? german(widget.label)
-          : german(widget.label) + english(', $hint'),
+          ? _spoken(widget.label)
+          : _spoken(widget.label) + english(', $hint'),
       onTap: widget.onPressed,
       excludeSemantics: true,
       child: GestureDetector(
