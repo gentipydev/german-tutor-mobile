@@ -95,8 +95,14 @@ class LiveTutorSession extends ChangeNotifier {
     VowelBands vowels = const VowelBands(),
     Future<String?> Function()? accessToken,
     this._beforeConnect,
+    @visibleForTesting this.openMic,
   }) : _visemes = VisemeEstimator(vowels: vowels),
        _accessToken = accessToken ?? AuthService.instance.accessToken;
+
+  /// Checks only: where the learner's voice comes from (mono PCM16 at 24
+  /// kHz), in place of the device's microphone; null opens the microphone.
+  @visibleForTesting
+  final Future<Stream<Uint8List>> Function()? openMic;
 
   /// Who teaches: the id the backend knows the tutor on screen by, so that
   /// the voice is always theirs. Null leaves it to the learner's profile.
@@ -214,7 +220,7 @@ class LiveTutorSession extends ChangeNotifier {
     tutorCaption = studentCaption = '';
     notifyListeners();
     try {
-      if (!await _recorder.hasPermission()) {
+      if (openMic == null && !await _recorder.hasPermission()) {
         _fail(
           LiveProblem.microphone,
           'Microphone permission is needed to talk to the tutor.',
@@ -246,22 +252,24 @@ class LiveTutorSession extends ChangeNotifier {
       await client.connect();
       // Start the mic after the player, so the recorder's playAndRecord
       // session (default-to-speaker) is the one in force.
-      final stream = await _recorder.startStream(
-        RecordConfig(
-          encoder: AudioEncoder.pcm16bits,
-          sampleRate: _rate,
-          numChannels: 1,
-          echoCancel: Env.echoCancel,
-          noiseSuppress: Env.echoCancel,
-          iosConfig: const IosRecordConfig(
-            categoryOptions: [
-              IosAudioCategoryOption.defaultToSpeaker,
-              IosAudioCategoryOption.allowBluetooth,
-              IosAudioCategoryOption.allowBluetoothA2DP,
-            ],
-          ),
-        ),
-      );
+      final stream =
+          await openMic?.call() ??
+          await _recorder.startStream(
+            RecordConfig(
+              encoder: AudioEncoder.pcm16bits,
+              sampleRate: _rate,
+              numChannels: 1,
+              echoCancel: Env.echoCancel,
+              noiseSuppress: Env.echoCancel,
+              iosConfig: const IosRecordConfig(
+                categoryOptions: [
+                  IosAudioCategoryOption.defaultToSpeaker,
+                  IosAudioCategoryOption.allowBluetooth,
+                  IosAudioCategoryOption.allowBluetoothA2DP,
+                ],
+              ),
+            ),
+          );
       _mic = stream.listen(_onMic);
       _loopClock
         ..reset()
