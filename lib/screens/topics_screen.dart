@@ -1,0 +1,685 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+
+import '../theme/app_tokens.dart';
+import '../theme/theme_context.dart';
+import '../topics/topic_models.dart';
+import '../topics/topic_store.dart';
+import '../widgets/answer_chip.dart';
+import '../widgets/notebook/notebook_parts.dart';
+import '../widgets/rise.dart';
+import '../widgets/spoken_language.dart';
+import '../widgets/topics/topic_card.dart';
+import '../widgets/topics/topic_drawing.dart';
+import '../widgets/topics/topic_parts.dart';
+import '../widgets/topics/training_view.dart';
+
+/// The topics page ("Themen", 2026-12-15): short, text-only trainings for
+/// everyday situations: Beim Bäcker, Beim Arzt, Dein Wochenende, Am
+/// Bahnhof. No tutor here, no voice: the tutor page fades out as the page
+/// fades in, and back the same way ([onClose]).
+///
+/// The topics are soft glass cards, loose in two columns (one with large
+/// text), each with its fine line drawing, which draws itself as the page
+/// opens; a done one shows the learner's best. A tap opens the training out
+/// of its card: the card grows into the page and its drawing is carried to
+/// the training's head, as the training comes up in it ([TrainingView]).
+/// Leaving it, the page shrinks back into the card. With reduce motion
+/// everything is in place at once.
+///
+/// Back (the arrow, Android's back, a swipe from the left edge on iOS)
+/// closes an open training first; otherwise it leaves the page.
+class TopicsScreen extends StatefulWidget {
+  const TopicsScreen({
+    super.key,
+    required this.store,
+    required this.onClose,
+    this.random,
+    this.firstStep = 0,
+  });
+
+  final TopicStore store;
+
+  /// The page leaves: back to the tutor page.
+  final VoidCallback onClose;
+
+  /// The trainings' draws (tests give a fixed one).
+  final math.Random? random;
+
+  /// Tests only: the step a training starts at.
+  @visibleForTesting
+  final int firstStep;
+
+  static const heading = 'Themen';
+  static const headingEn = 'Topics';
+  static const subtitle = 'Kurze Trainings für den Alltag';
+  static const subtitleEn = 'Short practice for everyday life';
+
+  /// How long the card takes to grow into the page, and to shrink back.
+  static const grow = Duration(milliseconds: 520);
+  static const shrink = Duration(milliseconds: 420);
+
+  /// How long the drawings take to draw themselves as the page opens.
+  static const drawing = Duration(milliseconds: 1600);
+
+  @override
+  State<TopicsScreen> createState() => _TopicsScreenState();
+}
+
+class _TopicsScreenState extends State<TopicsScreen>
+    with TickerProviderStateMixin {
+  /// A swipe from the left edge on iOS: how wide the edge, how far.
+  static const _edge = 20.0;
+  static const _edgeSwipe = 60.0;
+
+  late final _headIn = AnimationController(
+    vsync: this,
+    duration: AppMotion.enter,
+  );
+  late final _cardsIn = AnimationController(
+    vsync: this,
+    duration: RiseIn.total(4),
+  );
+  late final _drawn = AnimationController(
+    vsync: this,
+    duration: TopicsScreen.drawing,
+  );
+  late final _grow = AnimationController(
+    vsync: this,
+    duration: TopicsScreen.grow,
+  );
+  late final _grown = CurvedAnimation(parent: _grow, curve: AppMotion.settle);
+
+  final _stack = GlobalKey(debugLabel: 'topics page');
+  final _cards = <String, GlobalKey>{};
+  final _drawings = <String, GlobalKey>{};
+  final _header = GlobalKey(debugLabel: 'training drawing');
+  late final math.Random _random = widget.random ?? math.Random();
+
+  Topic? _open;
+  int _visit = 0;
+  Rect? _from, _fromDrawing, _toDrawing;
+  bool _closing = false, _leaving = false, _begun = false;
+  double _swipe = 0;
+  final _timers = <Timer>[];
+
+  TopicStore get _store => widget.store;
+
+  @override
+  void initState() {
+    super.initState();
+    // Grown: the training shows its own drawing (the carried one is gone).
+    _grow.addStatusListener((status) {
+      if (status == AnimationStatus.completed && mounted) setState(() {});
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_store.load());
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_begun) return;
+    _begun = true;
+    if (context.reduceMotion) {
+      _headIn.value = 1;
+      _cardsIn.value = 1;
+      _drawn.value = 1;
+      return;
+    }
+    unawaited(_headIn.forward());
+    _after(const Duration(milliseconds: 120), () => _cardsIn.forward());
+    _after(const Duration(milliseconds: 220), () => _drawn.forward());
+  }
+
+  void _after(Duration d, VoidCallback run) {
+    _timers.add(
+      Timer(d, () {
+        if (mounted) run();
+      }),
+    );
+  }
+
+  @override
+  void dispose() {
+    for (final t in _timers) {
+      t.cancel();
+    }
+    _headIn.dispose();
+    _cardsIn.dispose();
+    _drawn.dispose();
+    _grown.dispose();
+    _grow.dispose();
+    super.dispose();
+  }
+
+  GlobalKey _cardKey(String id) =>
+      _cards.putIfAbsent(id, () => GlobalKey(debugLabel: 'card $id'));
+  GlobalKey _drawingKey(String id) =>
+      _drawings.putIfAbsent(id, () => GlobalKey(debugLabel: 'drawing $id'));
+
+  /// Where [key]'s widget is on the page.
+  Rect? _rectOf(GlobalKey? key) {
+    final box = key?.currentContext?.findRenderObject() as RenderBox?;
+    final page = _stack.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || page == null || !box.hasSize || !box.attached) {
+      return null;
+    }
+    return page.globalToLocal(box.localToGlobal(Offset.zero)) & box.size;
+  }
+
+  // ---- Opening and closing a training ----------------------------------------
+
+  void _openTopic(Topic topic) {
+    if (_open != null || _leaving) return;
+    _from = _rectOf(_cards[topic.id]);
+    _fromDrawing = _rectOf(_drawings[topic.id]);
+    unawaited(_store.open(topic.id));
+    setState(() {
+      _open = topic;
+      _visit++;
+      _closing = false;
+      _toDrawing = null;
+    });
+    if (context.reduceMotion || _from == null) {
+      _grow.value = 1;
+      return;
+    }
+    _grow.value = 0;
+    // Where the training puts its drawing, once it's laid out under the card.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() => _toDrawing = _rectOf(_header));
+    });
+    unawaited(_grow.forward());
+  }
+
+  Future<void> _closeTopic() async {
+    if (_open == null || _closing) return;
+    setState(() => _closing = true);
+    if (context.reduceMotion || _from == null) {
+      _grow.value = 0;
+    } else {
+      // The card may sit elsewhere now (a new best on it, the text size).
+      _from = _rectOf(_cards[_open!.id]) ?? _from;
+      _fromDrawing = _rectOf(_drawings[_open!.id]) ?? _fromDrawing;
+      _toDrawing = _rectOf(_header) ?? _toDrawing;
+      try {
+        await _grow
+            .animateBack(0, duration: TopicsScreen.shrink, curve: Curves.linear)
+            .orCancel;
+      } on TickerCanceled {
+        return;
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _open = null;
+      _closing = false;
+    });
+  }
+
+  /// Back: an open training closes first; else the page leaves.
+  void _back() {
+    if (_leaving) return;
+    if (_open != null) {
+      unawaited(_closeTopic());
+      return;
+    }
+    setState(() => _leaving = true);
+    widget.onClose();
+  }
+
+  // ---- The page --------------------------------------------------------------
+
+  @override
+  Widget build(BuildContext context) {
+    final page = SafeArea(
+      child: Stack(
+        key: _stack,
+        children: [
+          AnimatedBuilder(
+            animation: _grown,
+            builder: (context, child) => Opacity(
+              opacity: (1 - _grown.value * 1.6).clamp(0.0, 1.0),
+              child: IgnorePointer(ignoring: _open != null, child: child),
+            ),
+            child: ListenableBuilder(
+              listenable: _store,
+              builder: (context, _) => _list(context),
+            ),
+          ),
+          if (_open case final topic?) ...[
+            _growing(context, topic),
+            _training(context, topic),
+            _carried(context, topic),
+          ],
+        ],
+      ),
+    );
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _back();
+      },
+      child: IgnorePointer(
+        ignoring: _leaving,
+        child: Stack(
+          children: [
+            page,
+            if (defaultTargetPlatform == TargetPlatform.iOS)
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: _edge,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  excludeFromSemantics: true,
+                  onHorizontalDragStart: (_) => _swipe = 0,
+                  onHorizontalDragUpdate: (d) => _swipe += d.delta.dx,
+                  onHorizontalDragEnd: (d) {
+                    if (_swipe > _edgeSwipe || (d.primaryVelocity ?? 0) > 400) {
+                      _back();
+                    }
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _list(BuildContext context) {
+    final list = _store.list;
+    final help = _store.help;
+    final Widget body;
+    if (list == null) {
+      body = _store.error != null && !_store.loading
+          ? TopicsErrorLine(onRetry: () => unawaited(_store.load()), help: help)
+          : const SizedBox(
+              height: 360,
+              child: NotebookPlaceholders(rows: 3, inList: true),
+            );
+    } else {
+      body = _cardsOf(context, list.topics, help);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: OrbSize.minTapTarget,
+          child: Row(
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(left: Space.sm),
+                child: IconButton(
+                  tooltip: 'Zurück',
+                  onPressed: _back,
+                  icon: const Icon(Icons.arrow_back_rounded),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(
+              Space.lg,
+              Space.xs,
+              Space.lg,
+              Space.xl,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Rise(
+                  progress: CurvedAnimation(
+                    parent: _headIn,
+                    curve: AppMotion.settle,
+                  ),
+                  rise: AppMotion.enterRise,
+                  child: _heading(context, help),
+                ),
+                const SizedBox(height: Space.lg),
+                body,
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _heading(BuildContext context, bool help) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Semantics(
+        header: true,
+        child: GermanText(
+          TopicsScreen.heading,
+          style: context.text.headlineSmall?.copyWith(
+            color: context.colors.onSurface,
+          ),
+        ),
+      ),
+      if (help) const HelpLine(TopicsScreen.headingEn),
+      const SizedBox(height: Space.xs),
+      GermanText(
+        TopicsScreen.subtitle,
+        style: context.text.bodyMedium?.copyWith(
+          color: context.colors.onSurfaceVariant,
+        ),
+      ),
+      if (help) const HelpLine(TopicsScreen.subtitleEn),
+    ],
+  );
+
+  /// Loose in two columns, the right one lower; with large text one column,
+  /// every other card a little in.
+  Widget _cardsOf(BuildContext context, List<Topic> topics, bool help) {
+    final one = MediaQuery.textScalerOf(context).scale(16) > 16 * 1.3;
+    Widget card(int i) {
+      final topic = topics[i];
+      final start = 0.1 * i;
+      return Padding(
+        padding: EdgeInsets.only(
+          bottom: Space.md,
+          left: one && i.isOdd ? Space.lg : 0,
+          right: one && i.isEven ? Space.lg : 0,
+        ),
+        child: RiseIn(
+          progress: _cardsIn,
+          index: i,
+          count: topics.length,
+          child: KeyedSubtree(
+            key: _cardKey(topic.id),
+            child: TopicCard(
+              topic: topic,
+              help: help,
+              drawn: _drawn.drive(
+                CurveTween(
+                  curve: Interval(
+                    math.min(start, 0.6),
+                    math.min(1.0, start + 0.7),
+                    curve: Curves.easeInOutSine,
+                  ),
+                ),
+              ),
+              drawingKey: _drawingKey(topic.id),
+              showDrawing: _open?.id != topic.id,
+              onTap: () => _openTopic(topic),
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (one) {
+      return Column(
+        children: [for (var i = 0; i < topics.length; i++) card(i)],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            children: [for (var i = 0; i < topics.length; i += 2) card(i)],
+          ),
+        ),
+        const SizedBox(width: Space.sm + 4),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(top: Space.xxl),
+            child: Column(
+              children: [for (var i = 1; i < topics.length; i += 2) card(i)],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// The card on its way to fill the page (or back): the card's own glass,
+  /// made solid over the wash, so it covers the page as it grows; its words
+  /// fade over the first part of the way, its corners straighten, and at the
+  /// end it dissolves into the page (the training is in it by then).
+  Widget _growing(BuildContext context, Topic topic) => AnimatedBuilder(
+    animation: _grown,
+    builder: (context, _) {
+      final t = _grown.value;
+      final from = _from;
+      if (from == null || t >= 1) return const SizedBox.shrink();
+      final page = Offset.zero & (_stackSize ?? MediaQuery.sizeOf(context));
+      final glass = AnswerChip.colorsFor(
+        selected: false,
+        scheme: context.colors,
+      );
+      final fill = Color.alphaBlend(
+        glass.fill,
+        context.tutorColors.ambientWashTop,
+      );
+      final radius = BorderRadius.circular(TopicCard.radius * (1 - t));
+      final solid = t < 0.75 ? 1.0 : 1 - (t - 0.75) / 0.25;
+      final words = (1 - t / 0.3).clamp(0.0, 1.0);
+      return Positioned.fromRect(
+        rect: Rect.lerp(from, page, t)!,
+        child: IgnorePointer(
+          child: Opacity(
+            opacity: solid,
+            child: ClipRRect(
+              borderRadius: radius,
+              child: DecoratedBox(
+                decoration: BoxDecoration(color: fill, borderRadius: radius),
+                position: DecorationPosition.background,
+                child: Stack(
+                  clipBehavior: Clip.hardEdge,
+                  children: [
+                    Positioned(
+                      left: 0,
+                      top: 0,
+                      width: from.width,
+                      height: from.height,
+                      child: Opacity(
+                        opacity: words,
+                        child: ExcludeSemantics(
+                          child: TopicCard(
+                            topic: topic,
+                            help: _store.help,
+                            showDrawing: false,
+                            onTap: () {},
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: radius,
+                          border: Border.all(
+                            color: glass.edge,
+                            width: glass.edgeWidth,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+
+  Size? get _stackSize =>
+      (_stack.currentContext?.findRenderObject() as RenderBox?)?.size;
+
+  /// The drawing, carried from the card to the training's head (and back).
+  Widget _carried(BuildContext context, Topic topic) => AnimatedBuilder(
+    animation: _grown,
+    builder: (context, _) {
+      final t = _grown.value;
+      final from = _fromDrawing, to = _toDrawing;
+      if (from == null || t >= 1 || (t <= 0 && !_closing)) {
+        return const SizedBox.shrink();
+      }
+      final rect = to == null ? from : Rect.lerp(from, to, t)!;
+      return Positioned.fromRect(
+        rect: rect,
+        child: IgnorePointer(
+          child: TopicDrawingView(
+            drawing: topic.drawing,
+            stroke: 1.4 - 0.2 * t,
+          ),
+        ),
+      );
+    },
+  );
+
+  Widget _training(BuildContext context, Topic topic) {
+    final content = ListenableBuilder(
+      listenable: _store,
+      builder: (context, _) {
+        final detail = _store.detailOf(topic.id);
+        if (detail != null) {
+          return TrainingView(
+            key: ValueKey('training-$_visit'),
+            detail: detail,
+            store: _store,
+            random: widget.random == null
+                ? null
+                : math.Random(_random.nextInt(1 << 30)),
+            drawingKey: _header,
+            showDrawing: !_closing && _grow.value >= 1,
+            firstStep: widget.firstStep,
+            onClose: () => unawaited(_closeTopic()),
+          );
+        }
+        return _Waiting(
+          topic: topic,
+          help: _store.help,
+          failed: _store.detailError(topic.id) != null,
+          drawingKey: _header,
+          onRetry: () => unawaited(_store.open(topic.id)),
+          onClose: () => unawaited(_closeTopic()),
+        );
+      },
+    );
+    return Positioned.fill(
+      child: AnimatedBuilder(
+        animation: _grown,
+        builder: (context, child) {
+          final t = _grown.value;
+          // In over the last part of the growing, out first when shrinking;
+          // only ever inside the card as it grows or shrinks.
+          final shown = _closing
+              ? ((t - 0.6) / 0.4).clamp(0.0, 1.0)
+              : ((t - 0.55) / 0.45).clamp(0.0, 1.0);
+          final from = _from;
+          final page = Offset.zero & (_stackSize ?? MediaQuery.sizeOf(context));
+          final inside = from == null || t >= 1
+              ? null
+              : RRect.fromRectAndRadius(
+                  Rect.lerp(from, page, t)!,
+                  Radius.circular(TopicCard.radius * (1 - t)),
+                );
+          final faded = Opacity(
+            opacity: shown,
+            child: IgnorePointer(ignoring: t < 1 || _closing, child: child),
+          );
+          return inside == null
+              ? faded
+              : ClipRRect(clipper: _Inside(inside), child: faded);
+        },
+        child: content,
+      ),
+    );
+  }
+}
+
+/// Clips to the card on its way to fill the page.
+class _Inside extends CustomClipper<RRect> {
+  const _Inside(this.rrect);
+
+  final RRect rrect;
+
+  @override
+  RRect getClip(Size size) => rrect;
+
+  @override
+  bool shouldReclip(_Inside old) => old.rrect != rrect;
+}
+
+/// A training whose steps aren't here yet: its head, quiet blocks while
+/// they load, or a line and "Nochmal versuchen" if they couldn't.
+class _Waiting extends StatelessWidget {
+  const _Waiting({
+    required this.topic,
+    required this.help,
+    required this.failed,
+    required this.drawingKey,
+    required this.onRetry,
+    required this.onClose,
+  });
+
+  final Topic topic;
+  final bool help, failed;
+  final GlobalKey drawingKey;
+  final VoidCallback onRetry, onClose;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SizedBox(
+        height: OrbSize.minTapTarget,
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: Padding(
+            padding: const EdgeInsets.only(right: Space.sm),
+            child: Semantics(
+              button: true,
+              attributedLabel: german('Beenden'),
+              onTap: onClose,
+              excludeSemantics: true,
+              child: IconButton(
+                onPressed: onClose,
+                color: context.colors.onSurfaceVariant,
+                icon: const Icon(Icons.close_rounded),
+              ),
+            ),
+          ),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+        child: Row(
+          children: [
+            SizedBox.fromSize(
+              key: drawingKey,
+              size: TrainingView.drawingSize,
+              child: TopicDrawingView(drawing: topic.drawing, stroke: 1.2),
+            ),
+            const SizedBox(width: Space.md),
+            Expanded(
+              child: GermanText(topic.titleDe, style: context.text.titleLarge),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: Space.lg),
+      if (failed)
+        TopicsErrorLine(onRetry: onRetry, help: help, one: true)
+      else
+        const Expanded(child: NotebookPlaceholders(rows: 4)),
+    ],
+  );
+}

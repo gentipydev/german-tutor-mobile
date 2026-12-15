@@ -19,9 +19,11 @@ import 'package:german_tutor_mobile/screens/onboarding_lines.dart';
 import 'package:german_tutor_mobile/screens/onboarding_screen.dart';
 import 'package:german_tutor_mobile/screens/settings_screen.dart';
 import 'package:german_tutor_mobile/screens/sign_in_screen.dart';
+import 'package:german_tutor_mobile/screens/topics_screen.dart';
 import 'package:german_tutor_mobile/settings/learner_settings.dart';
 import 'package:german_tutor_mobile/settings/settings_store.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
+import 'package:german_tutor_mobile/topics/topic_store.dart';
 import 'package:german_tutor_mobile/widgets/answer_chip.dart';
 import 'package:german_tutor_mobile/widgets/orb_waves.dart';
 import 'package:german_tutor_mobile/widgets/page_switch.dart';
@@ -29,6 +31,8 @@ import 'package:german_tutor_mobile/widgets/sign_in_button.dart';
 import 'package:german_tutor_mobile/widgets/tutor_character.dart';
 import 'package:german_tutor_mobile/widgets/tutor_orb.dart';
 import 'package:german_tutor_mobile/widgets/tutor_presence.dart';
+
+import '../topics/fake_topics.dart';
 
 /// The tutor page's microphone plugin, answered with nothing.
 const _recorder = MethodChannel('com.llfbandit.record/messages');
@@ -144,12 +148,15 @@ class _GateState extends State<_Gate> {
   NotebookStore? store;
   bool _settings = false;
   SettingsStore? settingsStore;
+  bool _topics = false;
+  TopicStore? topicsStore;
   final settingsBackend = _SettingsBackend();
 
   @override
   void dispose() {
     store?.dispose();
     settingsStore?.dispose();
+    topicsStore?.dispose();
     super.dispose();
   }
 
@@ -199,6 +206,13 @@ class _GateState extends State<_Gate> {
             store: store!,
             onClose: () => _handOn(() => _notebook = false),
           )
+        : _topics
+        // No tutor there: a fade both ways, never a hand-over.
+        ? TopicsScreen(
+            key: const ValueKey('topics'),
+            store: topicsStore!,
+            onClose: () => setState(() => _topics = false),
+          )
         : _settings
         ? SettingsScreen(
             key: const ValueKey('settings'),
@@ -220,6 +234,11 @@ class _GateState extends State<_Gate> {
             onSettings: () {
               settingsStore ??= SettingsStore(settingsBackend, ownerId: 'mia');
               _handOn(() => _settings = true);
+              return true;
+            },
+            onTopics: () {
+              topicsStore ??= TopicStore(FakeTopics(), ownerId: 'mia');
+              setState(() => _topics = true);
               return true;
             },
             session: widget.sessions == null
@@ -555,7 +574,73 @@ void main() {
     expect(_opacity(tester, find.byTooltip('Expression tour')), 1);
   });
 
-  testWidgets('the toolbar: the tour, the notebook and the settings; '
+  testWidgets('"Themen": no tutor there, so no hand-over: the tutor page '
+      'stops taking taps and fades out, the topics fade in; back the same '
+      'way', (tester) async {
+    final presence = TutorPresence();
+    addTearDown(presence.dispose);
+    await _show(tester, _Gate(presence: presence, signedIn: true));
+    await tester.pump(const Duration(seconds: 2));
+    double shown() => tester
+        .widget<FadeTransition>(
+          find
+              .descendant(
+                of: find.byType(PageSwitch),
+                matching: find.byType(FadeTransition),
+              )
+              .first,
+        )
+        .opacity
+        .value;
+
+    await tester.tap(find.byTooltip('Themen'));
+    await tester.pump();
+    // The tutor page is still there, fading, and takes no taps (the orb
+    // mustn't start a call on its way out).
+    expect(find.byType(LiveTutorScreen), findsOneWidget);
+    expect(
+      tester
+          .widgetList<IgnorePointer>(
+            find.descendant(
+              of: find.byType(LiveTutorScreen),
+              matching: find.byType(IgnorePointer),
+            ),
+          )
+          .first
+          .ignoring,
+      isTrue,
+    );
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(shown(), inExclusiveRange(0, 1));
+    expect(find.byType(TopicsScreen), findsNothing);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 50));
+    // The topics, coming in: no tutor on them.
+    expect(find.byType(TopicsScreen), findsOneWidget);
+    expect(find.byType(LiveTutorScreen), findsNothing);
+    expect(find.byType(TutorCharacter), findsNothing);
+    expect(shown(), lessThan(1));
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(shown(), 1);
+
+    await tester.tap(find.byTooltip('Zurück'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(find.byType(TopicsScreen), findsOneWidget); // fading out
+    expect(shown(), inExclusiveRange(0, 1));
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.byType(LiveTutorScreen), findsOneWidget);
+    expect(find.byType(TopicsScreen), findsNothing);
+    expect(find.byType(TutorCharacter), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('the toolbar: the tour, the topics, the notebook and the '
+      'settings; '
       'signing out, the theme and "Tutor wechseln" are in the settings; '
       'during a call, only the mic and the way to end it', (tester) async {
     final presence = TutorPresence();
@@ -569,8 +654,14 @@ void main() {
     Iterable<String?> tooltips() => tester
         .widgetList<IconButton>(find.byType(IconButton))
         .map((b) => b.tooltip);
-    expect(tooltips(), ['Expression tour', 'Notizbuch', 'Einstellungen']);
+    expect(tooltips(), [
+      'Expression tour',
+      'Themen',
+      'Notizbuch',
+      'Einstellungen',
+    ]);
     expect(find.byIcon(Icons.settings_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.style_outlined), findsOneWidget);
     for (final gone in ['Sign out', 'Tutor wechseln']) {
       expect(find.byTooltip(gone), findsNothing);
     }
@@ -592,6 +683,11 @@ void main() {
       );
       expect(
         find.byTooltip('Notizbuch'),
+        offered ? findsOneWidget : findsNothing,
+        reason: '$status',
+      );
+      expect(
+        find.byTooltip('Themen'),
         offered ? findsOneWidget : findsNothing,
         reason: '$status',
       );

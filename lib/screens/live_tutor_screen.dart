@@ -51,6 +51,10 @@ import 'lesson_screen.dart';
 /// controls leave, then [onNotebook] switches pages with him as he is. The
 /// settings (a gear beside the book) take him on the same way
 /// ([onSettings]); "Tutor wechseln", the theme and signing out are there.
+///
+/// "Themen" (cards, before the book) opens the topic trainings
+/// ([onTopics]). No tutor there, so nothing is handed over: the page stops
+/// taking taps and the gate fades it out (and back in the same way).
 class LiveTutorScreen extends StatefulWidget {
   const LiveTutorScreen({
     super.key,
@@ -58,6 +62,7 @@ class LiveTutorScreen extends StatefulWidget {
     this.beforeConnect,
     this.onNotebook,
     this.onSettings,
+    this.onTopics,
     this.onMicNeeded,
     this.micAccess,
     this.startOnOpen = false,
@@ -81,6 +86,11 @@ class LiveTutorScreen extends StatefulWidget {
   /// cleared itself away and handed Nico over, as for the notebook; false if
   /// it couldn't, and the page comes back. Null: no gear.
   final bool Function()? onSettings;
+
+  /// Opens the topic trainings ("Themen"); false if it couldn't, and the
+  /// page stays. No hand-over: the gate fades this page out. Null: no such
+  /// button.
+  final bool Function()? onTopics;
 
   /// Opens the mic page, once this page has cleared itself away and handed
   /// Nico over, as for the notebook; false if it couldn't, and the page
@@ -455,7 +465,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     }
   }
 
-  /// Whether the notebook's and the settings' buttons show: no
+  /// Whether the topics', the notebook's and the settings' buttons show: no
   /// conversation running or starting.
   bool get _pagesOffered =>
       _session.status == LiveStatus.offline ||
@@ -468,6 +478,29 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// him closes before the switch, so he is in his place on both pages.
   Future<void> _leaveForNotebook() async {
     if (widget.onNotebook case final open?) await _leaveFor(open);
+  }
+
+  /// "Themen": no tutor on the other side, so no hand-over. The page stops
+  /// taking taps (the orb mustn't start a call while it fades out) and lets
+  /// go of his look; the gate fades it out. If it can't open, all comes back.
+  void _leaveForTopics() {
+    final open = widget.onTopics;
+    if (open == null || _exiting || !_inviting) return;
+    setState(() => _exiting = true);
+    _carryTimer?.cancel();
+    _glanceTimer?.cancel();
+    _answerTimer?.cancel();
+    _comfortTimer?.cancel();
+    _toast?.dismiss();
+    _toast = null;
+    _look
+      ..autoGlances = false
+      ..interestIn(null)
+      ..release();
+    if (open()) return;
+    setState(() => _exiting = false);
+    _syncGlances();
+    _syncInviting();
   }
 
   /// The page clears itself away and [open] switches pages with Nico as he
@@ -612,6 +645,9 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
                   builder: (_) => LessonScreen(figure: _tutor.figure),
                 ),
               ),
+              onTopics: _pagesOffered && widget.onTopics != null
+                  ? _leaveForTopics
+                  : null,
               onNotebook: _pagesOffered && widget.onNotebook != null
                   ? _leaveForNotebook
                   : null,
@@ -754,12 +790,16 @@ class _TopBar extends StatelessWidget {
     required this.onMute,
     required this.onStop,
     required this.onTour,
+    this.onTopics,
     this.onNotebook,
     this.onSettings,
   });
 
   final bool live, muted;
   final VoidCallback onMute, onStop, onTour;
+
+  /// The topics' button; null hides it (during a conversation).
+  final VoidCallback? onTopics;
 
   /// The notebook's button; null hides it (during a conversation).
   final VoidCallback? onNotebook;
@@ -791,6 +831,12 @@ class _TopBar extends StatelessWidget {
               icon: const Icon(Icons.call_end_rounded),
             ),
           ],
+          if (onTopics case final open?)
+            IconButton(
+              tooltip: 'Themen',
+              onPressed: open,
+              icon: const Icon(Icons.style_outlined),
+            ),
           if (onNotebook case final open?)
             IconButton(
               tooltip: 'Notizbuch',

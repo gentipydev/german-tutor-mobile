@@ -19,12 +19,14 @@ import '../live/voice_clip.dart';
 import '../notebook/notebook_store.dart';
 import '../placement/placement_record.dart';
 import '../settings/settings_store.dart';
+import '../topics/topic_store.dart';
 import '../screens/live_tutor_screen.dart';
 import '../screens/mic_screen.dart';
 import '../screens/notebook_screen.dart';
 import '../screens/onboarding_screen.dart';
 import '../screens/placement_screen.dart';
 import '../screens/settings_screen.dart';
+import '../screens/topics_screen.dart';
 import '../screens/sign_in_screen.dart';
 import '../screens/tutor_choice_screen.dart';
 import '../tutors/tutor.dart';
@@ -78,6 +80,11 @@ import 'sign_in_provider.dart';
 /// it, and it never shows to another account. The settings
 /// ([SettingsScreen]) are a sixth page, opened and kept the same way
 /// ([SettingsStore]); signing out and "Tutor wechseln" are there.
+///
+/// "Themen" opens the topic trainings ([TopicsScreen]): no tutor there, so
+/// no hand-over: the tutor page fades out and the topics fade in, and back
+/// the same way. Their data ([TopicStore]) is kept like the notebook's, for
+/// the signed-in learner only.
 ///
 /// With a [choice] (the app passes the device's), the learner picks who
 /// teaches them: signed out, the carousel ([TutorChoiceScreen]) comes before
@@ -156,6 +163,14 @@ class AuthGate extends StatefulWidget {
     required bool leaving,
   }) => open && owner != null && (user == null ? leaving : owner == user);
 
+  /// Whether the topics show: they were opened, and what they hold is the
+  /// signed-in learner's. Never another account's.
+  static bool showsTopics({
+    required bool open,
+    required String? owner,
+    required String? user,
+  }) => open && owner != null && user != null && owner == user;
+
   @override
   State<AuthGate> createState() => _AuthGateState();
 }
@@ -163,7 +178,8 @@ class AuthGate extends StatefulWidget {
 /// Stand-ins for what [AuthGate] reaches outside itself, so a test can drive
 /// the real gate through signing in and out, a session that ends, and
 /// another account: sign-in ([auth]), the learner's profile on the backend
-/// ([learners]), the notebook's data for a learner ([notebookFor]), the
+/// ([learners]), the notebook's and the topics' data for a learner
+/// ([notebookFor], [topicsFor]), the
 /// sign-in and onboarding pages' voice, tilt and clock, the microphone's
 /// permission and the mic page's listening ([mic], [micListener]), and the
 /// tutor page's conversation ([tutorSession]). Each null is the real one.
@@ -173,6 +189,7 @@ class GateHooks {
     this.auth,
     this.learners,
     this.notebookFor,
+    this.topicsFor,
     this.voice,
     this.tiltEvents,
     this.clock,
@@ -180,11 +197,13 @@ class GateHooks {
     this.micListener,
     this.tutorSession,
     this.placementRandom,
+    this.topicsRandom,
   });
 
   final GateAuth? auth;
   final LearnerApi? learners;
   final NotebookStore Function(String ownerId)? notebookFor;
+  final TopicStore Function(String ownerId)? topicsFor;
   final VoiceClip Function(
     String asset,
     TutorLipSync lipSync, {
@@ -203,6 +222,9 @@ class GateHooks {
 
   /// The placement check's draw of cards and layouts.
   final math.Random Function()? placementRandom;
+
+  /// The topic trainings' draws.
+  final math.Random Function()? topicsRandom;
 }
 
 class _AuthGateState extends State<AuthGate> {
@@ -287,6 +309,11 @@ class _AuthGateState extends State<AuthGate> {
   bool _settings = false;
   SettingsStore? _settingsStore;
 
+  /// The topics show, and what they show: one learner's, kept for the app
+  /// run (made on first open).
+  bool _topics = false;
+  TopicStore? _topicsStore;
+
   /// The mic page shows, why, and for whom ([AuthGate.showsMic]).
   MicVisit? _mic;
   String? _micFor;
@@ -361,6 +388,7 @@ class _AuthGateState extends State<AuthGate> {
   Future<bool> _signIn(SignInProvider provider) async {
     _dropNotebook();
     _dropSettings();
+    _dropTopics();
     // Whoever signs in now is asked afresh: a session that ended by itself
     // (not through [_signOut]) left the last learner's answers behind.
     _forgetLearner();
@@ -384,6 +412,7 @@ class _AuthGateState extends State<AuthGate> {
   void _welcomed() {
     _dropNotebook();
     _dropSettings();
+    _dropTopics();
     setState(() {
       _welcoming = false;
       if (_auth.session == null) {
@@ -644,6 +673,35 @@ class _AuthGateState extends State<AuthGate> {
     if (store != null) Timer(_storeGone, store.dispose);
   }
 
+  /// "Themen": the topics page comes. No tutor there, so nothing is handed
+  /// over: the tutor page fades out and the topics fade in. Not while
+  /// signing out, and only with a session; false then.
+  bool _openTopics() {
+    final user = _auth.session?.user.id;
+    if (_leaving || user == null || !mounted) return false;
+    if (_topicsStore?.ownerId != user) {
+      _dropTopics();
+      _topicsStore = (widget.hooks.topicsFor ?? TopicStore.forLearner)(user);
+    }
+    setState(() => _topics = true);
+    return true;
+  }
+
+  /// The topics page leaves: back to the tutor page, the same way.
+  void _closeTopics() {
+    if (!_topics || !mounted) return;
+    setState(() => _topics = false);
+  }
+
+  /// Forgets the topics (a sign-in, a sign-out): the next learner never sees
+  /// this one's results.
+  void _dropTopics() {
+    _topics = false;
+    final store = _topicsStore;
+    _topicsStore = null;
+    if (store != null) Timer(_storeGone, store.dispose);
+  }
+
   /// Only the switch this frame brings about hands over; any later one
   /// fades.
   void _endHandOver() => WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -712,6 +770,7 @@ class _AuthGateState extends State<AuthGate> {
     if (!mounted) return;
     _dropNotebook();
     _dropSettings();
+    _dropTopics();
     setState(() {
       _leaving = false;
       _onboarding = false;
@@ -748,6 +807,7 @@ class _AuthGateState extends State<AuthGate> {
     _learners.close();
     _notebookStore?.dispose();
     _settingsStore?.dispose();
+    _topicsStore?.dispose();
     for (final presence in _presences.values) {
       presence.dispose();
     }
@@ -875,6 +935,17 @@ class _AuthGateState extends State<AuthGate> {
             onSwitchTutor: choice == null ? null : _openChoice,
             onSignOut: _signOut,
           );
+        } else if (AuthGate.showsTopics(
+          open: _topics,
+          owner: _topicsStore?.ownerId,
+          user: session?.user.id,
+        )) {
+          page = TopicsScreen(
+            key: const ValueKey('topics'),
+            store: _topicsStore!,
+            onClose: _closeTopics,
+            random: widget.hooks.topicsRandom?.call(),
+          );
         } else {
           page = LiveTutorScreen(
             key: ValueKey('tutor-${_tutor.id}'),
@@ -882,6 +953,7 @@ class _AuthGateState extends State<AuthGate> {
             beforeConnect: _beforeConnect,
             onNotebook: _openNotebook,
             onSettings: _openSettings,
+            onTopics: _openTopics,
             onMicNeeded: _openMic,
             micAccess: widget.hooks.mic,
             startOnOpen: _startOnOpen,

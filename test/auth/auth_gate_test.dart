@@ -28,7 +28,9 @@ import 'package:german_tutor_mobile/screens/onboarding_screen.dart';
 import 'package:german_tutor_mobile/screens/placement_screen.dart';
 import 'package:german_tutor_mobile/screens/settings_screen.dart';
 import 'package:german_tutor_mobile/screens/sign_in_screen.dart';
+import 'package:german_tutor_mobile/screens/topics_screen.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
+import 'package:german_tutor_mobile/topics/topic_store.dart';
 import 'package:german_tutor_mobile/widgets/answer_chip.dart';
 import 'package:german_tutor_mobile/widgets/sign_in_button.dart';
 import 'package:german_tutor_mobile/widgets/tutor_character.dart';
@@ -37,6 +39,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
     show AuthChangeEvent, AuthState, Session, User;
+
+import '../topics/fake_topics.dart';
 
 /// The real AuthGate, driven through signing out, a session that ends by
 /// itself, and another account signing in (its test hooks, `GateHooks`):
@@ -227,6 +231,10 @@ class _Run {
   final stores = <NotebookStore>[];
   final sources = <_Notebook>[];
 
+  /// The topics' stores the gate made, in order, and their data.
+  final topicStores = <TopicStore>[];
+  final topicSources = <FakeTopics>[];
+
   /// Whom the backend was asked about onboarding, in order.
   final asked = <String>[];
 
@@ -296,6 +304,16 @@ Future<_Run> _start(
             final store = NotebookStore(source, ownerId: owner);
             run.sources.add(source);
             run.stores.add(store);
+            return store;
+          },
+          topicsFor: (owner) {
+            final source = FakeTopics();
+            if (owner == 'mia') {
+              source.progress['arzt'] = progressJson(12, 12);
+            }
+            final store = TopicStore(source, ownerId: owner);
+            run.topicSources.add(source);
+            run.topicStores.add(store);
             return store;
           },
           voice: _voice,
@@ -385,6 +403,65 @@ void main() {
     dotenv.clean();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_recorder, null);
+  });
+
+  test('the topics show only to the learner they were opened for', () {
+    expect(AuthGate.showsTopics(open: true, owner: 'mia', user: 'mia'), isTrue);
+    expect(
+      AuthGate.showsTopics(open: true, owner: 'mia', user: 'jan'),
+      isFalse,
+    );
+    expect(AuthGate.showsTopics(open: true, owner: 'mia', user: null), isFalse);
+    expect(
+      AuthGate.showsTopics(open: false, owner: 'mia', user: 'mia'),
+      isFalse,
+    );
+    expect(AuthGate.showsTopics(open: true, owner: null, user: 'mia'), isFalse);
+  });
+
+  testWidgets('"Themen": the topics page, without a tutor; back to the tutor '
+      'page', (tester) async {
+    final run = await _start(tester, signedIn: 'mia');
+    await _launch(tester);
+    await tester.tap(find.byTooltip('Themen'));
+    await _frames(tester, 1500);
+    expect(find.byType(TopicsScreen), findsOneWidget);
+    expect(find.byType(TutorCharacter), findsNothing);
+    expect(run.topicStores.single.ownerId, 'mia');
+    expect(find.text('12/14'), findsOneWidget); // her best
+    await tester.tap(find.byTooltip('Zurück'));
+    await _frames(tester, 1500);
+    expect(find.byType(LiveTutorScreen), findsOneWidget);
+    expect(find.byType(TopicsScreen), findsNothing);
+    // Opened again: the same learner's, kept.
+    await tester.tap(find.byTooltip('Themen'));
+    await _frames(tester, 1500);
+    expect(run.topicStores, hasLength(1));
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('one learner\'s topics never show to another', (tester) async {
+    final run = await _start(tester, signedIn: 'mia');
+    await _launch(tester);
+    await tester.tap(find.byTooltip('Themen'));
+    await _frames(tester, 1500);
+    expect(find.text('12/14'), findsOneWidget);
+
+    // The session ends while the topics show: the sign-in page, and hers
+    // are dropped as the next sign-in starts.
+    run.auth.end();
+    await _frames(tester, 1000);
+    expect(find.byType(SignInScreen), findsOneWidget);
+    expect(find.byType(TopicsScreen), findsNothing);
+    await _signInAs(tester, run, 'jan');
+    await tester.pump(const Duration(seconds: 1));
+    expect(run.topicSources.first.closed, isTrue);
+    expect(find.byType(LiveTutorScreen), findsOneWidget);
+    await tester.tap(find.byTooltip('Themen'));
+    await _frames(tester, 1500);
+    expect(run.topicStores.map((s) => s.ownerId), ['mia', 'jan']);
+    expect(find.text('12/14'), findsNothing); // not hers
+    await tester.pump(const Duration(seconds: 3));
   });
 
   testWidgets('signing out drops the notebook; the next account gets its own', (

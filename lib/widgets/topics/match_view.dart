@@ -1,0 +1,422 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../placement/placement_items.dart';
+import '../../theme/app_tokens.dart';
+import '../../theme/theme_context.dart';
+import '../../topics/topic_models.dart';
+import '../continue_button.dart';
+import '../placement/answer_card.dart';
+import '../placement/placement_metrics.dart';
+import 'reply_card.dart';
+import 'topic_card_layout.dart';
+import 'topic_parts.dart';
+
+/// What goes together: the German words on the left, what they mean on the
+/// right, each column in an order of its own and a little loose (every other
+/// card a few points in), never a grid.
+///
+/// One word is asked at a time (picked: the first still open, or whichever
+/// is tapped). The right meaning turns sage, sends one ring of light and
+/// glides beside its word, the two then a pair; a wrong one stays where it
+/// is, faded for a moment, and the right one lights up where it is and then
+/// glides over. "Weiß nicht" shows the asked word's meaning the same way.
+/// With reduce motion nothing glides: it's there at once.
+class MatchStepView extends StatefulWidget {
+  const MatchStepView({
+    super.key,
+    required this.step,
+    required this.help,
+    required this.seed,
+    required this.onDone,
+  });
+
+  final MatchStep step;
+  final bool help;
+  final int seed;
+
+  /// The learner moves on: each pair, right at the first pick or not, in the
+  /// order they were matched.
+  final ValueChanged<List<bool>> onDone;
+
+  /// How far every other card sits in from its column's edge.
+  static const loose = 10.0;
+
+  /// A wrong pick: how long until the right meaning glides over.
+  static const showRight = Duration(milliseconds: 900);
+
+  @override
+  State<MatchStepView> createState() => _MatchStepViewState();
+}
+
+class _Side {
+  _Side({required this.pair, required this.row});
+
+  /// Which pair it belongs to.
+  final int pair;
+
+  /// The row it's in now.
+  int row;
+  Rect rect = Rect.zero;
+  CardLook look = CardLook.idle;
+  bool matched = false;
+}
+
+class _MatchStepViewState extends State<MatchStepView>
+    with TickerProviderStateMixin {
+  late final List<_Side> _words, _meanings;
+  late final _in = AnimationController(
+    vsync: this,
+    duration: RiseIn.total(widget.step.pairs.length * 2 + 1),
+  );
+  late final _ring = AnimationController(vsync: this, duration: AppMotion.ring);
+  final _timers = <Timer>[];
+  final _answers = <bool>[];
+
+  int? _asked; // the pair asked now
+  int? _ringOn; // the pair whose meaning sends the light
+  bool _busy = false, _left = false, _waiting = false, _open = false;
+
+  Size? _laidFor;
+  TextScaler? _scaledFor;
+  double _rowHeight = 48, _top = 0, _colWidth = 0;
+  Rect _unsure = Rect.zero;
+
+  List<MatchPair> get _pairs => widget.step.pairs;
+
+  @override
+  void initState() {
+    super.initState();
+    final random = math.Random(widget.seed);
+    final n = _pairs.length;
+    final left = [for (var i = 0; i < n; i++) i]..shuffle(random);
+    List<int> right;
+    // The meanings never in the words' order.
+    do {
+      right = [for (var i = 0; i < n; i++) i]..shuffle(random);
+    } while (n > 1 && right.indexed.every((e) => left[e.$1] == e.$2));
+    _words = [
+      for (final (row, pair) in left.indexed) _Side(pair: pair, row: row),
+    ];
+    _meanings = [
+      for (final (row, pair) in right.indexed) _Side(pair: pair, row: row),
+    ];
+    _askNext();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_in.value == 0 && !_in.isAnimating) {
+      if (context.reduceMotion) {
+        _in.value = 1;
+        _open = true;
+      } else {
+        unawaited(_in.forward());
+        _after(
+          Duration(
+            milliseconds:
+                (TopicTiming.cardIn.inMilliseconds * TopicTiming.ready).round(),
+          ),
+          () => setState(() => _open = true),
+        );
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final t in _timers) {
+      t.cancel();
+    }
+    _in.dispose();
+    _ring.dispose();
+    super.dispose();
+  }
+
+  void _after(Duration d, VoidCallback run) {
+    _timers.add(
+      Timer(d, () {
+        if (mounted && !_left) run();
+      }),
+    );
+  }
+
+  Duration _motion(Duration d) => context.motion(d);
+
+  _Side _wordOf(int pair) => _words.firstWhere((w) => w.pair == pair);
+  _Side _meaningOf(int pair) => _meanings.firstWhere((m) => m.pair == pair);
+
+  /// The first word still open, from the top, is asked.
+  void _askNext() {
+    final open = _words.where((w) => !w.matched).toList()
+      ..sort((a, b) => a.row.compareTo(b.row));
+    _asked = open.isEmpty ? null : open.first.pair;
+    for (final w in _words) {
+      if (!w.matched) {
+        w.look = w.pair == _asked ? CardLook.chosen : CardLook.idle;
+      }
+    }
+  }
+
+  void _ask(_Side word) {
+    if (_busy || word.matched || !_open) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _asked = word.pair;
+      for (final w in _words) {
+        if (!w.matched) {
+          w.look = w.pair == _asked ? CardLook.chosen : CardLook.idle;
+        }
+      }
+    });
+  }
+
+  void _pick(_Side meaning) {
+    final asked = _asked;
+    if (_busy || asked == null || meaning.matched || !_open) return;
+    _busy = true;
+    final right = meaning.pair == asked;
+    _answers.add(right);
+    final word = _wordOf(asked);
+    final answer = _meaningOf(asked);
+    if (right) {
+      unawaited(HapticFeedback.lightImpact());
+      setState(() {
+        answer.look = CardLook.right;
+        word.look = CardLook.right;
+        _ringOn = asked;
+      });
+      if (!context.reduceMotion) {
+        _after(TopicTiming.ringAfter, () => unawaited(_ring.forward(from: 0)));
+      }
+      _after(_motion(const Duration(milliseconds: 250)), () => _join(asked));
+    } else {
+      _reveal(asked, wrong: meaning);
+    }
+  }
+
+  /// "Weiß nicht": the asked word's meaning shows, as after a wrong pick.
+  void _dontKnow() {
+    final asked = _asked;
+    if (_busy || asked == null || !_open) return;
+    _busy = true;
+    _answers.add(false);
+    _reveal(asked);
+  }
+
+  void _reveal(int pair, {_Side? wrong}) {
+    setState(() {
+      wrong?.look = CardLook.dimmed;
+      _meaningOf(pair).look = CardLook.reveal;
+      _wordOf(pair).look = CardLook.reveal;
+      _ringOn = null;
+    });
+    _after(MatchStepView.showRight, () {
+      if (wrong != null && !wrong.matched) {
+        setState(() => wrong.look = CardLook.idle);
+      }
+      _join(pair);
+    });
+  }
+
+  /// The pair's meaning glides beside its word (the meaning in that row
+  /// takes its place); the next word is asked.
+  void _join(int pair) {
+    final word = _wordOf(pair);
+    final meaning = _meaningOf(pair);
+    setState(() {
+      if (meaning.row != word.row) {
+        final there = _meanings.firstWhere((m) => m.row == word.row);
+        there.row = meaning.row;
+        meaning.row = word.row;
+      }
+      word.matched = meaning.matched = true;
+    });
+    _after(_motion(TopicTiming.toPlace), () {
+      setState(() {
+        _busy = false;
+        _askNext();
+      });
+      if (_asked == null) _finish();
+    });
+  }
+
+  void _finish() {
+    if (_answers.every((right) => right)) {
+      _after(TopicTiming.onAfterRight, _done);
+    } else {
+      setState(() => _waiting = true);
+    }
+  }
+
+  void _done() {
+    if (_left) return;
+    _left = true;
+    widget.onDone(List.of(_answers));
+  }
+
+  // ---- Layout ---------------------------------------------------------------
+
+  void _lay(BuildContext context, Size size) {
+    final scaler = MediaQuery.textScalerOf(context);
+    if (_laidFor == size && _scaledFor == scaler) return;
+    _laidFor = size;
+    _scaledFor = scaler;
+    final text = context.text;
+    _colWidth = (size.width - 2 * TopicCardLayout.side - Space.md) / 2;
+    var tallest = PlacementMetrics.tapHeight;
+    for (final p in _pairs) {
+      for (final s in [p.de, p.en]) {
+        tallest = math.max(tallest, _measure(s).height);
+      }
+    }
+    _rowHeight = tallest;
+    final unsure = PlacementMetrics.unsure(text: text, scaler: scaler);
+    final rows = _pairs.length;
+    final height =
+        rows * _rowHeight + (rows - 1) * Space.sm + Space.md + unsure.height;
+    final room = size.height - ContinueButton.height - Space.md;
+    // A little into the free room, not hugging the heading.
+    _top = math.max(0, math.min(64, (room - height) * 0.3));
+    _unsure = Rect.fromCenter(
+      center: Offset(
+        size.width / 2,
+        _rowTop(rows - 1) + _rowHeight + Space.md + unsure.height / 2,
+      ),
+      width: unsure.width,
+      height: unsure.height,
+    );
+  }
+
+  double _rowTop(int row) => _top + row * (_rowHeight + Space.sm);
+
+  Size _measure(String text) => ReplyCard.measure(
+    text,
+    maxWidth: _colWidth,
+    theme: context.text,
+    scaler: MediaQuery.textScalerOf(context),
+  );
+
+  Rect _rectOf(_Side side, {required bool left, required String text}) {
+    final width = math.min(_colWidth, _measure(text).width);
+    final inset = side.row.isOdd ? MatchStepView.loose : 0.0;
+    final x = left
+        ? TopicCardLayout.side + inset
+        : _laidFor!.width - TopicCardLayout.side - inset - width;
+    return Rect.fromLTWH(x, _rowTop(side.row), width, _rowHeight);
+  }
+
+  // ---- The page -------------------------------------------------------------
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        StepHeading(
+          'Was gehört zusammen?',
+          english: 'What goes together?',
+          help: widget.help,
+        ),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              _lay(context, constraints.biggest);
+              final count = _pairs.length * 2 + 1;
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  for (final (i, w) in _words.indexed)
+                    _card(w, left: true, index: i, count: count),
+                  for (final (i, m) in _meanings.indexed)
+                    _card(
+                      m,
+                      left: false,
+                      index: _pairs.length + i,
+                      count: count,
+                    ),
+                  Positioned.fromRect(
+                    rect: _unsure,
+                    child: RiseIn(
+                      progress: _in,
+                      index: count - 1,
+                      count: count,
+                      child: AnimatedOpacity(
+                        opacity: _asked == null ? 0 : 1,
+                        duration: _motion(TopicTiming.away),
+                        child: PlacementCard(
+                          option: null,
+                          kind: PlacementKind.talk,
+                          size: _unsure.size,
+                          onTap: _asked == null || _busy ? null : _dontKnow,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: Space.md,
+                    child: Center(
+                      child: AnimatedOpacity(
+                        opacity: _waiting ? 1 : 0,
+                        duration: _motion(AppMotion.standard),
+                        child: IgnorePointer(
+                          ignoring: !_waiting,
+                          child: ExcludeSemantics(
+                            excluding: !_waiting,
+                            child: ContinueButton(onPressed: _done),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _card(
+    _Side side, {
+    required bool left,
+    required int index,
+    required int count,
+  }) {
+    final pair = _pairs[side.pair];
+    final text = left ? pair.de : pair.en;
+    final rect = _rectOf(side, left: left, text: text);
+    final tappable = _open && !_busy && !side.matched && _asked != null;
+    return AnimatedPositioned.fromRect(
+      key: ValueKey('${left ? 'de' : 'en'}-${side.pair}'),
+      rect: rect,
+      duration: _motion(TopicTiming.toPlace),
+      curve: AppMotion.settle,
+      child: RiseIn(
+        progress: _in,
+        index: index,
+        count: count,
+        child: ReplyCard(
+          text: text,
+          // The meanings are English: read in an English voice.
+          english: !left,
+          size: rect.size,
+          look: side.look,
+          ring: !left && _ringOn == side.pair ? _ring : null,
+          onTap: !tappable
+              ? null
+              : left
+              ? () => _ask(side)
+              : () => _pick(side),
+        ),
+      ),
+    );
+  }
+}
