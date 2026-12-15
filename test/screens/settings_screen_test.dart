@@ -780,6 +780,15 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(gestures, [TutorGesture.nod]);
       expect(dimmed(find.text('Hell')), lessThan(1));
+      expect(dimmed(find.text('App')), lessThan(1));
+      // Only its own button stays as it is.
+      expect(
+        find.ancestor(
+          of: find.text(SettingsScreen.signingOut),
+          matching: find.byType(Dimmed),
+        ),
+        findsNothing,
+      );
       expect(
         tester
             .widget<IconButton>(

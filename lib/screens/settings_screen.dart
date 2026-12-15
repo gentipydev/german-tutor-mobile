@@ -529,10 +529,7 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   Widget _learnerSections(LearnerSettings settings) {
     final help = settings.help;
-    // The English under each chip for A0–A1, unless the text is set large
-    // (as onboarding's answers).
-    final hints =
-        help && MediaQuery.textScalerOf(context).scale(14) / 14 < 1.15;
+    final hints = _hints(help);
     Widget choices(
       Setting setting,
       String where,
@@ -729,33 +726,43 @@ class _SettingsScreenState extends State<SettingsScreen>
     );
   }
 
+  /// The English under each chip, for A0–A1, unless the text is set large
+  /// (as onboarding's answers).
+  bool _hints(bool help) =>
+      help && MediaQuery.textScalerOf(context).scale(14) / 14 < 1.15;
+
   Widget _appSection(bool help) {
     final dark = context.theme.brightness == Brightness.dark;
-    final hints =
-        help && MediaQuery.textScalerOf(context).scale(14) / 14 < 1.15;
-    return SettingsSection(
-      title: 'App',
+    final hints = _hints(help);
+    // Signing out, all of it steps back but its button.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Dimmed(
           dim: _signingOut,
-          child: SettingGroup(
-            key: _key('theme'),
-            label: 'Darstellung',
-            help: help ? 'Appearance' : null,
-            chips: [
-              AnswerChip(
-                text: 'Hell',
-                hint: hints ? 'Light' : null,
-                selected: !dark,
-                exclusive: true,
-                onPressed: () => _setTheme(Brightness.light),
-              ),
-              AnswerChip(
-                text: 'Dunkel',
-                hint: hints ? 'Dark' : null,
-                selected: dark,
-                exclusive: true,
-                onPressed: () => _setTheme(Brightness.dark),
+          child: SettingsSection(
+            title: 'App',
+            children: [
+              SettingGroup(
+                key: _key('theme'),
+                label: 'Darstellung',
+                help: help ? 'Appearance' : null,
+                chips: [
+                  AnswerChip(
+                    text: 'Hell',
+                    hint: hints ? 'Light' : null,
+                    selected: !dark,
+                    exclusive: true,
+                    onPressed: () => _setTheme(Brightness.light),
+                  ),
+                  AnswerChip(
+                    text: 'Dunkel',
+                    hint: hints ? 'Dark' : null,
+                    selected: dark,
+                    exclusive: true,
+                    onPressed: () => _setTheme(Brightness.dark),
+                  ),
+                ],
               ),
             ],
           ),
