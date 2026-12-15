@@ -66,6 +66,13 @@ abstract final class Env {
   static bool get alwaysPlacement =>
       dotenv.getBool('PLACEMENT_ALWAYS', fallback: false);
 
+  /// Start every launch signed out: no session is kept from one launch to
+  /// the next, so the learner chooses a tutor and signs in again each time
+  /// (a sign-in lasts until the app is closed). With [alwaysOnboard] and
+  /// [alwaysPlacement], every start runs the whole first-time flow.
+  static bool get alwaysSignIn =>
+      dotenv.getBool('SIGN_IN_ALWAYS', fallback: false);
+
   /// Fixtures in place of the backend's notebook, for working on the
   /// notebook screen without one (`NOTEBOOK_DEMO`): `true` or `b1` (a B1
   /// learner), `a1` (with the English help lines), `a0`, or `empty` (before

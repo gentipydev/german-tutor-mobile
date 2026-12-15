@@ -35,14 +35,18 @@ class AuthService implements GateAuth {
   static const _callbackScheme = 'app.germantutor.mobile';
   static const _callbackUrl = '$_callbackScheme://login-callback';
 
-  /// Restores a saved session, if any. Call once before `runApp`, after
-  /// [Env.load].
+  /// Restores a saved session, if any. With `SIGN_IN_ALWAYS` none is saved:
+  /// a session lasts until the app is closed ([Env.alwaysSignIn]). Call once
+  /// before `runApp`, after [Env.load].
   static Future<void> initialize() => Supabase.initialize(
     url: Env.supabaseUrl,
     publishableKey: Env.supabasePublishableKey,
-    // The Facebook sign-in reads its own callback (signInWithFacebook), so
-    // Supabase shouldn't also try to read it as an incoming link.
-    authOptions: const FlutterAuthClientOptions(detectSessionInUri: false),
+    authOptions: FlutterAuthClientOptions(
+      // The Facebook sign-in reads its own callback (signInWithFacebook), so
+      // Supabase shouldn't also try to read it as an incoming link.
+      detectSessionInUri: false,
+      persistSession: !Env.alwaysSignIn,
+    ),
   );
 
   GoTrueClient get _auth => Supabase.instance.client.auth;

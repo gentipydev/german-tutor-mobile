@@ -29,6 +29,7 @@ void main() {
       expect(Env.reduceMotion, isFalse);
       expect(Env.tourSeconds, 3);
       expect(Env.tourStart, '');
+      expect(Env.alwaysSignIn, isFalse);
     });
 
     test('values in .env win over the defaults', () {
@@ -40,6 +41,7 @@ void main() {
           '# a comment',
           'TOUR_SECONDS=10',
           'TOUR_START=loudness',
+          'SIGN_IN_ALWAYS=true',
         ].join('\n'),
       );
       expect(Env.echoGuard, isFalse);
@@ -47,6 +49,7 @@ void main() {
       expect(Env.liveTimingLog, isTrue);
       expect(Env.tourSeconds, 10);
       expect(Env.tourStart, 'loudness');
+      expect(Env.alwaysSignIn, isTrue);
     });
   });
 
