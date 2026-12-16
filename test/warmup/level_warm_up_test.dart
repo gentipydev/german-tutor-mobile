@@ -200,7 +200,7 @@ void main() {
       expect(howTo.steps.map((s) => s.text.de), [
         'Einfach anfangen zu sprechen.',
         'Pausen sind okay.',
-        'Kreis antippen: Emma hört zu.',
+        'Kreis antippen: Emma stoppt und hört zu.',
       ]);
     });
   });
@@ -455,8 +455,27 @@ void main() {
       final sheet = p.cheatSheet;
       expect(sheet.first, isA<FirstLineItem>());
       expect(sheet[1], isA<LifelinesItem>());
-      expect(sheet.toSet(), p.items.toSet());
+      expect(sheet.skip(1).toSet(), {
+        for (final item in p.items)
+          if (item is! FirstLineItem) item,
+      });
       expect(sheet, hasLength(p.items.length));
+    });
+
+    test('the Spickzettel has the learner\'s own first sentence, not the '
+        'choice', () {
+      final p = plan(CefrLevel.a1);
+      expect(p.firstLine!.choosing, isTrue);
+      // Nothing picked: the first.
+      var first = p.cheatSheet.first as FirstLineItem;
+      expect(first.choosing, isFalse);
+      expect(first.line.de, p.firstLine!.variants.first.de);
+      // Picked: that one.
+      final picked = p.withFirstLine(2);
+      first = picked.cheatSheet.first as FirstLineItem;
+      expect(first.choosing, isFalse);
+      expect(first.line.de, p.firstLine!.variants[2].de);
+      expect(first.back, p.firstLine!.back);
     });
 
     test('the tutor\'s line: one line, with the first sentence', () {

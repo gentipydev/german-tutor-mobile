@@ -338,7 +338,7 @@ class LevelWarmUp implements WarmUpSource {
       HowToStep(
         HowToGlyph.tap,
         Said(
-          'Kreis antippen: $t hört zu.',
+          'Kreis antippen: $t stoppt und hört zu.',
           'Tap the circle: $t stops and listens.',
         ),
       ),
@@ -393,8 +393,8 @@ class LevelWarmUp implements WarmUpSource {
   static LifelinesItem _lifelines(String t, List<Said> lines) => LifelinesItem(
     lines: lines,
     back: Said(
-      'Jederzeit sagen: $t hilft gern.',
-      'Say these any time: $t is glad to help.',
+      'Jederzeit erlaubt. $t hilft gern.',
+      'Allowed any time. $t is glad to help.',
     ),
   );
 }

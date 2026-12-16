@@ -5,12 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
+import '../learner/learner_profile.dart';
 import '../settings/learner_settings.dart';
 import '../settings/settings_store.dart';
 import '../theme/app_tokens.dart';
 import '../theme/theme_context.dart';
 import '../theme/theme_mode_scope.dart';
 import '../tutors/tutor.dart';
+import '../warmup/warm_up_setup.dart';
 import '../widgets/ambient_backdrop.dart';
 import '../widgets/answer_chip.dart';
 import '../widgets/notebook/notebook_parts.dart';
@@ -65,10 +67,19 @@ class SettingsScreen extends StatefulWidget {
     required this.onClose,
     this.onSwitchTutor,
     this.onSignOut,
+    this.warmUp,
+    this.warmUpSource,
   });
 
   final TutorPresence presence;
   final SettingsStore store;
+
+  /// What the device keeps about the learner's warm-up before a call, for
+  /// "Aufwärmen vor Gesprächen" (2026-12-16), and where its default by
+  /// level comes from ([warmUpSource]). The one setting that stays on the
+  /// device: it saves at once and never fails. Null: no such row.
+  final WarmUpPrefs? warmUp;
+  final WarmUpSource? warmUpSource;
 
   /// The page has cleared itself away and handed the tutor over
   /// ([TutorPresence.handedOverMood]): back to the tutor page.
@@ -94,6 +105,12 @@ class SettingsScreen extends StatefulWidget {
   static const interestsEn = 'Interests';
   static const noInterests = 'Noch keine';
   static const noInterestsEn = 'None yet';
+  static const warmUpLabel = 'Aufwärmen vor Gesprächen';
+  static const warmUpEn = 'Warm-up before conversations';
+  static const on = 'An';
+  static const onEn = 'On';
+  static const off = 'Aus';
+  static const offEn = 'Off';
 
   /// "Automatisch · langsam": what automatic means now ([now], inline), if
   /// the backend said.
@@ -215,6 +232,8 @@ class _SettingsScreenState extends State<SettingsScreen>
       ..interestIn(null);
     _carryTimer = Timer(_carryTime, _letGo);
     _store.addListener(_onStore);
+    widget.warmUp?.addListener(_onStore);
+    unawaited(widget.warmUp?.load());
     // Once the page is built: what was read before shows at once, and is
     // read again behind it.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -253,6 +272,11 @@ class _SettingsScreenState extends State<SettingsScreen>
   @override
   void didUpdateWidget(SettingsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.warmUp != widget.warmUp) {
+      oldWidget.warmUp?.removeListener(_onStore);
+      widget.warmUp?.addListener(_onStore);
+      unawaited(widget.warmUp?.load());
+    }
     if (oldWidget.store != widget.store) {
       oldWidget.store.removeListener(_onStore);
       widget.store.addListener(_onStore);
@@ -528,6 +552,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     _closeWait?.cancel();
     _revealWait?.cancel();
     _store.removeListener(_onStore);
+    widget.warmUp?.removeListener(_onStore);
     if (!_leaving) {
       // Gone without leaving (signed out, a session that ended): nothing of
       // this page's stays on their look.
@@ -855,6 +880,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                   label: 'Anrede',
                   labelEn: 'Informal or formal German',
                 ),
+                if (widget.warmUp case final prefs?) _warmUp(prefs, settings),
               ],
             ),
           ],
@@ -900,6 +926,65 @@ class _SettingsScreenState extends State<SettingsScreen>
         ),
       ],
     );
+  }
+
+  /// "Aufwärmen vor Gesprächen": on or off before a call, or as the
+  /// learner's level has it ("Automatisch · an" up to B1). Kept on the
+  /// device; a choice stays, whatever the level.
+  SettingRow _warmUp(WarmUpPrefs prefs, LearnerSettings settings) {
+    final help = settings.help;
+    final byDefault =
+        widget.warmUpSource?.onByDefault(
+          WarmUpLearner(
+            level: settings.level ?? CefrLevel.a1,
+            tutorName: _tutor.name,
+          ),
+        ) ??
+        true;
+    final now = prefs.choice;
+    final automatic = SettingsScreen.automaticLabel(
+      _inline(byDefault ? SettingsScreen.on : SettingsScreen.off),
+    );
+    final automaticEn = SettingsScreen.automaticLabelEn(
+      (byDefault ? SettingsScreen.onEn : SettingsScreen.offEn).toLowerCase(),
+    );
+    String word(bool on) => on ? SettingsScreen.on : SettingsScreen.off;
+    String wordEn(bool on) => on ? SettingsScreen.onEn : SettingsScreen.offEn;
+    return _row(
+      'warmup',
+      label: SettingsScreen.warmUpLabel,
+      help: help ? SettingsScreen.warmUpEn : null,
+      value: now == null ? automatic : word(now),
+      valueHelp: !help
+          ? null
+          : now == null
+          ? automaticEn
+          : wordEn(now),
+      choices: _options([
+        SettingOption(
+          text: automatic,
+          hint: help ? automaticEn : null,
+          selected: now == null,
+          onPressed: () => _setWarmUp(prefs, null),
+        ),
+        for (final on in [true, false])
+          SettingOption(
+            text: word(on),
+            hint: help ? wordEn(on) : null,
+            selected: now == on,
+            onPressed: () => _setWarmUp(prefs, on),
+          ),
+      ]),
+    );
+  }
+
+  void _setWarmUp(WarmUpPrefs prefs, bool? on) {
+    if (_leaving || _signingOut) return;
+    _closeSoon('warmup');
+    if (prefs.choice == on) return;
+    unawaited(prefs.choose(on));
+    _lookAt(_key('warmup'));
+    _nod();
   }
 
   SettingRow _languages(LearnerSettings settings) {

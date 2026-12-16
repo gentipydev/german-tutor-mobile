@@ -16,11 +16,26 @@ import '../tutors/tutor_choice.dart';
 /// out and in, as the device's choice of tutor is. A store that fails (a
 /// full disk, a plugin missing in a test) leaves the values for this run.
 class WarmUpPrefs extends ChangeNotifier {
-  WarmUpPrefs({required this.ownerId, ChoiceStore? store})
-    : _store = store ?? DeviceChoiceStore();
+  WarmUpPrefs({required this.ownerId, ChoiceStore? store}) : _given = store;
 
   final String ownerId;
-  final ChoiceStore _store;
+
+  /// The store it was given; else the phone's own, made when first needed
+  /// (where there is none, as in a test, the values hold for this run).
+  final ChoiceStore? _given;
+  ChoiceStore? _device;
+  bool _noDevice = false;
+
+  ChoiceStore? get _store {
+    if (_given case final given?) return given;
+    if (_noDevice) return null;
+    try {
+      return _device ??= DeviceChoiceStore();
+    } catch (_) {
+      _noDevice = true;
+      return null;
+    }
+  }
 
   bool? _choice;
   int _calls = 0;
@@ -99,7 +114,7 @@ class WarmUpPrefs extends ChangeNotifier {
 
   Future<String?> _get(String name) async {
     try {
-      return await _store.read(_key(name));
+      return await _store?.read(_key(name));
     } catch (_) {
       return null;
     }
@@ -107,7 +122,7 @@ class WarmUpPrefs extends ChangeNotifier {
 
   Future<void> _set(String name, String value) async {
     try {
-      await _store.write(_key(name), value);
+      await _store?.write(_key(name), value);
     } catch (_) {}
   }
 

@@ -167,6 +167,18 @@ class LearnerApi implements SettingsSource, KeptSettings {
   Future<LearnerSettings> saveSetting(Map<String, Object?> patch) async =>
       LearnerSettings.fromJson(await _change(patch));
 
+  /// The learner as the phone has them (`/v1/me`'s answer), at once; null
+  /// without the phone's copy, or before it has been read. The warm-up
+  /// takes their name and what explaining means for them from it.
+  Map<String, dynamic>? get keptMe {
+    final user = _user;
+    return user == null ? null : data!.peek(user);
+  }
+
+  /// The learner: the backend's answer (and kept), or the phone's copy when
+  /// the backend can't be reached.
+  Future<Map<String, dynamic>> me() => _read();
+
   /// Sends the changes the phone kept while the backend couldn't be
   /// reached, before a conversation: the backend builds the tutor's prompt
   /// from them. Never throws.

@@ -34,6 +34,8 @@ import '../screens/tutor_choice_screen.dart';
 import '../tutors/tutor.dart';
 import '../tutors/tutor_choice.dart';
 import '../tutors/tutors.dart';
+import '../warmup/level_warm_up.dart';
+import '../warmup/warm_up_setup.dart';
 import '../widgets/ambient_backdrop.dart';
 import '../widgets/page_switch.dart';
 import '../widgets/tutor_lip_sync.dart';
@@ -216,6 +218,7 @@ class GateHooks {
     this.tutorSession,
     this.placementRandom,
     this.topicsRandom,
+    this.warmUpStore,
   });
 
   final GateAuth? auth;
@@ -243,6 +246,9 @@ class GateHooks {
 
   /// The topic trainings' draws.
   final math.Random Function()? topicsRandom;
+
+  /// Where the device keeps a learner's warm-up choice, calls and picks.
+  final ChoiceStore? warmUpStore;
 }
 
 class _AuthGateState extends State<AuthGate> {
@@ -715,6 +721,43 @@ class _AuthGateState extends State<AuthGate> {
     final store = _settingsStore;
     _settingsStore = null;
     if (store != null) Timer(_storeGone, store.dispose);
+    final warmUp = _warmUpPrefs;
+    _warmUpPrefs = null;
+    if (warmUp != null) Timer(_storeGone, warmUp.dispose);
+  }
+
+  /// What the device keeps about the signed-in learner's warm-up before a
+  /// call (2026-12-16): on or off, their calls so far, their picks. One
+  /// learner's, made when first needed; a sign-in or a sign-out drops it
+  /// (with the settings), and what the device has stays for their next
+  /// sign-in.
+  WarmUpPrefs? _warmUpPrefs;
+
+  WarmUpPrefs _warmUpFor(String user) {
+    final now = _warmUpPrefs;
+    if (now != null && now.ownerId == user) return now;
+    if (now != null) Timer(_storeGone, now.dispose);
+    final prefs = WarmUpPrefs(ownerId: user, store: widget.hooks.warmUpStore);
+    unawaited(prefs.load());
+    return _warmUpPrefs = prefs;
+  }
+
+  /// How long the warm-up waits for the backend to say who the learner is,
+  /// when the phone has no copy: then their level alone decides.
+  static const _warmUpWait = Duration(milliseconds: 1500);
+
+  /// Who the warm-up is for, as known now: the phone's copy of the learner
+  /// at once, else the backend's answer, else just their level.
+  Future<WarmUpLearner> _warmUpLearner() async {
+    var me = _learners.keptMe;
+    if (me == null) {
+      try {
+        me = await _learners.me().timeout(_warmUpWait);
+      } catch (e) {
+        debugPrint('AuthGate: the learner, for the warm-up: $e');
+      }
+    }
+    return WarmUpLearner.fromMe(me, tutorName: _tutor.name, level: _level);
   }
 
   /// "Themen": the topics page comes. No tutor there: the menu's card has
@@ -905,6 +948,7 @@ class _AuthGateState extends State<AuthGate> {
     _learners.close();
     _notebookStore?.dispose();
     _settingsStore?.dispose();
+    _warmUpPrefs?.dispose();
     _topicsStore?.dispose();
     for (final presence in _presences.values) {
       presence.dispose();
@@ -1029,6 +1073,8 @@ class _AuthGateState extends State<AuthGate> {
             key: ValueKey('settings-${_tutor.id}'),
             presence: _nico,
             store: _settingsStore!,
+            warmUp: _warmUpFor(_settingsStore!.ownerId),
+            warmUpSource: const LevelWarmUp(),
             onClose: _closeSettings,
             onSwitchTutor: choice == null ? null : _openChoice,
             onSignOut: _signOut,
@@ -1062,6 +1108,15 @@ class _AuthGateState extends State<AuthGate> {
             topic: _callTopic,
             onTopicTaken: () => _callTopic = null,
             help: _level == CefrLevel.a0 || _level == CefrLevel.a1,
+            warmUp: switch (session?.user.id) {
+              final user? => WarmUpSetup(
+                source: const LevelWarmUp(),
+                learner: _warmUpLearner,
+                prefs: _warmUpFor(user),
+              ),
+              null => null,
+            },
+            voice: widget.hooks.voice,
             session: widget.hooks.tutorSession,
           );
         }

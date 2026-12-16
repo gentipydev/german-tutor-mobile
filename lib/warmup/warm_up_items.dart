@@ -387,10 +387,12 @@ class WarmUpPlan {
   FirstLineItem? get firstLine => _first<FirstLineItem>();
   LifelinesItem? get lifelines => _first<LifelinesItem>();
 
-  /// The Spickzettel's order: the first sentence, the lifelines, then the
-  /// rest as the warm-up has them.
+  /// The Spickzettel's order: the first sentence (the learner's own, ready
+  /// to read: the choice was the warm-up's), the lifelines, then the rest
+  /// as the warm-up has them.
   List<WarmUpItem> get cheatSheet => [
-    ?firstLine,
+    if (firstLine case final first?)
+      FirstLineItem(variants: [first.line], back: first.back),
     ?lifelines,
     for (final item in items)
       if (item is! FirstLineItem && item is! LifelinesItem) item,
