@@ -7,6 +7,7 @@ import 'emma_mic.dart';
 import 'emma_onboarding.dart';
 import 'emma_outline.dart';
 import 'emma_placement.dart';
+import 'emma_warm_up.dart';
 import 'emma_words.dart';
 
 /// Emma, the second tutor: her own face, voice (`marin`) and recordings.
@@ -33,6 +34,7 @@ final emma = Tutor(
     onboarding: emmaOnboarding,
     mic: emmaMic,
     placement: emmaPlacement,
+    warmUp: emmaWarmUp,
     words: emmaWordStarts,
   ),
 );

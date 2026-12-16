@@ -22,6 +22,7 @@ class TutorLines {
     required this.onboarding,
     required this.mic,
     required this.placement,
+    required this.warmUp,
     required this.words,
   });
 
@@ -31,6 +32,7 @@ class TutorLines {
   final OnboardingScript onboarding;
   final MicScript mic;
   final PlacementScript placement;
+  final WarmUpScript warmUp;
 
   /// When each word of a line is heard, in ms into its clip, by the clip's
   /// path: one per word as shown (`SpokenText.words`), for the captions that
@@ -171,6 +173,25 @@ class MicScript {
 
   /// Every line, the likeliest first: the order they're loaded in.
   List<OnboardingLine> get all => [ask, say, heard, quiet, denied, off];
+}
+
+/// What a tutor says around the warm-up before a call (`LiveTutorScreen`,
+/// 2026-12-16), whatever the warm-up shows.
+@immutable
+class WarmUpScript {
+  const WarmUpScript({required this.opening, required this.go});
+
+  /// As the warm-up opens, every time: "Bevor wir anfangen: ein paar Dinge
+  /// für heute."
+  final OnboardingLine opening;
+
+  /// As the learner starts ("Los geht's", "Direkt starten"), one of these,
+  /// in turn: "Bereit? Dann los!", "Gut, fangen wir an!". The call connects
+  /// while it plays.
+  final List<OnboardingLine> go;
+
+  /// Every line, the first needed first: the order they're loaded in.
+  List<OnboardingLine> get all => [opening, ...go];
 }
 
 /// What a tutor says in the placement check (`PlacementScreen`).

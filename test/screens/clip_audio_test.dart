@@ -86,20 +86,27 @@ void _clips(Tutor tutor) {
     for (final l in lines.onboarding.all) l.clip,
     for (final l in lines.mic.all) l.clip,
     for (final l in lines.placement.all) l.clip,
+    for (final l in lines.warmUp.all) l.clip,
   ];
 
   // The carousel's: each greeting without the invitation, and that alone.
   final alone = [for (final g in greetings) g.aloneClip, lines.invitation.clip];
 
-  test('there are 75 of them, each its own file', () {
-    expect(clips.toSet(), hasLength(75));
+  test('there are 78 of them, each its own file', () {
+    expect(clips.toSet(), hasLength(78));
   });
 
   test('every recording in their folder is one a page says, and the other '
       'way round', () {
     final folder = 'assets/${tutor.clips}';
     final there = {
-      for (final part in ['greetings', 'onboarding', 'mic', 'placement'])
+      for (final part in [
+        'greetings',
+        'onboarding',
+        'mic',
+        'placement',
+        'warmup',
+      ])
         for (final file in Directory('$folder/$part').listSync(recursive: true))
           if (file.path.endsWith('.m4a')) file.path,
     };
@@ -107,7 +114,13 @@ void _clips(Tutor tutor) {
       for (final clip in [...clips, ...alone]) 'assets/$clip',
     });
     final masters = {
-      for (final part in ['greetings', 'onboarding', 'mic', 'placement'])
+      for (final part in [
+        'greetings',
+        'onboarding',
+        'mic',
+        'placement',
+        'warmup',
+      ])
         for (final file in Directory(
           masterOf('${tutor.clips}/$part/x.m4a').replaceFirst('/x.wav', ''),
         ).listSync(recursive: true))
