@@ -14,6 +14,14 @@ abstract interface class SettingsSource {
   Future<LearnerSettings> saveSetting(Map<String, Object?> patch);
 }
 
+/// A [SettingsSource] that also keeps the settings on the device
+/// (`LearnerApi` with its copy): what it has shows at once, and the read
+/// follows behind it.
+abstract interface class KeptSettings {
+  /// The settings as the device has them; null if it has none (yet).
+  LearnerSettings? get keptSettings;
+}
+
 /// One learner's settings for the settings page: read when the page shows,
 /// and each change shown at once and saved behind it.
 ///
@@ -89,6 +97,13 @@ class SettingsStore extends ChangeNotifier {
   }
 
   Future<void> _read() async {
+    if (_source case final KeptSettings source when _shown == null) {
+      if (source.keptSettings case final kept?) {
+        _shown = _saved = kept;
+        _readFailed = false;
+        _notify();
+      }
+    }
     final changes = _changes;
     try {
       final read = await _source.readSettings();

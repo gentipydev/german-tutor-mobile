@@ -9,6 +9,7 @@ import 'package:sensors_plus/sensors_plus.dart' show AccelerometerEvent;
 
 import '../config/env.dart';
 import '../learner/learner_api.dart';
+import '../learner/learner_copy.dart';
 import '../learner/learner_profile.dart';
 import '../live/expression_director.dart';
 import '../live/live_tutor_session.dart';
@@ -233,7 +234,8 @@ class _AuthGateState extends State<AuthGate> {
   static const _launchWait = Duration(seconds: 2);
 
   late final GateAuth _auth = widget.hooks.auth ?? AuthService.instance;
-  late final LearnerApi _learners = widget.hooks.learners ?? LearnerApi();
+  late final LearnerApi _learners =
+      widget.hooks.learners ?? LearnerApi(copy: LearnerCopy());
 
   /// Every tutor's presence, each made when first needed and kept for the app
   /// run: one face each.
@@ -753,11 +755,13 @@ class _AuthGateState extends State<AuthGate> {
 
   /// Before a conversation connects: the answers (and the placement check)
   /// must be saved first, as the backend builds the tutor's prompt from
-  /// them. One more try if they didn't go through.
+  /// them. One more try if they didn't go through; and what the device kept
+  /// while the backend was away (settings too) goes now.
   Future<void> _beforeConnect() async {
     await _saving;
     if (_unsaved != null) await (_saving = _save());
     if (_unsavedPlacement != null) await (_saving = _savePlacement());
+    await _learners.sync();
   }
 
   /// Signing out: the settings page stays, showing that it's under way,
