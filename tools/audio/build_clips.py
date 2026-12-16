@@ -8,9 +8,13 @@ at the same path under assets/audio/:
 
 - NAME.m4a: AAC-LC, mono, at the master's own sample rate, 64 kbps CBR,
   encoded by Apple's AAC encoder through ffmpeg (`aac_at`). Its edit list
-  starts the clip at the master's first sample, past the encoder's priming
-  (2112 samples), and ends it at the master's last, so a player's position 0
-  is the master's sample 0 and its length is the master's to the sample.
+  starts the clip at the master's first sample and ends it at its last, so a
+  player's position 0 is the master's sample 0 and its length is the
+  master's to the sample. And the AAC ends exactly there: the master goes in
+  after k samples of silence (0 to 1023), so that the encoder's priming
+  (2112 samples), that silence and the master fill whole AAC frames, and the
+  encoder's last packet, all of it past the end, is dropped; the edit list
+  skips the priming and the silence.
 - NAME.frames: what the mouth follows, worked out from the master by the
   app's own Dart (tools/audio/clip_frames.dart, lib/live/clip_frames.dart):
   VoiceClip's frames for a tutor's line, the LoudnessEnvelope for the demo's
@@ -35,8 +39,16 @@ ffmpeg's own AAC scored 4.29 and reached only 4.33 at 128 kbps; `aac_at`
 gives no more than 64 kbps for 24 kHz mono anyway. ffmpeg's `aac_at` gives
 the last packets of an input that doesn't end on a whole AAC frame odd
 lengths (471, then 1024 samples: not what a decoder outputs), so the input is
-padded with silence to whole frames and the edit list then cut back to the
-master's length here.
+padded with silence to whole frames, and the edit list and the packets are
+then set here.
+
+Why nothing may follow the clip's end in the AAC: Android's MediaPlayer
+(audioplayers' player there) cuts what the edit list leaves after the end by
+holding that many samples back until the stream ends, and stamps what it
+plays with the time of the packet it just decoded: late by the padding. Its
+position then ran ahead of the voice by the padding, 28 to 82 ms with the
+padding the encoder leaves (measured on an Android 16 emulator, 2026-12-16).
+With none, the clip's samples are stamped with their own time.
 """
 
 from __future__ import annotations
@@ -76,76 +88,127 @@ def master_shape(path: Path) -> tuple[int, int]:
         return w.getframerate(), w.getnframes()
 
 
-# --- the MP4 boxes the edit list lives in -----------------------------------
+# --- the MP4 boxes ------------------------------------------------------------
 
 _CONTAINERS = {b"moov", b"trak", b"mdia", b"minf", b"stbl", b"edts"}
 
 
-def _boxes(data: bytes | bytearray, start: int = 0, end: int | None = None,
-           path: tuple[bytes, ...] = ()):
-    """Every box under [start, end): (path, offset of its body, its end)."""
+class Box:
+    """An MP4 box: a container's children, or a leaf's bytes after its header."""
+
+    def __init__(self, kind: bytes, payload: bytes = b"", children: list[Box] | None = None):
+        self.kind, self.payload, self.children = kind, payload, children
+
+    def child(self, *path: bytes) -> Box:
+        box = self
+        for kind in path:
+            found = [c for c in box.children or [] if c.kind == kind]
+            if len(found) != 1:
+                raise ValueError(f"expected one {kind.decode()} in {box.kind.decode()}")
+            box = found[0]
+        return box
+
+    def to_bytes(self) -> bytes:
+        body = (b"".join(c.to_bytes() for c in self.children)
+                if self.children is not None else self.payload)
+        if len(body) + 8 >= 1 << 32:
+            raise ValueError("box too big")
+        return struct.pack(">I4s", len(body) + 8, self.kind) + body
+
+
+def parse(data: bytes, start: int = 0, end: int | None = None) -> list[Box]:
     end = len(data) if end is None else end
-    at = start
+    boxes, at = [], start
     while at + 8 <= end:
         size, kind = struct.unpack(">I4s", data[at:at + 8])
         head = 8
         if size == 1:
-            size = struct.unpack(">Q", data[at + 8:at + 16])[0]
-            head = 16
+            size, head = struct.unpack(">Q", data[at + 8:at + 16])[0], 16
         elif size == 0:
             size = end - at
-        if size < head:
+        if size < head or at + size > end:
             raise ValueError("broken MP4 box")
-        here = path + (kind,)
-        yield here, at + head, at + size
         if kind in _CONTAINERS:
-            yield from _boxes(data, at + head, at + size, here)
+            boxes.append(Box(kind, children=parse(data, at + head, at + size)))
+        else:
+            boxes.append(Box(kind, payload=data[at + head:at + size]))
         at += size
+    return boxes
 
 
-def _box(data, *path: bytes) -> tuple[int, int]:
-    found = [(body, end) for p, body, end in _boxes(data) if p == path]
-    if len(found) != 1:
-        raise ValueError(f"expected one {'/'.join(p.decode() for p in path)}")
-    return found[0]
+class Root(Box):
+    def __init__(self, data: bytes):
+        super().__init__(b"root", children=parse(data))
+
+    def to_bytes(self) -> bytes:
+        return b"".join(c.to_bytes() for c in self.children)
 
 
-def timing(data: bytes | bytearray) -> dict:
+def _full(box: Box) -> tuple[int, bytes]:
+    """A full box's version and its fields after version and flags."""
+    return box.payload[0], box.payload[4:]
+
+
+def _set_duration(box: Box, at0: int, at1: int, value: int) -> None:
+    """Sets a version 0/1 box's 32/64-bit field at body offset [at0]/[at1]."""
+    data = bytearray(box.payload)
+    if data[0] == 0:
+        struct.pack_into(">I", data, at0, value)
+    else:
+        struct.pack_into(">Q", data, at1, value)
+    box.payload = bytes(data)
+
+
+def _runs(box: Box, width: int) -> list[tuple[int, ...]]:
+    (count,) = struct.unpack_from(">I", box.payload, 4)
+    fmt = ">" + "I" * width
+    return [struct.unpack_from(fmt, box.payload, 8 + 4 * width * i) for i in range(count)]
+
+
+def _put_runs(box: Box, runs: list[tuple[int, ...]], width: int) -> None:
+    fmt = ">" + "I" * width
+    box.payload = box.payload[:4] + struct.pack(">I", len(runs)) + b"".join(
+        struct.pack(fmt, *r) for r in runs)
+
+
+def timing(data: bytes) -> dict:
     """What an m4a says about its time: the movie's and the media's
     timescale and length, the edit list, and the sample durations."""
-    mvhd, _ = _box(data, b"moov", b"mvhd")
-    tkhd, _ = _box(data, b"moov", b"trak", b"tkhd")
-    mdhd, _ = _box(data, b"moov", b"trak", b"mdia", b"mdhd")
-    elst, _ = _box(data, b"moov", b"trak", b"edts", b"elst")
-    stts, _ = _box(data, b"moov", b"trak", b"mdia", b"minf", b"stbl", b"stts")
+    moov = Root(data).child(b"moov")
+    trak = moov.child(b"trak")
+    stbl = trak.child(b"mdia", b"minf", b"stbl")
 
-    def versioned(body: int, v0: str, v1: str, skip0: int, skip1: int):
-        if data[body] == 0:
-            return struct.unpack_from(v0, data, body + skip0)
-        return struct.unpack_from(v1, data, body + skip1)
+    def scale_length(box: Box) -> tuple[int, int]:
+        v, f = _full(box)
+        return struct.unpack_from(">II" if v == 0 else ">IQ", f, 8 if v == 0 else 16)
 
-    movie_scale, movie_length = versioned(mvhd, ">II", ">IQ", 12, 20)
-    (track_length,) = versioned(tkhd, ">I", ">Q", 20, 28)
-    media_scale, media_length = versioned(mdhd, ">II", ">IQ", 12, 20)
-    (count,) = struct.unpack_from(">I", data, elst + 4)
-    edits = []
-    for i in range(count):
-        if data[elst] == 0:
-            edits.append(struct.unpack_from(">Ii", data, elst + 8 + 12 * i))
-        else:
-            edits.append(struct.unpack_from(">Qq", data, elst + 8 + 20 * i))
-    (runs,) = struct.unpack_from(">I", data, stts + 4)
-    durations = [struct.unpack_from(">II", data, stts + 8 + 8 * i) for i in range(runs)]
+    movie_scale, movie_length = scale_length(moov.child(b"mvhd"))
+    v, f = _full(trak.child(b"tkhd"))
+    (track_length,) = struct.unpack_from(">I" if v == 0 else ">Q", f, 16 if v == 0 else 24)
+    media_scale, media_length = scale_length(trak.child(b"mdia", b"mdhd"))
+    elst = trak.child(b"edts", b"elst")
+    v, f = _full(elst)
+    (count,) = struct.unpack_from(">I", f, 0)
+    edits = [struct.unpack_from(">Ii" if v == 0 else ">Qq", f, 4 + (12 if v == 0 else 20) * i)
+             for i in range(count)]
     return dict(movie_scale=movie_scale, movie_length=movie_length,
                 track_length=track_length, media_scale=media_scale,
-                media_length=media_length, edits=edits, durations=durations)
+                media_length=media_length, edits=edits,
+                durations=_runs(stbl.child(b"stts"), 2))
 
 
-def cut_to(path: Path, samples: int, rate: int) -> None:
-    """Ends [path]'s presentation at the master's last sample: the edit
-    list's segment, the track's and the movie's length become [samples] (all
-    in the master's timescale)."""
-    data = bytearray(path.read_bytes())
+def finish(path: Path, samples: int, rate: int, lead: int) -> None:
+    """Makes the encoder's m4a play the master and nothing else: drops the
+    packets past the master's end, and sets the edit list to skip [lead]
+    samples (the priming and the silence before the master) and play
+    [samples]; the movie's and the track's length are [samples] too (all in
+    the master's timescale, which the media's and the movie's are)."""
+    data = path.read_bytes()
+    root = Root(data)
+    moov = root.child(b"moov")
+    trak = moov.child(b"trak")
+    mdhd = trak.child(b"mdia", b"mdhd")
+    stbl = trak.child(b"mdia", b"minf", b"stbl")
     t = timing(data)
     if t["movie_scale"] != rate or t["media_scale"] != rate:
         raise ValueError(f"{path}: timescale {t['movie_scale']}/{t['media_scale']}, not {rate}")
@@ -153,38 +216,111 @@ def cut_to(path: Path, samples: int, rate: int) -> None:
         raise ValueError(f"{path}: edit list {t['edits']}, expected one starting at {PRIMING}")
     if any(d != FRAME for _, d in t["durations"]):
         raise ValueError(f"{path}: packets of {t['durations']}, expected {FRAME} each")
-    if PRIMING + samples > t["media_length"]:
-        raise ValueError(f"{path}: {t['media_length']} samples can't hold the master")
+    have = sum(n for n, _ in t["durations"])
+    if (lead + samples) % FRAME:
+        raise ValueError(f"{path}: {lead} + {samples} isn't whole AAC frames")
+    keep = (lead + samples) // FRAME
+    drop = have - keep
+    if not 0 <= drop <= 2:
+        raise ValueError(f"{path}: {have} packets, {keep} wanted")
 
-    def put(body: int, v0: str, v1: str, skip0: int, skip1: int, value: int):
-        if data[body] == 0:
-            struct.pack_into(v0, data, body + skip0, value)
-        else:
-            struct.pack_into(v1, data, body + skip1, value)
+    # The sample tables, less the last [drop] samples.
+    stsz = stbl.child(b"stsz")
+    size, count = struct.unpack_from(">II", stsz.payload, 4)
+    sizes = ([size] * count if size else
+             list(struct.unpack_from(f">{count}I", stsz.payload, 12)))
+    stco = stbl.child(b"stco")
+    offsets = [o for (o,) in _runs(stco, 1)]
+    stsc = _runs(stbl.child(b"stsc"), 3)
+    per_chunk = []
+    for i, (first, n, _) in enumerate(stsc):
+        last = stsc[i + 1][0] - 1 if i + 1 < len(stsc) else len(offsets)
+        per_chunk += [n] * (last - first + 1)
+    if sum(per_chunk) != count or count != have:
+        raise ValueError(f"{path}: sample tables disagree")
+    if any(sdi != 1 for _, _, sdi in stsc):
+        raise ValueError(f"{path}: more than one sample description")
+    dropped = sum(sizes[keep:])
+    # Where the kept samples end in the file, if the dropped ones are all in
+    # the last chunk (they are: one packet).
+    end_of_kept = (offsets[-1] + sum(sizes[count - per_chunk[-1]:keep])
+                   if drop <= per_chunk[-1] else None)
+    for _ in range(drop):
+        per_chunk[-1] -= 1
+        if per_chunk[-1] == 0:
+            per_chunk.pop()
+            offsets.pop()
+    sizes = sizes[:keep]
+    runs: list[tuple[int, int, int]] = []
+    for chunk, n in enumerate(per_chunk, 1):
+        if not runs or runs[-1][1] != n:
+            runs.append((chunk, n, 1))  # one sample description
+    _put_runs(stbl.child(b"stsc"), runs, 3)
+    _put_runs(stco, [(o,) for o in offsets], 1)
+    stsz.payload = (stsz.payload[:4] + struct.pack(">II", size, keep)
+                    + (b"" if size else struct.pack(f">{keep}I", *sizes)))
+    _put_runs(stbl.child(b"stts"), [(keep, FRAME)], 2)
+    for kind in (b"sbgp",):
+        found = [c for c in stbl.children if c.kind == kind]
+        for sbgp in found:
+            v = sbgp.payload[0]
+            head = 8 + (4 if v == 1 else 0)
+            (n,) = struct.unpack_from(">I", sbgp.payload, head)
+            entries = [list(struct.unpack_from(">II", sbgp.payload, head + 4 + 8 * i)) for i in range(n)]
+            left = keep
+            kept = []
+            for c, g in entries:
+                take = min(c, left)
+                if take:
+                    kept.append((take, g))
+                left -= take
+            sbgp.payload = (sbgp.payload[:head] + struct.pack(">I", len(kept))
+                            + b"".join(struct.pack(">II", c, g) for c, g in kept))
 
-    put(_box(data, b"moov", b"mvhd")[0], ">I", ">Q", 16, 24, samples)
-    put(_box(data, b"moov", b"trak", b"tkhd")[0], ">I", ">Q", 20, 28, samples)
-    elst = _box(data, b"moov", b"trak", b"edts", b"elst")[0]
-    put(elst, ">I", ">Q", 8, 8, samples)
-    path.write_bytes(bytes(data))
+    # The dropped packets' bytes, when they end the media data, go too. The
+    # chunk offsets stay right: the media data comes before the movie box.
+    at, mdat_end, order = 0, None, []
+    for box in root.children:
+        size = 8 + len(box.payload if box.children is None else box.to_bytes()[8:])
+        order.append(box.kind)
+        if box.kind == b"mdat":
+            mdat_end = at + size
+        at += size
+    if order.count(b"mdat") != 1 or order.index(b"mdat") > order.index(b"moov"):
+        raise ValueError(f"{path}: expected the media data before the movie box")
+    if end_of_kept is not None and end_of_kept + dropped == mdat_end:
+        mdat = root.child(b"mdat")
+        mdat.payload = mdat.payload[: len(mdat.payload) - dropped]
+
+    _set_duration(mdhd, 16, 24, keep * FRAME)
+    _set_duration(moov.child(b"mvhd"), 16, 24, samples)
+    _set_duration(trak.child(b"tkhd"), 20, 28, samples)
+    elst = trak.child(b"edts", b"elst")
+    elst.payload = struct.pack(">BBBBI", 0, 0, 0, 0, 1) + struct.pack(">IiHH", samples, lead, 1, 0)
+    path.write_bytes(root.to_bytes())
 
 
 # --- building ----------------------------------------------------------------
 
 def encode(master: Path, out: Path) -> None:
     rate, samples = master_shape(master)
-    whole = -(-samples // FRAME) * FRAME
+    # Silence before the master so that priming + silence + master is whole
+    # frames; the input to the encoder is whole frames too (it needs that).
+    silence = -(PRIMING + samples) % FRAME
+    lead = PRIMING + silence
+    whole = -(-(silence + samples) // FRAME) * FRAME
     out.parent.mkdir(parents=True, exist_ok=True)
     part = out.with_name(out.stem + ".part.m4a")
     subprocess.run(
         ["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", str(master),
-         "-af", f"apad=whole_len={whole}", "-c:a", ENCODER, "-b:a", BITRATE,
+         "-af", f"adelay=delays={silence}S:all=1,apad=whole_len={whole}",
+         "-c:a", ENCODER, "-b:a", BITRATE,
          "-aac_at_mode", "cbr", "-ac", "1", "-ar", str(rate),
          "-movie_timescale", str(rate), "-map_metadata", "-1",
          "-fflags", "+bitexact", "-flags:a", "+bitexact", str(part)],
         check=True,
     )
-    cut_to(part, samples, rate)
+    finish(part, samples, rate, lead)
     part.replace(out)
 
 

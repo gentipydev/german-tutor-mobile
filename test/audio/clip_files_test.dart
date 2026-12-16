@@ -138,20 +138,22 @@ void main() {
         expect(m4a.channels, 1);
         expect(m4a.mediaScale, rate);
         expect(m4a.movieScale, rate);
-        // Play from past the encoder's priming, for exactly the master's
-        // length: a player's 0 is the master's first sample, and the clip
-        // is as long as the master to the sample.
-        expect(m4a.edits, [(samples, _priming)]);
+        // Play from past the encoder's priming and the silence before the
+        // master, for exactly the master's length: a player's 0 is the
+        // master's first sample, and the clip is as long as the master to
+        // the sample.
+        final silence = -(_priming + samples) % 1024;
+        expect(m4a.edits, [(samples, _priming + silence)]);
         expect(m4a.movieLength, samples);
         expect(m4a.trackLength, samples);
-        // Whole AAC frames only (each decodes to 1024 samples), holding the
-        // priming, the master and at most two frames' tail: the silence the
-        // build pads the master's last frame with, and the encoder's own.
+        // Whole AAC frames (each decodes to 1024 samples) that end where the
+        // master ends: nothing after it for a player to cut. Android's
+        // MediaPlayer holds what it cuts back and stamps what it plays late
+        // by as much (build_clips.py).
         expect(m4a.packets, hasLength(1));
         expect(m4a.packets.single.$2, 1024);
         expect(m4a.mediaLength, m4a.packets.single.$1 * 1024);
-        expect(m4a.mediaLength, greaterThanOrEqualTo(_priming + samples));
-        expect(m4a.mediaLength - _priming - samples, lessThan(2 * 1024));
+        expect(m4a.mediaLength, _priming + silence + samples);
       });
     }
   });
