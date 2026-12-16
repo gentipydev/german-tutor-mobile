@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/screens/topics_screen.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/topics/topic_api.dart';
@@ -35,6 +36,7 @@ Future<_Page> _open(
   double textScale = 1,
   bool reduceMotion = false,
   int firstStep = 0,
+  CefrLevel? level,
 }) async {
   final fake = source ?? FakeTopics();
   final store = TopicStore(fake, ownerId: 'mia');
@@ -47,6 +49,7 @@ Future<_Page> _open(
       onClose: () => closed.add(1),
       random: math.Random(1),
       firstStep: firstStep,
+      level: level,
     ),
     theme: theme,
     textScale: textScale,
@@ -76,6 +79,14 @@ Future<void> _answer(
     await tester.pump();
   }
 
+  /// [finder] scrolled into view (a long text, many points), then tapped.
+  Future<void> reach(Finder finder) async {
+    await tester.ensureVisible(finder.last);
+    await tester.pump();
+    await frames(tester, 100);
+    await tap(finder);
+  }
+
   Future<void> until(Finder finder) async {
     for (var t = 0; t < 10000; t += 50) {
       if (finder.hitTestable().evaluate().isNotEmpty) {
@@ -98,10 +109,11 @@ Future<void> _answer(
       await until(find.byType(ContinueButton));
       await tap(find.byType(ContinueButton));
     }(),
-    GapStep(:final options) => () async {
+    GapStep(:final options, :final note) => () async {
       await tap(cardOf(options[wrong ? 1 : 0]));
       await frames(tester, 1800);
-      if (wrong) await tap(find.byType(ContinueButton));
+      // A note to read: "Weiter" waits even after a right answer.
+      if (wrong || note != null) await tap(find.byType(ContinueButton));
     }(),
     ArticleStep(:final article) => () async {
       await tap(
@@ -114,13 +126,13 @@ Future<void> _answer(
       await frames(tester, 1800);
       if (wrong) await tap(find.byType(ContinueButton));
     }(),
-    BuildStep(:final tiles) => () async {
+    BuildStep(:final tiles, :final note) => () async {
       for (final tile in wrong ? tiles.reversed : tiles) {
         await tap(cardOf(tile));
         await frames(tester, 300);
       }
       await frames(tester, 2600);
-      if (wrong) await tap(find.byType(ContinueButton));
+      if (wrong || note != null) await tap(find.byType(ContinueButton));
     }(),
     MatchStep(:final pairs) => () async {
       for (final (i, p) in pairs.indexed) {
@@ -134,24 +146,24 @@ Future<void> _answer(
     ExpressionsStep() => tap(find.byType(ContinueButton)),
     ReadingStep(:final asked) => () async {
       for (final q in asked) {
-        await until(replyOf(q.options.first));
-        await tap(replyOf(q.options[wrong ? 1 : 0]));
         await frames(tester, 1500);
+        await reach(replyOf(q.options[wrong ? 1 : 0]));
+        await frames(tester, 400);
       }
-      await until(find.byType(ContinueButton));
-      await tap(find.byType(ContinueButton));
+      await frames(tester, 1200);
+      await reach(find.byType(ContinueButton));
     }(),
     ChoiceStep(:final options, :final note) => () async {
-      await tap(replyOf(options[wrong ? 1 : 0]));
+      await reach(replyOf(options[wrong ? 1 : 0]));
       await frames(tester, 1800);
       if (wrong || note != null) await tap(find.byType(ContinueButton));
     }(),
     ArgueStep(:final sides, :final points) => () async {
       String de(String id) => points.firstWhere((p) => p.id == id).de;
       final mine = sides.first.points;
-      if (wrong) await tap(replyOf(de(sides.last.points.first)));
+      if (wrong) await reach(replyOf(de(sides.last.points.first)));
       for (final id in mine) {
-        await tap(replyOf(de(id)));
+        await reach(replyOf(de(id)));
         await frames(tester, 200);
       }
       await frames(tester, 1400);
@@ -161,7 +173,7 @@ Future<void> _answer(
             ? [side.conclusion, ...reasons]
             : [...reasons, side.conclusion];
         for (final id in order) {
-          await tap(replyOf(de(id)));
+          await reach(replyOf(de(id)));
           await frames(tester, 250);
         }
         await frames(tester, 2600);
@@ -279,6 +291,42 @@ void main() {
     await frames(tester, 900);
     expect(find.byType(TrainingView), findsNothing);
     expect(find.text('14/14'), findsOneWidget);
+  });
+
+  testWidgets('a whole preparation for a conversation (B1), all right: read, '
+      'the expressions, the exercises, both sides argued; sent once', (
+    tester,
+  ) async {
+    final page = await _open(tester, level: CefrLevel.b1);
+    final detail = page.store.detailOf('homeoffice')!;
+    await _openTopic(tester, detail.topic.titleDe);
+    for (final step in detail.steps) {
+      await _answer(tester, step);
+    }
+    expect(find.byType(FinishView), findsOneWidget);
+    await frames(tester, 3000);
+    expect(page.source.finished, [
+      ('homeoffice', detail.questions, detail.questions),
+    ]);
+    expect(find.text('Ausdrücke aus diesem Thema'), findsOneWidget);
+  });
+
+  testWidgets('a whole A0 training: English everywhere, the pairs matched '
+      'to their drawings', (tester) async {
+    final page = await _open(tester, level: CefrLevel.a0);
+    final detail = page.store.detailOf('hallo')!;
+    await _openTopic(tester, 'Hallo!');
+    expect(find.text('Hello!'), findsWidgets); // its English title
+    for (final step in detail.steps) {
+      if (step is MatchStep) {
+        expect(step.pictures, isTrue);
+      }
+      await _answer(tester, step);
+    }
+    await frames(tester, 3000);
+    expect(page.source.finished, [
+      ('hallo', detail.questions, detail.questions),
+    ]);
   });
 
   testWidgets('mistakes count: a wrong pick in the dialogue, a wrong gap, a '
