@@ -137,6 +137,10 @@ class _TopicsScreenState extends State<TopicsScreen>
 
   Topic? _open;
   int _visit = 0;
+
+  /// The steps this visit opened with: kept for the whole visit, whatever
+  /// the store reads behind it (only the kept words follow the store).
+  TopicDetail? _visitDetail;
   Rect? _from, _fromDrawing, _toDrawing;
   bool _closing = false, _leaving = false, _begun = false;
   double _swipe = 0;
@@ -223,6 +227,7 @@ class _TopicsScreenState extends State<TopicsScreen>
     setState(() {
       _open = topic;
       _visit++;
+      _visitDetail = null;
       _closing = false;
       _toDrawing = null;
     });
@@ -568,7 +573,7 @@ class _TopicsScreenState extends State<TopicsScreen>
     final content = ListenableBuilder(
       listenable: _store,
       builder: (context, _) {
-        final detail = _store.detailOf(topic.id);
+        final detail = _visitDetail ??= _store.detailOf(topic.id);
         if (detail != null) {
           return TrainingView(
             key: ValueKey('training-$_visit'),
@@ -605,19 +610,26 @@ class _TopicsScreenState extends State<TopicsScreen>
               : ((t - 0.55) / 0.45).clamp(0.0, 1.0);
           final from = _from;
           final page = Offset.zero & (_stackSize ?? MediaQuery.sizeOf(context));
-          final inside = from == null || t >= 1
-              ? null
-              : RRect.fromRectAndRadius(
-                  Rect.lerp(from, page, t)!,
-                  Radius.circular(TopicCard.radius * (1 - t)),
-                );
-          final faded = Opacity(
-            opacity: shown,
-            child: IgnorePointer(ignoring: t < 1 || _closing, child: child),
+          final grown = from == null || t >= 1;
+          // Always this one clip, whatever the moment: a widget that came
+          // and went here would build the training again (its steps from
+          // the start, their entrance once more) as the card finished
+          // growing and as it began to shrink.
+          return ClipRRect(
+            clipper: _Inside(
+              grown
+                  ? RRect.fromRectAndRadius(page, Radius.zero)
+                  : RRect.fromRectAndRadius(
+                      Rect.lerp(from, page, t)!,
+                      Radius.circular(TopicCard.radius * (1 - t)),
+                    ),
+            ),
+            clipBehavior: grown ? Clip.none : Clip.antiAlias,
+            child: Opacity(
+              opacity: shown,
+              child: IgnorePointer(ignoring: t < 1 || _closing, child: child),
+            ),
           );
-          return inside == null
-              ? faded
-              : ClipRRect(clipper: _Inside(inside), child: faded);
         },
         child: content,
       ),
