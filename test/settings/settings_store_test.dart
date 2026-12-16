@@ -389,7 +389,7 @@ void main() {
       final learners = api((_) => http.Response('{"detail": "no"}', 422));
       expect(
         learners.saveSetting(Setting.topics.patch(['x'])),
-        throwsA(isA<LearnerApiException>()),
+        throwsA(isA<ApiException>()),
       );
     });
   });

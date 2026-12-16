@@ -8,8 +8,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:sensors_plus/sensors_plus.dart' show AccelerometerEvent;
 
 import '../config/env.dart';
+import '../data/app_data.dart';
 import '../learner/learner_api.dart';
-import '../learner/learner_copy.dart';
 import '../learner/learner_profile.dart';
 import '../live/expression_director.dart';
 import '../live/live_tutor_session.dart';
@@ -101,11 +101,26 @@ import 'sign_in_provider.dart';
 /// as they are. A saved session on a device that hasn't chosen takes the
 /// backend's choice. Without a [choice]: Nico, and no carousel, as before
 /// there were two tutors.
+///
+/// With [data] (the app passes its own), the learner's profile, notebook and
+/// topics are kept on the phone (encrypted), open at once and work offline;
+/// changes go through the outbox. The database is one learner's at a time:
+/// signing in as someone else, signing out, or a session that ends wipes
+/// the last one's first (`AppData.claim` / `release`). Without it, every
+/// page asks the backend, as before.
 class AuthGate extends StatefulWidget {
-  const AuthGate({super.key, this.choice, this.hooks = const GateHooks()});
+  const AuthGate({
+    super.key,
+    this.choice,
+    this.data,
+    this.hooks = const GateHooks(),
+  });
 
   /// Who teaches, on this device; null: Nico, without the carousel.
   final TutorChoice? choice;
+
+  /// The app's data on the phone; null: the backend's alone.
+  final AppData? data;
 
   /// Tests only: stand-ins for what the gate reaches outside itself. The
   /// app passes none, and the gate uses the real ones.
@@ -235,7 +250,15 @@ class _AuthGateState extends State<AuthGate> {
 
   late final GateAuth _auth = widget.hooks.auth ?? AuthService.instance;
   late final LearnerApi _learners =
-      widget.hooks.learners ?? LearnerApi(copy: LearnerCopy());
+      widget.hooks.learners ??
+      LearnerApi(
+        api: widget.data?.api,
+        data: widget.data?.learners,
+        userId: () => _auth.session?.user.id,
+      );
+
+  /// The auth stream, for a session that ends by itself.
+  StreamSubscription<AuthState>? _sessions;
 
   /// Every tutor's presence, each made when first needed and kept for the app
   /// run: one face each.
@@ -297,6 +320,7 @@ class _AuthGateState extends State<AuthGate> {
   bool _leaving = false;
   static const _signOutAtLeast = Duration(milliseconds: 1000);
   static const _signOutAtMost = Duration(seconds: 5);
+  static const _flushAtSignOut = Duration(seconds: 2);
 
   /// Answers the backend hasn't taken yet, and the save under way.
   LearnerProfile? _unsaved;
@@ -344,6 +368,16 @@ class _AuthGateState extends State<AuthGate> {
   @override
   void initState() {
     super.initState();
+    _sessions = _auth.changes.listen((state) {
+      // A session that ended by itself (a refresh the server refused): what
+      // the phone kept of that learner goes. A sign-out does it itself.
+      if (state.event == AuthChangeEvent.signedOut && !_leaving) {
+        unawaited(widget.data?.release());
+      }
+    });
+    if (_auth.session case final session?) {
+      _claim(session.user.id);
+    }
     if (_auth.session != null) {
       _waiting = true;
       _waitTimer = Timer(_launchWait, _decideAtLaunch);
@@ -399,6 +433,8 @@ class _AuthGateState extends State<AuthGate> {
     try {
       final signedIn = await _auth.signIn(provider);
       if (signedIn) {
+        // The phone's data becomes this learner's (another's goes first).
+        if (_auth.session case final session?) _claim(session.user.id);
         // During the welcome, so the answer is there when it ends.
         unawaited(_check());
         unawaited(_saveTutor());
@@ -606,9 +642,9 @@ class _AuthGateState extends State<AuthGate> {
     if (_leaving || user == null || !mounted) return false;
     if (_notebookStore?.ownerId != user) {
       _dropNotebook();
-      _notebookStore = (widget.hooks.notebookFor ?? NotebookStore.forLearner)(
-        user,
-      );
+      _notebookStore =
+          widget.hooks.notebookFor?.call(user) ??
+          NotebookStore.forLearner(user, data: widget.data);
     }
     setState(() {
       _notebook = true;
@@ -687,7 +723,7 @@ class _AuthGateState extends State<AuthGate> {
       _dropTopics();
       _topicsStore =
           widget.hooks.topicsFor?.call(user) ??
-          TopicStore.forLearner(user);
+          TopicStore.forLearner(user, data: widget.data);
     }
     setState(() {
       _topics = true;
@@ -738,7 +774,7 @@ class _AuthGateState extends State<AuthGate> {
     try {
       await _learners.savePlacement(record);
       if (identical(_unsavedPlacement, record)) _unsavedPlacement = null;
-    } on LearnerApiException catch (e) {
+    } on ApiException catch (e) {
       debugPrint('AuthGate: saving the placement check failed: $e');
       // Refused: trying again wouldn't help.
       final code = e.statusCode;
@@ -775,11 +811,21 @@ class _AuthGateState extends State<AuthGate> {
     try {
       await Future.wait<void>([
         Future<void>.delayed(_signOutAtLeast),
-        _auth.signOut().timeout(_signOutAtMost, onTimeout: () {}),
+        () async {
+          // What's still on its way goes first, if it can within a moment.
+          await widget.data?.flush(timeout: _flushAtSignOut);
+          await _auth.signOut().timeout(_signOutAtMost, onTimeout: () {});
+        }(),
       ]);
     } catch (e) {
       // The local session is gone either way; never leave the page stuck.
       debugPrint('AuthGate: signing out: $e');
+    }
+    // The learner's data leaves the phone with them.
+    try {
+      await widget.data?.release();
+    } catch (e) {
+      debugPrint('AuthGate: wiping the phone\'s data: $e');
     }
     if (!mounted) return;
     _dropNotebook();
@@ -815,8 +861,20 @@ class _AuthGateState extends State<AuthGate> {
     _unsavedPlacement = null;
   }
 
+  /// The phone's data becomes [user]'s: another learner's is wiped first.
+  void _claim(String user) {
+    final data = widget.data;
+    if (data == null) return;
+    unawaited(
+      data.claim(user).then((_) {}, onError: (Object e) {
+        debugPrint('AuthGate: the phone\'s data: $e');
+      }),
+    );
+  }
+
   @override
   void dispose() {
+    unawaited(_sessions?.cancel());
     _waitTimer?.cancel();
     _learners.close();
     _notebookStore?.dispose();

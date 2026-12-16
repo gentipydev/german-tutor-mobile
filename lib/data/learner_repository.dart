@@ -1,0 +1,204 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+
+import '../learner/learner_patch.dart';
+import 'api_client.dart';
+import 'app_data.dart';
+import 'doc_store.dart';
+import 'outbox.dart';
+
+/// The learner's profile (`/v1/me`) on the phone: what the backend last
+/// said ([meKey]), with the changes still on their way laid over it as the
+/// backend will apply them, so the settings, onboarding's answers, the
+/// placement check and the tutor show at once and survive a restart offline.
+///
+/// - [kept]: the profile as the phone has it, without asking the backend.
+/// - [refresh]: one start-up call (`GET /v1/bootstrap`: the profile, the
+///   tutor, the content versions), with its ETag; an older backend without
+///   it is asked `GET /v1/me`.
+/// - [change]: a `PATCH /v1/me` through the outbox (an idempotency key, the
+///   time it was made): shown at once; the backend's answer replaces it when
+///   it comes (the latest edit wins there).
+///
+/// Every call names the learner ([user]): the database is made theirs first
+/// (AppData.claim), never shown to anyone else.
+class LearnerRepository {
+  LearnerRepository(this._data);
+
+  final AppData _data;
+
+  static const meKey = 'me';
+  static const bootstrapKey = 'bootstrap';
+  static const mePath = '/v1/me';
+  static const bootstrapPath = '/v1/bootstrap';
+
+  /// How long the start-up call and a read of the profile may take.
+  static const timeout = Duration(seconds: 5);
+
+  /// Changes waiting, in order (their outbox ids and bodies), for [_for].
+  var _pending = <(int, Map<String, Object?>)>[];
+  String? _for;
+  final _changes = StreamController<void>.broadcast();
+
+  /// The profile as shown changed (an answer came, a change went or was
+  /// refused).
+  Stream<void> get changes => _changes.stream;
+
+  /// Wired once the database is open: the backend's answer to a change
+  /// becomes what the phone keeps.
+  void attach(Outbox outbox) {
+    outbox.onSent[OpKind.mePatch] = (settled) async {
+      final owner = settled.op.owner;
+      // No longer waiting: from here the answer shows it.
+      if (_for == owner) {
+        _pending = [
+          for (final p in _pending)
+            if (p.$1 != settled.op.id) p,
+        ];
+      }
+      final answer = settled.answer;
+      if (answer != null && answer.isNotEmpty) {
+        await _data.docsFor(owner)?.write(meKey, answer);
+      }
+      _changed();
+    };
+    outbox.changes.listen((_) {
+      final owner = _for;
+      if (owner != null) unawaited(_loadPending(owner).then((_) => _changed()));
+    });
+  }
+
+  Future<DocStore> _ready(String user) async {
+    final docs = await _data.claim(user);
+    if (_for != user) await _loadPending(user);
+    return docs;
+  }
+
+  Future<void> _loadPending(String user) async {
+    if (_data.owner != user) return;
+    final ops = await _data.outbox.waiting(user, kind: OpKind.mePatch);
+    _pending = [
+      for (final o in ops) (o.id, jsonDecode(o.body) as Map<String, Object?>),
+    ];
+    _for = user;
+  }
+
+  /// [user]'s profile as the phone has it now, at once; null if it has
+  /// nothing (or the database isn't theirs, or isn't read yet).
+  Map<String, dynamic>? peek(String user) {
+    final docs = _data.docsFor(user);
+    if (docs == null || _for != user) return null;
+    return LearnerPatch.withChanges(docs.peek(meKey)?.json, [
+      for (final p in _pending) p.$2,
+    ]);
+  }
+
+  /// [user]'s profile as the phone has it, once the database is theirs.
+  Future<Map<String, dynamic>?> kept(String user) async {
+    await _ready(user);
+    return peek(user);
+  }
+
+  /// Asks the backend (one start-up call); the profile as the phone has it
+  /// then. Throws [ApiException] if the backend couldn't be asked.
+  Future<Map<String, dynamic>?> refresh(String user) async {
+    final docs = await _ready(user);
+    bool guard() => _data.currentUser() == user && _data.owner == user;
+    try {
+      final kept = docs.peek(bootstrapKey);
+      final answer = await _data.api.get(
+        bootstrapPath,
+        etag: docs.peek(meKey) == null ? null : kept?.etag,
+        timeout: timeout,
+        guard: guard,
+      );
+      if (!answer.notModified) {
+        final json = answer.json!;
+        await docs.write(bootstrapKey, json, etag: answer.etag);
+        final me = json['me'];
+        if (me is Map<String, dynamic>) await docs.write(meKey, me);
+        _data.noteManifest(json['content']);
+      }
+    } on ApiException catch (e) {
+      if (e.kind != ApiFailure.notFound) rethrow;
+      // An older backend, without the start-up call: the profile alone.
+      final answer = await _data.api.get(
+        mePath,
+        etag: docs.peek(meKey)?.etag,
+        timeout: timeout,
+        guard: guard,
+      );
+      if (!answer.notModified) {
+        await docs.write(meKey, answer.json!, etag: answer.etag);
+      }
+    }
+    _changed();
+    return peek(user);
+  }
+
+  /// The profile, from the backend if it can be reached, else as the phone
+  /// has it. Throws if the backend refused (a 4xx), or if the phone has
+  /// nothing and the backend can't be reached.
+  Future<Map<String, dynamic>> read(String user) async {
+    try {
+      final me = await refresh(user);
+      if (me != null) return me;
+    } on ApiException catch (e) {
+      final code = e.statusCode;
+      if (code != null && code >= 400 && code < 500) rethrow;
+      final kept = peek(user);
+      if (kept == null) rethrow;
+      debugPrint('LearnerRepository: no backend ($e), the phone\'s copy');
+      return kept;
+    }
+    throw const ApiException(ApiFailure.server, 'An empty profile.');
+  }
+
+  /// Saves [patch] (a `PATCH /v1/me` body): kept and shown at once, sent
+  /// through the outbox. The profile after its first try: as the backend
+  /// answered, or as the phone has it when the backend can't be reached
+  /// (it goes later). Throws if the backend refused it (it's dropped).
+  Future<Map<String, dynamic>> change(
+    String user,
+    Map<String, Object?> patch,
+  ) async {
+    await _ready(user);
+    final queued = await _data.outbox.add(
+      kind: OpKind.mePatch,
+      method: 'PATCH',
+      path: mePath,
+      body: patch,
+    );
+    await _loadPending(user);
+    _changed();
+    try {
+      await queued.sent;
+    } on ApiException catch (e) {
+      if (e.refused) {
+        await _loadPending(user);
+        _changed();
+        rethrow;
+      }
+      debugPrint('LearnerRepository: kept on the phone, to go later ($e)');
+    }
+    return peek(user) ?? Map<String, dynamic>.of(patch);
+  }
+
+  /// Sends the profile's changes still waiting, before a conversation (the
+  /// backend builds the tutor's prompt from them). At most [timeout]; never
+  /// throws.
+  Future<void> sync(String user, {Duration timeout = timeout}) async {
+    try {
+      await _ready(user);
+      await _data.outbox.flush(timeout: timeout, kinds: {OpKind.mePatch});
+    } catch (e) {
+      debugPrint('LearnerRepository: sending the kept changes failed: $e');
+    }
+  }
+
+  void _changed() {
+    if (!_changes.isClosed) _changes.add(null);
+  }
+}

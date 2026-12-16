@@ -1,30 +1,14 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
 
 import 'package:http/http.dart' as http;
-import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 
-import '../auth/auth_service.dart';
-import '../config/env.dart';
+import '../data/api_client.dart';
 import 'notebook_models.dart';
 
-/// Why the notebook couldn't be read: no connection (or no answer in time),
-/// the sign-in isn't accepted, the backend failed, or that conversation
-/// isn't there (anymore).
-enum NotebookFailure { offline, signIn, server, notFound }
+export '../data/api_client.dart' show ApiException, ApiFailure;
 
-class NotebookException implements Exception {
-  const NotebookException(this.kind, [this.message = '']);
-
-  final NotebookFailure kind;
-  final String message;
-
-  @override
-  String toString() => 'NotebookException(${kind.name}): $message';
-}
-
-/// Where the notebook's data comes from: the backend ([NotebookApi]), or
+/// Where the notebook's data comes from: the backend ([NotebookApi]), the
+/// phone's copy of it in front of the backend (`NotebookRepository`), or
 /// fixtures ([DemoNotebook]) for working on the screen without one.
 abstract interface class NotebookSource {
   Future<NotebookOverview> overview();
@@ -35,119 +19,73 @@ abstract interface class NotebookSource {
   void close();
 }
 
-/// The backend's notebook routes (`/v1/notebook…`), read-only, signed with
-/// the learner's Supabase access token as [LearnerApi] does.
+/// The backend's notebook routes (`/v1/notebook…`), read-only, through the
+/// app's one backend client ([ApiClient]). Failures are [ApiException]s.
 class NotebookApi implements NotebookSource {
   NotebookApi({
     http.Client? client,
-    this._baseUrl,
+    String? baseUrl,
     Future<String?> Function()? accessToken,
-    this.timeout = const Duration(seconds: 8),
-  }) : _client = client ?? http.Client(),
-       _accessToken = accessToken ?? AuthService.instance.accessToken;
+    Duration timeout = const Duration(seconds: 8),
+    ApiClient? api,
+  }) : api =
+           api ??
+           ApiClient(
+             client: client,
+             baseUrl: baseUrl,
+             accessToken: accessToken,
+             readTimeout: timeout,
+           ),
+       _owned = api == null;
 
-  final http.Client _client;
+  /// The client every call goes through (shared with the rest of the app,
+  /// unless this made its own).
+  final ApiClient api;
+  final bool _owned;
 
-  /// The backend's HTTP base URL; null uses [Env.backendHttpUrl].
-  final String? _baseUrl;
-  final Future<String?> Function() _accessToken;
+  static const overviewPath = '/v1/notebook';
+  static const wordsPath = '/v1/notebook/words';
+  static const practicePath = '/v1/notebook/practice';
+  static const conversationsPath = '/v1/notebook/conversations';
+  static String conversationPath(String id) =>
+      '$conversationsPath/${Uri.encodeComponent(id)}';
 
-  /// How long each call may take.
-  final Duration timeout;
-
-  String get _base => (_baseUrl ?? Env.backendHttpUrl.toString()).replaceFirst(
-    RegExp(r'/+$'),
-    '',
-  );
+  /// The words route's query: only the kept ones, and the page after
+  /// [before].
+  static Map<String, String> wordsQuery({
+    String? before,
+    bool savedOnly = false,
+  }) => {if (savedOnly) 'saved': 'true', 'before': ?before};
 
   @override
   Future<NotebookOverview> overview() async =>
-      NotebookOverview.fromJson(await _get('/v1/notebook'));
+      NotebookOverview.fromJson(await _get(overviewPath));
 
   @override
   Future<WordPage> words({String? before, bool savedOnly = false}) async =>
       WordPage.fromJson(
-        await _get('/v1/notebook/words', {
-          if (savedOnly) 'saved': 'true',
-          'before': ?before,
-        }),
+        await _get(wordsPath, wordsQuery(before: before, savedOnly: savedOnly)),
       );
 
   @override
   Future<Practice> practice() async =>
-      Practice.fromJson(await _get('/v1/notebook/practice'));
+      Practice.fromJson(await _get(practicePath));
 
   @override
   Future<ConversationPage> conversations({String? before}) async =>
       ConversationPage.fromJson(
-        await _get('/v1/notebook/conversations', {'before': ?before}),
+        await _get(conversationsPath, {'before': ?before}),
       );
 
   @override
   Future<ConversationDetail> conversation(String id) async =>
-      ConversationDetail.fromJson(
-        await _get('/v1/notebook/conversations/${Uri.encodeComponent(id)}'),
-      );
+      ConversationDetail.fromJson(await _get(conversationPath(id)));
 
-  Future<Json> _get(String path, [Map<String, String>? query]) async {
-    final String? token;
-    try {
-      token = await _accessToken();
-    } on AuthException catch (e) {
-      // A refresh the auth server refused (400/401/403) is a sign-in that
-      // no longer holds; anything else (no network) is being offline.
-      final refused = const {'400', '401', '403'}.contains(e.statusCode);
-      throw NotebookException(
-        refused ? NotebookFailure.signIn : NotebookFailure.offline,
-        e.message,
-      );
-    } catch (e) {
-      throw NotebookException(NotebookFailure.offline, '$e');
-    }
-    if (token == null) {
-      throw const NotebookException(NotebookFailure.signIn, 'Not signed in.');
-    }
-    final uri = Uri.parse(
-      '$_base$path',
-    ).replace(queryParameters: query == null || query.isEmpty ? null : query);
-    final http.Response response;
-    try {
-      response = await _client
-          .get(
-            uri,
-            headers: {
-              'Authorization': 'Bearer $token',
-              'Accept': 'application/json',
-            },
-          )
-          .timeout(timeout);
-    } on TimeoutException {
-      throw NotebookException(
-        NotebookFailure.offline,
-        'GET $path took over ${timeout.inSeconds} s.',
-      );
-    } on SocketException catch (e) {
-      throw NotebookException(NotebookFailure.offline, '$e');
-    } on http.ClientException catch (e) {
-      throw NotebookException(NotebookFailure.offline, '$e');
-    }
-    final kind = switch (response.statusCode) {
-      200 => null,
-      401 || 403 => NotebookFailure.signIn,
-      404 => NotebookFailure.notFound,
-      _ => NotebookFailure.server,
-    };
-    if (kind != null) {
-      throw NotebookException(kind, 'GET $path: ${response.statusCode}');
-    }
-    try {
-      // UTF-8 whatever the headers say: German words have umlauts.
-      return jsonDecode(utf8.decode(response.bodyBytes)) as Json;
-    } on Object catch (e) {
-      throw NotebookException(NotebookFailure.server, 'GET $path: $e');
-    }
-  }
+  Future<Json> _get(String path, [Map<String, String>? query]) async =>
+      (await api.get(path, query: query)).json!;
 
   @override
-  void close() => _client.close();
+  void close() {
+    if (_owned) api.close();
+  }
 }

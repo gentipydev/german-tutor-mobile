@@ -8,14 +8,22 @@ environment:
 
 dependencies:
   audioplayers: ^6.8.1
+  # The phone's own database (lib/data/db/): what each page shows, kept
+  # encrypted (SQLite3MultipleCiphers, chosen under `hooks:` below).
+  drift: ^2.36.0
   flutter:
     sdk: flutter
   flutter_dotenv: ^6.0.2
   flutter_pcm_sound: ^3.3.3
+  # Keychain (iOS) and Keystore (Android): the database's key and the
+  # Supabase session (lib/data/db/database_key.dart, lib/auth/).
+  flutter_secure_storage: ^11.2.0
   flutter_web_auth_2: ^6.1.0
   google_sign_in: ^7.2.0
-  # REST calls to the backend (the learner profile, /v1/me).
+  # Every call to the backend goes through one client (lib/data/api_client.dart).
   http: ^1.6.0
+  # Where the database file lives (Application Support).
+  path_provider: ^2.1.6
   record: ^7.2.0
   rive: ^0.14.11
   sensors_plus: ^7.1.1
@@ -26,7 +34,28 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  # On-device checks (integration_test/): the encrypted database on iOS and
+  # Android.
+  integration_test:
+    sdk: flutter
   flutter_lints: ^6.0.0
+  # The database's generated code and its schema dumps and migration tests
+  # (`dart run build_runner build`, `dart run drift_dev make-migrations`).
+  # The generated files are committed, so a plain `flutter run` needs neither.
+  drift_dev: ^2.36.0
+  build_runner: ^2.17.0
+  # The tests' stand-in backend hashes as the backend does (ETags, the
+  # content version), and SharedPreferencesAsync gets an in-memory store.
+  crypto: ^3.0.8
+  shared_preferences_platform_interface: ^2.4.2
+
+# package:sqlite3 bundles SQLite through a build hook; this picks its
+# SQLite3MultipleCiphers build (prebuilt, every platform) so the database is
+# encrypted at rest (PRAGMA key, lib/data/db/).
+hooks:
+  user_defines:
+    sqlite3:
+      source: sqlite3mc
 
 flutter:
   uses-material-design: true

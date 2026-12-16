@@ -1,0 +1,241 @@
+import 'dart:async';
+
+import 'package:drift/drift.dart' hide isNull, isNotNull;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:german_tutor_mobile/data/app_data.dart';
+import 'package:german_tutor_mobile/data/db/app_database.dart';
+import 'package:german_tutor_mobile/learner/learner_api.dart';
+import 'package:german_tutor_mobile/learner/learner_profile.dart';
+import 'package:german_tutor_mobile/settings/learner_settings.dart';
+import 'package:german_tutor_mobile/settings/settings_store.dart';
+import 'package:german_tutor_mobile/tutors/tutors.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+
+import 'fake_backend.dart';
+
+/// The learner's profile on the phone, through `LearnerApi` with the app's
+/// data (LearnerRepository): read once, kept across starts, saved offline
+/// and sent later through the outbox, the backend's answer winning.
+void main() {
+  late FakeBackend backend;
+  late AppDatabase db;
+  String? session = 'mia';
+
+  setUp(() {
+    backend = FakeBackend();
+    backend.profile('mia').addAll({
+      'native_language': 'sq',
+      'topics': ['music'],
+      'daily_goal_minutes': 15,
+      'preferences': {'address': 'sie'},
+    });
+    db = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
+    session = 'mia';
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+  });
+  tearDown(() => db.close());
+
+  /// The app on this phone, started (again) on the same database.
+  LearnerApi start() {
+    final data = memoryAppData(
+      api: backend.api(token: () => session),
+      currentUser: () => session,
+      database: db,
+    );
+    return LearnerApi(
+      api: data.api,
+      data: data.learners,
+      userId: () => session,
+    );
+  }
+
+  Future<void> settled() async {
+    for (var i = 0; i < 100; i++) {
+      if ((await db.select(db.outboxEntries).get()).isEmpty) return;
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    fail('changes still waiting');
+  }
+
+  test('reads the backend in one start-up call and keeps it', () async {
+    expect((await start().readSettings())[Setting.address], 'sie');
+    expect(backend.calls, ['GET /v1/bootstrap']);
+    // Away from the backend: the phone's copy, on the next start too.
+    backend.reachable = false;
+    final offline = start();
+    final status = await offline.status();
+    expect(status.onboarded, isTrue);
+    expect(status.level, CefrLevel.a2);
+    final read = await offline.readSettings();
+    expect(read[Setting.address], 'sie');
+    expect(read.automatic[Setting.pace], 'normal');
+  });
+
+  test(
+    'a learner known to be onboarded is answered at once at launch',
+    () async {
+      await start().readSettings();
+      backend.hold = Completer<void>(); // a slow (or sleeping) backend
+      final status = await start().status();
+      expect(
+        status.onboarded,
+        isTrue,
+        reason: 'without waiting for the backend',
+      );
+      backend.hold!.complete();
+    },
+  );
+
+  test(
+    'offline, saves are kept and shown, and go when the backend is back',
+    () async {
+      final learners = start();
+      await learners.readSettings();
+      backend.reachable = false;
+      final saved = await learners.saveSetting(Setting.pace.patch('slow'));
+      expect(saved[Setting.pace], 'slow');
+      await learners.saveTutor(Tutors.byId('emma')!);
+      await learners.saveOnboarding(
+        LearnerProfile(
+          cefrLevel: CefrLevel.b2,
+          goals: const [],
+          learningStyles: const [],
+        ),
+      );
+      final kept = await learners.readSettings();
+      expect(kept[Setting.pace], 'slow');
+      expect(kept.level, CefrLevel.b2);
+      expect(kept.automatic[Setting.explanationAmount], 'when_stuck');
+      expect(
+        backend.me['mia']!['level'],
+        'A2',
+        reason: 'nothing reached the backend',
+      );
+
+      // A restart, still offline: all of it is still there.
+      final later = start();
+      expect((await later.readSettings())[Setting.pace], 'slow');
+
+      backend.reachable = true;
+      await later.sync();
+      await settled();
+      expect(backend.writes, ['PATCH /v1/me', 'PATCH /v1/me', 'PATCH /v1/me']);
+      expect(backend.me['mia']!['level'], 'B2');
+      expect(
+        (backend.me['mia']!['preferences'] as Map)['speaking_pace'],
+        'slow',
+      );
+      expect((backend.me['mia']!['preferences'] as Map)['tutor'], 'emma');
+      // Each sent once, each with its own key.
+      final keys = backend.requests
+          .where((r) => r.method == 'PATCH')
+          .map((r) => r.headers['Idempotency-Key'])
+          .toSet();
+      expect(keys, hasLength(3));
+    },
+  );
+
+  test('a 5xx is a backend away too', () async {
+    final learners = start();
+    await learners.readSettings();
+    backend.status = 503;
+    final saved = await learners.saveSetting(Setting.dailyGoal.patch(30));
+    expect(saved.dailyGoal, 30);
+    expect((await learners.readSettings()).dailyGoal, 30);
+  });
+
+  test('a refusal throws, and only that change is dropped', () async {
+    final learners = start();
+    await learners.readSettings();
+    await expectLater(
+      learners.saveSetting(Setting.topics.patch(['refuse-me'])),
+      throwsA(isA<ApiException>().having((e) => e.refused, 'refused', isTrue)),
+    );
+    expect(await db.select(db.outboxEntries).get(), isEmpty);
+    expect(
+      (await learners.readSettings())[Setting.topics],
+      isNot(contains('refuse-me')),
+    );
+  });
+
+  test('with nothing kept and no backend, a read fails as before', () async {
+    backend.reachable = false;
+    await expectLater(
+      start().readSettings(),
+      throwsA(
+        isA<ApiException>().having((e) => e.kind, 'kind', ApiFailure.offline),
+      ),
+    );
+  });
+
+  test(
+    'the latest edit wins: an older change from this phone keeps the newer',
+    () async {
+      final learners = start();
+      await learners.readSettings();
+      backend.reachable = false;
+      // Made offline on this phone...
+      await learners.saveSetting(Setting.corrections.patch('light'));
+      // ...while another phone set it later (its Edited-At is newer).
+      backend.editedAt['mia'] = {
+        'preferences.corrections': DateTime.now().add(const Duration(hours: 1)),
+      };
+      (backend.me['mia']!['preferences'] as Map)['corrections'] = 'thorough';
+      backend.reachable = true;
+      await learners.sync();
+      await settled();
+      expect(
+        (backend.me['mia']!['preferences'] as Map)['corrections'],
+        'thorough',
+      );
+      // The phone shows what the backend kept.
+      expect(learners.keptSettings![Setting.corrections], 'thorough');
+    },
+  );
+
+  test('signed out, or without the phone\'s copy, only the backend', () async {
+    session = null;
+    final learners = start();
+    backend.reachable = false;
+    await expectLater(
+      learners.saveSetting(Setting.pace.patch('slow')),
+      throwsA(isA<ApiException>()),
+    );
+    expect(learners.keptSettings, isNull);
+  });
+
+  test('the settings page shows the phone\'s copy at once', () async {
+    await start().readSettings();
+    final learners = start();
+    await learners.status();
+    backend.hold = Completer<void>();
+    final settings = SettingsStore(learners, ownerId: 'mia');
+    final showing = settings.show();
+    expect(settings.loading, isFalse);
+    expect(settings.settings![Setting.address], 'sie');
+    backend.hold!.complete();
+    await showing;
+    expect(settings.readFailed, isFalse);
+    expect(settings.settings![Setting.address], 'sie');
+    settings.dispose();
+  });
+
+  test(
+    'an unchanged profile is a 304: nothing comes, nothing is written',
+    () async {
+      final learners = start();
+      await learners.readSettings();
+      backend.requests.clear();
+      await learners.readSettings();
+      expect(backend.requests.single.headers['If-None-Match'], isNotNull);
+    },
+  );
+}

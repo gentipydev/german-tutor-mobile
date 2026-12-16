@@ -157,7 +157,7 @@ class _Notebook implements NotebookSource {
 
   @override
   Future<ConversationDetail> conversation(String id) =>
-      Future.error(const NotebookException(NotebookFailure.notFound));
+      Future.error(const ApiException(ApiFailure.notFound));
 
   @override
   void close() => closed = true;

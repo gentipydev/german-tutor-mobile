@@ -39,6 +39,11 @@ class BackendWake with WidgetsBindingObserver {
 
   DateTime? _sent;
   bool _inFlight = false;
+  Future<void>? _ping;
+
+  /// The ping on its way, if one is: a call to the backend may wait for it
+  /// rather than fail while the backend wakes (lib/data/api_client.dart).
+  Future<void>? get waking => _inFlight ? _ping : null;
 
   /// Where the ping goes: the backend's `/health`, which needs no sign-in.
   Uri get healthUrl {
@@ -67,16 +72,19 @@ class BackendWake with WidgetsBindingObserver {
   }
 
   /// One `GET /health`, unless one is still on its way. Never throws.
-  Future<void> ping() async {
-    if (_inFlight) return;
+  Future<void> ping() {
+    // One waits already: this one doesn't (a call waits on [waking]).
+    if (_inFlight) return Future.value();
     _inFlight = true;
     _sent = _now();
-    try {
-      await _client.get(healthUrl).timeout(timeout);
-    } catch (e) {
-      debugPrint('BackendWake: $healthUrl: $e');
-    } finally {
-      _inFlight = false;
-    }
+    return _ping = () async {
+      try {
+        await _client.get(healthUrl).timeout(timeout);
+      } catch (e) {
+        debugPrint('BackendWake: $healthUrl: $e');
+      } finally {
+        _inFlight = false;
+      }
+    }();
   }
 }

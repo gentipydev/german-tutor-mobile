@@ -59,10 +59,10 @@ class FakeTopics implements TopicSource {
   final List<(String, String)> keeps = [];
   int listReads = 0;
   final Map<String, int> topicReads = {};
-  TopicException? failing, failingFinish, failingKeep, failingTopic;
+  ApiException? failing, failingFinish, failingKeep, failingTopic;
   bool closed = false;
 
-  Future<T> _answer<T>(T Function() value, [TopicException? failure]) async {
+  Future<T> _answer<T>(T Function() value, [ApiException? failure]) async {
     if (delay > Duration.zero) await Future<void>.delayed(delay);
     if (failure != null) throw failure;
     return value();

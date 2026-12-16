@@ -35,9 +35,9 @@ void main() {
     final source = FakeTopics();
     final store = storeOf(source);
     await store.load();
-    source.failing = const TopicException(TopicFailure.offline);
+    source.failing = const ApiException(ApiFailure.offline);
     await store.load();
-    expect(store.error!.kind, TopicFailure.offline);
+    expect(store.error!.kind, ApiFailure.offline);
     expect(store.list!.topics, hasLength(4));
     source.failing = null;
     await store.load();
@@ -46,11 +46,11 @@ void main() {
 
   test('a topic that can\'t be read says so, and can be tried again', () async {
     final source = FakeTopics()
-      ..failingTopic = const TopicException(TopicFailure.server);
+      ..failingTopic = const ApiException(ApiFailure.server);
     final store = storeOf(source);
     await store.load();
     expect(store.detailOf('baecker'), isNull);
-    expect(store.detailError('baecker')!.kind, TopicFailure.server);
+    expect(store.detailError('baecker')!.kind, ApiFailure.server);
     source.failingTopic = null;
     expect(await store.open('baecker'), isNotNull);
     expect(store.detailError('baecker'), isNull);
@@ -78,7 +78,7 @@ void main() {
     final source = FakeTopics();
     final store = storeOf(source);
     await store.load();
-    source.failingFinish = const TopicException(TopicFailure.offline);
+    source.failingFinish = const ApiException(ApiFailure.offline);
     expect(await store.finished('arzt', 13, 14), isNull);
     expect(source.finished, isEmpty);
     expect(store.topicOf('arzt')!.progress!.bestCorrect, 13);
@@ -95,7 +95,7 @@ void main() {
 
   test('a go the backend refused is not sent again', () async {
     final source = FakeTopics()
-      ..failingFinish = const TopicException(TopicFailure.server);
+      ..failingFinish = const ApiException(ApiFailure.server);
     final store = storeOf(source);
     await store.load();
     await store.finished('bahnhof', 5, 14);
@@ -119,7 +119,7 @@ void main() {
     expect(await store.keep('baecker', 'Brezel'), isTrue);
     expect(source.keeps, hasLength(1));
 
-    source.failingKeep = const TopicException(TopicFailure.offline);
+    source.failingKeep = const ApiException(ApiFailure.offline);
     final failing = store.keep('baecker', 'Tüte');
     expect(store.kept('baecker', 'Tüte'), isTrue);
     expect(await failing, isFalse);

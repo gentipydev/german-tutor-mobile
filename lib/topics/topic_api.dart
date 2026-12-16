@@ -1,30 +1,14 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
 
 import 'package:http/http.dart' as http;
-import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 
-import '../auth/auth_service.dart';
-import '../config/env.dart';
+import '../data/api_client.dart';
 import 'topic_models.dart';
 
-/// Why a topic call failed: no connection (or no answer in time), the
-/// sign-in isn't accepted, the backend failed or refused, or there is no
-/// such topic (or word).
-enum TopicFailure { offline, signIn, server, notFound }
+export '../data/api_client.dart' show ApiException, ApiFailure;
 
-class TopicException implements Exception {
-  const TopicException(this.kind, [this.message = '']);
-
-  final TopicFailure kind;
-  final String message;
-
-  @override
-  String toString() => 'TopicException(${kind.name}): $message';
-}
-
-/// Where the topics come from: the backend ([TopicApi]), or a stand-in in
+/// Where the topics come from: the backend ([TopicApi]), the phone's copy
+/// of them in front of the backend (`TopicRepository`), or a stand-in in
 /// tests.
 abstract interface class TopicSource {
   Future<TopicList> topics();
@@ -44,46 +28,63 @@ abstract interface class TopicSource {
   void close();
 }
 
-/// The backend's topic routes (`/v1/topics…`), signed with the learner's
-/// Supabase access token as the notebook's are (`NotebookApi`).
+/// The backend's topic routes, through the app's one backend client
+/// ([ApiClient]). Failures are [ApiException]s.
+///
+/// [topics] and [topic] are the routes older apps use (the topic with the
+/// learner's results, kept words and help in one answer). The phone's copy
+/// (`TopicRepository`) uses [content] (every topic, versioned, the same for
+/// everyone) and [mine] (the learner's own part of each) instead.
 class TopicApi implements TopicSource {
   TopicApi({
     http.Client? client,
-    this._baseUrl,
+    String? baseUrl,
     Future<String?> Function()? accessToken,
-    this.timeout = const Duration(seconds: 8),
-  }) : _client = client ?? http.Client(),
-       _accessToken = accessToken ?? AuthService.instance.accessToken;
+    Duration timeout = const Duration(seconds: 8),
+    ApiClient? api,
+  }) : api =
+           api ??
+           ApiClient(
+             client: client,
+             baseUrl: baseUrl,
+             accessToken: accessToken,
+             readTimeout: timeout,
+             writeTimeout: timeout,
+           ),
+       _owned = api == null;
 
-  final http.Client _client;
+  /// The client every call goes through.
+  final ApiClient api;
+  final bool _owned;
 
-  /// The backend's HTTP base URL; null uses [Env.backendHttpUrl].
-  final String? _baseUrl;
-  final Future<String?> Function() _accessToken;
-
-  /// How long each call may take.
-  final Duration timeout;
-
-  String get _base => (_baseUrl ?? Env.backendHttpUrl.toString()).replaceFirst(
-    RegExp(r'/+$'),
-    '',
-  );
-
-  static String _path(String id) => '/v1/topics/${Uri.encodeComponent(id)}';
+  static const listPath = '/v1/topics';
+  static const contentPath = '/v1/content/topics';
+  static const minePath = '/v1/me/topics';
+  static String path(String id) => '/v1/topics/${Uri.encodeComponent(id)}';
+  static String progressPath(String id) => '${path(id)}/progress';
+  static String wordsPath(String id) => '${path(id)}/words';
 
   @override
   Future<TopicList> topics() async =>
-      TopicList.fromJson(await _send('GET', '/v1/topics'));
+      TopicList.fromJson((await api.get(listPath)).json!);
 
   @override
   Future<TopicDetail> topic(String id) async {
-    final json = await _send('GET', _path(id));
+    final json = (await api.get(path(id))).json!;
     try {
       return TopicDetail.fromJson(json);
     } on FormatException catch (e) {
-      throw TopicException(TopicFailure.server, 'GET ${_path(id)}: $e');
+      throw ApiException(ApiFailure.server, 'GET ${path(id)}: $e');
     }
   }
+
+  /// Every topic with its steps, and the content's version (its ETag);
+  /// a 304 if [etag] is still the version.
+  Future<ApiResponse> content({String? etag}) =>
+      api.get(contentPath, etag: etag);
+
+  /// The learner's results, kept words and help for every topic.
+  Future<ApiResponse> mine({String? etag}) => api.get(minePath, etag: etag);
 
   @override
   Future<FinishResult> finish(
@@ -91,76 +92,25 @@ class TopicApi implements TopicSource {
     required int correct,
     required int total,
   }) async => FinishResult.fromJson(
-    await _send('POST', '${_path(id)}/progress', {
-      'correct': correct,
-      'total': total,
-    }),
+    (await api.send(
+      'POST',
+      progressPath(id),
+      body: {'correct': correct, 'total': total},
+    )).json!,
   );
 
   @override
   Future<bool> keep(String id, String lemma) async {
-    final json = await _send('POST', '${_path(id)}/words', {'lemma': lemma});
+    final json = (await api.send(
+      'POST',
+      wordsPath(id),
+      body: {'lemma': lemma},
+    )).json!;
     return json['status'] == 'saved';
   }
 
-  Future<Json> _send(String method, String path, [Json? body]) async {
-    final String? token;
-    try {
-      token = await _accessToken();
-    } on AuthException catch (e) {
-      // A refresh the auth server refused (400/401/403) is a sign-in that
-      // no longer holds; anything else (no network) is being offline.
-      final refused = const {'400', '401', '403'}.contains(e.statusCode);
-      throw TopicException(
-        refused ? TopicFailure.signIn : TopicFailure.offline,
-        e.message,
-      );
-    } catch (e) {
-      throw TopicException(TopicFailure.offline, '$e');
-    }
-    if (token == null) {
-      throw const TopicException(TopicFailure.signIn, 'Not signed in.');
-    }
-    final uri = Uri.parse('$_base$path');
-    final headers = {
-      'Authorization': 'Bearer $token',
-      'Accept': 'application/json',
-      if (body != null) 'Content-Type': 'application/json',
-    };
-    final http.Response response;
-    try {
-      response =
-          await (method == 'GET'
-                  ? _client.get(uri, headers: headers)
-                  : _client.post(uri, headers: headers, body: jsonEncode(body)))
-              .timeout(timeout);
-    } on TimeoutException {
-      throw TopicException(
-        TopicFailure.offline,
-        '$method $path took over ${timeout.inSeconds} s.',
-      );
-    } on SocketException catch (e) {
-      throw TopicException(TopicFailure.offline, '$e');
-    } on http.ClientException catch (e) {
-      throw TopicException(TopicFailure.offline, '$e');
-    }
-    final kind = switch (response.statusCode) {
-      200 => null,
-      401 || 403 => TopicFailure.signIn,
-      404 => TopicFailure.notFound,
-      _ => TopicFailure.server,
-    };
-    if (kind != null) {
-      throw TopicException(kind, '$method $path: ${response.statusCode}');
-    }
-    try {
-      // UTF-8 whatever the headers say: German words have umlauts.
-      return jsonDecode(utf8.decode(response.bodyBytes)) as Json;
-    } on Object catch (e) {
-      throw TopicException(TopicFailure.server, '$method $path: $e');
-    }
-  }
-
   @override
-  void close() => _client.close();
+  void close() {
+    if (_owned) api.close();
+  }
 }

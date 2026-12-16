@@ -290,7 +290,7 @@ void main() {
     tester,
   ) async {
     final source = FakeTopics()
-      ..failing = const TopicException(TopicFailure.offline);
+      ..failing = const ApiException(ApiFailure.offline);
     await _open(tester, source: source);
     expect(
       find.text('Die Themen lassen sich gerade nicht laden.'),
@@ -307,7 +307,7 @@ void main() {
     tester,
   ) async {
     final source = FakeTopics()
-      ..failingTopic = const TopicException(TopicFailure.server);
+      ..failingTopic = const ApiException(ApiFailure.server);
     await _open(tester, source: source);
     await _openTopic(tester, 'Beim Bäcker');
     expect(

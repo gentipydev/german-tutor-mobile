@@ -1,0 +1,456 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+
+import '../learner/learner_profile.dart';
+import '../topics/topic_api.dart';
+import '../topics/topic_models.dart';
+import 'app_data.dart';
+import 'doc_store.dart';
+import 'learner_repository.dart';
+import 'outbox.dart';
+
+/// What the topics keep on the phone, for their store to show at once
+/// (TopicStore): the list and each topic's steps as last seen, with the
+/// learner's results and kept words, changes on their way included.
+abstract interface class TopicCache {
+  /// Reads what's kept into memory (the first time).
+  Future<void> warm();
+
+  TopicList? get keptList;
+  TopicDetail? keptDetail(String id);
+
+  /// What's kept changed (an answer came, a change went or was refused).
+  Stream<void> get changes;
+}
+
+/// A source whose writes go through the outbox: it sends them again
+/// itself, so its store keeps none waiting.
+abstract interface class QueuedWrites {}
+
+/// The topics through the phone's database.
+///
+/// - **The topics themselves** are content, the same for everyone
+///   (`GET /v1/content/topics`, versioned): loaded on first use, then only
+///   when the backend's manifest (from the start-up call) names a new
+///   version, with the version as its ETag.
+/// - **The learner's part** (results, kept words, English help) is one call,
+///   `GET /v1/me/topics`, kept with its ETag.
+/// - **A finished training and "Merken"** go through the outbox: shown at
+///   once (folded as the backend folds it), sent with a key; the backend's
+///   answer replaces the phone's fold (the server wins), a refusal takes it
+///   back.
+///
+/// With an older backend (no content routes), the old ones are read
+/// (`GET /v1/topics`, then each topic) and split the same way.
+class TopicRepository implements TopicSource, TopicCache, QueuedWrites {
+  TopicRepository(this._data, this.owner);
+
+  final AppData _data;
+
+  /// Whose results and kept words: never another's.
+  final String owner;
+
+  static const set = 'topics';
+  static const mineKey = 'topics.mine';
+  static const _legacy = 'legacy';
+
+  /// The learner's topic changes still waiting, oldest first.
+  var _pending = <_Change>[];
+  final _changes = StreamController<void>.broadcast();
+  final _subscriptions = <StreamSubscription<Object?>>[];
+  Future<void>? _warming;
+
+  DocStore? get _docs => _data.docsFor(owner);
+  bool _guard() => _data.currentUser() == owner && _data.owner == owner;
+  TopicApi get _api => TopicApi(api: _data.api);
+
+  @override
+  Stream<void> get changes => _changes.stream;
+
+  @override
+  Future<void> warm() => _warming ??= () async {
+    try {
+      await _data.claim(owner);
+      await _data.content.read(set);
+      await _loadPending();
+      _subscriptions.add(
+        _data.outbox.changes.listen((_) async {
+          await _loadPending();
+          _changed();
+        }),
+      );
+      final docs = _docs;
+      if (docs != null) {
+        _subscriptions.add(
+          docs.changes.listen((key) {
+            if (key == mineKey) _changed();
+          }),
+        );
+      }
+    } catch (e) {
+      debugPrint('TopicRepository: nothing kept on the phone ($e)');
+    }
+  }();
+
+  Future<void> _loadPending() async {
+    if (_data.owner != owner) return;
+    final ops = await _data.outbox.waiting(owner);
+    _pending = [
+      for (final o in ops)
+        if (o.kind == OpKind.topicFinish || o.kind == OpKind.topicKeep)
+          _Change.of(o.id, o.kind, o.path, o.body, o.createdAt),
+    ];
+  }
+
+  /// Wired once the database is open: the backend's answer to a topic
+  /// change becomes what the phone keeps.
+  static void attach(AppData data, Outbox outbox) {
+    outbox.onSent[OpKind.topicFinish] = (settled) async {
+      final docs = data.docsFor(settled.op.owner);
+      final id = _Change.topicOf(settled.op.path);
+      final progress = settled.answer?['progress'];
+      if (docs == null || id == null || progress is! Map) return;
+      await _updateMine(docs, id, (t) => t['progress'] = progress);
+    };
+    outbox.onSent[OpKind.topicKeep] = (settled) async {
+      final docs = data.docsFor(settled.op.owner);
+      final id = _Change.topicOf(settled.op.path);
+      final lemma = settled.body['lemma'];
+      if (docs == null || id == null || lemma is! String) return;
+      await _updateMine(docs, id, (t) {
+        final saved = [...?(t['saved'] as List?)];
+        if (!saved.contains(lemma)) saved.add(lemma);
+        t['saved'] = saved;
+      });
+    };
+  }
+
+  static Future<void> _updateMine(
+    DocStore docs,
+    String id,
+    void Function(Json topic) change,
+  ) async {
+    final kept = docs.peek(mineKey);
+    final mine = kept == null
+        ? <String, dynamic>{'help': false, 'topics': <dynamic>[]}
+        : jsonDecode(jsonEncode(kept.json)) as Json;
+    final topics = (mine['topics'] as List).cast<Json>();
+    var topic = topics.where((t) => t['id'] == id).firstOrNull;
+    if (topic == null) {
+      topic = <String, dynamic>{
+        'id': id,
+        'progress': null,
+        'saved': <dynamic>[],
+      };
+      topics.add(topic);
+    }
+    change(topic);
+    // Changed here: its ETag no longer says what the phone has.
+    await docs.write(mineKey, mine);
+  }
+
+  // ---- Reading -------------------------------------------------------------------
+
+  /// Without a database (it couldn't open): straight to the backend.
+  bool get _direct => !_data.usable;
+
+  @override
+  Future<TopicList> topics() async {
+    await warm();
+    if (_direct) return _api.topics();
+    await _ensureContent();
+    try {
+      await _refreshMine();
+    } on ApiException catch (e) {
+      if (keptList == null || e.kind == ApiFailure.signIn) rethrow;
+      debugPrint('TopicRepository: the learner\'s part as kept ($e)');
+    }
+    return keptList ??
+        (throw const ApiException(ApiFailure.server, 'No topics.'));
+  }
+
+  @override
+  Future<TopicDetail> topic(String id) async {
+    await warm();
+    if (_direct) return _api.topic(id);
+    if (_data.content.peek(set) == null) await _ensureContent();
+    return keptDetail(id) ??
+        (throw ApiException(ApiFailure.notFound, 'No topic $id.'));
+  }
+
+  /// The topics, loaded on first use and again when the manifest names a
+  /// newer version.
+  Future<void> _ensureContent() async {
+    final kept = _data.content.peek(set) ?? await _data.content.read(set);
+    final wanted = _data.manifest[set];
+    if (kept != null && (wanted == null || wanted == kept.version)) return;
+    if (kept?.version == _legacy && wanted == null) return;
+    try {
+      final answer = await _api.api.get(
+        TopicApi.contentPath,
+        etag: kept == null || kept.version == _legacy
+            ? null
+            : '"${kept.version}"',
+        guard: _guard,
+      );
+      if (answer.notModified && kept != null) {
+        await _data.content.checked(set);
+        return;
+      }
+      final json = answer.json!;
+      await _data.content.put(set, '${json['version']}', [
+        for (final t in json['topics'] as List) t as Json,
+      ]);
+    } on ApiException catch (e) {
+      if (e.kind == ApiFailure.notFound) return _readOldRoutes();
+      if (kept != null) {
+        debugPrint('TopicRepository: the topics as kept ($e)');
+        return;
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> _refreshMine() async {
+    final docs = _docs;
+    if (docs == null) return;
+    if (_data.content.peek(set)?.version == _legacy) return _readOldRoutes();
+    final kept = docs.peek(mineKey);
+    try {
+      final answer = await _data.api.get(
+        TopicApi.minePath,
+        etag: kept?.etag,
+        guard: _guard,
+      );
+      if (!answer.notModified) {
+        await docs.write(mineKey, answer.json!, etag: answer.etag);
+      }
+    } on ApiException catch (e) {
+      if (e.kind == ApiFailure.notFound) return _readOldRoutes();
+      rethrow;
+    }
+  }
+
+  /// An older backend: the list (with the learner's results and help), then
+  /// each topic (with its steps and kept words), split into content and the
+  /// learner's part.
+  Future<void> _readOldRoutes() async {
+    final list = (await _data.api.get(TopicApi.listPath, guard: _guard)).json!;
+    final items = <Json>[];
+    final mine = <Json>[];
+    for (final t in list['topics'] as List) {
+      final id = '${(t as Json)['id']}';
+      final detail = (await _data.api.get(
+        TopicApi.path(id),
+        guard: _guard,
+      )).json!;
+      items.add({
+        for (final MapEntry(:key, :value) in detail.entries)
+          if (!const {'help', 'saved', 'progress'}.contains(key)) key: value,
+      });
+      mine.add({
+        'id': id,
+        'progress': t['progress'],
+        'saved': detail['saved'] ?? [],
+      });
+    }
+    await _data.content.put(set, _legacy, items);
+    await _docs?.write(mineKey, {'help': list['help'] == true, 'topics': mine});
+  }
+
+  // ---- What's kept, at once ------------------------------------------------------
+
+  /// The learner's part with the changes still waiting folded in.
+  ({
+    bool help,
+    Map<String, TopicProgress> progress,
+    Map<String, Set<String>> saved,
+  })
+  _mine() {
+    final json = _docs?.peek(mineKey)?.json;
+    final progress = <String, TopicProgress>{};
+    final saved = <String, Set<String>>{};
+    for (final t in switch (json?['topics']) {
+      final List<dynamic> l => l,
+      _ => const <dynamic>[],
+    }) {
+      if (t is! Json) continue;
+      final id = '${t['id']}';
+      if (t['progress'] case final Json p) {
+        progress[id] = TopicProgress.fromJson(p);
+      }
+      saved[id] = {
+        for (final w in switch (t['saved']) {
+          final List<dynamic> l => l,
+          _ => const <dynamic>[],
+        })
+          '$w',
+      };
+    }
+    for (final change in _pending) {
+      switch (change) {
+        case _Change(
+          kind: OpKind.topicFinish,
+          :final topic,
+          :final body,
+          :final at,
+        ):
+          final correct = body['correct'], total = body['total'];
+          if (correct is int && total is int) {
+            progress[topic] = TopicProgress.fold(
+              progress[topic],
+              correct,
+              total,
+              at,
+            );
+          }
+        case _Change(kind: OpKind.topicKeep, :final topic, :final body):
+          if (body['lemma'] case final String lemma) {
+            (saved[topic] ??= {}).add(lemma);
+          }
+        default:
+      }
+    }
+    return (help: _help(json), progress: progress, saved: saved);
+  }
+
+  /// English help, as the backend says; before it has said, as it decides
+  /// (A0 and A1) from the profile the phone has.
+  bool _help(Json? mine) {
+    if (mine?['help'] case final bool help) return help;
+    final level = CefrLevel.fromWire(
+      _docs?.peek(LearnerRepository.meKey)?.json['level'],
+    );
+    return level == CefrLevel.a0 || level == CefrLevel.a1;
+  }
+
+  @override
+  TopicList? get keptList {
+    final content = _data.usable ? _data.content.peek(set) : null;
+    if (content == null) return null;
+    final mine = _mine();
+    try {
+      return TopicList(
+        help: mine.help,
+        topics: [
+          for (final item in content.items)
+            Topic.fromJson(item).withProgress(mine.progress['${item['id']}']),
+        ],
+      );
+    } on FormatException {
+      return null;
+    }
+  }
+
+  @override
+  TopicDetail? keptDetail(String id) {
+    final content = _data.usable ? _data.content.peek(set) : null;
+    final item = content?.items.where((t) => t['id'] == id).firstOrNull;
+    if (item == null) return null;
+    final mine = _mine();
+    try {
+      final detail = TopicDetail.fromJson({
+        ...item,
+        'help': mine.help,
+        'saved': [...?mine.saved[id]],
+      });
+      return TopicDetail(
+        topic: detail.topic.withProgress(mine.progress[id]),
+        help: detail.help,
+        steps: detail.steps,
+        saved: detail.saved,
+      );
+    } on FormatException {
+      return null;
+    }
+  }
+
+  // ---- Writing -------------------------------------------------------------------
+
+  /// Kept and shown at once (folded as the backend folds it), sent through
+  /// the outbox. Its first try: the backend's answer; or an [ApiException]
+  /// that keeps it waiting (it goes later) or refused it (taken back).
+  @override
+  Future<FinishResult> finish(
+    String id, {
+    required int correct,
+    required int total,
+  }) async {
+    await warm();
+    if (_direct) return _api.finish(id, correct: correct, total: total);
+    final queued = await _queue(OpKind.topicFinish, TopicApi.progressPath(id), {
+      'correct': correct,
+      'total': total,
+    });
+    return FinishResult.fromJson(await queued.sent);
+  }
+
+  /// "Merken": kept and shown at once, sent through the outbox. True once
+  /// kept (or on its way); throws if the backend refused it.
+  @override
+  Future<bool> keep(String id, String lemma) async {
+    await warm();
+    if (_direct) return _api.keep(id, lemma);
+    final queued = await _queue(OpKind.topicKeep, TopicApi.wordsPath(id), {
+      'lemma': lemma,
+    });
+    try {
+      return (await queued.sent)['status'] == 'saved';
+    } on ApiException catch (e) {
+      if (e.refused) rethrow;
+      return true;
+    }
+  }
+
+  Future<Queued> _queue(String kind, String path, Json body) async {
+    await warm();
+    final queued = await _data.outbox.add(
+      kind: kind,
+      method: 'POST',
+      path: path,
+      body: body,
+    );
+    await _loadPending();
+    _changed();
+    return queued;
+  }
+
+  void _changed() {
+    if (!_changes.isClosed) _changes.add(null);
+  }
+
+  @override
+  void close() {
+    for (final s in _subscriptions) {
+      unawaited(s.cancel());
+    }
+    unawaited(_changes.close());
+  }
+}
+
+/// A topic change waiting in the outbox.
+class _Change {
+  const _Change(this.kind, this.topic, this.body, this.at);
+
+  static _Change of(
+    int id,
+    String kind,
+    String path,
+    String body,
+    DateTime at,
+  ) => _Change(kind, topicOf(path) ?? '', jsonDecode(body) as Json, at);
+
+  final String kind, topic;
+  final Json body;
+  final DateTime at;
+
+  /// The topic a `/v1/topics/{id}/…` path is about.
+  static String? topicOf(String path) {
+    final parts = path.split('/');
+    final i = parts.indexOf('topics');
+    if (i < 0 || i + 1 >= parts.length) return null;
+    return Uri.decodeComponent(parts[i + 1]);
+  }
+}

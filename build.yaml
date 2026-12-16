@@ -1,0 +1,14 @@
+# The phone's database (lib/data/db/app_database.dart): generated code, and
+# the schema dumps and migration tests `dart run drift_dev make-migrations`
+# writes (drift_schemas/, test/data/drift/). Times are kept as ISO text, to
+# the millisecond.
+targets:
+  $default:
+    builders:
+      drift_dev:
+        options:
+          store_date_time_values_as_text: true
+          databases:
+            app: lib/data/db/app_database.dart
+          schema_dir: drift_schemas/
+          test_dir: test/data/drift/

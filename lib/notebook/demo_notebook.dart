@@ -84,10 +84,7 @@ class DemoNotebook implements NotebookSource {
   Future<ConversationDetail> conversation(String id) => _later(() {
     final row = _conversations().where((c) => c['id'] == id).firstOrNull;
     if (row == null) {
-      throw const NotebookException(
-        NotebookFailure.notFound,
-        'no such conversation',
-      );
+      throw const ApiException(ApiFailure.notFound, 'no such conversation');
     }
     return ConversationDetail.fromJson(_detail(row));
   });

@@ -8,6 +8,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/auth/auth_gate.dart';
 import 'package:german_tutor_mobile/auth/auth_service.dart';
 import 'package:german_tutor_mobile/auth/sign_in_provider.dart';
+import 'package:drift/drift.dart' hide isNull, isNotNull;
+import 'package:drift/native.dart';
+import 'package:german_tutor_mobile/data/app_data.dart';
+import 'package:german_tutor_mobile/data/db/app_database.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:german_tutor_mobile/learner/learner_api.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/live/expression_director.dart';
@@ -43,6 +49,7 @@ import 'package:http/testing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
     show AuthChangeEvent, AuthState, Session, User;
 
+import '../data/fake_backend.dart';
 import '../topics/fake_topics.dart';
 
 /// The real AuthGate, driven through signing out, a session that ends by
@@ -166,7 +173,7 @@ class _Notebook implements NotebookSource {
 
   @override
   Future<ConversationDetail> conversation(String id) =>
-      Future.error(const NotebookException(NotebookFailure.notFound));
+      Future.error(const ApiException(ApiFailure.notFound));
 
   @override
   void close() => closed = true;
@@ -256,69 +263,79 @@ Future<_Run> _start(
   Map<String, String> levels = const {},
   Set<String> offered = const {},
   bool backendDown = false,
+  AppData Function(_Auth auth)? data,
 }) async {
   tester.view.physicalSize = const Size(440, 956) * 3;
   tester.view.devicePixelRatio = 3;
   tester.view.padding = const FakeViewPadding(top: 62 * 3, bottom: 34 * 3);
   addTearDown(tester.view.reset);
   final run = _Run(_Auth(signedIn: signedIn));
+  // With the phone's data, the gate's own profile, notebook and topics.
+  final appData = data?.call(run.auth);
   await tester.pumpWidget(
     MaterialApp(
       theme: AppTheme.light,
       home: AuthGate(
+        data: appData,
         hooks: GateHooks(
           auth: run.auth,
-          learners: LearnerApi(
-            client: MockClient((request) async {
-              final who = request.headers['Authorization']!.replaceFirst(
-                'Bearer token-',
-                '',
-              );
-              run.asked.add(who);
-              await holds[who]?.future;
-              if (request.method == 'PATCH') {
-                run.patches.add(
-                  jsonDecode(request.body) as Map<String, dynamic>,
-                );
-              } else if (backendDown) {
-                return http.Response('down', 503);
-              }
-              return http.Response(
-                jsonEncode({
-                  'onboarded': !newLearners.contains(who),
-                  'level': levels[who],
-                  'preferences': {
-                    if (offered.contains(who))
-                      'placement': {'status': 'declined'},
-                  },
-                }),
-                200,
-              );
-            }),
-            baseUrl: 'http://localhost:8000',
-            // The signed-in learner's token, as the real API sends it.
-            accessToken: () async => run.auth.session?.accessToken,
-            // A held answer stays on its way (a slow backend), rather than
-            // failing after the real 5 s.
-            timeout: const Duration(minutes: 1),
-          ),
-          notebookFor: (owner) {
-            final source = _Notebook(owner);
-            final store = NotebookStore(source, ownerId: owner);
-            run.sources.add(source);
-            run.stores.add(store);
-            return store;
-          },
-          topicsFor: (owner) {
-            final source = FakeTopics();
-            if (owner == 'mia') {
-              source.progress['arzt'] = progressJson(12, 12);
-            }
-            final store = TopicStore(source, ownerId: owner);
-            run.topicSources.add(source);
-            run.topicStores.add(store);
-            return store;
-          },
+          learners: appData != null
+              ? null
+              : LearnerApi(
+                  client: MockClient((request) async {
+                    final who = request.headers['Authorization']!.replaceFirst(
+                      'Bearer token-',
+                      '',
+                    );
+                    run.asked.add(who);
+                    await holds[who]?.future;
+                    if (request.method == 'PATCH') {
+                      run.patches.add(
+                        jsonDecode(request.body) as Map<String, dynamic>,
+                      );
+                    } else if (backendDown) {
+                      return http.Response('down', 503);
+                    }
+                    return http.Response(
+                      jsonEncode({
+                        'onboarded': !newLearners.contains(who),
+                        'level': levels[who],
+                        'preferences': {
+                          if (offered.contains(who))
+                            'placement': {'status': 'declined'},
+                        },
+                      }),
+                      200,
+                    );
+                  }),
+                  baseUrl: 'http://localhost:8000',
+                  // The signed-in learner's token, as the real API sends it.
+                  accessToken: () async => run.auth.session?.accessToken,
+                  // A held answer stays on its way (a slow backend), rather than
+                  // failing after the real 5 s.
+                  timeout: const Duration(minutes: 1),
+                ),
+          notebookFor: appData != null
+              ? null
+              : (owner) {
+                  final source = _Notebook(owner);
+                  final store = NotebookStore(source, ownerId: owner);
+                  run.sources.add(source);
+                  run.stores.add(store);
+                  return store;
+                },
+          topicsFor: appData != null
+              ? null
+              : (owner) {
+                  final source = FakeTopics();
+                  if (owner == 'mia') {
+                    source.progress['arzt'] = progressJson(12, 12);
+                  }
+                  final store = TopicStore(source, ownerId: owner);
+                  run.topicSources.add(source);
+                  run.topicStores.add(store);
+                  return store;
+                },
           voice: _voice,
           tiltEvents: const Stream.empty(),
           clock: () => DateTime(2026, 12, 9, 14),
@@ -481,6 +498,196 @@ void main() {
     expect(run.topicStores.map((s) => s.ownerId), ['mia', 'jan']);
     expect(find.text('12/14'), findsNothing); // not hers
     await tester.pump(const Duration(seconds: 3));
+  });
+
+  group('with the phone\'s data', () {
+    late FakeBackend backend;
+    late AppDatabase db;
+
+    Map<String, Map<String, dynamic>> notebookOf(String owner) => {
+      '/v1/notebook': {
+        'name': owner,
+        'level': 'B1',
+        'help': false,
+        'stats': {'conversations': 1, 'minutes': 5},
+        'latest': {
+          'id': 'talk-$owner',
+          'started_at': '2026-12-09T10:00:00Z',
+          'minutes': 5,
+          'status': 'done',
+          'recap_de': 'Notizen von $owner.',
+        },
+      },
+    };
+
+    setUp(() {
+      backend = FakeBackend();
+      for (final who in ['mia', 'jan']) {
+        backend.profile(who, level: 'B1');
+        backend.notebook[who] = notebookOf(who);
+      }
+      db = AppDatabase(
+        DatabaseConnection(
+          NativeDatabase.memory(),
+          closeStreamsSynchronously: true,
+        ),
+      );
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+    });
+    tearDown(() => db.close());
+
+    AppData Function(_Auth) appData() =>
+        (auth) => memoryAppData(
+          api: backend.api(token: () => auth.session?.user.id),
+          currentUser: () => auth.session?.user.id,
+          database: db,
+        );
+
+    Future<int> personalRows(WidgetTester tester) async =>
+        (await tester.runAsync(
+          () async =>
+              (await db.select(db.docs).get()).length +
+              (await db.select(db.outboxEntries).get()).length,
+        ))!;
+
+    Future<Set<String>> owners(WidgetTester tester) async =>
+        (await tester.runAsync(
+          () async => {for (final d in await db.select(db.docs).get()) d.owner},
+        ))!;
+
+    testWidgets('a saved session the phone knows opens at once, then asks '
+        'the backend behind it', (tester) async {
+      // The phone kept Mia from an earlier run (onboarded).
+      await tester.runAsync(() async {
+        final earlier = appData()(_Auth(signedIn: 'mia'));
+        await earlier.learners.read('mia');
+      });
+      backend.requests.clear();
+      backend.hold = Completer<void>(); // a sleeping backend
+      await _start(tester, signedIn: 'mia', data: appData());
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(
+        find.byKey(const ValueKey('waiting')),
+        findsNothing,
+        reason: 'no blank wait for the backend',
+      );
+      await _frames(tester, 2500);
+      expect(find.byType(LiveTutorScreen), findsOneWidget);
+      backend.hold!.complete();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      expect(backend.calls, contains('GET /v1/bootstrap'));
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('signing out wipes the phone\'s data; the next account '
+        'never sees it', (tester) async {
+      final run = await _start(tester, signedIn: 'mia', data: appData());
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await _launch(tester);
+      await _openNotebook(tester);
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+      expect(_notes('mia'), findsOneWidget);
+      expect(await owners(tester), {'mia'});
+
+      await tester.tap(find.byTooltip('Zurück'));
+      await _frames(tester, 1500);
+      await tester.pump(const Duration(seconds: 2));
+      await _signOut(tester);
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await _frames(tester, 2200);
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      expect(find.byType(SignInScreen), findsOneWidget);
+      expect(
+        await personalRows(tester),
+        0,
+        reason: 'Mia\'s data left with her',
+      );
+
+      await _signInAs(tester, run, 'jan');
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await _openNotebook(tester);
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+      expect(_notes('jan'), findsOneWidget);
+      expect(_notes('mia'), findsNothing);
+      expect(await owners(tester), {'jan'});
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('a session that ends by itself wipes the phone\'s data', (
+      tester,
+    ) async {
+      final run = await _start(tester, signedIn: 'mia', data: appData());
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await _launch(tester);
+      await _openNotebook(tester);
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      expect(await personalRows(tester), greaterThan(0));
+      run.auth.end();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await _frames(tester, 1000);
+      expect(find.byType(SignInScreen), findsOneWidget);
+      expect(await personalRows(tester), 0);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('another account signing in wipes the last learner\'s data '
+        'first (a phone left signed out, as with SIGN_IN_ALWAYS)', (
+      tester,
+    ) async {
+      // Mia's data from an earlier run; nobody signed in now.
+      await tester.runAsync(() async {
+        final earlier = appData()(_Auth(signedIn: 'mia'));
+        await earlier.learners.read('mia');
+        final docs = await earlier.claim('mia');
+        await docs.write(
+          'notebook.overview',
+          notebookOf('mia')['/v1/notebook']!,
+        );
+      });
+      expect(await owners(tester), {'mia'});
+      final run = await _start(tester, data: appData());
+      await _signInAs(tester, run, 'jan');
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump();
+      expect((await owners(tester)).contains('mia'), isFalse);
+      await _openNotebook(tester);
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+      expect(_notes('jan'), findsOneWidget);
+      expect(_notes('mia'), findsNothing);
+      await tester.pump(const Duration(seconds: 3));
+    });
   });
 
   testWidgets('signing out drops the notebook; the next account gets its own', (

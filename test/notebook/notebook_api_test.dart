@@ -79,41 +79,41 @@ void main() {
     expect(detail.turns.single.speaker, Speaker.tutor);
   });
 
-  Future<NotebookFailure> failure(Future<void> call) async {
+  Future<ApiFailure> failure(Future<void> call) async {
     try {
       await call;
-    } on NotebookException catch (e) {
+    } on ApiException catch (e) {
       return e.kind;
     }
-    fail('no NotebookException');
+    fail('no ApiException');
   }
 
   test('failures say what kind they are', () async {
     expect(
       await failure(api((_) async => json({}, 401)).overview()),
-      NotebookFailure.signIn,
+      ApiFailure.signIn,
     );
     expect(
       await failure(api((_) async => json({}, 403)).overview()),
-      NotebookFailure.signIn,
+      ApiFailure.signIn,
     );
     expect(
       await failure(api((_) async => json({}, 404)).conversation('x')),
-      NotebookFailure.notFound,
+      ApiFailure.notFound,
     );
     expect(
       await failure(api((_) async => json({}, 503)).overview()),
-      NotebookFailure.server,
+      ApiFailure.server,
     );
     expect(
       await failure(api((_) async => http.Response('<html>', 200)).overview()),
-      NotebookFailure.server,
+      ApiFailure.server,
     );
     expect(
       await failure(
         api((_) async => throw http.ClientException('no route')).overview(),
       ),
-      NotebookFailure.offline,
+      ApiFailure.offline,
     );
     expect(
       await failure(
@@ -122,7 +122,7 @@ void main() {
           timeout: const Duration(milliseconds: 10),
         ).overview(),
       ),
-      NotebookFailure.offline,
+      ApiFailure.offline,
     );
   });
 
@@ -131,7 +131,7 @@ void main() {
       await failure(
         api((_) async => json({}), token: () async => null).overview(),
       ),
-      NotebookFailure.signIn,
+      ApiFailure.signIn,
     );
     expect(requests, isEmpty);
     // A refresh the auth server refused is a sign-in gone; no network is offline.
@@ -143,7 +143,7 @@ void main() {
               throw const AuthException('bad', statusCode: '400'),
         ).overview(),
       ),
-      NotebookFailure.signIn,
+      ApiFailure.signIn,
     );
     expect(
       await failure(
@@ -152,7 +152,7 @@ void main() {
           token: () async => throw const AuthException('fetch failed'),
         ).overview(),
       ),
-      NotebookFailure.offline,
+      ApiFailure.offline,
     );
     expect(
       await failure(
@@ -161,7 +161,7 @@ void main() {
           token: () async => throw StateError('no network'),
         ).overview(),
       ),
-      NotebookFailure.offline,
+      ApiFailure.offline,
     );
     expect(requests, isEmpty);
   });

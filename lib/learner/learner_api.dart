@@ -1,79 +1,70 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../auth/auth_service.dart';
-import '../config/env.dart';
+import '../data/api_client.dart';
+import '../data/learner_repository.dart';
 import '../placement/placement_record.dart';
 import '../settings/learner_settings.dart';
 import '../settings/settings_store.dart';
 import '../tutors/tutor.dart';
-import 'learner_copy.dart';
 import 'learner_profile.dart';
 
-/// A call to the backend's learner profile that didn't work: no sign-in, no
-/// answer in time, or an error status.
-class LearnerApiException implements Exception {
-  const LearnerApiException(this.message, {this.statusCode});
-
-  final String message;
-  final int? statusCode;
-
-  @override
-  String toString() => 'LearnerApiException: $message';
-}
+export '../data/api_client.dart' show ApiException, ApiFailure;
 
 /// The signed-in learner's profile on the backend (`/v1/me`): whether they
 /// have answered the onboarding questions, saving the answers, and the
 /// settings page's settings ([SettingsSource]).
 ///
-/// Signs each call with the learner's Supabase access token, as the live
-/// session does. The backend builds the tutor's prompt from this profile
-/// when a session starts, so answers saved here set up the next session.
+/// The backend builds the tutor's prompt from this profile when a session
+/// starts, so answers saved here set up the next session.
 ///
-/// With a [copy], the device keeps the profile too, so nothing waits on the
-/// backend: a save is kept on the device first, and when the backend can't
-/// be reached (no answer, or a 5xx) it waits there and goes with the next
-/// call that reaches it ([sync] before a conversation); a read gives the
-/// device's copy. Only a refusal (a 4xx) is an error then, as without one:
-/// the changes waiting are dropped. Without a copy, every call is the
-/// backend's alone.
+/// With [data] (the app's), the phone keeps the profile
+/// ([LearnerRepository]), so nothing waits on the backend: a save is kept on
+/// the phone first and goes through the outbox (with its key; when the
+/// backend can't be reached it waits there and goes later, [sync] before a
+/// conversation); a read gives the phone's copy when the backend can't be
+/// reached; and a learner who has done onboarding is known at once at
+/// launch. Only a refusal (a 4xx) is an error then: that change is dropped.
+/// Without [data], every call is the backend's alone. Failures are
+/// [ApiException]s.
 class LearnerApi implements SettingsSource, KeptSettings {
   LearnerApi({
     http.Client? client,
-    this._baseUrl,
+    String? baseUrl,
     Future<String?> Function()? accessToken,
     this.timeout = const Duration(seconds: 5),
-    this.copy,
+    ApiClient? api,
+    this.data,
     String? Function()? userId,
-  }) : _client = client ?? http.Client(),
-       _accessToken = accessToken ?? AuthService.instance.accessToken,
+  }) : api =
+           api ??
+           ApiClient(
+             client: client,
+             baseUrl: baseUrl,
+             accessToken: accessToken,
+             readTimeout: timeout,
+             writeTimeout: timeout,
+           ),
+       _owned = api == null,
        _userId = userId ?? (() => AuthService.instance.session?.user.id);
 
-  final http.Client _client;
+  /// The client every call goes through.
+  final ApiClient api;
+  final bool _owned;
 
-  /// The backend's HTTP base URL; null uses [Env.backendHttpUrl].
-  final String? _baseUrl;
-  final Future<String?> Function() _accessToken;
+  /// The profile on the phone; null: the backend's alone.
+  final LearnerRepository? data;
 
-  /// The device's copy of the profile; null: the backend's alone.
-  final LearnerCopy? copy;
-
-  /// The signed-in learner's id, which [copy] keeps them by.
+  /// The signed-in learner's id, whose profile this is.
   final String? Function() _userId;
 
   /// How long each call may take.
   final Duration timeout;
 
-  Uri get _me {
-    final base = (_baseUrl ?? Env.backendHttpUrl.toString()).replaceFirst(
-      RegExp(r'/+$'),
-      '',
-    );
-    return Uri.parse('$base/v1/me');
-  }
+  String? get _user => data == null ? null : _userId();
 
   /// Whether the learner has answered the onboarding questions. The first
   /// call for a new learner also creates their profile.
@@ -85,11 +76,41 @@ class LearnerApi implements SettingsSource, KeptSettings {
   /// placement check yet (they took it, declined it or stopped it), and who
   /// they chose to teach them (a tutor's id; null before they chose). The
   /// first call for a new learner also creates their profile.
+  ///
+  /// With the profile on the phone: a learner it knows has done onboarding
+  /// is answered at once (the backend is asked behind it); otherwise the
+  /// backend is asked, as without it.
   Future<
     ({bool onboarded, CefrLevel? level, bool placementOffered, String? tutor})
   >
   status() async {
-    final me = await _read();
+    final user = _user;
+    if (user != null) {
+      final kept = await _kept(user);
+      if (kept != null && kept['onboarded'] == true) {
+        unawaited(
+          data!
+              .refresh(user)
+              .then(
+                (_) {},
+                onError: (Object e) {
+                  debugPrint('LearnerApi: refreshing the profile failed: $e');
+                },
+              ),
+        );
+        return _status(kept);
+      }
+    }
+    return _status(await _read());
+  }
+
+  static ({
+    bool onboarded,
+    CefrLevel? level,
+    bool placementOffered,
+    String? tutor,
+  })
+  _status(Map<String, dynamic> me) {
     final preferences = me['preferences'];
     return (
       onboarded: me['onboarded'] == true,
@@ -99,6 +120,15 @@ class LearnerApi implements SettingsSource, KeptSettings {
           ? preferences['tutor'] as String
           : null,
     );
+  }
+
+  Future<Map<String, dynamic>?> _kept(String user) async {
+    try {
+      return await data!.kept(user);
+    } catch (e) {
+      debugPrint('LearnerApi: the phone\'s profile can\'t be read: $e');
+      return null;
+    }
   }
 
   /// Saves who teaches the learner: the backend's voice and persona for them
@@ -122,12 +152,12 @@ class LearnerApi implements SettingsSource, KeptSettings {
   Future<LearnerSettings> readSettings() async =>
       LearnerSettings.fromJson(await _read());
 
-  /// The settings as the device's [copy] has them, at once; null without a
+  /// The settings as the phone has them, at once; null without the phone's
   /// copy, or before it has been read.
   @override
   LearnerSettings? get keptSettings {
-    final user = copy == null ? null : _userId();
-    final me = user == null ? null : copy!.peek(user);
+    final user = _user;
+    final me = user == null ? null : data!.peek(user);
     return me == null ? null : LearnerSettings.fromJson(me);
   }
 
@@ -137,102 +167,53 @@ class LearnerApi implements SettingsSource, KeptSettings {
   Future<LearnerSettings> saveSetting(Map<String, Object?> patch) async =>
       LearnerSettings.fromJson(await _change(patch));
 
-  /// Sends the changes the device kept while the backend couldn't be
+  /// Sends the changes the phone kept while the backend couldn't be
   /// reached, before a conversation: the backend builds the tutor's prompt
   /// from them. Never throws.
   Future<void> sync() async {
-    final user = copy == null ? null : _userId();
-    if (user == null) return;
-    try {
-      await _flush(copy!, user);
-    } catch (e) {
-      debugPrint('LearnerApi: sending the kept changes failed: $e');
-    }
+    final user = _user;
+    if (user != null) await data!.sync(user);
   }
 
-  /// The learner: the backend's, after the changes the device kept; the
-  /// device's copy if the backend can't be reached.
+  /// The learner: the backend's (and kept), or the phone's copy when the
+  /// backend can't be reached.
   Future<Map<String, dynamic>> _read() async {
-    final copy = this.copy;
-    final user = copy == null ? null : _userId();
-    if (copy == null || user == null) return _send('GET');
-    try {
-      await _flush(copy, user);
-      return await copy.answered(user, await _send('GET'));
-    } catch (e) {
-      if (_refused(e)) rethrow;
-      final kept = await copy.read(user);
-      if (kept == null) rethrow;
-      debugPrint('LearnerApi: no backend ($e), the device\'s copy');
-      return kept;
-    }
-  }
-
-  /// Saves [patch]: on the device first, then on the backend if it can be
-  /// reached; the learner as saved.
-  Future<Map<String, dynamic>> _change(Map<String, Object?> patch) async {
-    final copy = this.copy;
-    final user = copy == null ? null : _userId();
-    if (copy == null || user == null) return _send('PATCH', body: patch);
-    final kept = await copy.change(user, patch);
-    try {
-      return await _flush(copy, user) ?? kept;
-    } catch (e) {
-      if (_refused(e)) {
-        await copy.drop(user);
+    final user = _user;
+    if (user != null) {
+      try {
+        return await data!.read(user);
+      } on ApiException {
         rethrow;
+      } catch (e) {
+        // The phone's database isn't there: the backend alone.
+        debugPrint('LearnerApi: no database ($e)');
       }
-      debugPrint('LearnerApi: no backend ($e), kept on the device');
-      return await copy.read(user) ?? kept;
     }
+    return (await api.get(LearnerRepository.mePath, timeout: timeout)).json!;
   }
 
-  /// Sends the changes waiting on the device as one `PATCH`; the learner as
-  /// the backend answers, or null if nothing was waiting.
-  Future<Map<String, dynamic>?> _flush(LearnerCopy copy, String user) async {
-    final pending = await copy.pending(user);
-    if (pending == null) return null;
-    final answer = await _send('PATCH', body: pending.patch);
-    return copy.answered(user, answer, sent: pending.version);
+  /// Saves [patch]: on the phone first and through the outbox, or straight
+  /// to the backend without the phone's copy; the learner as saved.
+  Future<Map<String, dynamic>> _change(Map<String, Object?> patch) async {
+    final user = _user;
+    if (user != null) {
+      try {
+        return await data!.change(user, patch);
+      } on ApiException {
+        rethrow;
+      } catch (e) {
+        debugPrint('LearnerApi: no database ($e)');
+      }
+    }
+    return (await api.send(
+      'PATCH',
+      LearnerRepository.mePath,
+      body: patch,
+      timeout: timeout,
+    )).json!;
   }
 
-  /// The backend said no (4xx): sending it again wouldn't help.
-  static bool _refused(Object e) =>
-      e is LearnerApiException &&
-      switch (e.statusCode) {
-        final code? => code >= 400 && code < 500,
-        null => false,
-      };
-
-  Future<Map<String, dynamic>> _send(String method, {Object? body}) async {
-    final token = await _accessToken();
-    if (token == null) throw const LearnerApiException('Not signed in.');
-    final request = http.Request(method, _me)
-      ..headers.addAll({
-        'Authorization': 'Bearer $token',
-        'Accept': 'application/json',
-        if (body != null) 'Content-Type': 'application/json',
-      });
-    if (body != null) request.body = jsonEncode(body);
-    final http.Response response;
-    try {
-      response = await http.Response.fromStream(
-        await _client.send(request).timeout(timeout),
-      ).timeout(timeout);
-    } on TimeoutException {
-      throw LearnerApiException(
-        '$method $_me took over ${timeout.inSeconds} s.',
-      );
-    }
-    if (response.statusCode != 200) {
-      throw LearnerApiException(
-        '$method $_me: ${response.statusCode} ${response.body}',
-        statusCode: response.statusCode,
-      );
-    }
-    // UTF-8 whatever the headers say: names have umlauts.
-    return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+  void close() {
+    if (_owned) api.close();
   }
-
-  void close() => _client.close();
 }

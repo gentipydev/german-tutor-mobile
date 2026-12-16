@@ -92,22 +92,22 @@ void main() {
   });
 
   group('failures', () {
-    Future<TopicFailure> failure(Future<Object?> Function() call) async {
+    Future<ApiFailure> failure(Future<Object?> Function() call) async {
       try {
         await call();
-      } on TopicException catch (e) {
+      } on ApiException catch (e) {
         return e.kind;
       }
-      fail('no TopicException');
+      fail('no ApiException');
     }
 
     test('by status', () async {
       for (final (status, kind) in [
-        (401, TopicFailure.signIn),
-        (403, TopicFailure.signIn),
-        (404, TopicFailure.notFound),
-        (422, TopicFailure.server),
-        (503, TopicFailure.server),
+        (401, ApiFailure.signIn),
+        (403, ApiFailure.signIn),
+        (404, ApiFailure.notFound),
+        (422, ApiFailure.server),
+        (503, ApiFailure.server),
       ]) {
         final topics = api((_) async => http.Response('no', status));
         expect(await failure(topics.topics), kind, reason: '$status');
@@ -119,7 +119,7 @@ void main() {
         await failure(
           api((_) async => json({}), token: () async => null).topics,
         ),
-        TopicFailure.signIn,
+        ApiFailure.signIn,
       );
       expect(
         await failure(
@@ -129,13 +129,13 @@ void main() {
                 throw const AuthException('refused', statusCode: '401'),
           ).topics,
         ),
-        TopicFailure.signIn,
+        ApiFailure.signIn,
       );
       expect(
         await failure(
           api((_) async => throw http.ClientException('offline')).topics,
         ),
-        TopicFailure.offline,
+        ApiFailure.offline,
       );
       expect(
         await failure(
@@ -144,7 +144,7 @@ void main() {
             timeout: const Duration(milliseconds: 10),
           ).topics,
         ),
-        TopicFailure.offline,
+        ApiFailure.offline,
       );
     });
 
@@ -152,12 +152,12 @@ void main() {
       final broken = detailJson('baecker');
       (broken['steps'] as List).add({'kind': 'essay'});
       final topics = api((_) async => json(broken));
-      expect(await failure(() => topics.topic('baecker')), TopicFailure.server);
+      expect(await failure(() => topics.topic('baecker')), ApiFailure.server);
     });
 
     test('a body that isn\'t JSON', () async {
       final topics = api((_) async => http.Response('<html>', 200));
-      expect(await failure(topics.topics), TopicFailure.server);
+      expect(await failure(topics.topics), ApiFailure.server);
     });
   });
 }

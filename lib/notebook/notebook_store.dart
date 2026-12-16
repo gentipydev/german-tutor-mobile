@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../config/env.dart';
+import '../data/app_data.dart';
+import '../data/notebook_repository.dart';
 import 'demo_notebook.dart';
 import 'notebook_api.dart';
 import 'notebook_models.dart';
@@ -16,16 +18,20 @@ enum NotebookSection { overview, words, practice, conversations }
 class NotebookPart<T> {
   T? _data;
   bool _loading = false;
-  NotebookException? _error;
+  ApiException? _error;
 
   T? get data => _data;
   bool get loading => _loading;
-  NotebookException? get error => _error;
+  ApiException? get error => _error;
   bool get loaded => _data != null;
 }
 
 /// What the notebook shows, for one signed-in learner ([ownerId]), kept for
 /// the app run so it opens at once the next time and refreshes behind.
+///
+/// With a source that keeps the notebook on the phone ([NotebookCache]), it
+/// also opens at once the first time in a run, with what it showed last
+/// time, and refreshes behind that.
 ///
 /// - [show] when the notebook is on screen, [hide] when it leaves.
 /// - While a conversation that just ended is being reviewed
@@ -39,18 +45,26 @@ class NotebookStore extends ChangeNotifier {
     required this.ownerId,
     this.pollEvery = const Duration(seconds: 3),
     this.pollFor = const Duration(seconds: 60),
-  });
+  }) {
+    _fromCache();
+  }
 
   /// Fixtures, no network ([DemoNotebook]).
   factory NotebookStore.demo({String ownerId = 'demo', String level = 'B1'}) =>
       NotebookStore(DemoNotebook(level: level), ownerId: ownerId);
 
-  /// The backend's notebook, or the demo when `.env` asks for one
-  /// (`NOTEBOOK_DEMO`).
-  factory NotebookStore.forLearner(String ownerId) {
+  /// The backend's notebook, kept on the phone ([data]; without it, the
+  /// backend's alone), or the demo when `.env` asks for one
+  /// (`NOTEBOOK_DEMO`: fixtures, never kept).
+  factory NotebookStore.forLearner(String ownerId, {AppData? data}) {
     final demo = Env.notebookDemo;
-    if (demo == null) return NotebookStore(NotebookApi(), ownerId: ownerId);
-    return NotebookStore(DemoNotebook(level: demo), ownerId: ownerId);
+    if (demo != null) {
+      return NotebookStore(DemoNotebook(level: demo), ownerId: ownerId);
+    }
+    if (data == null || data.failed) {
+      return NotebookStore(NotebookApi(api: data?.api), ownerId: ownerId);
+    }
+    return NotebookStore(data.notebookFor(ownerId), ownerId: ownerId);
   }
 
   final NotebookSource _source;
@@ -103,7 +117,47 @@ class NotebookStore extends ChangeNotifier {
   void show() {
     _shown = true;
     _polls = 0;
-    unawaited(refresh());
+    unawaited(_warmThenRefresh());
+  }
+
+  Future<void> _warmThenRefresh() async {
+    if (_source case final NotebookCache cache) {
+      await cache.warm();
+      if (_disposed) return;
+      _fromCache();
+    }
+    await refresh();
+  }
+
+  /// Fills what isn't loaded yet from the phone's copy, if the source keeps
+  /// one: the parts as they were last seen.
+  void _fromCache() {
+    final cache = switch (_source) {
+      final NotebookCache c => c,
+      _ => null,
+    };
+    if (cache == null || _disposed) return;
+    var changed = false;
+    if (cache.keptOverview case final kept? when !overview.loaded) {
+      overview._data = kept;
+      changed = true;
+    }
+    if (cache.keptPractice case final kept? when !practice.loaded) {
+      practice._data = kept;
+      changed = true;
+    }
+    if (cache.keptWords(savedOnly: _savedOnly) case final kept?
+        when !words.loaded) {
+      words._data = kept.items;
+      _wordsNext = kept.next;
+      changed = true;
+    }
+    if (cache.keptConversations case final kept? when !conversations.loaded) {
+      conversations._data = kept.items;
+      _conversationsNext = kept.next;
+      changed = true;
+    }
+    if (changed) _notify();
   }
 
   /// The notebook has left the screen: no more looking again.
@@ -149,6 +203,7 @@ class NotebookStore extends ChangeNotifier {
     words._data = null;
     words._error = null;
     _wordsNext = null;
+    _fromCache();
     _notify();
     await _loadWords();
   }
@@ -168,7 +223,7 @@ class NotebookStore extends ChangeNotifier {
       ];
       _wordsNext = page.next;
       words._error = null;
-    } on NotebookException catch (e) {
+    } on ApiException catch (e) {
       if (!_disposed) words._error = e;
     } finally {
       _moreWords = false;
@@ -191,7 +246,7 @@ class NotebookStore extends ChangeNotifier {
       ];
       _conversationsNext = page.next;
       conversations._error = null;
-    } on NotebookException catch (e) {
+    } on ApiException catch (e) {
       if (!_disposed) conversations._error = e;
     } finally {
       _moreConversations = false;
@@ -205,12 +260,18 @@ class NotebookStore extends ChangeNotifier {
   Future<bool> openConversation(String id, {bool reload = false}) async {
     _openDetail = id;
     final part = detail(id);
+    if (_source case final NotebookCache cache when part.data == null) {
+      if (cache.keptConversation(id) case final kept?) {
+        part._data = kept;
+        _notify();
+      }
+    }
     final cached = part.data;
     if (cached != null && !reload && cached.status != ReviewStatus.reviewing) {
       return true;
     }
     await _run(part, () => _source.conversation(id));
-    if (part.error?.kind == NotebookFailure.notFound) {
+    if (part.error?.kind == ApiFailure.notFound) {
       _details.remove(id);
       if (_openDetail == id) _openDetail = null;
       unawaited(_loadConversations());
@@ -319,7 +380,7 @@ class NotebookStore extends ChangeNotifier {
       part._data = data;
       part._error = null;
       return true;
-    } on NotebookException catch (e) {
+    } on ApiException catch (e) {
       if (!_disposed) part._error = e;
       return false;
     } finally {

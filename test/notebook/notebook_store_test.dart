@@ -13,7 +13,7 @@ class _Counting implements NotebookSource {
 
   final DemoNotebook demo;
   final asked = <String>[];
-  NotebookException? failing;
+  ApiException? failing;
 
   /// While set, overview answers wait for it.
   Completer<void>? hold;
@@ -152,10 +152,10 @@ void main() {
     store.show();
     await tester.pump();
     final loaded = store.overview.data;
-    source.failing = const NotebookException(NotebookFailure.offline);
+    source.failing = const ApiException(ApiFailure.offline);
     await store.refresh();
     expect(store.overview.data, same(loaded));
-    expect(store.overview.error!.kind, NotebookFailure.offline);
+    expect(store.overview.error!.kind, ApiFailure.offline);
     source.failing = null;
     await store.retry();
     expect(store.overview.error, isNull);

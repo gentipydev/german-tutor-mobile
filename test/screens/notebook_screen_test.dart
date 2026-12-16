@@ -33,7 +33,7 @@ class _Source implements NotebookSource {
        );
 
   final DemoNotebook demo;
-  NotebookException? failing;
+  ApiException? failing;
 
   Future<T> _ask<T>(Future<T> Function() answer) async {
     if (failing case final e?) throw e;
@@ -63,7 +63,7 @@ class _Gone extends _Source {
 
   @override
   Future<ConversationDetail> conversation(String id) => id == 'demo-kurz'
-      ? Future.error(const NotebookException(NotebookFailure.notFound))
+      ? Future.error(const ApiException(ApiFailure.notFound))
       : super.conversation(id);
 }
 
@@ -267,7 +267,7 @@ void main() {
     'again',
     (tester) async {
       final source = _Source()
-        ..failing = const NotebookException(NotebookFailure.offline);
+        ..failing = const ApiException(ApiFailure.offline);
       await _open(tester, source: source);
       await tester.pump();
       expect(find.text(NotebookErrorLine.text), findsOneWidget);
@@ -280,7 +280,7 @@ void main() {
       expect(find.text(NotebookErrorLine.text), findsNothing);
       expect(find.textContaining('Wir haben über deine Reise'), findsOneWidget);
       // Loaded before, then failing: what's there stays, with a quiet line.
-      source.failing = const NotebookException(NotebookFailure.server);
+      source.failing = const ApiException(ApiFailure.server);
       await _refresh(tester);
       expect(find.textContaining('Wir haben über deine Reise'), findsOneWidget);
       expect(find.text(NotebookErrorLine.text), findsOneWidget);

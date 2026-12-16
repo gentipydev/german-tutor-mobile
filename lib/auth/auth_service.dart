@@ -6,6 +6,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/env.dart';
+import 'secure_session_storage.dart';
 import 'sign_in_provider.dart';
 
 /// What `AuthGate` needs of sign-in: the session now and its changes, and
@@ -35,9 +36,10 @@ class AuthService implements GateAuth {
   static const _callbackScheme = 'app.germantutor.mobile';
   static const _callbackUrl = '$_callbackScheme://login-callback';
 
-  /// Restores a saved session, if any. With `SIGN_IN_ALWAYS` none is saved:
-  /// a session lasts until the app is closed ([Env.alwaysSignIn]). Call once
-  /// before `runApp`, after [Env.load].
+  /// Restores a saved session, if any, from the Keychain (iOS) or the
+  /// Keystore (Android) ([SecureSessionStorage]). With `SIGN_IN_ALWAYS` none
+  /// is saved: a session lasts until the app is closed ([Env.alwaysSignIn]).
+  /// Call once before `runApp`, after [Env.load].
   static Future<void> initialize() => Supabase.initialize(
     url: Env.supabaseUrl,
     publishableKey: Env.supabasePublishableKey,
@@ -46,8 +48,17 @@ class AuthService implements GateAuth {
       // Supabase shouldn't also try to read it as an incoming link.
       detectSessionInUri: false,
       persistSession: !Env.alwaysSignIn,
+      // A storage given here is used even with persistSession off, so only
+      // when sessions are kept.
+      localStorage: Env.alwaysSignIn
+          ? null
+          : SecureSessionStorage(legacyKey: sessionKeyFor(Env.supabaseUrl)),
     ),
   );
+
+  /// supabase_flutter's own key for the session (`sb-<project ref>-auth-token`).
+  static String sessionKeyFor(String supabaseUrl) =>
+      'sb-${Uri.parse(supabaseUrl).host.split('.').first}-auth-token';
 
   GoTrueClient get _auth => Supabase.instance.client.auth;
   Future<void>? _google;
@@ -173,6 +184,13 @@ class AuthService implements GateAuth {
       session = (await _auth.refreshSession()).session;
     }
     return session?.accessToken;
+  }
+
+  /// A new access token, refreshed now (the backend didn't take the last
+  /// one). Null when signed out.
+  Future<String?> refreshedToken() async {
+    if (_auth.currentSession == null) return null;
+    return (await _auth.refreshSession()).session?.accessToken;
   }
 
   /// On iOS the Google SDK must get a client ID: without one it throws a

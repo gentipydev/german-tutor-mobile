@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../data/app_data.dart';
+import '../data/topic_repository.dart';
 import 'topic_api.dart';
 import 'topic_models.dart';
 
@@ -15,14 +17,28 @@ import 'topic_models.dart';
 ///   at the next [load].
 /// - [keep] ("Merken") shows the word as kept at once, and takes it back if
 ///   the backend couldn't keep it.
+///
+/// With a source that keeps the topics on the phone ([TopicCache]), the page
+/// opens at once with what was kept (offline too), and follows what the
+/// phone keeps as answers arrive; a source whose writes go through the
+/// outbox ([QueuedWrites]) sends them again itself, so nothing waits here.
 class TopicStore extends ChangeNotifier {
   TopicStore(this._source, {required this.ownerId, DateTime Function()? clock})
-    : _clock = clock ?? DateTime.now;
+    : _clock = clock ?? DateTime.now {
+    if (_source case final TopicCache cache) {
+      _following = cache.changes.listen((_) => _fromCache());
+    }
+  }
 
-  /// The backend's topics (kept in Supabase), with the learner's results
-  /// and kept words, and English help for an A0–A1 learner as it decides.
-  factory TopicStore.forLearner(String ownerId) =>
-      TopicStore(TopicApi(), ownerId: ownerId);
+  /// The backend's topics, with the learner's results and kept words, and
+  /// English help for an A0–A1 learner as it decides; kept on the phone with
+  /// [data] (without it, the backend's alone).
+  factory TopicStore.forLearner(String ownerId, {AppData? data}) => TopicStore(
+    data == null || data.failed
+        ? TopicApi(api: data?.api)
+        : data.topicsFor(ownerId),
+    ownerId: ownerId,
+  );
 
   final TopicSource _source;
   final DateTime Function() _clock;
@@ -32,25 +48,41 @@ class TopicStore extends ChangeNotifier {
 
   TopicList? _list;
   bool _loading = false;
-  TopicException? _error;
+  ApiException? _error;
   final _details = <String, TopicDetail>{};
-  final _detailErrors = <String, TopicException>{};
+  final _detailErrors = <String, ApiException>{};
   final _fetching = <String, Future<TopicDetail?>>{};
   final _pending = <String, ({int correct, int total})>{};
   bool _disposed = false;
+  StreamSubscription<void>? _following;
+
+  bool get _queued => _source is QueuedWrites;
+
+  /// What the phone keeps, in place of what's shown (after a change went,
+  /// was refused, or an answer came).
+  void _fromCache() {
+    if (_disposed) return;
+    final cache = _source as TopicCache;
+    final list = cache.keptList;
+    if (list != null) _list = list;
+    for (final id in [..._details.keys]) {
+      if (cache.keptDetail(id) case final detail?) _details[id] = detail;
+    }
+    _notify();
+  }
 
   /// The topics, once read (kept while a refresh runs or fails).
   TopicList? get list => _list;
   bool get loading => _loading;
 
   /// The last list read's failure; null once one worked.
-  TopicException? get error => _error;
+  ApiException? get error => _error;
 
   /// English help lines (A0–A1), as the backend says.
   bool get help => _list?.help ?? false;
 
   TopicDetail? detailOf(String id) => _details[id];
-  TopicException? detailError(String id) => _detailErrors[id];
+  ApiException? detailError(String id) => _detailErrors[id];
 
   Topic? topicOf(String id) {
     for (final t in _list?.topics ?? const <Topic>[]) {
@@ -68,19 +100,31 @@ class TopicStore extends ChangeNotifier {
     if (_loading || _disposed) return;
     _loading = true;
     _notify();
+    if (_source case final TopicCache cache) {
+      // What the phone kept, at once; the backend behind it.
+      await cache.warm();
+      if (_disposed) return;
+      _list ??= cache.keptList;
+      for (final t in _list?.topics ?? const <Topic>[]) {
+        if (cache.keptDetail(t.id) case final detail?) {
+          _details.putIfAbsent(t.id, () => detail);
+        }
+      }
+      _notify();
+    }
     try {
       final read = await _source.topics();
       if (_disposed) return;
       _error = null;
       _list = _withPending(read);
-    } on TopicException catch (e) {
+    } on ApiException catch (e) {
       _error = e;
     } finally {
       _loading = false;
       _notify();
     }
     if (_list == null || _disposed) return;
-    unawaited(_sendPending());
+    if (!_queued) unawaited(_sendPending());
     for (final topic in _list!.topics) {
       if (!_details.containsKey(topic.id)) await open(topic.id);
       if (_disposed) return;
@@ -97,7 +141,7 @@ class TopicStore extends ChangeNotifier {
         _details[id] = detail;
         _detailErrors.remove(id);
         return detail;
-      } on TopicException catch (e) {
+      } on ApiException catch (e) {
         _detailErrors[id] = e;
         return null;
       } finally {
@@ -112,9 +156,25 @@ class TopicStore extends ChangeNotifier {
   /// sent (then it's sent again at the next [load]).
   Future<FinishResult?> finished(String id, int correct, int total) async {
     _fold(id, correct, total);
+    if (_queued) return _sendQueued(id, correct, total);
     _pending[id] = (correct: correct, total: total);
     _notify();
     return _send(id);
+  }
+
+  /// Through the outbox: its answer, or null while it waits there (the fold
+  /// stays shown) or if the backend refused it (taken back).
+  Future<FinishResult?> _sendQueued(String id, int correct, int total) async {
+    _notify();
+    try {
+      final result = await _source.finish(id, correct: correct, total: total);
+      if (!_disposed) _setProgress(id, result.progress);
+      return result;
+    } on ApiException catch (e) {
+      debugPrint('TopicStore: $id goes later or not at all: $e');
+      if (_source is TopicCache) _fromCache();
+      return null;
+    }
   }
 
   Future<FinishResult?> _send(String id) async {
@@ -130,10 +190,10 @@ class TopicStore extends ChangeNotifier {
       if (identical(_pending[id], score)) _pending.remove(id);
       _setProgress(id, result.progress);
       return result;
-    } on TopicException catch (e) {
+    } on ApiException catch (e) {
       debugPrint('TopicStore: sending $id failed: $e');
       // Refused (it can't be right): sending it again wouldn't help.
-      if (e.kind == TopicFailure.notFound || e.kind == TopicFailure.server) {
+      if (e.kind == ApiFailure.notFound || e.kind == ApiFailure.server) {
         if (identical(_pending[id], score)) _pending.remove(id);
       }
       return null;
@@ -200,7 +260,7 @@ class TopicStore extends ChangeNotifier {
     try {
       await _source.keep(id, lemma);
       return true;
-    } on TopicException catch (e) {
+    } on ApiException catch (e) {
       debugPrint('TopicStore: keeping $lemma failed: $e');
       final now = _details[id];
       if (now != null) _setSaved(id, {...now.saved}..remove(lemma));
@@ -223,6 +283,7 @@ class TopicStore extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    unawaited(_following?.cancel());
     _source.close();
     super.dispose();
   }

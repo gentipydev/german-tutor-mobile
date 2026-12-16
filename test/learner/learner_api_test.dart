@@ -76,7 +76,7 @@ void main() {
     () async {
       await expectLater(
         api((_) async => me({}), token: null).onboarded(),
-        throwsA(isA<LearnerApiException>()),
+        throwsA(isA<ApiException>()),
       );
       expect(requests, isEmpty);
       await expectLater(
@@ -84,7 +84,7 @@ void main() {
           (_) async => http.Response('{"detail":"database unavailable"}', 503),
         ).onboarded(),
         throwsA(
-          isA<LearnerApiException>().having((e) => e.statusCode, 'status', 503),
+          isA<ApiException>().having((e) => e.statusCode, 'status', 503),
         ),
       );
       await expectLater(
@@ -92,7 +92,7 @@ void main() {
           (_) => Completer<http.Response>().future,
           timeout: const Duration(milliseconds: 10),
         ).onboarded(),
-        throwsA(isA<LearnerApiException>()),
+        throwsA(isA<ApiException>()),
       );
     },
   );
