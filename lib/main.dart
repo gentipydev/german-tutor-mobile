@@ -3,6 +3,7 @@ import 'package:rive/rive.dart';
 
 import 'auth/auth_gate.dart';
 import 'auth/auth_service.dart';
+import 'backend/backend_wake.dart';
 import 'config/env.dart';
 import 'theme/app_theme.dart';
 import 'theme/theme_mode_scope.dart';
@@ -12,6 +13,8 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await RiveNative.init();
   await Env.load();
+  // First, so a sleeping backend wakes while the learner signs in.
+  BackendWake().start();
   await AuthService.initialize();
   runApp(TutorApp(choice: await TutorChoice.load()));
 }
