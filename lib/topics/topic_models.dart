@@ -1,27 +1,97 @@
-/// What the backend's topic routes return (`/v1/topics…`): the topics, one
-/// topic's steps, a learner's results. Immutable values; every `fromJson`
-/// ignores keys it doesn't know. A step the app can't show (a kind it
-/// doesn't know, or one that's incomplete) makes the whole topic unreadable
-/// ([FormatException]): half a training would score wrong.
+/// What the backend's topic routes return (`/v1/topics…`, the content set
+/// `topics.v2`): the topics, one topic's steps, a learner's results.
+/// Immutable values; every `fromJson` ignores keys it doesn't know.
+///
+/// A topic is one of two formats ([TopicFormat]): a training (A0–A2: its
+/// words, a dialogue, exercises) or the preparation of a conversation
+/// ("Gespräch vorbereiten", B1–C2: a text, expressions, exercises, the
+/// arguments for both sides). A step the app can't show (a kind it doesn't
+/// know, or one that's incomplete) makes the whole topic unreadable
+/// ([FormatException]): half a training would score wrong. A drawing the
+/// app doesn't know is simply not drawn.
 library;
 
 import '../learner/learner_profile.dart';
 
 typedef Json = Map<String, dynamic>;
 
-/// Each topic's line drawing.
-enum TopicDrawing {
-  bakery,
-  doctor,
-  weekend,
-  station;
+/// A topic's level, A0 to C2 (a learner's own level stops at "C1+").
+enum TopicLevel {
+  a0('A0'),
+  a1('A1'),
+  a2('A2'),
+  b1('B1'),
+  b2('B2'),
+  c1('C1'),
+  c2('C2');
 
-  static TopicDrawing parse(Object? value) => switch (value) {
-    'doctor' => doctor,
-    'weekend' => weekend,
-    'station' => station,
-    _ => bakery,
+  const TopicLevel(this.code);
+
+  /// As the backend sends it, and as the page shows it.
+  final String code;
+
+  static TopicLevel? fromWire(Object? wire) {
+    for (final level in values) {
+      if (level.code == wire) return level;
+    }
+    return null;
+  }
+
+  /// The topics' level for a learner at [level]: "C1+" is C1; A1 while
+  /// their level isn't known.
+  static TopicLevel ofLearner(CefrLevel? level) => switch (level) {
+    CefrLevel.a0 => a0,
+    CefrLevel.a1 || null => a1,
+    CefrLevel.a2 => a2,
+    CefrLevel.b1 => b1,
+    CefrLevel.b2 => b2,
+    CefrLevel.c1 => c1,
   };
+
+  /// The level after this one; null after C2.
+  TopicLevel? get next => index + 1 < values.length ? values[index + 1] : null;
+}
+
+/// How a topic is practised.
+enum TopicFormat {
+  /// A0–A2: its words, a dialogue, then exercises.
+  training,
+
+  /// B1–C2, "Gespräch vorbereiten": a text, expressions, exercises, then the
+  /// arguments for both sides.
+  prepare;
+
+  /// A format this app knows; null for one it doesn't (a later one: left
+  /// out of the list). An older backend sends none: a training.
+  static TopicFormat? parse(Object? value) => switch (value) {
+    'prepare' => prepare,
+    'training' || null => training,
+    _ => null,
+  };
+}
+
+/// What a preparation's exercise practises, as its heading names it.
+enum TopicSkill {
+  connector('Konnektoren'),
+  opinion('Meinung sagen'),
+  register('Formell oder locker'),
+  order('Satzbau'),
+  expression('Der passende Ausdruck'),
+  synonym('Ähnliche Wörter'),
+  idiom('Redewendungen'),
+  style('Stil');
+
+  const TopicSkill(this.heading);
+
+  /// The exercise's heading.
+  final String heading;
+
+  static TopicSkill? parse(Object? value) {
+    for (final skill in values) {
+      if (skill.name == value) return skill;
+    }
+    return null;
+  }
 }
 
 String _text(Json json, String key) => switch (json[key]) {
@@ -56,6 +126,15 @@ List<Json> _list(Json json, String key) => switch (json[key]) {
   _ => throw FormatException('missing "$key"', json),
 };
 
+List<String> _strings(Json json, String key, {int least = 2}) {
+  final list = switch (json[key]) {
+    final List<dynamic> l => [for (final e in l) '$e'],
+    _ => const <String>[],
+  };
+  if (list.length < least) throw FormatException('too few "$key"', json);
+  return list;
+}
+
 /// A learner's results in one topic: their best (the larger share right),
 /// their last, how often they finished it.
 class TopicProgress {
@@ -79,6 +158,9 @@ class TopicProgress {
 
   final int bestCorrect, bestTotal, lastCorrect, lastTotal, timesDone;
   final DateTime? lastDoneAt;
+
+  /// Their best as a share right (0–1).
+  double get bestShare => bestTotal == 0 ? 0 : bestCorrect / bestTotal;
 
   /// Whether [correct] of [total] is a larger share than [thanCorrect] of
   /// [thanTotal] (compared exactly, as the backend does).
@@ -129,17 +211,22 @@ class Topic {
     required this.minutes,
     required this.stepCount,
     required this.questions,
+    this.format = TopicFormat.training,
     this.progress,
   });
 
+  /// [FormatException] for a format this app doesn't know.
   factory Topic.fromJson(Json json) => Topic(
     id: _need(json, 'id'),
-    level: CefrLevel.fromWire(json['level']) ?? CefrLevel.a1,
+    level: TopicLevel.fromWire(json['level']) ?? TopicLevel.a1,
+    format:
+        TopicFormat.parse(json['format']) ??
+        (throw FormatException('a format the app can\'t show', json)),
     titleDe: _need(json, 'title_de'),
     titleEn: _text(json, 'title_en'),
     blurbDe: _text(json, 'blurb_de'),
     blurbEn: _text(json, 'blurb_en'),
-    drawing: TopicDrawing.parse(json['drawing']),
+    drawing: _text(json, 'drawing'),
     minutes: _int(json, 'minutes'),
     stepCount: _int(json, 'step_count'),
     questions: _int(json, 'questions'),
@@ -150,9 +237,13 @@ class Topic {
   );
 
   final String id;
-  final CefrLevel level;
+  final TopicLevel level;
+  final TopicFormat format;
   final String titleDe, titleEn, blurbDe, blurbEn;
-  final TopicDrawing drawing;
+
+  /// Its drawing's id (`TopicDrawings`); one the app doesn't know draws
+  /// nothing.
+  final String drawing;
   final int minutes, stepCount, questions;
 
   /// The learner's; null until they finish it once.
@@ -161,6 +252,7 @@ class Topic {
   Topic withProgress(TopicProgress? progress) => Topic(
     id: id,
     level: level,
+    format: format,
     titleDe: titleDe,
     titleEn: titleEn,
     blurbDe: blurbDe,
@@ -171,11 +263,18 @@ class Topic {
     questions: questions,
     progress: progress,
   );
+
+  /// Whether its English help lines show, when the learner's level gets
+  /// them ([help], A0–A1): an A0 topic always has them; a preparation for a
+  /// conversation (B1–C2) never.
+  bool helpWith(bool help) =>
+      level == TopicLevel.a0 || (help && format == TopicFormat.training);
 }
 
 class TopicList {
   const TopicList({required this.help, required this.topics});
 
+  /// Topics of a format this app doesn't know are left out.
   factory TopicList.fromJson(Json json) => TopicList(
     help: json['help'] == true,
     topics: [
@@ -183,17 +282,28 @@ class TopicList {
         final List<dynamic> l => l,
         _ => const <dynamic>[],
       })
-        Topic.fromJson(t as Json),
+        if (TopicFormat.parse((t as Json)['format']) != null) Topic.fromJson(t),
     ],
   );
 
   /// English help lines, for A0 and A1.
   final bool help;
   final List<Topic> topics;
+
+  /// The topics of [level], in their order.
+  List<Topic> at(TopicLevel level) => [
+    for (final t in topics)
+      if (t.level == level) t,
+  ];
 }
 
+/// Where a verb or phrase is used: a line of the topic's dialogue, and its
+/// English.
+typedef WordExample = ({String de, String en});
+
 /// One key word: as written (a noun without its article), its article if
-/// it's a noun, and what it means.
+/// it's a noun, what it means, its drawing, and for a verb or phrase the
+/// dialogue line that uses it.
 class TopicWord {
   const TopicWord({
     required this.de,
@@ -201,6 +311,8 @@ class TopicWord {
     required this.en,
     this.article,
     this.plural,
+    this.drawing,
+    this.example,
   });
 
   factory TopicWord.fromJson(Json json) => TopicWord(
@@ -212,17 +324,50 @@ class TopicWord {
       _ => null,
     },
     plural: _maybe(json, 'plural'),
+    drawing: _maybe(json, 'drawing'),
+    example: switch (json['example']) {
+      final Json e when _maybe(e, 'de') != null => (
+        de: _need(e, 'de'),
+        en: _text(e, 'en'),
+      ),
+      _ => null,
+    },
   );
 
   final String de, pos, en;
   final String? article, plural;
 
+  /// Its drawing's id (`WordDrawings`); null, or one the app doesn't know:
+  /// no drawing.
+  final String? drawing;
+  final WordExample? example;
+
+  bool get noun => article != null;
+
   /// With its article: "die Brezel".
   String get full => article == null ? de : '$article $de';
 }
 
-/// A step of a training, the right answer first wherever there is a
-/// choice (the page shuffles).
+/// A key expression (B1–C2): as the notebook keeps it, what it means, and
+/// a sentence that uses it.
+class TopicExpression {
+  const TopicExpression({
+    required this.de,
+    required this.en,
+    required this.example,
+  });
+
+  factory TopicExpression.fromJson(Json json) => TopicExpression(
+    de: _need(json, 'de'),
+    en: _need(json, 'en'),
+    example: _need(json, 'example'),
+  );
+
+  final String de, en, example;
+}
+
+/// A step of a topic, the right answer first wherever there is a choice
+/// (the page shuffles).
 sealed class TopicStep {
   const TopicStep();
 
@@ -238,11 +383,15 @@ sealed class TopicStep {
       sentence: _need(json, 'sentence'),
       options: _strings(json, 'options'),
       en: _text(json, 'en'),
+      note: _maybe(json, 'note'),
+      skill: TopicSkill.parse(json['skill']),
     ),
     'build' => BuildStep(
       sentence: _need(json, 'sentence'),
       tiles: _strings(json, 'tiles'),
       en: _text(json, 'en'),
+      note: _maybe(json, 'note'),
+      skill: TopicSkill.parse(json['skill']),
     ),
     'article' => ArticleStep(
       noun: _need(json, 'noun'),
@@ -254,19 +403,23 @@ sealed class TopicStep {
     ),
     'match' => MatchStep([
       for (final p in _list(json, 'pairs'))
-        (de: _need(p, 'de'), en: _need(p, 'en')),
+        (de: _need(p, 'de'), en: _need(p, 'en'), drawing: _maybe(p, 'drawing')),
+    ], pictures: json['pictures'] == true),
+    'reading' => ReadingStep.fromJson(json),
+    'expressions' => ExpressionsStep([
+      for (final e in _list(json, 'items')) TopicExpression.fromJson(e),
     ]),
+    'choice' => ChoiceStep(
+      prompt: _need(json, 'prompt'),
+      sentence: _maybe(json, 'sentence'),
+      options: _strings(json, 'options', least: 3),
+      note: _maybe(json, 'note'),
+      en: _text(json, 'en'),
+      skill: TopicSkill.parse(json['skill']),
+    ),
+    'argue' => ArgueStep.fromJson(json),
     final kind => throw FormatException('a step the app can\'t show: $kind'),
   };
-
-  static List<String> _strings(Json json, String key) {
-    final list = switch (json[key]) {
-      final List<dynamic> l => [for (final e in l) '$e'],
-      _ => const <String>[],
-    };
-    if (list.length < 2) throw FormatException('too few "$key"', json);
-    return list;
-  }
 }
 
 class WordsStep extends TopicStep {
@@ -340,11 +493,21 @@ class DialogueStep extends TopicStep {
 
 /// A sentence with one gap (`___`) and words for it, the right one first.
 class GapStep extends TopicStep {
-  const GapStep({required this.sentence, required this.options, this.en = ''});
+  const GapStep({
+    required this.sentence,
+    required this.options,
+    this.en = '',
+    this.note,
+    this.skill,
+  });
 
   final String sentence;
   final List<String> options;
   final String en;
+
+  /// Why, after the answer (B1–C2).
+  final String? note;
+  final TopicSkill? skill;
 
   @override
   int get questions => 1;
@@ -352,11 +515,19 @@ class GapStep extends TopicStep {
 
 /// A sentence with slots, and its tiles in the right order.
 class BuildStep extends TopicStep {
-  const BuildStep({required this.sentence, required this.tiles, this.en = ''});
+  const BuildStep({
+    required this.sentence,
+    required this.tiles,
+    this.en = '',
+    this.note,
+    this.skill,
+  });
 
   final String sentence;
   final List<String> tiles;
   final String en;
+  final String? note;
+  final TopicSkill? skill;
 
   @override
   int get questions => 1;
@@ -373,16 +544,166 @@ class ArticleStep extends TopicStep {
   int get questions => 1;
 }
 
-/// A word and what it means.
-typedef MatchPair = ({String de, String en});
+/// A word and what it means; with [drawing], the meaning can be its
+/// picture.
+typedef MatchPair = ({String de, String en, String? drawing});
 
 class MatchStep extends TopicStep {
-  const MatchStep(this.pairs);
+  const MatchStep(this.pairs, {this.pictures = false});
 
   final List<MatchPair> pairs;
 
+  /// A0: the meanings are the words' drawings (where the app has them all).
+  final bool pictures;
+
   @override
   int get questions => pairs.length;
+}
+
+/// A question on the text, its three answers, the right one first.
+typedef ReadingQuestion = ({String question, List<String> options});
+
+/// Lesen (B1–C2): a short text in paragraphs, and two or three questions.
+class ReadingStep extends TopicStep {
+  const ReadingStep({
+    required this.title,
+    required this.text,
+    required this.asked,
+  });
+
+  factory ReadingStep.fromJson(Json json) => ReadingStep(
+    title: _need(json, 'title'),
+    text: _need(json, 'text'),
+    asked: [
+      for (final q in _list(json, 'questions'))
+        (
+          question: _need(q, 'question'),
+          options: _strings(q, 'options', least: 3),
+        ),
+    ],
+  );
+
+  final String title, text;
+
+  /// The questions on the text.
+  final List<ReadingQuestion> asked;
+
+  /// Its paragraphs.
+  List<String> get paragraphs => [
+    for (final p in text.split('\n\n'))
+      if (p.trim().isNotEmpty) p.trim(),
+  ];
+
+  @override
+  int get questions => asked.length;
+}
+
+/// Ausdrücke (B1–C2): the key expressions, met (not scored).
+class ExpressionsStep extends TopicStep {
+  const ExpressionsStep(this.items);
+
+  final List<TopicExpression> items;
+
+  @override
+  int get questions => 0;
+}
+
+/// The right sentence of three (B1–C2): the formal one, the fitting
+/// opinion phrase, the near-synonym, the idiom, the style. [sentence] is
+/// what [prompt] is about, if anything; [note] says why.
+class ChoiceStep extends TopicStep {
+  const ChoiceStep({
+    required this.prompt,
+    required this.options,
+    this.sentence,
+    this.note,
+    this.en = '',
+    this.skill,
+  });
+
+  final String prompt;
+  final String? sentence, note;
+  final List<String> options;
+  final String en;
+  final TopicSkill? skill;
+
+  @override
+  int get questions => 1;
+}
+
+/// One point of an argument: as a sentence of its own, and as it goes on
+/// after a connector that starts the sentence (verb second, no capital).
+typedef ArguePoint = ({String id, String de, String after});
+
+/// One view: its points, the one that follows from the others (it comes
+/// last), and the connectors that start its sentences.
+class ArgueSide {
+  const ArgueSide({
+    required this.view,
+    required this.points,
+    required this.conclusion,
+    required this.connectors,
+  });
+
+  final String view, conclusion;
+  final List<String> points, connectors;
+}
+
+/// Argumente (B1–C2): six points on [question], three for each view. The
+/// learner picks the first view's three (3 answers), orders them into a
+/// statement with its connectors (1), then the other view's (1).
+class ArgueStep extends TopicStep {
+  const ArgueStep({
+    required this.question,
+    required this.points,
+    required this.sides,
+  });
+
+  factory ArgueStep.fromJson(Json json) {
+    final points = [
+      for (final p in _list(json, 'points'))
+        (id: _need(p, 'id'), de: _need(p, 'de'), after: _need(p, 'after')),
+    ];
+    final sides = [
+      for (final s in _list(json, 'sides'))
+        ArgueSide(
+          view: _need(s, 'view'),
+          points: _strings(s, 'points', least: 3),
+          conclusion: _need(s, 'conclusion'),
+          connectors: _strings(s, 'connectors', least: 3),
+        ),
+    ];
+    final ids = {for (final p in points) p.id};
+    if (points.length != 6 ||
+        sides.length != 2 ||
+        sides.any(
+          (s) =>
+              s.points.length != 3 ||
+              s.connectors.length != 3 ||
+              !s.points.contains(s.conclusion) ||
+              !ids.containsAll(s.points),
+        )) {
+      throw FormatException('arguments that don\'t add up', json);
+    }
+    return ArgueStep(
+      question: _need(json, 'question'),
+      points: points,
+      sides: sides,
+    );
+  }
+
+  final String question;
+  final List<ArguePoint> points;
+  final List<ArgueSide> sides;
+
+  /// The answers it scores: the first view's three points picked, then
+  /// each view's statement.
+  static const scored = 5;
+
+  ArguePoint point(String id) => points.firstWhere((p) => p.id == id);
+
+  @override
+  int get questions => scored;
 }
 
 /// One topic with its steps, as the training needs it.
@@ -416,11 +737,18 @@ class TopicDetail {
   }
 
   final Topic topic;
+
+  /// English help lines for the learner's level (A0–A1), as the backend
+  /// says; [helps] decides for this topic.
   final bool help;
   final List<TopicStep> steps;
 
-  /// Its words the learner has kept in their notebook (`de`).
+  /// Its words and expressions the learner has kept in their notebook
+  /// (`de`).
   final Set<String> saved;
+
+  /// Whether this topic shows its English help lines.
+  bool get helps => topic.helpWith(help);
 
   int get questions => steps.fold(0, (n, s) => n + s.questions);
 
@@ -428,6 +756,14 @@ class TopicDetail {
     for (final s in steps)
       if (s case WordsStep(:final words)) ...words,
   ];
+
+  List<TopicExpression> get expressions => [
+    for (final s in steps)
+      if (s case ExpressionsStep(:final items)) ...items,
+  ];
+
+  TopicDetail withSaved(Set<String> saved) =>
+      TopicDetail(topic: topic, help: help, steps: steps, saved: saved);
 }
 
 /// What the backend says to a finished training.

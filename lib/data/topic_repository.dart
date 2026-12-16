@@ -52,7 +52,9 @@ class TopicRepository implements TopicSource, TopicCache, QueuedWrites {
   /// Whose results and kept words: never another's.
   final String owner;
 
-  static const set = 'topics';
+  /// The content set the phone keeps: every format (round 2), as the
+  /// manifest names it.
+  static const set = 'topics.v2';
   static const mineKey = 'topics.mine';
   static const _legacy = 'legacy';
 
@@ -190,6 +192,7 @@ class TopicRepository implements TopicSource, TopicCache, QueuedWrites {
     try {
       final answer = await _api.api.get(
         TopicApi.contentPath,
+        query: TopicApi.contentQuery,
         etag: kept == null || kept.version == _legacy
             ? null
             : '"${kept.version}"',
@@ -331,14 +334,22 @@ class TopicRepository implements TopicSource, TopicCache, QueuedWrites {
     final content = _data.usable ? _data.content.peek(set) : null;
     if (content == null) return null;
     final mine = _mine();
+    return TopicList(
+      help: mine.help,
+      topics: [
+        for (final item in content.items)
+          if (_readable(item) case final topic?)
+            topic.withProgress(mine.progress['${item['id']}']),
+      ],
+    );
+  }
+
+  /// A kept topic, or null for one this app can't show (a later format, a
+  /// broken one): it's left out, the rest still show.
+  static Topic? _readable(Json item) {
+    if (TopicFormat.parse(item['format']) == null) return null;
     try {
-      return TopicList(
-        help: mine.help,
-        topics: [
-          for (final item in content.items)
-            Topic.fromJson(item).withProgress(mine.progress['${item['id']}']),
-        ],
-      );
+      return Topic.fromJson(item);
     } on FormatException {
       return null;
     }

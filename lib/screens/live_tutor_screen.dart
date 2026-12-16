@@ -79,6 +79,8 @@ class LiveTutorScreen extends StatefulWidget {
     this.onMicNeeded,
     this.micAccess,
     this.startOnOpen = false,
+    this.topic,
+    this.onTopicTaken,
     this.help = false,
     this.session,
   });
@@ -123,6 +125,13 @@ class LiveTutorScreen extends StatefulWidget {
   /// has let go of the one he came with ([_carryTime]): the learner tapped
   /// the orb to talk, went to the mic page, and the mic is allowed now.
   final bool startOnOpen;
+
+  /// The topic the learner comes from in Themen ("Diskutier es live"): the
+  /// conversation the page starts by itself is about it ([startOnOpen]).
+  final String? topic;
+
+  /// That conversation has started with [topic]: it isn't the next one's.
+  final VoidCallback? onTopicTaken;
 
   /// Tests only: makes the conversation the page talks through, so a test
   /// can set its status and captions. Null: the page makes its own.
@@ -350,6 +359,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   @override
   void initState() {
     super.initState();
+    _session.topic = widget.topic;
     _director.addListener(_onDirector);
     _session.addListener(_onSession);
     _carried = _nico.handedOverMood;
@@ -393,7 +403,14 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
           if (!_inviting) return;
           _autoStarted = true;
           _clearFailure();
+          if (widget.topic != null && widget.onMicNeeded != null) {
+            // From Themen: the mic may not be allowed yet; the mic page
+            // first, then.
+            unawaited(_startIfMic());
+            return;
+          }
           _session.start();
+          _topicTaken();
         },
       );
     }
@@ -611,9 +628,15 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     if (!mounted || !_inviting) return;
     if (permission == MicPermission.granted) {
       _session.start();
+      _topicTaken();
     } else {
       await _leaveFor(widget.onMicNeeded!);
     }
+  }
+
+  /// A conversation started: the topic it came with is used.
+  void _topicTaken() {
+    if (widget.topic != null) widget.onTopicTaken?.call();
   }
 
   /// Whether the topics', the notebook's and the settings' buttons show: no

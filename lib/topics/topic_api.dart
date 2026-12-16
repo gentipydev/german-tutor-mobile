@@ -59,6 +59,10 @@ class TopicApi implements TopicSource {
 
   static const listPath = '/v1/topics';
   static const contentPath = '/v1/content/topics';
+
+  /// Every format (round 2): without it, the route holds the trainings
+  /// alone, for the apps from before.
+  static const contentQuery = {'v': '2'};
   static const minePath = '/v1/me/topics';
   static String path(String id) => '/v1/topics/${Uri.encodeComponent(id)}';
   static String progressPath(String id) => '${path(id)}/progress';
@@ -81,7 +85,7 @@ class TopicApi implements TopicSource {
   /// Every topic with its steps, and the content's version (its ETag);
   /// a 304 if [etag] is still the version.
   Future<ApiResponse> content({String? etag}) =>
-      api.get(contentPath, etag: etag);
+      api.get(contentPath, query: contentQuery, etag: etag);
 
   /// The learner's results, kept words and help for every topic.
   Future<ApiResponse> mine({String? etag}) => api.get(minePath, etag: etag);

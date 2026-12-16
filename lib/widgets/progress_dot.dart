@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_tokens.dart';
 import '../theme/theme_context.dart';
+import 'spoken_language.dart';
 
 /// Where one step of a short run of questions stands.
 enum StepMark {
@@ -59,13 +60,26 @@ class ProgressDot extends StatelessWidget {
 /// the same time and on one curve, so the pill slides on and no other dot
 /// moves. With reduce motion every change is instant.
 class ProgressDots extends StatelessWidget {
-  const ProgressDots({super.key, required this.marks, this.wrap});
+  const ProgressDots({
+    super.key,
+    required this.marks,
+    this.wrap,
+    this.onTap,
+    this.labelOf,
+  });
 
   final List<StepMark> marks;
 
   /// Puts something around each dot (how it comes in, or goes); null:
   /// nothing.
   final Widget Function(int i, Widget dot)? wrap;
+
+  /// A dot tapped (a training's steps, 2026-12-16): the whole height of the
+  /// row and half the gap on each side are its; null: the dots only show.
+  final ValueChanged<int>? onTap;
+
+  /// What a tappable dot is called for a screen reader ("Schritt 3 von 9").
+  final String Function(int i)? labelOf;
 
   /// Between two dots, whatever their marks.
   static const gap = 9.0;
@@ -78,18 +92,52 @@ class ProgressDots extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final wrap = this.wrap;
-    return ExcludeSemantics(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: gap,
-        children: [
-          for (final (i, mark) in marks.indexed)
-            if (wrap == null)
-              ProgressDot(mark: mark)
-            else
-              wrap(i, ProgressDot(mark: mark)),
-        ],
-      ),
+    final onTap = this.onTap;
+    Widget dot(int i, StepMark mark) => wrap == null
+        ? ProgressDot(mark: mark)
+        : wrap(i, ProgressDot(mark: mark));
+    if (onTap == null) {
+      return ExcludeSemantics(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: gap,
+          children: [for (final (i, mark) in marks.indexed) dot(i, mark)],
+        ),
+      );
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (i, mark) in marks.indexed)
+          Semantics(
+            button: true,
+            selected: mark == StepMark.current,
+            attributedLabel: german(
+              [
+                labelOf?.call(i) ?? '${i + 1}',
+                switch (mark) {
+                  StepMark.done => 'erledigt',
+                  StepMark.current => 'jetzt',
+                  StepMark.waiting => 'offen',
+                },
+              ].join(', '),
+            ),
+            onTap: () => onTap(i),
+            excludeSemantics: true,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
+              onTap: () => onTap(i),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: gap / 2,
+                  vertical: (OrbSize.minTapTarget - ProgressDot.size) / 2,
+                ),
+                child: dot(i, mark),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

@@ -6,6 +6,7 @@ import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/ambient_backdrop.dart';
 import 'package:german_tutor_mobile/widgets/placement/answer_card.dart';
 import 'package:german_tutor_mobile/widgets/topics/reply_card.dart';
+import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
 
 import 'fake_topics.dart';
 
@@ -86,3 +87,26 @@ Finder replyOf(String text) =>
 
 CardLook replyLook(WidgetTester tester, String text) =>
     tester.widget<ReplyCard>(replyOf(text).last).look;
+
+/// Stands in for the training around one step: the answers it gives (the
+/// first per question) and each "go on", with the answers given so far in
+/// question order.
+class StepRecorder {
+  final answers = <int, bool>{};
+  final nexts = <List<bool>>[];
+
+  /// A one-question step's "go on"s, each with its answer.
+  final firsts = <bool>[];
+
+  late final StepCues cues = StepCues.alone(
+    onNext: () {
+      final given = [
+        for (final q in answers.keys.toList()..sort()) answers[q]!,
+      ];
+      nexts.add(given);
+      if (given.isNotEmpty) firsts.add(given.first);
+    },
+  );
+
+  void answer(int q, bool right) => answers.putIfAbsent(q, () => right);
+}

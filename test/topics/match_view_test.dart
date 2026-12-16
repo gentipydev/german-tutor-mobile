@@ -18,15 +18,23 @@ void main() {
     bool reduceMotion = false,
     double textScale = 1,
   }) async {
-    final done = <List<bool>>[];
+    final done = StepRecorder();
     await show(
       tester,
-      page(MatchStepView(step: match, help: false, seed: 2, onDone: done.add)),
+      page(
+        MatchStepView(
+          step: match,
+          help: false,
+          seed: 2,
+          cues: done.cues,
+          onAnswer: done.answer,
+        ),
+      ),
       reduceMotion: reduceMotion,
       textScale: textScale,
     );
     await frames(tester, 900);
-    return done;
+    return done.nexts;
   }
 
   /// The word asked now: the one in the learner's tint.

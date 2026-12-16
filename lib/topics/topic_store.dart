@@ -95,6 +95,10 @@ class TopicStore extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  /// Gone (its learner signed out, or another signed in): nothing is sent
+  /// through it any more.
+  bool get isDisposed => _disposed;
+
   /// Reads the list (again), then the topics' steps behind it.
   Future<void> load() async {
     if (_loading || _disposed) return;

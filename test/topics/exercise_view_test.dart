@@ -31,15 +31,23 @@ void main() {
     bool help = false,
     double textScale = 1,
   }) async {
-    final done = <bool>[];
+    final done = StepRecorder();
     await show(
       tester,
-      page(ExerciseStepView(step: step, help: help, seed: 3, onDone: done.add)),
+      page(
+        ExerciseStepView(
+          step: step,
+          help: help,
+          seed: 3,
+          cues: done.cues,
+          onAnswer: (right) => done.answer(0, right),
+        ),
+      ),
       reduceMotion: reduceMotion,
       textScale: textScale,
     );
     await frames(tester, 700); // the cards are in
-    return done;
+    return done.firsts;
   }
 
   double continueOpacity(WidgetTester tester) => tester

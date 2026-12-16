@@ -7,6 +7,7 @@ import '../light.dart';
 import '../placement/answer_card.dart';
 import '../placement/placement_metrics.dart';
 import '../spoken_language.dart';
+import 'word_drawings.dart';
 
 /// A reply, a learner's line in the chat, or a match card: the placement
 /// check's reply card (`PlacementCard`, its colours for each [CardLook], its
@@ -22,9 +23,18 @@ class ReplyCard extends StatefulWidget {
     this.onTap,
     this.ring,
     this.english = false,
+    this.picture,
   });
 
+  /// What it says; with a [picture], what the picture means (read out).
   final String text;
+
+  /// A0's picture match: a word's drawing in place of the words (in the
+  /// card's ink, so it turns sage and fades with it).
+  final String? picture;
+
+  /// A picture card's size.
+  static const pictureSize = Size(76, 60);
 
   /// As measured by [measure].
   final Size size;
@@ -93,7 +103,9 @@ class _ReplyCardState extends State<ReplyCard> {
       curve: AppMotion.settle,
       width: widget.size.width,
       height: widget.size.height,
-      padding: PlacementMetrics.replyPadding,
+      padding: widget.picture == null
+          ? PlacementMetrics.replyPadding
+          : EdgeInsets.zero,
       alignment: Alignment.centerLeft,
       decoration: BoxDecoration(
         color: colors.fill,
@@ -107,11 +119,23 @@ class _ReplyCardState extends State<ReplyCard> {
         tween: ColorTween(end: colors.ink),
         duration: change,
         curve: AppMotion.settle,
-        builder: (context, ink, _) => Text(
-          widget.text,
-          textWidthBasis: TextWidthBasis.longestLine,
-          style: PlacementMetrics.replyStyle(context.text).copyWith(color: ink),
-        ),
+        builder: (context, ink, _) => widget.picture == null
+            ? Text(
+                widget.text,
+                textWidthBasis: TextWidthBasis.longestLine,
+                style: PlacementMetrics.replyStyle(context.text)
+                    .copyWith(color: ink),
+              )
+            : Center(
+                child: SizedBox.square(
+                  dimension: ReplyCard.pictureSize.height - 18,
+                  child: WordDrawingView(
+                    drawing: widget.picture,
+                    color: ink,
+                    stroke: 1.3,
+                  ),
+                ),
+              ),
       ),
     );
     return Semantics(

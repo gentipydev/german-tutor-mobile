@@ -21,16 +21,22 @@ void main() {
     bool reduceMotion = false,
     double textScale = 1,
   }) async {
-    final done = <List<bool>>[];
+    final done = StepRecorder();
     await show(
       tester,
       page(
-        DialogueStepView(step: dialogue, help: help, seed: 5, onDone: done.add),
+        DialogueStepView(
+          step: dialogue,
+          help: help,
+          seed: 5,
+          cues: done.cues,
+          onAnswer: done.answer,
+        ),
       ),
       reduceMotion: reduceMotion,
       textScale: textScale,
     );
-    return done;
+    return done.nexts;
   }
 
   /// Until [text]'s reply card takes taps (its question has risen).

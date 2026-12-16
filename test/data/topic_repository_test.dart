@@ -114,7 +114,7 @@ void main() {
       // The start-up call says the topics changed.
       backend.content[0]['title_de'] = 'Beim Bäcker!';
       backend.contentVersion = 'v2';
-      data.noteManifest({'topics': 'v2'});
+      data.noteManifest({'topics': 'v1-other', 'topics.v2': 'v2'});
       backend.requests.clear();
       await store.load();
       expect(backend.calls.first, 'GET /v1/content/topics');

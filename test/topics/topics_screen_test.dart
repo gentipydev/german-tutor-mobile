@@ -131,31 +131,70 @@ Future<void> _answer(
       await frames(tester, 1400);
       if (wrong) await tap(find.byType(ContinueButton));
     }(),
+    ExpressionsStep() => tap(find.byType(ContinueButton)),
+    ReadingStep(:final asked) => () async {
+      for (final q in asked) {
+        await until(replyOf(q.options.first));
+        await tap(replyOf(q.options[wrong ? 1 : 0]));
+        await frames(tester, 1500);
+      }
+      await until(find.byType(ContinueButton));
+      await tap(find.byType(ContinueButton));
+    }(),
+    ChoiceStep(:final options, :final note) => () async {
+      await tap(replyOf(options[wrong ? 1 : 0]));
+      await frames(tester, 1800);
+      if (wrong || note != null) await tap(find.byType(ContinueButton));
+    }(),
+    ArgueStep(:final sides, :final points) => () async {
+      String de(String id) => points.firstWhere((p) => p.id == id).de;
+      final mine = sides.first.points;
+      if (wrong) await tap(replyOf(de(sides.last.points.first)));
+      for (final id in mine) {
+        await tap(replyOf(de(id)));
+        await frames(tester, 200);
+      }
+      await frames(tester, 1400);
+      for (final side in sides) {
+        final reasons = side.points.where((id) => id != side.conclusion);
+        final order = wrong
+            ? [side.conclusion, ...reasons]
+            : [...reasons, side.conclusion];
+        for (final id in order) {
+          await tap(replyOf(de(id)));
+          await frames(tester, 250);
+        }
+        await frames(tester, 2600);
+      }
+      await until(find.byType(ContinueButton));
+      await tap(find.byType(ContinueButton));
+    }(),
   }.then((_) => frames(tester, 800));
 }
 
 void main() {
-  testWidgets('the four topics, each with its drawing, level and minutes; a '
-      'done one with its best', (tester) async {
+  testWidgets('their own level\'s topics first, each with its drawing, level '
+      'and minutes; a done one with its best', (tester) async {
     final source = FakeTopics()
       ..progress['wochenende'] = progressJson(11, 9, times: 2);
     await _open(tester, source: source);
-    expect(find.byType(TopicCard), findsNWidgets(4));
-    for (final title in [
-      'Beim Bäcker',
-      'Beim Arzt',
-      'Dein Wochenende',
-      'Am Bahnhof',
-    ]) {
-      expect(find.text(title), findsOneWidget);
+    final own = topicsAt('A1');
+    final label = tester.getRect(
+      find.text(TopicsScreen.ownLevel(TopicLevel.a1)),
+    );
+    for (final t in own) {
+      expect(find.text(t['title_de'] as String), findsOneWidget);
+      expect(
+        tester.getRect(find.text(t['title_de'] as String)).top,
+        greaterThan(label.bottom),
+      );
     }
-    expect(find.text('A1 · 4 Min.'), findsNWidgets(2));
-    expect(find.text('A2 · 5 Min.'), findsNWidgets(2));
+    expect(find.text('A1 · 4 Min.'), findsNWidgets(own.length));
     expect(find.text('11/14'), findsOneWidget);
     expect(find.byType(MiniRing), findsOneWidget);
     // Loose, not a grid: the right column sits lower.
     final left = tester.getRect(find.byType(TopicCard).at(0));
-    final right = tester.getRect(find.byType(TopicCard).at(2));
+    final right = tester.getRect(find.byType(TopicCard).at(1));
     expect(right.left, greaterThan(left.right));
     expect(right.top, greaterThan(left.top + 20));
   });
@@ -259,16 +298,24 @@ void main() {
     tester,
   ) async {
     final page = await _open(tester, firstStep: 8);
-    final last = page.store.detailOf('bahnhof')!.steps.last;
+    final detail = page.store.detailOf('bahnhof')!;
+    final last = detail.steps.last;
     await _openTopic(tester, 'Am Bahnhof');
     await _answer(tester, last);
     await frames(tester, 3000);
-    expect(page.source.finished, hasLength(1));
+    // Steps skipped: the go waits to be sent until it ends.
+    expect(page.source.finished, isEmpty);
+    expect(
+      find.text(FinishView.skippedLine(detail.steps.length - 1)),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Nochmal'));
     await tester.pump();
     await frames(tester, 800);
     expect(find.byType(WordsStepView), findsOneWidget);
-    expect(page.source.finished, hasLength(1));
+    expect(page.source.finished, [
+      ('bahnhof', last.questions, detail.questions),
+    ]);
   });
 
   testWidgets('Merken from Fertig keeps the word in the notebook', (

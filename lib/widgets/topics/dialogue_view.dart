@@ -14,12 +14,17 @@ import '../placement/answer_card.dart';
 import '../placement/placement_metrics.dart';
 import '../speech_bubble.dart';
 import 'reply_card.dart';
+import 'step_cues.dart';
 import 'topic_card_layout.dart';
 import 'topic_parts.dart';
 
 /// The dialogue of a topic: the partner's lines come one after another into
 /// a chat that grows from the bottom; where the learner answers, three
 /// replies and "Weiß nicht" rise below it.
+///
+/// It starts the first time its step is shown ([StepCues.active]) and waits
+/// while the learner is on another step, then resumes where it stopped;
+/// each reply picked counts as it's picked ([onAnswer]).
 ///
 /// A right pick turns sage, sends one ring of light and flies into the chat,
 /// where it is the learner's line (it settles into the learner's own quiet
@@ -33,7 +38,8 @@ class DialogueStepView extends StatefulWidget {
     required this.step,
     required this.help,
     required this.seed,
-    required this.onDone,
+    required this.cues,
+    required this.onAnswer,
   });
 
   final DialogueStep step;
@@ -42,8 +48,12 @@ class DialogueStepView extends StatefulWidget {
   /// The order the replies are shown in.
   final int seed;
 
-  /// The learner moves on: each reply picked, right at the first pick or not.
-  final ValueChanged<List<bool>> onDone;
+  /// Where it is in the training, and how to go on.
+  final StepCues cues;
+
+  /// The [q]th reply of the dialogue was picked: right at the first pick or
+  /// not.
+  final void Function(int q, bool right) onAnswer;
 
   /// Before the first line.
   static const firstLine = Duration(milliseconds: 400);
@@ -105,19 +115,18 @@ class _Reply {
 }
 
 class _DialogueStepViewState extends State<DialogueStepView>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, StepTimers {
   final _list = GlobalKey<AnimatedListState>();
   final _stack = GlobalKey();
   final _lines = <_Line>[]; // newest first
   final _answers = <bool>[];
-  final _timers = <Timer>[];
   late final _ring = AnimationController(vsync: this, duration: AppMotion.ring);
   AnimationController? _repliesIn;
 
   int _next = 0; // the next line of the step to show
   List<_Reply>? _replies;
   int _asked = 0; // choice points so far (the replies' seed)
-  bool _open = false, _picked = false, _over = false, _left = false;
+  bool _open = false, _picked = false, _over = false, _begun = false;
   bool _shinesRight = false;
 
   // The reply area's layout, made for one size and text scale.
@@ -128,28 +137,39 @@ class _DialogueStepViewState extends State<DialogueStepView>
   DialogueStep get _step => widget.step;
 
   @override
+  bool get stepActive => widget.cues.active;
+
+  @override
   void initState() {
     super.initState();
+    _begin();
+  }
+
+  @override
+  void didUpdateWidget(DialogueStepView old) {
+    super.didUpdateWidget(old);
+    if (widget.cues.active && !old.cues.active) {
+      _begin();
+      resumeTimers();
+    }
+  }
+
+  /// The talk starts the first time the step is shown.
+  void _begin() {
+    if (_begun || !widget.cues.active) return;
+    _begun = true;
+    widget.cues.onEntered();
     _after(DialogueStepView.firstLine, _go);
   }
 
   @override
   void dispose() {
-    for (final t in _timers) {
-      t.cancel();
-    }
     _ring.dispose();
     _repliesIn?.dispose();
     super.dispose();
   }
 
-  void _after(Duration d, VoidCallback run) {
-    _timers.add(
-      Timer(d, () {
-        if (mounted && !_left) run();
-      }),
-    );
-  }
+  void _after(Duration d, VoidCallback run) => after(d, run);
 
   Duration _motion(Duration d) => context.motion(d);
 
@@ -229,6 +249,7 @@ class _DialogueStepViewState extends State<DialogueStepView>
     _picked = true;
     final right = reply.correct;
     _answers.add(right);
+    widget.onAnswer(_answers.length - 1, right);
     final correct = replies.firstWhere((r) => r.correct);
     setState(() {
       for (final other in replies) {
@@ -436,11 +457,7 @@ class _DialogueStepViewState extends State<DialogueStepView>
     );
   }
 
-  void _done() {
-    if (_left) return;
-    _left = true;
-    widget.onDone(List.of(_answers));
-  }
+  void _done() => widget.cues.onNext();
 
   Widget _chat(BuildContext context) => ShaderMask(
     // The oldest lines fade out at the top as the talk goes on.

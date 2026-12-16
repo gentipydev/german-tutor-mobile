@@ -1,9 +1,10 @@
 {
- "version": "41286b65692f353c",
+ "version": "5b0975ebf606c97e",
  "topics": [
   {
    "id": "baecker",
    "level": "A1",
+   "format": "training",
    "title_de": "Beim Bäcker",
    "title_en": "At the bakery",
    "blurb_de": "Brot und Brötchen kaufen",
@@ -21,56 +22,72 @@
        "article": "das",
        "pos": "noun",
        "plural": "Brote",
-       "en": "bread"
+       "en": "bread",
+       "drawing": null,
+       "example": null
       },
       {
        "de": "Brötchen",
        "article": "das",
        "pos": "noun",
        "plural": "Brötchen",
-       "en": "bread roll"
+       "en": "bread roll",
+       "drawing": null,
+       "example": null
       },
       {
        "de": "Brezel",
        "article": "die",
        "pos": "noun",
        "plural": "Brezeln",
-       "en": "pretzel"
+       "en": "pretzel",
+       "drawing": null,
+       "example": null
       },
       {
        "de": "Kuchen",
        "article": "der",
        "pos": "noun",
        "plural": "Kuchen",
-       "en": "cake"
+       "en": "cake",
+       "drawing": null,
+       "example": null
       },
       {
        "de": "Stück",
        "article": "das",
        "pos": "noun",
        "plural": "Stücke",
-       "en": "piece"
+       "en": "piece",
+       "drawing": null,
+       "example": null
       },
       {
        "de": "Tüte",
        "article": "die",
        "pos": "noun",
        "plural": "Tüten",
-       "en": "bag"
+       "en": "bag",
+       "drawing": null,
+       "example": null
       },
       {
        "de": "bezahlen",
        "article": null,
        "pos": "verb",
        "plural": null,
-       "en": "to pay"
+       "en": "to pay",
+       "drawing": null,
+       "example": null
       },
       {
        "de": "Ich hätte gern",
        "article": null,
        "pos": "phrase",
        "plural": null,
-       "en": "I'd like"
+       "en": "I'd like",
+       "drawing": null,
+       "example": null
       }
      ]
     },
@@ -203,7 +220,9 @@
       "hat",
       "hätten"
      ],
-     "en": "I'd like a loaf of bread."
+     "en": "I'd like a loaf of bread.",
+     "note": null,
+     "skill": null
     },
     {
      "kind": "article",
@@ -219,28 +238,35 @@
       "hätte",
       "gern"
      ],
-     "en": "I'd like two rolls, please."
+     "en": "I'd like two rolls, please.",
+     "note": null,
+     "skill": null
     },
     {
      "kind": "match",
      "pairs": [
       {
        "de": "das Brot",
-       "en": "bread"
+       "en": "bread",
+       "drawing": null
       },
       {
        "de": "der Kuchen",
-       "en": "cake"
+       "en": "cake",
+       "drawing": null
       },
       {
        "de": "die Tüte",
-       "en": "bag"
+       "en": "bag",
+       "drawing": null
       },
       {
        "de": "bezahlen",
-       "en": "to pay"
+       "en": "to pay",
+       "drawing": null
       }
-     ]
+     ],
+     "pictures": false
     },
     {
      "kind": "gap",
@@ -250,7 +276,9 @@
       "mache",
       "machst"
      ],
-     "en": "That comes to 6.20 euros."
+     "en": "That comes to 6.20 euros.",
+     "note": null,
+     "skill": null
     },
     {
      "kind": "article",
@@ -266,13 +294,16 @@
       "ich",
       "hier"
      ],
-     "en": "Can I pay by card here?"
+     "en": "Can I pay by card here?",
+     "note": null,
+     "skill": null
     }
    ]
   },
   {
    "id": "arzt",
    "level": "A2",
+   "format": "training",
    "title_de": "Beim Arzt",
    "title_en": "At the doctor's",
    "blurb_de": "Sagen, was wehtut",
@@ -290,56 +321,72 @@
        "article": "der",
        "pos": "noun",
        "plural": "Termine",
-       "en": "appointment"
+       "en": "appointment",
+       "drawing": null,
+       "example": null
       },
       {
        "de": "Fieber",
        "article": "das",
        "pos": "noun",
        "plural": null,
-       "en": "fever"
+       "en": "fever",
+       "drawing": null,
+       "example": null
       },
       {
        "de": "Husten",
        "article": "der",
        "pos": "noun",
        "plural": null,
-       "en": "cough"
+       "en": "cough",
+       "drawing": null,
+       "example": null
       },
       {
        "de": "Rezept",
        "article": "das",
        "pos": "noun",
        "plural": "Rezepte",
-       "en": "prescription"
+       "en": "prescription",
+       "drawing": null,
+       "example": null
       },
       {
        "de": "Tablette",
        "article": "die",
        "pos": "noun",
        "plural": "Tabletten",
-       "en": "tablet"
+       "en": "tablet",
+       "drawing": null,
+       "example": null
       },
       {
        "de": "Apotheke",
        "article": "die",
        "pos": "noun",
        "plural": "Apotheken",
-       "en": "pharmacy"
+       "en": "pharmacy",
+       "drawing": null,
+       "example": null
       },
       {
        "de": "krank",
        "article": null,
        "pos": "adjective",
        "plural": null,
-       "en": "ill, sick"
+       "en": "ill, sick",
+       "drawing": null,
+       "example": null
       },
       {
        "de": "wehtun",
        "article": null,
        "pos": "verb",
        "plural": null,
-       "en": "to hurt"
+       "en": "to hurt",
+       "drawing": null,
+       "example": null
       }
      ]
     },
@@ -472,7 +519,9 @@
       "tue",
       "tun"
      ],
-     "en": "My head hurts."
+     "en": "My head hurts.",
+     "note": null,
+     "skill": null
     },
     {
      "kind": "article",
@@ -488,28 +537,35 @@
       "einen",
       "Termin"
      ],
-     "en": "I need an appointment."
+     "en": "I need an appointment.",
+     "note": null,
+     "skill": null
     },
     {
      "kind": "match",
      "pairs": [
       {
        "de": "das Fieber",
-       "en": "fever"
+       "en": "fever",
+       "drawing": null
       },
       {
        "de": "der Husten",
-       "en": "cough"
+       "en": "cough",
+       "drawing": null
       },
       {
        "de": "die Apotheke",
-       "en": "pharmacy"
+       "en": "pharmacy",
+       "drawing": null
       },
       {
        "de": "krank",
-       "en": "ill, sick"
+       "en": "ill, sick",
+       "drawing": null
       }
-     ]
+     ],
+     "pictures": false
     },
     {
      "kind": "gap",
@@ -519,7 +575,9 @@
       "für",
       "um"
      ],
-     "en": "I've had a cough for two days."
+     "en": "I've had a cough for two days.",
+     "note": null,
+     "skill": null
     },
     {
      "kind": "article",
@@ -535,13 +593,16 @@
       "seit",
       "Montag"
      ],
-     "en": "I've been ill since Monday."
+     "en": "I've been ill since Monday.",
+     "note": null,
+     "skill": null
     }
    ]
   },
   {
    "id": "wochenende",
    "level": "A1",
+   "format": "training",
    "title_de": "Dein Wochenende",
    "title_en": "Your weekend",
    "blurb_de": "Pläne mit Freunden machen",
@@ -559,56 +620,72 @@
        "article": "das",
        "pos": "noun",
        "plural": "Wochenenden",
-       "en": "weekend"
+       "en": "weekend",
+       "drawing": null,
+       "example": null
       },
       {
        "de": "Samstag",
        "article": "der",
        "pos": "noun",
        "plural": "Samstage",
-       "en": "Saturday"
+       "en": "Saturday",
+       "drawing": null,
+       "example": null
       },
       {
        "de": "Fahrrad",
        "article": "das",
        "pos": "noun",
        "plural": "Fahrräder",
-       "en": "bicycle"
+       "en": "bicycle",
+       "drawing": null,
+       "example": null
       },
       {
        "de": "Kino",
        "article": "das",
        "pos": "noun",
        "plural": "Kinos",
-       "en": "cinema"
+       "en": "cinema",
+       "drawing": null,
+       "example": null
       },
       {
        "de": "Park",
        "article": "der",
        "pos": "noun",
        "plural": "Parks",
-       "en": "park"
+       "en": "park",
+       "drawing": null,
+       "example": null
       },
       {
        "de": "Wetter",
        "article": "das",
        "pos": "noun",
        "plural": null,
-       "en": "weather"
+       "en": "weather",
+       "drawing": null,
+       "example": null
       },
       {
        "de": "Sonne",
        "article": "die",
        "pos": "noun",
        "plural": null,
-       "en": "sun"
+       "en": "sun",
+       "drawing": null,
+       "example": null
       },
       {
        "de": "Zeit haben",
        "article": null,
        "pos": "phrase",
        "plural": null,
-       "en": "to have time"
+       "en": "to have time",
+       "drawing": null,
+       "example": null
       }
      ]
     },
@@ -747,28 +824,35 @@
       "fährst",
       "fahren"
      ],
-     "en": "On Saturday I'm going cycling."
+     "en": "On Saturday I'm going cycling.",
+     "note": null,
+     "skill": null
     },
     {
      "kind": "match",
      "pairs": [
       {
        "de": "das Fahrrad",
-       "en": "bicycle"
+       "en": "bicycle",
+       "drawing": null
       },
       {
        "de": "das Kino",
-       "en": "cinema"
+       "en": "cinema",
+       "drawing": null
       },
       {
        "de": "das Wetter",
-       "en": "weather"
+       "en": "weather",
+       "drawing": null
       },
       {
        "de": "die Sonne",
-       "en": "sun"
+       "en": "sun",
+       "drawing": null
       }
-     ]
+     ],
+     "pictures": false
     },
     {
      "kind": "build",
@@ -778,7 +862,9 @@
       "du",
       "Zeit"
      ],
-     "en": "Are you free on Sunday?"
+     "en": "Are you free on Sunday?",
+     "note": null,
+     "skill": null
     },
     {
      "kind": "gap",
@@ -788,7 +874,9 @@
       "im",
       "in"
      ],
-     "en": "I'm going to the cinema on Sunday."
+     "en": "I'm going to the cinema on Sunday.",
+     "note": null,
+     "skill": null
     },
     {
      "kind": "article",
@@ -804,13 +892,16 @@
       "ein",
       "Picknick"
      ],
-     "en": "We're having a picnic in the park."
+     "en": "We're having a picnic in the park.",
+     "note": null,
+     "skill": null
     }
    ]
   },
   {
    "id": "bahnhof",
    "level": "A2",
+   "format": "training",
    "title_de": "Am Bahnhof",
    "title_en": "At the station",
    "blurb_de": "Eine Fahrkarte kaufen",
@@ -828,56 +919,72 @@
        "article": "der",
        "pos": "noun",
        "plural": "Züge",
-       "en": "train"
+       "en": "train",
+       "drawing": null,
+       "example": null
       },
       {
        "de": "Fahrkarte",
        "article": "die",
        "pos": "noun",
        "plural": "Fahrkarten",
-       "en": "ticket"
+       "en": "ticket",
+       "drawing": null,
+       "example": null
       },
       {
        "de": "Gleis",
        "article": "das",
        "pos": "noun",
        "plural": "Gleise",
-       "en": "platform"
+       "en": "platform",
+       "drawing": null,
+       "example": null
       },
       {
        "de": "Abfahrt",
        "article": "die",
        "pos": "noun",
        "plural": "Abfahrten",
-       "en": "departure"
+       "en": "departure",
+       "drawing": null,
+       "example": null
       },
       {
        "de": "Verspätung",
        "article": "die",
        "pos": "noun",
        "plural": "Verspätungen",
-       "en": "delay"
+       "en": "delay",
+       "drawing": null,
+       "example": null
       },
       {
        "de": "Schalter",
        "article": "der",
        "pos": "noun",
        "plural": "Schalter",
-       "en": "ticket counter"
+       "en": "ticket counter",
+       "drawing": null,
+       "example": null
       },
       {
        "de": "umsteigen",
        "article": null,
        "pos": "verb",
        "plural": null,
-       "en": "to change trains"
+       "en": "to change trains",
+       "drawing": null,
+       "example": null
       },
       {
        "de": "hin und zurück",
        "article": null,
        "pos": "phrase",
        "plural": null,
-       "en": "there and back, return"
+       "en": "there and back, return",
+       "drawing": null,
+       "example": null
       }
      ]
     },
@@ -1010,7 +1117,9 @@
       "nach",
       "mit"
      ],
-     "en": "The train leaves from platform 7."
+     "en": "The train leaves from platform 7.",
+     "note": null,
+     "skill": null
     },
     {
      "kind": "article",
@@ -1026,28 +1135,35 @@
       "fährt",
       "der"
      ],
-     "en": "When does the next train to Hamburg leave?"
+     "en": "When does the next train to Hamburg leave?",
+     "note": null,
+     "skill": null
     },
     {
      "kind": "match",
      "pairs": [
       {
        "de": "der Zug",
-       "en": "train"
+       "en": "train",
+       "drawing": null
       },
       {
        "de": "das Gleis",
-       "en": "platform"
+       "en": "platform",
+       "drawing": null
       },
       {
        "de": "die Abfahrt",
-       "en": "departure"
+       "en": "departure",
+       "drawing": null
       },
       {
        "de": "die Verspätung",
-       "en": "delay"
+       "en": "delay",
+       "drawing": null
       }
-     ]
+     ],
+     "pictures": false
     },
     {
      "kind": "gap",
@@ -1057,7 +1173,9 @@
       "umsteigt",
       "umsteige"
      ],
-     "en": "You have to change trains in Cologne."
+     "en": "You have to change trains in Cologne.",
+     "note": null,
+     "skill": null
     },
     {
      "kind": "article",
@@ -1073,7 +1191,9 @@
       "Minuten",
       "Verspätung"
      ],
-     "en": "The train is ten minutes late."
+     "en": "The train is ten minutes late.",
+     "note": null,
+     "skill": null
     }
    ]
   }

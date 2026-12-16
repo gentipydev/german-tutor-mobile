@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/topics/topic_card_layout.dart';
 import 'package:german_tutor_mobile/widgets/topics/topic_drawing.dart';
 
@@ -24,9 +23,9 @@ double _length(Path p) =>
 
 void main() {
   group('the drawings', () {
-    for (final drawing in TopicDrawing.values) {
-      test('${drawing.name}: fine strokes inside their box', () {
-        final strokes = TopicDrawings.strokes(drawing);
+    for (final drawing in TopicDrawings.ids) {
+      test('$drawing: fine strokes inside their box', () {
+        final strokes = TopicDrawings.strokes(drawing)!;
         expect(strokes.length, greaterThanOrEqualTo(5));
         for (final s in strokes) {
           expect(_length(s), greaterThan(0));
@@ -44,7 +43,7 @@ void main() {
         }
       });
 
-      test('${drawing.name}: nothing at 0, all at 1, a part between', () {
+      test('$drawing: nothing at 0, all at 1, a part between', () {
         TopicDrawingPainter at(double t) => TopicDrawingPainter(
           drawing: drawing,
           progress: AlwaysStoppedAnimation(t),
@@ -56,16 +55,28 @@ void main() {
 
         final all = _Canvas();
         at(1).paint(all, const Size(240, 160));
-        expect(all.paths, hasLength(TopicDrawings.strokes(drawing).length));
+        expect(all.paths, hasLength(TopicDrawings.strokes(drawing)!.length));
         // Thin on screen whatever the size: 1.4 pt at twice the box.
         expect(all.width! * 2, closeTo(1.4, 1e-6));
 
         final half = _Canvas();
         at(0.5).paint(half, const Size(120, 80));
         final drawn = half.paths.fold(0.0, (a, p) => a + _length(p));
-        expect(drawn, closeTo(TopicDrawings.lengths(drawing).total / 2, 1));
+        expect(drawn, closeTo(TopicDrawings.lengths(drawing)!.total / 2, 1));
       });
     }
+  });
+
+  test('a drawing the app doesn\'t know draws nothing', () {
+    expect(TopicDrawings.strokes('not_drawn_yet'), isNull);
+    expect(TopicDrawings.strokes(null), isNull);
+    final canvas = _Canvas();
+    TopicDrawingPainter(
+      drawing: 'not_drawn_yet',
+      progress: const AlwaysStoppedAnimation(1),
+      color: const Color(0xFF3B4CCA),
+    ).paint(canvas, const Size(120, 80));
+    expect(canvas.paths, isEmpty);
   });
 
   group('the cards\' layout', () {

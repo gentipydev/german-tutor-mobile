@@ -108,6 +108,10 @@ class LiveTutorSession extends ChangeNotifier {
   /// the voice is always theirs. Null leaves it to the learner's profile.
   final String? tutor;
 
+  /// The topic the next conversation is about: the learner comes from it in
+  /// Themen ("Diskutier es live"). The next [start] takes it (once).
+  String? topic;
+
   final TutorLipSync lipSync;
   final ExpressionDirector director;
 
@@ -246,7 +250,9 @@ class LiveTutorSession extends ChangeNotifier {
       _resetTimeline();
       _timingLog = Env.liveTimingLog;
 
-      final client = GptLiveClient(token: token, tutor: tutor);
+      final about = topic;
+      topic = null;
+      final client = GptLiveClient(token: token, tutor: tutor, topic: about);
       _client = client;
       _events = client.events.listen(_onEvent);
       await client.connect();

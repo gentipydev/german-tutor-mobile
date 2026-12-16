@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../learner/learner_profile.dart';
 import '../theme/app_tokens.dart';
 import '../theme/theme_context.dart';
 import '../topics/topic_models.dart';
@@ -15,6 +16,7 @@ import '../widgets/rise.dart';
 import '../widgets/spoken_language.dart';
 import '../widgets/topics/topic_card.dart';
 import '../widgets/topics/topic_drawing.dart';
+import '../widgets/topics/step_cues.dart';
 import '../widgets/topics/topic_parts.dart';
 import '../widgets/topics/training_view.dart';
 
@@ -31,6 +33,14 @@ import '../widgets/topics/training_view.dart';
 /// Leaving it, the page shrinks back into the card. With reduce motion
 /// everything is in place at once.
 ///
+/// Round 2 (2026-12-16): four topics for every level, A0 to C2. The
+/// learner's own level comes first ([level], four cards); then "Andere
+/// Stufen", the rest by level, one level at a time (the next one up to
+/// start with). With a best of 80 % or more in all four of their level, a
+/// quiet line suggests the next level's topics (their level itself stays in
+/// the settings). A preparation's Fertig can take its topic to a call
+/// ([onDiscuss]).
+///
 /// Back (the arrow, Android's back, a swipe from the left edge on iOS)
 /// closes an open training first; otherwise it leaves the page.
 ///
@@ -42,12 +52,25 @@ class TopicsScreen extends StatefulWidget {
     super.key,
     required this.store,
     required this.onClose,
+    this.level,
+    this.tutorName,
+    this.onDiscuss,
     this.random,
     this.firstStep = 0,
     this.arrival = TopicsArrival.fade,
   });
 
   final TopicStore store;
+
+  /// The learner's level (A1 while it isn't known; "C1+" is C1).
+  final CefrLevel? level;
+
+  /// Who "Diskutier es live mit …" names.
+  final String? tutorName;
+
+  /// "Diskutier es live mit {tutor}": the page goes, and a call with this
+  /// topic starts. Null: no such button.
+  final ValueChanged<Topic>? onDiscuss;
 
   /// How the page comes in.
   final TopicsArrival arrival;
@@ -67,6 +90,21 @@ class TopicsScreen extends StatefulWidget {
   static const subtitle = 'Kurze Trainings für den Alltag';
   static const subtitleEn = 'Short practice for everyday life';
 
+  static String ownLevel(TopicLevel level) => 'Deine Stufe · ${level.code}';
+  static const ownLevelEn = 'Your level';
+  static const otherLevels = 'Andere Stufen';
+  static const otherLevelsEn = 'Other levels';
+  static const noneYet = 'Für diese Stufe gibt es noch keine Themen.';
+
+  /// The quiet line once all four of their level have a best of 80 % or
+  /// more.
+  static const nextLevelLine = 'Alle vier Themen mit 80\u00a0% oder mehr.';
+  static const nextLevelLineEn = 'All four topics at 80\u00a0% or more.';
+  static String nextLevelButton(TopicLevel level) => 'Weiter mit ${level.code}';
+
+  /// A best this good, in all four, suggests the next level.
+  static const nextLevelShare = 0.8;
+
   /// How long the card takes to grow into the page, and to shrink back.
   static const grow = Duration(milliseconds: 520);
   static const shrink = Duration(milliseconds: 420);
@@ -79,10 +117,7 @@ class TopicsScreen extends StatefulWidget {
 
   /// A card's glass made solid over the wash: what a card growing into the
   /// page fills it with.
-  static Color coverOf(BuildContext context) => Color.alphaBlend(
-    AnswerChip.colorsFor(selected: false, scheme: context.colors).fill,
-    context.tutorColors.ambientWashTop,
-  );
+  static Color coverOf(BuildContext context) => solidGlass(context);
 
   @override
   State<TopicsScreen> createState() => _TopicsScreenState();
@@ -116,6 +151,30 @@ class _TopicsScreenState extends State<TopicsScreen>
     vsync: this,
     duration: TopicsScreen.drawing,
   );
+
+  /// "Andere Stufen": its cards come in and draw themselves as a level is
+  /// picked.
+  late final _otherIn = AnimationController(
+    vsync: this,
+    duration: RiseIn.total(4),
+  );
+  late final _otherDrawn = AnimationController(
+    vsync: this,
+    duration: TopicsScreen.drawing,
+  );
+  TopicLevel? _other;
+  final _otherKey = GlobalKey(debugLabel: 'other levels');
+
+  /// The opening training is on the page (the card has grown far enough
+  /// to show it): its first step's entrance may play.
+  final _trainingShown = ValueNotifier<bool>(false);
+  static const _showsAt = 0.6;
+
+  /// Back inside the open training: a word's plate closes first.
+  final _inner = InnerBack();
+
+  /// The open visit's draws (tests give a fixed one).
+  math.Random? _visitRandom;
   late final _grow = AnimationController(
     vsync: this,
     duration: TopicsScreen.grow,
@@ -133,7 +192,6 @@ class _TopicsScreenState extends State<TopicsScreen>
   final _cards = <String, GlobalKey>{};
   final _drawings = <String, GlobalKey>{};
   final _header = GlobalKey(debugLabel: 'training drawing');
-  late final math.Random _random = widget.random ?? math.Random();
 
   Topic? _open;
   int _visit = 0;
@@ -155,6 +213,9 @@ class _TopicsScreenState extends State<TopicsScreen>
     _grow.addStatusListener((status) {
       if (status == AnimationStatus.completed && mounted) setState(() {});
     });
+    _grow.addListener(() {
+      if (!_closing && _grow.value >= _showsAt) _trainingShown.value = true;
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_store.load());
     });
@@ -169,6 +230,8 @@ class _TopicsScreenState extends State<TopicsScreen>
       _headIn.value = 1;
       _cardsIn.value = 1;
       _drawn.value = 1;
+      _otherIn.value = 1;
+      _otherDrawn.value = 1;
       _cover.value = 0;
       return;
     }
@@ -178,6 +241,8 @@ class _TopicsScreenState extends State<TopicsScreen>
     unawaited(_headIn.forward());
     _after(const Duration(milliseconds: 120), () => _cardsIn.forward());
     _after(const Duration(milliseconds: 220), () => _drawn.forward());
+    _after(const Duration(milliseconds: 360), () => _otherIn.forward());
+    _after(const Duration(milliseconds: 460), () => _otherDrawn.forward());
   }
 
   void _after(Duration d, VoidCallback run) {
@@ -197,6 +262,9 @@ class _TopicsScreenState extends State<TopicsScreen>
     _cardsIn.dispose();
     _cover.dispose();
     _drawn.dispose();
+    _otherIn.dispose();
+    _otherDrawn.dispose();
+    _trainingShown.dispose();
     _grown.dispose();
     _grow.dispose();
     super.dispose();
@@ -224,13 +292,18 @@ class _TopicsScreenState extends State<TopicsScreen>
     _from = _rectOf(_cards[topic.id]);
     _fromDrawing = _rectOf(_drawings[topic.id]);
     unawaited(_store.open(topic.id));
+    final seeded = widget.random;
     setState(() {
       _open = topic;
       _visit++;
       _visitDetail = null;
+      _visitRandom = seeded == null
+          ? null
+          : math.Random(seeded.nextInt(1 << 30));
       _closing = false;
       _toDrawing = null;
     });
+    _trainingShown.value = context.reduceMotion || _from == null;
     if (context.reduceMotion || _from == null) {
       _grow.value = 1;
       return;
@@ -269,10 +342,12 @@ class _TopicsScreenState extends State<TopicsScreen>
     });
   }
 
-  /// Back: an open training closes first; else the page leaves.
+  /// Back: what's open on a training's step (a word's plate) closes first,
+  /// then the training; else the page leaves.
   void _back() {
     if (_leaving) return;
     if (_open != null) {
+      if (!_closing && _inner.pop()) return;
       unawaited(_closeTopic());
       return;
     }
@@ -362,7 +437,7 @@ class _TopicsScreenState extends State<TopicsScreen>
               child: NotebookPlaceholders(rows: 3, inList: true),
             );
     } else {
-      body = _cardsOf(context, list.topics, help);
+      body = _levels(context, list);
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -435,22 +510,167 @@ class _TopicsScreenState extends State<TopicsScreen>
     ],
   );
 
+  TopicLevel get _own => TopicLevel.ofLearner(widget.level);
+
+  /// The levels "Andere Stufen" offers: every one with topics but theirs.
+  List<TopicLevel> _otherLevels(TopicList list) => [
+    for (final level in TopicLevel.values)
+      if (level != _own && list.at(level).isNotEmpty) level,
+  ];
+
+  /// The level "Andere Stufen" shows: as picked, else the next one up.
+  TopicLevel? _otherOf(List<TopicLevel> levels) {
+    if (levels.isEmpty) return null;
+    if (_other case final other? when levels.contains(other)) return other;
+    final next = _own.next;
+    if (next != null && levels.contains(next)) return next;
+    return levels.lastWhere(
+      (l) => l.index < _own.index,
+      orElse: () => levels.first,
+    );
+  }
+
+  /// The next level, if their best is [TopicsScreen.nextLevelShare] or
+  /// more in all four of theirs.
+  TopicLevel? _readyFor(List<Topic> own) {
+    final next = _own.next;
+    if (next == null || own.isEmpty) return null;
+    final all = own.every(
+      (t) => (t.progress?.bestShare ?? 0) >= TopicsScreen.nextLevelShare,
+    );
+    return all ? next : null;
+  }
+
+  /// [level] in "Andere Stufen": its cards come in and draw themselves.
+  void _pickLevel(TopicLevel level, {bool scroll = false}) {
+    if (_other == level && !scroll) return;
+    setState(() => _other = level);
+    if (context.reduceMotion) {
+      _otherIn.value = 1;
+      _otherDrawn.value = 1;
+    } else {
+      unawaited(_otherIn.forward(from: 0));
+      unawaited(_otherDrawn.forward(from: 0));
+    }
+    if (!scroll) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final there = _otherKey.currentContext;
+      if (there == null || !there.mounted) return;
+      unawaited(
+        Scrollable.ensureVisible(
+          there,
+          duration: context.motion(AppMotion.enter),
+          curve: AppMotion.settle,
+        ),
+      );
+    });
+  }
+
+  /// Their own level's four, then "Andere Stufen".
+  Widget _levels(BuildContext context, TopicList list) {
+    final own = list.at(_own);
+    final levels = _otherLevels(list);
+    final other = _otherOf(levels);
+    final ready = _readyFor(own);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Rise(
+          progress: CurvedAnimation(parent: _headIn, curve: AppMotion.settle),
+          rise: AppMotion.enterRise,
+          child: _SectionLabel(
+            TopicsScreen.ownLevel(_own),
+            english: list.help ? TopicsScreen.ownLevelEn : null,
+          ),
+        ),
+        const SizedBox(height: Space.sm),
+        if (own.isEmpty)
+          GermanText(
+            TopicsScreen.noneYet,
+            style: context.text.bodyMedium?.copyWith(
+              color: context.colors.onSurfaceVariant,
+            ),
+          )
+        else
+          _cardsOf(context, own, list.help, progress: _cardsIn, drawn: _drawn),
+        if (ready != null) ...[
+          const SizedBox(height: Space.md),
+          _NextLevel(
+            level: ready,
+            help: list.help,
+            onTap: () => _pickLevel(ready, scroll: true),
+          ),
+        ],
+        if (other != null) ...[
+          const SizedBox(height: Space.xl),
+          KeyedSubtree(
+            key: _otherKey,
+            child: _SectionLabel(
+              TopicsScreen.otherLevels,
+              english: list.help ? TopicsScreen.otherLevelsEn : null,
+            ),
+          ),
+          const SizedBox(height: Space.sm),
+          Wrap(
+            spacing: Space.sm,
+            runSpacing: Space.sm,
+            children: [
+              for (final level in levels)
+                AnswerChip(
+                  text: level.code,
+                  selected: level == other,
+                  exclusive: true,
+                  onPressed: () => _pickLevel(level),
+                ),
+            ],
+          ),
+          const SizedBox(height: Space.md),
+          AnimatedSwitcher(
+            duration: context.motion(AppMotion.standard),
+            switchInCurve: AppMotion.settle,
+            switchOutCurve: AppMotion.curve,
+            layoutBuilder: (current, previous) => Stack(
+              alignment: Alignment.topCenter,
+              children: [...previous, ?current],
+            ),
+            child: KeyedSubtree(
+              key: ValueKey(other),
+              child: _cardsOf(
+                context,
+                list.at(other),
+                list.help,
+                progress: _otherIn,
+                drawn: _otherDrawn,
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
   /// Loose in two columns, the right one lower; with large text one column,
   /// every other card a little in ([LooseColumns]).
-  Widget _cardsOf(BuildContext context, List<Topic> topics, bool help) {
+  Widget _cardsOf(
+    BuildContext context,
+    List<Topic> topics,
+    bool help, {
+    required Animation<double> progress,
+    required Animation<double> drawn,
+  }) {
     Widget card(BuildContext context, int i) {
       final topic = topics[i];
       final start = 0.1 * i;
       return RiseIn(
-        progress: _cardsIn,
+        progress: progress,
         index: i,
         count: topics.length,
         child: KeyedSubtree(
           key: _cardKey(topic.id),
           child: TopicCard(
             topic: topic,
-            help: help,
-            drawn: _drawn.drive(
+            help: topic.helpWith(help),
+            drawn: drawn.drive(
               CurveTween(
                 curve: Interval(
                   math.min(start, 0.6),
@@ -516,7 +736,7 @@ class _TopicsScreenState extends State<TopicsScreen>
                         child: ExcludeSemantics(
                           child: TopicCard(
                             topic: topic,
-                            help: _store.help,
+                            help: topic.helpWith(_store.help),
                             showDrawing: false,
                             onTap: () {},
                           ),
@@ -579,18 +799,20 @@ class _TopicsScreenState extends State<TopicsScreen>
             key: ValueKey('training-$_visit'),
             detail: detail,
             store: _store,
-            random: widget.random == null
-                ? null
-                : math.Random(_random.nextInt(1 << 30)),
+            random: _visitRandom,
             drawingKey: _header,
             showDrawing: !_closing && _grow.value >= 1,
+            shown: _trainingShown,
             firstStep: widget.firstStep,
+            tutorName: widget.tutorName,
+            onDiscuss: widget.onDiscuss,
+            back: _inner,
             onClose: () => unawaited(_closeTopic()),
           );
         }
         return _Waiting(
           topic: topic,
-          help: _store.help,
+          help: topic.helpWith(_store.help),
           failed: _store.detailError(topic.id) != null,
           drawingKey: _header,
           onRetry: () => unawaited(_store.open(topic.id)),
@@ -712,6 +934,80 @@ class _Waiting extends StatelessWidget {
         TopicsErrorLine(onRetry: onRetry, help: help, one: true)
       else
         const Expanded(child: NotebookPlaceholders(rows: 4)),
+    ],
+  );
+}
+
+/// A part of the page: its name, quiet, with its English for A0–A1.
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.german, {this.english});
+
+  final String german;
+  final String? english;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    header: true,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        GermanText(
+          german,
+          style: context.text.titleSmall?.copyWith(
+            color: context.colors.onSurfaceVariant,
+          ),
+        ),
+        if (english case final english?) HelpLine(english),
+      ],
+    ),
+  );
+}
+
+/// All four of their level at 80 % or more: a quiet line, and the next
+/// level's topics a tap away (their level stays as it is).
+class _NextLevel extends StatelessWidget {
+  const _NextLevel({
+    required this.level,
+    required this.help,
+    required this.onTap,
+  });
+
+  final TopicLevel level;
+  final bool help;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            GermanText(
+              TopicsScreen.nextLevelLine,
+              style: context.text.bodyMedium?.copyWith(
+                color: context.colors.onSurfaceVariant,
+              ),
+            ),
+            if (help) const HelpLine(TopicsScreen.nextLevelLineEn),
+          ],
+        ),
+      ),
+      TextButton(
+        onPressed: onTap,
+        child: Semantics(
+          attributedLabel: german(TopicsScreen.nextLevelButton(level)),
+          excludeSemantics: true,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(TopicsScreen.nextLevelButton(level)),
+              const SizedBox(width: 2),
+              const Icon(Icons.arrow_forward_rounded, size: 18),
+            ],
+          ),
+        ),
+      ),
     ],
   );
 }

@@ -12,8 +12,10 @@ import '../continue_button.dart';
 import '../placement/answer_card.dart';
 import '../placement/placement_metrics.dart';
 import 'reply_card.dart';
+import 'step_cues.dart';
 import 'topic_card_layout.dart';
 import 'topic_parts.dart';
+import 'word_drawings.dart';
 
 /// What goes together: the German words on the left, what they mean on the
 /// right, each column in an order of its own and a little loose (every other
@@ -31,16 +33,25 @@ class MatchStepView extends StatefulWidget {
     required this.step,
     required this.help,
     required this.seed,
-    required this.onDone,
+    required this.cues,
+    required this.onAnswer,
   });
 
   final MatchStep step;
   final bool help;
   final int seed;
 
-  /// The learner moves on: each pair, right at the first pick or not, in the
-  /// order they were matched.
-  final ValueChanged<List<bool>> onDone;
+  /// Where it is in the training, and how to go on.
+  final StepCues cues;
+
+  /// The [q]th pair matched (in the order they were matched): right at the
+  /// first pick or not.
+  final void Function(int q, bool right) onAnswer;
+
+  /// Whether its meanings show as the words' drawings (A0): asked for, and
+  /// the app has every one of them.
+  static bool picturesFor(MatchStep step) =>
+      step.pictures && step.pairs.every((p) => WordDrawings.knows(p.drawing));
 
   /// How far every other card sits in from its column's edge.
   static const loose = 10.0;
@@ -66,19 +77,19 @@ class _Side {
 }
 
 class _MatchStepViewState extends State<MatchStepView>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, StepTimers {
   late final List<_Side> _words, _meanings;
   late final _in = AnimationController(
     vsync: this,
     duration: RiseIn.total(widget.step.pairs.length * 2 + 1),
   );
   late final _ring = AnimationController(vsync: this, duration: AppMotion.ring);
-  final _timers = <Timer>[];
   final _answers = <bool>[];
 
   int? _asked; // the pair asked now
   int? _ringOn; // the pair whose meaning sends the light
-  bool _busy = false, _left = false, _waiting = false, _open = false;
+  bool _busy = false, _waiting = false, _open = false, _begun = false;
+  late final bool _pictures = MatchStepView.picturesFor(widget.step);
 
   Size? _laidFor;
   TextScaler? _scaledFor;
@@ -108,42 +119,51 @@ class _MatchStepViewState extends State<MatchStepView>
   }
 
   @override
+  bool get stepActive => widget.cues.active;
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_in.value == 0 && !_in.isAnimating) {
-      if (context.reduceMotion) {
-        _in.value = 1;
-        _open = true;
-      } else {
-        unawaited(_in.forward());
-        _after(
-          Duration(
-            milliseconds:
-                (TopicTiming.cardIn.inMilliseconds * TopicTiming.ready).round(),
-          ),
-          () => setState(() => _open = true),
-        );
-      }
+    _begin();
+  }
+
+  @override
+  void didUpdateWidget(MatchStepView old) {
+    super.didUpdateWidget(old);
+    if (widget.cues.active && !old.cues.active) {
+      _begin();
+      resumeTimers();
     }
+  }
+
+  /// The cards come in the first time the step is shown.
+  void _begin() {
+    if (_begun || !widget.cues.active) return;
+    _begun = true;
+    if (context.reduceMotion || widget.cues.entered) {
+      _in.value = 1;
+      _open = true;
+    } else {
+      unawaited(_in.forward());
+      _after(
+        Duration(
+          milliseconds: (TopicTiming.cardIn.inMilliseconds * TopicTiming.ready)
+              .round(),
+        ),
+        () => setState(() => _open = true),
+      );
+    }
+    widget.cues.onEntered();
   }
 
   @override
   void dispose() {
-    for (final t in _timers) {
-      t.cancel();
-    }
     _in.dispose();
     _ring.dispose();
     super.dispose();
   }
 
-  void _after(Duration d, VoidCallback run) {
-    _timers.add(
-      Timer(d, () {
-        if (mounted && !_left) run();
-      }),
-    );
-  }
+  void _after(Duration d, VoidCallback run) => after(d, run);
 
   Duration _motion(Duration d) => context.motion(d);
 
@@ -181,6 +201,7 @@ class _MatchStepViewState extends State<MatchStepView>
     _busy = true;
     final right = meaning.pair == asked;
     _answers.add(right);
+    widget.onAnswer(_answers.length - 1, right);
     final word = _wordOf(asked);
     final answer = _meaningOf(asked);
     if (right) {
@@ -205,6 +226,7 @@ class _MatchStepViewState extends State<MatchStepView>
     if (_busy || asked == null || !_open) return;
     _busy = true;
     _answers.add(false);
+    widget.onAnswer(_answers.length - 1, false);
     _reveal(asked);
   }
 
@@ -247,17 +269,16 @@ class _MatchStepViewState extends State<MatchStepView>
 
   void _finish() {
     if (_answers.every((right) => right)) {
-      _after(TopicTiming.onAfterRight, _done);
+      // On by itself (only if the learner is still here), and "Weiter" for
+      // when they come back.
+      afterIfStill(TopicTiming.onAfterRight, _done);
+      _after(TopicTiming.onAfterRight, () => setState(() => _waiting = true));
     } else {
       setState(() => _waiting = true);
     }
   }
 
-  void _done() {
-    if (_left) return;
-    _left = true;
-    widget.onDone(List.of(_answers));
-  }
+  void _done() => widget.cues.onNext();
 
   // ---- Layout ---------------------------------------------------------------
 
@@ -270,10 +291,11 @@ class _MatchStepViewState extends State<MatchStepView>
     _colWidth = (size.width - 2 * TopicCardLayout.side - Space.md) / 2;
     var tallest = PlacementMetrics.tapHeight;
     for (final p in _pairs) {
-      for (final s in [p.de, p.en]) {
+      for (final s in [p.de, if (!_pictures) p.en]) {
         tallest = math.max(tallest, _measure(s).height);
       }
     }
+    if (_pictures) tallest = math.max(tallest, ReplyCard.pictureSize.height);
     _rowHeight = tallest;
     final unsure = PlacementMetrics.unsure(text: text, scaler: scaler);
     final rows = _pairs.length;
@@ -302,7 +324,9 @@ class _MatchStepViewState extends State<MatchStepView>
   );
 
   Rect _rectOf(_Side side, {required bool left, required String text}) {
-    final width = math.min(_colWidth, _measure(text).width);
+    final width = !left && _pictures
+        ? ReplyCard.pictureSize.width
+        : math.min(_colWidth, _measure(text).width);
     final inset = side.row.isOdd ? MatchStepView.loose : 0.0;
     final x = left
         ? TopicCardLayout.side + inset
@@ -407,6 +431,7 @@ class _MatchStepViewState extends State<MatchStepView>
           text: text,
           // The meanings are English: read in an English voice.
           english: !left,
+          picture: !left && _pictures ? pair.drawing : null,
           size: rect.size,
           look: side.look,
           ring: !left && _ringOn == side.pair ? _ring : null,

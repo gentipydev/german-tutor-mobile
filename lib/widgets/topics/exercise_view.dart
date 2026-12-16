@@ -13,6 +13,8 @@ import '../placement/answer_card.dart';
 import '../placement/placement_metrics.dart';
 import '../placement/sentence_card.dart';
 import '../placement/sentence_flow.dart';
+import '../notebook/notebook_parts.dart';
+import 'step_cues.dart';
 import 'topic_card_layout.dart';
 import 'topic_parts.dart';
 
@@ -28,13 +30,18 @@ import 'topic_parts.dart';
 /// through, and the right one takes its place; a build's tiles go into the
 /// right order; "Weiter" waits until the learner has read it. With reduce
 /// motion every change is instant; the pauses stay.
+///
+/// Its cards come in the first time its step is shown; its answer counts as
+/// it's given ([onAnswer]); a step of a preparation (B1–C2) says what it
+/// practises above it and, once answered, why ([GapStep.note]).
 class ExerciseStepView extends StatefulWidget {
   const ExerciseStepView({
     super.key,
     required this.step,
     required this.help,
     required this.seed,
-    required this.onDone,
+    required this.cues,
+    required this.onAnswer,
   }) : assert(step is GapStep || step is ArticleStep || step is BuildStep);
 
   /// A [GapStep], [ArticleStep] or [BuildStep].
@@ -44,8 +51,11 @@ class ExerciseStepView extends StatefulWidget {
   /// The order the words are shown in.
   final int seed;
 
-  /// The learner moves on: right at the first try or not.
-  final ValueChanged<bool> onDone;
+  /// Where it is in the training, and how to go on.
+  final StepCues cues;
+
+  /// The learner answered: right at the first try or not.
+  final ValueChanged<bool> onAnswer;
 
   /// The three articles, in the order German grammar lists them.
   static const articles = ['der', 'die', 'das'];
@@ -81,11 +91,20 @@ class ExerciseStepView extends StatefulWidget {
     _ => throw ArgumentError.value(step, 'step', 'not an exercise of words'),
   };
 
-  /// What it asks, in German and English.
+  /// What it asks, in German and English: what a preparation's exercise
+  /// practises, else its kind's question.
   static (String, String) headingOf(TopicStep step) => switch (step) {
+    GapStep(skill: final skill?) ||
+    BuildStep(skill: final skill?) => (skill.heading, ''),
     ArticleStep() => ('der, die oder das?', 'Which article?'),
     BuildStep() => ('Den Satz bauen', 'Build the sentence.'),
     _ => ('Welches Wort passt?', 'Which word fits?'),
+  };
+
+  /// Why the answer is the answer, shown once it's given (B1–C2).
+  static String? noteOf(TopicStep step) => switch (step) {
+    GapStep(:final note) || BuildStep(:final note) => note,
+    _ => null,
   };
 
   @override
@@ -125,12 +144,12 @@ class _Card {
 }
 
 class _ExerciseStepViewState extends State<ExerciseStepView>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, StepTimers {
   /// Between the sentence and a wrong word parked under it.
   static const _parkGap = 4.0;
 
-  /// Room kept at the bottom for "Weiter".
-  static const _footer = ContinueButton.height + Space.md;
+  /// Room kept at the bottom for "Weiter", and for the note if there is one.
+  double _footer = ContinueButton.height + Space.md;
 
   late final PlacementItem _item = ExerciseStepView.itemOf(widget.step);
   bool get _build => _item.kind == PlacementKind.build;
@@ -142,7 +161,6 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
   );
   late final _ring = AnimationController(vsync: this, duration: AppMotion.ring);
   final _wordDown = ValueNotifier<bool>(false);
-  final _timers = <Timer>[];
 
   // The layout, made for one size and text scale.
   Size? _laidFor;
@@ -155,7 +173,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
 
   int get _slots => PlacementItem.slot.allMatches(_item.sentence!).length;
 
-  bool _open = false, _answered = false, _waiting = false, _left = false;
+  bool _open = false, _answered = false, _waiting = false, _begun = false;
   _Outcome? _outcome;
   _Card? _chosen;
 
@@ -190,43 +208,53 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
   }
 
   @override
+  bool get stepActive => widget.cues.active;
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_dealt.value == 0 && !_dealt.isAnimating) {
-      if (context.reduceMotion) {
-        _dealt.value = 1;
-        _open = true;
-      } else {
-        unawaited(_dealt.forward());
-        _after(
-          Duration(
-            milliseconds:
-                (TopicTiming.cardIn.inMilliseconds * TopicTiming.ready).round(),
-          ),
-          () => setState(() => _open = true),
-        );
-      }
+    _begin();
+  }
+
+  @override
+  void didUpdateWidget(ExerciseStepView old) {
+    super.didUpdateWidget(old);
+    if (widget.cues.active && !old.cues.active) {
+      _begin();
+      resumeTimers();
     }
+  }
+
+  /// The cards come in the first time the step is shown (complete at once if
+  /// this visit has shown them before).
+  void _begin() {
+    if (_begun || !widget.cues.active) return;
+    _begun = true;
+    if (context.reduceMotion || widget.cues.entered) {
+      _dealt.value = 1;
+      _open = true;
+    } else {
+      unawaited(_dealt.forward());
+      _after(
+        Duration(
+          milliseconds: (TopicTiming.cardIn.inMilliseconds * TopicTiming.ready)
+              .round(),
+        ),
+        () => setState(() => _open = true),
+      );
+    }
+    widget.cues.onEntered();
   }
 
   @override
   void dispose() {
-    for (final t in _timers) {
-      t.cancel();
-    }
     _dealt.dispose();
     _ring.dispose();
     _wordDown.dispose();
     super.dispose();
   }
 
-  void _after(Duration d, VoidCallback run) {
-    _timers.add(
-      Timer(d, () {
-        if (mounted && !_left) run();
-      }),
-    );
-  }
+  void _after(Duration d, VoidCallback run) => after(d, run);
 
   Duration _motion(Duration d) => context.motion(d);
 
@@ -238,6 +266,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
     _laidFor = size;
     _scaledFor = scaler;
     final text = context.text;
+    _footer = ContinueButton.height + Space.md + _noteRoom(size.width);
     _flow = SentenceFlow.of(
       _item,
       text: text,
@@ -384,6 +413,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
         ? _Outcome.right
         : _Outcome.wrong;
     _chosen = card;
+    widget.onAnswer(_outcome == _Outcome.right);
     setState(() {
       // The cards not picked fade back where they are, all alike.
       for (final other in _cards) {
@@ -490,17 +520,39 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       if (!reduce) {
         _after(TopicTiming.ringAfter, () => unawaited(_ring.forward(from: 0)));
       }
-      _after(TopicTiming.onAfterRight, () => _leave(right: true));
+      if (ExerciseStepView.noteOf(widget.step) != null) {
+        // A note to read: "Weiter" waits for the learner.
+        _after(TopicTiming.takeIn, () => setState(() => _waiting = true));
+      } else {
+        // On by itself (only if the learner is still here), and "Weiter"
+        // for when they come back.
+        afterIfStill(TopicTiming.onAfterRight, widget.cues.onNext);
+        _after(TopicTiming.onAfterRight, () => setState(() => _waiting = true));
+      }
     } else {
       setState(() => _waiting = true);
     }
   }
 
-  void _leave({required bool right}) {
-    if (_left) return;
-    _left = true;
-    widget.onDone(right);
+  void _leave() => widget.cues.onNext();
+
+  /// The note's room above "Weiter": its lines at this width, if it has one.
+  double _noteRoom(double width) {
+    final note = ExerciseStepView.noteOf(widget.step);
+    if (note == null) return 0;
+    final painter = TextPainter(
+      text: TextSpan(text: note, style: _noteStyle(context)),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 4,
+    )..layout(maxWidth: width - 2 * Space.lg);
+    final height = painter.height + Space.sm;
+    painter.dispose();
+    return height;
   }
+
+  TextStyle? _noteStyle(BuildContext context) => context.text.bodySmall
+      ?.copyWith(color: context.colors.onSurfaceVariant, height: 1.35);
 
   /// Whether the ring of light leaves [card] (or, null, the built
   /// sentence): the learner's own right answer.
@@ -552,6 +604,25 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
                     if (_under(card)) _cardView(card),
                   for (final card in _cards)
                     if (!_under(card)) _cardView(card),
+                  if (ExerciseStepView.noteOf(widget.step) case final note?)
+                    Positioned(
+                      left: Space.lg,
+                      right: Space.lg,
+                      bottom: Space.md + ContinueButton.height + Space.sm,
+                      child: AnimatedOpacity(
+                        opacity: _answered && _outcome != null ? 1 : 0,
+                        duration: _motion(AppMotion.enter),
+                        curve: AppMotion.settle,
+                        child: ExcludeSemantics(
+                          excluding: !_answered,
+                          child: GermanText(
+                            note,
+                            textAlign: TextAlign.center,
+                            style: _noteStyle(context),
+                          ),
+                        ),
+                      ),
+                    ),
                   Positioned(
                     left: 0,
                     right: 0,
@@ -564,9 +635,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
                           ignoring: !_waiting,
                           child: ExcludeSemantics(
                             excluding: !_waiting,
-                            child: ContinueButton(
-                              onPressed: () => _leave(right: false),
-                            ),
+                            child: ContinueButton(onPressed: _leave),
                           ),
                         ),
                       ),

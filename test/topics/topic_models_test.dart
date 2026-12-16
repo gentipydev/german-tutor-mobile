@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/topics/topic_run.dart';
 
@@ -16,14 +15,20 @@ void main() {
     expect(list.topics.map((t) => t.id), _ids);
     final first = list.topics.first;
     expect(first.titleDe, 'Beim Bäcker');
-    expect(first.level, CefrLevel.a1);
-    expect(first.drawing, TopicDrawing.bakery);
+    expect(first.level, TopicLevel.a1);
+    expect(first.format, TopicFormat.training);
+    expect(first.drawing, 'bakery');
     expect((first.minutes, first.stepCount, first.questions), (4, 9, 14));
     expect(first.progress, isNull);
     final arzt = list.topics[1].progress!;
     expect((arzt.bestCorrect, arzt.bestTotal, arzt.lastCorrect), (12, 14, 9));
     expect(arzt.timesDone, 3);
-    expect(list.topics.map((t) => t.drawing), TopicDrawing.values);
+    expect(list.topics.map((t) => t.drawing).take(4), [
+      'bakery',
+      'doctor',
+      'weekend',
+      'station',
+    ]);
   });
 
   for (final id in _ids) {
@@ -117,16 +122,31 @@ void main() {
   });
 
   group('scoring a go', () {
-    test('one answer per question, right only at the first pick', () {
-      final run = TopicRun(4)
-        ..answer(right: true)
-        ..answer(right: false)
-        ..answer(right: true);
+    test('one answer per question, right only at the first pick, in any '
+        'order', () {
+      final run = TopicRun([0, 2, 1, 1])..show(0);
+      expect(run.total, 4);
+      expect(run.answer(2, 0, right: true), isTrue);
+      expect(run.answer(1, 1, right: false), isTrue);
+      expect(run.answer(1, 0, right: true), isTrue);
       expect((run.answered, run.correct, run.complete), (3, 2, false));
-      run
-        ..answer(right: true)
-        ..answer(right: true); // one too many: ignored
+      // A second answer to a question is ignored, as is one it doesn't have.
+      expect(run.answer(1, 1, right: true), isFalse);
+      expect(run.answer(3, 1, right: true), isFalse);
+      expect(run.answer(3, 0, right: true), isTrue);
       expect((run.answered, run.correct, run.complete), (4, 3, true));
+    });
+
+    test('a step without questions is done once shown; a skipped one stays '
+        'open', () {
+      final run = TopicRun([0, 2, 1]);
+      expect(run.open, [0, 1, 2]);
+      run.show(0);
+      run.answer(2, 0, right: true);
+      expect(run.open, [1]);
+      expect((run.done(0), run.done(1), run.done(2)), (true, false, true));
+      // Its questions count as not answered.
+      expect((run.correct, run.total), (1, 3));
     });
 
     test('a build is right only in the right order', () {
@@ -134,10 +154,15 @@ void main() {
       expect(TopicRun.inOrder([1, 0, 2]), isFalse);
     });
 
-    test('skipped steps count as not answered', () {
+    test('a topic\'s run asks its questions, step by step', () {
       final detail = TopicDetail.fromJson(detailJson('wochenende'));
-      final run = TopicRun(detail.questions)..skip(detail.steps.take(2));
-      expect((run.answered, run.correct), (4, 0));
+      final run = TopicRun.of(detail);
+      expect(run.total, detail.questions);
+      expect(run.steps, detail.steps.length);
+      expect(
+        [for (var i = 0; i < run.steps; i++) run.questionsIn(i)],
+        [for (final s in detail.steps) s.questions],
+      );
     });
   });
 }

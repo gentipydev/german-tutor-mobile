@@ -148,7 +148,7 @@ class FakeBackend {
         return {
           'me': p,
           'tutor': (p['preferences'] as Map)['tutor'],
-          'content': {'topics': contentVersion},
+          'content': {'topics': contentVersion, 'topics.v2': contentVersion},
         };
       case '/v1/me':
         return profile(user);
@@ -156,7 +156,7 @@ class FakeBackend {
         return legacy
             ? null
             : {
-                'sets': {'topics': contentVersion},
+                'sets': {'topics': contentVersion, 'topics.v2': contentVersion},
               };
       case '/v1/content/topics':
         return legacy ? null : {'version': contentVersion, 'topics': content};

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
+import '../answer_chip.dart';
 import '../notebook/notebook_parts.dart';
 import '../rise.dart';
 import '../spoken_language.dart';
@@ -42,6 +43,12 @@ abstract final class TopicTiming {
 
   /// One step leaves as the next comes.
   static const stepChange = Duration(milliseconds: 300);
+
+  /// "Weiter", or a dot next door: the next step slides in.
+  static const pageTurn = Duration(milliseconds: 420);
+
+  /// A dot farther off: the page fades out and the step comes in there.
+  static const jumpFade = Duration(milliseconds: 180);
 }
 
 /// A step's heading: what to do, in German, with its English for A0–A1, and
@@ -186,3 +193,11 @@ class RiseIn extends StatelessWidget {
     );
   }
 }
+
+/// A card's glass made solid over the wash: what a card growing into the
+/// page fills it with (a topic's into its training, a word's tile into its
+/// plate), so it covers what's under it as it grows.
+Color solidGlass(BuildContext context) => Color.alphaBlend(
+  AnswerChip.colorsFor(selected: false, scheme: context.colors).fill,
+  context.tutorColors.ambientWashTop,
+);

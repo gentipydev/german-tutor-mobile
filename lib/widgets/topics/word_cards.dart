@@ -9,109 +9,326 @@ import '../../theme/theme_context.dart';
 import '../../topics/topic_models.dart';
 import '../answer_chip.dart';
 import '../continue_button.dart';
+import '../light.dart';
 import '../notebook/notebook_parts.dart';
 import '../spoken_language.dart';
+import 'finish_view.dart';
+import 'step_cues.dart';
 import 'topic_parts.dart';
+import 'word_drawings.dart';
 
-/// Wörter: a topic's key words as cards in two loose columns (the right one
-/// lower by half a card, never a grid), each with its article in the
-/// notebook's colour ([ArticleChip]); a tap turns one over to what it
-/// means (and its plural). With large text, one column. "Weiter" goes on,
-/// turned or not.
-class WordsStepView extends StatefulWidget {
-  const WordsStepView({
-    super.key,
-    required this.step,
-    required this.help,
-    required this.onDone,
+/// What a tile and its plate show: a topic's word (A0–A2) or a key
+/// expression (B1–C2).
+class PlateItem {
+  const PlateItem({
+    required this.lemma,
+    required this.meaning,
+    this.article,
+    this.drawing,
+    this.plural,
+    this.example,
+    this.exampleEn,
   });
 
-  final WordsStep step;
-  final bool help;
-  final VoidCallback onDone;
+  factory PlateItem.ofWord(TopicWord w) => PlateItem(
+    lemma: w.de,
+    article: w.article,
+    meaning: w.en,
+    drawing: w.drawing,
+    plural: w.plural,
+    example: w.example?.de,
+    exampleEn: w.example?.en,
+  );
 
-  static const hint = 'Zum Umdrehen antippen.';
-  static const hintEn = 'Tap a card to turn it over.';
+  factory PlateItem.ofExpression(TopicExpression e) =>
+      PlateItem(lemma: e.de, meaning: e.en, example: e.example);
+
+  /// As the notebook keeps it (a noun without its article).
+  final String lemma;
+  final String? article;
+
+  /// What it means (English).
+  final String meaning;
+  final String? drawing, plural;
+
+  /// A verb's or phrase's line of the dialogue; an expression's sentence.
+  final String? example;
+  final String? exampleEn;
+
+  /// With its article: "die Brezel".
+  String get full => article == null ? lemma : '$article $lemma';
+}
+
+/// Wörter (round 2, 2026-12-16), and a preparation's Ausdrücke.
+///
+/// The words in groups: the nouns by their article (der, die, das), each
+/// under a small chip in the notebook's article colour, then "Verben &
+/// Sätze"; a plain two-column grid read row by row (one column at large
+/// text). A tile is the word and its article chip, text first.
+///
+/// A tap grows the tile into a [FocusPlate] (the topic card's opening
+/// motion, smaller): the word's line drawing draws itself stroke by stroke
+/// as a hand would, then its meaning fades in (with the plural for a noun,
+/// or the dialogue's line for a verb or phrase), so the learner guesses
+/// first. ‹ › step to the neighbouring word without closing; a tap outside,
+/// "×", a swipe down or back shrink it back into its tile. Its bookmark is
+/// "Merken".
+///
+/// An opened word keeps a small finished drawing in its tile's corner, so
+/// the grid fills with drawings as the learner explores; once all are
+/// opened, one ring of light passes over the grid. "Weiter" works at any
+/// time. With reduce motion nothing grows or draws in: everything is there
+/// at once.
+///
+/// [WordsStepView.expressions]: the same for key expressions, one group, no
+/// drawings; the plate shows the expression's example, then its meaning.
+class WordsStepView extends StatefulWidget {
+  WordsStepView({
+    super.key,
+    required WordsStep step,
+    required this.help,
+    required this.cues,
+    required this.kept,
+    required this.onKeep,
+  }) : items = [for (final w in step.words) PlateItem.ofWord(w)],
+       expressions = false;
+
+  WordsStepView.expressions({
+    super.key,
+    required ExpressionsStep step,
+    required this.cues,
+    required this.kept,
+    required this.onKeep,
+  }) : items = [for (final e in step.items) PlateItem.ofExpression(e)],
+       help = false,
+       expressions = true;
+
+  /// In the content's order.
+  final List<PlateItem> items;
+  final bool help, expressions;
+  final StepCues cues;
+
+  /// Whether a word (its lemma) is kept in the notebook.
+  final bool Function(String lemma) kept;
+
+  /// "Merken".
+  final void Function(String lemma) onKeep;
+
+  static const hint = 'Tippe ein Wort an.';
+  static const hintEn = 'Tap a word.';
+  static const expressionsHint = 'Tippe einen Ausdruck an.';
+
+  /// The group after the nouns.
+  static const others = 'Verben & Sätze';
+  static const othersEn = 'Verbs & phrases';
+
+  /// The tiles in their groups, as the page shows them: der, die, das (each
+  /// as it comes in the content), then the rest; an expressions step is one
+  /// group with no chip.
+  static List<({String? article, List<PlateItem> items})> groupsOf(
+    List<PlateItem> items, {
+    bool expressions = false,
+  }) {
+    if (expressions) return [(article: null, items: items)];
+    return [
+      for (final article in const ['der', 'die', 'das'])
+        if (items.where((i) => i.article == article).toList() case final of
+            when of.isNotEmpty)
+          (article: article, items: of),
+      if (items.where((i) => i.article == null).toList() case final rest
+          when rest.isNotEmpty)
+        (article: null, items: rest),
+    ];
+  }
+
+  /// Whether the grid is one column (large text).
+  static bool oneColumn(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(16) > 16 * 1.3;
 
   @override
   State<WordsStepView> createState() => _WordsStepViewState();
 }
 
 class _WordsStepViewState extends State<WordsStepView>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
+  late final List<({String? article, List<PlateItem> items})> _groups =
+      WordsStepView.groupsOf(widget.items, expressions: widget.expressions);
+
+  /// Every tile in the page's order: the plate steps through them so.
+  late final List<PlateItem> _order = [for (final g in _groups) ...g.items];
+
   late final _in = AnimationController(
     vsync: this,
-    duration: RiseIn.total(widget.step.words.length),
+    duration: RiseIn.total(_order.length + _groups.length),
   );
-  bool _left = false;
+  late final _grow = AnimationController(
+    vsync: this,
+    duration: FocusPlate.grow,
+  );
+  late final _grown = CurvedAnimation(parent: _grow, curve: AppMotion.settle);
+  late final _wave = AnimationController(vsync: this, duration: AppMotion.wave);
+
+  final _stack = GlobalKey(debugLabel: 'words');
+  final _tiles = <int, GlobalKey>{};
+  final _scroll = ScrollController();
+
+  /// The tile open in the plate (its place in [_order]).
+  int? _at;
+
+  /// The tile the plate grew out of, or goes back to.
+  Rect? _from;
+  bool _closing = false, _begun = false, _lit = false;
+
+  /// The tiles opened in this visit: each keeps its drawing in its corner.
+  final _opened = <int>{};
+
+  GlobalKey _tileKey(int i) =>
+      _tiles.putIfAbsent(i, () => GlobalKey(debugLabel: 'tile $i'));
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_in.value == 0 && !_in.isAnimating) {
-      if (context.reduceMotion) {
-        _in.value = 1;
-      } else {
-        unawaited(_in.forward());
-      }
+    _begin();
+  }
+
+  @override
+  void didUpdateWidget(WordsStepView old) {
+    super.didUpdateWidget(old);
+    if (widget.cues.active && !old.cues.active) _begin();
+  }
+
+  /// The tiles come in the first time the step is shown.
+  void _begin() {
+    if (_begun || !widget.cues.active) return;
+    _begun = true;
+    if (context.reduceMotion || widget.cues.entered) {
+      _in.value = 1;
+    } else {
+      unawaited(_in.forward());
     }
+    widget.cues.onEntered();
   }
 
   @override
   void dispose() {
+    widget.cues.back?.remove(_backPressed);
     _in.dispose();
+    _grown.dispose();
+    _grow.dispose();
+    _wave.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
+  Rect? _rectOf(GlobalKey? key) {
+    final box = key?.currentContext?.findRenderObject() as RenderBox?;
+    final page = _stack.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || page == null || !box.hasSize || !box.attached) {
+      return null;
+    }
+    return page.globalToLocal(box.localToGlobal(Offset.zero)) & box.size;
+  }
+
+  // ---- The plate ----------------------------------------------------------------
+
+  void _open(int i) {
+    if (_at != null || !widget.cues.active) return;
+    HapticFeedback.selectionClick();
+    final from = _rectOf(_tiles[i]);
+    setState(() {
+      _at = i;
+      _from = from;
+      _closing = false;
+      _opened.add(i);
+    });
+    widget.cues.onModal?.call(true);
+    widget.cues.back?.add(_backPressed);
+    if (context.reduceMotion || from == null) {
+      _grow.value = 1;
+    } else {
+      unawaited(_grow.forward(from: 0));
+    }
+  }
+
+  bool _backPressed() {
+    if (_at == null) return false;
+    unawaited(_close());
+    return true;
+  }
+
+  /// ‹ › (or a fling on the plate): the neighbouring tile, without closing.
+  void _step(int by) {
+    final at = _at;
+    if (at == null || _closing) return;
+    final next = at + by;
+    if (next < 0 || next >= _order.length) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _at = next;
+      _opened.add(next);
+    });
+  }
+
+  /// Back into its tile (the one shown now, brought into view first).
+  Future<void> _close() async {
+    final at = _at;
+    if (at == null || _closing) return;
+    setState(() => _closing = true);
+    final tile = _tiles[at]?.currentContext;
+    if (tile != null && tile.mounted) {
+      unawaited(Scrollable.ensureVisible(tile, alignment: 0.5));
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+    }
+    _from = _rectOf(_tiles[at]) ?? _from;
+    if (context.reduceMotion || _from == null) {
+      _grow.value = 0;
+    } else {
+      try {
+        await _grow
+            .animateBack(0, duration: FocusPlate.shrink, curve: Curves.linear)
+            .orCancel;
+      } on TickerCanceled {
+        return;
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _at = null;
+      _closing = false;
+    });
+    widget.cues.onModal?.call(false);
+    widget.cues.back?.remove(_backPressed);
+    if (!_lit && _opened.length == _order.length) {
+      // All opened: one ring of light over the grid.
+      _lit = true;
+      if (!context.reduceMotion) unawaited(_wave.forward(from: 0));
+    }
+  }
+
+  // ---- The page -------------------------------------------------------------------
+
   @override
   Widget build(BuildContext context) {
-    final words = widget.step.words;
-    final scaler = MediaQuery.textScalerOf(context);
-    final one = scaler.scale(16) > 16 * 1.3;
-    Widget card(int i) => Padding(
-      padding: const EdgeInsets.only(bottom: Space.sm + 2),
-      child: RiseIn(
-        progress: _in,
-        index: i,
-        count: words.length,
-        child: WordCard(word: words[i], help: widget.help),
-      ),
-    );
-    final cards = one
-        ? Column(children: [for (var i = 0; i < words.length; i++) card(i)])
-        : Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  children: [for (var i = 0; i < words.length; i += 2) card(i)],
-                ),
-              ),
-              const SizedBox(width: Space.sm + 4),
-              Expanded(
-                child: Padding(
-                  // Lower by half a card: loose, not a grid.
-                  padding: const EdgeInsets.only(top: WordCard.least / 2),
-                  child: Column(
-                    children: [
-                      for (var i = 1; i < words.length; i += 2) card(i),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          );
+    final one = WordsStepView.oneColumn(context);
+    final hint = widget.expressions
+        ? WordsStepView.expressionsHint
+        : WordsStepView.hint;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        StepHeading('Wörter', english: 'Words', help: widget.help, more: null),
+        StepHeading(
+          widget.expressions ? 'Ausdrücke' : 'Wörter',
+          english: widget.expressions ? 'Expressions' : 'Words',
+          help: widget.help,
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               GermanText(
-                WordsStepView.hint,
+                hint,
                 style: context.text.bodySmall?.copyWith(
                   color: context.colors.onSurfaceVariant,
                 ),
@@ -121,210 +338,753 @@ class _WordsStepViewState extends State<WordsStepView>
           ),
         ),
         Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(
-              Space.lg,
-              Space.xs,
-              Space.lg,
-              Space.lg,
-            ),
-            child: cards,
+          child: Stack(
+            key: _stack,
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(
+                child: AnimatedBuilder(
+                  animation: _grown,
+                  builder: (context, child) =>
+                      Opacity(opacity: 1 - 0.78 * _grown.value, child: child),
+                  child: ExcludeSemantics(
+                    excluding: _at != null,
+                    child: _grid(context, one),
+                  ),
+                ),
+              ),
+              // All opened: one ring of light passes over the grid.
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: RepaintBoundary(
+                    child: CustomPaint(
+                      painter: LightWavePainter(
+                        progress: _wave,
+                        color: context.tutorColors.success,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              if (_at != null) ...[
+                // A tap outside closes it.
+                Positioned.fill(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    excludeFromSemantics: true,
+                    onTap: () => unawaited(_close()),
+                  ),
+                ),
+                _plate(context),
+              ],
+            ],
           ),
         ),
         Padding(
           padding: const EdgeInsets.only(bottom: Space.md, top: Space.xs),
-          child: Center(
-            child: ContinueButton(
-              onPressed: () {
-                if (_left) return;
-                _left = true;
-                widget.onDone();
-              },
+          child: Center(child: ContinueButton(onPressed: widget.cues.onNext)),
+        ),
+      ],
+    );
+  }
+
+  Widget _grid(BuildContext context, bool one) {
+    var index = 0;
+    var step = 0;
+    final count = _order.length + _groups.length;
+    final children = <Widget>[];
+    for (final group in _groups) {
+      if (group.article != null || !widget.expressions) {
+        children.add(
+          Padding(
+            padding: EdgeInsets.only(
+              top: children.isEmpty ? 0 : Space.md,
+              bottom: Space.sm,
+            ),
+            child: RiseIn(
+              progress: _in,
+              index: step++,
+              count: count,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: group.article == null
+                    ? _OthersChip(help: widget.help)
+                    : ArticleChip(group.article!),
+              ),
+            ),
+          ),
+        );
+      }
+      final tiles = <Widget>[
+        for (final item in group.items)
+          () {
+            final i = index++;
+            return RiseIn(
+              progress: _in,
+              index: step++,
+              count: count,
+              child: KeyedSubtree(
+                key: _tileKey(i),
+                child: WordTile(
+                  item: item,
+                  opened: _opened.contains(i),
+                  hidden: _at == i,
+                  onTap: () => _open(i),
+                ),
+              ),
+            );
+          }(),
+      ];
+      if (one) {
+        for (final tile in tiles) {
+          children.add(
+            Padding(
+              padding: const EdgeInsets.only(bottom: Space.sm),
+              child: tile,
+            ),
+          );
+        }
+      } else {
+        for (var r = 0; r < tiles.length; r += 2) {
+          children.add(
+            Padding(
+              padding: const EdgeInsets.only(bottom: Space.sm),
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: tiles[r]),
+                    const SizedBox(width: Space.sm),
+                    Expanded(
+                      child: r + 1 < tiles.length
+                          ? tiles[r + 1]
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+      }
+    }
+    return SingleChildScrollView(
+      controller: _scroll,
+      padding: const EdgeInsets.fromLTRB(
+        Space.lg,
+        Space.xs,
+        Space.lg,
+        Space.lg,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
+    );
+  }
+
+  /// The plate on its way out of its tile (or back), or there.
+  Widget _plate(BuildContext context) => Positioned.fill(
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final area = Offset.zero & constraints.biggest;
+        final plate = FocusPlate.rectIn(
+          area,
+          expressions: widget.expressions,
+          drawing: !widget.expressions,
+        );
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [_growing(context, plate)],
+        );
+      },
+    ),
+  );
+
+  Widget _growing(BuildContext context, Rect plate) => AnimatedBuilder(
+    animation: _grown,
+    builder: (context, _) {
+      final t = _grown.value;
+      final from = _from ?? plate;
+      final rect = Rect.lerp(from, plate, t)!;
+      final radius =
+          WordTile.radius + (FocusPlate.radius - WordTile.radius) * t;
+      final at = _at!;
+      final item = _order[at];
+      final glass = AnswerChip.colorsFor(
+        selected: false,
+        scheme: context.colors,
+      );
+      // The plate's words come in over the last of its growing, and go
+      // first as it shrinks.
+      final shown = _closing
+          ? ((t - 0.55) / 0.45).clamp(0.0, 1.0)
+          : ((t - 0.6) / 0.4).clamp(0.0, 1.0);
+      final tileWords = (1 - t / 0.3).clamp(0.0, 1.0);
+      return Positioned.fromRect(
+        rect: rect,
+        child: GestureDetector(
+          // Taps on the plate stay on it; a swipe down closes it; a
+          // fling sideways steps to the neighbouring word.
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTap: () {},
+          onVerticalDragEnd: (d) {
+            if ((d.primaryVelocity ?? 0) > 300) unawaited(_close());
+          },
+          onHorizontalDragEnd: (d) {
+            final v = d.primaryVelocity ?? 0;
+            if (v.abs() > 300) _step(v < 0 ? 1 : -1);
+          },
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: solidGlass(context),
+              borderRadius: BorderRadius.circular(radius),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(
+                    alpha:
+                        (context.colors.brightness == Brightness.dark
+                            ? 0.32
+                            : 0.08) *
+                        t,
+                  ),
+                  blurRadius: 24,
+                  offset: const Offset(0, 8),
+                ),
+              ],
+            ),
+            position: DecorationPosition.background,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(radius),
+              child: Stack(
+                children: [
+                  if (tileWords > 0 && _from != null)
+                    Positioned(
+                      left: 0,
+                      top: 0,
+                      width: _from!.width,
+                      height: _from!.height,
+                      child: IgnorePointer(
+                        child: Opacity(
+                          opacity: tileWords,
+                          child: ExcludeSemantics(
+                            child: WordTile(item: item, onTap: () {}),
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (shown > 0)
+                    Positioned.fill(
+                      child: Opacity(
+                        opacity: shown,
+                        child: IgnorePointer(
+                          ignoring: t < 1 || _closing,
+                          child: AnimatedSwitcher(
+                            duration: context.motion(
+                              const Duration(milliseconds: 220),
+                            ),
+                            switchInCurve: AppMotion.settle,
+                            switchOutCurve: AppMotion.curve,
+                            child: FocusPlate(
+                              key: ValueKey(at),
+                              item: item,
+                              help: widget.help,
+                              expressions: widget.expressions,
+                              place: (at: at, of: _order.length),
+                              ready: t >= 1 || context.reduceMotion,
+                              kept: widget.kept(item.lemma),
+                              onKeep: () => widget.onKeep(item.lemma),
+                              onClose: () => unawaited(_close()),
+                              onStep: _step,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(radius),
+                          border: Border.all(
+                            color: glass.edge,
+                            width: glass.edgeWidth,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
+      );
+    },
+  );
+}
+
+/// "Verben & Sätze": the group after the nouns, under a quiet chip of the
+/// articles' kind.
+class _OthersChip extends StatelessWidget {
+  const _OthersChip({required this.help});
+
+  final bool help;
+
+  @override
+  Widget build(BuildContext context) {
+    final glass = AnswerChip.colorsFor(selected: false, scheme: context.colors);
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: Space.xs,
+      runSpacing: 2,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: Space.sm + 1,
+            vertical: 3,
+          ),
+          decoration: ShapeDecoration(
+            color: glass.fill,
+            shape: const StadiumBorder(),
+          ),
+          foregroundDecoration: ShapeDecoration(
+            shape: StadiumBorder(
+              side: BorderSide(color: glass.edge, width: Hairline.state),
+            ),
+          ),
+          child: GermanText(
+            WordsStepView.others,
+            style: context.text.labelMedium?.copyWith(
+              color: context.colors.onSurfaceVariant,
+            ),
+          ),
+        ),
+        if (help) const HelpLine(WordsStepView.othersEn),
       ],
     );
   }
 }
 
-/// One word on soft glass with a hairline edge: its article chip and the
-/// word; a tap turns it over (about its upright axis, on the one settling
-/// curve) to what it means and, for a noun, its plural; another tap turns it
-/// back. With reduce motion it changes at once.
-class WordCard extends StatefulWidget {
-  const WordCard({super.key, required this.word, required this.help});
+/// A word's tile: soft glass with a hairline edge, its article chip and the
+/// word, text first; once opened, its drawing, finished and small, in its
+/// corner.
+class WordTile extends StatelessWidget {
+  const WordTile({
+    super.key,
+    required this.item,
+    required this.onTap,
+    this.opened = false,
+    this.hidden = false,
+  });
 
-  final TopicWord word;
-  final bool help;
+  final PlateItem item;
+  final VoidCallback onTap;
 
-  /// The least height (a tap target and then some).
-  static const least = 72.0;
+  /// It has been opened in this visit: its drawing in the corner.
+  final bool opened;
 
-  static const turn = Duration(milliseconds: 520);
+  /// Its plate is open over it: the tile itself is the plate now.
+  final bool hidden;
+
+  static const radius = 16.0;
+  static const least = 56.0;
+
+  /// The corner drawing's size.
+  static const corner = 26.0;
 
   @override
-  State<WordCard> createState() => _WordCardState();
+  Widget build(BuildContext context) {
+    final glass = AnswerChip.colorsFor(selected: false, scheme: context.colors);
+    final drawn = opened && WordDrawings.knows(item.drawing);
+    return Semantics(
+      button: true,
+      attributedLabel: german(item.full),
+      attributedHint: german('Öffnen'),
+      excludeSemantics: true,
+      onTap: onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onTap: onTap,
+        child: Opacity(
+          opacity: hidden ? 0 : 1,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: least),
+            padding: EdgeInsets.fromLTRB(
+              Space.md - 2,
+              Space.sm + 2,
+              drawn ? corner + Space.sm + 4 : Space.md - 2,
+              Space.sm + 2,
+            ),
+            decoration: BoxDecoration(
+              color: glass.fill,
+              borderRadius: BorderRadius.circular(radius),
+            ),
+            foregroundDecoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(radius),
+              border: Border.all(color: glass.edge, width: glass.edgeWidth),
+            ),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  // The word first, its article chip after it (under it, if
+                  // the tile is too narrow for both).
+                  child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: Space.sm,
+                    runSpacing: Space.xs,
+                    children: [
+                      GermanText(
+                        item.lemma,
+                        style: context.text.titleMedium?.copyWith(
+                          color: context.colors.onSurface,
+                        ),
+                      ),
+                      if (item.article case final article?)
+                        ArticleChip(article),
+                    ],
+                  ),
+                ),
+                if (drawn)
+                  Positioned(
+                    top: -2,
+                    right: -(corner + Space.sm),
+                    width: corner,
+                    height: corner,
+                    child: WordDrawingView(
+                      drawing: item.drawing,
+                      stroke: 1.1,
+                      color: context.colors.primary.withValues(alpha: 0.62),
+                    ),
+                  )
+                else if (opened)
+                  // Seen, with no drawing (an expression): a quiet dot.
+                  Positioned(
+                    top: 2,
+                    right: -(Space.sm + 2),
+                    child: Container(
+                      width: 5,
+                      height: 5,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: context.colors.primary.withValues(alpha: 0.5),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-class _WordCardState extends State<WordCard>
-    with SingleTickerProviderStateMixin {
-  late final _turn = AnimationController(vsync: this, duration: WordCard.turn);
-  bool _back = false;
+/// A word in focus, on its plate: its drawing draws itself stroke by stroke
+/// as a hand would, then what it means fades in (with its plural, or the
+/// line of the dialogue that uses it). Picture before translation, so the
+/// learner guesses first. An expression shows its example, then its
+/// meaning. "×", the bookmark ("Merken"), ‹ ›.
+class FocusPlate extends StatefulWidget {
+  const FocusPlate({
+    super.key,
+    required this.item,
+    required this.help,
+    required this.expressions,
+    required this.place,
+    required this.ready,
+    required this.kept,
+    required this.onKeep,
+    required this.onClose,
+    required this.onStep,
+  });
 
-  void _flip() {
-    HapticFeedback.selectionClick();
-    setState(() => _back = !_back);
+  final PlateItem item;
+  final bool help, expressions;
+
+  /// Where the item is among the tiles.
+  final ({int at, int of}) place;
+
+  /// The plate is open (grown): the drawing may draw.
+  final bool ready;
+  final bool kept;
+  final VoidCallback onKeep, onClose;
+  final ValueChanged<int> onStep;
+
+  /// Growing out of the tile, and back.
+  static const grow = Duration(milliseconds: 440);
+  static const shrink = Duration(milliseconds: 360);
+
+  /// A beat between the drawing and the meaning.
+  static const beat = Duration(milliseconds: 260);
+
+  /// How long the meaning takes to fade in.
+  static const meaningIn = Duration(milliseconds: 460);
+
+  static const radius = 28.0;
+
+  /// The drawing's box on the plate.
+  static const drawingSide = 136.0;
+
+  /// Where the plate sits in [area]: in the middle, a little up; as wide as
+  /// the page allows (with its margins), as tall as it needs.
+  static Rect rectIn(
+    Rect area, {
+    required bool expressions,
+    required bool drawing,
+  }) {
+    final width = math.min(area.width - 2 * Space.lg, 420.0);
+    final wanted = expressions ? 330.0 : 430.0;
+    final height = math.min(area.height - 2 * Space.sm, wanted);
+    return Rect.fromCenter(
+      center: Offset(
+        area.center.dx,
+        area.top + math.max(height / 2 + Space.sm, area.height * 0.46),
+      ),
+      width: math.max(0, width),
+      height: math.max(0, height),
+    );
+  }
+
+  @override
+  State<FocusPlate> createState() => _FocusPlateState();
+}
+
+class _FocusPlateState extends State<FocusPlate> with TickerProviderStateMixin {
+  late final bool _drawn =
+      !widget.expressions && WordDrawings.knows(widget.item.drawing);
+  late final _draw = AnimationController(
+    vsync: this,
+    duration: WordDrawings.drawTime(widget.item.drawing),
+  );
+  late final _meaning = AnimationController(
+    vsync: this,
+    duration: FocusPlate.meaningIn,
+  );
+  bool _begun = false;
+  Timer? _beat;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _begin();
+  }
+
+  @override
+  void didUpdateWidget(FocusPlate old) {
+    super.didUpdateWidget(old);
+    _begin();
+  }
+
+  void _begin() {
+    if (_begun || !widget.ready) return;
+    _begun = true;
     if (context.reduceMotion) {
-      _turn.value = _back ? 1 : 0;
-    } else {
+      _draw.value = 1;
+      _meaning.value = 1;
+      return;
+    }
+    if (_drawn) {
       unawaited(
-        _turn.animateTo(
-          _back ? 1 : 0,
-          duration: WordCard.turn,
-          curve: AppMotion.settle,
-        ),
+        _draw.forward().whenComplete(() {
+          if (!mounted) return;
+          _beat = Timer(FocusPlate.beat, () {
+            if (mounted) unawaited(_meaning.forward());
+          });
+        }),
       );
+    } else {
+      _beat = Timer(FocusPlate.beat, () {
+        if (mounted) unawaited(_meaning.forward());
+      });
     }
   }
 
   @override
   void dispose() {
-    _turn.dispose();
+    _beat?.cancel();
+    _draw.dispose();
+    _meaning.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final w = widget.word;
-    final glass = AnswerChip.colorsFor(selected: false, scheme: context.colors);
-    final face = Container(
-      constraints: const BoxConstraints(minHeight: WordCard.least),
-      padding: const EdgeInsets.symmetric(
-        horizontal: Space.md - 2,
-        vertical: Space.sm + 2,
-      ),
-      decoration: BoxDecoration(
-        color: glass.fill,
-        borderRadius: const BorderRadius.all(Radii.md),
-      ),
-      foregroundDecoration: BoxDecoration(
-        borderRadius: const BorderRadius.all(Radii.md),
-        border: Border.all(color: glass.edge, width: glass.edgeWidth),
-      ),
-      alignment: Alignment.centerLeft,
-      child: null,
+    final item = widget.item;
+    final (:at, :of) = widget.place;
+    final muted = context.colors.onSurfaceVariant;
+    final meaning = Text(
+      item.meaning,
+      textAlign: TextAlign.center,
+      style: context.text.titleMedium?.copyWith(color: context.colors.primary),
     );
-    final front = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (w.article case final article?) ...[
-          ArticleChip(article),
-          const SizedBox(height: Space.xs + 2),
+    final Widget more = switch (item) {
+      PlateItem(:final plural?) => Text(
+        // "Plural" is the same word in both languages.
+        'Plural: die $plural',
+        textAlign: TextAlign.center,
+        style: context.text.bodySmall?.copyWith(color: muted),
+      ),
+      PlateItem(:final example?) => Column(
+        children: [
+          GermanText(
+            '„$example“',
+            textAlign: TextAlign.center,
+            style: context.text.bodyMedium?.copyWith(
+              color: context.colors.onSurface,
+              fontStyle: FontStyle.italic,
+            ),
+          ),
+          if (widget.help && item.exampleEn != null)
+            HelpLine(item.exampleEn!, textAlign: TextAlign.center),
         ],
-        Text(
-          w.de,
-          style: context.text.titleMedium?.copyWith(
-            color: context.colors.onSurface,
+      ),
+      _ => const SizedBox.shrink(),
+    };
+    // An expression: its example first, then what it means.
+    final first = widget.expressions ? more : meaning;
+    final second = widget.expressions ? meaning : more;
+    return Semantics(
+      scopesRoute: true,
+      namesRoute: true,
+      explicitChildNodes: true,
+      attributedLabel: german(item.full),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: OrbSize.minTapTarget,
+            child: Row(
+              children: [
+                Semantics(
+                  button: true,
+                  attributedLabel: german('Schließen'),
+                  excludeSemantics: true,
+                  onTap: widget.onClose,
+                  child: IconButton(
+                    onPressed: widget.onClose,
+                    color: muted,
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ),
+                const Spacer(),
+                MerkenButton(
+                  kept: widget.kept,
+                  label: item.full,
+                  onKeep: widget.onKeep,
+                  iconOnly: true,
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
-    );
-    final back = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          w.en,
-          style: context.text.titleMedium?.copyWith(
-            color: context.colors.primary,
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+              child: Column(
+                children: [
+                  if (_drawn)
+                    SizedBox.square(
+                      dimension: FocusPlate.drawingSide,
+                      child: WordDrawingView(
+                        drawing: item.drawing,
+                        progress: _draw,
+                        stroke: 1.6,
+                      ),
+                    ),
+                  SizedBox(height: _drawn ? Space.sm : Space.md),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: Space.sm,
+                    children: [
+                      if (item.article case final article?)
+                        ArticleChip(article),
+                      GermanText(
+                        item.lemma,
+                        textAlign: TextAlign.center,
+                        style: context.text.headlineSmall?.copyWith(
+                          color: context.colors.onSurface,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: Space.md),
+                  FadeTransition(
+                    opacity: CurvedAnimation(
+                      parent: _meaning,
+                      curve: const Interval(0, 0.6, curve: AppMotion.settle),
+                    ),
+                    child: first,
+                  ),
+                  const SizedBox(height: Space.xs + 2),
+                  FadeTransition(
+                    opacity: CurvedAnimation(
+                      parent: _meaning,
+                      curve: const Interval(0.35, 1, curve: AppMotion.settle),
+                    ),
+                    child: second,
+                  ),
+                  const SizedBox(height: Space.md),
+                ],
+              ),
+            ),
           ),
-        ),
-        if (w.plural case final plural?) ...[
-          const SizedBox(height: 2),
-          // "Plural" is the same word in both languages.
-          Text(
-            'Plural: die $plural',
-            style: context.text.bodySmall?.copyWith(
-              color: context.colors.onSurfaceVariant,
+          SizedBox(
+            height: OrbSize.minTapTarget + Space.xs,
+            child: Row(
+              children: [
+                _StepButton(
+                  icon: Icons.chevron_left_rounded,
+                  label: 'Vorheriges',
+                  onPressed: at > 0 ? () => widget.onStep(-1) : null,
+                ),
+                Expanded(
+                  child: Text(
+                    '${at + 1} von $of',
+                    textAlign: TextAlign.center,
+                    style: context.text.labelMedium?.copyWith(color: muted),
+                  ),
+                ),
+                _StepButton(
+                  icon: Icons.chevron_right_rounded,
+                  label: 'Nächstes',
+                  onPressed: at + 1 < of ? () => widget.onStep(1) : null,
+                ),
+              ],
             ),
           ),
         ],
-      ],
-    );
-    final label = _back
-        ? english(w.plural == null ? w.en : '${w.en}. Plural: die ${w.plural}')
-        : german(w.full);
-    return Semantics(
-      button: true,
-      attributedLabel: label,
-      attributedHint: german('Umdrehen'),
-      excludeSemantics: true,
-      onTap: _flip,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: _flip,
-        excludeFromSemantics: true,
-        child: AnimatedBuilder(
-          animation: _turn,
-          builder: (context, _) {
-            final angle = _turn.value * math.pi;
-            final showsBack = angle > math.pi / 2;
-            return Transform(
-              alignment: Alignment.center,
-              transform: Matrix4.identity()
-                ..setEntry(3, 2, 0.0011)
-                ..rotateY(angle),
-              child: Stack(
-                children: [
-                  Positioned.fill(child: face),
-                  // Both sides keep their room: the taller sets the card's.
-                  Visibility(
-                    visible: !showsBack,
-                    maintainSize: true,
-                    maintainAnimation: true,
-                    maintainState: true,
-                    child: _Pad(child: front),
-                  ),
-                  Visibility(
-                    visible: showsBack,
-                    maintainSize: true,
-                    maintainAnimation: true,
-                    maintainState: true,
-                    child: Transform(
-                      alignment: Alignment.center,
-                      transform: Matrix4.rotationY(math.pi),
-                      child: _Pad(child: back),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
       ),
     );
   }
 }
 
-class _Pad extends StatelessWidget {
-  const _Pad({required this.child});
+class _StepButton extends StatelessWidget {
+  const _StepButton({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+  });
 
-  final Widget child;
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
 
   @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: const BoxConstraints(
-      minHeight: WordCard.least,
-      minWidth: double.infinity,
-    ),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: Space.md - 2,
-        vertical: Space.sm + 2,
-      ),
-      child: Align(alignment: Alignment.centerLeft, child: child),
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    enabled: onPressed != null,
+    attributedLabel: german(label),
+    excludeSemantics: true,
+    onTap: onPressed,
+    child: IconButton(
+      onPressed: onPressed,
+      color: context.colors.primary,
+      icon: Icon(icon),
     ),
   );
 }

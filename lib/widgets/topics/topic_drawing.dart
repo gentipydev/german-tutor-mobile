@@ -4,34 +4,56 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../../theme/theme_context.dart';
-import '../../topics/topic_models.dart';
+import 'svg_path.dart';
+import 'topic_drawings_data.dart';
 
-/// Each topic's fine line drawing (2026-12-15): a pretzel and a loaf, a
-/// stethoscope, a sun and a bike, a train and a clock. Hand-made strokes in
-/// a [box] of 120 × 80, drawn in the order a hand would draw them.
+/// Each topic's fine line drawing: hand-made strokes in a [box] of 120 × 80,
+/// drawn in the order a hand would draw them. The first four (2026-12-15: a
+/// pretzel and a loaf, a stethoscope, a sun and a bike, a train and a
+/// clock) are drawn in code here; round 2's are data ([topicStrokes], SVG
+/// path data, `SvgPath`). An id it doesn't know draws nothing, so new
+/// content never breaks an older app.
 abstract final class TopicDrawings {
   static const box = Size(120, 80);
 
-  /// The strokes of [drawing], in drawing order.
-  static List<Path> strokes(TopicDrawing drawing) =>
-      _cache.putIfAbsent(drawing, () => _make(drawing));
+  /// Every drawing it knows.
+  static Iterable<String> get ids => {..._made, ...topicStrokes.keys};
 
-  static final _cache = <TopicDrawing, List<Path>>{};
+  static const _made = {'bakery', 'doctor', 'weekend', 'station'};
 
-  /// Every stroke's length, and all of them together.
-  static ({List<double> each, double total}) lengths(TopicDrawing drawing) =>
-      _lengths.putIfAbsent(
-        drawing,
-        () => StrokesPainter.lengthsOf(strokes(drawing)),
-      );
+  static bool knows(String? id) => id != null && ids.contains(id);
 
-  static final _lengths = <TopicDrawing, ({List<double> each, double total})>{};
+  /// The strokes of [id], in drawing order; null for one it doesn't know.
+  static List<Path>? strokes(String? id) {
+    if (id == null) return null;
+    if (_cache[id] case final strokes?) return strokes;
+    final made = _made.contains(id)
+        ? _make(id)
+        : switch (topicStrokes[id]) {
+            final List<String> data => [for (final s in data) SvgPath.parse(s)],
+            null => null,
+          };
+    if (made != null) _cache[id] = made;
+    return made;
+  }
+
+  static final _cache = <String, List<Path>>{};
+
+  /// Every stroke's length, and all of them together; null for a drawing it
+  /// doesn't know.
+  static ({List<double> each, double total})? lengths(String? id) {
+    final made = strokes(id);
+    if (made == null) return null;
+    return _lengths.putIfAbsent(id!, () => strokeLengths(made));
+  }
+
+  static final _lengths = <String, ({List<double> each, double total})>{};
 
   static Path _circle(double x, double y, double r) =>
       Path()..addOval(Rect.fromCircle(center: Offset(x, y), radius: r));
 
-  static List<Path> _make(TopicDrawing drawing) => switch (drawing) {
-    TopicDrawing.bakery => [
+  static List<Path> _make(String drawing) => switch (drawing) {
+    'bakery' => [
       // The loaf: a dome on a flat base, then its three cuts.
       Path()
         ..moveTo(14, 64)
@@ -63,7 +85,7 @@ abstract final class TopicDrawings {
         ..moveTo(99, 35)
         ..cubicTo(96, 46, 89, 56, 77, 67),
     ],
-    TopicDrawing.doctor => [
+    'doctor' => [
       // The ear tips, the two tubes meeting, the long tube down and round
       // to the chest piece.
       _circle(40, 9, 2.4),
@@ -82,7 +104,7 @@ abstract final class TopicDrawings {
       _circle(89, 36, 9),
       _circle(89, 36, 4),
     ],
-    TopicDrawing.weekend => [
+    'weekend' => [
       // The sun and its rays.
       _circle(96, 19, 8),
       for (var i = 0; i < 8; i++)
@@ -118,7 +140,7 @@ abstract final class TopicDrawings {
         ..lineTo(67, 32)
         ..lineTo(74, 31),
     ],
-    TopicDrawing.station => [
+    'station' => [
       // The train from the front: its body, the windscreen, its lights, the
       // rails it stands on.
       Path()
@@ -156,11 +178,13 @@ abstract final class TopicDrawings {
         ..moveTo(92, 29)
         ..lineTo(97.7, 33),
     ],
+    _ => const [],
   };
 }
 
 /// Paints [drawing] in thin round strokes, as far as [progress] (0–1) has
-/// drawn it: stroke after stroke, as a hand would.
+/// drawn it: stroke after stroke, as a hand would. One it doesn't know
+/// paints nothing.
 class TopicDrawingPainter extends StrokesPainter {
   TopicDrawingPainter({
     required this.drawing,
@@ -168,12 +192,22 @@ class TopicDrawingPainter extends StrokesPainter {
     required super.color,
     super.stroke,
   }) : super(
-         strokes: TopicDrawings.strokes(drawing),
-         lengths: TopicDrawings.lengths(drawing),
+         strokes: TopicDrawings.strokes(drawing) ?? const [],
+         lengths: TopicDrawings.lengths(drawing) ?? (each: const [], total: 0),
          box: TopicDrawings.box,
        );
 
-  final TopicDrawing drawing;
+  final String drawing;
+}
+
+/// How a drawing's strokes are drawn as its progress runs.
+enum StrokePacing {
+  /// At one even speed along all its lines (the topics' and the menu's).
+  even,
+
+  /// As a hand draws: each stroke eased in and out, the pen lifting between
+  /// them ([handTimes]); the words' drawings.
+  hand,
 }
 
 /// Paints hand-made [strokes], drawn in a [box], fitted and centred, in thin
@@ -187,6 +221,7 @@ class StrokesPainter extends CustomPainter {
     required this.progress,
     required this.color,
     this.stroke = 1.4,
+    this.pacing = StrokePacing.even,
   }) : super(repaint: progress);
 
   /// The strokes, in drawing order, and their lengths ([lengthsOf]).
@@ -202,14 +237,13 @@ class StrokesPainter extends CustomPainter {
   /// The line's width on screen, whatever the size.
   final double stroke;
 
+  final StrokePacing pacing;
+
   /// Every stroke's length, and all of them together.
-  static ({List<double> each, double total}) lengthsOf(List<Path> strokes) {
-    final each = [
-      for (final path in strokes)
-        path.computeMetrics().fold(0.0, (sum, m) => sum + m.length),
-    ];
-    return (each: each, total: each.fold(0.0, (a, b) => a + b));
-  }
+  static ({List<double> each, double total}) lengthsOf(List<Path> strokes) =>
+      strokeLengths(strokes);
+
+  static final _handTimes = Expando<List<({double start, double end})>>();
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -232,6 +266,20 @@ class StrokesPainter extends CustomPainter {
     if (t >= 1) {
       for (final path in strokes) {
         canvas.drawPath(path, paint);
+      }
+    } else if (pacing == StrokePacing.hand) {
+      final times = _handTimes[strokes] ??= handTimes(lengths.each);
+      for (final (i, path) in strokes.indexed) {
+        final (:start, :end) = times[i];
+        if (t <= start) break;
+        if (t >= end) {
+          canvas.drawPath(path, paint);
+        } else {
+          final local = Curves.easeInOutSine.transform(
+            (t - start) / (end - start),
+          );
+          canvas.drawPath(_part(path, lengths.each[i] * local), paint);
+        }
       }
     } else {
       var left = lengths.total * t;
@@ -269,10 +317,12 @@ class StrokesPainter extends CustomPainter {
       old.box != box ||
       old.progress != progress ||
       old.color != color ||
-      old.stroke != stroke;
+      old.stroke != stroke ||
+      old.pacing != pacing;
 }
 
-/// A topic's drawing, in the accent's ink, drawn as far as [progress].
+/// A topic's drawing, in the accent's ink, drawn as far as [progress]; one
+/// the app doesn't know draws nothing.
 class TopicDrawingView extends StatelessWidget {
   const TopicDrawingView({
     super.key,
@@ -281,7 +331,7 @@ class TopicDrawingView extends StatelessWidget {
     this.stroke = 1.4,
   });
 
-  final TopicDrawing drawing;
+  final String drawing;
   final Animation<double> progress;
   final double stroke;
 

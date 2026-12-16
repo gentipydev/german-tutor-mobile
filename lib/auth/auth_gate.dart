@@ -20,6 +20,7 @@ import '../live/voice_clip.dart';
 import '../notebook/notebook_store.dart';
 import '../placement/placement_record.dart';
 import '../settings/settings_store.dart';
+import '../topics/topic_models.dart';
 import '../topics/topic_store.dart';
 import '../screens/live_tutor_screen.dart';
 import '../screens/mic_screen.dart';
@@ -349,6 +350,10 @@ class _AuthGateState extends State<AuthGate> {
   /// conversation by itself: the learner tapped the orb to talk, and the
   /// mic is allowed now. Only for the switch that brings it about.
   bool _startOnOpen = false;
+
+  /// The topic the next conversation is about ("Diskutier es live" in
+  /// Themen), until a conversation has started with it.
+  String? _callTopic;
 
   /// The learner's level, for the mic page's English: their onboarding
   /// answer, or the backend's.
@@ -741,10 +746,26 @@ class _AuthGateState extends State<AuthGate> {
     setState(() => _topics = false);
   }
 
+  /// "Diskutier es live mit {tutor}" on a preparation's Fertig: the topics
+  /// page leaves, the tutor page comes with him on his stage (the menu
+  /// closed), and starts the usual conversation by itself, about [topic]
+  /// (the backend adds one line about it to his instructions).
+  void _discuss(Topic topic) {
+    if (!_topics || !mounted) return;
+    _nico.handedOverPlace = null;
+    setState(() {
+      _topics = false;
+      _callTopic = topic.id;
+      _startOnOpen = true;
+    });
+    _endHandOver();
+  }
+
   /// Forgets the topics (a sign-in, a sign-out): the next learner never sees
   /// this one's results.
   void _dropTopics() {
     _topics = false;
+    _callTopic = null;
     final store = _topicsStore;
     _topicsStore = null;
     if (store != null) Timer(_storeGone, store.dispose);
@@ -866,9 +887,14 @@ class _AuthGateState extends State<AuthGate> {
     final data = widget.data;
     if (data == null) return;
     unawaited(
-      data.claim(user).then((_) {}, onError: (Object e) {
-        debugPrint('AuthGate: the phone\'s data: $e');
-      }),
+      data
+          .claim(user)
+          .then(
+            (_) {},
+            onError: (Object e) {
+              debugPrint('AuthGate: the phone\'s data: $e');
+            },
+          ),
     );
   }
 
@@ -1016,6 +1042,9 @@ class _AuthGateState extends State<AuthGate> {
             key: const ValueKey('topics'),
             store: _topicsStore!,
             onClose: _closeTopics,
+            level: _level,
+            tutorName: _tutor.name,
+            onDiscuss: _discuss,
             arrival: TopicsArrival.fromCard,
             random: widget.hooks.topicsRandom?.call(),
           );
@@ -1030,6 +1059,8 @@ class _AuthGateState extends State<AuthGate> {
             onMicNeeded: _openMic,
             micAccess: widget.hooks.mic,
             startOnOpen: _startOnOpen,
+            topic: _callTopic,
+            onTopicTaken: () => _callTopic = null,
             help: _level == CefrLevel.a0 || _level == CefrLevel.a1,
             session: widget.hooks.tutorSession,
           );
