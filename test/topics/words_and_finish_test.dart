@@ -6,7 +6,9 @@ import 'package:german_tutor_mobile/widgets/notebook/notebook_parts.dart';
 import 'package:german_tutor_mobile/widgets/topics/finish_view.dart';
 import 'package:german_tutor_mobile/widgets/topics/score_ring.dart';
 import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
+import 'package:german_tutor_mobile/widgets/light.dart';
 import 'package:german_tutor_mobile/widgets/topics/word_cards.dart';
+import 'package:german_tutor_mobile/widgets/topics/word_drawings.dart';
 
 import 'topic_harness.dart';
 
@@ -285,6 +287,118 @@ void main() {
             .value,
         1,
       );
+    });
+
+    testWidgets('picture before translation: the drawing draws itself, then '
+        'the meaning fades in', (tester) async {
+      await open(tester);
+      await tester.tap(find.text('Brezel'));
+      await tester.pump();
+      await frames(tester, FocusPlate.grow.inMilliseconds + 50);
+      final drawing = find.descendant(
+        of: find.byType(FocusPlate),
+        matching: find.byType(WordDrawingView),
+      );
+      expect(drawing, findsOneWidget);
+      double drawn() => tester.widget<WordDrawingView>(drawing).progress.value;
+      double meaning() => tester
+          .widget<FadeTransition>(
+            find
+                .ancestor(
+                  of: find.text('pretzel'),
+                  matching: find.byType(FadeTransition),
+                )
+                .first,
+          )
+          .opacity
+          .value;
+      final time = WordDrawings.drawTime('pretzel').inMilliseconds;
+      await frames(tester, time ~/ 2);
+      expect(drawn(), inExclusiveRange(0, 1));
+      expect(meaning(), 0);
+      await frames(tester, time ~/ 2 + 50);
+      expect(drawn(), 1);
+      await frames(tester, FocusPlate.beat.inMilliseconds + 600);
+      expect(meaning(), 1);
+    });
+
+    testWidgets('an opened word keeps its finished drawing in its tile\'s '
+        'corner', (tester) async {
+      await open(tester);
+      WordTile tile(String word) => tester.widget<WordTile>(
+        find
+            .ancestor(of: find.text(word), matching: find.byType(WordTile))
+            .first,
+      );
+      expect(tile('Brezel').opened, isFalse);
+      expect(
+        find.descendant(
+          of: find.ancestor(
+            of: find.text('Brezel'),
+            matching: find.byType(WordTile),
+          ),
+          matching: find.byType(WordDrawingView),
+        ),
+        findsNothing,
+      );
+      await tester.tap(find.text('Brezel'));
+      await tester.pump();
+      await frames(tester, 900);
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pump();
+      await frames(tester, 800);
+      expect(tile('Brezel').opened, isTrue);
+      expect(
+        find.descendant(
+          of: find.ancestor(
+            of: find.text('Brezel'),
+            matching: find.byType(WordTile),
+          ),
+          matching: find.byType(WordDrawingView),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('every word opened: one ring of light passes over the grid, '
+        'once', (tester) async {
+      await open(tester);
+      double light() =>
+          (tester
+                      .widget<CustomPaint>(
+                        find.byWidgetPredicate(
+                          (w) =>
+                              w is CustomPaint && w.painter is LightWavePainter,
+                        ),
+                      )
+                      .painter!
+                  as LightWavePainter)
+              .progress
+              .value;
+      // The first word, then on through all of them on the plate.
+      await tester.tap(find.text('Kuchen'));
+      await tester.pump();
+      await frames(tester, 900);
+      for (var i = 1; i < words.words.length; i++) {
+        await tester.tap(find.byIcon(Icons.chevron_right_rounded));
+        await tester.pump();
+        await frames(tester, 300);
+      }
+      expect(light(), 0); // not under the plate
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pump();
+      await frames(tester, 900);
+      expect(light(), greaterThan(0));
+      await frames(tester, 2000);
+      expect(light(), 1); // passed
+      // Again on the plate and back: no second one.
+      await tester.tap(find.text('Kuchen'));
+      await tester.pump();
+      await frames(tester, 900);
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pump();
+      await frames(tester, 900);
+      expect(light(), 1);
     });
 
     testWidgets('"Weiter" goes on at any time', (tester) async {
