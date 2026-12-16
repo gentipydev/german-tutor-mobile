@@ -127,6 +127,25 @@ class VoiceClip {
   /// first sound up to 190 ms before it was heard.
   static const startDelay = Duration(milliseconds: 100);
 
+  /// Whether a clip played again starts afresh (its player released and
+  /// given the clip again) rather than sought back to 0: on Android.
+  ///
+  /// Android's MediaPlayer, sought to 0 in an AAC clip, starts decoding at
+  /// the packet that holds 0 and skips the encoder's whole start-up again
+  /// from there: the clip played again without its first 85 ms (two AAC
+  /// frames; measured on an Android 16 emulator, 2026-12-16), and its first
+  /// word with it where that comes early ("Genau!" at 41 ms). Started
+  /// afresh, every play is a first play, which starts at the clip's first
+  /// sample. iOS plays a clip sought to 0 from its first sample (the same
+  /// day, on the simulator) and goes on doing so.
+  @visibleForTesting
+  static bool get restartsAfresh =>
+      debugRestartsAfresh ?? defaultTargetPlatform == TargetPlatform.android;
+
+  /// Overrides [restartsAfresh] in tests.
+  @visibleForTesting
+  static bool? debugRestartsAfresh;
+
   /// The position heard when the player reports [reported], [sincePlay]
   /// after it was told to play.
   ///
@@ -212,7 +231,20 @@ class VoiceClip {
     try {
       if (_played) {
         await player.setVolume(1);
-        await player.seek(Duration.zero);
+        if (restartsAfresh) {
+          await player.release();
+          await player.setSource(AssetSource(asset));
+          // Stopped, played again or gone while it got ready: not ours.
+          if (run != _run || _disposed) return;
+          // Counted from now, as on a first play: the player was only just
+          // told to play.
+          _clock
+            ..reset()
+            ..start();
+          _lastTick = Duration.zero;
+        } else {
+          await player.seek(Duration.zero);
+        }
       }
       _played = true;
       await player.resume();

@@ -212,6 +212,57 @@ void main() {
       await voice.dispose();
       await probe.dispose();
     });
+
+    // VoiceClip.restartsAfresh: Android's MediaPlayer, sought back to 0 in
+    // an AAC clip, played it again without its first 85 ms.
+    test('a clip stopped while it gets ready again stays stopped', () async {
+      VoiceClip.debugRestartsAfresh = true;
+      addTearDown(() => VoiceClip.debugRestartsAfresh = null);
+      final voice = VoiceClip('audio/placement/r_genau.m4a', TutorLipSync());
+      expect(await voice.load(), isTrue);
+      await voice.play();
+      await voice.stop();
+      players.calls.clear();
+      final replay = voice.play();
+      await voice.stop();
+      await replay;
+      expect(players.calls, contains('setSourceUrl'));
+      expect(players.calls.last, isNot('resume'));
+      expect(players.calls.where((c) => c == 'resume'), isEmpty);
+      await voice.dispose();
+    });
+
+    for (final afresh in [true, false]) {
+      test(
+        'plays a clip again ${afresh ? 'afresh (Android)' : 'from 0 (iOS)'}',
+        () async {
+          VoiceClip.debugRestartsAfresh = afresh;
+          addTearDown(() => VoiceClip.debugRestartsAfresh = null);
+          const clip = 'audio/placement/r_genau.m4a';
+          final voice = VoiceClip(clip, TutorLipSync());
+          expect(await voice.load(), isTrue);
+          await voice.play();
+          await voice.stop();
+          players.calls.clear();
+          await voice.play();
+          await voice.stop();
+          if (afresh) {
+            expect(
+              players.calls,
+              containsAllInOrder(['release', 'setSourceUrl', 'resume']),
+            );
+            expect(players.calls, isNot(contains('seek')));
+            expect(players.sources, hasLength(2));
+            expect(players.sources.last, endsWith('/$clip'));
+          } else {
+            expect(players.calls, containsAllInOrder(['seek', 'resume']));
+            expect(players.calls, isNot(contains('release')));
+            expect(players.sources, hasLength(1));
+          }
+          await voice.dispose();
+        },
+      );
+    }
   });
 }
 
@@ -219,6 +270,9 @@ void main() {
 /// given and says it's prepared; the asset cache writes to a temp folder.
 class _FakePlayers {
   final sources = <String>[];
+
+  /// Every call the players made, by method name.
+  final calls = <String>[];
   late final Directory _tmp;
   late final AudioCache _cache;
 
@@ -245,6 +299,7 @@ class _FakePlayers {
     _messenger.setMockMethodCallHandler(_channel, (call) async {
       final args = (call.arguments as Map).cast<String, Object?>();
       final id = args['playerId'] as String;
+      calls.add(call.method);
       switch (call.method) {
         case 'create':
           _messenger.setMockStreamHandler(
@@ -258,6 +313,10 @@ class _FakePlayers {
               'event': 'audio.onPrepared',
               'value': true,
             }),
+          );
+        case 'seek':
+          scheduleMicrotask(
+            () => _sinks[id]?.success({'event': 'audio.onSeekComplete'}),
           );
         case 'getCurrentPosition' || 'getDuration':
           return 0;
