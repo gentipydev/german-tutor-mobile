@@ -63,10 +63,9 @@ void main() {
     final store = TopicStore(app().topicsFor('mia'), ownerId: 'mia');
     await store.load();
     await idle();
-    expect(
-      store.list!.topics.map((t) => t.id),
-      [for (final t in backend.content) t['id']],
-    );
+    expect(store.list!.topics.map((t) => t.id), [
+      for (final t in backend.content) t['id'],
+    ]);
     expect(store.detailOf('arzt')!.steps, isNotEmpty);
     expect(backend.calls, [
       'GET /v1/content/topics',
@@ -120,6 +119,36 @@ void main() {
       store.dispose();
     },
   );
+
+  test('the content is asked for in both formats (v2); a topic in a format '
+      'this app doesn\'t know is left out, the rest shown', () async {
+    backend.content = [
+      ...backend.content,
+      {
+        ...backend.content.first,
+        'id': 'later',
+        'format': 'roleplay',
+        'title_de': 'Später',
+      },
+    ];
+    final data = app();
+    final store = TopicStore(data.topicsFor('mia'), ownerId: 'mia');
+    await store.load();
+    final asked = backend.requests.firstWhere(
+      (r) => r.url.path == '/v1/content/topics',
+    );
+    expect(asked.url.queryParameters['v'], '2');
+    final ids = store.list!.topics.map((t) => t.id).toList();
+    expect(ids, isNot(contains('later')));
+    expect(ids, hasLength(backend.content.length - 1));
+    // Kept on the phone and read back the same: still without it.
+    store.dispose();
+    backend.reachable = false;
+    final later = TopicStore(app().topicsFor('mia'), ownerId: 'mia');
+    await later.load();
+    expect(later.list!.topics.map((t) => t.id), ids);
+    later.dispose();
+  });
 
   test('a finished training shows at once, goes later offline, and the backend\'s fold wins', () async {
     final data = app();

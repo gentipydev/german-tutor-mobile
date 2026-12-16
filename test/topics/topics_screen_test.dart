@@ -268,6 +268,28 @@ void main() {
     expect(page.closed, [1]);
   });
 
+  testWidgets('back with a word\'s plate open: the plate closes first, then '
+      'the training, then the page', (tester) async {
+    final page = await _open(tester);
+    await _openTopic(tester, 'Beim Bäcker');
+    await frames(tester, 1200);
+    await tester.tap(find.text('Brezel'));
+    await tester.pump();
+    await frames(tester, 900);
+    expect(find.byType(FocusPlate), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await frames(tester, 800);
+    expect(find.byType(FocusPlate), findsNothing);
+    expect(find.byType(WordsStepView), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await frames(tester, 800);
+    expect(find.byType(TrainingView), findsNothing);
+    expect(page.closed, isEmpty);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(page.closed, [1]);
+  });
+
   testWidgets('the arrow leaves the page', (tester) async {
     final page = await _open(tester);
     await tester.tap(find.byTooltip('Zurück'));
