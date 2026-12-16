@@ -30,7 +30,7 @@ final nico = Tutor(
     ),
     invitation: const InvitationLine(
       text: Invitation.text,
-      clip: 'audio/greetings/alone/invite.wav',
+      clip: 'audio/greetings/alone/invite.m4a',
       mouth: Invitation.mouth,
       google: Invitation.google,
       facebook: Invitation.facebook,
@@ -86,8 +86,8 @@ final nico = Tutor(
 /// The carousel's greetings, word by word ("Hallo! Ich bin Nico."): the
 /// forced alignment of each clip, as in spoken_words.dart.
 const _greetingWords = <String, List<int>>{
-  'audio/greetings/alone/guten_morgen.wav': [40, 262, 1070, 1231, 1373],
-  'audio/greetings/alone/hallo.wav': [41, 672, 834, 997],
-  'audio/greetings/alone/guten_abend.wav': [40, 384, 1273, 1474, 1656],
-  'audio/greetings/alone/noch_wach.wav': [61, 405, 588, 1175, 1276, 1398],
+  'audio/greetings/alone/guten_morgen.m4a': [40, 262, 1070, 1231, 1373],
+  'audio/greetings/alone/hallo.m4a': [41, 672, 834, 997],
+  'audio/greetings/alone/guten_abend.m4a': [40, 384, 1273, 1474, 1656],
+  'audio/greetings/alone/noch_wach.m4a': [61, 405, 588, 1175, 1276, 1398],
 };

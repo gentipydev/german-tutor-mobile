@@ -23,7 +23,7 @@ void main() {
 void _lines(Tutor tutor) {
   final script = tutor.lines.placement;
   OnboardingLine byName(String name) =>
-      script.all.singleWhere((line) => line.clip.endsWith('/$name.wav'));
+      script.all.singleWhere((line) => line.clip.endsWith('/$name.m4a'));
 
   // The lines that may carry English for A0 and A1: the offer and its
   // answers, and his estimate. A card's question or a reaction never does.
@@ -62,7 +62,7 @@ void _lines(Tutor tutor) {
       if (item.hasOwnPrompt) {
         expect(
           script.promptFor(item).clip,
-          '${tutor.clips}/placement/${item.id}.wav',
+          '${tutor.clips}/placement/${item.id}.m4a',
         );
       }
     }
@@ -131,7 +131,7 @@ void _lines(Tutor tutor) {
         line.mouth,
         last: _question(line) ? TutorViseme.closed : TutorViseme.wide,
         // Emma's "Stimmt!" is a third hummed mm.
-        shutShare: line.clip == 'audio/emma/placement/r_stimmt.wav'
+        shutShare: line.clip == 'audio/emma/placement/r_stimmt.m4a'
             ? 0.45
             : 0.25,
       );

@@ -21,7 +21,7 @@ const emmaMic = MicScript(
 const _ask = OnboardingLine(
   text: 'Gleich sprechen wir zusammen… dafür brauche ich dein Mikrofon.',
   hint: "We'll talk in a moment… for that I need your microphone.",
-  clip: 'audio/emma/mic/ask.wav',
+  clip: 'audio/emma/mic/ask.m4a',
   chipsAt: 3260,
   end: 3880,
   face: [
@@ -78,7 +78,7 @@ const _ask = OnboardingLine(
 const _say = OnboardingLine(
   text: 'Sag mal: „Hallo, Emma!“',
   hint: 'Say: “Hallo, Emma!”',
-  clip: 'audio/emma/mic/say.wav',
+  clip: 'audio/emma/mic/say.m4a',
   end: 1940,
   face: [
     FaceCue(0, mood: TutorMood.encouraging),
@@ -106,7 +106,7 @@ const _say = OnboardingLine(
 const _heard = OnboardingLine(
   text: 'Super… ich höre dich gut!',
   hint: 'Great… I can hear you well!',
-  clip: 'audio/emma/mic/heard.wav',
+  clip: 'audio/emma/mic/heard.m4a',
   end: 2360,
   face: [
     FaceCue(0, mood: TutorMood.encouraging),
@@ -137,7 +137,7 @@ const _heard = OnboardingLine(
 const _quiet = OnboardingLine(
   text: 'Hmm… ich höre dich noch nicht. Versuche es noch einmal!',
   hint: "Hmm… I can't hear you yet. Try again!",
-  clip: 'audio/emma/mic/quiet.wav',
+  clip: 'audio/emma/mic/quiet.m4a',
   chipsAt: 2520,
   end: 3840,
   face: [
@@ -187,7 +187,7 @@ const _denied = OnboardingLine(
       'Kein Problem! Du kannst das Mikrofon später in den '
       'Einstellungen erlauben.',
   hint: 'No problem! You can allow the microphone later in Settings.',
-  clip: 'audio/emma/mic/denied.wav',
+  clip: 'audio/emma/mic/denied.m4a',
   chipsAt: 3390,
   end: 4660,
   face: [
@@ -251,7 +251,7 @@ const _off = OnboardingLine(
       'Dein Mikrofon ist noch aus… du kannst es in den Einstellungen '
       'anschalten.',
   hint: 'Your microphone is still off… you can turn it on in Settings.',
-  clip: 'audio/emma/mic/off.wav',
+  clip: 'audio/emma/mic/off.m4a',
   chipsAt: 3860,
   end: 5280,
   face: [

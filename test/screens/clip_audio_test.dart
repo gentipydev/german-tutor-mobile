@@ -1,5 +1,7 @@
 // Every recorded clip as the recorder's build leaves it (2026-12-10, the
-// clean pass: german-tutor-backend/scripts/record_greetings.py): one loudness
+// clean pass: german-tutor-backend/scripts/record_greetings.py), read from its
+// WAV master in audio_masters/ (the app plays the AAC made from it,
+// test/audio/clip_files_test.dart): one loudness
 // from the first greeting to the last placement line, no pause over 550 ms,
 // soft ends, nothing near full scale.
 //
@@ -15,6 +17,8 @@ import 'package:german_tutor_mobile/live/voice_clip.dart';
 import 'package:german_tutor_mobile/tutors/tutor.dart';
 import 'package:german_tutor_mobile/tutors/tutors.dart';
 
+import '../audio/masters.dart';
+
 /// The recorder's LEVEL: the speech RMS every clip is brought to.
 const _level = 2540.1;
 
@@ -23,9 +27,7 @@ const _longestPauseMs = 550;
 
 class _Clip {
   _Clip(String asset) {
-    final (rate, bytes) = pcm16MonoFromWav(
-      File('assets/$asset').readAsBytesSync(),
-    );
+    final (rate, bytes) = pcm16MonoFromWav(masterBytes(asset));
     this.rate = rate;
     samples = Int16List.sublistView(bytes);
   }
@@ -99,10 +101,20 @@ void _clips(Tutor tutor) {
     final there = {
       for (final part in ['greetings', 'onboarding', 'mic', 'placement'])
         for (final file in Directory('$folder/$part').listSync(recursive: true))
-          if (file.path.endsWith('.wav')) file.path,
+          if (file.path.endsWith('.m4a')) file.path,
     };
     expect(there, {
       for (final clip in [...clips, ...alone]) 'assets/$clip',
+    });
+    final masters = {
+      for (final part in ['greetings', 'onboarding', 'mic', 'placement'])
+        for (final file in Directory(
+          masterOf('${tutor.clips}/$part/x.m4a').replaceFirst('/x.wav', ''),
+        ).listSync(recursive: true))
+          if (file.path.endsWith('.wav')) file.path,
+    };
+    expect(masters, {
+      for (final clip in [...clips, ...alone]) masterOf(clip),
     });
   });
 

@@ -1,12 +1,13 @@
 // The checks every hand-timed mouth must pass against its recording, shared
 // by the greetings' and onboarding's guard tests.
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/live/viseme_track.dart';
 import 'package:german_tutor_mobile/live/voice_analyzer.dart';
 import 'package:german_tutor_mobile/live/voice_clip.dart';
 import 'package:german_tutor_mobile/widgets/tutor_lip_sync.dart';
+
+import '../audio/masters.dart';
 
 /// Shapes the mouth makes while talking (not resting or closed).
 const talkingShapes = {
@@ -19,11 +20,11 @@ const talkingShapes = {
   TutorViseme.ee,
 };
 
-/// A clip's 10 ms frames, and what counts as sound in it: louder than 8 %
-/// of its loud end (95th percentile).
+/// A clip's 10 ms frames, read from its WAV master (the frames the app
+/// ships with it: test/audio/clip_files_test.dart), and what counts as sound
+/// in it: louder than 8 % of its loud end (95th percentile).
 class ClipFrames {
-  ClipFrames(String asset)
-    : frames = VoiceClip.analyse(File('assets/$asset').readAsBytesSync()) {
+  ClipFrames(String asset) : frames = VoiceClip.analyse(masterBytes(asset)) {
     final sorted = [for (final f in frames) f.rms]..sort();
     final floor = sorted[(sorted.length * 0.95).floor()] * 0.08;
     loud = [for (final f in frames) f.rms > floor];

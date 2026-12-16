@@ -3,7 +3,7 @@
 
 /// When each word of Emma's recorded lines is heard (`TutorLines.words`).
 const emmaWordStarts = <String, List<int>>{
-  'audio/emma/onboarding/bridge.wav': [
+  'audio/emma/onboarding/bridge.m4a': [
     40,
     441,
     621,
@@ -13,7 +13,7 @@ const emmaWordStarts = <String, List<int>>{
     2364,
     2665,
   ],
-  'audio/emma/onboarding/level.wav': [
+  'audio/emma/onboarding/level.m4a': [
     81,
     222,
     624,
@@ -23,9 +23,9 @@ const emmaWordStarts = <String, List<int>>{
     1994,
     2135,
   ],
-  'audio/emma/onboarding/goals.wav': [60, 484, 887, 1089, 1492, 1673, 1915],
-  'audio/emma/onboarding/style.wav': [101, 283, 668, 810, 972],
-  'audio/emma/onboarding/level_a0.wav': [
+  'audio/emma/onboarding/goals.m4a': [60, 484, 887, 1089, 1492, 1673, 1915],
+  'audio/emma/onboarding/style.m4a': [101, 283, 668, 810, 972],
+  'audio/emma/onboarding/level_a0.m4a': [
     60,
     1088,
     1249,
@@ -36,7 +36,7 @@ const emmaWordStarts = <String, List<int>>{
     2679,
     3002,
   ],
-  'audio/emma/onboarding/level_a1.wav': [
+  'audio/emma/onboarding/level_a1.m4a': [
     100,
     1062,
     1243,
@@ -49,7 +49,7 @@ const emmaWordStarts = <String, List<int>>{
     3849,
     4310,
   ],
-  'audio/emma/onboarding/level_a2.wav': [
+  'audio/emma/onboarding/level_a2.m4a': [
     60,
     904,
     1145,
@@ -60,7 +60,7 @@ const emmaWordStarts = <String, List<int>>{
     2712,
     3194,
   ],
-  'audio/emma/onboarding/level_b1.wav': [
+  'audio/emma/onboarding/level_b1.m4a': [
     101,
     1066,
     1247,
@@ -73,7 +73,7 @@ const emmaWordStarts = <String, List<int>>{
     3198,
     3480,
   ],
-  'audio/emma/onboarding/level_b2.wav': [
+  'audio/emma/onboarding/level_b2.m4a': [
     100,
     301,
     1065,
@@ -86,7 +86,7 @@ const emmaWordStarts = <String, List<int>>{
     3678,
     4039,
   ],
-  'audio/emma/onboarding/level_c1.wav': [
+  'audio/emma/onboarding/level_c1.m4a': [
     40,
     1465,
     1626,
@@ -99,7 +99,7 @@ const emmaWordStarts = <String, List<int>>{
     4135,
     4416,
   ],
-  'audio/emma/onboarding/goals_reply_a.wav': [
+  'audio/emma/onboarding/goals_reply_a.m4a': [
     140,
     1082,
     1322,
@@ -110,7 +110,7 @@ const emmaWordStarts = <String, List<int>>{
     3024,
     3325,
   ],
-  'audio/emma/onboarding/goals_reply_b.wav': [
+  'audio/emma/onboarding/goals_reply_b.m4a': [
     80,
     381,
     1264,
@@ -130,7 +130,7 @@ const emmaWordStarts = <String, List<int>>{
     6119,
     6460,
   ],
-  'audio/emma/onboarding/goals_reply_c.wav': [
+  'audio/emma/onboarding/goals_reply_c.m4a': [
     40,
     281,
     441,
@@ -149,7 +149,7 @@ const emmaWordStarts = <String, List<int>>{
     5395,
     5777,
   ],
-  'audio/emma/onboarding/closing.wav': [
+  'audio/emma/onboarding/closing.m4a': [
     120,
     1184,
     1505,
@@ -171,7 +171,7 @@ const emmaWordStarts = <String, List<int>>{
     6421,
     6762,
   ],
-  'audio/emma/onboarding/closing_a0.wav': [
+  'audio/emma/onboarding/closing_a0.m4a': [
     60,
     1082,
     1382,
@@ -192,7 +192,7 @@ const emmaWordStarts = <String, List<int>>{
     6731,
     7151,
   ],
-  'audio/emma/onboarding/closing_a1.wav': [
+  'audio/emma/onboarding/closing_a1.m4a': [
     160,
     1083,
     1363,
@@ -214,7 +214,7 @@ const emmaWordStarts = <String, List<int>>{
     6035,
     6697,
   ],
-  'audio/emma/onboarding/closing_a2.wav': [
+  'audio/emma/onboarding/closing_a2.m4a': [
     60,
     1222,
     1562,
@@ -232,7 +232,7 @@ const emmaWordStarts = <String, List<int>>{
     5127,
     5508,
   ],
-  'audio/emma/onboarding/closing_b1.wav': [
+  'audio/emma/onboarding/closing_b1.m4a': [
     120,
     982,
     1303,
@@ -254,7 +254,7 @@ const emmaWordStarts = <String, List<int>>{
     6233,
     6554,
   ],
-  'audio/emma/onboarding/closing_b2.wav': [
+  'audio/emma/onboarding/closing_b2.m4a': [
     120,
     361,
     1264,
@@ -276,7 +276,7 @@ const emmaWordStarts = <String, List<int>>{
     6521,
     7042,
   ],
-  'audio/emma/onboarding/closing_c1.wav': [
+  'audio/emma/onboarding/closing_c1.m4a': [
     40,
     1344,
     1625,
@@ -297,10 +297,10 @@ const emmaWordStarts = <String, List<int>>{
     6479,
     6699,
   ],
-  'audio/emma/mic/ask.wav': [60, 422, 825, 1006, 1971, 2393, 2816, 3017, 3298],
-  'audio/emma/mic/say.wav': [61, 324, 1073, 1661],
-  'audio/emma/mic/heard.wav': [161, 908, 1171, 1615, 2019],
-  'audio/emma/mic/quiet.wav': [
+  'audio/emma/mic/ask.m4a': [60, 422, 825, 1006, 1971, 2393, 2816, 3017, 3298],
+  'audio/emma/mic/say.m4a': [61, 324, 1073, 1661],
+  'audio/emma/mic/heard.m4a': [161, 908, 1171, 1615, 2019],
+  'audio/emma/mic/quiet.m4a': [
     663,
     905,
     1065,
@@ -312,7 +312,7 @@ const emmaWordStarts = <String, List<int>>{
     3237,
     3458,
   ],
-  'audio/emma/mic/denied.wav': [
+  'audio/emma/mic/denied.m4a': [
     60,
     382,
     1466,
@@ -325,7 +325,7 @@ const emmaWordStarts = <String, List<int>>{
     3494,
     4157,
   ],
-  'audio/emma/mic/off.wav': [
+  'audio/emma/mic/off.m4a': [
     60,
     321,
     964,
@@ -339,7 +339,7 @@ const emmaWordStarts = <String, List<int>>{
     3917,
     4660,
   ],
-  'audio/emma/placement/offer.wav': [
+  'audio/emma/placement/offer.m4a': [
     80,
     320,
     621,
@@ -359,7 +359,7 @@ const emmaWordStarts = <String, List<int>>{
     5327,
     5708,
   ],
-  'audio/emma/placement/intro.wav': [
+  'audio/emma/placement/intro.m4a': [
     40,
     741,
     922,
@@ -369,8 +369,8 @@ const emmaWordStarts = <String, List<int>>{
     2805,
     2986,
   ],
-  'audio/emma/placement/decline.wav': [60, 403, 1490, 1772, 2134, 2356, 2859],
-  'audio/emma/placement/result_a0.wav': [
+  'audio/emma/placement/decline.m4a': [60, 403, 1490, 1772, 2134, 2356, 2859],
+  'audio/emma/placement/result_a0.m4a': [
     60,
     181,
     482,
@@ -388,7 +388,7 @@ const emmaWordStarts = <String, List<int>>{
     4838,
     5059,
   ],
-  'audio/emma/placement/result_a1.wav': [
+  'audio/emma/placement/result_a1.m4a': [
     101,
     422,
     1407,
@@ -398,7 +398,7 @@ const emmaWordStarts = <String, List<int>>{
     3980,
     4342,
   ],
-  'audio/emma/placement/result_a2.wav': [
+  'audio/emma/placement/result_a2.m4a': [
     80,
     201,
     1325,
@@ -410,7 +410,7 @@ const emmaWordStarts = <String, List<int>>{
     4576,
     4997,
   ],
-  'audio/emma/placement/result_b1.wav': [
+  'audio/emma/placement/result_b1.m4a': [
     80,
     200,
     1222,
@@ -423,9 +423,9 @@ const emmaWordStarts = <String, List<int>>{
     4027,
     4248,
   ],
-  'audio/emma/placement/result_b2.wav': [121, 1067, 1167, 1510, 1812],
-  'audio/emma/placement/same.wav': [60, 402, 845, 1549, 1710, 2072],
-  'audio/emma/placement/higher.wav': [
+  'audio/emma/placement/result_b2.m4a': [121, 1067, 1167, 1510, 1812],
+  'audio/emma/placement/same.m4a': [60, 402, 845, 1549, 1710, 2072],
+  'audio/emma/placement/higher.m4a': [
     40,
     181,
     583,
@@ -438,20 +438,20 @@ const emmaWordStarts = <String, List<int>>{
     3259,
     3399,
   ],
-  'audio/emma/placement/lower.wav': [100, 481, 1644, 1884, 2265, 2386, 2486],
-  'audio/emma/placement/p_kaffee.wav': [100, 422, 683, 1045],
-  'audio/emma/placement/p_drei.wav': [100, 442, 602, 803],
-  'audio/emma/placement/p_hund.wav': [61, 324, 546, 830],
-  'audio/emma/placement/p_banane.wav': [101, 383, 604, 805],
-  'audio/emma/placement/p_schluessel.wav': [101, 362, 564, 745],
-  'audio/emma/placement/p_zug.wav': [141, 444, 646, 909],
-  'audio/emma/placement/t_hallo.wav': [81, 886, 1108, 1430],
-  'audio/emma/placement/t_woher.wav': [121, 565, 949],
-  'audio/emma/placement/t_trinken.wav': [101, 424, 868, 1030],
-  'audio/emma/placement/t_wochenende.wav': [40, 303, 606, 869, 1091, 1818],
-  'audio/emma/placement/t_helfen.wav': [60, 443, 584, 866, 1269],
-  'audio/emma/placement/t_warum.wav': [100, 543, 884, 1065, 1527],
-  'audio/emma/placement/t_lust.wav': [
+  'audio/emma/placement/lower.m4a': [100, 481, 1644, 1884, 2265, 2386, 2486],
+  'audio/emma/placement/p_kaffee.m4a': [100, 422, 683, 1045],
+  'audio/emma/placement/p_drei.m4a': [100, 442, 602, 803],
+  'audio/emma/placement/p_hund.m4a': [61, 324, 546, 830],
+  'audio/emma/placement/p_banane.m4a': [101, 383, 604, 805],
+  'audio/emma/placement/p_schluessel.m4a': [101, 362, 564, 745],
+  'audio/emma/placement/p_zug.m4a': [141, 444, 646, 909],
+  'audio/emma/placement/t_hallo.m4a': [81, 886, 1108, 1430],
+  'audio/emma/placement/t_woher.m4a': [121, 565, 949],
+  'audio/emma/placement/t_trinken.m4a': [101, 424, 868, 1030],
+  'audio/emma/placement/t_wochenende.m4a': [40, 303, 606, 869, 1091, 1818],
+  'audio/emma/placement/t_helfen.m4a': [60, 443, 584, 866, 1269],
+  'audio/emma/placement/t_warum.m4a': [100, 543, 884, 1065, 1527],
+  'audio/emma/placement/t_lust.m4a': [
     61,
     384,
     545,
@@ -461,7 +461,7 @@ const emmaWordStarts = <String, List<int>>{
     2099,
     2261,
   ],
-  'audio/emma/placement/t_ausgefallen.wav': [
+  'audio/emma/placement/t_ausgefallen.m4a': [
     80,
     280,
     601,
@@ -472,27 +472,27 @@ const emmaWordStarts = <String, List<int>>{
     2184,
     2805,
   ],
-  'audio/emma/placement/s_fehlt.wav': [41, 307, 635],
-  'audio/emma/placement/s_passt.wav': [81, 546, 850],
-  'audio/emma/placement/s_hier.wav': [82, 308],
-  'audio/emma/placement/s_bau.wav': [40, 343, 645],
-  'audio/emma/placement/s_jetzt.wav': [61, 263, 1052, 1275, 1497],
-  'audio/emma/placement/r_genau.wav': [82],
-  'audio/emma/placement/r_richtig.wav': [82],
-  'audio/emma/placement/r_klasse.wav': [62],
-  'audio/emma/placement/r_stimmt.wav': [102],
-  'audio/emma/placement/r_perfekt.wav': [62],
-  'audio/emma/placement/r_sehr_gut.wav': [123, 369],
-  'audio/emma/placement/w_nicht_ganz.wav': [81, 366],
-  'audio/emma/placement/w_knifflig.wav': [61, 244, 367],
-  'audio/emma/placement/w_weiter.wav': [81, 946, 1268],
-  'audio/emma/placement/u_macht_nichts.wav': [82, 410],
-  'audio/emma/placement/u_alles_gut.wav': [81, 424],
-  'audio/emma/placement/m_kniffliger.wav': [81, 465, 809],
-  'audio/emma/placement/m_letzte.wav': [102, 305, 528],
-  'audio/emma/placement/m_fertig.wav': [101, 1211, 1494],
-  'audio/emma/greetings/alone/guten_morgen.wav': [60, 521, 1644, 1824, 2065],
-  'audio/emma/greetings/alone/hallo.wav': [61, 1054, 1256, 1499],
-  'audio/emma/greetings/alone/guten_abend.wav': [60, 543, 1589, 1850, 2112],
-  'audio/emma/greetings/alone/noch_wach.wav': [100, 442, 663, 1265, 1466, 1787],
+  'audio/emma/placement/s_fehlt.m4a': [41, 307, 635],
+  'audio/emma/placement/s_passt.m4a': [81, 546, 850],
+  'audio/emma/placement/s_hier.m4a': [82, 308],
+  'audio/emma/placement/s_bau.m4a': [40, 343, 645],
+  'audio/emma/placement/s_jetzt.m4a': [61, 263, 1052, 1275, 1497],
+  'audio/emma/placement/r_genau.m4a': [82],
+  'audio/emma/placement/r_richtig.m4a': [82],
+  'audio/emma/placement/r_klasse.m4a': [62],
+  'audio/emma/placement/r_stimmt.m4a': [102],
+  'audio/emma/placement/r_perfekt.m4a': [62],
+  'audio/emma/placement/r_sehr_gut.m4a': [123, 369],
+  'audio/emma/placement/w_nicht_ganz.m4a': [81, 366],
+  'audio/emma/placement/w_knifflig.m4a': [61, 244, 367],
+  'audio/emma/placement/w_weiter.m4a': [81, 946, 1268],
+  'audio/emma/placement/u_macht_nichts.m4a': [82, 410],
+  'audio/emma/placement/u_alles_gut.m4a': [81, 424],
+  'audio/emma/placement/m_kniffliger.m4a': [81, 465, 809],
+  'audio/emma/placement/m_letzte.m4a': [102, 305, 528],
+  'audio/emma/placement/m_fertig.m4a': [101, 1211, 1494],
+  'audio/emma/greetings/alone/guten_morgen.m4a': [60, 521, 1644, 1824, 2065],
+  'audio/emma/greetings/alone/hallo.m4a': [61, 1054, 1256, 1499],
+  'audio/emma/greetings/alone/guten_abend.m4a': [60, 543, 1589, 1850, 2112],
+  'audio/emma/greetings/alone/noch_wach.m4a': [100, 442, 663, 1265, 1466, 1787],
 };

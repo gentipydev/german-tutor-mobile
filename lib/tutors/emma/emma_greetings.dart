@@ -11,7 +11,7 @@ import '../tutor_lines.dart';
 final emmaGreetings = Greetings(
   morning: Greeting(
     text: 'Guten Morgen!',
-    clip: 'audio/emma/greetings/guten_morgen.wav',
+    clip: 'audio/emma/greetings/guten_morgen.m4a',
     greeting: _gutenMorgen,
     invitation: _invitation,
     introAt: 1640,
@@ -21,7 +21,7 @@ final emmaGreetings = Greetings(
   ),
   day: Greeting(
     text: 'Hallo!',
-    clip: 'audio/emma/greetings/hallo.wav',
+    clip: 'audio/emma/greetings/hallo.m4a',
     greeting: _hallo,
     invitation: _invitation,
     introAt: 1030,
@@ -31,7 +31,7 @@ final emmaGreetings = Greetings(
   ),
   evening: Greeting(
     text: 'Guten Abend!',
-    clip: 'audio/emma/greetings/guten_abend.wav',
+    clip: 'audio/emma/greetings/guten_abend.m4a',
     greeting: _gutenAbend,
     invitation: _invitation,
     introAt: 1550,
@@ -41,7 +41,7 @@ final emmaGreetings = Greetings(
   ),
   night: Greeting(
     text: 'Na, noch wach?',
-    clip: 'audio/emma/greetings/noch_wach.wav',
+    clip: 'audio/emma/greetings/noch_wach.m4a',
     greeting: _nochWach,
     invitation: _invitation,
     introAt: 1230,
@@ -54,7 +54,7 @@ final emmaGreetings = Greetings(
 
 const emmaInvitation = InvitationLine(
   text: 'Melde dich mit Google oder Facebook an, dann können wir sprechen.',
-  clip: 'audio/emma/greetings/alone/invite.wav',
+  clip: 'audio/emma/greetings/alone/invite.m4a',
   mouth: _invitation,
   google: 790,
   facebook: 1450,
@@ -64,7 +64,7 @@ const emmaInvitation = InvitationLine(
 
 const emmaWelcome = WelcomeLine(
   text: 'Herzlich willkommen!',
-  clip: 'audio/emma/greetings/willkommen.wav',
+  clip: 'audio/emma/greetings/willkommen.m4a',
   mouth: _welcome,
   end: 1400,
 );

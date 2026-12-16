@@ -31,7 +31,7 @@ abstract final class MicLines {
   static const ask = OnboardingLine(
     text: 'Gleich sprechen wir zusammen… dafür brauche ich dein Mikrofon.',
     hint: "We'll talk in a moment… for that I need your microphone.",
-    clip: 'audio/mic/ask.wav',
+    clip: 'audio/mic/ask.m4a',
     end: 3290,
     chipsAt: 2680, // Mikrofon
     face: [
@@ -86,7 +86,7 @@ abstract final class MicLines {
   static const say = OnboardingLine(
     text: 'Sag mal: „Hallo, Nico!“',
     hint: 'Say: “Hallo, Nico!”',
-    clip: 'audio/mic/say.wav',
+    clip: 'audio/mic/say.m4a',
     end: 1960,
     face: [
       FaceCue(0, mood: TutorMood.encouraging),
@@ -117,7 +117,7 @@ abstract final class MicLines {
   static const heard = OnboardingLine(
     text: 'Super… ich höre dich gut!',
     hint: 'Great… I can hear you well!',
-    clip: 'audio/mic/heard.wav',
+    clip: 'audio/mic/heard.m4a',
     end: 1950,
     face: [
       FaceCue(0, mood: TutorMood.encouraging),
@@ -149,7 +149,7 @@ abstract final class MicLines {
   static const quiet = OnboardingLine(
     text: 'Hmm… ich höre dich noch nicht. Versuche es noch einmal!',
     hint: "Hmm… I can't hear you yet. Try again!",
-    clip: 'audio/mic/quiet.wav',
+    clip: 'audio/mic/quiet.m4a',
     end: 3580,
     chipsAt: 2430, // Versuche
     face: [
@@ -198,7 +198,7 @@ abstract final class MicLines {
         'Kein Problem! Du kannst das Mikrofon später in den '
         'Einstellungen erlauben.',
     hint: 'No problem! You can allow the microphone later in Settings.',
-    clip: 'audio/mic/denied.wav',
+    clip: 'audio/mic/denied.m4a',
     end: 3670,
     chipsAt: 2670, // Einstellungen
     face: [
@@ -264,7 +264,7 @@ abstract final class MicLines {
         'Dein Mikrofon ist noch aus… du kannst es in den Einstellungen '
         'anschalten.',
     hint: 'Your microphone is still off… you can turn it on in Settings.',
-    clip: 'audio/mic/off.wav',
+    clip: 'audio/mic/off.m4a',
     end: 4780,
     chipsAt: 3340, // Einstellungen
     face: [

@@ -5,100 +5,11 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../live/clip_frames.dart';
+import '../live/loudness_envelope.dart';
 import '../widgets/tutor_lip_sync.dart';
 
-/// A clip's loudness, 0–1, in [frame] steps, worked out from 16-bit PCM WAV
-/// bytes. It stands in for the level a live voice stream would report.
-class LoudnessEnvelope {
-  LoudnessEnvelope._(this.values);
-
-  static const frame = Duration(milliseconds: 10);
-
-  /// Levels below this, after normalising, count as silence.
-  static const gate = 0.08;
-
-  final List<double> values;
-
-  Duration get length => frame * values.length;
-
-  /// The level at [t] into the clip; 0 outside it.
-  double at(Duration t) {
-    final i = t.inMicroseconds ~/ frame.inMicroseconds;
-    return i < 0 || i >= values.length ? 0 : values[i];
-  }
-
-  static Future<LoudnessEnvelope> load(String asset) async {
-    final data = await rootBundle.load(asset);
-    return fromWav(
-      data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-    );
-  }
-
-  /// Parses a PCM16 WAV (any channel count; channels are averaged).
-  static LoudnessEnvelope fromWav(Uint8List bytes) {
-    final b = ByteData.sublistView(bytes);
-    String tag(int at) => String.fromCharCodes(bytes.sublist(at, at + 4));
-    if (bytes.length < 12 || tag(0) != 'RIFF' || tag(8) != 'WAVE') {
-      throw const FormatException('Not a WAV file');
-    }
-    int? rate, channels, bits, dataStart, dataLength;
-    var at = 12;
-    while (at + 8 <= bytes.length) {
-      final id = tag(at);
-      final size = b.getUint32(at + 4, Endian.little);
-      final body = at + 8;
-      if (id == 'fmt ') {
-        if (b.getUint16(body, Endian.little) != 1) {
-          throw const FormatException('WAV is not PCM');
-        }
-        channels = b.getUint16(body + 2, Endian.little);
-        rate = b.getUint32(body + 4, Endian.little);
-        bits = b.getUint16(body + 14, Endian.little);
-      } else if (id == 'data') {
-        dataStart = body;
-        dataLength = math.min(size, bytes.length - body);
-      }
-      at = body + size + (size.isOdd ? 1 : 0);
-    }
-    if (rate == null || dataStart == null || bits != 16) {
-      throw const FormatException('Need a 16-bit PCM WAV with data');
-    }
-    final ch = channels!;
-    final sampleCount = dataLength! ~/ (2 * ch);
-    final perFrame = rate * frame.inMicroseconds ~/ 1000000;
-    final rms = <double>[];
-    for (var start = 0; start < sampleCount; start += perFrame) {
-      final end = math.min(start + perFrame, sampleCount);
-      var sum = 0.0;
-      for (var s = start; s < end; s++) {
-        var v = 0.0;
-        for (var c = 0; c < ch; c++) {
-          v += b.getInt16(dataStart + 2 * (s * ch + c), Endian.little);
-        }
-        v /= ch * 32768;
-        sum += v * v;
-      }
-      rms.add(math.sqrt(sum / (end - start)));
-    }
-    // Normalise to the loud end of the clip (95th percentile), so one peak
-    // doesn't leave the rest of the clip barely moving the jaw.
-    final sorted = [...rms]..sort();
-    final ref = sorted.isEmpty
-        ? 0.0
-        : sorted[(sorted.length * 0.95).floor().clamp(0, sorted.length - 1)];
-    final values = [
-      for (final r in rms)
-        if (ref <= 0)
-          0.0
-        else
-          () {
-            final x = (r / ref).clamp(0.0, 1.0);
-            return x < gate ? 0.0 : math.pow(x, 0.7).toDouble();
-          }(),
-    ];
-    return LoudnessEnvelope._(values);
-  }
-}
+export '../live/loudness_envelope.dart';
 
 /// Plays the bundled recordings in turn and drives [TutorLipSync] from each
 /// one's loudness, read at the player's position so the mouth stays in sync.
@@ -107,11 +18,12 @@ class AudioLipSyncPlayer {
 
   static const defaultClips = [
     // Lingua Libre recordings (LL-Q188 deu), renamed to plain ASCII: iOS
-    // failed to load the original names with `(`, `)` and `ü`.
-    'audio/tragbare_katze.wav',
-    'audio/risikoappetit.wav',
-    'audio/ohrenentzuendung.wav',
-    'audio/klaustrophobie.wav',
+    // failed to load the original names with `(`, `)` and `ü`. Their WAV
+    // masters are in audio_masters/ (tools/audio/build_clips.py).
+    'audio/tragbare_katze.m4a',
+    'audio/risikoappetit.m4a',
+    'audio/ohrenentzuendung.m4a',
+    'audio/klaustrophobie.m4a',
   ];
 
   /// Quiet between clips, with the lips relaxed (not the talking cycle).
@@ -185,13 +97,24 @@ class AudioLipSyncPlayer {
     }
   }
 
+  /// The loudness of [clip] (a path under `assets/`), from the frames file
+  /// shipped next to it: the envelope [LoudnessEnvelope.fromWav] reads from
+  /// its WAV master.
+  static Future<LoudnessEnvelope> loadEnvelope(String clip) async {
+    final data = await rootBundle.load('assets/${FramesFile.pathOf(clip)}');
+    final file = FramesFile.decode(
+      data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+    );
+    return LoudnessEnvelope(
+      file.envelope ?? (throw FormatException('$clip has no envelope')),
+    );
+  }
+
   Future<void> _play(int run) async {
     final lipSync = _lipSync;
     if (lipSync == null || run != _run) return;
     final clip = clips[_clip];
-    final env = _envelopes[clip] ??= await LoudnessEnvelope.load(
-      'assets/$clip',
-    );
+    final env = _envelopes[clip] ??= await loadEnvelope(clip);
     if (run != _run) return;
     lipSync.set(viseme: TutorViseme.open, level: 0, held: false);
     await _player.play(AssetSource(clip));

@@ -6,9 +6,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../widgets/tutor_lip_sync.dart';
+import 'clip_frames.dart';
 import 'viseme_estimator.dart';
 import 'viseme_track.dart';
 import 'voice_analyzer.dart';
+
+export 'clip_frames.dart' show pcm16MonoFromWav;
 
 /// Something to do when a clip's playback reaches [at]: a caption, a look,
 /// a button, timed to a word of a recording whose words are known.
@@ -51,13 +54,16 @@ class CueSheet {
   void cancel() => _next = _cues.length;
 }
 
-/// A recorded line in Nico's voice (a mono PCM16 WAV under `assets/`),
+/// A recorded line in Nico's voice (an AAC `.m4a` under `assets/`, made
+/// from its WAV master in audio_masters/ by tools/audio/build_clips.py),
 /// played with his mouth following it, read at the player's position.
 ///
 /// The mouth's shapes come from the clip's hand-timed [track] when it has
 /// one; otherwise they're guessed from the sound as in a live session (the
 /// same [VoiceAnalyzer] and [VisemeEstimator]). Either way, how far it opens
-/// follows the voice's loudness.
+/// follows the voice's loudness. The frames for both come with the clip
+/// ([FramesFile], `<clip>.frames`): its master's, as [analyse] reads them,
+/// so nothing is decoded on the phone.
 ///
 /// [play]'s cues run off the same position, so whatever is timed to his
 /// words stays with his voice even when the sound starts late. The position
@@ -136,7 +142,7 @@ class VoiceClip {
     return counted < -outputLag ? counted : -outputLag;
   }
 
-  /// The path under `assets/`, e.g. `audio/greetings/hallo.wav`.
+  /// The path under `assets/`, e.g. `audio/greetings/hallo.m4a`.
   final String asset;
 
   final TutorLipSync lipSync;
@@ -159,15 +165,15 @@ class VoiceClip {
   bool _disposed = false;
   int _run = 0;
 
-  /// Reads and analyses the clip, and readies the player. False if it
-  /// can't play.
+  /// Reads the clip's frames and readies the player. False if it can't
+  /// play.
   Future<bool> load() async {
     try {
-      final data = await rootBundle.load('assets/$asset');
-      final frames = await compute(
-        analyse,
+      final data = await rootBundle.load('assets/${FramesFile.pathOf(asset)}');
+      final frames = FramesFile.decode(
         data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-      );
+      ).voice;
+      if (frames == null) throw FormatException('$asset has no voice frames');
       if (_disposed) return false;
       _frames = frames;
       final player = _player = AudioPlayer();
@@ -352,44 +358,10 @@ class VoiceClip {
     await player?.dispose();
   }
 
-  /// The clip's voice frames, from WAV [bytes]. Runs off the UI isolate
-  /// (see [load]).
+  /// The clip's voice frames, from its WAV master's [bytes]: what
+  /// tools/audio/build_clips.py ships next to the clip, and [load] reads.
   static List<VoiceFrame> analyse(Uint8List bytes) {
     final (rate, pcm) = pcm16MonoFromWav(bytes);
-    return VoiceAnalyzer(sampleRate: rate).addBytes(pcm);
+    return voiceFramesOf(rate, pcm);
   }
-}
-
-/// The sample rate and the PCM16 samples of a mono 16-bit PCM WAV.
-(int, Uint8List) pcm16MonoFromWav(Uint8List bytes) {
-  final b = ByteData.sublistView(bytes);
-  String tag(int at) => String.fromCharCodes(bytes.sublist(at, at + 4));
-  if (bytes.length < 12 || tag(0) != 'RIFF' || tag(8) != 'WAVE') {
-    throw const FormatException('Not a WAV file');
-  }
-  int? rate;
-  Uint8List? data;
-  var at = 12;
-  while (at + 8 <= bytes.length) {
-    final id = tag(at);
-    final size = b.getUint32(at + 4, Endian.little);
-    final body = at + 8;
-    if (id == 'fmt ') {
-      final format = b.getUint16(body, Endian.little);
-      final channels = b.getUint16(body + 2, Endian.little);
-      final bits = b.getUint16(body + 14, Endian.little);
-      if (format != 1 || channels != 1 || bits != 16) {
-        throw const FormatException('Need a mono 16-bit PCM WAV');
-      }
-      rate = b.getUint32(body + 4, Endian.little);
-    } else if (id == 'data') {
-      final end = math.min(body + size, bytes.length);
-      data = Uint8List.sublistView(bytes, body, end - (end - body) % 2);
-    }
-    at = body + size + (size.isOdd ? 1 : 0);
-  }
-  if (rate == null || data == null) {
-    throw const FormatException('WAV has no format or no data');
-  }
-  return (rate, data);
 }

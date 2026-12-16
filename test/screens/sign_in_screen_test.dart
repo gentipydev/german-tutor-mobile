@@ -327,7 +327,7 @@ void main() {
     testWidgets('at $hour:00 he says it out loud ($clip), a beat after he '
         'sees you', (tester) async {
       final voice = await _openWithVoice(tester, hour: hour);
-      expect(voice.asset, 'audio/greetings/$clip.wav');
+      expect(voice.asset, 'audio/greetings/$clip.m4a');
       expect(voice.lipSync, same(_face(tester).lipSync));
       // His mouth follows the clip's own hand-timed shapes.
       final greeting = Greeting.all.singleWhere((g) => g.clip == voice.asset);

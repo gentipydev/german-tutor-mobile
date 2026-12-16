@@ -2,7 +2,6 @@
 // as the app does it: VoiceClip.follow at 60 frames a second, then the mouth
 // once per frame. First the mixer (when the jaw and lips move), then the
 // five pictures that show it.
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/live/viseme_track.dart';
@@ -14,6 +13,8 @@ import 'package:german_tutor_mobile/screens/onboarding_lines.dart';
 import 'package:german_tutor_mobile/screens/placement_lines.dart';
 import 'package:german_tutor_mobile/widgets/tutor_character.dart';
 import 'package:german_tutor_mobile/widgets/tutor_mouth.dart';
+
+import '../audio/masters.dart';
 
 const _frame = Duration(microseconds: 16667);
 const _dt = 1 / 60;
@@ -37,7 +38,7 @@ List<_Moment> _play(
   double warmth = 0,
 }) {
   final lipSync = TutorLipSync()..lead = MouthMixer.lead;
-  final frames = VoiceClip.analyse(File('assets/$asset').readAsBytesSync());
+  final frames = VoiceClip.analyse(masterBytes(asset));
   final clip = VoiceClip(asset, lipSync, track: track)..frames = frames;
   final length = VoiceAnalyzer.frame * frames.length;
   final mixer = MouthMixer();
@@ -99,7 +100,7 @@ List<_Shown> _pictures(
   Duration tail = const Duration(milliseconds: 3000),
 }) {
   final lipSync = TutorLipSync()..lead = MouthMixer.lead;
-  final frames = VoiceClip.analyse(File('assets/$asset').readAsBytesSync());
+  final frames = VoiceClip.analyse(masterBytes(asset));
   final clip = VoiceClip(asset, lipSync, track: track)..frames = frames;
   final length = VoiceAnalyzer.frame * frames.length;
   final mouth = FlexMouth();

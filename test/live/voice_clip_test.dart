@@ -107,7 +107,7 @@ void main() {
     test('sets the clip\'s shapes, 90 ms ahead; the voice sets the jaw', () {
       final lipSync = TutorLipSync();
       expect(lipSync.lead, MouthMixer.lead);
-      final clip = VoiceClip('x.wav', lipSync, track: track)
+      final clip = VoiceClip('x.m4a', lipSync, track: track)
         ..frames = VoiceClip.analyse(_wav([..._silence(100), ..._tone(400)]));
       const tick = Duration(milliseconds: 16);
       clip.follow(Duration.zero, tick); // shows 90 ms
@@ -125,7 +125,7 @@ void main() {
 
     test('runs ahead of the sound by the lead the face asks for', () {
       final lipSync = TutorLipSync()..lead = const Duration(milliseconds: 40);
-      final clip = VoiceClip('x.wav', lipSync, track: track)
+      final clip = VoiceClip('x.m4a', lipSync, track: track)
         ..frames = VoiceClip.analyse(_wav([..._silence(100), ..._tone(400)]));
       const tick = Duration(milliseconds: 16);
       clip.follow(const Duration(milliseconds: 50), tick); // shows 90 ms
@@ -152,7 +152,8 @@ void main() {
       // The hand-over is seamless at the measured start: 65 ms in, 0 or 1 ms
       // reported are the same moment.
       expect(
-        (VoiceClip.heardAt(ms, ms * 66) - VoiceClip.heardAt(Duration.zero, ms * 65))
+        (VoiceClip.heardAt(ms, ms * 66) -
+                VoiceClip.heardAt(Duration.zero, ms * 65))
             .inMilliseconds
             .abs(),
         lessThanOrEqualTo(1),
@@ -162,7 +163,7 @@ void main() {
     test('before the first sample is heard the mouth rests', () {
       final lipSync = TutorLipSync();
       final frames = VoiceClip.analyse(_wav([..._silence(60), ..._tone(400)]));
-      final clip = VoiceClip('x.wav', lipSync, track: track)..frames = frames;
+      final clip = VoiceClip('x.m4a', lipSync, track: track)..frames = frames;
       var cued = false;
       clip.cues = [ClipCue(Duration.zero, () => cued = true)];
       const tick = Duration(milliseconds: 16);
@@ -184,16 +185,22 @@ void main() {
       ]);
       final lipSync = TutorLipSync(); // the face's own lead, 90 ms
       final frames = VoiceClip.analyse(_wav([..._silence(100), ..._tone(500)]));
-      final clip = VoiceClip('x.wav', lipSync, track: held)..frames = frames;
+      final clip = VoiceClip('x.m4a', lipSync, track: held)..frames = frames;
       const tick = Duration(milliseconds: 16);
       clip.follow(const Duration(milliseconds: 200), tick); // 290: still open
       expect(lipSync.viseme, TutorViseme.open);
-      clip.follow(const Duration(milliseconds: 215), tick); // 305: his lips close
+      clip.follow(
+        const Duration(milliseconds: 215),
+        tick,
+      ); // 305: his lips close
       expect(lipSync.viseme, TutorViseme.bmp);
       // A lead before the wide (270) they would part; they are held.
       clip.follow(const Duration(milliseconds: 280), tick);
       expect(lipSync.viseme, TutorViseme.bmp);
-      clip.follow(const Duration(milliseconds: 310), tick); // 355 is still the m
+      clip.follow(
+        const Duration(milliseconds: 310),
+        tick,
+      ); // 355 is still the m
       expect(lipSync.viseme, TutorViseme.bmp);
       clip.follow(const Duration(milliseconds: 316), tick); // 361: they part
       expect(lipSync.viseme, TutorViseme.wide);
@@ -205,7 +212,7 @@ void main() {
     test('says which shape comes next, 50 ms on; guessing, it can\'t', () {
       final lipSync = TutorLipSync()..lead = const Duration(milliseconds: 40);
       final frames = VoiceClip.analyse(_wav([..._silence(100), ..._tone(400)]));
-      final clip = VoiceClip('x.wav', lipSync, track: track)..frames = frames;
+      final clip = VoiceClip('x.m4a', lipSync, track: track)..frames = frames;
       const tick = Duration(milliseconds: 16);
       clip.follow(const Duration(milliseconds: 10), tick); // 50 ms, then 100
       expect(lipSync.viseme, TutorViseme.rest);
@@ -216,7 +223,7 @@ void main() {
       lipSync.stop();
       expect(lipSync.ahead, isNull);
 
-      VoiceClip('x.wav', lipSync)
+      VoiceClip('x.m4a', lipSync)
         ..frames = frames
         ..follow(const Duration(milliseconds: 220), tick);
       expect(lipSync.viseme, isNot(TutorViseme.rest));
@@ -225,7 +232,7 @@ void main() {
 
     test('without one, the shapes are guessed from the sound', () {
       final lipSync = TutorLipSync();
-      final clip = VoiceClip('x.wav', lipSync)
+      final clip = VoiceClip('x.m4a', lipSync)
         ..frames = VoiceClip.analyse(_wav([..._silence(100), ..._tone(400)]));
       for (var ms = 0; ms < 300; ms += 16) {
         clip.follow(
@@ -290,7 +297,7 @@ void main() {
 
     test('follow the player\'s position, not the mouth\'s lead', () {
       final ran = <int>[];
-      final clip = VoiceClip('x.wav', TutorLipSync())
+      final clip = VoiceClip('x.m4a', TutorLipSync())
         ..frames = VoiceClip.analyse(_wav([..._silence(100), ..._tone(400)]))
         ..cues = [
           ClipCue(const Duration(milliseconds: 200), () => ran.add(200)),

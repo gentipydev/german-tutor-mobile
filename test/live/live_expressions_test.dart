@@ -165,7 +165,7 @@ void main() {
         'ohrenentzuendung',
         'klaustrophobie',
       ]) {
-        final (samples, rate) = readWav('assets/audio/$name.wav');
+        final (samples, rate) = readWav('audio_masters/$name.wav');
         final frames = VoiceAnalyzer(sampleRate: rate).addSamples(samples);
         final e = VisemeEstimator();
         final counts = <TutorViseme, int>{};

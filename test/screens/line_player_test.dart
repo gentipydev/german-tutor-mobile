@@ -48,13 +48,13 @@ class _Clip extends VoiceClip {
 
 const _a = OnboardingLine(
   text: 'Genau!',
-  clip: 'audio/test/a.wav',
+  clip: 'audio/test/a.m4a',
   end: 400,
   mouth: VisemeTrack([(0, TutorViseme.open), (380, TutorViseme.wide)]),
 );
 const _b = OnboardingLine(
   text: 'Richtig!',
-  clip: 'audio/test/b.wav',
+  clip: 'audio/test/b.m4a',
   end: 500,
   mouth: VisemeTrack([(0, TutorViseme.open), (480, TutorViseme.wide)]),
 );

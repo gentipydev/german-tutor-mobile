@@ -66,7 +66,8 @@ class PlacementItem {
        );
 
   /// ASCII, unique; also the recorded prompt's name for picture and talk
-  /// items (`assets/audio/placement/<id>.wav`).
+  /// items (`assets/audio/placement/<id>.m4a`, from its WAV master in
+  /// `audio_masters/placement/`).
   final String id;
   final PlacementBand band;
   final PlacementKind kind;

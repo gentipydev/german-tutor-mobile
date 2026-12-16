@@ -77,7 +77,7 @@ class Greeting {
 
   static final gutenMorgen = Greeting(
     text: 'Guten Morgen!',
-    clip: 'audio/greetings/guten_morgen.wav',
+    clip: 'audio/greetings/guten_morgen.m4a',
     greeting: _gutenMorgen,
     introAt: 1050,
     inviteAt: 2100,
@@ -86,7 +86,7 @@ class Greeting {
   );
   static final hallo = Greeting(
     text: 'Hallo!',
-    clip: 'audio/greetings/hallo.wav',
+    clip: 'audio/greetings/hallo.m4a',
     greeting: _hallo,
     introAt: 650,
     inviteAt: 1670,
@@ -95,7 +95,7 @@ class Greeting {
   );
   static final gutenAbend = Greeting(
     text: 'Guten Abend!',
-    clip: 'audio/greetings/guten_abend.wav',
+    clip: 'audio/greetings/guten_abend.m4a',
     greeting: _gutenAbend,
     introAt: 1250,
     inviteAt: 2370,
@@ -104,7 +104,7 @@ class Greeting {
   );
   static final nochWach = Greeting(
     text: 'Na, noch wach?',
-    clip: 'audio/greetings/noch_wach.wav',
+    clip: 'audio/greetings/noch_wach.m4a',
     greeting: _nochWach,
     introAt: 1160,
     inviteAt: 2030,
@@ -215,7 +215,7 @@ abstract final class Invitation {
 abstract final class Welcome {
   static const text = 'Herzlich willkommen!';
 
-  static const clip = 'audio/greetings/willkommen.wav';
+  static const clip = 'audio/greetings/willkommen.m4a';
 
   /// "willkommen." has ended: the n's hum dies away.
   static const end = 1210;

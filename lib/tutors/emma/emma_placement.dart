@@ -55,7 +55,7 @@ const emmaPlacement = PlacementScript(
 const _offer = OnboardingLine(
   text: 'Eine Sache noch: Lust auf ein kleines Spiel? In\u00A0zwei Minuten kann ich dein Deutsch noch besser einschätzen.',
   hint: 'One more thing: fancy a little game? In two minutes I can judge your German even better.',
-  clip: 'audio/emma/placement/offer.wav',
+  clip: 'audio/emma/placement/offer.m4a',
   chipsAt: 5708,
   end: 6240,
   face: [
@@ -125,7 +125,7 @@ const _offer = OnboardingLine(
 const _intro = OnboardingLine(
   text: 'Prima! Ich frage, du tippst… ganz ohne Druck!',
   hint: 'Great! I ask, you tap… no pressure at all!',
-  clip: 'audio/emma/placement/intro.wav',
+  clip: 'audio/emma/placement/intro.m4a',
   end: 3110,
   face: [
     FaceCue(0, mood: TutorMood.encouraging),
@@ -166,7 +166,7 @@ const _intro = OnboardingLine(
 const _decline = OnboardingLine(
   text: 'Kein Problem! Dann legen wir direkt los.',
   hint: 'No problem! Let\'s get started right away.',
-  clip: 'audio/emma/placement/decline.wav',
+  clip: 'audio/emma/placement/decline.m4a',
   end: 3220,
   face: [
     FaceCue(0, mood: TutorMood.encouraging),
@@ -207,7 +207,7 @@ const _decline = OnboardingLine(
 const _resultA0 = OnboardingLine(
   text: 'Du fängst gerade erst an… genau dafür bin ich da. Wir lernen alles Schritt für Schritt!',
   hint: 'You\'re just starting out… that\'s exactly what I\'m here for. We\'ll learn it all step by step!',
-  clip: 'audio/emma/placement/result_a0.wav',
+  clip: 'audio/emma/placement/result_a0.m4a',
   end: 5410,
   face: [
     FaceCue(0, mood: TutorMood.encouraging),
@@ -271,7 +271,7 @@ const _resultA0 = OnboardingLine(
 const _resultA1 = OnboardingLine(
   text: 'Ich schätze: ungefähr A1. Die Grundlagen sitzen schon!',
   hint: 'My guess: about A1. The basics are already there!',
-  clip: 'audio/emma/placement/result_a1.wav',
+  clip: 'audio/emma/placement/result_a1.m4a',
   end: 4610,
   face: [
     FaceCue(0, mood: TutorMood.encouraging),
@@ -317,7 +317,7 @@ const _resultA2 = OnboardingLine(
   text:
       'Ich schätze: ungefähr A2. Einfache Gespräche klappen schon richtig gut!',
   hint: 'My guess: about A2. Simple conversations already go really well!',
-  clip: 'audio/emma/placement/result_a2.wav',
+  clip: 'audio/emma/placement/result_a2.m4a',
   end: 5260,
   face: [
     FaceCue(0, mood: TutorMood.encouraging),
@@ -377,7 +377,7 @@ const _resultA2 = OnboardingLine(
 const _resultB1 = OnboardingLine(
   text: 'Ich schätze: ungefähr B1. Im\u00A0Alltag kommst du schon gut zurecht!',
   hint: 'My guess: about B1. You already get along well in everyday life!',
-  clip: 'audio/emma/placement/result_b1.wav',
+  clip: 'audio/emma/placement/result_b1.m4a',
   end: 4680,
   face: [
     FaceCue(0, mood: TutorMood.encouraging),
@@ -428,7 +428,7 @@ const _resultB1 = OnboardingLine(
 const _resultB2 = OnboardingLine(
   text: 'Wow… ich schätze sogar B2!',
   hint: 'Wow… my guess is even B2!',
-  clip: 'audio/emma/placement/result_b2.wav',
+  clip: 'audio/emma/placement/result_b2.m4a',
   end: 2460,
   face: [
     FaceCue(0, mood: TutorMood.encouraging),
@@ -460,7 +460,7 @@ const _resultB2 = OnboardingLine(
 const _same = OnboardingLine(
   text: 'Das passt genau zu deiner Einschätzung!',
   hint: 'That\'s exactly what you told me!',
-  clip: 'audio/emma/placement/same.wav',
+  clip: 'audio/emma/placement/same.m4a',
   end: 2600,
   face: [
     FaceCue(0, mood: TutorMood.encouraging),
@@ -497,7 +497,7 @@ const _same = OnboardingLine(
 const _higher = OnboardingLine(
   text: 'Du kannst mehr, als du denkst! Das behalte ich im\u00A0Hinterkopf.',
   hint: 'You know more than you think! I\'ll keep that in mind.',
-  clip: 'audio/emma/placement/higher.wav',
+  clip: 'audio/emma/placement/higher.m4a',
   end: 3860,
   face: [
     FaceCue(0, mood: TutorMood.encouraging),
@@ -539,7 +539,7 @@ const _higher = OnboardingLine(
 const _lower = OnboardingLine(
   text: 'Ganz entspannt… das behalte ich im\u00A0Hinterkopf.',
   hint: 'No stress… I\'ll keep that in mind.',
-  clip: 'audio/emma/placement/lower.wav',
+  clip: 'audio/emma/placement/lower.m4a',
   end: 2970,
   face: [
     FaceCue(0, mood: TutorMood.encouraging),
@@ -579,7 +579,7 @@ const _lower = OnboardingLine(
 /// "Wo ist der Kaffee?" (1.63 s)
 const _pKaffee = OnboardingLine(
   text: 'Wo ist der Kaffee?',
-  clip: 'audio/emma/placement/p_kaffee.wav',
+  clip: 'audio/emma/placement/p_kaffee.m4a',
   end: 1560,
   face: [
     FaceCue(0, mood: TutorMood.attentive),
@@ -600,7 +600,7 @@ const _pKaffee = OnboardingLine(
 /// "Zeig mir die Drei!" (1.30 s)
 const _pDrei = OnboardingLine(
   text: 'Zeig mir die Drei!',
-  clip: 'audio/emma/placement/p_drei.wav',
+  clip: 'audio/emma/placement/p_drei.m4a',
   end: 1240,
   face: [
     FaceCue(0, mood: TutorMood.attentive),
@@ -624,7 +624,7 @@ const _pDrei = OnboardingLine(
 /// "Wo ist der Hund?" (1.25 s)
 const _pHund = OnboardingLine(
   text: 'Wo ist der Hund?',
-  clip: 'audio/emma/placement/p_hund.wav',
+  clip: 'audio/emma/placement/p_hund.m4a',
   end: 1190,
   face: [
     FaceCue(0, mood: TutorMood.attentive),
@@ -645,7 +645,7 @@ const _pHund = OnboardingLine(
 /// "Wo ist die Banane?" (1.59 s)
 const _pBanane = OnboardingLine(
   text: 'Wo ist die Banane?',
-  clip: 'audio/emma/placement/p_banane.wav',
+  clip: 'audio/emma/placement/p_banane.m4a',
   end: 1500,
   face: [
     FaceCue(0, mood: TutorMood.attentive),
@@ -670,7 +670,7 @@ const _pBanane = OnboardingLine(
 /// "Wo ist der Schlüssel?" (1.35 s)
 const _pSchluessel = OnboardingLine(
   text: 'Wo ist der Schlüssel?',
-  clip: 'audio/emma/placement/p_schluessel.wav',
+  clip: 'audio/emma/placement/p_schluessel.m4a',
   end: 1280,
   face: [
     FaceCue(0, mood: TutorMood.attentive),
@@ -694,7 +694,7 @@ const _pSchluessel = OnboardingLine(
 /// "Wo ist der Zug?" (1.35 s)
 const _pZug = OnboardingLine(
   text: 'Wo ist der Zug?',
-  clip: 'audio/emma/placement/p_zug.wav',
+  clip: 'audio/emma/placement/p_zug.m4a',
   end: 1230,
   face: [
     FaceCue(0, mood: TutorMood.attentive),
@@ -715,7 +715,7 @@ const _pZug = OnboardingLine(
 /// "Hallo! Wie geht's dir?" (1.71 s)
 const _tHallo = OnboardingLine(
   text: 'Hallo! Wie geht\'s dir?',
-  clip: 'audio/emma/placement/t_hallo.wav',
+  clip: 'audio/emma/placement/t_hallo.m4a',
   chipsAt: 1430,
   askAt: 980,
   end: 1650,
@@ -738,7 +738,7 @@ const _tHallo = OnboardingLine(
 /// "Woher kommst du?" (1.21 s)
 const _tWoher = OnboardingLine(
   text: 'Woher kommst du?',
-  clip: 'audio/emma/placement/t_woher.wav',
+  clip: 'audio/emma/placement/t_woher.m4a',
   chipsAt: 949,
   askAt: 499,
   end: 1150,
@@ -758,7 +758,7 @@ const _tWoher = OnboardingLine(
 /// "Was möchtest du trinken?" (1.59 s)
 const _tTrinken = OnboardingLine(
   text: 'Was möchtest du trinken?',
-  clip: 'audio/emma/placement/t_trinken.wav',
+  clip: 'audio/emma/placement/t_trinken.m4a',
   chipsAt: 1030,
   askAt: 580,
   end: 1530,
@@ -786,7 +786,7 @@ const _tTrinken = OnboardingLine(
 /// "Was hast du am Wochenende gemacht?" (2.40 s)
 const _tWochenende = OnboardingLine(
   text: 'Was hast du am Wochenende gemacht?',
-  clip: 'audio/emma/placement/t_wochenende.wav',
+  clip: 'audio/emma/placement/t_wochenende.m4a',
   chipsAt: 1818,
   askAt: 1368,
   end: 2320,
@@ -816,7 +816,7 @@ const _tWochenende = OnboardingLine(
 /// "Kannst du mir kurz helfen?" (1.75 s)
 const _tHelfen = OnboardingLine(
   text: 'Kannst du mir kurz helfen?',
-  clip: 'audio/emma/placement/t_helfen.wav',
+  clip: 'audio/emma/placement/t_helfen.m4a',
   chipsAt: 1269,
   askAt: 819,
   end: 1690,
@@ -842,7 +842,7 @@ const _tHelfen = OnboardingLine(
 /// "Warum lernst du eigentlich Deutsch?" (2.07 s)
 const _tWarum = OnboardingLine(
   text: 'Warum lernst du eigentlich Deutsch?',
-  clip: 'audio/emma/placement/t_warum.wav',
+  clip: 'audio/emma/placement/t_warum.m4a',
   chipsAt: 1527,
   askAt: 1077,
   end: 1990,
@@ -871,7 +871,7 @@ const _tWarum = OnboardingLine(
 /// "Hättest du Lust, am Samstag wandern zu gehen?" (2.60 s)
 const _tLust = OnboardingLine(
   text: 'Hättest du Lust, am Samstag wandern zu gehen?',
-  clip: 'audio/emma/placement/t_lust.wav',
+  clip: 'audio/emma/placement/t_lust.m4a',
   chipsAt: 2261,
   askAt: 1811,
   end: 2540,
@@ -907,7 +907,7 @@ const _tLust = OnboardingLine(
 /// "Was hättest du gemacht, wenn dein Zug ausgefallen wäre?" (3.21 s)
 const _tAusgefallen = OnboardingLine(
   text: 'Was hättest du gemacht, wenn dein Zug ausgefallen wäre?',
-  clip: 'audio/emma/placement/t_ausgefallen.wav',
+  clip: 'audio/emma/placement/t_ausgefallen.m4a',
   chipsAt: 2805,
   askAt: 2355,
   end: 3120,
@@ -949,7 +949,7 @@ const _tAusgefallen = OnboardingLine(
 /// "Was fehlt hier?" (0.92 s)
 const _sFehlt = OnboardingLine(
   text: 'Was fehlt hier?',
-  clip: 'audio/emma/placement/s_fehlt.wav',
+  clip: 'audio/emma/placement/s_fehlt.m4a',
   end: 840,
   face: [
     FaceCue(0, mood: TutorMood.attentive),
@@ -970,7 +970,7 @@ const _sFehlt = OnboardingLine(
 /// "Welches Wort passt?" (1.29 s)
 const _sPasst = OnboardingLine(
   text: 'Welches Wort passt?',
-  clip: 'audio/emma/placement/s_passt.wav',
+  clip: 'audio/emma/placement/s_passt.m4a',
   end: 1230,
   face: [
     FaceCue(0, mood: TutorMood.attentive),
@@ -996,7 +996,7 @@ const _sPasst = OnboardingLine(
 /// "Und hier?" (0.66 s)
 const _sHier = OnboardingLine(
   text: 'Und hier?',
-  clip: 'audio/emma/placement/s_hier.wav',
+  clip: 'audio/emma/placement/s_hier.m4a',
   end: 580,
   face: [
     FaceCue(0, mood: TutorMood.attentive),
@@ -1014,7 +1014,7 @@ const _sHier = OnboardingLine(
 /// "Bau den Satz!" (1.13 s)
 const _sBau = OnboardingLine(
   text: 'Bau den Satz!',
-  clip: 'audio/emma/placement/s_bau.wav',
+  clip: 'audio/emma/placement/s_bau.m4a',
   end: 1060,
   face: [
     FaceCue(0, mood: TutorMood.attentive),
@@ -1035,7 +1035,7 @@ const _sBau = OnboardingLine(
 /// "Und jetzt… bau den Satz!" (1.90 s)
 const _sJetzt = OnboardingLine(
   text: 'Und jetzt… bau den Satz!',
-  clip: 'audio/emma/placement/s_jetzt.wav',
+  clip: 'audio/emma/placement/s_jetzt.m4a',
   end: 1830,
   face: [
     FaceCue(0, mood: TutorMood.attentive),
@@ -1062,7 +1062,7 @@ const _sJetzt = OnboardingLine(
 /// "Genau!" (0.55 s)
 const _rGenau = OnboardingLine(
   text: 'Genau!',
-  clip: 'audio/emma/placement/r_genau.wav',
+  clip: 'audio/emma/placement/r_genau.m4a',
   end: 490,
   face: [
     FaceCue(0, mood: TutorMood.encouraging),
@@ -1080,7 +1080,7 @@ const _rGenau = OnboardingLine(
 /// "Richtig!" (0.64 s)
 const _rRichtig = OnboardingLine(
   text: 'Richtig!',
-  clip: 'audio/emma/placement/r_richtig.wav',
+  clip: 'audio/emma/placement/r_richtig.m4a',
   end: 560,
   face: [
     FaceCue(0, mood: TutorMood.encouraging),
@@ -1099,7 +1099,7 @@ const _rRichtig = OnboardingLine(
 /// "Klasse!" (0.56 s)
 const _rKlasse = OnboardingLine(
   text: 'Klasse!',
-  clip: 'audio/emma/placement/r_klasse.wav',
+  clip: 'audio/emma/placement/r_klasse.m4a',
   end: 500,
   face: [
     FaceCue(0, mood: TutorMood.encouraging),
@@ -1116,7 +1116,7 @@ const _rKlasse = OnboardingLine(
 /// "Stimmt!" (0.53 s)
 const _rStimmt = OnboardingLine(
   text: 'Stimmt!',
-  clip: 'audio/emma/placement/r_stimmt.wav',
+  clip: 'audio/emma/placement/r_stimmt.m4a',
   end: 440,
   face: [
     FaceCue(0, mood: TutorMood.encouraging),
@@ -1135,7 +1135,7 @@ const _rStimmt = OnboardingLine(
 /// "Perfekt!" (0.62 s)
 const _rPerfekt = OnboardingLine(
   text: 'Perfekt!',
-  clip: 'audio/emma/placement/r_perfekt.wav',
+  clip: 'audio/emma/placement/r_perfekt.m4a',
   end: 540,
   face: [
     FaceCue(0, mood: TutorMood.encouraging),
@@ -1154,7 +1154,7 @@ const _rPerfekt = OnboardingLine(
 /// "Sehr gut!" (0.78 s)
 const _rSehrGut = OnboardingLine(
   text: 'Sehr gut!',
-  clip: 'audio/emma/placement/r_sehr_gut.wav',
+  clip: 'audio/emma/placement/r_sehr_gut.m4a',
   end: 710,
   face: [
     FaceCue(0, mood: TutorMood.encouraging),
@@ -1173,7 +1173,7 @@ const _rSehrGut = OnboardingLine(
 /// "Nicht ganz." (0.77 s)
 const _wNichtGanz = OnboardingLine(
   text: 'Nicht ganz.',
-  clip: 'audio/emma/placement/w_nicht_ganz.wav',
+  clip: 'audio/emma/placement/w_nicht_ganz.m4a',
   end: 710,
   face: [FaceCue(0, mood: TutorMood.encouraging)],
   mouth: VisemeTrack([
@@ -1190,7 +1190,7 @@ const _wNichtGanz = OnboardingLine(
 /// "Das war knifflig!" (1.02 s)
 const _wKnifflig = OnboardingLine(
   text: 'Das war knifflig!',
-  clip: 'audio/emma/placement/w_knifflig.wav',
+  clip: 'audio/emma/placement/w_knifflig.m4a',
   end: 890,
   face: [FaceCue(0, mood: TutorMood.encouraging)],
   mouth: VisemeTrack([
@@ -1210,7 +1210,7 @@ const _wKnifflig = OnboardingLine(
 /// "Okay… weiter geht's!" (1.69 s)
 const _wWeiter = OnboardingLine(
   text: 'Okay… weiter geht\'s!',
-  clip: 'audio/emma/placement/w_weiter.wav',
+  clip: 'audio/emma/placement/w_weiter.m4a',
   end: 1630,
   face: [FaceCue(0, mood: TutorMood.encouraging)],
   mouth: VisemeTrack([
@@ -1232,7 +1232,7 @@ const _wWeiter = OnboardingLine(
 /// "Macht nichts!" (0.88 s)
 const _uMachtNichts = OnboardingLine(
   text: 'Macht nichts!',
-  clip: 'audio/emma/placement/u_macht_nichts.wav',
+  clip: 'audio/emma/placement/u_macht_nichts.m4a',
   end: 820,
   face: [
     FaceCue(0, mood: TutorMood.encouraging),
@@ -1252,7 +1252,7 @@ const _uMachtNichts = OnboardingLine(
 /// "Alles gut!" (0.81 s)
 const _uAllesGut = OnboardingLine(
   text: 'Alles gut!',
-  clip: 'audio/emma/placement/u_alles_gut.wav',
+  clip: 'audio/emma/placement/u_alles_gut.m4a',
   end: 720,
   face: [
     FaceCue(0, mood: TutorMood.encouraging),
@@ -1272,7 +1272,7 @@ const _uAllesGut = OnboardingLine(
 /// "Jetzt wird's kniffliger!" (1.48 s)
 const _mKniffliger = OnboardingLine(
   text: 'Jetzt wird\'s kniffliger!',
-  clip: 'audio/emma/placement/m_kniffliger.wav',
+  clip: 'audio/emma/placement/m_kniffliger.m4a',
   end: 1400,
   face: [
     FaceCue(0, mood: TutorMood.attentive),
@@ -1298,7 +1298,7 @@ const _mKniffliger = OnboardingLine(
 /// "Und die letzte!" (1.14 s)
 const _mLetzte = OnboardingLine(
   text: 'Und die letzte!',
-  clip: 'audio/emma/placement/m_letzte.wav',
+  clip: 'audio/emma/placement/m_letzte.m4a',
   end: 1060,
   face: [
     FaceCue(0, mood: TutorMood.attentive),
@@ -1318,7 +1318,7 @@ const _mLetzte = OnboardingLine(
 /// "Fertig! Mal sehen…" (1.94 s)
 const _mFertig = OnboardingLine(
   text: 'Fertig! Mal sehen…',
-  clip: 'audio/emma/placement/m_fertig.wav',
+  clip: 'audio/emma/placement/m_fertig.m4a',
   end: 1870,
   face: [
     FaceCue(0, mood: TutorMood.encouraging),

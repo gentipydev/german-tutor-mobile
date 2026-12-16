@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
+import 'package:german_tutor_mobile/live/clip_frames.dart';
 import 'package:german_tutor_mobile/live/gpt_live_client.dart';
 import 'package:german_tutor_mobile/live/viseme_estimator.dart';
 import 'package:german_tutor_mobile/live/voice_analyzer.dart';
@@ -165,6 +166,11 @@ void main() {
         ]) {
           expect(clip, startsWith('${tutor.clips}/'));
           expect(File('assets/$clip').existsSync(), isTrue, reason: clip);
+          expect(
+            File('assets/${FramesFile.pathOf(clip)}').existsSync(),
+            isTrue,
+            reason: clip,
+          );
         }
       });
     });

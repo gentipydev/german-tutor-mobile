@@ -124,7 +124,7 @@ class OnboardingLine {
   static const bridge = OnboardingLine(
     text: 'Bevor wir loslegen: Darf ich dich kurz kennenlernen?',
     hint: 'Before we start: may I get to know you a little?',
-    clip: 'audio/onboarding/bridge.wav',
+    clip: 'audio/onboarding/bridge.m4a',
     // "Darf ich dich…": the answers come in.
     chipsAt: 1720,
     // Curious, his tilt on "kennenLERnen?" (2650).
@@ -180,7 +180,7 @@ class OnboardingLine {
   static const level = OnboardingLine(
     text: 'Auf welchem Niveau bist du gerade in Deutsch?',
     hint: 'What level is your German at right now?',
-    clip: 'audio/onboarding/level.wav',
+    clip: 'audio/onboarding/level.m4a',
     // Curious, his tilt on "DEUTSCH?" (eu 1705).
     askAt: 1525,
     end: 2260,
@@ -225,7 +225,7 @@ class OnboardingLine {
   static const goals = OnboardingLine(
     text: 'Wofür möchtest du Deutsch vor allem nutzen?',
     hint: 'What do you mainly want to use German for?',
-    clip: 'audio/onboarding/goals.wav',
+    clip: 'audio/onboarding/goals.m4a',
     // Curious, his tilt on "NUTzen?" (1950).
     askAt: 1505,
     end: 2310,
@@ -267,7 +267,7 @@ class OnboardingLine {
   static const style = OnboardingLine(
     text: 'Wie lernst du am liebsten?',
     hint: 'How do you like to learn best?',
-    clip: 'audio/onboarding/style.wav',
+    clip: 'audio/onboarding/style.m4a',
     // Curious, his tilt on "LIEBsten?" (1190).
     askAt: 750,
     end: 1680,
@@ -314,7 +314,7 @@ class OnboardingLine {
   static const levelA0 = OnboardingLine(
     text: 'Perfekt… dann starten wir ganz entspannt von\u00A0Grund\u00A0auf.',
     hint: "Perfect… then we'll start from scratch, nice and relaxed.",
-    clip: 'audio/onboarding/level_a0.wav',
+    clip: 'audio/onboarding/level_a0.m4a',
     clearAt: 430,
     end: 2950,
     face: [
@@ -367,7 +367,7 @@ class OnboardingLine {
         'Super… auf deinen Grundlagen bauen wir jetzt '
         'Schritt\u00A0für\u00A0Schritt\u00A0auf.',
     hint: "Great… now we'll build on your basics, step by step.",
-    clip: 'audio/onboarding/level_a1.wav',
+    clip: 'audio/onboarding/level_a1.m4a',
     clearAt: 550,
     end: 4010,
     face: [
@@ -420,7 +420,7 @@ class OnboardingLine {
   /// Encouraging, a blink in the pause after "Klasse", a nod on "echten".
   static const levelA2 = OnboardingLine(
     text: 'Klasse… da können wir gleich mit\u00A0echten Sätzen anfangen.',
-    clip: 'audio/onboarding/level_a2.wav',
+    clip: 'audio/onboarding/level_a2.m4a',
     clearAt: 460,
     end: 2860,
     face: [
@@ -469,7 +469,7 @@ class OnboardingLine {
     text:
         'Stark… ab jetzt bringen wir noch mehr Fluss '
         'in\u00A0deine\u00A0Gespräche.',
-    clip: 'audio/onboarding/level_b1.wav',
+    clip: 'audio/onboarding/level_b1.m4a',
     clearAt: 510,
     end: 3620,
     face: [
@@ -520,7 +520,7 @@ class OnboardingLine {
     text:
         'Sehr gut… dann feilen wir an\u00A0Ausdruck, Tempo '
         'und\u00A0feinen\u00A0Nuancen.',
-    clip: 'audio/onboarding/level_b2.wav',
+    clip: 'audio/onboarding/level_b2.m4a',
     clearAt: 520,
     end: 4000,
     face: [
@@ -574,7 +574,7 @@ class OnboardingLine {
     text:
         'Beeindruckend… da unterhalten wir uns auf\u00A0Augenhöhe '
         'und gehen ins\u00A0Detail.',
-    clip: 'audio/onboarding/level_c1.wav',
+    clip: 'audio/onboarding/level_c1.m4a',
     clearAt: 750,
     end: 3900,
     face: [FaceCue(0, mood: TutorMood.proud)],
@@ -626,7 +626,7 @@ class OnboardingLine {
   static const goalsReplyA = OnboardingLine(
     text: 'Super! Dann suche ich passende Themen für\u00A0dich\u00A0aus.',
     hint: "Great! Then I'll pick topics for you.",
-    clip: 'audio/onboarding/goals_reply_a.wav',
+    clip: 'audio/onboarding/goals_reply_a.m4a',
     end: 3200,
     face: [
       FaceCue(0, gesture: TutorGesture.browFlash), // SUper
@@ -674,7 +674,7 @@ class OnboardingLine {
     text:
         'Alles klar! Dann suche ich Themen aus, die dir wirklich etwas '
         'bringen. Und jetzt noch eine letzte Frage.',
-    clip: 'audio/onboarding/goals_reply_b.wav',
+    clip: 'audio/onboarding/goals_reply_b.m4a',
     end: 6080,
     face: [
       FaceCue(370, gesture: TutorGesture.browFlash), // KLAR
@@ -748,7 +748,7 @@ class OnboardingLine {
     text:
         'Gut zu wissen. Dann richte ich unsere Gespräche ganz danach aus. '
         'Bleibt nur noch eine letzte Frage.',
-    clip: 'audio/onboarding/goals_reply_c.wav',
+    clip: 'audio/onboarding/goals_reply_c.m4a',
     end: 5390,
     face: [
       FaceCue(0, gesture: TutorGesture.browFlash), // GUT
@@ -821,7 +821,7 @@ class OnboardingLine {
         'Wunderbar… jetzt habe ich ein gutes Bild von dir und passe '
         'mich deinem Lernstil an. Dann können wir gerne loslegen!',
     hint: "Wonderful… now I have a good picture of you, and I'll adapt to how you like to learn. Let's get started!",
-    clip: 'audio/onboarding/closing.wav',
+    clip: 'audio/onboarding/closing.m4a',
     end: 6470,
     face: [
       FaceCue(0, mood: TutorMood.attentive),
@@ -912,7 +912,7 @@ class OnboardingLine {
         'Perfekt… jetzt weiß ich, wo\u00A0du\u00A0stehst. Dann können wir '
         'gerne loslegen\u00A0– ganz entspannt und von\u00A0Grund\u00A0auf!',
     hint: "Perfect… now I know where you stand. Let's get started\u00A0– nice and relaxed, from scratch!",
-    clip: 'audio/onboarding/closing_a0.wav',
+    clip: 'audio/onboarding/closing_a0.m4a',
     clearAt: 340,
     end: 6420,
     face: [
@@ -990,7 +990,7 @@ class OnboardingLine {
         'gerne loslegen und Schritt\u00A0für\u00A0Schritt auf\u00A0deinen '
         'Grundlagen\u00A0aufbauen!',
     hint: "Great… now I know where you stand. Let's get started and build on your basics, step by step!",
-    clip: 'audio/onboarding/closing_a1.wav',
+    clip: 'audio/onboarding/closing_a1.m4a',
     clearAt: 400,
     end: 6370,
     face: [
@@ -1069,7 +1069,7 @@ class OnboardingLine {
     text:
         'Klasse… jetzt weiß ich, wo\u00A0du\u00A0stehst. Dann können wir '
         'gerne gleich mit\u00A0echten Sätzen loslegen!',
-    clip: 'audio/onboarding/closing_a2.wav',
+    clip: 'audio/onboarding/closing_a2.m4a',
     clearAt: 400,
     end: 5590,
     face: [
@@ -1139,7 +1139,7 @@ class OnboardingLine {
         'Stark… jetzt weiß ich, wo\u00A0du\u00A0stehst. Dann können wir '
         'gerne loslegen\u00A0– mit\u00A0noch mehr Fluss in\u00A0deinen '
         'Gesprächen!',
-    clip: 'audio/onboarding/closing_b1.wav',
+    clip: 'audio/onboarding/closing_b1.m4a',
     clearAt: 390,
     end: 5890,
     face: [
@@ -1214,7 +1214,7 @@ class OnboardingLine {
         'Sehr gut… jetzt weiß ich, wo\u00A0du\u00A0stehst. Dann können wir '
         'gerne loslegen und an\u00A0Ausdruck, Tempo und\u00A0Nuancen '
         'feilen!',
-    clip: 'audio/onboarding/closing_b2.wav',
+    clip: 'audio/onboarding/closing_b2.m4a',
     clearAt: 560,
     end: 6790,
     face: [
@@ -1293,7 +1293,7 @@ class OnboardingLine {
         'Beeindruckend… jetzt weiß ich, wo\u00A0du\u00A0stehst. Dann können '
         'wir gerne loslegen\u00A0– auf\u00A0Augenhöhe und bis '
         'ins\u00A0Detail!',
-    clip: 'audio/onboarding/closing_c1.wav',
+    clip: 'audio/onboarding/closing_c1.m4a',
     clearAt: 690,
     end: 6520,
     face: [
