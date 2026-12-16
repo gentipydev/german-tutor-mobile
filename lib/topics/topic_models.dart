@@ -80,16 +80,6 @@ class TopicProgress {
   final int bestCorrect, bestTotal, lastCorrect, lastTotal, timesDone;
   final DateTime? lastDoneAt;
 
-  /// As the backend sends it (kept on the device by `LocalTopics`).
-  Json toJson() => {
-    'best_correct': bestCorrect,
-    'best_total': bestTotal,
-    'last_correct': lastCorrect,
-    'last_total': lastTotal,
-    'times_done': timesDone,
-    if (lastDoneAt case final at?) 'last_done_at': at.toIso8601String(),
-  };
-
   /// Whether [correct] of [total] is a larger share than [thanCorrect] of
   /// [thanTotal] (compared exactly, as the backend does).
   static bool better(int correct, int total, int thanCorrect, int thanTotal) =>

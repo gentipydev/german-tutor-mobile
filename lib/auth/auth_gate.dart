@@ -685,7 +685,7 @@ class _AuthGateState extends State<AuthGate> {
       _dropTopics();
       _topicsStore =
           widget.hooks.topicsFor?.call(user) ??
-          TopicStore.forLearner(user, level: _level);
+          TopicStore.forLearner(user);
     }
     setState(() {
       _topics = true;

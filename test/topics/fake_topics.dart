@@ -5,12 +5,12 @@ import 'dart:io';
 import 'package:german_tutor_mobile/topics/topic_api.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 
-/// What the backend sends: the app's own copy of every topic
-/// (`assets/topics/topics.json`, written from the backend's response models
+/// What the backend sends: every topic as `GET /v1/topics/{id}` answers
+/// (`test/topics/topics.json`, written from the backend's response models
 /// by its scripts/topics_app_data.py), with the learner's own fields added.
 List<Json> _topics() => [
   for (final t
-      in (jsonDecode(File('assets/topics/topics.json').readAsStringSync())
+      in (jsonDecode(File('test/topics/topics.json').readAsStringSync())
               as Json)['topics']
           as List)
     t as Json,

@@ -87,13 +87,6 @@ abstract final class Env {
     final level => level.toUpperCase(),
   };
 
-  /// The topic trainings (Themen) from the app itself instead of the
-  /// backend (`TOPICS_LOCAL`), for a phone whose backend doesn't have them
-  /// yet: the learner's results and kept words stay on the device, and
-  /// "Merken" doesn't reach the notebook.
-  static bool get topicsLocal =>
-      dotenv.getBool('TOPICS_LOCAL', fallback: false);
-
   static String get supabaseUrl => dotenv.get('SUPABASE_URL');
   static String get supabasePublishableKey =>
       dotenv.get('SUPABASE_PUBLISHABLE_KEY');
