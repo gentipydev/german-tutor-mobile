@@ -3,8 +3,9 @@
 /// `TopicDrawings` (`SvgPath` reads them). The first four topics' drawings
 /// are drawn in code in topic_drawing.dart.
 ///
-/// Written by ~/tools/topics2_session/tools/drawings/to_dart.py from the
-/// drawings' drafts; checked by test/topics/drawings_test.dart.
+/// This file is their source: edit a drawing here. test/topics/drawings_test.dart
+/// checks them; test/topics/drawing_sheet_test.dart shows every one, light
+/// and dark, as goldens.
 library;
 
 const topicStrokes = <String, List<String>>{
