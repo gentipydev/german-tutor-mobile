@@ -37,6 +37,7 @@ import 'package:german_tutor_mobile/screens/sign_in_screen.dart';
 import 'package:german_tutor_mobile/screens/topics_screen.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/topics/topic_store.dart';
+import 'package:german_tutor_mobile/widgets/topics/finish_view.dart';
 import 'package:german_tutor_mobile/widgets/hub/hub_button.dart';
 import 'package:german_tutor_mobile/widgets/hub/hub_card.dart';
 import 'package:german_tutor_mobile/widgets/settings/settings_parts.dart';
@@ -225,8 +226,14 @@ class _Talk extends LiveTutorSession {
 
   int starts = 0;
 
+  /// The topic each start was about (from Themen), or null.
+  final startedWith = <String?>[];
+
   @override
-  Future<void> start() async => starts++;
+  Future<void> start() async {
+    starts++;
+    startedWith.add(topic);
+  }
 }
 
 class _Run {
@@ -473,6 +480,52 @@ void main() {
     await _fromMenu(tester, 'Themen');
     await _frames(tester, 1500);
     expect(run.topicStores, hasLength(1));
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('"Diskutier es live mit Nico" on a preparation\'s Fertig: the '
+      'tutor page comes back and starts the conversation about that topic, '
+      'once', (tester) async {
+    final run = await _start(
+      tester,
+      signedIn: 'mia',
+      levels: const {'mia': 'B1'},
+    );
+    run.mic.now = MicPermission.granted;
+    await _launch(tester);
+    await _fromMenu(tester, 'Themen');
+    await _frames(tester, 1500);
+    final b1 = topicsAt('B1').first;
+    await tester.tap(find.text(b1['title_de'] as String));
+    await _frames(tester, 1600);
+    for (var i = 0; i < (b1['steps'] as List).length; i++) {
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(PageView)),
+      );
+      for (var m = 0; m < 10; m++) {
+        await gesture.moveBy(const Offset(-30, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await gesture.up();
+      await _frames(tester, 800);
+    }
+    final discuss = find.text(FinishView.discussLabel('Nico'));
+    await tester.scrollUntilVisible(
+      discuss,
+      200,
+      scrollable: find.descendant(
+        of: find.byType(FinishView),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.tap(discuss);
+    await _frames(tester, 1500);
+    expect(find.byType(TopicsScreen), findsNothing);
+    expect(find.byType(LiveTutorScreen), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    expect(run.talks.last.startedWith, [b1['id']]);
+    // The go was sent as it ended (every step skipped: none right).
+    expect(run.topicSources.single.finished.single.$1, b1['id']);
     await tester.pump(const Duration(seconds: 3));
   });
 
