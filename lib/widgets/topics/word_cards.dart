@@ -492,6 +492,7 @@ class _WordsStepViewState extends State<WordsStepView>
           area,
           expressions: widget.expressions,
           drawing: !widget.expressions,
+          textScale: MediaQuery.textScalerOf(context).scale(16) / 16,
         );
         return Stack(
           clipBehavior: Clip.none,
@@ -829,6 +830,7 @@ class FocusPlate extends StatefulWidget {
 
   /// The drawing's box on the plate.
   static const drawingSide = 136.0;
+  static const drawingSideLarge = 96.0;
 
   /// Where the plate sits in [area]: in the middle, a little up; as wide as
   /// the page allows (with its margins), as tall as it needs.
@@ -836,9 +838,14 @@ class FocusPlate extends StatefulWidget {
     Rect area, {
     required bool expressions,
     required bool drawing,
+    double textScale = 1,
   }) {
     final width = math.min(area.width - 2 * Space.lg, 420.0);
-    final wanted = expressions ? 330.0 : 430.0;
+    // Its words' share grows with the learner's text (the drawing and the
+    // bars keep their size), up to the page.
+    final words = expressions ? 200.0 : 160.0;
+    final wanted =
+        (expressions ? 330.0 : 430.0) + words * math.max(0, textScale - 1);
     final height = math.min(area.height - 2 * Space.sm, wanted);
     return Rect.fromCenter(
       center: Offset(
@@ -981,55 +988,74 @@ class _FocusPlateState extends State<FocusPlate> with TickerProviderStateMixin {
               ],
             ),
           ),
+          // Centred between the bars when it's shorter than the plate (an
+          // expression, a word without a drawing); scrolling at large text.
           Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-              child: Column(
-                children: [
-                  if (_drawn)
-                    SizedBox.square(
-                      dimension: FocusPlate.drawingSide,
-                      child: WordDrawingView(
-                        drawing: item.drawing,
-                        progress: _draw,
-                        stroke: 1.6,
-                      ),
-                    ),
-                  SizedBox(height: _drawn ? Space.sm : Space.md),
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: Space.sm,
+            child: LayoutBuilder(
+              builder: (context, area) => SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: area.maxHeight),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      if (item.article case final article?)
-                        ArticleChip(article),
-                      GermanText(
-                        item.lemma,
-                        textAlign: TextAlign.center,
-                        style: context.text.headlineSmall?.copyWith(
-                          color: context.colors.onSurface,
+                      if (_drawn)
+                        SizedBox.square(
+                          // At large text the words need the room.
+                          dimension: WordsStepView.oneColumn(context)
+                              ? FocusPlate.drawingSideLarge
+                              : FocusPlate.drawingSide,
+                          child: WordDrawingView(
+                            drawing: item.drawing,
+                            progress: _draw,
+                            stroke: 1.6,
+                          ),
                         ),
+                      SizedBox(height: _drawn ? Space.sm : Space.md),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: Space.sm,
+                        children: [
+                          if (item.article case final article?)
+                            ArticleChip(article),
+                          GermanText(
+                            item.lemma,
+                            textAlign: TextAlign.center,
+                            style: context.text.headlineSmall?.copyWith(
+                              color: context.colors.onSurface,
+                            ),
+                          ),
+                        ],
                       ),
+                      const SizedBox(height: Space.md),
+                      FadeTransition(
+                        opacity: CurvedAnimation(
+                          parent: _meaning,
+                          curve: const Interval(
+                            0,
+                            0.6,
+                            curve: AppMotion.settle,
+                          ),
+                        ),
+                        child: first,
+                      ),
+                      const SizedBox(height: Space.xs + 2),
+                      FadeTransition(
+                        opacity: CurvedAnimation(
+                          parent: _meaning,
+                          curve: const Interval(
+                            0.35,
+                            1,
+                            curve: AppMotion.settle,
+                          ),
+                        ),
+                        child: second,
+                      ),
+                      const SizedBox(height: Space.md),
                     ],
                   ),
-                  const SizedBox(height: Space.md),
-                  FadeTransition(
-                    opacity: CurvedAnimation(
-                      parent: _meaning,
-                      curve: const Interval(0, 0.6, curve: AppMotion.settle),
-                    ),
-                    child: first,
-                  ),
-                  const SizedBox(height: Space.xs + 2),
-                  FadeTransition(
-                    opacity: CurvedAnimation(
-                      parent: _meaning,
-                      curve: const Interval(0.35, 1, curve: AppMotion.settle),
-                    ),
-                    child: second,
-                  ),
-                  const SizedBox(height: Space.md),
-                ],
+                ),
               ),
             ),
           ),

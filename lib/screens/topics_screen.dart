@@ -611,18 +611,22 @@ class _TopicsScreenState extends State<TopicsScreen>
             ),
           ),
           const SizedBox(height: Space.sm),
-          Wrap(
-            spacing: Space.sm,
-            runSpacing: Space.sm,
-            children: [
-              for (final level in levels)
-                AnswerChip(
-                  text: level.code,
-                  selected: level == other,
-                  exclusive: true,
-                  onPressed: () => _pickLevel(level),
-                ),
-            ],
+          // The chips' own margins space them (as in the notebook's row),
+          // so all six fit one line on a phone; their pills line up with
+          // the text above.
+          Transform.translate(
+            offset: const Offset(-AnswerChip.margin, 0),
+            child: Wrap(
+              children: [
+                for (final level in levels)
+                  AnswerChip(
+                    text: level.code,
+                    selected: level == other,
+                    exclusive: true,
+                    onPressed: () => _pickLevel(level),
+                  ),
+              ],
+            ),
           ),
           const SizedBox(height: Space.md),
           AnimatedSwitcher(
