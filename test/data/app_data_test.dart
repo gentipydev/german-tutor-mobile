@@ -216,7 +216,7 @@ void main() {
       await topics.load();
       expect(
         topics.list!.topics,
-        hasLength(4),
+        hasLength(backend.content.length),
         reason: 'straight from the backend',
       );
       topics.dispose();

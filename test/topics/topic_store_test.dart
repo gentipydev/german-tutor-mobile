@@ -3,6 +3,7 @@ import 'package:german_tutor_mobile/topics/topic_api.dart';
 import 'package:german_tutor_mobile/topics/topic_store.dart';
 
 import 'fake_topics.dart';
+import 'topic_harness.dart';
 
 void main() {
   final day = DateTime(2026, 12, 15, 12);
@@ -16,14 +17,9 @@ void main() {
     expect(store.list, isNull);
     await store.load();
     expect(store.help, isTrue);
-    expect(store.list!.topics, hasLength(4));
-    expect(source.topicReads.keys, [
-      'baecker',
-      'arzt',
-      'wochenende',
-      'bahnhof',
-    ]);
-    expect(store.detailOf('arzt')!.questions, 14);
+    expect(store.list!.topics, hasLength(fixtureIds.length));
+    expect(source.topicReads.keys, fixtureIds);
+    expect(store.detailOf('arzt')!.questions, detailOf('arzt').questions);
     // Opened again: kept, not read again.
     await store.open('arzt');
     expect(source.topicReads['arzt'], 1);
@@ -38,7 +34,7 @@ void main() {
     source.failing = const ApiException(ApiFailure.offline);
     await store.load();
     expect(store.error!.kind, ApiFailure.offline);
-    expect(store.list!.topics, hasLength(4));
+    expect(store.list!.topics, hasLength(fixtureIds.length));
     source.failing = null;
     await store.load();
     expect(store.error, isNull);

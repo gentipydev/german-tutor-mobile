@@ -193,8 +193,11 @@ void main() {
     expect(find.text('11/14'), findsOneWidget);
     expect(find.byType(MiniRing), findsOneWidget);
     // Loose, not a grid: the right column sits lower.
-    final left = tester.getRect(find.byType(TopicCard).at(0));
-    final right = tester.getRect(find.byType(TopicCard).at(1));
+    Rect card(String title) => tester.getRect(
+      find.ancestor(of: find.text(title), matching: find.byType(TopicCard)),
+    );
+    final left = card(own[0]['title_de'] as String);
+    final right = card(own[1]['title_de'] as String);
     expect(right.left, greaterThan(left.right));
     expect(right.top, greaterThan(left.top + 20));
   });
@@ -227,6 +230,8 @@ void main() {
 
   testWidgets('with reduce motion it opens and closes at once', (tester) async {
     await _open(tester, reduceMotion: true);
+    await tester.ensureVisible(find.text('Am Bahnhof'));
+    await tester.pump();
     await tester.tap(find.text('Am Bahnhof'));
     await tester.pump();
     expect(find.byType(TrainingView), findsOneWidget);
@@ -297,7 +302,8 @@ void main() {
   testWidgets('"Nochmal" starts over at the words; the next go is sent too', (
     tester,
   ) async {
-    final page = await _open(tester, firstStep: 8);
+    final bahnhof = detailOf('bahnhof');
+    final page = await _open(tester, firstStep: bahnhof.steps.length - 1);
     final detail = page.store.detailOf('bahnhof')!;
     final last = detail.steps.last;
     await _openTopic(tester, 'Am Bahnhof');
@@ -321,7 +327,8 @@ void main() {
   testWidgets('Merken from Fertig keeps the word in the notebook', (
     tester,
   ) async {
-    final page = await _open(tester, firstStep: 8);
+    final arzt = detailOf('arzt');
+    final page = await _open(tester, firstStep: arzt.steps.length - 1);
     final last = page.store.detailOf('arzt')!.steps.last;
     await _openTopic(tester, 'Beim Arzt');
     await _answer(tester, last);
@@ -347,7 +354,8 @@ void main() {
     await tester.tap(find.text('Nochmal versuchen'));
     await tester.pump();
     await frames(tester, 600);
-    expect(find.byType(TopicCard), findsNWidgets(4));
+    // Their level's four, and the next level's four in "Andere Stufen".
+    expect(find.byType(TopicCard), findsNWidgets(8));
   });
 
   testWidgets('a topic that can\'t be read opens to a quiet line', (
@@ -383,14 +391,15 @@ void main() {
       expect(second.top, greaterThan(first.bottom));
     });
 
-    for (var step = 0; step <= 9; step++) {
+    final steps = detailOf('bahnhof').steps.length;
+    for (var step = 0; step <= steps; step++) {
       testWidgets('step $step fits', (tester) async {
         await _open(tester, textScale: 2, firstStep: step);
         await _openTopic(tester, 'Am Bahnhof');
         await frames(tester, 2500);
         expect(tester.takeException(), isNull);
         expect(find.byType(TrainingView), findsOneWidget);
-        if (step == 9) expect(find.byType(FinishView), findsOneWidget);
+        if (step == steps) expect(find.byType(FinishView), findsOneWidget);
       });
     }
   });

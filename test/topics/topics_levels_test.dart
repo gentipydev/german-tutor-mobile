@@ -219,7 +219,22 @@ void main() {
     expect(find.byType(FinishView), findsOneWidget);
     expect(find.text(FinishView.discussLabel('Emma')), findsOneWidget);
     expect(find.text('Ausdrücke aus diesem Thema'), findsOneWidget);
-    expect(find.text('eine Entscheidung treffen'), findsWidgets);
+    final expressions = TopicDetail.fromJson({
+      ...b1,
+      'help': false,
+      'saved': <String>[],
+    }).expressions;
+    await tester.dragUntilVisible(
+      find.text(expressions.last.de),
+      find.byType(ListView),
+      const Offset(0, -200),
+    );
+    expect(find.text(expressions.last.de), findsWidgets);
+    await tester.dragUntilVisible(
+      find.text(FinishView.discussLabel('Emma')),
+      find.byType(ListView),
+      const Offset(0, 200),
+    );
     await tester.tap(find.text(FinishView.discussLabel('Emma')));
     await tester.pump();
     expect(discussed.single.id, b1['id']);

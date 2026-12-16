@@ -16,6 +16,9 @@ List<Json> _topics() => [
     t as Json,
 ];
 
+/// Every topic of the fixture, in order.
+List<String> get fixtureIds => [for (final t in _topics()) t['id'] as String];
+
 /// The fixture's topics of [level] ("A1"), in their order.
 List<Json> topicsAt(String level) => [
   for (final t in _topics())

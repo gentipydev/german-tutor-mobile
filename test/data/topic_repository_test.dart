@@ -63,12 +63,10 @@ void main() {
     final store = TopicStore(app().topicsFor('mia'), ownerId: 'mia');
     await store.load();
     await idle();
-    expect(store.list!.topics.map((t) => t.id), [
-      'baecker',
-      'arzt',
-      'wochenende',
-      'bahnhof',
-    ]);
+    expect(
+      store.list!.topics.map((t) => t.id),
+      [for (final t in backend.content) t['id']],
+    );
     expect(store.detailOf('arzt')!.steps, isNotEmpty);
     expect(backend.calls, [
       'GET /v1/content/topics',
@@ -84,7 +82,7 @@ void main() {
       isNull,
       reason: 'offline after a first load: no error',
     );
-    expect(offline.list!.topics, hasLength(4));
+    expect(offline.list!.topics, hasLength(backend.content.length));
     expect((await offline.open('bahnhof'))!.steps, isNotEmpty);
     offline.dispose();
   });
@@ -207,7 +205,7 @@ void main() {
     await store.load();
     await idle();
     expect(store.error, isNull);
-    expect(store.list!.topics, hasLength(4));
+    expect(store.list!.topics, hasLength(backend.content.length));
     expect(store.topicOf('arzt')!.progress!.bestCorrect, 9);
     expect(store.detailOf('wochenende')!.steps, isNotEmpty);
     store.dispose();

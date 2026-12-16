@@ -4,54 +4,62 @@ import 'package:german_tutor_mobile/topics/topic_run.dart';
 
 import 'fake_topics.dart';
 
-const _ids = ['baecker', 'arzt', 'wochenende', 'bahnhof'];
-
 void main() {
   test('the list reads as the backend sends it', () {
     final list = TopicList.fromJson(
       listJson(help: true, progress: {'arzt': progressJson(12, 9, times: 3)}),
     );
     expect(list.help, isTrue);
-    expect(list.topics.map((t) => t.id), _ids);
+    expect(list.topics.map((t) => t.id), fixtureIds);
     final first = list.topics.first;
-    expect(first.titleDe, 'Beim Bäcker');
-    expect(first.level, TopicLevel.a1);
+    expect(first.titleDe, 'Hallo!');
+    expect(first.level, TopicLevel.a0);
     expect(first.format, TopicFormat.training);
-    expect(first.drawing, 'bakery');
-    expect((first.minutes, first.stepCount, first.questions), (4, 9, 14));
+    expect(first.drawing, 'hallo');
+    expect((first.minutes, first.stepCount), (2, 5));
     expect(first.progress, isNull);
-    final arzt = list.topics[1].progress!;
+    final arzt = list.topics.firstWhere((t) => t.id == 'arzt').progress!;
     expect((arzt.bestCorrect, arzt.bestTotal, arzt.lastCorrect), (12, 14, 9));
     expect(arzt.timesDone, 3);
-    expect(list.topics.map((t) => t.drawing).take(4), [
-      'bakery',
-      'doctor',
-      'weekend',
-      'station',
-    ]);
+    expect(list.topics.map((t) => t.drawing), contains('bakery'));
+    // Four for every level, in level order.
+    expect(
+      [for (final l in TopicLevel.values) list.at(l).length],
+      [4, 4, 4, 4, 4, 4, 4],
+    );
+    expect(
+      list.topics.map((t) => t.level.index),
+      orderedEquals([...list.topics.map((t) => t.level.index)]..sort()),
+    );
   });
 
-  for (final id in _ids) {
-    test('$id: every step reads, and scores 14 questions', () {
+  for (final id in fixtureIds) {
+    test('$id: every step reads, and scores its questions', () {
       final detail = TopicDetail.fromJson(detailJson(id, saved: const []));
-      expect(detail.steps, hasLength(9));
-      expect(detail.steps.first, isA<WordsStep>());
-      expect(detail.steps[1], isA<DialogueStep>());
-      expect(detail.questions, 14);
-      expect(detail.topic.questions, 14);
-      expect(detail.words, hasLength(8));
-      final kinds = detail.steps.skip(2).map((s) => s.runtimeType).toList();
-      expect(kinds.where((k) => k == GapStep), hasLength(2));
-      expect(kinds.where((k) => k == ArticleStep), hasLength(2));
-      expect(kinds.where((k) => k == BuildStep), hasLength(2));
-      expect(kinds.where((k) => k == MatchStep), hasLength(1));
-      final dialogue = detail.steps[1] as DialogueStep;
-      expect(dialogue.questions, 4);
-      for (final line in dialogue.lines.where((l) => l.asks)) {
-        expect(line.choices, hasLength(3));
-        expect(line.partner, isFalse);
+      expect(detail.questions, detail.topic.questions);
+      if (detail.topic.format == TopicFormat.training) {
+        expect(detail.steps.first, isA<WordsStep>());
+        expect(detail.steps[1], isA<DialogueStep>());
+        expect(
+          detail.words,
+          everyElement(
+            predicate<TopicWord>(
+              (w) => w.drawing != null && (w.noun || w.example != null),
+            ),
+          ),
+        );
+        final dialogue = detail.steps[1] as DialogueStep;
+        for (final line in dialogue.lines.where((l) => l.asks)) {
+          expect(line.choices, hasLength(3));
+          expect(line.partner, isFalse);
+        }
+        expect(dialogue.lines.first.partner, isTrue);
+      } else {
+        expect(detail.steps.first, isA<ReadingStep>());
+        expect(detail.steps[1], isA<ExpressionsStep>());
+        expect(detail.steps.last, isA<ArgueStep>());
+        expect(detail.expressions, isNotEmpty);
       }
-      expect(dialogue.lines.first.partner, isTrue);
     });
   }
 

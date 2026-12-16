@@ -147,6 +147,9 @@ void main() {
     await _watchWords(tester, step, ms: 3000, highest: highest);
     expect(highest.values, everyElement(closeTo(1, 1e-9)));
     expect(highest, hasLength(step.words.length));
+    // The rest of the topics, read behind the page, answer at once now.
+    source.delay = Duration.zero;
+    await frames(tester, 1000);
   });
 
   testWidgets('closing, the training shrinks as it was left: it never starts '

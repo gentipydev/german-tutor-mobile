@@ -40,7 +40,7 @@ void main() {
     );
     final list = await topics.topics();
     expect(list.help, isTrue);
-    expect(list.topics.first.titleDe, 'Beim Bäcker');
+    expect(list.topics.first.titleDe, topicsAt('A0').first['title_de']);
     final detail = await topics.topic('baecker');
     expect(detail.steps, hasLength(9));
     expect(requests.map((r) => '${r.method} ${r.url}'), [
