@@ -31,6 +31,7 @@ dependencies:
   # Who teaches, remembered on the device (lib/tutors/tutor_choice.dart).
   shared_preferences: ^2.5.6
   supabase_flutter: ^2.18.3
+  whisper_ggml: ^2.14.1
 
 dev_dependencies:
   flutter_test:

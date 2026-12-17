@@ -10,6 +10,10 @@ import 'package:record/record.dart';
 import '../live/mic_check.dart';
 import '../live/voice_clip.dart';
 
+/// One take: the file to play back (as recorded, 24 kHz) and the file a
+/// recogniser reads (16 kHz mono WAV). Both on the phone only.
+typedef Take = ({String play, String hear});
+
 /// The learner's takes in Probe (the course, phase 3): each line they say,
 /// recorded on the phone so they can hear it beside the model. A take never
 /// leaves the phone and is deleted when the scene ends ([discard]).
@@ -23,9 +27,9 @@ abstract interface class TakeRecorder {
   /// for the pause that ends a take). Throws if it can't open.
   Future<Stream<MicChunk>> start();
 
-  /// Stops and lets go of the mic; the take (a file on the phone), or null
+  /// Stops and lets go of the mic; the take (files on the phone), or null
   /// if it can't be kept.
-  Future<String?> stop();
+  Future<Take?> stop();
 
   /// Closes the mic if it is open and deletes every take of this scene.
   Future<void> discard();
@@ -91,16 +95,22 @@ class PcmTakeRecorder implements TakeRecorder {
   }
 
   @override
-  Future<String?> stop() async {
+  Future<Take?> stop() async {
     await _close();
     final pcm = _pcm.takeBytes();
     if (pcm.length < 2) return null;
     try {
       final dir = await _folder();
-      final file = File('${dir.path}/probe_take_${_n++}.wav');
-      await file.writeAsBytes(wavOf(pcm, rate), flush: true);
-      _files.add(file);
-      return file.path;
+      final n = _n++;
+      final play = File('${dir.path}/probe_take_$n.wav');
+      final hear = File('${dir.path}/probe_take_${n}_16k.wav');
+      _files.addAll([play, hear]);
+      await play.writeAsBytes(wavOf(pcm, rate), flush: true);
+      await hear.writeAsBytes(
+        wavOf(resample(pcm, rate, 16000), 16000),
+        flush: true,
+      );
+      return (play: play.path, hear: hear.path);
     } catch (e) {
       debugPrint('PcmTakeRecorder: the take could not be kept: $e');
       return null;
@@ -143,6 +153,23 @@ class PcmTakeRecorder implements TakeRecorder {
         debugPrint('PcmTakeRecorder: restoring the clip sound: $e');
       }
     }
+  }
+
+  /// Mono PCM16 little-endian [pcm] from [from] Hz to [to] Hz (linear).
+  static Uint8List resample(Uint8List pcm, int from, int to) {
+    final input = ByteData.sublistView(pcm);
+    final n = pcm.length ~/ 2;
+    final m = n * to ~/ from;
+    final out = ByteData(m * 2);
+    for (var i = 0; i < m; i++) {
+      final x = i * from / to;
+      final a = x.floor().clamp(0, n - 1), b = (a + 1).clamp(0, n - 1);
+      final t = x - a;
+      final va = input.getInt16(a * 2, Endian.little);
+      final vb = input.getInt16(b * 2, Endian.little);
+      out.setInt16(i * 2, (va + (vb - va) * t).round(), Endian.little);
+    }
+    return out.buffer.asUint8List();
   }
 
   /// Mono PCM16 little-endian [pcm] at [rate] as a WAV file's bytes.
@@ -225,27 +252,28 @@ class DeviceTakePlayer implements TakePlayer {
   }
 }
 
-/// What a recogniser heard of a line: the words, as it has them so far.
-typedef Heard = ({String text, bool last});
-
 /// Checking what the learner said (the course, phase 3): one interface,
 /// with "no recognition" ([NoRecognizer]) as its fallback and default. A
 /// recogniser never blocks the scene: it is off when unavailable or
 /// declined, and the learner then hears their own take beside the model
 /// and says themselves whether it fits ("Passt", "Nochmal").
+///
+/// It reads a take already recorded ([Take.hear]), so the mic has one user
+/// only, and it is told the line the learner tried to say ([expected]).
 abstract interface class LineRecognizer {
-  /// Whether it can listen now: ready on the phone, allowed by the learner.
+  /// Whether it can check a take now: ready on the phone, and wanted.
   Future<bool> available();
 
-  /// Listens to one line in German: the words as they are recognised; the
-  /// stream ends at a pause or [stop].
-  Stream<Heard> listen();
+  /// What it heard in [take] (a 16 kHz mono WAV on the phone); null if it
+  /// couldn't say.
+  Future<String?> hear(String take, {required String expected});
 
-  Future<void> stop();
-
-  /// Whether what it hears may leave the phone (a platform recogniser that
-  /// sends audio to its maker's servers); false: on the phone only.
+  /// Whether what it hears leaves the phone (a platform recogniser that may
+  /// send audio to its maker's servers); false: on the phone only.
   bool get leavesPhone;
+
+  /// Lets go of what it holds in memory (after a scene).
+  Future<void> release();
 }
 
 /// No recognition: the scene's own way (record, compare, rate).
@@ -256,13 +284,13 @@ class NoRecognizer implements LineRecognizer {
   Future<bool> available() async => false;
 
   @override
-  Stream<Heard> listen() => const Stream.empty();
-
-  @override
-  Future<void> stop() async {}
+  Future<String?> hear(String take, {required String expected}) async => null;
 
   @override
   bool get leavesPhone => false;
+
+  @override
+  Future<void> release() async {}
 }
 
 /// How much of a line a learner said, by its words (no score is ever

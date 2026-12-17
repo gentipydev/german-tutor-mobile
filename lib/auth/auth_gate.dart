@@ -10,6 +10,7 @@ import 'package:sensors_plus/sensors_plus.dart' show AccelerometerEvent;
 import '../course/allowance.dart';
 import '../course/probe.dart';
 import '../course/probe_audio.dart';
+import '../course/speech_model.dart';
 import '../course/station.dart';
 import '../course/sprechzeit.dart';
 import '../course/today.dart';
@@ -230,6 +231,7 @@ class GateHooks {
     this.takes,
     this.takePlayer,
     this.recognizer,
+    this.recognition,
     this.course,
     this.today = const NextStationToday(),
   });
@@ -268,6 +270,10 @@ class GateHooks {
   final TakeRecorder Function()? takes;
   final TakePlayer Function()? takePlayer;
   final LineRecognizer? recognizer;
+
+  /// Probe's recognition offer (tests: a stand-in); null: the device's
+  /// store and Whisper tiny.
+  final RecognitionOffer? recognition;
 
   /// Who gets the course (tests); null: as the backend said with the
   /// start-up call.
@@ -409,6 +415,12 @@ class _AuthGateState extends State<AuthGate> {
 
   /// Probe shows: a unit's dialogue spoken with the tutor (the course).
   ProbeScript? _probe;
+
+  /// Recognition in Probe: offered once, kept on the device, the model
+  /// downloaded on the learner's yes (never bundled).
+  late final RecognitionOffer _recognition =
+      widget.hooks.recognition ??
+      RecognitionOffer(store: DeviceChoiceStore(), model: WhisperTiny());
 
   /// The learner's level, for the mic page's English: their onboarding
   /// answer, or the backend's.
@@ -1303,7 +1315,9 @@ class _AuthGateState extends State<AuthGate> {
             voice: widget.hooks.voice,
             recorder: widget.hooks.takes,
             player: widget.hooks.takePlayer,
-            recognizer: widget.hooks.recognizer ?? const NoRecognizer(),
+            recognizer:
+                widget.hooks.recognizer ?? OfflineRecognizer(_recognition),
+            offer: _recognition,
             onRehearsed: () => unawaited(
               _topicsStore?.stationDone(script.topicId, Station.probe),
             ),

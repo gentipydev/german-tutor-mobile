@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../course/probe.dart';
 import '../course/probe_audio.dart';
+import '../course/speech_model.dart';
 import '../course/unit_clips.dart';
 import '../course/unit_sound.dart';
 import '../live/mic_check.dart';
@@ -54,8 +55,22 @@ class ProbeScreen extends StatefulWidget {
     this.recorder,
     this.player,
     this.recognizer = const NoRecognizer(),
+    this.offer,
     this.voice,
   });
+
+  /// Recognition offered once ("Mithören lassen?"); null: not offered.
+  final RecognitionOffer? offer;
+
+  static const offerTitle = 'Mithören lassen?';
+  static String offerLine(String size) =>
+      'Dann zeigt die App, welche Wörter sie verstanden hat. Dafür lädt sie '
+      'einmal ein Sprachmodell ($size, am besten im WLAN). Die Aufnahmen '
+      'bleiben auf dem Handy.';
+  static const offerYes = 'Ja, laden';
+  static const offerNo = 'Nein, danke';
+  static const loading = 'Das Sprachmodell wird geladen …';
+  static const checking = 'Einen Moment …';
 
   /// The tutor, as the page before left them.
   final TutorPresence presence;
@@ -141,7 +156,8 @@ class _ProbeScreenState extends State<ProbeScreen>
   Duration _quiet = Duration.zero,
       _spoken = Duration.zero,
       _heardFor = Duration.zero;
-  String? _take;
+  Take? _take;
+  bool _checking = false;
   LineMatch? _match;
   String? _note;
   bool _leaving = false, _rehearsed = false, _ready = false;
@@ -155,7 +171,28 @@ class _ProbeScreenState extends State<ProbeScreen>
   @override
   void initState() {
     super.initState();
+    widget.offer?.addListener(_offerChanged);
     unawaited(_prepare());
+  }
+
+  void _offerChanged() {
+    if (!mounted) return;
+    setState(() {});
+    // Answered before the scene: it starts.
+    if (_ready && !_begun && !(widget.offer?.asks ?? false)) {
+      unawaited(_begin());
+    }
+  }
+
+  bool _begun = false;
+
+  /// The scene starts: the first line a moment after the page is in.
+  Future<void> _begin() async {
+    if (_begun) return;
+    _begun = true;
+    _run.begin();
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    if (mounted) _advance();
   }
 
   /// Every clip the face speaks is loaded first: loading sets the sound for
@@ -170,9 +207,10 @@ class _ProbeScreenState extends State<ProbeScreen>
       if (!mounted) return;
     }
     setState(() => _ready = true);
-    _run.begin();
-    await Future<void>.delayed(const Duration(milliseconds: 600));
-    if (mounted) _advance();
+    // Recognition is offered once, before the scene, on its own.
+    await widget.offer?.load();
+    if (!mounted || (widget.offer?.asks ?? false)) return;
+    await _begin();
   }
 
   /// The clip of [line] that the tutor's face speaks: the partner's lines,
@@ -283,7 +321,7 @@ class _ProbeScreenState extends State<ProbeScreen>
     if (take == null) return;
     unawaited(HapticFeedback.selectionClick());
     await _stopVoices();
-    await _player.play(take);
+    await _player.play(take.play);
   }
 
   Future<void> _stopVoices() async {
@@ -382,6 +420,34 @@ class _ProbeScreenState extends State<ProbeScreen>
       _run.took();
       _mood = TutorMood.attentive;
     });
+    if (take != null) await _check(take);
+  }
+
+  /// With a recogniser: the words it heard light up in the line; with most
+  /// of the content words there, a ring of light and the encouraging look,
+  /// otherwise the reassuring look and "Nochmal?". Never blocks: without an
+  /// answer the learner rates their take, as always.
+  Future<void> _check(Take take) async {
+    final line = _run.line;
+    final recognizer = widget.recognizer;
+    if (line == null || !await recognizer.available()) return;
+    final turn = _turn;
+    if (!mounted) return;
+    setState(() => _checking = true);
+    final heard = await recognizer.hear(take.hear, expected: line.de);
+    if (!mounted || turn != _turn || _run.step != ProbeStep.check) return;
+    setState(() {
+      _checking = false;
+      if (heard == null || heard.isEmpty) return;
+      final match = _match = LineMatch(line.de, heard);
+      if (match.mostly) {
+        _mood = TutorMood.encouraging;
+        unawaited(_light.forward(from: 0));
+        unawaited(HapticFeedback.lightImpact());
+      } else {
+        _mood = TutorMood.reassuring;
+      }
+    });
   }
 
   /// "Passt": a nod, then the next line.
@@ -430,6 +496,8 @@ class _ProbeScreenState extends State<ProbeScreen>
     unawaited(_mic?.cancel());
     // Nothing recorded stays: the takes go with the scene.
     unawaited(_recorder.discard());
+    unawaited(widget.recognizer.release());
+    widget.offer?.removeListener(_offerChanged);
     unawaited(_player.dispose());
     for (final clip in _clips.values) {
       unawaited(clip.dispose());
@@ -481,9 +549,24 @@ class _ProbeScreenState extends State<ProbeScreen>
   }
 
   Widget _band(BuildContext context) {
+    final offer = widget.offer;
+    if (!_begun && offer != null && offer.asks) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+        child: _OfferCard(offer: offer),
+      );
+    }
+    if (!_begun) return const SizedBox.shrink();
     final line = _run.line;
     final step = _run.step;
     if (step == ProbeStep.done || line == null) return _doneBand(context);
+    return SingleChildScrollView(
+      physics: const ClampingScrollPhysics(),
+      child: _scene(context, line, step),
+    );
+  }
+
+  Widget _scene(BuildContext context, ProbeLine line, ProbeStep step) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: Space.lg),
       child: Column(
@@ -502,14 +585,18 @@ class _ProbeScreenState extends State<ProbeScreen>
             ),
           const SizedBox(height: Space.md),
           if (!line.partner) ...[
-            TutorOrb(
-              state: _orb,
-              label: step == ProbeStep.recording
-                  ? ProbeScreen.tapToStop
-                  : ProbeScreen.tapToSpeak,
-              onTap: _onOrb,
-              level: _micLevel,
-              ripples: _ripples.stream,
+            if (widget.offer?.downloading ?? false) _Quiet(ProbeScreen.loading),
+            _RingOfLight(
+              light: _light,
+              child: TutorOrb(
+                state: _orb,
+                label: step == ProbeStep.recording
+                    ? ProbeScreen.tapToStop
+                    : ProbeScreen.tapToSpeak,
+                onTap: _onOrb,
+                level: _micLevel,
+                ripples: _ripples.stream,
+              ),
             ),
             const SizedBox(height: Space.xs),
             _checkRow(context, step),
@@ -539,6 +626,12 @@ class _ProbeScreenState extends State<ProbeScreen>
       );
     }
     final unsure = _match != null && !_match!.mostly;
+    if (_checking) {
+      return ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 104),
+        child: Center(child: _Quiet(ProbeScreen.checking)),
+      );
+    }
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 104),
       child: Column(
@@ -844,6 +937,119 @@ class _ComeIn extends StatelessWidget {
         ),
       ),
       child: child,
+    );
+  }
+}
+
+/// A quiet line of the scene's own (loading, checking): no spinner.
+class _Quiet extends StatelessWidget {
+  const _Quiet(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: Space.xs),
+    child: GermanText(
+      text,
+      textAlign: TextAlign.center,
+      style: context.text.bodySmall?.copyWith(
+        color: context.colors.onSurfaceVariant,
+      ),
+    ),
+  );
+}
+
+/// "Mithören lassen?": recognition offered once, in plain words, before
+/// its first use: what it does, what it loads, and that the takes stay on
+/// the phone.
+class _OfferCard extends StatelessWidget {
+  const _OfferCard({required this.offer});
+
+  final RecognitionOffer offer;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: Space.sm),
+    child: NotebookCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          GermanText(ProbeScreen.offerTitle, style: context.text.titleSmall),
+          const SizedBox(height: 2),
+          GermanText(
+            ProbeScreen.offerLine(offer.size),
+            style: context.text.bodySmall?.copyWith(
+              color: context.colors.onSurfaceVariant,
+            ),
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton(
+                onPressed: () => unawaited(offer.decline()),
+                child: Semantics(
+                  attributedLabel: german(ProbeScreen.offerNo),
+                  excludeSemantics: true,
+                  child: const Text(ProbeScreen.offerNo),
+                ),
+              ),
+              TextButton(
+                onPressed: () => unawaited(offer.accept()),
+                child: Semantics(
+                  attributedLabel: german(ProbeScreen.offerYes),
+                  excludeSemantics: true,
+                  child: const Text(ProbeScreen.offerYes),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// A ring of light that leaves the orb once, when most of a line was
+/// heard (never with reduce motion: nothing then).
+class _RingOfLight extends StatelessWidget {
+  const _RingOfLight({required this.light, required this.child});
+
+  final Animation<double> light;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (context.reduceMotion) return child;
+    final color = context.tutorColors.success;
+    return AnimatedBuilder(
+      animation: light,
+      child: child,
+      builder: (context, child) {
+        final t = light.value;
+        final on = light.isAnimating && t < 1;
+        return Stack(
+          alignment: Alignment.center,
+          clipBehavior: Clip.none,
+          children: [
+            if (on)
+              IgnorePointer(
+                child: Container(
+                  width: OrbSize.diameter * (1 + 0.6 * t),
+                  height: OrbSize.diameter * (1 + 0.6 * t),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: color.withValues(alpha: 0.6 * (1 - t)),
+                      width: 1.5,
+                    ),
+                  ),
+                ),
+              ),
+            child!,
+          ],
+        );
+      },
     );
   }
 }

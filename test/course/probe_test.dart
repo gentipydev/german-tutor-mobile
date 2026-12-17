@@ -12,6 +12,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/course/probe.dart';
 import 'package:german_tutor_mobile/course/probe_audio.dart';
+import 'package:german_tutor_mobile/course/speech_model.dart';
+import 'package:german_tutor_mobile/tutors/tutor_choice.dart';
 import 'package:german_tutor_mobile/live/mic_check.dart';
 import 'package:german_tutor_mobile/live/viseme_track.dart';
 import 'package:german_tutor_mobile/live/voice_clip.dart';
@@ -74,10 +76,10 @@ class _Takes implements TakeRecorder {
   }
 
   @override
-  Future<String?> stop() async {
+  Future<Take?> stop() async {
     asked.add('stop');
     unawaited(mic?.close());
-    return '/tmp/take.wav';
+    return (play: '/tmp/take.wav', hear: '/tmp/take_16k.wav');
   }
 
   @override
@@ -105,6 +107,43 @@ class _Player implements TakePlayer {
 }
 
 TopicDetail _detail(String id) => TopicDetail.fromJson(detailJson(id));
+
+/// The speech model, as a test has it: present or not, what it hears.
+class _Model implements SpeechModel {
+  _Model({this.here = false, this.heard});
+
+  bool here;
+  String? heard;
+  int downloads = 0, released = 0;
+  final prompts = <String>[];
+
+  @override
+  int get bytes => 77691713;
+  @override
+  Future<bool> present() async => here;
+  @override
+  Future<void> download() async {
+    downloads++;
+    here = true;
+  }
+
+  @override
+  Future<String?> transcribe(String wav, {required String prompt}) async {
+    prompts.add(prompt);
+    return heard;
+  }
+
+  @override
+  Future<void> release() async => released++;
+}
+
+class _Store implements ChoiceStore {
+  final values = <String, String>{};
+  @override
+  Future<String?> read(String key) async => values[key];
+  @override
+  Future<void> write(String key, String value) async => values[key] = value;
+}
 
 void main() {
   group('the script', () {
@@ -235,7 +274,11 @@ void main() {
     late _Player player;
     late int rehearsed, left;
 
-    Future<void> open(WidgetTester tester, {String level = 'A1'}) async {
+    Future<void> open(
+      WidgetTester tester, {
+      String level = 'A1',
+      RecognitionOffer? offer,
+    }) async {
       useSound(clips: FakeUnitClips());
       _SilentVoice.played.clear();
       takes = _Takes();
@@ -260,6 +303,10 @@ void main() {
               script: script,
               help: true,
               voice: _voice,
+              offer: offer,
+              recognizer: offer == null
+                  ? const NoRecognizer()
+                  : OfflineRecognizer(offer),
               recorder: () => takes,
               player: () => player,
               onRehearsed: () => rehearsed++,
@@ -362,6 +409,86 @@ void main() {
       await wait(tester, 100);
       expect(left, 1);
       expect(takes.asked.last, 'discard');
+    });
+    testWidgets('on the page: the offer before the first line, then the words '
+        'heard light up', (tester) async {
+      final model = _Model(here: true, heard: 'Guten Morgen');
+      final offer = RecognitionOffer(store: _Store(), model: model);
+      await open(tester, offer: offer);
+      await wait(tester, 300);
+      // Asked once, before the scene: nothing plays until it is answered.
+      expect(find.text(ProbeScreen.offerTitle), findsOneWidget);
+      expect(_SilentVoice.played, isEmpty);
+      await tester.tap(find.text(ProbeScreen.offerYes));
+      await wait(tester, 3700);
+      expect(find.text(ProbeScreen.offerTitle), findsNothing);
+      expect(_SilentVoice.played, isNotEmpty);
+      await tester.tap(find.byType(TutorOrb));
+      await wait(tester, 100);
+      takes.speak();
+      await wait(tester, 300);
+      // Only two of the line's words: the gentle "Nochmal?", never a "wrong".
+      expect(
+        model.prompts.single,
+        'Guten Morgen! Ich hätte gern vier Brötchen, bitte.',
+      );
+      expect(find.text(ProbeScreen.againAsk), findsOneWidget);
+      expect(find.textContaining('falsch'), findsNothing);
+      model.heard = 'Guten Morgen! Ich hätte gern vier Brötchen, bitte.';
+      await tester.tap(find.text(ProbeScreen.againAsk));
+      await wait(tester, 100);
+      await tester.tap(find.byType(TutorOrb));
+      await wait(tester, 100);
+      takes.speak();
+      await wait(tester, 300);
+      expect(find.text(ProbeScreen.again), findsOneWidget);
+      expect(find.text(ProbeScreen.fits), findsOneWidget);
+    });
+  });
+
+  group('recognition', () {
+    test('offered once: a yes brings the model, a no is kept', () async {
+      final store = _Store();
+      final model = _Model();
+      final offer = RecognitionOffer(store: store, model: model);
+      await offer.load();
+      expect(offer.asks, isTrue);
+      expect(offer.size, '78 MB');
+      await offer.accept();
+      expect(
+        (model.downloads, offer.ready, store.values[RecognitionOffer.key]),
+        (1, true, 'on'),
+      );
+      final again = RecognitionOffer(store: store, model: model);
+      await again.load();
+      expect(again.asks, isFalse);
+      final no = RecognitionOffer(store: _Store(), model: _Model());
+      await no.load();
+      await no.decline();
+      expect((no.asks, no.ready), (false, false));
+    });
+
+    test('it reads the take on the phone, told the line', () async {
+      final model = _Model(here: true, heard: 'Mit Karte, bitte.');
+      final offer = RecognitionOffer(
+        store: _Store()..values[RecognitionOffer.key] = 'on',
+        model: model,
+      );
+      await offer.load();
+      final r = OfflineRecognizer(offer);
+      expect(r.leavesPhone, isFalse);
+      expect(
+        await r.hear('/tmp/t.wav', expected: 'Mit Karte, bitte.'),
+        'Mit Karte, bitte.',
+      );
+      expect(model.prompts, ['Mit Karte, bitte.']);
+      await r.release();
+      expect(model.released, 1);
+    });
+
+    test('a take\'s second file is 16 kHz', () {
+      final pcm = Uint8List(24000 * 2); // one second at 24 kHz
+      expect(PcmTakeRecorder.resample(pcm, 24000, 16000).length, 16000 * 2);
     });
   });
 }

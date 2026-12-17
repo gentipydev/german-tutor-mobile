@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Your German tutor listens so you can practise speaking.</string>
+	<string>Your German tutor listens so you can practise speaking. Practice recordings stay on your phone.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
