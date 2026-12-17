@@ -6,7 +6,8 @@ import '../learner/learner_profile.dart';
 /// What the settings page sets on the backend (`PATCH /v1/me`, the
 /// backend's `LearnerPatch` and `Preferences` in
 /// `app/learners/schemas.py`): five of the learner's preferences, their
-/// daily goal and their interests. Each saves on its own, at once.
+/// level, their daily goal and their interests. Each saves on its own, at
+/// once.
 ///
 /// The theme isn't one: it belongs to the device, not to the learner.
 enum Setting {
@@ -25,6 +26,11 @@ enum Setting {
 
   /// How corrections are given: a [Corrections]' wire, or null.
   corrections(preference: 'corrections'),
+
+  /// Their level (a [CefrLevel]'s wire): set by hand at any time (the
+  /// course, 2026-12-17), so a learner who moved up can move back. Never
+  /// null.
+  level(field: 'level'),
 
   /// Minutes a day (an int), or null: no fixed goal.
   dailyGoal(field: 'daily_goal_minutes'),
@@ -266,7 +272,10 @@ class LearnerSettings {
 
   /// The same, with [setting] at [value].
   LearnerSettings withValue(Setting setting, Object? value) => LearnerSettings(
-    level: level,
+    // (Their level is one of the settings: the English help follows it.)
+    level: setting == Setting.level
+        ? CefrLevel.fromWire(value) ?? level
+        : level,
     values: {...values, setting: value},
     automatic: automatic,
   );

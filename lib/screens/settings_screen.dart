@@ -110,6 +110,21 @@ class SettingsScreen extends StatefulWidget {
   static const noInterests = 'Noch keine';
   static const noInterestsEn = 'None yet';
   static const cheatSheetLabel = 'Spickzettel im Gespräch';
+
+  /// The level row (the course, 2026-12-17).
+  static const levelLabel = 'Stufe';
+  static const levelLabelEn = 'Level';
+
+  /// Each level's description in English, for A0–A1 (the German is
+  /// `CefrLevel.description`, as onboarding says it).
+  static String levelEn(CefrLevel level) => switch (level) {
+    CefrLevel.a0 => 'Brand new',
+    CefrLevel.a1 => 'The basics',
+    CefrLevel.a2 => 'Simple sentences',
+    CefrLevel.b1 => 'Everyday life & conversations',
+    CefrLevel.b2 => 'Fluent & confident',
+    CefrLevel.c1 => 'Advanced',
+  };
   static const cheatSheetEn = 'Cheat sheet in a conversation';
   static const on = 'An';
   static const onEn = 'On';
@@ -919,7 +934,7 @@ class _SettingsScreenState extends State<SettingsScreen>
           title: 'Ziele',
           help: help ? 'Goals' : null,
           children: [
-            SettingsCard(children: [_dailyGoal(settings)]),
+            SettingsCard(children: [_level(settings), _dailyGoal(settings)]),
           ],
         ),
         SettingsSection(
@@ -1033,6 +1048,30 @@ class _SettingsScreenState extends State<SettingsScreen>
             selected: now == language.code,
             onPressed: () =>
                 _set(Setting.explanationsIn, language.code, 'language'),
+          ),
+      ]),
+    );
+  }
+
+  /// Their level: the one row that changes what the whole app shows (the
+  /// topics of that level, the help lines, how the tutor speaks). Set by
+  /// hand at any time; nothing is lost by moving up or back.
+  SettingRow _level(LearnerSettings settings) {
+    final help = settings.help;
+    final now = settings.level;
+    return _row(
+      'level',
+      label: SettingsScreen.levelLabel,
+      help: help ? SettingsScreen.levelLabelEn : null,
+      value: now?.label ?? '–',
+      valueHelp: help && now != null ? SettingsScreen.levelEn(now) : null,
+      choices: _options([
+        for (final level in CefrLevel.values)
+          SettingOption(
+            text: level.label,
+            hint: help ? SettingsScreen.levelEn(level) : null,
+            selected: now == level,
+            onPressed: () => _set(Setting.level, level.wire, 'level'),
           ),
       ]),
     );
