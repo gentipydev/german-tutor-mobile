@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../course/sprechzeit.dart';
 import '../learner/learner_profile.dart';
 import '../theme/app_tokens.dart';
 import '../theme/theme_context.dart';
@@ -66,6 +67,7 @@ class TopicsScreen extends StatefulWidget {
     this.tutorName,
     this.tutorId,
     this.onDiscuss,
+    this.speaking,
     this.random,
     this.firstStep = 0,
     this.arrival = TopicsArrival.fade,
@@ -94,6 +96,10 @@ class TopicsScreen extends StatefulWidget {
   /// "Diskutier es live mit {tutor}": the page goes, and a call with this
   /// topic starts. Null: no such button.
   final ValueChanged<Topic>? onDiscuss;
+
+  /// A unit's bridge to the tutor on its Fertig (the course): Probe and the
+  /// Sprechzeit. Null: none.
+  final SpeakingBridge? speaking;
 
   /// How the page comes in.
   final TopicsArrival arrival;
@@ -829,6 +835,7 @@ class _TopicsScreenState extends State<TopicsScreen>
             tutorName: widget.tutorName,
             tutorId: widget.tutorId,
             onDiscuss: widget.onDiscuss,
+            speaking: widget.speaking,
             back: _inner,
             onClose: () => unawaited(_closeTopic()),
           );

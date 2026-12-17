@@ -8,6 +8,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/cheatsheet/cheat_sheet_setup.dart';
 import 'package:german_tutor_mobile/cheatsheet/level_cheat_sheet.dart';
+import 'package:german_tutor_mobile/course/allowance.dart';
+import 'package:german_tutor_mobile/course/sprechzeit.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/live/expression_director.dart';
 import 'package:german_tutor_mobile/live/live_tutor_session.dart';
@@ -52,11 +54,16 @@ class FakeSession extends LiveTutorSession {
   /// What each start was about; null: a free conversation.
   final topics = <String?>[];
 
+  /// Whether each start was a Sprechzeit (the course).
+  final missions = <bool>[];
+
   @override
   Future<void> start() async {
     asked.add('start');
     topics.add(topic);
+    missions.add(mission);
     topic = null;
+    mission = false;
     status = LiveStatus.connecting;
     notifyListeners();
   }
@@ -171,6 +178,13 @@ Future<TutorPage> openTutorPage(
   bool startOnOpen = false,
   bool withCheatSheet = true,
   CheatSheetSource source = const LevelCheatSheet(),
+  bool mission = false,
+  SprechzeitOffer? offer,
+  LiveAllowance? allowance,
+  List<CheatSheetItem> Function(String topic)? missionSheet,
+  Future<CallRecord?> Function(String id)? onCallRecord,
+  VoidCallback? onCallEnded,
+  bool Function(String topic)? onBackToTopic,
 }) async {
   final who = tutor ?? Tutors.nico;
   final prefs = CheatSheetPrefs(ownerId: 'mia', store: store ?? MemoryStore());
@@ -230,6 +244,14 @@ Future<TutorPage> openTutorPage(
         help: level == CefrLevel.a0 || level == CefrLevel.a1,
         topic: topic,
         startOnOpen: startOnOpen,
+        mission: mission,
+        offer: offer,
+        allowance: allowance,
+        missionSheet: missionSheet,
+        onCallRecord: onCallRecord,
+        onCallEnded: onCallEnded,
+        onBackToTopic: onBackToTopic,
+        titleOf: (id) => id == 'baecker' ? 'Beim Bäcker' : id,
         cheatSheet: withCheatSheet
             ? CheatSheetSetup(
                 source: source,

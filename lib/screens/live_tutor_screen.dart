@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../cheatsheet/cheat_sheet_setup.dart';
+import '../course/allowance.dart';
+import '../course/sprechzeit.dart';
 import '../live/expression_director.dart';
 import '../live/live_tutor_session.dart';
 import '../live/mic_access.dart';
@@ -21,6 +23,9 @@ import '../widgets/hub/hub_entries.dart';
 import '../widgets/hub/hub_view.dart';
 import '../widgets/orb_waves.dart';
 import '../widgets/rise.dart';
+import '../widgets/spoken_language.dart';
+import '../widgets/sprechzeit/recap_card.dart';
+import '../widgets/sprechzeit/time_ring.dart';
 import '../widgets/tutor_character.dart';
 import '../widgets/tutor_orb.dart';
 import '../widgets/tutor_placement.dart';
@@ -101,7 +106,48 @@ class LiveTutorScreen extends StatefulWidget {
     this.onMenuTaken,
     this.cheatSheet,
     this.session,
+    this.mission = false,
+    this.offer,
+    this.allowance,
+    this.missionSheet,
+    this.onCallRecord,
+    this.onCallEnded,
+    this.onBackToTopic,
+    this.titleOf,
   });
+
+  /// A topic's German title ("Beim Bäcker"), for the recap card.
+  final String Function(String topic)? titleOf;
+
+  /// The conversation the page starts by itself ([startOnOpen], about
+  /// [topic]) is that unit's Sprechzeit (the course): a role play with one
+  /// goal and a time limit.
+  final bool mission;
+
+  /// The course (A0–A2): the unit whose Sprechzeit is next, offered first on
+  /// the orb stage ("Sprechzeit: Beim Bäcker · 4 Min."; a tap on the orb
+  /// starts it), with "Frei sprechen" as the quiet second choice. Null: the
+  /// orb starts a free conversation, as always.
+  final SprechzeitOffer? offer;
+
+  /// The learner's live minutes, when their calls are limited: a quiet line
+  /// under the orb says what is left today while no call runs.
+  final LiveAllowance? allowance;
+
+  /// A unit's three phrases, first on the Spickzettel in its Sprechzeit.
+  final List<CheatSheetItem> Function(String topic)? missionSheet;
+
+  /// How a call went (`GET /v1/me/calls/{id}`), for the recap card after a
+  /// Sprechzeit; null: no recap.
+  final Future<CallRecord?> Function(String id)? onCallRecord;
+
+  /// A call with limits (or a Sprechzeit) ended: what is left today, and the
+  /// unit's Sprechzeit mark, may have changed.
+  final VoidCallback? onCallEnded;
+
+  /// The recap's "Zurück zu Themen": the topics page, at the unit. False if
+  /// it couldn't open.
+  final bool Function(String topic)? onBackToTopic;
 
   /// Runs before each conversation connects (`LiveTutorSession`), e.g. to
   /// finish saving the onboarding answers it's personalised from.
@@ -383,6 +429,21 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   Timer? _comfortTimer;
   LiveStatus _lastStatus = LiveStatus.offline;
 
+  /// How the last call ended, said calmly under the orb (its time was up,
+  /// the learner was silent, the day's minutes are used up); null: nothing
+  /// to say. Goes with the next start.
+  (String, String)? _endLine;
+
+  /// The next tap on the orb starts a free conversation, not the offered
+  /// Sprechzeit ("Frei sprechen").
+  bool _freeNext = false;
+
+  /// The Sprechzeit just ended, for its recap card: the call's id, the
+  /// unit; and how it went, once the backend has said.
+  ({String id, String topic})? _recapFor;
+  CallRecord? _record;
+  int _recapCall = 0;
+
   // ---- The Spickzettel ---------------------------------------------------------
 
   /// What the Spickzettel holds in the call that is starting or running;
@@ -415,6 +476,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   void initState() {
     super.initState();
     _session.topic = widget.topic;
+    _session.mission = widget.mission && widget.topic != null;
     _director.addListener(_onDirector);
     _session.addListener(_onSession);
     _carried = _nico.handedOverMood;
@@ -532,7 +594,12 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       _wordsRoom.value = 1;
     }
     if (status != _lastStatus) {
+      final was = _lastStatus;
       _lastStatus = status;
+      if (status == LiveStatus.offline &&
+          (was == LiveStatus.live || was == LiveStatus.connecting)) {
+        _callEnded();
+      }
       final problem = _session.problem;
       if (status == LiveStatus.error && problem != null) {
         _couldNotStart(problem);
@@ -542,6 +609,53 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     }
     _syncInviting();
     setState(() {});
+  }
+
+  /// A call ended. One the backend ended or refused says so calmly under the
+  /// orb; a Sprechzeit gets its recap card; and whoever keeps the day's
+  /// minutes hears of it.
+  void _callEnded() {
+    final limits = _session.limits;
+    final refused = _session.refused;
+    if (limits == null && refused == null) return;
+    widget.onCallEnded?.call();
+    if (refused != null) {
+      _endLine = (LiveAllowance.usedUp, LiveAllowance.usedUpEn);
+      return;
+    }
+    if (_session.endedBy case final reason?) {
+      _endLine = CallEndings.of(reason);
+    }
+    final id = limits?.sessionId, topic = limits?.topic;
+    if (limits?.mode == 'mission' && id != null && topic != null) {
+      _recapFor = (id: id, topic: topic);
+      _record = null;
+      unawaited(_readRecap(id));
+    }
+  }
+
+  /// How the Sprechzeit went: asked a few times while the backend writes
+  /// its end, and once more later for the review's recap.
+  Future<void> _readRecap(String id) async {
+    final read = widget.onCallRecord;
+    if (read == null) return;
+    final call = ++_recapCall;
+    for (final wait in const [700, 2000, 5000, 20000]) {
+      await Future<void>.delayed(Duration(milliseconds: wait));
+      if (!mounted || call != _recapCall || _recapFor?.id != id) return;
+      final record = await read(id);
+      if (!mounted || call != _recapCall) return;
+      if (record != null) setState(() => _record = record);
+      if (record != null && record.ended && record.recapDe != null) return;
+    }
+  }
+
+  void _closeRecap() {
+    _recapCall++;
+    setState(() {
+      _recapFor = null;
+      _record = null;
+    });
   }
 
   /// A conversation couldn't start: a toast says why, in words for the
@@ -808,13 +922,30 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// Starts the conversation, and reads what its Spickzettel holds (for
   /// the topic it is about, which the start takes).
   void _start() {
-    unawaited(_readSheet(_session.topic));
+    final offer = widget.offer;
+    if (_session.topic == null && offer != null && !_freeNext) {
+      _session
+        ..topic = offer.topic.id
+        ..mission = true;
+    }
+    _freeNext = false;
+    _endLine = null;
+    if (_recapFor != null) _closeRecap();
+    unawaited(_readSheet(_session.topic, mission: _session.mission));
     _session.start();
+  }
+
+  String _titleOf(String topic) => widget.titleOf?.call(topic) ?? topic;
+
+  /// "Frei sprechen": the orb's tap, for a free conversation.
+  void _speakFreely() {
+    _freeNext = true;
+    _onOrb();
   }
 
   /// What the Spickzettel holds in the call that is starting, if it is on
   /// for this learner (their choice, else what the source says of them).
-  Future<void> _readSheet(String? topic) async {
+  Future<void> _readSheet(String? topic, {bool mission = false}) async {
     final call = ++_sheetCall;
     _plan = null;
     _sheet = false;
@@ -829,6 +960,10 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       );
       if (setup.prefs.isOn(byDefault: setup.source.onByDefault(learner))) {
         plan = await setup.source.sheetFor(learner, topic: topic);
+        // A Sprechzeit: the unit's three phrases first.
+        if (mission && topic != null && widget.missionSheet != null) {
+          plan = plan.withFirst(widget.missionSheet!(topic));
+        }
       }
     } catch (e) {
       debugPrint('LiveTutorScreen: the Spickzettel: $e');
@@ -1168,7 +1303,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
 
   /// What to say under the orb: nothing while it invites by itself.
   String get _hint => switch (_session.status) {
-    LiveStatus.offline || LiveStatus.error => '',
+    LiveStatus.offline || LiveStatus.error => _idleLine ?? '',
     LiveStatus.connecting => 'Connecting…',
     LiveStatus.live => switch (_director.phase) {
       ConversationPhase.speaking => 'Tap to interrupt',
@@ -1177,6 +1312,26 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       ConversationPhase.idle => 'Your turn: just speak',
     },
   };
+
+  /// While no call runs (the course): how the last one ended, the offered
+  /// Sprechzeit, or what is left of today's minutes; null: nothing.
+  String? get _idleLine {
+    if (_endLine case (final de, _)) return de;
+    final now = DateTime.now();
+    final allowance = widget.allowance;
+    if (allowance != null && allowance.limited && !allowance.canStartAt(now)) {
+      return LiveAllowance.usedUp;
+    }
+    if (widget.offer case final offer?) return offer.line;
+    if (allowance != null && allowance.limited) {
+      return allowance.leftLineAt(now);
+    }
+    return null;
+  }
+
+  /// "Frei sprechen" shows under the offered Sprechzeit.
+  bool get _freeOffered =>
+      widget.offer != null && _endLine == null && _pagesOffered && !_inHub;
 
   @override
   void dispose() {
@@ -1298,16 +1453,24 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
                         progress: _orbShown,
                         rise: 12,
                         fromScale: 0.85,
-                        child: TutorOrb(
-                          key: _orbKey,
-                          state: _orb,
-                          label: _orb == OrbState.inviting
-                              ? _tutor.tapToTalk
+                        child: TimeRing(
+                          // A call with a limit: its time, as a fine ring.
+                          left: live && _session.limits?.limitSeconds != null
+                              ? _session.timeLeft
                               : null,
-                          onTap: _onOrb,
-                          level: _session.micLevel,
-                          ripples: _ripples.stream,
-                          glow: _orbGlow,
+                          child: TutorOrb(
+                            key: _orbKey,
+                            state: _orb,
+                            label: _orb == OrbState.inviting
+                                ? (widget.offer == null
+                                      ? _tutor.tapToTalk
+                                      : widget.offer!.line)
+                                : null,
+                            onTap: _onOrb,
+                            level: _session.micLevel,
+                            ripples: _ripples.stream,
+                            glow: _orbGlow,
+                          ),
                         ),
                       ),
                     ),
@@ -1320,6 +1483,9 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
                     ),
                     if (_sheetOffered) ...[
                       CheatSheetChip(onPressed: _openSheet, help: widget.help),
+                      const SizedBox(height: Space.xs),
+                    ] else if (_freeOffered && !_wordsGone) ...[
+                      _FreeButton(onPressed: _speakFreely),
                       const SizedBox(height: Space.xs),
                     ] else
                       const SizedBox(height: Space.md),
@@ -1364,6 +1530,23 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
                   ),
                 ),
               ),
+          // After a Sprechzeit: what worked, and the way back to Themen.
+          if (_recapFor case final recap? when _pagesOffered && !_inHub)
+            Positioned(
+              left: Space.md,
+              right: Space.md,
+              bottom: MediaQuery.paddingOf(context).bottom + Space.md,
+              child: RecapCard(
+                title: _titleOf(recap.topic),
+                record: _record,
+                help: widget.help,
+                onClose: _closeRecap,
+                onDone: () {
+                  final back = widget.onBackToTopic;
+                  if (back != null && back(recap.topic)) _closeRecap();
+                },
+              ),
+            ),
           // The Spickzettel, over the lower half of a running call.
           if (_plan case final plan? when _sheet && _sheetOffered)
             Positioned.fill(
@@ -1384,6 +1567,37 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       ),
     );
   }
+}
+
+/// "Frei sprechen": the quiet second choice under an offered Sprechzeit, in
+/// the place the Spickzettel's chip takes during a call.
+class _FreeButton extends StatelessWidget {
+  const _FreeButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  static const label = 'Frei sprechen';
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: CheatSheetChip.tapHeight,
+    child: TextButton(
+      onPressed: () {
+        unawaited(HapticFeedback.selectionClick());
+        onPressed();
+      },
+      child: Semantics(
+        attributedLabel: german(label),
+        excludeSemantics: true,
+        child: Text(
+          label,
+          style: context.text.bodyMedium?.copyWith(
+            color: context.colors.onSurfaceVariant,
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// A menu card on its way to fill the page ("Themen"): the card's glass,

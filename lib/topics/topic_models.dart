@@ -832,6 +832,11 @@ class DialogueLine {
   final List<Reply>? choices;
 
   bool get asks => choices != null;
+
+  /// What is said here: the line, or the right reply at a choice (what its
+  /// recording says).
+  String get said => de ?? choices!.first.de;
+  String get saidEn => en ?? choices!.first.en;
 }
 
 class DialogueStep extends TopicStep {
@@ -1200,6 +1205,9 @@ class TopicDetail {
   /// says; [helps] decides for this topic.
   final bool help;
   final List<TopicStep> steps;
+
+  /// Its dialogue (a training's); null for a topic without one.
+  DialogueStep? get dialogue => steps.whereType<DialogueStep>().firstOrNull;
 
   /// Its words and expressions the learner has kept in their notebook
   /// (`de`).

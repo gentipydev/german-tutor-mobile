@@ -7,6 +7,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:sensors_plus/sensors_plus.dart' show AccelerometerEvent;
 
+import '../course/allowance.dart';
+import '../course/sprechzeit.dart';
 import '../course/today.dart';
 import '../course/course_switches.dart';
 import '../cheatsheet/cheat_sheet_setup.dart';
@@ -387,6 +389,10 @@ class _AuthGateState extends State<AuthGate> {
   /// The topic the next conversation is about ("Diskutier es live" in
   /// Themen), until a conversation has started with it.
   String? _callTopic;
+
+  /// That conversation is the topic's Sprechzeit (the course): a role play
+  /// with one goal and a time limit.
+  bool _callMission = false;
 
   /// The learner's level, for the mic page's English: their onboarding
   /// answer, or the backend's.
@@ -797,6 +803,13 @@ class _AuthGateState extends State<AuthGate> {
   bool get _course =>
       (widget.hooks.course ?? _learners.courseSwitches).courseFor(_level);
 
+  /// Whether the learner's live calls have limits: the backend's switch.
+  bool get _limits =>
+      (widget.hooks.course ?? _learners.courseSwitches).limitsFor(_level);
+
+  /// The learner's live minutes, when their calls are limited.
+  LiveAllowance? get _allowance => _limits ? _learners.allowance : null;
+
   /// The profile on the phone changed: a level set in the settings is the
   /// learner's level from now (not while onboarding's answers are still to
   /// be saved: those are newer); the switches may have come.
@@ -906,12 +919,59 @@ class _AuthGateState extends State<AuthGate> {
     _endHandOver();
   }
 
+  /// "Sprechzeit · 4 Min." on a unit's Fertig (the course): as "Diskutier
+  /// es live", but the call is the unit's Sprechzeit (`mode=mission`).
+  void _sprechzeit(Topic topic) {
+    if (!_topics || !mounted) return;
+    _nico.handedOverPlace = null;
+    setState(() {
+      _topics = false;
+      _callTopic = topic.id;
+      _callMission = true;
+      _startOnOpen = true;
+    });
+    _endHandOver();
+  }
+
+  /// A call with limits ended: what is left today, and the unit's
+  /// Sprechzeit mark (the backend sets it), are asked again.
+  void _callEnded() {
+    unawaited(
+      _learners.refreshAllowance().then((_) {
+        if (mounted) setState(() {});
+      }),
+    );
+    final store = _topicsStore;
+    if (store != null && !store.isDisposed) unawaited(store.load());
+  }
+
+  /// The Sprechzeit the orb stage offers first (the course): the next unit
+  /// whose stations are done and whose Sprechzeit isn't.
+  SprechzeitOffer? _offerFor(String user) {
+    final store = _topicsFor(user);
+    final units = TopicsScreen.ordered(
+      store.list?.at(TopicLevel.ofLearner(_level)) ?? const [],
+      course: true,
+    );
+    return SprechzeitOffer.next(units, _allowance, DateTime.now());
+  }
+
+  /// What Fertig needs to lead a unit on to the tutor.
+  SpeakingBridge _bridge() => SpeakingBridge(
+    tutorId: _tutor.id,
+    tutorName: _tutor.name,
+    onSprechzeit: _sprechzeit,
+    allowance: () => _allowance,
+    offline: () => _topicsStore?.error?.kind == ApiFailure.offline,
+  );
+
   /// Forgets the topics (a sign-in, a sign-out): the next learner never sees
   /// this one's results.
   void _dropTopics() {
     _topics = false;
     _topicsAt = null;
     _callTopic = null;
+    _callMission = false;
     final store = _topicsStore;
     _topicsStore = null;
     if (store != null) {
@@ -1205,6 +1265,7 @@ class _AuthGateState extends State<AuthGate> {
             tutorName: _tutor.name,
             tutorId: _tutor.id,
             onDiscuss: _discuss,
+            speaking: _course ? _bridge() : null,
             arrival: TopicsArrival.fromCard,
             random: widget.hooks.topicsRandom?.call(),
           );
@@ -1231,7 +1292,26 @@ class _AuthGateState extends State<AuthGate> {
             micAccess: widget.hooks.mic,
             startOnOpen: _startOnOpen,
             topic: _callTopic,
-            onTopicTaken: () => _callTopic = null,
+            mission: _callMission,
+            onTopicTaken: () {
+              _callTopic = null;
+              _callMission = false;
+            },
+            offer: course && !_startOnOpen && _callTopic == null
+                ? _offerFor(user)
+                : null,
+            allowance: _allowance,
+            missionSheet: (topic) => switch (_topicsStore?.topicOf(topic)) {
+              final unit? => SprechzeitOffer.sheetItems(
+                unit,
+                _topicsStore?.detailOf(topic),
+              ),
+              null => const [],
+            },
+            onCallRecord: _learners.callRecord,
+            onCallEnded: _callEnded,
+            onBackToTopic: (topic) => _openTopics(at: topic),
+            titleOf: (topic) => _topicsStore?.topicOf(topic)?.titleDe ?? topic,
             help: _level == CefrLevel.a0 || _level == CefrLevel.a1,
             cheatSheet: switch (session?.user.id) {
               final user? => CheatSheetSetup(

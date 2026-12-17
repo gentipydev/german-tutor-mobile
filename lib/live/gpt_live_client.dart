@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import '../config/env.dart';
+import '../course/allowance.dart';
 
 /// Events from a GPT-Live session that the demo uses. Names and fields
 /// follow OpenAI's Live WebSocket guide (`wss://…/v1/live/sessions`).
@@ -58,6 +59,42 @@ class LiveError extends LiveEvent {
   final String message;
 }
 
+/// `call.limits` (the backend's own, the course): what a call with limits
+/// (or a unit's Sprechzeit) may take, said before anything else: the
+/// session's id (for the recap), its mode and topic, how long it may run
+/// ([limitSeconds], null: no limit) and which limit that is ([endsBy]:
+/// "limit", the call's own, or "allowance", what was left of the day).
+class LiveLimits extends LiveEvent {
+  const LiveLimits({
+    this.sessionId,
+    this.mode = 'free',
+    this.topic,
+    this.limitSeconds,
+    this.endsBy,
+    this.allowance,
+  });
+
+  final String? sessionId, topic, endsBy;
+  final String mode;
+  final int? limitSeconds;
+  final LiveAllowance? allowance;
+}
+
+/// `call.end` (the backend's own): it ends the call, and why ("limit",
+/// "idle", "allowance"). A calm ending, never an error.
+class LiveCallEnd extends LiveEvent {
+  const LiveCallEnd(this.reason);
+  final String reason;
+}
+
+/// `call.refused` (the backend's own): the day's live minutes are used up;
+/// the call didn't start, and nothing was billed.
+class LiveRefused extends LiveEvent {
+  const LiveRefused(this.reason, this.allowance);
+  final String reason;
+  final LiveAllowance? allowance;
+}
+
 /// `session.closed`, or the socket went away.
 class LiveClosed extends LiveEvent {
   const LiveClosed(this.reason);
@@ -74,7 +111,16 @@ class GptLiveClient {
         topic,
       );
 
-  final Uri uri;
+  /// Where it connects; the session may add the call's mode ([withMode])
+  /// before it does.
+  Uri uri;
+
+  /// [uri] asking for a unit's Sprechzeit (`?mode=mission`, with its
+  /// topic): the backend gives the call the mission's instructions. Null
+  /// asks for a free conversation, as before.
+  static Uri withMode(Uri uri, String? mode) => mode == null
+      ? uri
+      : uri.replace(queryParameters: {...uri.queryParameters, 'mode': mode});
 
   /// [uri] asking for [tutor] by id (`?tutor=emma`): the backend then
   /// speaks with their voice and persona. Null asks for nobody.
@@ -167,6 +213,10 @@ class GptLiveClient {
     socket.add(jsonEncode(event));
   }
 
+  /// Tests: one message as if the backend had sent it.
+  @visibleForTesting
+  void debugReceive(String raw) => _onMessage(raw);
+
   void _onMessage(dynamic raw) {
     if (raw is! String) return;
     final Map<String, dynamic> e;
@@ -221,6 +271,26 @@ class GptLiveClient {
         );
       case 'session.closed':
         _events.add(LiveClosed('${e['reason'] ?? 'closed'}'));
+      case 'call.limits':
+        _events.add(
+          LiveLimits(
+            sessionId: e['session_id'] as String?,
+            mode: e['mode'] as String? ?? 'free',
+            topic: e['topic'] as String?,
+            limitSeconds: (e['limit_seconds'] as num?)?.toInt(),
+            endsBy: e['ends_by'] as String?,
+            allowance: LiveAllowance.fromJson(e['allowance']),
+          ),
+        );
+      case 'call.end':
+        _events.add(LiveCallEnd('${e['reason'] ?? 'limit'}'));
+      case 'call.refused':
+        _events.add(
+          LiveRefused(
+            '${e['reason'] ?? 'allowance'}',
+            LiveAllowance.fromJson(e['allowance']),
+          ),
+        );
       default:
         if (kDebugMode) debugPrint('GPT-Live: $type');
     }

@@ -67,10 +67,11 @@ class LiveAllowance {
   bool canStartAt(DateTime now) => !limited || leftAt(now) >= minCallSeconds;
 
   /// A Sprechzeit's length in whole minutes, as its card says it ("4 Min."):
-  /// what is left today when that is less.
+  /// what is left today when that is less (and enough to start one).
   int missionMinutesAt(DateTime now) {
-    final seconds = limited
-        ? (leftAt(now) < missionSeconds ? leftAt(now) : missionSeconds)
+    final left = leftAt(now);
+    final seconds = limited && canStartAt(now) && left < missionSeconds
+        ? left
         : missionSeconds;
     return (seconds / 60).round().clamp(1, 60);
   }

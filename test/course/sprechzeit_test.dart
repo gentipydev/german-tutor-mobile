@@ -1,0 +1,419 @@
+// The course, phase 3: a unit's Sprechzeit. The backend's own messages
+// (its limits first, a calm end, a calm refusal); the conversation that
+// asks for a mission, empties its ring and ends without an error; the
+// tutor page's offer, ring, endings and recap; Fertig's two cards. Never a
+// real call: stand-ins only.
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:german_tutor_mobile/cheatsheet/cheat_sheet_items.dart';
+import 'package:german_tutor_mobile/course/allowance.dart';
+import 'package:german_tutor_mobile/course/sprechzeit.dart';
+import 'package:german_tutor_mobile/course/station.dart';
+import 'package:german_tutor_mobile/live/expression_director.dart';
+import 'package:german_tutor_mobile/live/gpt_live_client.dart';
+import 'package:german_tutor_mobile/live/live_tutor_session.dart';
+import 'package:german_tutor_mobile/live/voice_playback.dart';
+import 'package:german_tutor_mobile/theme/app_theme.dart';
+import 'package:german_tutor_mobile/topics/topic_models.dart';
+import 'package:german_tutor_mobile/widgets/sprechzeit/recap_card.dart';
+import 'package:german_tutor_mobile/widgets/sprechzeit/time_ring.dart';
+import 'package:german_tutor_mobile/widgets/topics/speaking_cards.dart';
+import 'package:german_tutor_mobile/widgets/tutor_lip_sync.dart';
+import 'package:german_tutor_mobile/widgets/tutor_orb.dart';
+
+import '../screens/cheat_sheet_harness.dart';
+import '../topics/fake_topics.dart';
+import 'fake_sound.dart';
+import 'speaking_data_test.dart' show allowanceJson;
+
+class _Client extends GptLiveClient {
+  _Client() : super(token: 'token');
+
+  final _events = StreamController<LiveEvent>.broadcast();
+  final sent = <Uint8List>[];
+
+  @override
+  Stream<LiveEvent> get events => _events.stream;
+  @override
+  bool get isOpen => true;
+  @override
+  Future<void> connect() async {}
+  @override
+  void appendAudio(Uint8List pcm) => sent.add(pcm);
+  @override
+  void setMuted(bool muted) {}
+  @override
+  void appendInstructions(String content, {String? delegationId}) {}
+  @override
+  Future<void> dispose() async => _events.close();
+
+  void emit(LiveEvent event) => _events.add(event);
+}
+
+class _Playback extends VoicePlayback {
+  @override
+  Future<void> init() async {}
+  @override
+  void add(Uint8List bytes) {}
+  @override
+  Future<void> flush() async {}
+  @override
+  Future<void> dispose() async {}
+}
+
+Topic _unit(String id, {Set<Station> done = const {}}) =>
+    TopicList.fromJson(listJson(stations: {id: done})).topics
+        .firstWhere((t) => t.id == id);
+
+void main() {
+  final noon = DateTime.utc(2026, 12, 17, 12);
+
+  group('the backend\'s own messages', () {
+    test('its limits, a calm end and a calm refusal', () async {
+      final client = GptLiveClient(
+        uri: Uri.parse('ws://x/v1/live'),
+        token: 't',
+      );
+      final got = <LiveEvent>[];
+      final sub = client.events.listen(got.add);
+      client
+        ..debugReceive(
+          '{"type":"call.limits","session_id":"c1","mode":"mission",'
+          '"topic":"baecker","limit_seconds":240,"ends_by":"limit",'
+          '"allowance":{"limited":true,"daily_seconds":600,'
+          '"used_seconds":0,"left_seconds":600,"min_call_seconds":45,'
+          '"mission_seconds":240,"free_seconds":900,'
+          '"resets_at":"2026-12-18T00:00:00Z"}}',
+        )
+        ..debugReceive('{"type":"call.end","reason":"idle"}')
+        ..debugReceive('{"type":"call.refused","reason":"allowance"}');
+      await Future<void>.delayed(Duration.zero);
+      final limits = got[0] as LiveLimits;
+      expect(limits.sessionId, 'c1');
+      expect(limits.mode, 'mission');
+      expect(limits.limitSeconds, 240);
+      expect(limits.allowance!.leftSeconds, 600);
+      expect((got[1] as LiveCallEnd).reason, 'idle');
+      expect((got[2] as LiveRefused).allowance, isNull);
+      await sub.cancel();
+    });
+
+    test('a Sprechzeit asks for its mode in the address', () {
+      final uri = GptLiveClient.withMode(
+        Uri.parse('ws://x/v1/live?topic=baecker'),
+        'mission',
+      );
+      expect(uri.queryParameters, {'topic': 'baecker', 'mode': 'mission'});
+      expect(GptLiveClient.withMode(uri, null), uri);
+    });
+  });
+
+  group('the conversation', () {
+    setUp(() => dotenv.loadFromString(envString: 'BACKEND_URL=ws://x'));
+    tearDown(dotenv.clean);
+
+    late _Client client;
+    late StreamController<Uint8List> mic;
+
+    LiveTutorSession session() {
+      client = _Client();
+      mic = StreamController<Uint8List>();
+      return LiveTutorSession(
+        lipSync: TutorLipSync(),
+        director: ExpressionDirector(),
+        accessToken: () async => 'token',
+        openMic: () async => mic.stream,
+        client: ({required token, tutor, topic}) => client,
+        playback: _Playback.new,
+      );
+    }
+
+    test('a mission is asked for once, with its topic', () async {
+      final s = session()
+        ..topic = 'baecker'
+        ..mission = true;
+      await s.start();
+      expect(client.uri.queryParameters['mode'], 'mission');
+      expect(s.mission, isFalse);
+      await s.stop();
+      s.dispose();
+    });
+
+    test(
+      'its time empties the ring; the end is calm, never an error',
+      () async {
+        final s = session();
+        await s.start();
+        client.emit(const LiveStarted('s1'));
+        client.emit(
+          const LiveLimits(
+            sessionId: 'c1',
+            mode: 'mission',
+            topic: 'baecker',
+            limitSeconds: 1,
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        expect(s.limits!.sessionId, 'c1');
+        expect(s.timeLeft.value, lessThan(0.9));
+        client.emit(const LiveCallEnd('limit'));
+        await Future<void>.delayed(Duration.zero);
+        // The learner's sound isn't sent any more.
+        mic.add(Uint8List(480));
+        await Future<void>.delayed(Duration.zero);
+        expect(client.sent, isEmpty);
+        client.emit(const LiveClosed('closed'));
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        expect(s.status, LiveStatus.offline);
+        expect(s.error, isNull);
+        expect(s.endedBy, 'limit');
+        expect(s.timeLeft.value, 1);
+        s.dispose();
+      },
+    );
+
+    test('a refused call says nothing went wrong', () async {
+      final s = session();
+      await s.start();
+      client.emit(
+        LiveRefused(
+          'allowance',
+          LiveAllowance.fromJson(allowanceJson(left: 0)),
+        ),
+      );
+      client.emit(const LiveClosed('closed'));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(s.status, LiveStatus.offline);
+      expect(s.error, isNull);
+      expect(s.refused!.allowance!.leftSeconds, 0);
+      s.dispose();
+    });
+
+    test('a call the learner ends is as before', () async {
+      final s = session();
+      await s.start();
+      client.emit(const LiveClosed('gone'));
+      await Future<void>.delayed(Duration.zero);
+      expect(s.error, 'Session ended: gone');
+      s.dispose();
+    });
+  });
+
+  group('the tutor page', () {
+    SprechzeitOffer offer() {
+      useSound(clips: FakeUnitClips());
+      return SprechzeitOffer(topic: _unit('baecker'), minutes: 4);
+    }
+
+    testWidgets('offers the next Sprechzeit; the orb starts it', (
+      tester,
+    ) async {
+      final page = await openTutorPage(tester, offer: offer());
+      expect(find.text('Sprechzeit: Beim Bäcker · 4 Min.'), findsOneWidget);
+      expect(find.text('Frei sprechen'), findsOneWidget);
+      await tester.tap(find.byType(TutorOrb));
+      await frames(tester, 300);
+      expect(page.session.topics, ['baecker']);
+      expect(page.session.missions, [true]);
+    });
+
+    testWidgets('"Frei sprechen" starts a free conversation', (tester) async {
+      final page = await openTutorPage(tester, offer: offer());
+      await tester.tap(find.text('Frei sprechen'));
+      await frames(tester, 300);
+      expect(page.session.topics, [null]);
+      expect(page.session.missions, [false]);
+    });
+
+    testWidgets('what is left today, and a day used up, said quietly', (
+      tester,
+    ) async {
+      final left = LiveAllowance.fromJson(
+        allowanceJson(resets: '2999-01-01T00:00:00Z'),
+      )!;
+      await openTutorPage(tester, allowance: left);
+      expect(find.text('Heute noch 6 Min.'), findsOneWidget);
+    });
+
+    testWidgets('a day used up: no offer, the calm line', (tester) async {
+      final none = LiveAllowance.fromJson(
+        allowanceJson(used: 600, left: 0, resets: '2999-01-01T00:00:00Z'),
+      )!;
+      await openTutorPage(tester, allowance: none, offer: offer());
+      expect(find.text(LiveAllowance.usedUp), findsOneWidget);
+    });
+
+    testWidgets('the ring shows only while a call with a limit runs', (
+      tester,
+    ) async {
+      final page = await openTutorPage(tester);
+      final ring = find.byWidgetPredicate(
+        (w) => w is TimeRing && w.left != null,
+      );
+      expect(ring, findsNothing);
+      page.session.limits = const LiveLimits(
+        sessionId: 'c1',
+        mode: 'mission',
+        topic: 'baecker',
+        limitSeconds: 240,
+      );
+      page.session.show(status: LiveStatus.live);
+      await frames(tester, 100);
+      expect(ring, findsOneWidget);
+      // Never a number while it runs.
+      expect(find.textContaining('Min.'), findsNothing);
+    });
+
+    testWidgets('after a Sprechzeit: the calm end, the recap, back to Themen', (
+      tester,
+    ) async {
+      final backTo = <String>[];
+      var ended = 0;
+      final page = await openTutorPage(
+        tester,
+        onCallEnded: () => ended++,
+        onBackToTopic: (t) {
+          backTo.add(t);
+          return true;
+        },
+        onCallRecord: (id) async => CallRecord(
+          id: id,
+          mode: 'mission',
+          topicId: 'baecker',
+          endReason: 'limit',
+          mission: const MissionResult(
+            used: ['Ich hätte gern …'],
+            turns: 4,
+            seconds: 240,
+            done: true,
+          ),
+          recapDe: 'Brötchen und eine Brezel gekauft.',
+        ),
+      );
+      final s = page.session;
+      s.limits = const LiveLimits(
+        sessionId: 'c1',
+        mode: 'mission',
+        topic: 'baecker',
+        limitSeconds: 240,
+      );
+      s.show(status: LiveStatus.live);
+      await frames(tester, 100);
+      s.endedBy = 'limit';
+      s.show(status: LiveStatus.offline);
+      await frames(tester, 900);
+      expect(ended, 1);
+      expect(find.text(CallEndings.limit), findsOneWidget);
+      expect(find.byType(RecapCard), findsOneWidget);
+      expect(find.text('Ich hätte gern …'), findsOneWidget);
+      expect(find.text('Brötchen und eine Brezel gekauft.'), findsOneWidget);
+      expect(find.text('Sprechzeit · Beim Bäcker'), findsOneWidget);
+      await tester.tap(find.text(RecapCard.back));
+      await frames(tester, 300);
+      expect(backTo, ['baecker']);
+      expect(find.byType(RecapCard), findsNothing);
+    });
+
+    testWidgets('its Spickzettel holds the unit\'s phrases first', (
+      tester,
+    ) async {
+      useSound(clips: FakeUnitClips());
+      final items = SprechzeitOffer.sheetItems(
+        _unit('baecker'),
+        TopicDetail.fromJson(detailJson('baecker')),
+      );
+      expect(items, hasLength(3));
+      final first = items.first as PhraseItem;
+      expect(first.phrase.de, 'Ich hätte gern …');
+      expect(first.example.de, startsWith('Guten Morgen! Ich hätte gern'));
+      final page = await openTutorPage(
+        tester,
+        topic: 'baecker',
+        mission: true,
+        startOnOpen: true,
+        missionSheet: (_) => items,
+      );
+      await frames(tester, 1500);
+      expect(page.session.missions, [true]);
+      page.session.show(status: LiveStatus.live);
+      await frames(tester, 300);
+      await tester.tap(find.text('Spickzettel'));
+      await frames(tester, 900);
+      expect(find.text('Ich hätte gern …'), findsWidgets);
+    });
+  });
+
+  group('Fertig\'s two cards', () {
+    Future<List<String>> cards(
+      WidgetTester tester, {
+      String tutor = 'emma',
+      LiveAllowance? allowance,
+      bool offline = false,
+    }) async {
+      useSound(clips: FakeUnitClips());
+      final taps = <String>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: SpeakingCards(
+                topic: _unit('baecker'),
+                help: true,
+                now: () => noon,
+                bridge: SpeakingBridge(
+                  tutorId: tutor,
+                  tutorName: tutor == 'emma' ? 'Emma' : 'Nico',
+                  onSprechzeit: (t) => taps.add('sprechzeit ${t.id}'),
+                  onProbe: (t) => taps.add('probe ${t.id}'),
+                  allowance: () => allowance,
+                  offline: () => offline,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      return taps;
+    }
+
+    testWidgets('Probe with Emma, and the Sprechzeit with its three', (
+      tester,
+    ) async {
+      final taps = await cards(tester);
+      expect(find.text('Probe mit Emma'), findsOneWidget);
+      expect(find.text('Sprechzeit · 4 Min.'), findsOneWidget);
+      expect(find.text('· Kann ich mit Karte bezahlen?'), findsOneWidget);
+      await tester.tap(find.text('Probe mit Emma'));
+      await tester.tap(find.text('Sprechzeit · 4 Min.'));
+      expect(taps, ['probe baecker', 'sprechzeit baecker']);
+    });
+
+    testWidgets('Nico\'s learner: no Probe yet, the Sprechzeit as ever', (
+      tester,
+    ) async {
+      await cards(tester, tutor: 'nico');
+      expect(find.textContaining('Probe mit'), findsNothing);
+      expect(find.textContaining('Live mit Nico'), findsOneWidget);
+    });
+
+    testWidgets('a day used up, or no network: said calmly, not a button', (
+      tester,
+    ) async {
+      final none = LiveAllowance.fromJson(allowanceJson(used: 600, left: 0))!;
+      var taps = await cards(tester, allowance: none);
+      expect(find.text(LiveAllowance.usedUp), findsOneWidget);
+      await tester.tap(find.text('Sprechzeit · 4 Min.'));
+      expect(taps, isEmpty);
+      taps = await cards(tester, offline: true);
+      expect(find.text(SpeakingCards.offlineLine), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('sprechzeit-card')));
+      expect(taps, isEmpty);
+      expect(find.text('Probe mit Emma'), findsOneWidget);
+    });
+  });
+}

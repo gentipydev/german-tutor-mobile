@@ -123,6 +123,37 @@ class LiveTutorSession extends ChangeNotifier {
   /// Themen ("Diskutier es live"). The next [start] takes it (once).
   String? topic;
 
+  /// The next conversation is that topic's Sprechzeit (`?mode=mission`, the
+  /// course): a role play with one goal and a time limit. The next [start]
+  /// takes it (once), with [topic].
+  bool mission = false;
+
+  /// The running call's limits, as the backend said them before anything
+  /// else ([LiveLimits]); null for a call without limits (and before it
+  /// said). Kept once it ends, for the recap.
+  LiveLimits? limits;
+
+  /// Why the backend ended the last call ("limit", "idle", "allowance"): a
+  /// calm ending; null while one runs, or when anything else ended it.
+  String? endedBy;
+
+  /// The day's live minutes were used up: the backend didn't start the
+  /// call ([LiveRefused]); null otherwise. With what it said is left.
+  LiveRefused? refused;
+
+  /// The share of the call's time still left, 1 to 0, for the fine ring
+  /// around the orb: 1 for a call without limits, and while none runs.
+  final timeLeft = ValueNotifier<double>(1);
+
+  /// The backend is ending the call ([LiveCallEnd]): the learner's sound
+  /// isn't sent any more, and what the tutor still says plays to its end.
+  bool _ending = false;
+  final _callClock = Stopwatch();
+
+  /// The longest the last of his voice may play once the backend has
+  /// ended a call.
+  static const _drainFor = Duration(seconds: 4);
+
   /// Makes the connection to the backend (tests: a stand-in).
   final LiveClientMaker _makeClient;
 
@@ -242,6 +273,11 @@ class LiveTutorSession extends ChangeNotifier {
     status = LiveStatus.connecting;
     error = null;
     problem = null;
+    limits = null;
+    endedBy = null;
+    refused = null;
+    _ending = false;
+    timeLeft.value = 1;
     tutorCaption = studentCaption = '';
     notifyListeners();
     try {
@@ -272,8 +308,11 @@ class LiveTutorSession extends ChangeNotifier {
       _timingLog = Env.liveTimingLog;
 
       final about = topic;
+      final asMission = mission && about != null;
       topic = null;
+      mission = false;
       final client = _makeClient(token: token, tutor: tutor, topic: about);
+      if (asMission) client.uri = GptLiveClient.withMode(client.uri, 'mission');
       _client = client;
       _events = client.events.listen(_onEvent);
       await client.connect();
@@ -324,6 +363,8 @@ class LiveTutorSession extends ChangeNotifier {
   bool _still(GptLiveClient client) => !_disposed && identical(_client, client);
 
   Future<void> stop() async {
+    _callClock.stop();
+    timeLeft.value = 1;
     await _teardown();
     status = LiveStatus.offline;
     notifyListeners();
@@ -435,14 +476,53 @@ class LiveTutorSession extends ChangeNotifier {
       case LiveError(:final code, :final message):
         error = code == null ? message : '$code: $message';
         notifyListeners();
+      case LiveLimits():
+        limits = e;
+        _callClock
+          ..reset()
+          ..start();
+        notifyListeners();
+      case LiveCallEnd(:final reason):
+        endedBy = reason;
+        _ending = true;
+        micLevel.value = 0;
+        notifyListeners();
+      case LiveRefused():
+        refused = e;
+        _ending = true;
+        notifyListeners();
       case LiveClosed(:final reason):
         if (status != LiveStatus.offline && !_disposed) {
+          if (_ending) {
+            unawaited(_endCalmly());
+            return;
+          }
           _teardown();
           status = LiveStatus.offline;
           error ??= 'Session ended: $reason';
           notifyListeners();
         }
     }
+  }
+
+  /// The backend ended the call (its time, the learner's silence, the day's
+  /// minutes) or refused it: what he still says plays to its end, then the
+  /// conversation goes quietly. No error: the page shows a calm ending.
+  Future<void> _endCalmly() async {
+    _callClock.stop();
+    final client = _client;
+    final waited = Stopwatch()..start();
+    while ((_playback?.backlog ?? 0) > 0 &&
+        waited.elapsed < _drainFor &&
+        !_disposed &&
+        identical(_client, client)) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    if (_disposed || !identical(_client, client)) return;
+    await _teardown();
+    status = LiveStatus.offline;
+    timeLeft.value = 1;
+    notifyListeners();
   }
 
   /// Text is anchored where the audio stream is now (received), and acted
@@ -530,6 +610,7 @@ class LiveTutorSession extends ChangeNotifier {
   }
 
   void _onMic(Uint8List chunk) {
+    if (_ending) return;
     final data = _evenOut(chunk, _micOddByte, (b) => _micOddByte = b);
     if (data.isEmpty) return;
 
@@ -632,6 +713,14 @@ class LiveTutorSession extends ChangeNotifier {
   // ---- The face loop (~60 Hz) ----------------------------------------
 
   void _tick() {
+    final limit = limits?.limitSeconds;
+    if (limit != null && limit > 0 && _callClock.isRunning) {
+      final left =
+          1 -
+          _callClock.elapsedMilliseconds /
+              (limit * Duration.millisecondsPerSecond);
+      timeLeft.value = left.clamp(0.0, 1.0);
+    }
     final p = _playback;
     if (p == null) return;
     final now = _loopClock.elapsed;
@@ -815,6 +904,7 @@ class LiveTutorSession extends ChangeNotifier {
       _recorderMade?.dispose();
       glow.dispose();
       micLevel.dispose();
+      timeLeft.dispose();
     });
     super.dispose();
   }

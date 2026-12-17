@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../course/sprechzeit.dart';
 import '../../course/station.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
@@ -78,6 +79,7 @@ class TrainingView extends StatefulWidget {
     this.tutorName,
     this.tutorId,
     this.onDiscuss,
+    this.speaking,
     this.back,
   });
 
@@ -133,6 +135,10 @@ class TrainingView extends StatefulWidget {
   /// "Diskutier es live mit {tutor}": the topic goes to a call. Null: no
   /// such button.
   final ValueChanged<Topic>? onDiscuss;
+
+  /// A unit's bridge to the tutor on Fertig (the course): Probe and the
+  /// Sprechzeit. Null: none.
+  final SpeakingBridge? speaking;
 
   /// Back closes what's open on a step (a word's plate) first.
   final InnerBack? back;
@@ -617,6 +623,8 @@ class _TrainingViewState extends State<TrainingView>
             ? _discuss
             : null,
         tutorName: widget.tutorName,
+        speaking: _unit ? widget.speaking : null,
+        unit: _unit ? _topic : null,
         cues: cues,
       );
     }

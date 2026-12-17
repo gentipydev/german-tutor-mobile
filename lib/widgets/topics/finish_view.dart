@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../course/sprechzeit.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../../topics/topic_models.dart';
@@ -10,6 +11,7 @@ import '../continue_button.dart';
 import '../notebook/notebook_parts.dart';
 import '../spoken_language.dart';
 import 'score_ring.dart';
+import 'speaking_cards.dart';
 import 'step_cues.dart';
 import 'topic_parts.dart';
 
@@ -39,7 +41,15 @@ class FinishView extends StatefulWidget {
     this.onJump,
     this.onDiscuss,
     this.tutorName,
+    this.speaking,
+    this.unit,
   });
+
+  /// A unit of the course: its bridge to the tutor, Probe and the
+  /// Sprechzeit ([SpeakingCards]), with [unit] as the store has it now
+  /// (its stations). Null: none (a topic outside the course).
+  final SpeakingBridge? speaking;
+  final Topic? unit;
 
   final TopicDetail detail;
   final int correct, total;
@@ -250,6 +260,12 @@ class _FinishViewState extends State<FinishView> with TickerProviderStateMixin {
                   ],
                 ),
               ),
+              if ((widget.speaking, widget.unit)
+                  case (final bridge?, final unit?)
+                  when unit.course != null) ...[
+                const SizedBox(height: Space.lg),
+                SpeakingCards(topic: unit, bridge: bridge, help: widget.help),
+              ],
               if (widget.onDiscuss case final discuss?) ...[
                 const SizedBox(height: Space.lg),
                 Center(
