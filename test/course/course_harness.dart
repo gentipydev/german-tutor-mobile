@@ -314,6 +314,15 @@ Future<void> answer(
         await frames(tester, 300);
       }
       await frames(tester, 1000);
+    // (Grammatik, since phase 4: only with its card on the phone.)
+    case GrammarStep(:final card):
+      await until(tester, find.text('Üben'));
+      await _reach(tester, find.text('Üben'));
+      for (final exercise in card!.exercises) {
+        await frames(tester, 1200);
+        await answer(tester, exercise);
+        await frames(tester, 1500);
+      }
     case ArgueStep(:final sides, :final points):
       String de(String id) => points.firstWhere((p) => p.id == id).de;
       if (wrong) await _reach(tester, replyOf(de(sides.last.points.first)));

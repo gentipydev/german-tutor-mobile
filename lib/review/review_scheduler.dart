@@ -84,7 +84,12 @@ class ReviewScheduler {
 
   /// [key]'s state after being reviewed at [now] with [recall]; [was] is
   /// its state before (null: a new card).
-  ReviewState review(String key, ReviewState? was, Recall recall, DateTime now) {
+  ReviewState review(
+    String key,
+    ReviewState? was,
+    Recall recall,
+    DateTime now,
+  ) {
     final at = now.toUtc();
     final card =
         was?.card ?? fsrs.Card(cardId: key.hashCode & 0x7fffffff, due: at);

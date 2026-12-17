@@ -44,6 +44,7 @@ class RecallPrompt {
     this.drawing,
     this.topic,
     this.wordId,
+    this.lineId,
   });
 
   /// The word with its article ("die Brezel").
@@ -55,8 +56,8 @@ class RecallPrompt {
   /// Its drawing's id, where it has one (shown first, else [english]).
   final String? drawing;
 
-  /// Where its recording is, if it has one.
-  final String? topic, wordId;
+  /// Where its recording is, if it has one: a unit's word, or its line.
+  final String? topic, wordId, lineId;
 }
 
 /// One card of the review: something the learner met, kept under one [key]
@@ -144,21 +145,20 @@ class UnitWordCard extends ReviewItem {
   };
 }
 
-/// A line the learner says in a unit's dialogue, once its Dialog is done.
+/// A line the learner says in a unit's dialogue, once its Dialog is done:
+/// built, heard, or recalled from its meaning. (No gap is made from a line:
+/// another word of the unit often fits it too, "Einen Tee, bitte." The
+/// units' own gaps are cards of their own, [UnitExerciseCard].)
 class UnitLineCard extends ReviewItem {
   UnitLineCard({
     required this.topic,
     required this.line,
     required this.dialogue,
-    required this.words,
   });
 
   final String topic;
   final DialogueLine line;
   final DialogueStep dialogue;
-
-  /// The unit's words (a gap's other options).
-  final List<TopicWord> words;
 
   @override
   String get key => 'line:$topic/${line.id}';
@@ -172,62 +172,40 @@ class UnitLineCard extends ReviewItem {
   String get _said => line.said;
 
   /// The other lines of the scene, for "Was hörst du?".
-  List<String> get _otherLines => [
+  List<String> get _otherLines => {
     for (final l in dialogue.lines)
       if (l.said != _said) l.said,
-  ];
+  }.toList();
 
-  ({String sentence, String word})? get _gap {
-    final tokens = _said.split(' ');
-    final known = {for (final w in words) w.de.toLowerCase()};
-    var best = -1;
-    for (var i = 0; i < tokens.length; i++) {
-      final bare = _bare(tokens[i]);
-      if (bare.length < 3) continue;
-      final better = best < 0 ||
-          (known.contains(bare.toLowerCase()) &&
-              !known.contains(_bare(tokens[best]).toLowerCase())) ||
-          (known.contains(bare.toLowerCase()) ==
-                  known.contains(_bare(tokens[best]).toLowerCase()) &&
-              bare.length > _bare(tokens[best]).length);
-      if (better) best = i;
-    }
-    if (best < 0) return null;
-    final word = _bare(tokens[best]);
-    final sentence = [
-      for (var i = 0; i < tokens.length; i++)
-        i == best ? tokens[i].replaceFirst(word, '___') : tokens[i],
-    ].join(' ');
-    return (sentence: sentence, word: word);
-  }
-
-  List<String> _gapOthers(String right, int seed) {
-    final pool = <String>{
-      for (final w in words)
-        if (!w.de.contains(' ') && w.de.toLowerCase() != right.toLowerCase())
-          w.de,
-    }.toList()..shuffle(math.Random(seed));
-    return pool.take(2).toList();
-  }
-
-  ({String sentence, List<String> tiles})? get _build {
-    final text = _said.trim();
-    final end = RegExp(r'[.!?…]+$').firstMatch(text)?.group(0) ?? '';
-    final tokens = text
-        .substring(0, text.length - end.length)
-        .split(' ')
-        .where((t) => t.isNotEmpty)
+  /// The line with its longest short sentence to build, the rest as it is:
+  /// three to five words that only fit together one way. Left out: a
+  /// sentence after "Ja," or "Gut," (then the order is free: "Gut, das mache
+  /// ich." and "Gut, ich mache das."), and one with "auch" (it moves).
+  late final ({String sentence, List<String> tiles})? _build = () {
+    final sentences = RegExp(r'[^.!?]+[.!?]+')
+        .allMatches(_said)
+        .map((m) => m.group(0)!.trim())
         .toList();
-    if (tokens.length < 2) return null;
-    final fixed = math.max(0, tokens.length - 5);
-    final tiles = tokens.sublist(fixed);
-    if (tiles.toSet().length != tiles.length) return null;
-    final sentence = [
-      ...tokens.take(fixed),
-      for (final _ in tiles) '___',
-    ].join(' ');
-    return (sentence: '$sentence$end', tiles: tiles);
-  }
+    String? best;
+    var most = 0;
+    for (final sentence in sentences) {
+      final words = sentence.split(' ');
+      final bare = [for (final w in words) _bare(w)];
+      if (words.length < 3 || words.length > 5) continue;
+      if (words.first.endsWith(',') || bare.contains('auch')) continue;
+      if (bare.toSet().length != bare.length) continue;
+      if (words.length > most) (best, most) = (sentence, words.length);
+    }
+    if (best == null) return null;
+    final words = best.split(' ');
+    return (
+      sentence: _said.replaceFirst(
+        best,
+        [for (final w in words) w.replaceFirst(_bare(w), '___')].join(' '),
+      ),
+      tiles: [for (final w in words) _bare(w)],
+    );
+  }();
 
   bool get _heard =>
       _otherLines.length >= 2 && UnitClips.current.hasLines(topic, [line.id]);
@@ -236,36 +214,65 @@ class UnitLineCard extends ReviewItem {
   late final List<ReviewKind> kinds = [
     if (_build != null) ReviewKind.build,
     if (_heard) ReviewKind.listen,
-    if (_gap case final g? when _gapOthers(g.word, 0).length == 2)
-      ReviewKind.gap,
-    if (_build == null && !_heard) ReviewKind.recall,
+    ReviewKind.recall,
   ];
 
   @override
   Object stepFor(ReviewKind kind, int seed) {
     final en = line.saidEn;
-    switch (kind) {
-      case ReviewKind.build:
-        final b = _build!;
-        return BuildStep(sentence: b.sentence, tiles: b.tiles, en: en);
-      case ReviewKind.listen:
-        return HearPickStep(
-          topic: topic,
-          line: line,
-          options: [_said, ...(_otherLines..shuffle(math.Random(seed))).take(2)],
-          en: en,
-        );
-      case ReviewKind.gap:
-        final g = _gap!;
-        return GapStep(
-          sentence: g.sentence,
-          options: [g.word, ..._gapOthers(g.word, seed)],
-          en: en,
-        );
-      default:
-        return RecallPrompt(german: _said, english: en);
-    }
+    return switch (kind) {
+      ReviewKind.build => BuildStep(
+        sentence: _build!.sentence,
+        tiles: _build.tiles,
+        en: en,
+      ),
+      ReviewKind.listen => HearPickStep(
+        topic: topic,
+        line: line,
+        options: [_said, ...(_otherLines..shuffle(math.Random(seed))).take(2)],
+        en: en,
+      ),
+      _ => RecallPrompt(
+        german: _said,
+        english: en,
+        topic: topic,
+        lineId: line.id,
+      ),
+    };
   }
+}
+
+/// A gap or a sentence to build from a unit's own Übungen, once they are
+/// done.
+class UnitExerciseCard extends ReviewItem {
+  const UnitExerciseCard({required this.topic, required this.step})
+    : assert(step is GapStep || step is BuildStep);
+
+  final String topic;
+  final TopicStep step;
+
+  @override
+  String get key => switch (step) {
+    GapStep(:final sentence, :final options) =>
+      'gap:$topic/${_hash('$sentence|${options.first}')}',
+    BuildStep(:final sentence, :final tiles) =>
+      'build:$topic/${_hash('$sentence|${tiles.join(' ')}')}',
+    _ => throw StateError('not a gap or a build'),
+  };
+
+  @override
+  ReviewSource get source => ReviewSource.unit;
+
+  @override
+  String? get topicId => topic;
+
+  @override
+  List<ReviewKind> get kinds => [
+    step is GapStep ? ReviewKind.gap : ReviewKind.build,
+  ];
+
+  @override
+  Object stepFor(ReviewKind kind, int seed) => step;
 }
 
 /// A word of the notebook: one the tutor taught, or the learner asked
@@ -289,7 +296,11 @@ class NotebookWordCard extends ReviewItem {
 
   @override
   Object stepFor(ReviewKind kind, int seed) => kind == ReviewKind.article
-      ? ArticleStep(noun: word.lemma, article: word.article!, en: word.gloss ?? '')
+      ? ArticleStep(
+          noun: word.lemma,
+          article: word.article!,
+          en: word.gloss ?? '',
+        )
       : RecallPrompt(german: word.full, english: word.gloss ?? '');
 }
 
@@ -329,7 +340,8 @@ class MistakeCard extends ReviewItem {
 typedef ReviewUnit = ({Topic topic, TopicDetail detail});
 
 /// Every card the learner has material for, in course order: the units'
-/// words (once Wörter is done) and lines (once Dialog is done), then the
+/// words (once Wörter is done), lines (once Dialog is done) and gaps and
+/// builds (once the Übungen are done), then the
 /// notebook's words, then their own patterns' examples (two newest each).
 List<ReviewItem> reviewItems({
   required List<ReviewUnit> units,
@@ -357,7 +369,14 @@ List<ReviewItem> reviewItems({
     if (dialogue != null && done.contains(Station.dialogue)) {
       for (final l in dialogue.lines) {
         if (l.partner || l.id == null) continue;
-        add(UnitLineCard(topic: topic.id, line: l, dialogue: dialogue, words: all));
+        add(UnitLineCard(topic: topic.id, line: l, dialogue: dialogue));
+      }
+    }
+    if (done.contains(Station.exercises)) {
+      for (final step in detail.steps) {
+        if (step is GapStep || step is BuildStep) {
+          add(UnitExerciseCard(topic: topic.id, step: step));
+        }
       }
     }
   }
@@ -368,12 +387,14 @@ List<ReviewItem> reviewItems({
   for (final p in patterns) {
     for (final e in p.examples.take(2)) {
       if (e.said.trim().isEmpty || e.said.trim() == e.correct.trim()) continue;
-      add(MistakeCard(
-        patternKey: p.key,
-        label: p.labelDe,
-        said: e.said.trim(),
-        correct: e.correct.trim(),
-      ));
+      add(
+        MistakeCard(
+          patternKey: p.key,
+          label: p.labelDe,
+          said: e.said.trim(),
+          correct: e.correct.trim(),
+        ),
+      );
     }
   }
   return out;

@@ -128,8 +128,10 @@ class PersonalOrder {
   /// The grammar card to suggest: the pattern the brain marks as being
   /// practised that it saw last (with an exam close, the one seen most);
   /// null: none to suggest.
-  String? grammarFor(List<({String key, DateTime lastSeen, int occurrences})>
-      active, {Set<String> cards = const {}}) {
+  String? grammarFor(
+    List<({String key, DateTime lastSeen, int occurrences})> active, {
+    Set<String> cards = const {},
+  }) {
     final mine = [
       for (final p in active)
         if (cards.isEmpty || cards.contains(p.key)) p,

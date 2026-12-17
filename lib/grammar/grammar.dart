@@ -58,14 +58,21 @@ class GrammarExample {
   /// The sentence's words, as laid out: split on spaces, punctuation kept.
   List<String> get tokens => de.split(' ');
 
-  static final _edges = RegExp(r'^[„“"' "'" r'(]+|[.,!?;:…“"' "'" r')]+$');
+  static final _edges = RegExp(
+    r'^[„“"'
+    "'"
+    r'(]+|[.,!?;:…“"'
+    "'"
+    r')]+$',
+  );
 
   /// A token without the punctuation around it.
   static String bare(String token) => token.replaceAll(_edges, '');
 
   /// The index of the word that travels (a move); -1 if none.
-  int get moving =>
-      motion == GrammarMotion.move ? tokens.map(bare).toList().indexOf(focus.first) : -1;
+  int get moving => motion == GrammarMotion.move
+      ? tokens.map(bare).toList().indexOf(focus.first)
+      : -1;
 
   /// What colour each word takes (an article example): its article, by the
   /// word's index.
@@ -99,7 +106,9 @@ class GrammarExample {
         final text = item.replaceAll('[', '').replaceAll(']', '');
         for (var i = 0; i < plain.length; i++) {
           if (plain[i] != text || lit.containsKey(i)) continue;
-          lit[i] = item.contains('[') ? _bracketed(item) : [(text: text, lit: true)];
+          lit[i] = item.contains('[')
+              ? _bracketed(item)
+              : [(text: text, lit: true)];
           break;
         }
       }
@@ -123,7 +132,11 @@ class GrammarExample {
     return out;
   }
 
-  static List<WordPart> _around(String word, String bare, List<WordPart> inner) {
+  static List<WordPart> _around(
+    String word,
+    String bare,
+    List<WordPart> inner,
+  ) {
     final at = word.indexOf(bare);
     return [
       if (at > 0) (text: word.substring(0, at), lit: false),
@@ -202,8 +215,10 @@ class GrammarSet {
 
   /// The set as the backend serves it (`GET /v1/content/grammar`), or as
   /// the phone keeps its items.
-  factory GrammarSet.fromItems(String version, List<Map<String, dynamic>> items) =>
-      GrammarSet(version, [for (final i in items) ?GrammarCard.maybe(i)]);
+  factory GrammarSet.fromItems(
+    String version,
+    List<Map<String, dynamic>> items,
+  ) => GrammarSet(version, [for (final i in items) ?GrammarCard.maybe(i)]);
 
   static final none = GrammarSet('', const []);
 

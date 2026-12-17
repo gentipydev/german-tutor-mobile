@@ -280,7 +280,11 @@ class CourseStateRepository extends ChangeNotifier {
     });
   }
 
-  Future<void> _send(String kind, String path, Map<String, Object?> body) async {
+  Future<void> _send(
+    String kind,
+    String path,
+    Map<String, Object?> body,
+  ) async {
     try {
       if (!_data.usable || _data.owner != owner) {
         await _data.api.send('POST', path, body: body, guard: _guard);

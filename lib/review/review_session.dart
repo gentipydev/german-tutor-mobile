@@ -10,7 +10,12 @@ import 'review_scheduler.dart';
 /// scheduled from it.
 @immutable
 class ReviewTurn {
-  const ReviewTurn(this.item, this.kind, {this.fresh = false, this.again = false});
+  const ReviewTurn(
+    this.item,
+    this.kind, {
+    this.fresh = false,
+    this.again = false,
+  });
 
   final ReviewItem item;
   final ReviewKind kind;
@@ -103,12 +108,9 @@ class ReviewPlan {
 /// leaving half way loses nothing). A card not known comes once more at the
 /// end, unscored.
 class ReviewRun {
-  ReviewRun(ReviewPlan plan, {
-    required Map<String, KeptCard> cards,
-    ReviewScheduler? scheduler,
-  }) : _turns = [...plan.turns],
-       _cards = cards,
-       _scheduler = scheduler ?? ReviewScheduler();
+  ReviewRun(ReviewPlan plan, {required this._cards, ReviewScheduler? scheduler})
+    : _turns = [...plan.turns],
+      _scheduler = scheduler ?? ReviewScheduler();
 
   final List<ReviewTurn> _turns;
   final Map<String, KeptCard> _cards;
@@ -129,7 +131,10 @@ class ReviewRun {
   /// The learner answered the card asked now, at [at]. What to keep: the
   /// card's new schedule by its key; null when nothing changes (a card that
   /// came again, a second answer).
-  ({String key, Map<String, dynamic> state})? answer(Recall recall, DateTime at) {
+  ({String key, Map<String, dynamic> state})? answer(
+    Recall recall,
+    DateTime at,
+  ) {
     final turn = now;
     if (turn == null || _answered) return null;
     _answered = true;
