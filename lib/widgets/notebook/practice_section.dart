@@ -107,9 +107,16 @@ class _PracticeSectionState extends State<PracticeSection> {
               help: help ? widget.tutor.nothingToPractiseEn : null,
             );
       if (course.isEmpty) return empty;
-      return ListView(
-        padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.lg),
-        children: [...course, empty],
+      // (The empty part fills what is left, as it fills the section alone.)
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+            child: Column(children: course),
+          ),
+          Expanded(child: empty),
+        ],
       );
     }
     final groups = [
