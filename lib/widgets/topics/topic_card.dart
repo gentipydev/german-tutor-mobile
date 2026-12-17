@@ -210,7 +210,11 @@ class _TopicCardState extends State<TopicCard> {
           if (widget.help && t.blurbEn.isNotEmpty) HelpLine(t.blurbEn),
           const SizedBox(height: Space.sm),
           if (widget.showStations && t.stations.isNotEmpty) ...[
-            StationMarks(stations: t.stations, done: t.done),
+            StationMarks(
+              stations: t.stations,
+              done: t.done,
+              live: t.hasSprechzeit ? t.sprechzeitDone : null,
+            ),
             const SizedBox(height: Space.sm),
           ],
           Text(
@@ -298,12 +302,23 @@ class _CheckPainter extends CustomPainter {
 }
 
 /// A unit's stations as small marks in a row, in order: a done one filled
-/// in the success colour, one still to do a hairline ring.
+/// in the success colour, one still to do a hairline ring. After them, a
+/// little apart, the Sprechzeit's own mark ([live]: a fine sound wave, in
+/// the success colour once done), outside the unit's "finished".
 class StationMarks extends StatelessWidget {
-  const StationMarks({super.key, required this.stations, required this.done});
+  const StationMarks({
+    super.key,
+    required this.stations,
+    required this.done,
+    this.live,
+  });
 
   final List<Station> stations;
   final Set<Station> done;
+
+  /// The Sprechzeit's mark: null, none (a topic without one); else whether
+  /// it was done.
+  final bool? live;
 
   static const size = 7.0;
   static const gap = 6.0;
@@ -332,6 +347,14 @@ class StationMarks extends StatelessWidget {
                     ? null
                     : Border.all(color: open, width: 1),
               ),
+            ),
+          ],
+          if (live case final talked?) ...[
+            const SizedBox(width: gap + 4),
+            Icon(
+              Icons.graphic_eq_rounded,
+              size: size + 5,
+              color: talked ? filled : open,
             ),
           ],
         ],

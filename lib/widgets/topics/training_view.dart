@@ -221,7 +221,10 @@ class _TrainingViewState extends State<TrainingView>
     }
     if (_run.begun) return _run.firstOpen ?? 0;
     final next = _topic.next;
-    if (next == null) return 0;
+    // Finished, its Sprechzeit still to do: at Fertig, where its card is.
+    if (next == null) {
+      return _topic.hasSprechzeit && !_topic.sprechzeitDone ? _end : 0;
+    }
     // Probe (no step of its own): at Fertig, where its card is.
     return _detail.firstStepOf(next) ?? (next == Station.probe ? _end : 0);
   }

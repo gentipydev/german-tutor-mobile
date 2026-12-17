@@ -519,7 +519,9 @@ void main() {
     });
 
     testWidgets('a unit with a result from before the course, and no kept '
-        'go, opens at its words on a fresh go', (tester) async {
+        'go, opens at Fertig (its Sprechzeit), its words a swipe back', (
+      tester,
+    ) async {
       final source = FakeTopics()
         ..progress[cafe] = progressJson(5, 5, total: 7);
       final page = await openCourse(tester, source: source);
@@ -527,7 +529,12 @@ void main() {
       expect(page.store.runs.runOf(cafe), isNull);
       await openUnit(tester, cafe);
       expect(training(tester).course, isTrue);
-      expect(pageOf(tester), 0);
+      // Since phase 3 a finished unit whose Sprechzeit is still to do opens
+      // at Fertig, where its Sprechzeit card is (the station's way from
+      // the card); its words are a swipe back.
+      expect(pageOf(tester), 5);
+      expect(find.byType(FinishView).hitTestable(), findsOneWidget);
+      await toStep(tester, 0);
       expect(find.byType(WordsStepView).hitTestable(), findsOneWidget);
       final kept = keptOf(page.store, cafe)!;
       expect(kept.answered, 0);
