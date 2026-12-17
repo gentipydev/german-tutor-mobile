@@ -29,6 +29,15 @@ and Flutter's `dart`):
                                                     # in a temp folder and
                                                     # compare with assets/audio/
 
+The course's units (audio_masters/units/<tutor>/<topic>/, 2026-12-17,
+german-tutor-backend/scripts/record_units.py) are built the same way, with
+two differences: a word (w_*) is only heard, never spoken by the tutor's
+face, so it ships without frames (they'd add about 60 % to its size); and
+each tutor's folder gets an index.json, what the app reads to know which
+clips it has (UnitClips): every clip's length in ms and, for a line (l_*),
+when each word of it as shown starts (its master's <name>.words.json, which
+the recorder writes from the take's aligned word times).
+
 Building everything also removes clips and frames whose master is gone, and
 refuses to run while a WAV is left in assets/audio/. The output is the same
 bytes for the same master, so a rebuild changes only what changed.
@@ -60,6 +69,7 @@ from __future__ import annotations
 
 import argparse
 import filecmp
+import json
 import shutil
 import struct
 import subprocess
@@ -75,6 +85,9 @@ CLIPS = APP / "assets" / "audio"
 
 # Masters kept but not shipped: lines the app no longer says.
 RETIRED = "_retired"
+# The course's words and lines, per tutor (see above).
+UNITS = "units"
+INDEX = "index.json"
 
 ENCODER = "aac_at"
 BITRATE = "64k"
@@ -82,10 +95,54 @@ FRAME = 1024  # samples in an AAC-LC frame
 PRIMING = 2112  # Apple's AAC encoder's start-up samples
 
 
-def kind_of(rel: Path) -> str:
-    """A tutor's line ('voice', in a folder) or one of the lip-sync demo's
-    words ('envelope', at the top of audio_masters/)."""
-    return "envelope" if len(rel.parts) == 1 else "voice"
+def kind_of(rel: Path) -> str | None:
+    """A tutor's line ('voice', in a folder), one of the lip-sync demo's
+    words ('envelope', at the top of audio_masters/), or a unit's word, only
+    heard (None: no frames)."""
+    if len(rel.parts) == 1:
+        return "envelope"
+    if rel.parts[0] == UNITS and rel.stem.startswith("w_"):
+        return None
+    return "voice"
+
+
+def suffixes_of(rel: Path) -> tuple[str, ...]:
+    """What a master is shipped as: its clip, and its frames if it has any."""
+    return (".m4a",) if kind_of(rel) is None else (".m4a", ".frames")
+
+
+def unit_tutors(masters: list[Path]) -> set[str]:
+    """The tutors whose unit clips are among [masters]."""
+    found = set()
+    for m in masters:
+        rel = m.resolve().relative_to(MASTERS.resolve())
+        if rel.parts[0] == UNITS and len(rel.parts) > 2:
+            found.add(rel.parts[1])
+    return found
+
+
+def write_index(tutor: str, into: Path) -> Path:
+    """Writes [tutor]'s units index (under [into]) from every unit master of
+    theirs in audio_masters/: each clip's length, and a line's word starts.
+    The same bytes for the same masters."""
+    root = MASTERS / UNITS / tutor
+    clips = {}
+    for master in sorted(m for m in root.rglob("*.wav") if not retired(m)):
+        rel = master.relative_to(root)
+        rate, samples = master_shape(master)
+        # (Half a ms up, as Dart's round(): the app's tests check it so.)
+        entry: dict = {"ms": int(samples * 1000 / rate + 0.5)}
+        if kind_of(master.relative_to(MASTERS)) is not None:
+            entry["face"] = True
+        words = master.with_suffix(".words.json")
+        if words.exists():
+            entry["starts"] = json.loads(words.read_text())["starts"]
+        clips[rel.with_suffix("").as_posix()] = entry
+    out = into / UNITS / tutor / INDEX
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps({"tutor": tutor, "clips": clips}, ensure_ascii=False,
+                              sort_keys=True, separators=(",", ":")) + "\n")
+    return out
 
 
 def master_shape(path: Path) -> tuple[int, int]:
@@ -332,8 +389,10 @@ def encode(master: Path, out: Path) -> None:
     part.replace(out)
 
 
-def frames(jobs: list[tuple[str, Path, Path]]) -> None:
-    """Writes each job's frames file (kind, master, out) with the app's Dart."""
+def frames(jobs: list[tuple[str | None, Path, Path]]) -> None:
+    """Writes each job's frames file (kind, master, out) with the app's Dart;
+    a job of no kind (a unit's word) has none."""
+    jobs = [j for j in jobs if j[0] is not None]
     if not jobs:
         return
     lines = "".join(f"{k}\t{m}\t{o}\n" for k, m, o in jobs)
@@ -372,11 +431,14 @@ def build(masters: list[Path], into: Path) -> None:
     with ThreadPoolExecutor(max_workers=4) as pool:
         jobs = list(pool.map(one, masters))
     frames(jobs)
+    for tutor in sorted(unit_tutors(masters)):
+        write_index(tutor, into)
 
 
 def outputs(root: Path) -> set[Path]:
     return {p.relative_to(root) for p in root.rglob("*")
-            if p.suffix in (".m4a", ".frames")}
+            if p.suffix in (".m4a", ".frames")
+            or (p.name == INDEX and p.parent.parent.name == UNITS)}
 
 
 def main() -> None:
@@ -399,8 +461,10 @@ def main() -> None:
     if not masters:
         raise SystemExit(f"no masters in {MASTERS}")
     everything = not args.paths
-    expected = {m.resolve().relative_to(MASTERS.resolve()).with_suffix(s)
-                for m in masters for s in (".m4a", ".frames")}
+    expected = {rel.with_suffix(s)
+                for rel in (m.resolve().relative_to(MASTERS.resolve()) for m in masters)
+                for s in suffixes_of(rel)}
+    expected |= {Path(UNITS) / t / INDEX for t in unit_tutors(masters)}
 
     if args.check:
         with tempfile.TemporaryDirectory() as tmp:

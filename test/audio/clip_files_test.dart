@@ -21,13 +21,19 @@ import 'package:german_tutor_mobile/screens/audio_lip_sync.dart';
 import 'package:german_tutor_mobile/tutors/tutors.dart';
 import 'package:german_tutor_mobile/widgets/tutor_lip_sync.dart';
 
+import '../course/fake_sound.dart' show fixtureClipTexts;
 import 'masters.dart';
 import 'mp4.dart';
 
 /// Apple's AAC encoder's start-up samples, which the edit list skips.
 const _priming = 2112;
 
-/// Every clip the app plays: both tutors' lines and the lip-sync demo's.
+/// The tutors who have recorded the units' words and lines (the course,
+/// 2026-12-17: Emma first; Nico's come later).
+const _unitVoices = ['emma'];
+
+/// Every clip the app plays: both tutors' lines, the lip-sync demo's, and
+/// the units' words and lines (`UnitSound`, since 2026-12-17).
 final _played = <String>{
   for (final tutor in Tutors.all) ...[
     for (final g in tutor.lines.greetings.all) ...[g.clip, g.aloneClip],
@@ -38,7 +44,14 @@ final _played = <String>{
     for (final l in tutor.lines.placement.all) l.clip,
   ],
   ...AudioLipSyncPlayer.defaultClips,
+  for (final tutor in _unitVoices)
+    for (final key in fixtureClipTexts().keys) 'audio/units/$tutor/$key.m4a',
 };
+
+/// A unit's word (`audio/units/<tutor>/<topic>/w_*.m4a`): only heard, never
+/// spoken by a face, so it ships without frames (2026-12-17).
+bool _onlyHeard(String clip) =>
+    clip.startsWith('audio/units/') && clip.split('/').last.startsWith('w_');
 
 List<String> _files(String dir, bool Function(String) keep) => [
   for (final f in Directory(dir).listSync(recursive: true))
@@ -92,14 +105,18 @@ void main() {
 
   test('every master has its clip and its frames, and assets/audio/ holds '
       'nothing else', () {
+    // (Since 2026-12-17 a unit's word has no frames, and each tutor who
+    // recorded the units has their index.json.)
     expect(
       _files('assets/audio', (_) => true),
       [
         ...{
           for (final clip in clips) ...[
             'assets/$clip',
-            'assets/${FramesFile.pathOf(clip)}',
+            if (!_onlyHeard(clip)) 'assets/${FramesFile.pathOf(clip)}',
           ],
+          for (final tutor in _unitVoices)
+            'assets/audio/units/$tutor/index.json',
         },
       ]..sort(),
     );
@@ -119,38 +136,39 @@ void main() {
 
   group('each clip', () {
     for (final clip in clips) {
-      test('$clip: its frames are its master\'s, frame for frame', () {
-        final file = FramesFile.decode(
-          File('assets/${FramesFile.pathOf(clip)}').readAsBytesSync(),
-        );
-        final (rate, samples) = _shape(clip);
-        expect(file.sampleRate, rate);
-        expect(file.sampleCount, samples);
-        if (!clip.contains('/', 'audio/'.length)) {
-          // One of the lip-sync demo's words.
-          expect(file.voice, isNull);
-          expect(
-            file.envelope,
-            orderedEquals(LoudnessEnvelope.fromWav(masterBytes(clip)).values),
+      if (!_onlyHeard(clip)) {
+        test('$clip: its frames are its master\'s, frame for frame', () {
+          final file = FramesFile.decode(
+            File('assets/${FramesFile.pathOf(clip)}').readAsBytesSync(),
           );
-          return;
-        }
-        expect(file.envelope, isNull);
-        final shipped = file.voice!;
-        final analysed = VoiceClip.analyse(masterBytes(clip));
-        expect(shipped, hasLength(analysed.length));
-        expect(shipped, hasLength(samples ~/ (rate ~/ 100)));
-        for (var i = 0; i < analysed.length; i++) {
-          final a = analysed[i], s = shipped[i];
-          // Bit for bit: == on doubles, the same pitch or none.
-          expect(
-            [s.rms, s.level, ...s.bands, s.zcr, s.pitchHz],
-            orderedEquals([a.rms, a.level, ...a.bands, a.zcr, a.pitchHz]),
-            reason: 'frame $i',
-          );
-        }
-      });
-
+          final (rate, samples) = _shape(clip);
+          expect(file.sampleRate, rate);
+          expect(file.sampleCount, samples);
+          if (!clip.contains('/', 'audio/'.length)) {
+            // One of the lip-sync demo's words.
+            expect(file.voice, isNull);
+            expect(
+              file.envelope,
+              orderedEquals(LoudnessEnvelope.fromWav(masterBytes(clip)).values),
+            );
+            return;
+          }
+          expect(file.envelope, isNull);
+          final shipped = file.voice!;
+          final analysed = VoiceClip.analyse(masterBytes(clip));
+          expect(shipped, hasLength(analysed.length));
+          expect(shipped, hasLength(samples ~/ (rate ~/ 100)));
+          for (var i = 0; i < analysed.length; i++) {
+            final a = analysed[i], s = shipped[i];
+            // Bit for bit: == on doubles, the same pitch or none.
+            expect(
+              [s.rms, s.level, ...s.bands, s.zcr, s.pitchHz],
+              orderedEquals([a.rms, a.level, ...a.bands, a.zcr, a.pitchHz]),
+              reason: 'frame $i',
+            );
+          }
+        });
+      }
       test('$clip: AAC, mono, from the master\'s first sample to its '
           'last', () {
         final m4a = M4aTiming.read(File('assets/$clip').readAsBytesSync());
@@ -183,6 +201,7 @@ void main() {
   test('the app\'s bundle holds every clip and its frames', () async {
     for (final clip in clips) {
       expect((await rootBundle.load('assets/$clip')).lengthInBytes, isPositive);
+      if (_onlyHeard(clip)) continue;
       final frames = FramesFile.decode(
         (await rootBundle.load('assets/${FramesFile.pathOf(clip)}')).buffer
             .asUint8List(),
