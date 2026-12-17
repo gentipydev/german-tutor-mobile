@@ -1588,6 +1588,14 @@ class _AuthGateState extends State<AuthGate> {
             store: _settingsStore!,
             cheatSheet: _cheatSheetFor(_settingsStore!.ownerId),
             cheatSheetSource: const LevelCheatSheet(),
+            // (Where there is a Probe: the course, and a tutor who has
+            // recorded its lines.)
+            recognition:
+                _course &&
+                    _deskFor(_settingsStore!.ownerId).units
+                        .any((unit) => unit.hasProbe)
+                ? _recognition
+                : null,
             onClose: _closeSettings,
             onSwitchTutor: choice == null ? null : _openChoice,
             onSignOut: _signOut,
@@ -1687,7 +1695,8 @@ class _AuthGateState extends State<AuthGate> {
             personalSheet: course ? () => _deskFor(user).sheetItems : null,
             onCallRecord: _learners.callRecord,
             onCallEnded: _callEnded,
-            onBackToTopic: (topic) => _openTopics(at: topic),
+            // (The list: the unit's new mark, and what comes next.)
+            onBackToTopics: _openTopics,
             titleOf: (topic) => _topicsStore?.topicOf(topic)?.titleDe ?? topic,
             help: _level == CefrLevel.a0 || _level == CefrLevel.a1,
             cheatSheet: switch (session?.user.id) {

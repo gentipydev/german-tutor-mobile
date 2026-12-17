@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
+import '../course/speech_model.dart';
 import '../cheatsheet/cheat_sheet_setup.dart';
 import '../learner/learner_profile.dart';
 import '../settings/learner_settings.dart';
@@ -69,6 +70,7 @@ class SettingsScreen extends StatefulWidget {
     this.onSignOut,
     this.cheatSheet,
     this.cheatSheetSource,
+    this.recognition,
   });
 
   final TutorPresence presence;
@@ -84,6 +86,12 @@ class SettingsScreen extends StatefulWidget {
   /// the same one, so what a learner chose there holds here.)
   final CheatSheetPrefs? cheatSheet;
   final CheatSheetSource? cheatSheetSource;
+
+  /// Probe's recognition (the course): what the learner answered when Probe
+  /// asked, to change here ("Mithören in der Probe"). The row shows only
+  /// once they have been asked: Probe explains it first. On the device, as
+  /// the Spickzettel. Null: no such row.
+  final RecognitionOffer? recognition;
 
   /// The page has cleared itself away and handed the tutor over
   /// ([TutorPresence.handedOverMood]): back to the tutor page.
@@ -126,6 +134,10 @@ class SettingsScreen extends StatefulWidget {
     CefrLevel.c1 => 'Advanced',
   };
   static const cheatSheetEn = 'Cheat sheet in a conversation';
+  static const recognitionLabel = 'Mithören in der Probe';
+  static const recognitionEn = 'Listening along in the rehearsal';
+  static const recognitionOnHint = 'Zeigt verstandene Wörter, auf dem Handy';
+  static const recognitionOnEn = 'Shows the words it understood, on the phone';
   static const on = 'An';
   static const onEn = 'On';
   static const off = 'Aus';
@@ -253,6 +265,8 @@ class _SettingsScreenState extends State<SettingsScreen>
     _store.addListener(_onStore);
     widget.cheatSheet?.addListener(_onStore);
     unawaited(widget.cheatSheet?.load());
+    widget.recognition?.addListener(_onStore);
+    unawaited(widget.recognition?.load());
     // Once the page is built: what was read before shows at once, and is
     // read again behind it.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -572,6 +586,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     _revealWait?.cancel();
     _store.removeListener(_onStore);
     widget.cheatSheet?.removeListener(_onStore);
+    widget.recognition?.removeListener(_onStore);
     if (!_leaving) {
       // Gone without leaving (signed out, a session that ended): nothing of
       // this page's stays on their look.
@@ -901,6 +916,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                 ),
                 if (widget.cheatSheet case final prefs?)
                   _cheatSheet(prefs, settings),
+                if (widget.recognition case final offer?
+                    when offer.choice != null)
+                  _recognition(offer, help),
               ],
             ),
           ],
@@ -1004,6 +1022,50 @@ class _SettingsScreenState extends State<SettingsScreen>
     if (prefs.choice == on) return;
     unawaited(prefs.choose(on));
     _lookAt(_key('cheatsheet'));
+    _nod();
+  }
+
+  /// "Mithören in der Probe": on or off, once Probe has asked. On downloads
+  /// the speech model if it isn't on the phone yet.
+  SettingRow _recognition(RecognitionOffer offer, bool help) {
+    final now = offer.choice ?? false;
+    return _row(
+      'recognition',
+      label: SettingsScreen.recognitionLabel,
+      help: help ? SettingsScreen.recognitionEn : null,
+      value: now ? SettingsScreen.on : SettingsScreen.off,
+      valueHelp: !help
+          ? null
+          : now
+          ? SettingsScreen.onEn
+          : SettingsScreen.offEn,
+      choices: _options([
+        SettingOption(
+          text: offer.present
+              ? SettingsScreen.on
+              : '${SettingsScreen.on} · ${offer.size}',
+          hint: help
+              ? SettingsScreen.recognitionOnEn
+              : SettingsScreen.recognitionOnHint,
+          selected: now,
+          onPressed: () => _setRecognition(offer, true),
+        ),
+        SettingOption(
+          text: SettingsScreen.off,
+          hint: help ? SettingsScreen.offEn : null,
+          selected: !now,
+          onPressed: () => _setRecognition(offer, false),
+        ),
+      ]),
+    );
+  }
+
+  void _setRecognition(RecognitionOffer offer, bool on) {
+    if (_leaving || _signingOut) return;
+    _closeSoon('recognition');
+    if (offer.choice == on) return;
+    unawaited(on ? offer.accept() : offer.decline());
+    _lookAt(_key('recognition'));
     _nod();
   }
 

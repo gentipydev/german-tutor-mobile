@@ -146,7 +146,8 @@ class RecognitionOffer extends ChangeNotifier {
     await _download();
   }
 
-  /// "Nein, danke": not asked again (the settings may bring it back later).
+  /// "Nein, danke": not asked again; the settings' row ("Mithören in der
+  /// Probe") turns it on later.
   Future<void> decline() async {
     _choice = false;
     notifyListeners();

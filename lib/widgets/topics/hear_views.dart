@@ -152,7 +152,15 @@ mixin HearsClips<T extends StatefulWidget> on State<T>, TickerProvider {
   @override
   void dispose() {
     sound.playing.removeListener(_soundChanged);
-    hush();
+    // Stopped a moment later: stopping tells the page that comes next, which
+    // can't be built again while this one is being taken down. Not if
+    // something else plays by then.
+    final mine = sound.playing.value;
+    if (hearing) {
+      scheduleMicrotask(() {
+        if (identical(sound.playing.value, mine)) unawaited(sound.stop());
+      });
+    }
     breath.dispose();
     super.dispose();
   }
@@ -450,6 +458,10 @@ class _HearStepViewState extends State<HearStepView>
                     child: Center(
                       child: TextButton(
                         onPressed: () => _pick(-1),
+                        // (As on every other exercise: quiet.)
+                        style: TextButton.styleFrom(
+                          foregroundColor: context.colors.onSurfaceVariant,
+                        ),
                         child: Semantics(
                           attributedLabel: german('Weiß nicht'),
                           excludeSemantics: true,

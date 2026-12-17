@@ -236,7 +236,7 @@ void main() {
         allowanceJson(resets: '2999-01-01T00:00:00Z'),
       )!;
       await openTutorPage(tester, allowance: left);
-      expect(find.text('Heute noch 6 Min.'), findsOneWidget);
+      expect(find.text('Heute noch 6 Min. Sprechzeit'), findsOneWidget);
     });
 
     testWidgets('a day used up: no offer, the calm line', (tester) async {
@@ -271,13 +271,13 @@ void main() {
     testWidgets('after a Sprechzeit: the calm end, the recap, back to Themen', (
       tester,
     ) async {
-      final backTo = <String>[];
+      var back = 0;
       var ended = 0;
       final page = await openTutorPage(
         tester,
         onCallEnded: () => ended++,
-        onBackToTopic: (t) {
-          backTo.add(t);
+        onBackToTopics: () {
+          back++;
           return true;
         },
         onCallRecord: (id) async => CallRecord(
@@ -307,14 +307,22 @@ void main() {
       s.show(status: LiveStatus.offline);
       await frames(tester, 900);
       expect(ended, 1);
-      expect(find.text(CallEndings.limit), findsOneWidget);
       expect(find.byType(RecapCard), findsOneWidget);
+      // The calm end, said on the card; the page under it is out of sight.
+      expect(
+        find.descendant(
+          of: find.byType(RecapCard),
+          matching: find.text(CallEndings.limit),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(TutorOrb).hitTestable(), findsNothing);
       expect(find.text('Ich hätte gern …'), findsOneWidget);
       expect(find.text('Brötchen und eine Brezel gekauft.'), findsOneWidget);
       expect(find.text('Sprechzeit · Beim Bäcker'), findsOneWidget);
       await tester.tap(find.text(RecapCard.back));
       await frames(tester, 300);
-      expect(backTo, ['baecker']);
+      expect(back, 1);
       expect(find.byType(RecapCard), findsNothing);
     });
 

@@ -37,6 +37,7 @@ class FinishView extends StatefulWidget {
     required this.onClose,
     this.cues,
     this.before,
+    this.settled = false,
     this.open = const [],
     this.onJump,
     this.onDiscuss,
@@ -57,6 +58,9 @@ class FinishView extends StatefulWidget {
 
   /// The learner's results before this go; null: the first time.
   final TopicProgress? before;
+
+  /// The score is of an earlier go: it is simply there, the ring filled.
+  final bool settled;
 
   /// The steps not done (skipped), by index.
   final List<int> open;
@@ -124,7 +128,9 @@ class _FinishViewState extends State<FinishView> with TickerProviderStateMixin {
     _begun = true;
     widget.cues?.onEntered();
     _shown = widget.correct;
-    if (context.reduceMotion || (widget.cues?.entered ?? false)) {
+    if (widget.settled ||
+        context.reduceMotion ||
+        (widget.cues?.entered ?? false)) {
       _filled.value = widget.correct.toDouble();
       _landed = true;
       return;

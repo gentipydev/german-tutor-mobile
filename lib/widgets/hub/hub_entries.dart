@@ -39,16 +39,21 @@ class HubEntry {
 
   static const todayId = 'today';
 
-  /// The topic trainings.
-  factory HubEntry.topics(VoidCallback onOpen) => HubEntry(
-    id: 'topics',
-    title: 'Themen',
-    titleEn: 'Topics',
-    line: 'Kurze Trainings für den Alltag.',
-    lineEn: 'Short practice for everyday life.',
-    drawing: HubDrawing.cards,
-    onOpen: onOpen,
-  );
+  /// The topic trainings; for a learner with the course, the course.
+  factory HubEntry.topics(VoidCallback onOpen, {bool course = false}) =>
+      HubEntry(
+        id: 'topics',
+        title: 'Themen',
+        titleEn: 'Topics',
+        line: course
+            ? 'Der Kurs, Schritt für Schritt.'
+            : 'Kurze Trainings für den Alltag.',
+        lineEn: course
+            ? 'The course, step by step.'
+            : 'Short practice for everyday life.',
+        drawing: HubDrawing.cards,
+        onOpen: onOpen,
+      );
 
   /// The notebook.
   factory HubEntry.notebook(VoidCallback onOpen) => HubEntry(

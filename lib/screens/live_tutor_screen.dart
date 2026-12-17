@@ -24,6 +24,7 @@ import '../widgets/hub/hub_card.dart';
 import '../widgets/hub/hub_entries.dart';
 import '../widgets/hub/hub_view.dart';
 import '../widgets/hub/today_card.dart';
+import '../widgets/notebook/notebook_parts.dart';
 import '../widgets/orb_waves.dart';
 import '../widgets/rise.dart';
 import '../widgets/spoken_language.dart';
@@ -118,7 +119,7 @@ class LiveTutorScreen extends StatefulWidget {
     this.personalSheet,
     this.onCallRecord,
     this.onCallEnded,
-    this.onBackToTopic,
+    this.onBackToTopics,
     this.titleOf,
   });
 
@@ -143,7 +144,7 @@ class LiveTutorScreen extends StatefulWidget {
   /// A unit's three phrases, first on the Spickzettel in its Sprechzeit.
   final List<CheatSheetItem> Function(String topic)? missionSheet;
 
-  /// What a free conversation's Spickzettel holds first for this learner
+  /// What a free conversation's Spickzettel holds of this learner's own
   /// (the course: words due, the pattern being practised); null: nothing.
   final List<CheatSheetItem> Function()? personalSheet;
 
@@ -155,9 +156,9 @@ class LiveTutorScreen extends StatefulWidget {
   /// unit's Sprechzeit mark, may have changed.
   final VoidCallback? onCallEnded;
 
-  /// The recap's "Zurück zu Themen": the topics page, at the unit. False if
-  /// it couldn't open.
-  final bool Function(String topic)? onBackToTopic;
+  /// The recap's "Zu den Themen": the topics page. False if it couldn't
+  /// open.
+  final bool Function()? onBackToTopics;
 
   /// Runs before each conversation connects (`LiveTutorSession`), e.g. to
   /// finish saving the onboarding answers it's personalised from.
@@ -700,6 +701,9 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     }
   }
 
+  /// The recap card is up, over the orb and the last words.
+  bool get _recapShows => _recapFor != null && _pagesOffered && !_inHub;
+
   void _closeRecap() {
     _recapCall++;
     setState(() {
@@ -1014,11 +1018,12 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
         if (mission && topic != null && widget.missionSheet != null) {
           plan = plan.withFirst(widget.missionSheet!(topic));
         }
-        // A free conversation: the learner's own words and pattern first.
+        // A free conversation: the learner's own words and pattern, after
+        // its first sentence.
         if (topic == null) {
           if (widget.personalSheet?.call() case final mine?
               when mine.isNotEmpty) {
-            plan = plan.withFirst(mine);
+            plan = plan.withOwn(mine);
           }
         }
       }
@@ -1054,7 +1059,10 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     if (widget.today case final today? when widget.onToday != null)
       HubEntry.today(view: today, onItem: _onToday),
     if (widget.onTopics != null)
-      HubEntry.topics(() => unawaited(_growInto('topics', widget.onTopics))),
+      HubEntry.topics(
+        () => unawaited(_growInto('topics', widget.onTopics)),
+        course: widget.today != null,
+      ),
     if (widget.onNotebook case final open?)
       HubEntry.notebook(() => unawaited(_leaveHubFor(open))),
     if (widget.onSettings case final open?)
@@ -1377,7 +1385,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
 
   /// What to say under the orb: nothing while it invites by itself.
   String get _hint => switch (_session.status) {
-    LiveStatus.offline || LiveStatus.error => _idleLine ?? '',
+    LiveStatus.offline || LiveStatus.error => _idleLine?.$1 ?? '',
     LiveStatus.connecting => 'Connecting…',
     LiveStatus.live => switch (_director.phase) {
       ConversationPhase.speaking => 'Tap to interrupt',
@@ -1387,18 +1395,26 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     },
   };
 
-  /// While no call runs (the course): how the last one ended, the offered
-  /// Sprechzeit, or what is left of today's minutes; null: nothing.
-  String? get _idleLine {
-    if (_endLine case (final de, _)) return de;
+  /// Its English under it, for A0–A1 (the course's own lines; what is said
+  /// during a call is as it was).
+  String? get _hintEnglish => switch (_session.status) {
+    LiveStatus.offline || LiveStatus.error when widget.help => _idleLine?.$2,
+    _ => null,
+  };
+
+  /// While no call runs (the course), in German and English: how the last
+  /// one ended, the offered Sprechzeit, or what is left of today's minutes;
+  /// null: nothing.
+  (String, String)? get _idleLine {
+    if (_endLine case final line?) return line;
     final now = DateTime.now();
     final allowance = widget.allowance;
     if (allowance != null && allowance.limited && !allowance.canStartAt(now)) {
-      return LiveAllowance.usedUp;
+      return (LiveAllowance.usedUp, LiveAllowance.usedUpEn);
     }
-    if (widget.offer case final offer?) return offer.line;
+    if (widget.offer case final offer?) return (offer.line, offer.lineEn);
     if (allowance != null && allowance.limited) {
-      return allowance.leftLineAt(now);
+      return (allowance.leftLineAt(now), allowance.leftLineEnAt(now));
     }
     return null;
   }
@@ -1512,68 +1528,89 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
                 ),
               ),
             ),
-            band: Column(
-              mainAxisSize: MainAxisSize.min,
-              // From the bottom up, so the orb is painted first and its light
-              // passes behind every word near it.
-              verticalDirection: VerticalDirection.up,
-              children: [
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const SizedBox(height: Space.sm),
-                    IgnorePointer(
-                      ignoring: _inHub,
-                      child: Rise(
-                        progress: _orbShown,
-                        rise: 12,
-                        fromScale: 0.85,
-                        child: TimeRing(
-                          // A call with a limit: its time, as a fine ring.
-                          left: live && _session.limits?.limitSeconds != null
-                              ? _session.timeLeft
-                              : null,
-                          child: TutorOrb(
-                            key: _orbKey,
-                            state: _orb,
-                            label: _orb == OrbState.inviting
-                                ? (widget.offer == null
-                                      ? _tutor.tapToTalk
-                                      : widget.offer!.line)
+            band: _Aside(
+              // (The recap card lies over it: nothing shows around it.)
+              aside: _recapShows,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                // From the bottom up, so the orb is painted first and its light
+                // passes behind every word near it.
+                verticalDirection: VerticalDirection.up,
+                children: [
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(height: Space.sm),
+                      IgnorePointer(
+                        ignoring: _inHub,
+                        child: Rise(
+                          progress: _orbShown,
+                          rise: 12,
+                          fromScale: 0.85,
+                          child: TimeRing(
+                            // A call with a limit: its time, as a fine ring.
+                            left: live && _session.limits?.limitSeconds != null
+                                ? _session.timeLeft
                                 : null,
-                            onTap: _onOrb,
-                            level: _session.micLevel,
-                            ripples: _ripples.stream,
-                            glow: _orbGlow,
+                            child: TutorOrb(
+                              key: _orbKey,
+                              state: _orb,
+                              label: _orb == OrbState.inviting
+                                  ? (widget.offer == null
+                                        ? _tutor.tapToTalk
+                                        : widget.offer!.line)
+                                  : null,
+                              onTap: _onOrb,
+                              level: _session.micLevel,
+                              ripples: _ripples.stream,
+                              glow: _orbGlow,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: Space.sm),
-                    _Hint(
-                      _wordsGone ? '' : _shownError ?? _hint,
-                      error: !_wordsGone && _shownError != null,
-                      fading: _wordsFading,
-                      room: _wordsRoom,
-                    ),
-                    if (_sheetOffered) ...[
-                      CheatSheetChip(onPressed: _openSheet, help: widget.help),
-                      const SizedBox(height: Space.xs),
-                    ] else if (_freeOffered && !_wordsGone) ...[
-                      _FreeButton(onPressed: _speakFreely),
-                      const SizedBox(height: Space.xs),
-                    ] else
-                      const SizedBox(height: Space.md),
-                  ],
-                ),
-                if (live) _LessonButtons(onEvent: _session.lessonEvent),
-                _Captions(
-                  tutor: _wordsGone ? '' : _session.tutorCaption,
-                  student: _wordsGone ? '' : _session.studentCaption,
-                  fading: _wordsFading,
-                  room: _wordsRoom,
-                ),
-              ],
+                      const SizedBox(height: Space.sm),
+                      // (With the orb, it goes as the menu opens: the menu's
+                      // cards come over its place.)
+                      FadeTransition(
+                        opacity: _orbStays,
+                        child: ExcludeSemantics(
+                          excluding: _inHub,
+                          child: _Hint(
+                            _wordsGone ? '' : _shownError ?? _hint,
+                            english: _wordsGone || _shownError != null
+                                ? null
+                                : _hintEnglish,
+                            error: !_wordsGone && _shownError != null,
+                            fading: _wordsFading,
+                            room: _wordsRoom,
+                          ),
+                        ),
+                      ),
+                      if (_sheetOffered) ...[
+                        CheatSheetChip(
+                          onPressed: _openSheet,
+                          help: widget.help,
+                        ),
+                        const SizedBox(height: Space.xs),
+                      ] else if (_freeOffered && !_wordsGone) ...[
+                        _FreeButton(onPressed: _speakFreely),
+                        const SizedBox(height: Space.xs),
+                      ] else
+                        const SizedBox(height: Space.md),
+                    ],
+                  ),
+                  // (The lesson engine's stand-ins: never in a call of the
+                  // course, where a beginner would take them for answers.)
+                  if (live && _session.limits == null)
+                    _LessonButtons(onEvent: _session.lessonEvent),
+                  _Captions(
+                    tutor: _wordsGone ? '' : _session.tutorCaption,
+                    student: _wordsGone ? '' : _session.studentCaption,
+                    fading: _wordsFading,
+                    room: _wordsRoom,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -1606,7 +1643,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
                 ),
               ),
           // After a Sprechzeit: what worked, and the way back to Themen.
-          if (_recapFor case final recap? when _pagesOffered && !_inHub)
+          if (_recapFor case final recap? when _recapShows)
             Positioned(
               left: Space.md,
               right: Space.md,
@@ -1614,11 +1651,11 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
               child: RecapCard(
                 title: _titleOf(recap.topic),
                 record: _record,
+                ending: _endLine,
                 help: widget.help,
                 onClose: _closeRecap,
                 onDone: () {
-                  final back = widget.onBackToTopic;
-                  if (back != null && back(recap.topic)) _closeRecap();
+                  if (widget.onBackToTopics?.call() ?? false) _closeRecap();
                 },
               ),
             ),
@@ -1642,6 +1679,28 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       ),
     );
   }
+}
+
+/// What is under the tutor, out of sight while the recap card lies over it
+/// ([aside]); its room stays, so the tutor doesn't move.
+class _Aside extends StatelessWidget {
+  const _Aside({required this.aside, required this.child});
+
+  final bool aside;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    ignoring: aside,
+    child: ExcludeSemantics(
+      excluding: aside,
+      child: AnimatedOpacity(
+        opacity: aside ? 0 : 1,
+        duration: context.motion(AppMotion.standard),
+        child: child,
+      ),
+    ),
+  );
 }
 
 /// "Frei sprechen": the quiet second choice under an offered Sprechzeit, in
@@ -1756,11 +1815,15 @@ class _Hint extends StatelessWidget {
   const _Hint(
     this.text, {
     required this.error,
+    this.english,
     this.fading = false,
     this.room = kAlwaysCompleteAnimation,
   });
 
   final String text;
+
+  /// What it says in English, small under it (A0–A1); null: nothing.
+  final String? english;
   final bool error;
 
   /// Leaving for the notebook: the words fade ([fading]), then the room
@@ -1785,17 +1848,24 @@ class _Hint extends StatelessWidget {
             SizedBox(width: double.infinity, child: current),
           ],
         ),
-        child: Text(
-          text,
+        child: Column(
           key: ValueKey(text),
-          textAlign: TextAlign.center,
-          maxLines: 4,
-          overflow: TextOverflow.ellipsis,
-          style: context.text.bodyMedium?.copyWith(
-            color: error
-                ? context.colors.error
-                : context.colors.onSurfaceVariant,
-          ),
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              text,
+              textAlign: TextAlign.center,
+              maxLines: 4,
+              overflow: TextOverflow.ellipsis,
+              style: context.text.bodyMedium?.copyWith(
+                color: error
+                    ? context.colors.error
+                    : context.colors.onSurfaceVariant,
+              ),
+            ),
+            if (english case final english? when text.isNotEmpty)
+              HelpLine(english, textAlign: TextAlign.center),
+          ],
         ),
       ),
     );

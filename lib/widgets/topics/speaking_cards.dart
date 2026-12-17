@@ -154,11 +154,16 @@ class _SpeakCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  GermanText(title, style: context.text.titleSmall),
+                  GermanText(
+                    title,
+                    style: context.text.titleMedium?.copyWith(
+                      color: context.colors.onSurface,
+                    ),
+                  ),
                   const SizedBox(height: 2),
                   GermanText(
                     line,
-                    style: context.text.bodyMedium?.copyWith(color: muted),
+                    style: context.text.bodySmall?.copyWith(color: muted),
                   ),
                   if (lineEn case final en?) HelpLine(en),
                   for (final p in phrases)

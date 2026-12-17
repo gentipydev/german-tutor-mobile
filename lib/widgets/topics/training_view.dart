@@ -226,7 +226,8 @@ class _TrainingViewState extends State<TrainingView>
     if (!_unit || widget.firstStep != 0) {
       return widget.firstStep.clamp(0, _end);
     }
-    if (_run.begun) return _run.firstOpen ?? 0;
+    final open = _run.open.where((i) => !_elsewhere.contains(i));
+    if (_run.begun && open.isNotEmpty) return open.first;
     final next = _topic.next;
     // Finished, its Sprechzeit still to do: at Fertig, where its card is.
     if (next == null) {
@@ -235,6 +236,19 @@ class _TrainingViewState extends State<TrainingView>
     // Probe (no step of its own): at Fertig, where its card is.
     return _detail.firstStepOf(next) ?? (next == Station.probe ? _end : 0);
   }
+
+  /// The steps of a unit done before this go whose answers aren't here: its
+  /// station is done, but the unit has no result yet (it was begun on
+  /// another phone). The go doesn't wait for them.
+  late Set<int> _elsewhere = {
+    if (_unit && _topic.progress == null)
+      for (var i = 0; i < _steps.length; i++)
+        if (_topic.done.contains(_stations[i]) && !_run.done(i)) i,
+  };
+
+  /// The go is over: every step of it is done.
+  bool get _whole => _run.completeWith(_elsewhere);
+  int get _correct => _run.correctWith(_elsewhere);
 
   /// A step done before this go (its station is done) or in it.
   bool _done(int step) =>
@@ -267,7 +281,7 @@ class _TrainingViewState extends State<TrainingView>
       _told.add(station);
       done.add(station);
     }
-    final kept = _unit ? (_run.complete ? null : _run.toJson()) : null;
+    final kept = _unit ? (_whole ? null : _run.toJson()) : null;
     if (done.isEmpty && !_unit) return;
     final id = _id;
     scheduleMicrotask(() {
@@ -290,6 +304,7 @@ class _TrainingViewState extends State<TrainingView>
     _store;
     _unit;
     _topicId;
+    _elsewhere;
     WidgetsBinding.instance.addObserver(this);
     widget.shown?.addListener(_shownChanged);
     if (_shown) _visit(_page);
@@ -359,7 +374,7 @@ class _TrainingViewState extends State<TrainingView>
       // itself.)
       if (!_sent) _before = _store.topicOf(_id)?.progress;
     }
-    if (_run.complete) _send();
+    if (_whole) _send();
   }
 
   /// Hören [step] was heard to its end, or the exercises of its grammar card
@@ -382,7 +397,7 @@ class _TrainingViewState extends State<TrainingView>
     _sent = true;
     // (Before Fertig showed it: what stood before this go, for Fertig.)
     if (!_reachedEnd) _before = _store.topicOf(_topicId)?.progress;
-    unawaited(_store.finished(_topicId, _run.correct, _run.total));
+    unawaited(_store.finished(_topicId, _correct, _run.total));
   }
 
   /// The go ends: what it reached is sent, once. A unit's go isn't over
@@ -390,7 +405,7 @@ class _TrainingViewState extends State<TrainingView>
   /// Fertig or not (the phone forgets a complete go, so one left before
   /// Fertig came would be lost).
   void _sendIfReached() {
-    if (_unit ? !_run.complete : !_reachedEnd) return;
+    if (_unit ? !_whole : !_reachedEnd) return;
     _send();
   }
 
@@ -403,6 +418,7 @@ class _TrainingViewState extends State<TrainingView>
     }
     setState(() {
       _run = TopicRun.of(_detail);
+      _elsewhere = const {};
       _left.clear();
       _seed = _random.nextInt(1 << 30);
       _go++;
@@ -617,12 +633,21 @@ class _TrainingViewState extends State<TrainingView>
     );
     final help = _detail.helps;
     if (i == _end) {
+      // A unit finished before and opened again (back from Probe, for the
+      // Sprechzeit, to listen once more): how it went then, until a new go
+      // is complete; never "0 von 9" for a go that has only just begun.
+      final earlier = _unit && !_whole ? _topic.progress : null;
       return FinishView(
         detail: _detail,
-        correct: _run.correct,
-        total: _run.total,
+        correct: earlier?.lastCorrect ?? _correct,
+        total: earlier?.lastTotal ?? _run.total,
+        settled: earlier != null,
         help: help,
-        before: _before,
+        before: earlier == null
+            ? _before
+            : earlier.lastIsBest
+            ? null
+            : earlier,
         // (A unit: what was done before this go isn't skipped.)
         open: [
           for (final i in _run.open)

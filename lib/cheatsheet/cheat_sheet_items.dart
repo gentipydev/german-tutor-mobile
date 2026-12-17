@@ -223,15 +223,20 @@ class CheatSheetPlan {
     required this.items,
     required this.english,
     this.first = const [],
+    this.own = const [],
   });
 
   /// The level's items, as their source has them.
   final List<CheatSheetItem> items;
   final SheetEnglish english;
 
-  /// What this call puts before them ([withFirst]): a Sprechzeit's phrases,
-  /// the learner's own words and pattern.
+  /// What this call puts before them ([withFirst]): a Sprechzeit's phrases.
   final List<CheatSheetItem> first;
+
+  /// The learner's own, in a free conversation ([withOwn]): words that are
+  /// due, the pattern being practised. They come after the first sentence,
+  /// which is what a shy beginner needs as the call starts.
+  final List<CheatSheetItem> own;
 
   /// The heading's English help line shows (A0–A1).
   bool get help => english.onFront;
@@ -242,28 +247,42 @@ class CheatSheetPlan {
   LifelinesItem? get lifelines => _first<LifelinesItem>();
 
   /// The sheet's order: what this call puts first ([first]), the first
-  /// sentence, the lifelines, then the rest as the source has them. An item
-  /// of [first] that the source has too shows once, where it comes first.
+  /// sentence, the learner's own ([own]), the lifelines, then the rest as
+  /// the source has them. An item of [first] or [own] that the source has
+  /// too shows once, where it comes first.
   List<CheatSheetItem> get sheet {
-    final ids = {for (final item in first) item.id};
+    final ids = <String>{};
     return [
-      ...first,
       for (final item in [
+        ...first,
         ?firstLine,
+        ...own,
         ?lifelines,
         for (final item in items)
           if (item is! FirstLineItem && item is! LifelinesItem) item,
       ])
-        if (!ids.contains(item.id)) item,
+        if (ids.add(item.id)) item,
     ];
   }
 
-  /// The same plan with [items] before everything else: the seam for what
-  /// a call adds of its own (a unit's three phrases in its Sprechzeit; in
-  /// a free conversation, words that are due and the pattern being
-  /// practised).
-  CheatSheetPlan withFirst(List<CheatSheetItem> items) =>
-      CheatSheetPlan(items: this.items, english: english, first: items);
+  /// The same plan with [items] before everything else: a unit's three
+  /// phrases in its Sprechzeit.
+  CheatSheetPlan withFirst(List<CheatSheetItem> items) => CheatSheetPlan(
+    items: this.items,
+    english: english,
+    first: items,
+    own: own,
+  );
+
+  /// The same plan with the learner's own [items] after the first sentence:
+  /// in a free conversation, words that are due and the pattern being
+  /// practised.
+  CheatSheetPlan withOwn(List<CheatSheetItem> items) => CheatSheetPlan(
+    items: this.items,
+    english: english,
+    first: first,
+    own: items,
+  );
 }
 
 /// Who the Spickzettel is for, as far as a source may use it: today's

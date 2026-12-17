@@ -41,7 +41,7 @@ void main() {
       expect(a.leftAt(noon), 360);
       expect(a.canStartAt(noon), isTrue);
       expect(a.missionMinutesAt(noon), 4);
-      expect(a.leftLineAt(noon), 'Heute noch 6 Min.');
+      expect(a.leftLineAt(noon), 'Heute noch 6 Min. Sprechzeit');
       expect(LiveAllowance.fromJson(a.toJson())!.leftSeconds, 360);
       expect(LiveAllowance.fromJson(null), isNull);
       expect(LiveAllowance.fromJson({'limited': true}), isNull);
@@ -50,7 +50,7 @@ void main() {
     test('a day used up says so; the next day it is whole again', () {
       final a = LiveAllowance.fromJson(allowanceJson(used: 570, left: 30))!;
       expect(a.canStartAt(noon), isFalse);
-      expect(a.leftLineAt(noon), 'Heute keine Minuten mehr');
+      expect(a.leftLineAt(noon), LiveAllowance.usedUp);
       final tomorrow = DateTime.utc(2026, 12, 18, 7);
       expect(a.leftAt(tomorrow), 600);
       expect(a.canStartAt(tomorrow), isTrue);

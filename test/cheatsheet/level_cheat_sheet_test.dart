@@ -352,6 +352,22 @@ void main() {
       expect(ids.toSet(), hasLength(ids.length));
     });
 
+    test('the learner\'s own come after the first sentence', () {
+      const own = [
+        WordItem(
+          article: 'das',
+          word: Said('Brot', 'bread'),
+          example: Said('Ich kaufe das Brot.', "I'm buying the bread."),
+        ),
+      ];
+      final base = plan(CefrLevel.a1);
+      final p = base.withOwn(own);
+      expect(p.sheet.first, isA<FirstLineItem>());
+      expect(p.sheet[1], own.single);
+      expect(p.sheet[2], isA<LifelinesItem>());
+      expect(p.sheet, hasLength(base.sheet.length + 1));
+    });
+
     test('an item the call puts first isn\'t shown a second time', () {
       final base = plan(CefrLevel.a2);
       final pattern = base.items.whereType<PatternItem>().single;

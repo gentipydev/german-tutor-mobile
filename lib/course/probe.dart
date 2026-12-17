@@ -223,6 +223,16 @@ class ProbeRun {
   ProbeLine? get line =>
       index < script.lines.length ? script.lines[index] : null;
 
+  /// What the tutor said just before the learner's line: shown over it, to
+  /// hear once more; null where the learner begins, or the line is the
+  /// tutor's.
+  ProbeLine? get before {
+    final now = line;
+    if (now == null || now.partner || index == 0) return null;
+    final last = script.lines[index - 1];
+    return last.partner ? last : null;
+  }
+
   /// Starts at the first line.
   void begin() {
     index = 0;

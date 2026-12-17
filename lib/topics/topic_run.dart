@@ -114,6 +114,25 @@ class TopicRun {
 
   bool get complete => open.isEmpty;
 
+  /// Whether the go is over when the steps [elsewhere] were done before it
+  /// (on another phone: their answers aren't here): every other step is
+  /// done, and something was answered.
+  bool completeWith(Set<int> elsewhere) =>
+      open.every(elsewhere.contains) && (complete || answered > 0);
+
+  /// The score of a go whose steps [elsewhere] were done before it: the
+  /// share right of what was asked here, over the whole topic's questions
+  /// (never counted as wrong, never invented as right).
+  int correctWith(Set<int> elsewhere) {
+    final gone = [
+      for (final i in elsewhere)
+        if (!done(i)) i,
+    ];
+    if (gone.isEmpty) return correct;
+    final asked = total - gone.fold(0, (n, i) => n + _per[i]);
+    return asked <= 0 ? correct : (correct * total / asked).round();
+  }
+
   int get answered =>
       _answers.fold(0, (n, step) => n + step.where((a) => a != null).length);
 

@@ -48,6 +48,9 @@ class ChoiceStepView extends StatefulWidget {
   /// review); else it stands under "Was passt?" or what the step practises.
   final bool promptAsHeading;
 
+  /// Its English where the step brings none.
+  static const whichEn = 'Which one is right?';
+
   @override
   State<ChoiceStepView> createState() => _ChoiceStepViewState();
 }
@@ -145,8 +148,8 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
         if (widget.promptAsHeading)
           StepHeading(
             step.prompt,
-            english: step.en.isEmpty ? '' : '“${step.en}”',
-            help: widget.help && step.en.isNotEmpty,
+            english: step.en.isEmpty ? ChoiceStepView.whichEn : '“${step.en}”',
+            help: widget.help,
           )
         else
           StepHeading(
@@ -227,6 +230,12 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
                   Center(
                     child: TextButton(
                       onPressed: () => _pick(-1),
+                      // (On a page of its own, quiet as on the others.)
+                      style: widget.promptAsHeading
+                          ? TextButton.styleFrom(
+                              foregroundColor: scheme.onSurfaceVariant,
+                            )
+                          : null,
                       child: Semantics(
                         attributedLabel: german('Weiß nicht'),
                         excludeSemantics: true,

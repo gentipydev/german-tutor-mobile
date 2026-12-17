@@ -336,9 +336,10 @@ class _ListenStepViewState extends State<ListenStepView>
                         color: context.colors.onSurfaceVariant,
                       ),
                     ),
-                    if (widget.help && partner.partnerEn.isNotEmpty) ...[
+                    if (partner.partnerHelp case final en?
+                        when widget.help) ...[
                       const SizedBox(width: Space.xs),
-                      HelpLine('· ${partner.partnerEn}'),
+                      HelpLine('· $en'),
                     ],
                   ],
                 ),

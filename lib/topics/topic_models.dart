@@ -173,6 +173,10 @@ class TopicProgress {
   final int bestCorrect, bestTotal, lastCorrect, lastTotal, timesDone;
   final DateTime? lastDoneAt;
 
+  /// Whether their last go was as good as their best.
+  bool get lastIsBest =>
+      !better(bestCorrect, bestTotal, lastCorrect, lastTotal);
+
   /// Their best as a share right (0–1).
   double get bestShare => bestTotal == 0 ? 0 : bestCorrect / bestTotal;
 
@@ -399,6 +403,14 @@ class Topic {
   /// [stepCount] and [questions] are the backend's counts of the whole
   /// topic; a go counts the steps this app shows (`TopicDetail.questions`).
   final int minutes, stepCount, questions;
+
+  /// About how long its steps take as a unit of the course: the topic's own
+  /// minutes, and what the course added to them (Hören with the listening
+  /// exercises, the grammar card).
+  int get unitMinutes =>
+      minutes +
+      (stations.contains(Station.listen) ? 2 : 0) +
+      (stations.contains(Station.grammar) ? 2 : 0);
 
   /// The learner's; null until they finish it once.
   final TopicProgress? progress;
@@ -869,6 +881,11 @@ class DialogueStep extends TopicStep {
   }
 
   final String partnerDe, partnerEn;
+
+  /// Who the partner is, in English, where that says more than the German
+  /// ("Lena" is Lena); null otherwise.
+  String? get partnerHelp =>
+      partnerEn.isEmpty || partnerEn == partnerDe ? null : partnerEn;
   final List<DialogueLine> lines;
 
   @override

@@ -72,6 +72,16 @@ class ProbeScreen extends StatefulWidget {
   static const loading = 'Das Sprachmodell wird geladen …';
   static const checking = 'Einen Moment …';
 
+  // The same for A0–A1, small under the German.
+  static const offerTitleEn = 'Let the app listen along?';
+  static String offerLineEn(String size) =>
+      'It then shows which words it understood. For that it downloads a '
+      'speech model once ($size, best on Wi-Fi). Your recordings stay on '
+      'the phone.';
+  static const offerYesEn = 'Yes, download';
+  static const offerNoEn = 'No, thanks';
+  static const loadingEn = 'The speech model is downloading …';
+
   /// The tutor, as the page before left them.
   final TutorPresence presence;
   final ProbeScript script;
@@ -100,17 +110,28 @@ class ProbeScreen extends StatefulWidget {
   /// The orb's words: what a tap does.
   static const tapToSpeak = 'Tippen und sprechen';
   static const tapToStop = 'Tippen zum Beenden';
+  static const tapToSpeakEn = 'Tap and speak';
+  static const tapToStopEn = 'Tap to finish';
   static const fits = 'Passt';
   static const again = 'Nochmal';
   static const againAsk = 'Nochmal?';
   static const mine = 'Mein Satz';
   static const model = 'Vorbild';
+
+  /// What to do with a take, for A0–A1: the buttons under it are German.
+  static const compareEn = 'Hear yourself and the model. Happy? Tap “Passt”.';
+
+  /// The tutor's line before the learner's, once more.
+  static const hearAgain = 'Noch einmal hören';
   static const done = 'Geschafft!';
   static const doneEn = 'Done!';
   static const lessHelp = 'Noch eine Runde, mit weniger Hilfe';
+  static const lessHelpEn = 'One more round, with less help';
   static const finish = 'Fertig';
   static const nothingHeard = 'Nichts gehört. Noch einmal?';
+  static const nothingHeardEn = 'Nothing heard. Once more?';
   static const micOff = 'Ohne Mikrofon: Vorbild anhören und mitsprechen.';
+  static const micOffEn = 'No microphone: hear the model and say it along.';
 
   /// A pause this long after the learner spoke ends their take.
   static const pause = Duration(milliseconds: 1200);
@@ -159,7 +180,7 @@ class _ProbeScreenState extends State<ProbeScreen>
   Take? _take;
   bool _checking = false;
   LineMatch? _match;
-  String? _note;
+  (String, String)? _note;
   bool _leaving = false, _rehearsed = false, _ready = false;
   int _turn = 0;
 
@@ -316,6 +337,16 @@ class _ProbeScreenState extends State<ProbeScreen>
     await _speak(line, model);
   }
 
+  /// The tutor's line before the learner's, once more, on their face.
+  Future<void> _hearBefore(ProbeLine line) async {
+    final clip = line.clip;
+    if (clip == null || _run.step == ProbeStep.recording) return;
+    unawaited(HapticFeedback.selectionClick());
+    await _player.stop();
+    await _stopVoices();
+    await _speak(line, clip);
+  }
+
   Future<void> _playTake() async {
     final take = _take;
     if (take == null) return;
@@ -374,7 +405,7 @@ class _ProbeScreenState extends State<ProbeScreen>
       setState(() {
         _run.took();
         _take = null;
-        _note = ProbeScreen.micOff;
+        _note = (ProbeScreen.micOff, ProbeScreen.micOffEn);
       });
     }
   }
@@ -411,7 +442,7 @@ class _ProbeScreenState extends State<ProbeScreen>
     if (!heard) {
       setState(() {
         _run.again();
-        _note = ProbeScreen.nothingHeard;
+        _note = (ProbeScreen.nothingHeard, ProbeScreen.nothingHeardEn);
       });
       return;
     }
@@ -553,7 +584,7 @@ class _ProbeScreenState extends State<ProbeScreen>
     if (!_begun && offer != null && offer.asks) {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-        child: _OfferCard(offer: offer),
+        child: _OfferCard(offer: offer, help: widget.help),
       );
     }
     if (!_begun) return const SizedBox.shrink();
@@ -561,6 +592,8 @@ class _ProbeScreenState extends State<ProbeScreen>
     final step = _run.step;
     if (step == ProbeStep.done || line == null) return _doneBand(context);
     return SingleChildScrollView(
+      // (With large text it may not all fit: the buttons stay in view.)
+      reverse: true,
       physics: const ClampingScrollPhysics(),
       child: _scene(context, line, step),
     );
@@ -574,18 +607,33 @@ class _ProbeScreenState extends State<ProbeScreen>
         children: [
           if (line.partner)
             _PartnerLine(line: line, lit: _lit, help: widget.help)
-          else
+          else ...[
+            // (Gone once they have said it: the take and the model now.)
+            if (_run.before case final before? when step != ProbeStep.check)
+              _Before(
+                line: before,
+                onHear: step == ProbeStep.recording
+                    ? null
+                    : () => unawaited(_hearBefore(before)),
+              ),
             _LearnerCard(
               line: line,
               help: _run.help,
+              // Said: the whole line, to compare.
+              whole: step == ProbeStep.check,
               helpLines: widget.help,
               match: _match,
               light: _light,
               onModel: step == ProbeStep.recording ? null : _playModel,
             ),
+          ],
           const SizedBox(height: Space.md),
           if (!line.partner) ...[
-            if (widget.offer?.downloading ?? false) _Quiet(ProbeScreen.loading),
+            if (widget.offer?.downloading ?? false)
+              _Quiet(
+                ProbeScreen.loading,
+                english: widget.help ? ProbeScreen.loadingEn : null,
+              ),
             _RingOfLight(
               light: _light,
               child: TutorOrb(
@@ -609,18 +657,27 @@ class _ProbeScreenState extends State<ProbeScreen>
   Widget _checkRow(BuildContext context, ProbeStep step) {
     final note = _note;
     if (step != ProbeStep.check) {
-      return SizedBox(
-        height: 104,
+      final (de, en) =
+          note ??
+          (step == ProbeStep.recording
+              ? (ProbeScreen.tapToStop, ProbeScreen.tapToStopEn)
+              : (ProbeScreen.tapToSpeak, ProbeScreen.tapToSpeakEn));
+      return ConstrainedBox(
+        constraints: BoxConstraints(minHeight: _underOrb(widget.help)),
         child: Center(
-          child: GermanText(
-            note ??
-                (step == ProbeStep.recording
-                    ? ProbeScreen.tapToStop
-                    : ProbeScreen.tapToSpeak),
-            textAlign: TextAlign.center,
-            style: context.text.bodyMedium?.copyWith(
-              color: context.colors.onSurfaceVariant,
-            ),
+          heightFactor: 1,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              GermanText(
+                de,
+                textAlign: TextAlign.center,
+                style: context.text.bodyMedium?.copyWith(
+                  color: context.colors.onSurfaceVariant,
+                ),
+              ),
+              if (widget.help) HelpLine(en, textAlign: TextAlign.center),
+            ],
           ),
         ),
       );
@@ -628,25 +685,32 @@ class _ProbeScreenState extends State<ProbeScreen>
     final unsure = _match != null && !_match!.mostly;
     if (_checking) {
       return ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 104),
+        constraints: BoxConstraints(minHeight: _underOrb(widget.help)),
         child: Center(child: _Quiet(ProbeScreen.checking)),
       );
     }
     return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 104),
+      constraints: BoxConstraints(minHeight: _underOrb(widget.help)),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (_take == null && note != null)
+          if (_take == null && note != null) ...[
             GermanText(
-              note,
+              note.$1,
               textAlign: TextAlign.center,
               style: context.text.bodySmall?.copyWith(
                 color: context.colors.onSurfaceVariant,
               ),
             ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+            if (widget.help) HelpLine(note.$2, textAlign: TextAlign.center),
+          ] else if (widget.help) ...[
+            const HelpLine(ProbeScreen.compareEn, textAlign: TextAlign.center),
+            const SizedBox(height: Space.xs),
+          ],
+          // (Under each other where large text needs the room.)
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: Space.sm,
             children: [
               if (_take != null)
                 _SmallButton(
@@ -654,7 +718,6 @@ class _ProbeScreenState extends State<ProbeScreen>
                   text: ProbeScreen.mine,
                   onPressed: () => unawaited(_playTake()),
                 ),
-              const SizedBox(width: Space.sm),
               _SmallButton(
                 icon: Icons.volume_up_rounded,
                 text: ProbeScreen.model,
@@ -663,8 +726,10 @@ class _ProbeScreenState extends State<ProbeScreen>
             ],
           ),
           const SizedBox(height: Space.xs),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: Space.md,
             children: [
               TextButton(
                 onPressed: _again,
@@ -678,7 +743,6 @@ class _ProbeScreenState extends State<ProbeScreen>
                   ),
                 ),
               ),
-              const SizedBox(width: Space.md),
               ContinueButton(text: ProbeScreen.fits, onPressed: _fits),
             ],
           ),
@@ -701,7 +765,12 @@ class _ProbeScreenState extends State<ProbeScreen>
             child: Semantics(
               attributedLabel: german(ProbeScreen.lessHelp),
               excludeSemantics: true,
-              child: const Text(ProbeScreen.lessHelp),
+              child: Column(
+                children: [
+                  const Text(ProbeScreen.lessHelp, textAlign: TextAlign.center),
+                  if (widget.help) const HelpLine(ProbeScreen.lessHelpEn),
+                ],
+              ),
             ),
           ),
         const SizedBox(height: Space.xs),
@@ -714,6 +783,11 @@ class _ProbeScreenState extends State<ProbeScreen>
     ),
   );
 }
+
+/// The room under the orb, the same on every step of a line, so that its
+/// card doesn't move: the hint, or the take beside the model (with a line of
+/// English, [help]) over "Nochmal" and "Passt".
+double _underOrb(bool help) => help ? 124 : 104;
 
 /// How far ahead of its sound a word lights (as the sign-in's captions).
 abstract final class SpokenProgressLead {
@@ -734,20 +808,28 @@ class _TopRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: Space.md),
       child: Row(
         children: [
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: Space.sm + 4,
-              vertical: Space.xs + 2,
-            ),
-            decoration: ShapeDecoration(
-              color: glass.fill,
-              shape: StadiumBorder(
-                side: BorderSide(color: glass.edge, width: glass.edgeWidth),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: Space.sm + 4,
+                  vertical: Space.xs + 2,
+                ),
+                decoration: ShapeDecoration(
+                  color: glass.fill,
+                  shape: StadiumBorder(
+                    side: BorderSide(color: glass.edge, width: glass.edgeWidth),
+                  ),
+                ),
+                child: GermanText(
+                  chip,
+                  maxLines: 1,
+                  style: context.text.labelLarge,
+                ),
               ),
             ),
-            child: GermanText(chip, style: context.text.labelLarge),
           ),
-          const Spacer(),
           IconButton(
             tooltip: 'Schließen',
             onPressed: onClose,
@@ -789,10 +871,66 @@ class _PartnerLine extends StatelessWidget {
         ),
         if (help && line.en.isNotEmpty)
           HelpLine(line.en, textAlign: TextAlign.center),
-        const SizedBox(height: 104 + OrbSize.diameter + Space.md),
+        SizedBox(height: _underOrb(help) + OrbSize.diameter + Space.md),
       ],
     ),
   );
+}
+
+/// What the tutor just said, quiet over the learner's line: a tap says it
+/// once more (a beginner may not have caught it).
+class _Before extends StatelessWidget {
+  const _Before({required this.line, required this.onHear});
+
+  final ProbeLine line;
+
+  /// Null while the mic is open.
+  final VoidCallback? onHear;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = context.colors.onSurfaceVariant.withValues(
+      alpha: onHear == null ? 0.5 : 1,
+    );
+    return _ComeIn(
+      key: ValueKey('before-${line.id}'),
+      child: Semantics(
+        button: true,
+        enabled: onHear != null,
+        attributedLabel: german('${line.de} ${ProbeScreen.hearAgain}'),
+        onTap: onHear,
+        excludeSemantics: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTap: onHear,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: Space.md,
+                vertical: Space.xs,
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Flexible(
+                    child: Text(
+                      line.de,
+                      textAlign: TextAlign.center,
+                      style: context.text.bodyMedium?.copyWith(color: ink),
+                    ),
+                  ),
+                  const SizedBox(width: Space.sm),
+                  Icon(Icons.replay_rounded, size: 18, color: ink),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// The learner's line as a card: as much of it as their help shows, its
@@ -804,9 +942,13 @@ class _LearnerCard extends StatelessWidget {
     required this.help,
     required this.helpLines,
     required this.light,
+    this.whole = false,
     this.match,
     this.onModel,
   });
+
+  /// The whole line shows, whatever their help (they have said it).
+  final bool whole;
 
   final ProbeLine line;
   final ProbeHelp help;
@@ -817,7 +959,7 @@ class _LearnerCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final shown = line.shownAt(help);
+    final shown = whole ? line.de : line.shownAt(help);
     final english =
         line.englishAt(help) || (helpLines && help != ProbeHelp.gaps);
     return _ComeIn(
@@ -943,19 +1085,29 @@ class _ComeIn extends StatelessWidget {
 
 /// A quiet line of the scene's own (loading, checking): no spinner.
 class _Quiet extends StatelessWidget {
-  const _Quiet(this.text);
+  const _Quiet(this.text, {this.english});
 
   final String text;
+
+  /// Its English (A0–A1); null: none.
+  final String? english;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: Space.xs),
-    child: GermanText(
-      text,
-      textAlign: TextAlign.center,
-      style: context.text.bodySmall?.copyWith(
-        color: context.colors.onSurfaceVariant,
-      ),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        GermanText(
+          text,
+          textAlign: TextAlign.center,
+          style: context.text.bodySmall?.copyWith(
+            color: context.colors.onSurfaceVariant,
+          ),
+        ),
+        if (english case final english?)
+          HelpLine(english, textAlign: TextAlign.center),
+      ],
     ),
   );
 }
@@ -964,45 +1116,70 @@ class _Quiet extends StatelessWidget {
 /// its first use: what it does, what it loads, and that the takes stay on
 /// the phone.
 class _OfferCard extends StatelessWidget {
-  const _OfferCard({required this.offer});
+  const _OfferCard({required this.offer, required this.help});
 
   final RecognitionOffer offer;
 
+  /// English under the German (A0–A1): nobody should have to guess what is
+  /// downloaded, and where their voice goes.
+  final bool help;
+
+  Widget _answer(String de, String en, VoidCallback onPressed) => TextButton(
+    onPressed: onPressed,
+    child: Semantics(
+      attributedLabel: german(de),
+      excludeSemantics: true,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [Text(de), if (help) HelpLine(en)],
+      ),
+    ),
+  );
+
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) => SingleChildScrollView(
+    physics: const ClampingScrollPhysics(),
     padding: const EdgeInsets.only(bottom: Space.sm),
     child: NotebookCard(
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          GermanText(ProbeScreen.offerTitle, style: context.text.titleSmall),
-          const SizedBox(height: 2),
+          GermanText(
+            ProbeScreen.offerTitle,
+            style: context.text.titleMedium?.copyWith(
+              color: context.colors.onSurface,
+            ),
+          ),
+          if (help) const HelpLine(ProbeScreen.offerTitleEn),
+          const SizedBox(height: Space.xs),
           GermanText(
             ProbeScreen.offerLine(offer.size),
             style: context.text.bodySmall?.copyWith(
               color: context.colors.onSurfaceVariant,
             ),
           ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              TextButton(
-                onPressed: () => unawaited(offer.decline()),
-                child: Semantics(
-                  attributedLabel: german(ProbeScreen.offerNo),
-                  excludeSemantics: true,
-                  child: const Text(ProbeScreen.offerNo),
+          if (help) ...[
+            const SizedBox(height: 2),
+            HelpLine(ProbeScreen.offerLineEn(offer.size)),
+          ],
+          Align(
+            alignment: Alignment.centerRight,
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              children: [
+                _answer(
+                  ProbeScreen.offerNo,
+                  ProbeScreen.offerNoEn,
+                  () => unawaited(offer.decline()),
                 ),
-              ),
-              TextButton(
-                onPressed: () => unawaited(offer.accept()),
-                child: Semantics(
-                  attributedLabel: german(ProbeScreen.offerYes),
-                  excludeSemantics: true,
-                  child: const Text(ProbeScreen.offerYes),
+                _answer(
+                  ProbeScreen.offerYes,
+                  ProbeScreen.offerYesEn,
+                  () => unawaited(offer.accept()),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),

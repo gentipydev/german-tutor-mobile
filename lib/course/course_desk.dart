@@ -139,10 +139,11 @@ class CourseDesk {
     return all.length < units.length ? const [] : LevelCheck.draw(all, random);
   }
 
-  /// What the Spickzettel holds first in a free conversation: up to three
-  /// words due today, each with a sentence that uses it, and the pattern
-  /// being practised, as its grammar card shows it. Empty when there is
-  /// neither.
+  /// What the Spickzettel holds of the learner's own in a free
+  /// conversation: up to three words due today, each with a sentence that
+  /// uses it, and the pattern being practised, as a sentence to lean on
+  /// (its grammar card's first example; the second behind it). Empty when
+  /// there is neither.
   List<CheatSheetItem> get sheetItems {
     final words = <CheatSheetItem>[];
     for (final turn in review.turns) {
@@ -177,9 +178,9 @@ class CourseDesk {
       ...words,
       if (card != null)
         PatternItem(
-          rule: Said(card.titleDe),
-          example: Said(card.examples.first.de, card.examples.first.en),
-          moved: card.examples.first.focus.first
+          rule: Said(card.examples.first.de, card.examples.first.en),
+          example: Said(card.examples.last.de, card.examples.last.en),
+          moved: card.examples.last.focus.first
               .replaceAll(RegExp(r'[\[\]]'), '')
               .split('=')
               .first,

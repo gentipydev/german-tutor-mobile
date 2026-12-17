@@ -540,9 +540,9 @@ class _DialogueStepViewState extends State<DialogueStepView>
                       color: context.colors.onSurfaceVariant,
                     ),
                   ),
-                  if (widget.help && _step.partnerEn.isNotEmpty) ...[
+                  if (_step.partnerHelp case final en? when widget.help) ...[
                     const SizedBox(width: Space.xs),
-                    HelpLine('· ${_step.partnerEn}'),
+                    HelpLine('· $en'),
                   ],
                 ],
               ),

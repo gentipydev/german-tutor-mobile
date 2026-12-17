@@ -76,13 +76,17 @@ class LiveAllowance {
     return (seconds / 60).round().clamp(1, 60);
   }
 
-  /// "Heute noch 6 Min." (what is left today, a quiet line on the tutor
-  /// page while no call runs); never during a call.
+  /// "Heute noch 6 Min. Sprechzeit" (what is left today, a quiet line on
+  /// the tutor page while no call runs); never during a call.
   String leftLineAt(DateTime now) {
     final minutes = (leftAt(now) / 60).floor();
-    return minutes < 1
-        ? 'Heute keine Minuten mehr'
-        : 'Heute noch $minutes Min.';
+    return minutes < 1 ? usedUp : 'Heute noch $minutes Min. Sprechzeit';
+  }
+
+  /// The same in English, for A0–A1.
+  String leftLineEnAt(DateTime now) {
+    final minutes = (leftAt(now) / 60).floor();
+    return minutes < 1 ? usedUpEn : '$minutes min of speaking time left today';
   }
 
   Map<String, Object?> toJson() => {

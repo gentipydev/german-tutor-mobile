@@ -184,7 +184,7 @@ Future<TutorPage> openTutorPage(
   List<CheatSheetItem> Function(String topic)? missionSheet,
   Future<CallRecord?> Function(String id)? onCallRecord,
   VoidCallback? onCallEnded,
-  bool Function(String topic)? onBackToTopic,
+  bool Function()? onBackToTopics,
 }) async {
   final who = tutor ?? Tutors.nico;
   final prefs = CheatSheetPrefs(ownerId: 'mia', store: store ?? MemoryStore());
@@ -250,7 +250,7 @@ Future<TutorPage> openTutorPage(
         missionSheet: missionSheet,
         onCallRecord: onCallRecord,
         onCallEnded: onCallEnded,
-        onBackToTopic: onBackToTopic,
+        onBackToTopics: onBackToTopics,
         titleOf: (id) => id == 'baecker' ? 'Beim Bäcker' : id,
         cheatSheet: withCheatSheet
             ? CheatSheetSetup(

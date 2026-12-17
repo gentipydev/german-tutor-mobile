@@ -304,7 +304,8 @@ void main() {
         expect(w.example.de.toLowerCase(), contains(w.word.de.toLowerCase()));
       }
       final muster = items.last as PatternItem;
-      expect(muster.rule.de, 'Akkusativ');
+      // (A sentence to lean on, not the rule's name.)
+      expect(muster.rule.de, 'Ich habe einen Bruder.');
       expect(muster.example.de, contains(muster.moved));
       // Nothing due and no pattern: nothing of their own.
       expect(

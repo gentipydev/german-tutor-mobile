@@ -21,6 +21,7 @@ import 'package:german_tutor_mobile/screens/probe_screen.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/tutors/tutors.dart';
+import 'package:german_tutor_mobile/widgets/notebook/notebook_parts.dart';
 import 'package:german_tutor_mobile/widgets/tutor_lip_sync.dart';
 import 'package:german_tutor_mobile/widgets/tutor_orb.dart';
 import 'package:german_tutor_mobile/widgets/tutor_presence.dart';
@@ -276,7 +277,8 @@ void main() {
 
     Future<void> open(
       WidgetTester tester, {
-      String level = 'A1',
+      String unit = 'baecker',
+      bool help = true,
       RecognitionOffer? offer,
     }) async {
       useSound(clips: FakeUnitClips());
@@ -290,7 +292,7 @@ void main() {
       final presence = TutorPresence(tutor: Tutors.emma);
       addTearDown(presence.dispose);
       final script = ProbeScript.of(
-        _detail('baecker'),
+        _detail(unit),
         tutorId: 'emma',
         feminine: true,
       )!;
@@ -301,7 +303,7 @@ void main() {
             body: ProbeScreen(
               presence: presence,
               script: script,
-              help: true,
+              help: help,
               voice: _voice,
               offer: offer,
               recognizer: offer == null
@@ -335,6 +337,70 @@ void main() {
         find.text('Guten Morgen! Ich hätte gern vier Brötchen, bitte.'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('the tutor\'s line stays over the learner\'s: a tap says it '
+        'once more, and the turn is still theirs', (tester) async {
+      await open(tester);
+      await wait(tester, 3700);
+      expect(_SilentVoice.played, hasLength(1));
+      await tester.tap(find.text('Guten Morgen! Was darf es sein?'));
+      await wait(tester, 300);
+      expect(_SilentVoice.played, hasLength(2));
+      expect(_SilentVoice.played.last, contains('baecker/l_l1'));
+      await wait(tester, 3000);
+      expect(find.text(ProbeScreen.tapToSpeak), findsWidgets);
+      // Not while the mic is open.
+      await tester.tap(find.byType(TutorOrb));
+      await wait(tester, 100);
+      await tester.tap(find.text('Guten Morgen! Was darf es sein?'));
+      await wait(tester, 100);
+      expect(_SilentVoice.played, hasLength(2));
+    });
+
+    testWidgets('the card stays where it is when they have spoken; with '
+        'large text "Passt" is in view', (tester) async {
+      for (final scale in [1.0, 1.6]) {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await open(tester);
+        await wait(tester, 3700);
+        final card = find.text(
+          'Guten Morgen! Ich hätte gern vier Brötchen, bitte.',
+        );
+        final before = tester.getTopLeft(card);
+        await tester.tap(find.byType(TutorOrb));
+        await wait(tester, 100);
+        takes.speak();
+        await wait(tester, 400);
+        if (scale == 1) expect(tester.getTopLeft(card), before);
+        expect(find.text(ProbeScreen.fits).hitTestable(), findsOneWidget);
+        expect(find.text(ProbeScreen.mine).hitTestable(), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('A2: gaps while they say it, the whole line to compare; '
+        'German alone', (tester) async {
+      await open(tester, unit: 'arzt', help: false);
+      for (var t = 0; t < 9000; t += 50) {
+        if (find.byType(TutorOrb).evaluate().isNotEmpty) break;
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await wait(tester, 500);
+      expect(find.textContaining('___'), findsWidgets);
+      expect(find.text(ProbeScreen.tapToSpeakEn), findsNothing);
+      await tester.tap(find.byType(TutorOrb));
+      await wait(tester, 100);
+      takes.speak();
+      await wait(tester, 300);
+      expect(find.text(ProbeScreen.fits), findsOneWidget);
+      expect(find.textContaining('___'), findsNothing);
+      expect(find.text(ProbeScreen.compareEn), findsNothing);
+      // Once more: the gaps are back.
+      await tester.tap(find.text(ProbeScreen.again));
+      await wait(tester, 300);
+      expect(find.textContaining('___'), findsWidgets);
     });
 
     testWidgets('a take, heard beside the model, "Passt": the next line', (
@@ -418,6 +484,20 @@ void main() {
       await wait(tester, 300);
       // Asked once, before the scene: nothing plays until it is answered.
       expect(find.text(ProbeScreen.offerTitle), findsOneWidget);
+      // In English too (A0–A1): what is downloaded, where the voice stays.
+      expect(find.text(ProbeScreen.offerLineEn('78 MB')), findsOneWidget);
+      // As tall as its words, not the whole room under the tutor.
+      expect(
+        tester
+            .getSize(
+              find.ancestor(
+                of: find.text(ProbeScreen.offerTitle),
+                matching: find.byType(NotebookCard),
+              ),
+            )
+            .height,
+        lessThan(330),
+      );
       expect(_SilentVoice.played, isEmpty);
       await tester.tap(find.text(ProbeScreen.offerYes));
       await wait(tester, 3700);

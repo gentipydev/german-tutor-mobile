@@ -79,6 +79,10 @@ class TopicCard extends StatefulWidget {
 class _TopicCardState extends State<TopicCard> {
   bool _down = false;
 
+  /// About how long it takes: a unit with all the course added to it.
+  int get _minutes =>
+      widget.showStations ? widget.topic.unitMinutes : widget.topic.minutes;
+
   void _press(bool down) {
     if (_down != down) setState(() => _down = down);
   }
@@ -89,11 +93,12 @@ class _TopicCardState extends State<TopicCard> {
     final glass = AnswerChip.colorsFor(selected: false, scheme: context.colors);
     final muted = context.colors.onSurfaceVariant;
     final marks = widget.showStations && t.stations.isNotEmpty;
+    final minutes = _minutes;
     final label = [
       if (widget.upNext) TopicCard.upNextLabel,
       t.titleDe,
       t.blurbDe,
-      '${t.level.code}, ${t.minutes} Minuten',
+      '${t.level.code}, $minutes Minuten',
       if (marks && !t.finished)
         TopicCard.stationsLabel(
           t.stations.where(t.done.contains).length,
@@ -195,12 +200,7 @@ class _TopicCardState extends State<TopicCard> {
             if (widget.help) const HelpLine(TopicCard.upNextLabelEn),
             const SizedBox(height: 2),
           ],
-          Text(
-            t.titleDe,
-            style: context.text.titleMedium?.copyWith(
-              color: context.colors.onSurface,
-            ),
-          ),
+          _Title(t.titleDe),
           if (widget.help && t.titleEn.isNotEmpty) HelpLine(t.titleEn),
           const SizedBox(height: 2),
           Text(
@@ -218,11 +218,52 @@ class _TopicCardState extends State<TopicCard> {
             const SizedBox(height: Space.sm),
           ],
           Text(
-            '${t.level.code} · ${t.minutes} Min.',
+            '${t.level.code} · $_minutes Min.',
             style: context.text.labelMedium?.copyWith(color: muted),
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The card's title; a little smaller where its longest word is wider than
+/// the card ("Bewerbungsgespräch"), so that no word breaks in two.
+class _Title extends StatelessWidget {
+  const _Title(this.text);
+
+  final String text;
+
+  /// Never smaller than this share of its size.
+  static const _least = 0.75;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = context.text.titleMedium?.copyWith(
+      color: context.colors.onSurface,
+    );
+    return LayoutBuilder(
+      builder: (context, box) {
+        var widest = 0.0;
+        for (final word in text.split(' ')) {
+          final painter = TextPainter(
+            text: TextSpan(text: word, style: style),
+            textDirection: TextDirection.ltr,
+            textScaler: MediaQuery.textScalerOf(context),
+            maxLines: 1,
+          )..layout();
+          if (painter.width > widest) widest = painter.width;
+          painter.dispose();
+        }
+        final size = style?.fontSize;
+        final share = widest > box.maxWidth && size != null
+            ? (0.98 * box.maxWidth / widest).clamp(_least, 1.0)
+            : 1.0;
+        return Text(
+          text,
+          style: share < 1 ? style?.copyWith(fontSize: size! * share) : style,
+        );
+      },
     );
   }
 }
