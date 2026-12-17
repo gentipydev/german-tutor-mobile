@@ -108,25 +108,46 @@ class TopicStore extends ChangeNotifier {
     if (notify) _notify();
   }
 
-  /// [_list] as shown, made once per list read and switch.
+  /// The learner's tutor (the gate says): with the course, a unit's Probe
+  /// is a station where this tutor has recorded its lines
+  /// ([Topic.forTutor]).
+  String? get tutor => _tutor;
+  String? _tutor;
+
+  /// [tutor], told; [notify] as for [setCourse].
+  void setTutor(String? tutor, {bool notify = true}) {
+    if (tutor == _tutor) return;
+    _tutor = tutor;
+    if (notify) _notify();
+  }
+
+  /// [_list] as shown, made once per list read, switch and tutor.
   TopicList? _shownList;
   TopicList? _shownFrom;
   bool? _shownCourse;
+  String? _shownTutor;
 
   /// The topics, once read (kept while a refresh runs or fails).
   TopicList? get list {
     final list = _list;
-    if (list == null || _course) return list;
-    if (!identical(list, _shownFrom) || _shownCourse != _course) {
+    if (list == null) return list;
+    if (!identical(list, _shownFrom) ||
+        _shownCourse != _course ||
+        _shownTutor != _tutor) {
       _shownFrom = list;
       _shownCourse = _course;
+      _shownTutor = _tutor;
       _shownList = TopicList(
         help: list.help,
-        topics: [for (final t in list.topics) t.outsideCourse()],
+        topics: [
+          for (final t in list.topics)
+            _course ? t.forTutor(_tutor) : t.outsideCourse(),
+        ],
       );
     }
     return _shownList;
   }
+
   bool get loading => _loading;
 
   /// The last list read's failure; null once one worked.

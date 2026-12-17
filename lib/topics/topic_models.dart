@@ -24,6 +24,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import '../course/station.dart';
 import '../course/unit_clips.dart';
 import '../learner/learner_profile.dart';
+import '../tutors/tutors.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -303,6 +304,7 @@ class Topic {
     this.stations = const [],
     List<Station>? classicStations,
     this.reported = const {},
+    this.probeVoices = const {},
   }) : _classic = classicStations;
 
   /// [FormatException] for a format this app doesn't know.
@@ -330,7 +332,27 @@ class Topic {
       stations: _stationsOf(json, format),
       classicStations: _stationsOf(json, format, classic: true),
       reported: _reported(json['stations']),
+      probeVoices: json['course'] is Map ? _probeVoices(json) : const {},
     );
+  }
+
+  /// The tutors who have recorded every line of the unit's dialogue (its
+  /// partner's and the learner's): Probe can be done with them on the stage.
+  static Set<String> _probeVoices(Json json) {
+    final id = json['id'];
+    final lines = [
+      for (final line in TopicStep._dialogueOf(json)?['lines'] ?? const [])
+        if (line is Json) _maybe(line, 'id'),
+    ];
+    if (id is! String || lines.isEmpty || lines.contains(null)) return const {};
+    final clips = UnitClips.current;
+    return {
+      for (final tutor in Tutors.all)
+        if (lines.every(
+          (line) => clips.of(tutor.id, UnitClips.lineKey(id, line!)) != null,
+        ))
+          tutor.id,
+    };
   }
 
   /// The stations of the steps this app shows, in order (with [classic],
@@ -393,6 +415,21 @@ class Topic {
   /// phone's own still on their way).
   final Set<Station> reported;
 
+  /// The tutors who have recorded every line of its dialogue (a unit of the
+  /// course): Probe is a station for their learners ([forTutor]).
+  final Set<String> probeVoices;
+
+  /// Whether Probe is one of its stations (for this learner's tutor).
+  bool get hasProbe => stations.contains(Station.probe);
+
+  /// Whether it has a Sprechzeit (a unit of the course): a station with its
+  /// own mark, outside [finished] (it needs the network and the day's
+  /// minutes).
+  bool get hasSprechzeit => course != null;
+
+  /// Whether its Sprechzeit was done (the backend marks it).
+  bool get sprechzeitDone => reported.contains(Station.sprechzeit);
+
   /// The stations done: those reported, and what a training's result
   /// stands for by itself ([Station.carried]: what a learner did before the
   /// course stays done).
@@ -435,7 +472,21 @@ class Topic {
     stations: stations ?? this.stations,
     classicStations: _classic,
     reported: reported ?? this.reported,
+    probeVoices: probeVoices,
   );
+
+  /// As a unit for a learner whose tutor is [tutor]: Probe joins its
+  /// stations, after its steps', where that tutor has recorded every line
+  /// of its dialogue (the tutor plays the partner on the stage, in their own
+  /// voice). For anyone else's learner it isn't one, and the unit is done
+  /// without it.
+  Topic forTutor(String? tutor) =>
+      course == null ||
+          tutor == null ||
+          !probeVoices.contains(tutor) ||
+          stations.contains(Station.probe)
+      ? this
+      : _with(stations: [...stations, Station.probe]);
 
   /// As it is for a learner without the course (the backend's switch off
   /// for their level): the stations of its classic steps alone, as the app

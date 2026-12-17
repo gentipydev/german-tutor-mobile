@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../auth/auth_service.dart';
+import '../course/allowance.dart';
 import '../course/course_switches.dart';
 import '../data/api_client.dart';
 import '../data/learner_repository.dart';
@@ -173,6 +174,25 @@ class LearnerApi implements SettingsSource, KeptSettings {
   CourseSwitches get courseSwitches {
     final user = _user;
     return user == null ? CourseSwitches.none : data!.switches(user);
+  }
+
+  /// The learner's live minutes as the phone has them; null while the
+  /// backend hasn't said.
+  LiveAllowance? get allowance {
+    final user = _user;
+    return user == null ? null : data!.allowance(user);
+  }
+
+  /// Asks the backend what is left of today (after each call); never throws.
+  Future<LiveAllowance?> refreshAllowance() async {
+    final user = _user;
+    return user == null ? null : data!.refreshAllowance(user);
+  }
+
+  /// One of the learner's calls, for the recap card; null if not known.
+  Future<CallRecord?> callRecord(String id) async {
+    final user = _user;
+    return user == null ? null : data!.call(user, id);
   }
 
   /// The profile changed on the phone (an answer came, a change went): the

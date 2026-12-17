@@ -821,14 +821,18 @@ class _AuthGateState extends State<AuthGate> {
   TopicStore _topicsFor(String user) {
     final now = _topicsStore;
     if (now != null && now.ownerId == user) {
-      now.setCourse(_course, notify: false);
+      now
+        ..setCourse(_course, notify: false)
+        ..setTutor(_tutor.id, notify: false);
       return now;
     }
     _dropTopics();
     final store = _topicsStore =
         widget.hooks.topicsFor?.call(user) ??
         TopicStore.forLearner(user, data: widget.data);
-    store.setCourse(_course, notify: false);
+    store
+      ..setCourse(_course, notify: false)
+      ..setTutor(_tutor.id, notify: false);
     store.addListener(_topicsChanged);
     return store;
   }
@@ -1191,7 +1195,9 @@ class _AuthGateState extends State<AuthGate> {
         )) {
           page = TopicsScreen(
             key: const ValueKey('topics'),
-            store: _topicsStore!..setCourse(_course, notify: false),
+            store: _topicsStore!
+              ..setCourse(_course, notify: false)
+              ..setTutor(_tutor.id, notify: false),
             onClose: _closeTopics,
             level: _level,
             course: _course,

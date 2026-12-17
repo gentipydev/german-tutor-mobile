@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../course/allowance.dart';
 import '../course/course_switches.dart';
 import '../learner/learner_patch.dart';
 import 'api_client.dart';
@@ -32,8 +33,11 @@ class LearnerRepository {
 
   static const meKey = 'me';
   static const bootstrapKey = 'bootstrap';
+  static const allowanceKey = 'allowance';
   static const mePath = '/v1/me';
   static const bootstrapPath = '/v1/bootstrap';
+  static const allowancePath = '/v1/me/allowance';
+  static String callPath(String id) => '/v1/me/calls/$id';
 
   /// How long the start-up call and a read of the profile may take.
   static const timeout = Duration(seconds: 5);
@@ -103,6 +107,49 @@ class LearnerRepository {
     _data.docsFor(user)?.peek(bootstrapKey)?.json,
   );
 
+  /// [user]'s live minutes as the backend last said them (the start-up
+  /// call's, or a later [refreshAllowance]'s); null while it hasn't (an
+  /// older backend never does: no limits are known, and none shown).
+  LiveAllowance? allowance(String user) =>
+      LiveAllowance.fromJson(_data.docsFor(user)?.peek(allowanceKey)?.json);
+
+  /// Asks the backend what is left of today (after a call); the allowance
+  /// as the phone then has it. Never throws: the phone's copy stays.
+  Future<LiveAllowance?> refreshAllowance(String user) async {
+    try {
+      final docs = await _ready(user);
+      final answer = await _data.api.get(
+        allowancePath,
+        timeout: timeout,
+        guard: () => _data.currentUser() == user && _data.owner == user,
+      );
+      final json = answer.json;
+      if (LiveAllowance.fromJson(json) != null) {
+        await docs.write(allowanceKey, json!);
+        _changed();
+      }
+    } catch (e) {
+      debugPrint('LearnerRepository: the allowance stays as kept: $e');
+    }
+    return allowance(user);
+  }
+
+  /// One of [user]'s calls (the recap card after a Sprechzeit); null if the
+  /// backend can't say (yet). Never throws.
+  Future<CallRecord?> call(String user, String id) async {
+    try {
+      final answer = await _data.api.get(
+        callPath(id),
+        timeout: timeout,
+        guard: () => _data.currentUser() == user,
+      );
+      return CallRecord.fromJson(answer.json);
+    } catch (e) {
+      debugPrint('LearnerRepository: call $id not read: $e');
+      return null;
+    }
+  }
+
   /// [user]'s profile as the phone has it, once the database is theirs.
   Future<Map<String, dynamic>?> kept(String user) async {
     await _ready(user);
@@ -127,6 +174,10 @@ class LearnerRepository {
         await docs.write(bootstrapKey, json, etag: answer.etag);
         final me = json['me'];
         if (me is Map<String, dynamic>) await docs.write(meKey, me);
+        final allowance = json['allowance'];
+        if (allowance is Map<String, dynamic>) {
+          await docs.write(allowanceKey, allowance);
+        }
         _data.noteManifest(json['content']);
       }
     } on ApiException catch (e) {

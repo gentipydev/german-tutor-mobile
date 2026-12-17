@@ -215,7 +215,9 @@ class _TrainingViewState extends State<TrainingView>
     }
     if (_run.begun) return _run.firstOpen ?? 0;
     final next = _topic.next;
-    return next == null ? 0 : (_detail.firstStepOf(next) ?? 0);
+    if (next == null) return 0;
+    // Probe (no step of its own): at Fertig, where its card is.
+    return _detail.firstStepOf(next) ?? (next == Station.probe ? _end : 0);
   }
 
   /// A step done before this go (its station is done) or in it.
