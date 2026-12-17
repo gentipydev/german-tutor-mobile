@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../course/sprechzeit.dart';
+import '../grammar/grammar_learner.dart';
 import '../learner/learner_profile.dart';
 import '../theme/app_tokens.dart';
 import '../theme/theme_context.dart';
@@ -68,6 +69,7 @@ class TopicsScreen extends StatefulWidget {
     this.tutorId,
     this.onDiscuss,
     this.speaking,
+    this.grammar,
     this.random,
     this.firstStep = 0,
     this.arrival = TopicsArrival.fade,
@@ -100,6 +102,9 @@ class TopicsScreen extends StatefulWidget {
   /// A unit's bridge to the tutor on its Fertig (the course): Probe and the
   /// Sprechzeit. Null: none.
   final SpeakingBridge? speaking;
+
+  /// What the units' grammar cards know of the learner; null: nothing.
+  final GrammarLearner? grammar;
 
   /// How the page comes in.
   final TopicsArrival arrival;
@@ -836,6 +841,7 @@ class _TopicsScreenState extends State<TopicsScreen>
             tutorId: widget.tutorId,
             onDiscuss: widget.onDiscuss,
             speaking: widget.speaking,
+            grammar: widget.grammar,
             back: _inner,
             onClose: () => unawaited(_closeTopic()),
           );

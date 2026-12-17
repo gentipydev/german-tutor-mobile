@@ -174,7 +174,7 @@ class _PracticeCardState extends State<PracticeCard> {
               ),
               for (final e in examples) ...[
                 const SizedBox(height: Space.xs),
-                _Example(example: e, ink: muted),
+                SaidAndCorrect(said: e.said, correct: e.correct, ink: muted),
               ],
               if (p.status == PatternStatus.improving) ...[
                 const SizedBox(height: Space.sm),
@@ -224,10 +224,15 @@ class _PracticeCardState extends State<PracticeCard> {
 }
 
 /// What was said, plain, then the correct form on the correction colour.
-class _Example extends StatelessWidget {
-  const _Example({required this.example, required this.ink});
+class SaidAndCorrect extends StatelessWidget {
+  const SaidAndCorrect({
+    super.key,
+    required this.said,
+    required this.correct,
+    required this.ink,
+  });
 
-  final PracticeExample example;
+  final String said, correct;
   final Color ink;
 
   @override
@@ -239,7 +244,7 @@ class _Example extends StatelessWidget {
       runSpacing: 2,
       children: [
         GermanText(
-          example.said,
+          said,
           style: context.text.bodyMedium?.copyWith(color: ink),
         ),
         ExcludeSemantics(
@@ -255,7 +260,7 @@ class _Example extends StatelessWidget {
             borderRadius: const BorderRadius.all(Radii.sm),
           ),
           child: GermanText(
-            example.correct,
+            correct,
             style: context.text.bodyMedium?.copyWith(
               color: c.onCorrectionContainer,
             ),

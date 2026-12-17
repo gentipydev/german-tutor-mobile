@@ -6,11 +6,13 @@ import 'package:flutter/material.dart';
 
 import '../../course/sprechzeit.dart';
 import '../../course/station.dart';
+import '../../grammar/grammar_learner.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../../topics/topic_models.dart';
 import '../../topics/topic_run.dart';
 import '../../topics/topic_store.dart';
+import '../grammar/grammar_card_view.dart';
 import '../notebook/notebook_parts.dart';
 import '../progress_dot.dart';
 import '../spoken_language.dart';
@@ -80,6 +82,7 @@ class TrainingView extends StatefulWidget {
     this.tutorId,
     this.onDiscuss,
     this.speaking,
+    this.grammar,
     this.back,
   });
 
@@ -139,6 +142,10 @@ class TrainingView extends StatefulWidget {
   /// A unit's bridge to the tutor on Fertig (the course): Probe and the
   /// Sprechzeit. Null: none.
   final SpeakingBridge? speaking;
+
+  /// What the unit's grammar card knows of the learner: their own example
+  /// for it, and its "geübt". Null: nothing.
+  final GrammarLearner? grammar;
 
   /// Back closes what's open on a step (a word's plate) first.
   final InnerBack? back;
@@ -334,8 +341,11 @@ class _TrainingViewState extends State<TrainingView>
   /// Step [i] (or Fertig) is the page shown.
   void _visit(int i) {
     if (i < _end) {
-      // (Hören counts as shown, and done, once heard to its end: [_heard].)
-      if (!_run.wasShown(i) && _steps[i] is! ListenStep) {
+      // (Hören counts as shown, and done, once heard to its end, Grammatik
+      // once its exercises are answered: [_heard].)
+      if (!_run.wasShown(i) &&
+          _steps[i] is! ListenStep &&
+          _steps[i] is! GrammarStep) {
         setState(() => _run.show(i));
       }
       _note();
@@ -352,7 +362,8 @@ class _TrainingViewState extends State<TrainingView>
     if (_run.complete) _send();
   }
 
-  /// Hören [step] was heard to its end: it's done, and so its station.
+  /// Hören [step] was heard to its end, or the exercises of its grammar card
+  /// answered: it's done, and so its station.
   void _heard(int step) {
     if (!mounted) return;
     setState(() => _run.show(step));
@@ -647,6 +658,14 @@ class _TrainingViewState extends State<TrainingView>
         cues: cues,
         tutor: widget.tutorId,
         onHeard: () => _heard(i),
+      ),
+      final GrammarStep step when step.card != null => GrammarCardView(
+        card: step.card!,
+        help: help,
+        cues: cues,
+        seed: seed,
+        learner: widget.grammar,
+        onDone: () => _heard(i),
       ),
       final HearPickStep step => HearStepView(
         step: step,

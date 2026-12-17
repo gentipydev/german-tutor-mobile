@@ -30,6 +30,8 @@ class ChoiceStepView extends StatefulWidget {
     required this.seed,
     required this.cues,
     required this.onAnswer,
+    this.help = false,
+    this.promptAsHeading = false,
   });
 
   final ChoiceStep step;
@@ -38,6 +40,13 @@ class ChoiceStepView extends StatefulWidget {
 
   /// The learner answered: right at the first pick or not.
   final ValueChanged<bool> onAnswer;
+
+  /// What the right answer means, in English, under the heading (A0–A1).
+  final bool help;
+
+  /// The prompt is the heading ("Was ist richtig?": a grammar card, the
+  /// review); else it stands under "Was passt?" or what the step practises.
+  final bool promptAsHeading;
 
   @override
   State<ChoiceStepView> createState() => _ChoiceStepViewState();
@@ -133,11 +142,18 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        StepHeading(
-          step.skill?.heading ?? 'Was passt?',
-          english: '',
-          help: false,
-        ),
+        if (widget.promptAsHeading)
+          StepHeading(
+            step.prompt,
+            english: step.en.isEmpty ? '' : '“${step.en}”',
+            help: widget.help && step.en.isNotEmpty,
+          )
+        else
+          StepHeading(
+            step.skill?.heading ?? 'Was passt?',
+            english: '',
+            help: false,
+          ),
         Expanded(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(
@@ -149,17 +165,18 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                RiseIn(
-                  progress: _in,
-                  index: 0,
-                  count: count,
-                  child: GermanText(
-                    step.prompt,
-                    style: context.text.titleMedium?.copyWith(
-                      color: scheme.onSurface,
+                if (!widget.promptAsHeading)
+                  RiseIn(
+                    progress: _in,
+                    index: 0,
+                    count: count,
+                    child: GermanText(
+                      step.prompt,
+                      style: context.text.titleMedium?.copyWith(
+                        color: scheme.onSurface,
+                      ),
                     ),
                   ),
-                ),
                 if (step.sentence case final sentence?) ...[
                   const SizedBox(height: Space.sm + 2),
                   RiseIn(

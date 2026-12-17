@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
+import '../grammar/grammar_learner.dart';
 import '../notebook/notebook_models.dart';
 import 'api_client.dart';
 import 'app_data.dart';
@@ -100,7 +101,7 @@ class NotebookReviewWord {
 /// Its own documents: `course.mine` (the backend's answer), `course.cards`
 /// and `course.days` (the phone's, folded with the backend's: a card's later
 /// edit, a day's greater count).
-class CourseStateRepository extends ChangeNotifier {
+class CourseStateRepository extends ChangeNotifier implements GrammarLearner {
   CourseStateRepository(this._data, this.owner, {DateTime Function()? clock})
     : _clock = clock ?? DateTime.now;
 
@@ -144,6 +145,38 @@ class CourseStateRepository extends ChangeNotifier {
 
   /// Whether the backend's answer has been read once (this run or kept).
   bool get known => _read;
+
+  /// A grammar card's mark among the cards ("g:case.accusative").
+  static String grammarKey(String pattern) => 'g:$pattern';
+
+  @override
+  OwnExample? ownExample(String pattern) {
+    for (final p in _patterns) {
+      if (p.key != pattern) continue;
+      for (final e in p.examples) {
+        if (e.said.trim().isNotEmpty && e.said.trim() != e.correct.trim()) {
+          return (said: e.said.trim(), correct: e.correct.trim());
+        }
+      }
+    }
+    return null;
+  }
+
+  @override
+  bool practised(String pattern) => _cards.containsKey(grammarKey(pattern));
+
+  /// When the learner last practised [pattern]'s card; null: never.
+  DateTime? practisedAt(String pattern) => _cards[grammarKey(pattern)]?.at;
+
+  @override
+  void practisedNow(String pattern) {
+    final times = (_cards[grammarKey(pattern)]?.state['n'] as num?) ?? 0;
+    unawaited(
+      saveCards({
+        grammarKey(pattern): {'n': times + 1},
+      }),
+    );
+  }
 
   /// Reads what's kept (once): the page shows it in its first frame.
   Future<void> warm() => _warming ??= () async {
