@@ -23,6 +23,7 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 import '../data/fake_backend.dart';
 import '../topics/topic_harness.dart';
 import 'course_harness.dart';
+import 'fake_today.dart';
 
 /// The course offline (2026-12-17), through the real repository on a
 /// database in memory: after one load with the backend there, the phone
@@ -327,22 +328,24 @@ void main() {
         }
         await store.stationDone('cafe', Station.words);
       });
-      const today = NextStationToday();
-      final plan = today.planFor(units(store, CefrLevel.a0));
-      expect(plan.topicId, 'cafe');
+      final plan = planOver(units(store, CefrLevel.a0));
+      expect(unitOf(plan), 'cafe');
       expect(plan.line, (de: 'Im Café · Dialog', en: 'At the café · Dialogue'));
 
       // A station done offline moves it on at once.
       await store.stationDone('cafe', Station.dialogue);
-      final next = today.planFor(units(store, CefrLevel.a0));
-      expect(next.topicId, 'cafe');
+      final next = planOver(units(store, CefrLevel.a0));
+      expect(unitOf(next), 'cafe');
       expect(next.line.de, 'Im Café · Übungen');
       await store.stationDone('cafe', Station.exercises);
-      expect(today.planFor(units(store, CefrLevel.a0)).topicId, 'woher');
+      expect(
+        unitOf(planOver(units(store, CefrLevel.a0), offline: true)),
+        'woher',
+      );
       expect(backend.stations[session]!['cafe']!.keys, ['words']);
 
       // Another level's plan is its own.
-      final a2 = today.planFor(units(store, CefrLevel.a2));
+      final a2 = planOver(units(store, CefrLevel.a2));
       expect(a2.line.de, 'Beim Arzt · Wörter');
     });
 
@@ -360,7 +363,7 @@ void main() {
         },
       };
       final store = await restarted();
-      final plan = const NextStationToday().planFor(units(store, CefrLevel.a0));
+      final plan = planOver(units(store, CefrLevel.a0));
       expect(plan.line.de, 'Im Café · Wörter');
     });
 
@@ -371,13 +374,14 @@ void main() {
       addTearDown(store.dispose);
       await store.load();
       expect(store.list, isNull);
-      final plan = const NextStationToday().planFor(const []);
+      final plan = planOver(const []);
       expect(plan.next, isNull);
-      expect(plan.topicId, isNull);
+      expect(unitOf(plan), isNull);
       expect(plan.line.de, 'Weiter im Kurs.');
     });
 
-    test('every unit done on the phone: nothing left for today', () async {
+    // (The Stufen-Check since the course's phase 4: it needs no network.)
+    test('every unit done on the phone: the Stufen-Check, offline', () async {
       final store = await restarted((store) async {
         for (final id in unitsOf('A0')) {
           for (final station in allThree) {
@@ -385,9 +389,12 @@ void main() {
           }
         }
       });
-      final plan = const NextStationToday().planFor(units(store, CefrLevel.a0));
-      expect(plan.next, isA<TodayAllDone>());
-      expect(plan.topicId, isNull);
+      final plan = planOver(
+        units(store, CefrLevel.a0),
+        level: CefrLevel.a0,
+        offline: true,
+      );
+      expect(plan.items.single, isA<TodayLevelCheck>());
     });
   });
 }

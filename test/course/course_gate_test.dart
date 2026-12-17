@@ -34,6 +34,7 @@ import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/topics/topic_store.dart';
 import 'package:german_tutor_mobile/widgets/hub/hub_button.dart';
 import 'package:german_tutor_mobile/widgets/hub/hub_card.dart';
+import 'package:german_tutor_mobile/widgets/hub/today_card.dart';
 import 'package:german_tutor_mobile/widgets/hub/hub_view.dart';
 import 'package:german_tutor_mobile/widgets/settings/settings_parts.dart';
 import 'package:german_tutor_mobile/widgets/sign_in_button.dart';
@@ -354,7 +355,10 @@ List<String> _menu(WidgetTester tester) => [
 ];
 
 Finder _card(String title) =>
-    find.byWidgetPredicate((w) => w is HubCard && w.entry.title == title);
+    // (Heute has a card of its own kind since the course's phase 4.)
+    title == 'Heute'
+    ? find.byType(TodayCard)
+    : find.byWidgetPredicate((w) => w is HubCard && w.entry.title == title);
 
 /// The menu (opened if it isn't), then its card [title].
 Future<void> _fromMenu(WidgetTester tester, String title) async {

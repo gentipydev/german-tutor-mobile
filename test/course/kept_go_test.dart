@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/course/local_marks.dart';
 import 'package:german_tutor_mobile/course/station.dart';
 import 'package:german_tutor_mobile/course/today.dart';
+import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/data/app_data.dart';
 import 'package:german_tutor_mobile/data/db/app_database.dart';
 import 'package:german_tutor_mobile/screens/topics_screen.dart';
@@ -12,6 +13,7 @@ import 'package:german_tutor_mobile/topics/topic_store.dart';
 
 import '../data/fake_backend.dart';
 import '../topics/fake_topics.dart';
+import 'fake_today.dart';
 
 /// The course's pure parts (2026-12-17, phase 1): a unit's go kept between
 /// visits, what this phone has shown, the units in course order, and
@@ -201,13 +203,12 @@ void main() {
     });
 
     test('today: the next station of the next unit', () {
-      const today = NextStationToday();
-      final fresh = today.planFor(level('A0'));
-      expect(fresh.topicId, 'hallo');
+      final fresh = planOver(level('A0'));
+      expect(unitOf(fresh), 'hallo');
       expect(fresh.line.de, 'Hallo! · Wörter');
       expect(fresh.line.en, 'Hello! · Words');
 
-      final midway = today.planFor(
+      final midway = planOver(
         level(
           'A0',
           stations: {
@@ -219,40 +220,36 @@ void main() {
       expect((midway.next! as TodayStation).station, Station.dialogue);
 
       // A unit done before the course (a result) is done: the next unit.
-      final returning = today.planFor(
+      final returning = planOver(
         level('A1', progress: {'baecker': progressJson(11, 11)}),
       );
-      expect(returning.topicId, 'supermarkt');
+      expect(unitOf(returning), 'supermarkt');
       expect(returning.line.de, 'Im Supermarkt · Wörter');
     });
 
-    test('today, with every unit done, says so and leads to the topics', () {
+    // (Until the course's phase 4 the plan ended here: "Alle Themen dieser
+    // Stufe sind fertig." Now the Stufen-Check opens; a learner whose level
+    // isn't known gets a unit once more.)
+    test('today, with every unit done: the Stufen-Check', () {
       final all = {Station.words, Station.dialogue, Station.exercises};
-      final plan = const NextStationToday().planFor(
-        level(
-          'A0',
-          stations: {
-            for (final id in ['hallo', 'cafe', 'woher', 'zahlen']) id: all,
-          },
-        ),
+      final done = level(
+        'A0',
+        stations: {
+          for (final id in ['hallo', 'cafe', 'woher', 'zahlen']) id: all,
+        },
       );
-      expect(plan.next, isA<TodayAllDone>());
-      expect(plan.topicId, isNull);
-      expect(plan.line.de, 'Alle Themen dieser Stufe sind fertig.');
+      final plan = planOver(done, level: CefrLevel.a0);
+      expect(plan.items.whereType<TodayLevelCheck>(), hasLength(1));
+      expect(plan.items.whereType<TodayStation>(), isEmpty);
+      expect(plan.line.de, 'Stufen-Check A0');
+      expect(planOver(done, offline: true).next, isA<TodayAgain>());
     });
 
     test('today, before the topics are on the phone, still leads on', () {
-      final plan = const NextStationToday().planFor(const []);
+      final plan = planOver(const []);
       expect(plan.next, isNull);
-      expect(plan.topicId, isNull);
-      expect(plan.line.de, isNotEmpty);
-      // The tutor page's own words: never du or Sie.
-      for (final line in [
-        plan.line.de,
-        const TodayPlan(TodayAllDone()).line.de,
-      ]) {
-        expect(line, isNot(matches(RegExp(r'\b(du|dein\w*|Sie|Ihr\w*)\b'))));
-      }
+      expect(unitOf(plan), isNull);
+      expect(plan.line.de, 'Weiter im Kurs.');
     });
   });
 }
