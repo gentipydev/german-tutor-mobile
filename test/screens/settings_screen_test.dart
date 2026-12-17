@@ -209,6 +209,8 @@ const _rows = [
   'Sprache',
   'Wie oft in dieser Sprache',
   'Korrekturen',
+  // (The level row, under Ziele, since the course: 2026-12-17.)
+  'Stufe',
   'Pro Tag',
   'Interessen',
   'Darstellung',
@@ -422,6 +424,7 @@ void main() {
         ('Sprache', 'Türkçe'),
         ('Wie oft in dieser Sprache', 'Oft'),
         ('Korrekturen', 'Sanft'),
+        ('Stufe', 'B1 · Alltag & Gespräche'),
         // A goal off the steps, and a topic not offered, as they are.
         ('Pro Tag', '25 Min.'),
         ('Interessen', 'Musik, gardening'),

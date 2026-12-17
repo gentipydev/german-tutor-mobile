@@ -145,6 +145,8 @@ class _TopicCardState extends State<TopicCard> {
     Color muted,
   ) {
     return Container(
+      // As wide as its column, whatever its words.
+      width: double.infinity,
       decoration: BoxDecoration(
         color: glass.fill,
         borderRadius: BorderRadius.circular(TopicCard.radius),

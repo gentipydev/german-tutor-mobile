@@ -367,28 +367,26 @@ void main() {
   // preparation's stations are done (TopicStore.stationDone has no caller),
   // so a preparation done in the app, every step of it, is never
   // `Topic.finished` and its card gets no check.
-  testWidgets(
-    'a whole preparation, every step done: its card gets its check',
-    (tester) async {
-      final page = await _open(tester, level: CefrLevel.b1);
-      final detail = page.store.detailOf('homeoffice')!;
-      await _openTopic(tester, detail.topic.titleDe);
-      for (final step in detail.steps) {
-        await _answer(tester, step);
-      }
-      await frames(tester, 3000);
-      expect(page.source.finished, [
-        ('homeoffice', detail.questions, detail.questions),
-      ]);
-      await tester.tap(find.byType(ContinueButton).hitTestable().last);
-      await tester.pump();
-      await frames(tester, 2400);
-      expect(find.byType(TrainingView), findsNothing);
-      expect(page.store.topicOf('homeoffice')!.finished, isTrue);
-      expect(find.byType(TopicCheck), findsOneWidget);
-    },
-    skip: true, // see report
-  );
+  testWidgets('a whole preparation, every step done: its card gets its check', (
+    tester,
+  ) async {
+    final page = await _open(tester, level: CefrLevel.b1);
+    final detail = page.store.detailOf('homeoffice')!;
+    await _openTopic(tester, detail.topic.titleDe);
+    for (final step in detail.steps) {
+      await _answer(tester, step);
+    }
+    await frames(tester, 3000);
+    expect(page.source.finished, [
+      ('homeoffice', detail.questions, detail.questions),
+    ]);
+    await tester.tap(find.byType(ContinueButton).hitTestable().last);
+    await tester.pump();
+    await frames(tester, 2400);
+    expect(find.byType(TrainingView), findsNothing);
+    expect(page.store.topicOf('homeoffice')!.finished, isTrue);
+    expect(find.byType(TopicCheck), findsOneWidget);
+  });
 
   testWidgets('a whole A0 training: English everywhere, the pairs matched '
       'to their drawings', (tester) async {
@@ -634,16 +632,12 @@ void main() {
     // the one from before the polish, with every card as wide as the
     // column: nothing else on this screen changed (no topic done, the other
     // levels were below it).
-    testWidgets(
-      'list, large text',
-      (tester) async {
-        await _open(tester, textScale: 1.6);
-        await expectLater(
-          find.byType(AmbientWash),
-          matchesGoldenFile('goldens/topics_list_large.png'),
-        );
-      },
-      skip: true, // see report
-    );
+    testWidgets('list, large text', (tester) async {
+      await _open(tester, textScale: 1.6);
+      await expectLater(
+        find.byType(AmbientWash),
+        matchesGoldenFile('goldens/topics_list_large.png'),
+      );
+    });
   });
 }

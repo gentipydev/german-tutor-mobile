@@ -403,7 +403,7 @@ void main() {
       expect(find.byType(TopicCheck), findsOneWidget);
       expect(_checkOf(tester, 'Beim Arzt')!.value, 1);
       expect(store.marks.checksShown, {'arzt'});
-    }, skip: true); // see report
+    });
 
     /// The cards' widths on the page, in order.
     List<double> widths(WidgetTester tester) => [
@@ -457,7 +457,7 @@ void main() {
         await frames(tester, 2400);
         expect(widths(tester), hasLength(4));
         expect(widths(tester), everyElement(closeTo(column, 0.01)));
-      }, skip: true); // see report
+      });
     }
 
     testWidgets('all four finished, each with a full score: four checks, and '
@@ -676,7 +676,7 @@ void main() {
       expect(second.last, 1);
       expect(first, everyElement(1), reason: 'the first check drew again');
       expect(store.marks.checksShown, {'baecker', 'supermarkt'});
-    }, skip: true); // see report
+    });
   });
 
   group('what the phone has shown', () {
@@ -849,7 +849,7 @@ void main() {
       await tester.pump();
       await frames(tester, 900);
       expect(find.byType(FocusPlate), findsOneWidget);
-    }, skip: true); // see report
+    });
 
     testWidgets('through the page: the first topic a learner ever opens '
         'peeks, the phone remembers, the second doesn\'t', (tester) async {

@@ -412,19 +412,31 @@ class _TrainingViewState extends State<TrainingView>
     if (_page != 0 || _jumping || !_pages.hasClients) return;
     final position = _pages.position;
     if (position.pixels != 0 || position.isScrollingNotifier.value) return;
-    await _pages.animateTo(
-      TrainingView.peekBy,
-      duration: TrainingView.peekOut,
-      curve: AppMotion.settle,
-    );
-    if (!mounted || !_pages.hasClients || _page != 0) return;
+    await _peekTo(TrainingView.peekBy, TrainingView.peekOut);
+    if (!mounted || !_pages.hasClients || _page != 0 || _modal) return;
     // (A finger on the page by now has taken it over.)
     if (_pages.position.pixels != TrainingView.peekBy) return;
-    await _pages.animateTo(
-      0,
-      duration: TrainingView.peekBack,
+    await _peekTo(0, TrainingView.peekBack);
+  }
+
+  /// The pages slide to [to], and a tap on the step still reaches it (an
+  /// ordinary scroll would let no tap through while it moves).
+  Future<void> _peekTo(double to, Duration duration) async {
+    final position = _pages.position;
+    if (position is! ScrollPositionWithSingleContext) {
+      await _pages.animateTo(to, duration: duration, curve: AppMotion.settle);
+      return;
+    }
+    final peek = _PeekActivity(
+      position,
+      from: position.pixels,
+      to: to,
+      duration: duration,
       curve: AppMotion.settle,
+      vsync: position.context.vsync,
     );
+    position.beginActivity(peek);
+    await peek.done;
   }
 
   // ---- Moving between the steps ---------------------------------------------------
@@ -549,6 +561,13 @@ class _TrainingViewState extends State<TrainingView>
       onNext: () => _next(i),
       onModal: (open) {
         if (open != _modal && mounted) setState(() => _modal = open);
+        // A word opened while the next step peeks in: the page settles.
+        if (open &&
+            _page == 0 &&
+            _pages.hasClients &&
+            _pages.position.pixels != 0) {
+          _pages.jumpTo(0);
+        }
         if (!open && _peekWaits) {
           _peekWaits = false;
           _peekTimer = Timer(const Duration(milliseconds: 500), _peekNow);
@@ -701,4 +720,20 @@ class _Header extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// The one-time peek's slide: as an animated scroll, but a tap on the step
+/// still reaches it.
+class _PeekActivity extends DrivenScrollActivity {
+  _PeekActivity(
+    super.delegate, {
+    required super.from,
+    required super.to,
+    required super.duration,
+    required super.curve,
+    required super.vsync,
+  });
+
+  @override
+  bool get shouldIgnorePointer => false;
 }

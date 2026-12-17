@@ -188,6 +188,10 @@ class _TopicsScreenState extends State<TopicsScreen>
   );
   var _fresh = <String>{};
 
+  /// The checks drawn earlier in this visit: there, whatever the phone's
+  /// marks have written by now.
+  final _drawnBefore = <String>{};
+
   /// The opening training is on the page (the card has grown far enough
   /// to show it): its first step's entrance may play.
   final _trainingShown = ValueNotifier<bool>(false);
@@ -283,7 +287,11 @@ class _TopicsScreenState extends State<TopicsScreen>
     };
     if (fresh.isEmpty) return;
     unawaited(_store.marks.showChecks(fresh));
-    setState(() => _fresh = {..._fresh, ...fresh});
+    // Only the new ones draw: those drawn before stay as they are.
+    setState(() {
+      _drawnBefore.addAll(_fresh);
+      _fresh = fresh;
+    });
     if (context.reduceMotion) {
       _checkIn.value = 1;
     } else {
@@ -295,7 +303,8 @@ class _TopicsScreenState extends State<TopicsScreen>
   /// finish the page hasn't shown yet) still to come.
   Animation<double> _checkOf(Topic topic) {
     if (_fresh.contains(topic.id)) return _checkIn;
-    return _store.marks.checksShown.contains(topic.id)
+    return _drawnBefore.contains(topic.id) ||
+            _store.marks.checksShown.contains(topic.id)
         ? kAlwaysCompleteAnimation
         : kAlwaysDismissedAnimation;
   }
@@ -323,6 +332,16 @@ class _TopicsScreenState extends State<TopicsScreen>
       () => _cardsIn.forward().whenCompleteOrCancel(_drawNewChecks),
     );
     _after(const Duration(milliseconds: 220), () => _drawn.forward());
+  }
+
+  @override
+  void didUpdateWidget(TopicsScreen old) {
+    super.didUpdateWidget(old);
+    // Another level (the settings' level row) under the open page: its
+    // finished topics get their checks too.
+    if (old.level != widget.level) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _drawNewChecks());
+    }
   }
 
   void _after(Duration d, VoidCallback run) {
