@@ -52,7 +52,7 @@ abstract interface class QueuedWrites {}
 /// With an older backend (no content routes), the old ones are read
 /// (`GET /v1/topics`, then each topic) and split the same way.
 class TopicRepository
-    implements TopicSource, TopicCache, QueuedWrites, LocalMarks {
+    implements TopicSource, TopicCache, QueuedWrites, LocalMarks, KeptRuns {
   TopicRepository(this._data, this.owner);
 
   final AppData _data;
@@ -455,6 +455,29 @@ class TopicRepository
   Future<void> markPeeked() async {
     if (peeked) return;
     await _docs?.write(localKey, {..._local, 'peeked': true});
+  }
+
+  @override
+  Json? runOf(String topic) => switch (_local['runs']) {
+    final Map<dynamic, dynamic> runs => switch (runs[topic]) {
+      final Json run => run,
+      _ => null,
+    },
+    _ => null,
+  };
+
+  @override
+  Future<void> keepRun(String topic, Json? run) async {
+    final runs = <String, dynamic>{
+      if (_local['runs'] case final Map<dynamic, dynamic> kept)
+        for (final MapEntry(:key, :value) in kept.entries) '$key': value,
+    };
+    if (run == null) {
+      if (runs.remove(topic) == null) return;
+    } else {
+      runs[topic] = run;
+    }
+    await _docs?.write(localKey, {..._local, 'runs': runs});
   }
 
   // ---- Writing -------------------------------------------------------------------

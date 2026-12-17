@@ -32,3 +32,32 @@ class MemoryMarks implements LocalMarks {
   @override
   Future<void> markPeeked() async => peeked = true;
 }
+
+/// A unit's go, kept on the phone between visits (`TopicRun.toJson`), so the
+/// learner takes it up where they left it. The learner's own (wiped with
+/// them), never sent: the backend gets the stations done and, once the go
+/// is complete, its result.
+abstract interface class KeptRuns {
+  /// The go kept for [topic]; null: none.
+  Map<String, dynamic>? runOf(String topic);
+
+  /// Keeps [run] for [topic]; null forgets it (the go is over).
+  Future<void> keepRun(String topic, Map<String, dynamic>? run);
+}
+
+/// The same for one run of the app.
+class MemoryRuns implements KeptRuns {
+  final _runs = <String, Map<String, dynamic>>{};
+
+  @override
+  Map<String, dynamic>? runOf(String topic) => _runs[topic];
+
+  @override
+  Future<void> keepRun(String topic, Map<String, dynamic>? run) async {
+    if (run == null) {
+      _runs.remove(topic);
+    } else {
+      _runs[topic] = run;
+    }
+  }
+}

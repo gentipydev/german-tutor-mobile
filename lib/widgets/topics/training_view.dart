@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../course/station.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../../topics/topic_models.dart';
@@ -41,6 +42,18 @@ import 'word_cards.dart';
 /// app going to the background), so steps done through Fertig's way back
 /// still count. A go that never reached Fertig isn't sent. "×" leaves.
 ///
+/// **Stations** (the course, 2026-12-17): as the go goes on, each station of
+/// the topic whose steps are all done is reported ([TopicStore.stationDone]):
+/// its exercises once all are answered; its words (a step that asks
+/// nothing) once the learner has moved on from them.
+///
+/// **As a unit of the course** ([course]) the go is the unit's, over as
+/// many visits as it takes: it is kept on the phone ([TopicStore.runs]) and
+/// taken up where it was left, at the first step still to do; steps of a
+/// station done before show as done. Its result is sent once every step is
+/// done, never for half a unit: leaving from Fertig with steps open keeps
+/// the go, to be finished another time. "Nochmal" starts the unit afresh.
+///
 /// The first step (the words, the expressions) has no "Weiter"
 /// (2026-12-17): the learner swipes on, or taps a dot. On the first topic
 /// a learner ever opens ([peek]) the next step peeks in from the right
@@ -57,6 +70,7 @@ class TrainingView extends StatefulWidget {
     this.showDrawing = true,
     this.shown,
     this.firstStep = 0,
+    this.course = false,
     this.peek = false,
     this.onPeeked,
     this.tutorName,
@@ -88,6 +102,10 @@ class TrainingView extends StatefulWidget {
   /// answered).
   @visibleForTesting
   final int firstStep;
+
+  /// The topic is a unit of the course, for a learner who gets the course:
+  /// its go is kept between visits and opens at the next step to do.
+  final bool course;
 
   /// The next step peeks in once, a moment after the first is on the page.
   final bool peek;
@@ -122,9 +140,9 @@ class TrainingView extends StatefulWidget {
 class _TrainingViewState extends State<TrainingView>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final math.Random _random = widget.random ?? math.Random();
-  late TopicRun _run = TopicRun.of(_detail);
+  late TopicRun _run = _firstRun();
   late int _seed = _random.nextInt(1 << 30);
-  late int _page = widget.firstStep.clamp(0, _end);
+  late int _page = _firstPage();
   late PageController _pages = PageController(initialPage: _page);
   late final _fade = AnimationController(
     vsync: this,
@@ -151,6 +169,76 @@ class _TrainingViewState extends State<TrainingView>
   TopicDetail get _detail => widget.detail;
   List<TopicStep> get _steps => _detail.steps;
   String get _id => _detail.topic.id;
+
+  /// The station of each step.
+  late final List<Station> _stations = _detail.stationOfStep;
+
+  /// The steps the learner has moved on from (a step that asks nothing
+  /// counts for its station from then), and the stations reported in this
+  /// visit.
+  final _left = <int>{};
+  final _told = <Station>{};
+
+  /// The topic as the store has it now (its stations done), else as the
+  /// visit opened with.
+  Topic get _topic => widget.store.topicOf(_id) ?? _detail.topic;
+
+  /// A unit's go as the phone kept it, if it isn't over; else a fresh one.
+  TopicRun _firstRun() {
+    if (widget.course) {
+      final kept = TopicRun.restore(widget.store.runs.runOf(_id), [
+        for (final s in _steps) s.questions,
+      ]);
+      if (kept != null && !kept.complete) {
+        // What was shown before was left then.
+        for (var i = 0; i < _steps.length; i++) {
+          if (kept.wasShown(i)) _left.add(i);
+        }
+        return kept;
+      }
+    }
+    return TopicRun.of(_detail);
+  }
+
+  /// Where the training opens: a unit's go where it was left; a unit not
+  /// begun in this go at its next station; anything else at the start.
+  int _firstPage() {
+    if (!widget.course || widget.firstStep != 0) {
+      return widget.firstStep.clamp(0, _end);
+    }
+    if (_run.begun) return _run.firstOpen ?? 0;
+    final next = _topic.next;
+    return next == null ? 0 : (_detail.firstStepOf(next) ?? 0);
+  }
+
+  /// A step done before this go (its station is done) or in it.
+  bool _done(int step) =>
+      _run.done(step) ||
+      (widget.course && _topic.done.contains(_stations[step]));
+
+  /// After anything was shown, answered or left: the stations whose steps
+  /// are all done are reported, and a unit's go is kept (forgotten once it
+  /// is complete: its result goes instead).
+  void _note() {
+    if (widget.store.isDisposed) return;
+    final reported = _topic.reported;
+    for (final station in {..._stations}) {
+      if (_told.contains(station) || reported.contains(station)) continue;
+      var all = true;
+      for (var i = 0; i < _steps.length && all; i++) {
+        if (_stations[i] != station) continue;
+        all = _run.questionsIn(i) == 0 ? _left.contains(i) : _run.done(i);
+      }
+      if (!all) continue;
+      _told.add(station);
+      unawaited(widget.store.stationDone(_id, station));
+    }
+    if (widget.course) {
+      unawaited(
+        widget.store.runs.keepRun(_id, _run.complete ? null : _run.toJson()),
+      );
+    }
+  }
 
   /// The Fertig page.
   int get _end => _steps.length;
@@ -191,6 +279,9 @@ class _TrainingViewState extends State<TrainingView>
 
   @override
   void dispose() {
+    // Leaving the training leaves its step.
+    if (_page < _end && _run.wasShown(_page)) _left.add(_page);
+    _note();
     _sendIfReached();
     WidgetsBinding.instance.removeObserver(this);
     widget.shown?.removeListener(_shownChanged);
@@ -206,9 +297,11 @@ class _TrainingViewState extends State<TrainingView>
   void _visit(int i) {
     if (i < _end) {
       if (!_run.wasShown(i)) setState(() => _run.show(i));
+      _note();
       if (i == 0) _armPeek();
       return;
     }
+    _note();
     if (!_reachedEnd) {
       _reachedEnd = true;
       _before = widget.store.topicOf(_id)?.progress;
@@ -217,7 +310,9 @@ class _TrainingViewState extends State<TrainingView>
   }
 
   void _answer(int step, int q, bool right) {
-    if (_run.answer(step, q, right: right)) setState(() {});
+    if (!_run.answer(step, q, right: right)) return;
+    setState(() {});
+    _note();
   }
 
   void _send() {
@@ -226,17 +321,24 @@ class _TrainingViewState extends State<TrainingView>
     unawaited(widget.store.finished(_id, _run.correct, _run.total));
   }
 
-  /// The go ends: what it reached is sent, once.
+  /// The go ends: what it reached is sent, once. A unit's go isn't over
+  /// while steps are open: it is kept, and sent when it is complete.
   void _sendIfReached() {
-    if (_reachedEnd) _send();
+    if (!_reachedEnd) return;
+    if (widget.course && !_run.complete) return;
+    _send();
   }
 
   /// "Nochmal": from the start, shown in a new order.
   void _again() {
     _sendIfReached();
     final old = _pages;
+    if (widget.course && !widget.store.isDisposed) {
+      unawaited(widget.store.runs.keepRun(_id, null));
+    }
     setState(() {
       _run = TopicRun.of(_detail);
+      _left.clear();
       _seed = _random.nextInt(1 << 30);
       _go++;
       _entered.clear();
@@ -303,6 +405,7 @@ class _TrainingViewState extends State<TrainingView>
   // ---- Moving between the steps ---------------------------------------------------
 
   void _changed(int i) {
+    if (_page < _end && _run.wasShown(_page)) _left.add(_page);
     setState(() => _page = i);
     if (_shown) _visit(i);
   }
@@ -356,7 +459,7 @@ class _TrainingViewState extends State<TrainingView>
                     for (var i = 0; i < _steps.length; i++)
                       i == _page
                           ? StepMark.current
-                          : _run.done(i)
+                          : _done(i)
                           ? StepMark.done
                           : StepMark.waiting,
                   ],
@@ -436,7 +539,11 @@ class _TrainingViewState extends State<TrainingView>
         total: _run.total,
         help: help,
         before: _before,
-        open: _run.open,
+        // (A unit: what was done before this go isn't skipped.)
+        open: [
+          for (final i in _run.open)
+            if (!_done(i)) i,
+        ],
         onJump: (step) => unawaited(_goTo(step)),
         onAgain: _again,
         onClose: _close,

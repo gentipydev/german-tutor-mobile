@@ -16,6 +16,24 @@ class HubEntry {
     required this.onOpen,
   });
 
+  /// Heute (the course): today's plan, one thing to do next ([line], as
+  /// `TodayPlan.line` says it).
+  factory HubEntry.today({
+    required String line,
+    required String lineEn,
+    required VoidCallback onOpen,
+  }) => HubEntry(
+    id: todayId,
+    title: 'Heute',
+    titleEn: 'Today',
+    line: line,
+    lineEn: lineEn,
+    drawing: HubDrawing.sunrise,
+    onOpen: onOpen,
+  );
+
+  static const todayId = 'today';
+
   /// The topic trainings.
   factory HubEntry.topics(VoidCallback onOpen) => HubEntry(
     id: 'topics',

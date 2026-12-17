@@ -15,6 +15,9 @@ enum HubDrawing {
 
   /// Three sliders, each knob somewhere else: the settings.
   sliders,
+
+  /// The sun coming up over a line, the day's way under it: Heute.
+  sunrise,
 }
 
 /// The menu's fine line drawings, hand-made strokes in a [box] of 120 × 80
@@ -115,6 +118,28 @@ abstract final class HubDrawings {
       Path()
         ..moveTo(69, 40)
         ..quadraticBezierTo(80, 37.5, 88, 40),
+    ],
+    HubDrawing.sunrise => [
+      // The sun, half up, from left to right over the top; the line it
+      // rises over; three rays; the day ahead, a shorter line under it.
+      Path()
+        ..moveTo(42, 52)
+        ..arcToPoint(const Offset(78, 52), radius: const Radius.circular(18)),
+      Path()
+        ..moveTo(22, 52)
+        ..lineTo(98, 52),
+      Path()
+        ..moveTo(60, 26)
+        ..lineTo(60, 18),
+      Path()
+        ..moveTo(39, 35)
+        ..lineTo(33, 29),
+      Path()
+        ..moveTo(81, 35)
+        ..lineTo(87, 29),
+      Path()
+        ..moveTo(44, 62)
+        ..lineTo(76, 62),
     ],
     HubDrawing.sliders => [
       for (final (y, knob) in const [

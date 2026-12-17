@@ -42,6 +42,13 @@ import '../widgets/topics/training_view.dart';
 /// faint ring of light ([TopicStore.marks] remembers), then it is simply
 /// there.
 ///
+/// **As the course** ([course]: the backend's switch for the learner's
+/// level, A0–A2): the level's topics are its units, in course order; each
+/// card shows its stations as small marks (the done ones filled), the unit
+/// to do next says "Als Nächstes", and a tap opens the training where the
+/// learner left it (any station is a swipe or a dot away, as before).
+/// Nothing is locked. Without the switch the page is as it was.
+///
 /// Back (the arrow, Android's back, a swipe from the left edge on iOS)
 /// closes an open training first; otherwise it leaves the page.
 ///
@@ -54,6 +61,8 @@ class TopicsScreen extends StatefulWidget {
     required this.store,
     required this.onClose,
     this.level,
+    this.course = false,
+    this.openTopic,
     this.tutorName,
     this.onDiscuss,
     this.random,
@@ -65,6 +74,14 @@ class TopicsScreen extends StatefulWidget {
 
   /// The learner's level (A1 while it isn't known; "C1+" is C1).
   final CefrLevel? level;
+
+  /// The learner gets the course: their level's topics show as its units.
+  final bool course;
+
+  /// The topic the page opens by itself once its cards are in (Heute's
+  /// unit): its card grows into its training as a tap would. Null, or a
+  /// topic that isn't among the learner's: the list alone.
+  final String? openTopic;
 
   /// Who "Diskutier es live mit …" names.
   final String? tutorName;
@@ -90,6 +107,27 @@ class TopicsScreen extends StatefulWidget {
   static const headingEn = 'Topics';
   static const subtitle = 'Kurze Trainings für den Alltag';
   static const subtitleEn = 'Short practice for everyday life';
+
+  static const courseSubtitle = 'Dein Kurs, Schritt für Schritt';
+  static const courseSubtitleEn = 'Your course, step by step';
+
+  /// The topics of a level as the page shows them: as the course, its units
+  /// in course order (any without a place after them, as they come).
+  static List<Topic> ordered(List<Topic> topics, {required bool course}) {
+    if (!course) return topics;
+    final placed =
+        [
+          for (final (i, t) in topics.indexed)
+            (t.course?.unit ?? 1000 + i, i, t),
+        ]..sort(
+          (a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2),
+        );
+    return [for (final p in placed) p.$3];
+  }
+
+  /// The unit to do next: the first one not finished; null once all are.
+  static Topic? upNext(List<Topic> units) =>
+      units.where((t) => !t.finished).firstOrNull;
 
   static String ownLevel(TopicLevel level) => 'Deine Stufe · ${level.code}';
   static const ownLevelEn = 'Your level';
@@ -211,11 +249,29 @@ class _TopicsScreenState extends State<TopicsScreen>
     });
   }
 
+  /// The topic the page was asked to open ([TopicsScreen.openTopic]) opens
+  /// now, once: when the list is on the page and its cards are in.
+  bool _askedOpened = false;
+
+  void _openAsked() {
+    final id = widget.openTopic;
+    if (id == null || _askedOpened || !mounted || _open != null || _leaving) {
+      return;
+    }
+    if (!_begun || _cardsIn.value < 1) return;
+    final list = _store.list;
+    if (list == null) return;
+    _askedOpened = true;
+    final topic = list.at(_own).where((t) => t.id == id).firstOrNull;
+    if (topic != null) _openTopic(topic);
+  }
+
   /// The finished topics of the learner's level whose check this phone
   /// hasn't shown yet draw it now, once the list is on the page (not behind
   /// an open training, not while the page comes in); from then on it is
   /// simply there.
   void _drawNewChecks() {
+    _openAsked();
     if (!mounted || _open != null || _leaving) return;
     if (!_begun || _cardsIn.value < 1) return;
     final list = _store.list;
@@ -528,20 +584,30 @@ class _TopicsScreenState extends State<TopicsScreen>
       if (help) const HelpLine(TopicsScreen.headingEn),
       const SizedBox(height: Space.xs),
       GermanText(
-        TopicsScreen.subtitle,
+        widget.course ? TopicsScreen.courseSubtitle : TopicsScreen.subtitle,
         style: context.text.bodyMedium?.copyWith(
           color: context.colors.onSurfaceVariant,
         ),
       ),
-      if (help) const HelpLine(TopicsScreen.subtitleEn),
+      if (help)
+        HelpLine(
+          widget.course
+              ? TopicsScreen.courseSubtitleEn
+              : TopicsScreen.subtitleEn,
+        ),
     ],
   );
 
   TopicLevel get _own => TopicLevel.ofLearner(widget.level);
 
+  /// The unit to do next, as the list has it now.
+  Topic? get _nextUnit => TopicsScreen.upNext(
+    TopicsScreen.ordered(_store.list?.at(_own) ?? const [], course: true),
+  );
+
   /// Their own level's four.
   Widget _levels(BuildContext context, TopicList list) {
-    final own = list.at(_own);
+    final own = TopicsScreen.ordered(list.at(_own), course: widget.course);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -576,6 +642,7 @@ class _TopicsScreenState extends State<TopicsScreen>
     required Animation<double> progress,
     required Animation<double> drawn,
   }) {
+    final next = widget.course ? TopicsScreen.upNext(topics) : null;
     Widget card(BuildContext context, int i) {
       final topic = topics[i];
       final start = 0.1 * i;
@@ -598,6 +665,8 @@ class _TopicsScreenState extends State<TopicsScreen>
               ),
             ),
             check: _checkOf(topic),
+            showStations: widget.course,
+            upNext: topic.id == next?.id,
             drawingKey: _drawingKey(topic.id),
             showDrawing: _open?.id != topic.id,
             onTap: () => _openTopic(topic),
@@ -657,6 +726,8 @@ class _TopicsScreenState extends State<TopicsScreen>
                             topic: topic,
                             help: topic.helpWith(_store.help),
                             check: _checkOf(topic),
+                            showStations: widget.course,
+                            upNext: widget.course && topic.id == _nextUnit?.id,
                             showDrawing: false,
                             onTap: () {},
                           ),
@@ -724,6 +795,7 @@ class _TopicsScreenState extends State<TopicsScreen>
             showDrawing: !_closing && _grow.value >= 1,
             shown: _trainingShown,
             firstStep: widget.firstStep,
+            course: widget.course && topic.course != null,
             peek: _peek,
             onPeeked: () => unawaited(_store.marks.markPeeked()),
             tutorName: widget.tutorName,

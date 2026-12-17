@@ -9,6 +9,10 @@ import 'topic_models.dart';
 /// and question as they're given, in any order; one never given counts as
 /// not right (practice, not a test). A step without questions (the words,
 /// the expressions) is done once it has been shown. Pure.
+///
+/// A unit of the course is done over several visits: its go is kept on the
+/// phone ([toJson]) and taken up again where it was left ([restore]), until
+/// every step is done and its result is sent.
 class TopicRun {
   TopicRun(List<int> questionsPerStep)
     : _per = List.unmodifiable(questionsPerStep),
@@ -18,6 +22,49 @@ class TopicRun {
 
   factory TopicRun.of(TopicDetail detail) =>
       TopicRun([for (final s in detail.steps) s.questions]);
+
+  /// A go as [toJson] kept it, if it is a go at these steps
+  /// ([questionsPerStep], as the topic has them now); null otherwise (the
+  /// topic changed since, or what was kept can't be read): a fresh go then.
+  static TopicRun? restore(Object? kept, List<int> questionsPerStep) {
+    if (kept is! Map) return null;
+    final per = kept['per'], answers = kept['answers'], shown = kept['shown'];
+    if (per is! List || answers is! List || shown is! List) return null;
+    if (per.length != questionsPerStep.length || answers.length != per.length) {
+      return null;
+    }
+    final run = TopicRun(questionsPerStep);
+    for (var i = 0; i < per.length; i++) {
+      final given = answers[i];
+      if (per[i] != questionsPerStep[i] ||
+          given is! List ||
+          given.length != questionsPerStep[i]) {
+        return null;
+      }
+      for (var q = 0; q < given.length; q++) {
+        if (given[q] case final bool right) run.answer(i, q, right: right);
+      }
+    }
+    for (final step in shown) {
+      if (step is int && step >= 0 && step < per.length) run.show(step);
+    }
+    return run;
+  }
+
+  /// The go as the phone keeps it between visits.
+  Map<String, dynamic> toJson() => {
+    'per': _per,
+    'answers': [
+      for (final step in _answers) [...step],
+    ],
+    'shown': _shown.toList()..sort(),
+  };
+
+  /// Whether anything of it is done yet.
+  bool get begun => _shown.isNotEmpty || answered > 0;
+
+  /// The first step not done; null once all are.
+  int? get firstOpen => open.firstOrNull;
 
   final List<int> _per;
   final List<List<bool?>> _answers;

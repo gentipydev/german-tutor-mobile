@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../course/station.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../../topics/topic_models.dart';
@@ -18,6 +19,10 @@ import 'topic_drawing.dart';
 /// success colour: no score, no numbers. The first time the page shows it,
 /// the check draws itself with a faint ring of light ([check]); after that
 /// it is simply there.
+///
+/// As a unit of the course ([showStations]) it shows its stations under its
+/// text as small marks, the done ones filled, and the unit to do next says
+/// "Als Nächstes" over its title ([upNext]).
 class TopicCard extends StatefulWidget {
   const TopicCard({
     super.key,
@@ -28,6 +33,8 @@ class TopicCard extends StatefulWidget {
     this.check = kAlwaysCompleteAnimation,
     this.drawingKey,
     this.showDrawing = true,
+    this.showStations = false,
+    this.upNext = false,
   });
 
   final Topic topic;
@@ -50,8 +57,20 @@ class TopicCard extends StatefulWidget {
 
   static const radius = 16.0;
 
+  /// Its stations show as marks (a unit of the course).
+  final bool showStations;
+
+  /// It is the unit to do next.
+  final bool upNext;
+
   /// What a finished topic's check says to a screen reader.
   static const finishedLabel = 'Fertig';
+
+  static const upNextLabel = 'Als Nächstes';
+  static const upNextLabelEn = 'Up next';
+
+  /// "2 von 3 Stationen", for a screen reader.
+  static String stationsLabel(int done, int of) => '$done von $of Stationen';
 
   @override
   State<TopicCard> createState() => _TopicCardState();
@@ -69,10 +88,17 @@ class _TopicCardState extends State<TopicCard> {
     final t = widget.topic;
     final glass = AnswerChip.colorsFor(selected: false, scheme: context.colors);
     final muted = context.colors.onSurfaceVariant;
+    final marks = widget.showStations && t.stations.isNotEmpty;
     final label = [
+      if (widget.upNext) TopicCard.upNextLabel,
       t.titleDe,
       t.blurbDe,
       '${t.level.code}, ${t.minutes} Minuten',
+      if (marks && !t.finished)
+        TopicCard.stationsLabel(
+          t.stations.where(t.done.contains).length,
+          t.stations.length,
+        ),
       if (t.finished) TopicCard.finishedLabel,
     ].join('. ');
     return Semantics(
@@ -157,6 +183,16 @@ class _TopicCardState extends State<TopicCard> {
             ),
           ),
           const SizedBox(height: Space.sm),
+          if (widget.upNext) ...[
+            Text(
+              TopicCard.upNextLabel,
+              style: context.text.labelMedium?.copyWith(
+                color: context.colors.primary,
+              ),
+            ),
+            if (widget.help) const HelpLine(TopicCard.upNextLabelEn),
+            const SizedBox(height: 2),
+          ],
           Text(
             t.titleDe,
             style: context.text.titleMedium?.copyWith(
@@ -171,6 +207,10 @@ class _TopicCardState extends State<TopicCard> {
           ),
           if (widget.help && t.blurbEn.isNotEmpty) HelpLine(t.blurbEn),
           const SizedBox(height: Space.sm),
+          if (widget.showStations && t.stations.isNotEmpty) ...[
+            StationMarks(stations: t.stations, done: t.done),
+            const SizedBox(height: Space.sm),
+          ],
           Text(
             '${t.level.code} · ${t.minutes} Min.',
             style: context.text.labelMedium?.copyWith(color: muted),
@@ -253,4 +293,47 @@ class _CheckPainter extends CustomPainter {
   @override
   bool shouldRepaint(_CheckPainter old) =>
       old.progress != progress || old.color != color;
+}
+
+/// A unit's stations as small marks in a row, in order: a done one filled
+/// in the success colour, one still to do a hairline ring.
+class StationMarks extends StatelessWidget {
+  const StationMarks({super.key, required this.stations, required this.done});
+
+  final List<Station> stations;
+  final Set<Station> done;
+
+  static const size = 7.0;
+  static const gap = 6.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colors;
+    final dark = scheme.brightness == Brightness.dark;
+    final filled = context.tutorColors.success;
+    final open = scheme.onSurface.withValues(alpha: dark ? 0.34 : 0.26);
+    return ExcludeSemantics(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (i, station) in stations.indexed) ...[
+            if (i > 0) const SizedBox(width: gap),
+            AnimatedContainer(
+              duration: context.motion(AppMotion.standard),
+              curve: AppMotion.settle,
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: done.contains(station) ? filled : null,
+                border: done.contains(station)
+                    ? null
+                    : Border.all(color: open, width: 1),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }

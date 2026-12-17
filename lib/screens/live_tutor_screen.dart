@@ -95,6 +95,9 @@ class LiveTutorScreen extends StatefulWidget {
     this.topic,
     this.onTopicTaken,
     this.help = false,
+    this.today,
+    this.onToday,
+    this.menuOnOpen = false,
     this.cheatSheet,
     this.session,
   });
@@ -127,6 +130,19 @@ class LiveTutorScreen extends StatefulWidget {
   /// comes back. Null: a tap on the orb starts the conversation whatever the
   /// mic's permission, and the session asks for it.
   final bool Function()? onMicNeeded;
+
+  /// Heute (the course, A0–A2): what its card says, the menu's first; null:
+  /// no such card.
+  final ({String de, String en})? today;
+
+  /// Heute is tapped: its card grows into the page it leads to (the topics,
+  /// at today's unit), as "Themen" does. False: it didn't open.
+  final bool Function()? onToday;
+
+  /// The page opens with its menu (the course, A0–A2, after the entrance):
+  /// once it is in, the tutor goes into their portrait and the cards come,
+  /// by the menu's own motion. Not with [startOnOpen].
+  final bool menuOnOpen;
 
   /// The microphone's permission, read when the orb is tapped (with
   /// [onMicNeeded]); null is the device's ([MicAccess.platform]).
@@ -250,7 +266,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   bool _checkingMic = false;
 
   /// The conversation the page starts by itself ([LiveTutorScreen.startOnOpen]).
-  Timer? _startTimer;
+  Timer? _startTimer, _menuTimer;
   bool _autoStarted = false;
 
   /// Leaving for the notebook ([_leaveForNotebook]): nothing on the page
@@ -420,6 +436,19 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       _carryTimer = Timer(
         _carried == TutorMood.proud ? _proudCarry : _carryTime,
         _letGo,
+      );
+    }
+    if (widget.menuOnOpen && !widget.startOnOpen && !inPortrait) {
+      // Once the page is in and the tutor's face has let go: the menu opens
+      // by itself, its own way (nothing on the tutor changes with the
+      // switch, then one glide into the portrait).
+      _menuTimer = Timer(
+        _carried == TutorMood.proud ? _proudCarry : _carryTime,
+        () {
+          if (!mounted || !_inviting) return;
+          _letGo();
+          unawaited(_openHub());
+        },
       );
     }
     if (widget.startOnOpen) {
@@ -813,8 +842,14 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
 
   /// The places the menu leads to, as this page has them.
   List<HubEntry> get _entries => [
+    if (widget.today case final today? when widget.onToday != null)
+      HubEntry.today(
+        line: today.de,
+        lineEn: today.en,
+        onOpen: () => unawaited(_growInto(HubEntry.todayId, widget.onToday)),
+      ),
     if (widget.onTopics != null)
-      HubEntry.topics(() => unawaited(_growTopics())),
+      HubEntry.topics(() => unawaited(_growInto('topics', widget.onTopics))),
     if (widget.onNotebook case final open?)
       HubEntry.notebook(() => unawaited(_leaveHubFor(open))),
     if (widget.onSettings case final open?)
@@ -1055,15 +1090,15 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     }
   }
 
-  /// "Themen": no tutor there. Its card grows into the page, solid, and the
-  /// topics take over from that at once (`TopicsArrival.fromCard`).
-  Future<void> _growTopics() async {
-    final open = widget.onTopics;
+  /// "Themen" and "Heute": no tutor where they lead. The card ([id]) grows
+  /// into the page, solid, and the topics take over from that at once
+  /// (`TopicsArrival.fromCard`).
+  Future<void> _growInto(String id, bool Function()? open) async {
     if (open == null || _exiting || !_hubWanted) return;
-    final from = TutorStage.drawnRect(_hubCard('topics'));
+    final from = TutorStage.drawnRect(_hubCard(id));
     setState(() {
       _exiting = true;
-      _growing = 'topics';
+      _growing = id;
       _growFrom = from;
     });
     _drawTimer?.cancel();
@@ -1134,6 +1169,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     _drawn.dispose();
     _grow.dispose();
     _startTimer?.cancel();
+    _menuTimer?.cancel();
     _carryTimer?.cancel();
     _comfortTimer?.cancel();
     _toast?.dismiss();

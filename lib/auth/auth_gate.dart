@@ -7,6 +7,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:sensors_plus/sensors_plus.dart' show AccelerometerEvent;
 
+import '../course/today.dart';
+import '../course/course_switches.dart';
 import '../cheatsheet/cheat_sheet_setup.dart';
 import '../cheatsheet/level_cheat_sheet.dart';
 import '../config/env.dart';
@@ -219,6 +221,8 @@ class GateHooks {
     this.placementRandom,
     this.topicsRandom,
     this.cheatSheetStore,
+    this.course,
+    this.today = const NextStationToday(),
   });
 
   final GateAuth? auth;
@@ -249,6 +253,13 @@ class GateHooks {
 
   /// Where the device keeps a learner's Spickzettel choice.
   final ChoiceStore? cheatSheetStore;
+
+  /// Who gets the course (tests); null: as the backend said with the
+  /// start-up call.
+  final CourseSwitches? course;
+
+  /// Today's plan, by rules on the phone.
+  final TodaySource today;
 }
 
 class _AuthGateState extends State<AuthGate> {
@@ -348,6 +359,18 @@ class _AuthGateState extends State<AuthGate> {
   bool _topics = false;
   TopicStore? _topicsStore;
 
+  /// The topic the topics page opens by itself (Heute's unit), for the
+  /// visit that Heute started.
+  String? _topicsAt;
+
+  /// The course's page for this learner has opened with its menu once
+  /// (after the entrance): from then on it opens as the learner left it.
+  bool _menuOpened = false;
+
+  /// The profile on the phone changed: the level may have (the settings'
+  /// level row), and the course's switches (the start-up call's answer).
+  StreamSubscription<void>? _learnerChanges;
+
   /// The mic page shows, why, and for whom ([AuthGate.showsMic]).
   MicVisit? _mic;
   String? _micFor;
@@ -386,6 +409,7 @@ class _AuthGateState extends State<AuthGate> {
         unawaited(widget.data?.release());
       }
     });
+    _learnerChanges = _learners.changes.listen((_) => _learnerChanged());
     if (_auth.session case final session?) {
       _claim(session.user.id);
     }
@@ -762,21 +786,80 @@ class _AuthGateState extends State<AuthGate> {
     return CheatSheetLearner.fromMe(me, tutorName: _tutor.name, level: _level);
   }
 
+  // ---- The course (A0–A2) -----------------------------------------------------
+
+  /// Whether the signed-in learner gets the course: the backend's switch
+  /// for their level. Off while either isn't known: the app as it was.
+  bool get _course =>
+      (widget.hooks.course ?? _learners.courseSwitches).courseFor(_level);
+
+  /// The profile on the phone changed: a level set in the settings is the
+  /// learner's level from now (not while onboarding's answers are still to
+  /// be saved: those are newer); the switches may have come.
+  void _learnerChanged() {
+    if (!mounted || _auth.session == null) return;
+    final kept = _unsaved == null ? _learners.keptMe : null;
+    final level = kept != null && kept['onboarded'] == true
+        ? CefrLevel.fromWire(kept['level'])
+        : null;
+    setState(() {
+      if (level != null) _level = level;
+    });
+  }
+
+  /// [user]'s topics, made on first use and kept for the app run; read
+  /// once then (the phone's copy at once, the backend behind it).
+  TopicStore _topicsFor(String user) {
+    final now = _topicsStore;
+    if (now != null && now.ownerId == user) return now;
+    _dropTopics();
+    final store = _topicsStore =
+        widget.hooks.topicsFor?.call(user) ??
+        TopicStore.forLearner(user, data: widget.data);
+    store.addListener(_topicsChanged);
+    return store;
+  }
+
+  /// The topics changed (read, a station done): Heute follows.
+  void _topicsChanged() {
+    if (mounted && !_topics) setState(() {});
+  }
+
+  /// Today's plan for [user], from the topics the phone has; the store is
+  /// asked to read them the first time.
+  TodayPlan _todayFor(String user) {
+    final store = _topicsFor(user);
+    if (store.list == null && !store.loading && store.error == null) {
+      // After this frame: reading notifies the page.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !store.isDisposed) unawaited(store.load());
+      });
+    }
+    final units = TopicsScreen.ordered(
+      store.list?.at(TopicLevel.ofLearner(_level)) ?? const [],
+      course: true,
+    );
+    return widget.hooks.today.planFor(units);
+  }
+
+  /// Heute: the topics page comes, and opens today's unit by itself.
+  bool _openToday() {
+    final user = _auth.session?.user.id;
+    if (user == null) return false;
+    return _openTopics(at: _todayFor(user).topicId);
+  }
+
   /// "Themen": the topics page comes. No tutor there: the menu's card has
   /// grown to fill the screen, and the topics take over from it at once,
   /// under its cover (`TopicsArrival.fromCard`). Not while signing out, and
-  /// only with a session; false then.
-  bool _openTopics() {
+  /// only with a session; false then. [at]: the topic it opens by itself.
+  bool _openTopics({String? at}) {
     final user = _auth.session?.user.id;
     if (_leaving || user == null || !mounted) return false;
-    if (_topicsStore?.ownerId != user) {
-      _dropTopics();
-      _topicsStore =
-          widget.hooks.topicsFor?.call(user) ??
-          TopicStore.forLearner(user, data: widget.data);
-    }
+    _topicsFor(user);
     setState(() {
       _topics = true;
+      _topicsAt = at;
       _handOver = true;
     });
     _endHandOver();
@@ -810,10 +893,14 @@ class _AuthGateState extends State<AuthGate> {
   /// this one's results.
   void _dropTopics() {
     _topics = false;
+    _topicsAt = null;
     _callTopic = null;
     final store = _topicsStore;
     _topicsStore = null;
-    if (store != null) Timer(_storeGone, store.dispose);
+    if (store != null) {
+      store.removeListener(_topicsChanged);
+      Timer(_storeGone, store.dispose);
+    }
   }
 
   /// Only the switch this frame brings about hands over; any later one
@@ -918,6 +1005,7 @@ class _AuthGateState extends State<AuthGate> {
     _unsaved = null;
     _saving = null;
     _level = null;
+    _menuOpened = false;
     _mic = null;
     _micFor = null;
     _startOnOpen = false;
@@ -951,6 +1039,8 @@ class _AuthGateState extends State<AuthGate> {
     _notebookStore?.dispose();
     _settingsStore?.dispose();
     _cheatSheetPrefs?.dispose();
+    unawaited(_learnerChanges?.cancel());
+    _topicsStore?.removeListener(_topicsChanged);
     _topicsStore?.dispose();
     for (final presence in _presences.values) {
       presence.dispose();
@@ -1091,12 +1181,26 @@ class _AuthGateState extends State<AuthGate> {
             store: _topicsStore!,
             onClose: _closeTopics,
             level: _level,
+            course: _course,
+            openTopic: _topicsAt,
             tutorName: _tutor.name,
             onDiscuss: _discuss,
             arrival: TopicsArrival.fromCard,
             random: widget.hooks.topicsRandom?.call(),
           );
         } else {
+          // The course (A0–A2): Heute first in the menu, and the page opens
+          // with the menu the first time after the entrance (not when a
+          // conversation starts by itself).
+          final user = session?.user.id;
+          final course = _course && user != null;
+          final menu =
+              course && !_menuOpened && !_startOnOpen && _callTopic == null;
+          if (course && !_menuOpened) {
+            WidgetsBinding.instance.addPostFrameCallback(
+              (_) => _menuOpened = true,
+            );
+          }
           page = LiveTutorScreen(
             key: ValueKey('tutor-${_tutor.id}'),
             presence: _nico,
@@ -1104,6 +1208,9 @@ class _AuthGateState extends State<AuthGate> {
             onNotebook: _openNotebook,
             onSettings: _openSettings,
             onTopics: _openTopics,
+            today: course ? _todayFor(user).line : null,
+            onToday: course ? _openToday : null,
+            menuOnOpen: menu,
             onMicNeeded: _openMic,
             micAccess: widget.hooks.mic,
             startOnOpen: _startOnOpen,

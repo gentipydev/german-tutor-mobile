@@ -53,6 +53,13 @@ class TopicStore extends ChangeNotifier {
     _ => MemoryMarks(),
   };
 
+  /// The units' goes kept between visits: on the phone with a source that
+  /// keeps things there, else for this run.
+  late final KeptRuns runs = switch (_source) {
+    final KeptRuns kept => kept,
+    _ => MemoryRuns(),
+  };
+
   /// The signed-in user these belong to: never shown to another.
   final String ownerId;
 
