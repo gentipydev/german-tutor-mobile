@@ -98,6 +98,7 @@ class LiveTutorScreen extends StatefulWidget {
     this.today,
     this.onToday,
     this.menuOnOpen = false,
+    this.onMenuTaken,
     this.cheatSheet,
     this.session,
   });
@@ -143,6 +144,14 @@ class LiveTutorScreen extends StatefulWidget {
   /// once it is in, the tutor goes into their portrait and the cards come,
   /// by the menu's own motion. Not with [startOnOpen].
   final bool menuOnOpen;
+
+  /// The page has taken [menuOnOpen] on: it is on the screen with that wish,
+  /// so whoever asked needn't ask again. Said when the page itself starts
+  /// (which can be some frames after its widget was first built: a page
+  /// that fades in), not before. A wish that reaches a page already on the
+  /// screen is taken too, and opens nothing: the page stays as the learner
+  /// has it.
+  final VoidCallback? onMenuTaken;
 
   /// The microphone's permission, read when the orb is tapped (with
   /// [onMicNeeded]); null is the device's ([MicAccess.platform]).
@@ -438,6 +447,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
         _letGo,
       );
     }
+    if (widget.menuOnOpen) widget.onMenuTaken?.call();
     if (widget.menuOnOpen && !widget.startOnOpen && !inPortrait) {
       // Once the page is in and the tutor's face has let go: the menu opens
       // by itself, its own way (nothing on the tutor changes with the
@@ -474,6 +484,13 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       );
     }
     _syncInviting();
+  }
+
+  @override
+  void didUpdateWidget(LiveTutorScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // (A wish for the menu that comes once the page is in opens nothing.)
+    if (widget.menuOnOpen && !oldWidget.menuOnOpen) widget.onMenuTaken?.call();
   }
 
   @override

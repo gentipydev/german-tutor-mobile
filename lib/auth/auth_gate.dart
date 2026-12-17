@@ -365,6 +365,10 @@ class _AuthGateState extends State<AuthGate> {
 
   /// The course's page for this learner has opened with its menu once
   /// (after the entrance): from then on it opens as the learner left it.
+  /// Set when a tutor page has taken the wish on
+  /// (`LiveTutorScreen.onMenuTaken`), not when the page was first built
+  /// here: one that fades in starts some frames later, from the newest
+  /// build.
   bool _menuOpened = false;
 
   /// The profile on the phone changed: the level may have (the settings'
@@ -1196,11 +1200,6 @@ class _AuthGateState extends State<AuthGate> {
           final course = _course && user != null;
           final menu =
               course && !_menuOpened && !_startOnOpen && _callTopic == null;
-          if (course && !_menuOpened) {
-            WidgetsBinding.instance.addPostFrameCallback(
-              (_) => _menuOpened = true,
-            );
-          }
           page = LiveTutorScreen(
             key: ValueKey('tutor-${_tutor.id}'),
             presence: _nico,
@@ -1211,6 +1210,7 @@ class _AuthGateState extends State<AuthGate> {
             today: course ? _todayFor(user).line : null,
             onToday: course ? _openToday : null,
             menuOnOpen: menu,
+            onMenuTaken: () => _menuOpened = true,
             onMicNeeded: _openMic,
             micAccess: widget.hooks.mic,
             startOnOpen: _startOnOpen,

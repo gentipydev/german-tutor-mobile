@@ -1,0 +1,358 @@
+// The course's pages as their tests open them (2026-12-17): the Themen page
+// as the course over the topics' fixture, a unit's training, and a learner
+// going through its steps as they would (a swipe, a dot, an answer).
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:german_tutor_mobile/course/station.dart';
+import 'package:german_tutor_mobile/learner/learner_profile.dart';
+import 'package:german_tutor_mobile/screens/topics_screen.dart';
+import 'package:german_tutor_mobile/topics/topic_models.dart';
+import 'package:german_tutor_mobile/topics/topic_store.dart';
+import 'package:german_tutor_mobile/widgets/continue_button.dart';
+import 'package:german_tutor_mobile/widgets/progress_dot.dart';
+import 'package:german_tutor_mobile/widgets/topics/finish_view.dart';
+import 'package:german_tutor_mobile/widgets/topics/topic_card.dart';
+import 'package:german_tutor_mobile/widgets/topics/topic_parts.dart';
+import 'package:german_tutor_mobile/widgets/topics/training_view.dart';
+
+import '../topics/fake_topics.dart';
+import '../topics/topic_harness.dart';
+
+/// A training's three stations (a unit of A0–A2, as this app shows it).
+const allThree = {Station.words, Station.dialogue, Station.exercises};
+
+/// The fixture's units of [level] ("A0"), in course order.
+List<String> unitsOf(String level) => [
+  for (final t in topicsAt(level)) t['id'] as String,
+];
+
+/// A topic's title, as its card says it.
+String titleOf(String id) => detailJson(id)['title_de'] as String;
+
+/// The Themen page a test has open, and what is behind it.
+class CoursePage {
+  CoursePage(this.source, this.store);
+
+  final FakeTopics source;
+  final TopicStore store;
+  final closed = <int>[];
+}
+
+/// The Themen page over [store], for a learner at [level], as the course or
+/// not; through its entrance (the list, the cards, their drawings).
+Future<void> showTopics(
+  WidgetTester tester,
+  TopicStore store, {
+  CefrLevel level = CefrLevel.a0,
+  bool course = true,
+  String? openTopic,
+  VoidCallback? onClose,
+  ThemeData? theme,
+  double textScale = 1,
+  bool reduceMotion = false,
+  int settle = 2000,
+}) async {
+  await show(
+    tester,
+    TopicsScreen(
+      store: store,
+      onClose: onClose ?? () {},
+      level: level,
+      course: course,
+      openTopic: openTopic,
+      random: math.Random(1),
+    ),
+    theme: theme,
+    textScale: textScale,
+    reduceMotion: reduceMotion,
+  );
+  await frames(tester, settle);
+}
+
+/// The same over the topics' fixture ([source], a fresh one if none).
+Future<CoursePage> openCourse(
+  WidgetTester tester, {
+  FakeTopics? source,
+  CefrLevel level = CefrLevel.a0,
+  bool course = true,
+  String? openTopic,
+  ThemeData? theme,
+  double textScale = 1,
+  bool reduceMotion = false,
+}) async {
+  final fake = source ?? FakeTopics();
+  final store = TopicStore(fake, ownerId: 'mia');
+  addTearDown(store.dispose);
+  final page = CoursePage(fake, store);
+  await showTopics(
+    tester,
+    store,
+    level: level,
+    course: course,
+    openTopic: openTopic,
+    onClose: () => page.closed.add(1),
+    theme: theme,
+    textScale: textScale,
+    reduceMotion: reduceMotion,
+  );
+  return page;
+}
+
+// ---- The page's cards -----------------------------------------------------------
+
+/// The card of topic [id] on the list (not its copy growing into the page).
+Finder unitCard(String id) => find.byWidgetPredicate(
+  (w) => w is TopicCard && w.topic.id == id && w.drawingKey != null,
+);
+
+TopicCard cardWidget(WidgetTester tester, String id) =>
+    tester.widget<TopicCard>(unitCard(id));
+
+/// The topics on the page, in the order the page gives them (the first
+/// comes in first: top left, then top right, …).
+List<String> shownOrder(WidgetTester tester) {
+  final byIndex = <int, String>{};
+  for (final element in find.byType(TopicCard).evaluate()) {
+    final card = element.widget as TopicCard;
+    RiseIn? rise;
+    element.visitAncestorElements((a) {
+      if (a.widget case final RiseIn r) {
+        rise = r;
+        return false;
+      }
+      return true;
+    });
+    if (rise != null) byIndex[rise!.index] = card.topic.id;
+  }
+  return [for (final i in byIndex.keys.toList()..sort()) byIndex[i]!];
+}
+
+/// [id]'s station marks, as its card shows them; null: none.
+StationMarks? marksOn(WidgetTester tester, String id) {
+  final found = find.descendant(
+    of: unitCard(id),
+    matching: find.byType(StationMarks),
+  );
+  return found.evaluate().isEmpty ? null : tester.widget<StationMarks>(found);
+}
+
+/// How many of [id]'s marks are drawn filled.
+int filledOn(WidgetTester tester, String id) => tester
+    .widgetList<AnimatedContainer>(
+      find.descendant(
+        of: find.descendant(
+          of: unitCard(id),
+          matching: find.byType(StationMarks),
+        ),
+        matching: find.byType(AnimatedContainer),
+      ),
+    )
+    .where((c) => (c.decoration! as BoxDecoration).color != null)
+    .length;
+
+/// The cards that say "Als Nächstes".
+List<String> upNextOn(WidgetTester tester) => [
+  for (final card in tester.widgetList<TopicCard>(find.byType(TopicCard)))
+    if (card.upNext && card.drawingKey != null) card.topic.id,
+];
+
+/// What [id]'s card says to a screen reader.
+String spokenOf(WidgetTester tester, String id) =>
+    tester.getSemantics(unitCard(id)).label;
+
+// ---- A training -----------------------------------------------------------------
+
+/// A tap on [id]'s card, and its training grown into the page.
+Future<void> openUnit(WidgetTester tester, String id) async {
+  await tester.ensureVisible(unitCard(id));
+  await tester.pump();
+  await tester.tap(unitCard(id));
+  await tester.pump();
+  await frames(tester, 1600);
+}
+
+TrainingView training(WidgetTester tester) =>
+    tester.widget<TrainingView>(find.byType(TrainingView));
+
+/// The pill's marks, as the training shows them now.
+List<StepMark> marks(WidgetTester tester) =>
+    tester.widget<ProgressDots>(find.byType(ProgressDots)).marks;
+
+/// The step shown (its index); the steps' count on Fertig.
+int pageOf(WidgetTester tester) {
+  final at = marks(tester).indexOf(StepMark.current);
+  return at < 0 ? marks(tester).length : at;
+}
+
+/// A finger across the page, as a learner swipes on (or [back]).
+Future<void> swipe(WidgetTester tester, {bool back = false}) async {
+  final gesture = await tester.startGesture(
+    tester.getCenter(find.byType(PageView)),
+  );
+  for (var i = 0; i < 10; i++) {
+    await gesture.moveBy(Offset(back ? 30 : -30, 0));
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+  await gesture.up();
+  await tester.pump();
+  await frames(tester, 800);
+}
+
+/// A tap on the pill's dot of step [i].
+Future<void> toStep(WidgetTester tester, int i) async {
+  await tester.tap(
+    find
+        .descendant(
+          of: find.byType(ProgressDots),
+          matching: find.byType(GestureDetector),
+        )
+        .at(i),
+  );
+  await tester.pump();
+  await frames(tester, 900);
+}
+
+/// "×": the training shrinks back into its card.
+Future<void> leave(WidgetTester tester) async {
+  await tester.tap(find.byIcon(Icons.close_rounded).first);
+  await tester.pump();
+  await frames(tester, 900);
+}
+
+Future<void> until(WidgetTester tester, Finder finder) async {
+  for (var t = 0; t < 12000; t += 50) {
+    if (finder.hitTestable().evaluate().isNotEmpty) {
+      await frames(tester, 400);
+      return;
+    }
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+  fail('never came: $finder');
+}
+
+Future<void> _tap(WidgetTester tester, Finder finder) async {
+  await tester.tap(finder.hitTestable().first);
+  await tester.pump();
+}
+
+/// [finder] scrolled into view (a long text, many points), then tapped.
+Future<void> _reach(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder.last);
+  await tester.pump();
+  await frames(tester, 100);
+  await _tap(tester, finder);
+}
+
+/// Answers the step shown ([step]) as the learner would, every question of
+/// it, all right (or, [wrong], its first one not); a step that asks nothing
+/// is only looked at. The page stays where the step leaves it.
+Future<void> answer(
+  WidgetTester tester,
+  TopicStep step, {
+  bool wrong = false,
+}) async {
+  switch (step) {
+    case WordsStep() || ExpressionsStep():
+      break;
+    case DialogueStep(:final lines):
+      for (final (i, line) in lines.where((l) => l.asks).indexed) {
+        final pick = line.choices![wrong && i == 0 ? 1 : 0].de;
+        await until(tester, replyOf(pick));
+        await _tap(tester, replyOf(pick));
+        await frames(tester, wrong && i == 0 ? 1800 : 600);
+      }
+    case GapStep(:final options):
+      await _tap(tester, cardOf(options[wrong ? 1 : 0]));
+      await frames(tester, 700);
+    case ArticleStep(:final article):
+      await _tap(
+        tester,
+        cardOf(
+          wrong
+              ? const ['der', 'die', 'das'].firstWhere((a) => a != article)
+              : article,
+        ),
+      );
+      await frames(tester, 700);
+    case BuildStep(:final tiles):
+      for (final tile in wrong ? tiles.reversed : tiles) {
+        await _tap(tester, cardOf(tile));
+        await frames(tester, 300);
+      }
+      await frames(tester, 1000);
+    case MatchStep(:final pairs):
+      for (final (i, p) in pairs.indexed) {
+        await _tap(tester, replyOf(p.de));
+        await _tap(tester, replyOf(wrong && i == 0 ? pairs[1].en : p.en));
+        await frames(tester, wrong && i == 0 ? 1800 : 900);
+      }
+    case ReadingStep(:final asked):
+      for (final (i, q) in asked.indexed) {
+        await frames(tester, 1500);
+        await _reach(tester, replyOf(q.options[wrong && i == 0 ? 1 : 0]));
+        await frames(tester, 400);
+      }
+      await frames(tester, 1200);
+    case ChoiceStep(:final options):
+      await _reach(tester, replyOf(options[wrong ? 1 : 0]));
+      await frames(tester, 700);
+    case ArgueStep(:final sides, :final points):
+      String de(String id) => points.firstWhere((p) => p.id == id).de;
+      if (wrong) await _reach(tester, replyOf(de(sides.last.points.first)));
+      for (final id in sides.first.points) {
+        await _reach(tester, replyOf(de(id)));
+        await frames(tester, 200);
+      }
+      await frames(tester, 1400);
+      for (final side in sides) {
+        for (final id in [
+          ...side.points.where((id) => id != side.conclusion),
+          side.conclusion,
+        ]) {
+          await _reach(tester, replyOf(de(id)));
+          await frames(tester, 250);
+        }
+        await frames(tester, 2600);
+      }
+  }
+}
+
+/// On from step [i], if the page hasn't gone on by itself (a right answer
+/// does): "Weiter" where the step has one, else a swipe.
+Future<void> onFrom(WidgetTester tester, int i) async {
+  // A right answer goes on by itself a moment later.
+  await frames(tester, 2000);
+  if (pageOf(tester) != i) {
+    await frames(tester, 600);
+    return;
+  }
+  final go = find.byType(ContinueButton).hitTestable();
+  if (go.evaluate().isNotEmpty) {
+    await tester.ensureVisible(go.first);
+    await tester.pump();
+    await tester.tap(go.first);
+    await tester.pump();
+    await frames(tester, 900);
+    if (pageOf(tester) != i) return;
+  }
+  await swipe(tester);
+  expect(pageOf(tester), i + 1, reason: 'on from step $i');
+}
+
+/// Step [i] of [detail], which is the one shown: answered, then on to the
+/// next page.
+Future<void> doStep(
+  WidgetTester tester,
+  TopicDetail detail,
+  int i, {
+  bool wrong = false,
+}) async {
+  expect(pageOf(tester), i, reason: 'step $i is the one shown');
+  await answer(tester, detail.steps[i], wrong: wrong);
+  await onFrom(tester, i);
+}
+
+bool onFertig(WidgetTester tester) =>
+    find.byType(FinishView).hitTestable().evaluate().isNotEmpty;

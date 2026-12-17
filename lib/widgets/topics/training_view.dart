@@ -324,7 +324,9 @@ class _TrainingViewState extends State<TrainingView>
     _note();
     if (!_reachedEnd) {
       _reachedEnd = true;
-      _before = _store.topicOf(_id)?.progress;
+      // (A unit's go sent before Fertig showed it isn't measured against
+      // itself.)
+      if (!_sent) _before = _store.topicOf(_id)?.progress;
     }
     if (_run.complete) _send();
   }
@@ -338,14 +340,17 @@ class _TrainingViewState extends State<TrainingView>
   void _send() {
     if (_sent || _store.isDisposed) return;
     _sent = true;
+    // (Before Fertig showed it: what stood before this go, for Fertig.)
+    if (!_reachedEnd) _before = _store.topicOf(_topicId)?.progress;
     unawaited(_store.finished(_topicId, _run.correct, _run.total));
   }
 
   /// The go ends: what it reached is sent, once. A unit's go isn't over
-  /// while steps are open: it is kept, and sent when it is complete.
+  /// while steps are open: it is kept, and sent when it is complete, on
+  /// Fertig or not (the phone forgets a complete go, so one left before
+  /// Fertig came would be lost).
   void _sendIfReached() {
-    if (!_reachedEnd) return;
-    if (_unit && !_run.complete) return;
+    if (_unit ? !_run.complete : !_reachedEnd) return;
     _send();
   }
 
