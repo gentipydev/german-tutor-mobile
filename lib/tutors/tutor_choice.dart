@@ -13,7 +13,8 @@ abstract interface class ChoiceStore {
 
 /// The phone's own store.
 class DeviceChoiceStore implements ChoiceStore {
-  final _prefs = SharedPreferencesAsync();
+  // Made on first use: a store that is never read costs nothing.
+  late final _prefs = SharedPreferencesAsync();
 
   @override
   Future<String?> read(String key) => _prefs.getString(key);

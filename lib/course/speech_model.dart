@@ -111,7 +111,15 @@ class RecognitionOffer extends ChangeNotifier {
   /// Reads the device's choice and whether the model is there.
   Future<void> load() async {
     if (_loaded) return;
-    final saved = await store.read(key);
+    String? saved;
+    try {
+      saved = await store.read(key);
+    } catch (e) {
+      // No store to keep the answer in: not offered (the scene runs as
+      // without recognition).
+      debugPrint('RecognitionOffer: the choice can\'t be read: $e');
+      saved = 'off';
+    }
     _choice = switch (saved) {
       'on' => true,
       'off' => false,

@@ -13,6 +13,8 @@ import 'package:german_tutor_mobile/auth/auth_service.dart';
 import 'package:german_tutor_mobile/auth/sign_in_provider.dart';
 import 'package:german_tutor_mobile/course/course_switches.dart';
 import 'package:german_tutor_mobile/course/station.dart';
+import 'package:german_tutor_mobile/screens/probe_screen.dart';
+import 'package:german_tutor_mobile/widgets/topics/finish_view.dart';
 import 'package:german_tutor_mobile/data/app_data.dart';
 import 'package:german_tutor_mobile/data/db/app_database.dart';
 import 'package:german_tutor_mobile/learner/learner_api.dart';
@@ -48,6 +50,7 @@ import 'package:supabase_flutter/supabase_flutter.dart'
 
 import '../data/fake_backend.dart';
 import '../topics/fake_topics.dart';
+import 'fake_sound.dart';
 
 /// The real AuthGate with the course (2026-12-17): for a learner whose level
 /// has it, the tutor page gets Heute and opens with its menu the first time
@@ -158,8 +161,16 @@ class _Talk extends LiveTutorSession {
 
   int starts = 0;
 
+  /// What each start was about: its topic, and whether a Sprechzeit.
+  final startedWith = <(String?, bool)>[];
+
   @override
-  Future<void> start() async => starts++;
+  Future<void> start() async {
+    starts++;
+    startedWith.add((topic, mission));
+    topic = null;
+    mission = false;
+  }
 }
 
 /// The learner's profile as the gate reads it: the backend's `/v1/me` (one
@@ -918,6 +929,65 @@ void main() {
       await launch(tester);
       expect(_tutorPage(tester).today, isNull);
       expect(_menuOpen(tester), isFalse);
+      await tester.pump(const Duration(seconds: 3));
+    });
+  });
+
+  group('Fertig as the bridge to the tutor (phase 3)', () {
+    /// Bäcker with every station of its steps done: Probe is next, and the
+    /// unit opens at Fertig, where its two cards are.
+    Future<_Run> atFertig(WidgetTester tester) async {
+      useSound(clips: FakeUnitClips(tutors: {'nico', 'emma'}));
+      final steps = TopicList.fromJson(listJson()).topics
+          .firstWhere((t) => t.id == 'baecker')
+          .stations
+          .toSet();
+      final run = await _start(
+        tester,
+        learners: _Learners(level: 'A1'),
+        course: _a0a2,
+        topics: (source) => source.stations['baecker'] = steps,
+      );
+      await _launch(tester);
+      expect(find.text('Beim Bäcker · Probe'), findsOneWidget);
+      await tester.tap(_card('Heute'));
+      await _frames(tester, 2200);
+      expect(find.byType(FinishView).hitTestable(), findsOneWidget);
+      return run;
+    }
+
+    testWidgets('its Sprechzeit: the tutor page comes and starts the unit\'s '
+        'Sprechzeit by itself', (tester) async {
+      final run = await atFertig(tester);
+      final card = find.byKey(const ValueKey('sprechzeit-card'));
+      await tester.ensureVisible(card);
+      await tester.pump();
+      expect(find.text('Sprechzeit · 4 Min.'), findsOneWidget);
+      await tester.tap(card);
+      await _frames(tester, 2500);
+      expect(find.byType(LiveTutorScreen), findsOneWidget);
+      expect(_tutorPage(tester).mission, isTrue);
+      expect(run.talks.last.startedWith, [('baecker', true)]);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('its Probe: the scene with the tutor, and back to Themen at '
+        'the unit', (tester) async {
+      await atFertig(tester);
+      final card = find.byKey(const ValueKey('probe-card'));
+      await tester.ensureVisible(card);
+      await tester.pump();
+      expect(find.text('Probe mit Nico'), findsOneWidget);
+      await tester.tap(card);
+      await _frames(tester, 1500);
+      expect(find.byType(ProbeScreen), findsOneWidget);
+      expect(find.text('Nico als Verkäufer'), findsOneWidget);
+      expect(find.byType(TopicsScreen), findsNothing);
+      await tester.tap(find.byTooltip('Schließen'));
+      await _frames(tester, 1500);
+      expect(find.byType(ProbeScreen), findsNothing);
+      expect(find.byType(TopicsScreen), findsOneWidget);
+      expect(_topicsPage(tester).openTopic, 'baecker');
       await tester.pump(const Duration(seconds: 3));
     });
   });
