@@ -25,6 +25,8 @@ import 'package:german_tutor_mobile/widgets/notebook/notebook_parts.dart';
 import 'package:german_tutor_mobile/widgets/tutor_lip_sync.dart';
 import 'package:german_tutor_mobile/widgets/tutor_orb.dart';
 import 'package:german_tutor_mobile/widgets/tutor_presence.dart';
+// ignore: implementation_imports
+import 'package:whisper_ggml/src/whisper_wav.dart' show isWhisperWav;
 
 import '../topics/fake_topics.dart';
 import 'fake_sound.dart';
@@ -258,6 +260,20 @@ void main() {
       expect(String.fromCharCodes(wav.sublist(8, 12)), 'WAVE');
       expect(wav.length, 44 + 480);
       expect(ByteData.sublistView(wav).getUint32(24, Endian.little), 24000);
+    });
+
+    test('a take needs no converting for the recogniser (the app has no '
+        'FFmpeg: packages/no_ffmpeg)', () async {
+      final dir = await Directory.systemTemp.createTemp('probe');
+      addTearDown(() => dir.delete(recursive: true));
+      final hear = File('${dir.path}/take_16k.wav');
+      await hear.writeAsBytes(
+        PcmTakeRecorder.wavOf(
+          PcmTakeRecorder.resample(Uint8List(48000), 24000, 16000),
+          16000,
+        ),
+      );
+      expect(await isWhisperWav(hear), isTrue);
     });
 
     test('discarding deletes every take of the scene', () async {

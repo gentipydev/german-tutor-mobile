@@ -1,0 +1,13 @@
+name: ffmpeg_kit_flutter_new_min
+description: >
+  Stands in for FFmpeg, which whisper_ggml depends on to convert audio that
+  isn't a 16 kHz WAV yet. Probe's takes always are (PcmTakeRecorder), so the
+  app never converts anything, and FFmpeg would only make it bigger (about
+  60 MB in a release APK for every ABI, 15 MB on one phone). Used through
+  dependency_overrides in the app's pubspec.yaml; take that line and this
+  folder out to have the real one back.
+version: 3.7.2
+publish_to: none
+
+environment:
+  sdk: ^3.7.0
