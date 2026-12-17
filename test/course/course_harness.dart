@@ -298,6 +298,22 @@ Future<void> answer(
     case ChoiceStep(:final options):
       await _reach(tester, replyOf(options[wrong ? 1 : 0]));
       await frames(tester, 700);
+    // (The listening steps, since 2026-12-17: only with their sound on the
+    // phone, so only in the tests that give them one.)
+    case ListenStep():
+      await until(tester, find.text('Noch einmal'));
+    case HearPickStep(:final options):
+      await _reach(tester, replyOf(options[wrong ? 1 : 0]));
+      await frames(tester, 700);
+    case HearWordStep(:final options):
+      await _reach(tester, replyOf(options[wrong ? 1 : 0].en));
+      await frames(tester, 700);
+    case HearBuildStep(:final tiles):
+      for (final tile in wrong ? tiles.reversed : tiles) {
+        await _tap(tester, cardOf(tile));
+        await frames(tester, 300);
+      }
+      await frames(tester, 1000);
     case ArgueStep(:final sides, :final points):
       String de(String id) => points.firstWhere((p) => p.id == id).de;
       if (wrong) await _reach(tester, replyOf(de(sides.last.points.first)));

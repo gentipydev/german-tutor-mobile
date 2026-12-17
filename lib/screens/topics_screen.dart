@@ -64,6 +64,7 @@ class TopicsScreen extends StatefulWidget {
     this.course = false,
     this.openTopic,
     this.tutorName,
+    this.tutorId,
     this.onDiscuss,
     this.random,
     this.firstStep = 0,
@@ -85,6 +86,10 @@ class TopicsScreen extends StatefulWidget {
 
   /// Who "Diskutier es live mit …" names.
   final String? tutorName;
+
+  /// The learner's tutor's id: whose recordings come first where both
+  /// tutors made them.
+  final String? tutorId;
 
   /// "Diskutier es live mit {tutor}": the page goes, and a call with this
   /// topic starts. Null: no such button.
@@ -240,6 +245,9 @@ class _TopicsScreenState extends State<TopicsScreen>
   @override
   void initState() {
     super.initState();
+    // The store shows the course's steps (Hören, the listening exercises)
+    // only to a learner with the course.
+    widget.store.setCourse(widget.course, notify: false);
     // Grown: the training shows its own drawing (the carried one is gone).
     _grow.addStatusListener((status) {
       if (status == AnimationStatus.completed && mounted) setState(() {});
@@ -337,6 +345,7 @@ class _TopicsScreenState extends State<TopicsScreen>
   @override
   void didUpdateWidget(TopicsScreen old) {
     super.didUpdateWidget(old);
+    widget.store.setCourse(widget.course, notify: false);
     // Another level (the settings' level row) under the open page: its
     // finished topics get their checks too.
     if (old.level != widget.level) {
@@ -818,6 +827,7 @@ class _TopicsScreenState extends State<TopicsScreen>
             peek: _peek,
             onPeeked: () => unawaited(_store.marks.markPeeked()),
             tutorName: widget.tutorName,
+            tutorId: widget.tutorId,
             onDiscuss: widget.onDiscuss,
             back: _inner,
             onClose: () => unawaited(_closeTopic()),

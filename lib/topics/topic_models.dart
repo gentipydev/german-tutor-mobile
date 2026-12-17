@@ -11,12 +11,18 @@
 /// A step of a kind the app doesn't know is left out (the course, 2026-12-17:
 /// a unit gains stations as the app learns them, and a go scores the
 /// questions it showed; the backend takes any total from the classic count
-/// to the whole one). A step of a kind it knows that is incomplete still
+/// to the whole one). A step that is only heard (Hören, the listening
+/// exercises: 2026-12-17) is left out too while its recording isn't on the
+/// phone ([UnitClips.current]): hidden, not broken. A step of a kind it
+/// knows that is incomplete still
 /// makes the whole topic unreadable ([FormatException]). A drawing the app
 /// doesn't know is simply not drawn.
 library;
 
+import 'package:flutter/foundation.dart' show listEquals;
+
 import '../course/station.dart';
+import '../course/unit_clips.dart';
 import '../learner/learner_profile.dart';
 
 typedef Json = Map<String, dynamic>;
@@ -295,8 +301,9 @@ class Topic {
     this.progress,
     this.course,
     this.stations = const [],
+    List<Station>? classicStations,
     this.reported = const {},
-  });
+  }) : _classic = classicStations;
 
   /// [FormatException] for a format this app doesn't know.
   factory Topic.fromJson(Json json) {
@@ -320,14 +327,22 @@ class Topic {
         _ => null,
       },
       course: TopicCourse.maybe(json['course']),
-      stations: _stationsOf(json['steps'], format),
+      stations: _stationsOf(json, format),
+      classicStations: _stationsOf(json, format, classic: true),
       reported: _reported(json['stations']),
     );
   }
 
-  /// The stations of the steps this app shows, in order; without the steps
-  /// at hand (an older backend's list), what the format always has.
-  static List<Station> _stationsOf(Object? steps, TopicFormat format) {
+  /// The stations of the steps this app shows, in order (with [classic],
+  /// those of its classic kinds alone: the topic outside the course);
+  /// without the steps at hand (an older backend's list), what the format
+  /// always has.
+  static List<Station> _stationsOf(
+    Json json,
+    TopicFormat format, {
+    bool classic = false,
+  }) {
+    final steps = json['steps'];
     if (steps is! List) {
       return format == TopicFormat.prepare
           ? Station.ofPreparation
@@ -335,7 +350,8 @@ class Topic {
     }
     final out = <Station>[];
     for (final step in steps) {
-      if (step is! Json || !TopicStep.shows(step['kind'])) continue;
+      if (step is! Json || !TopicStep.showsStep(step, json)) continue;
+      if (classic && TopicStep.ofCourse.contains(step['kind'])) continue;
       final station = Station.ofKind(step['kind']);
       if (station != null && !out.contains(station)) out.add(station);
     }
@@ -370,6 +386,9 @@ class Topic {
   /// Its stations, in order: those its steps make up in this app.
   final List<Station> stations;
 
+  /// Its stations outside the course: those of its classic steps alone.
+  final List<Station>? _classic;
+
   /// The stations the learner has reported done (the backend's, and the
   /// phone's own still on their way).
   final Set<Station> reported;
@@ -395,24 +414,35 @@ class Topic {
   /// Wörter to Grammatik; a preparation's every step, none skipped).
   bool get finished => stations.isNotEmpty && next == null;
 
-  Topic _with({TopicProgress? Function()? progress, Set<Station>? reported}) =>
-      Topic(
-        id: id,
-        level: level,
-        format: format,
-        titleDe: titleDe,
-        titleEn: titleEn,
-        blurbDe: blurbDe,
-        blurbEn: blurbEn,
-        drawing: drawing,
-        minutes: minutes,
-        stepCount: stepCount,
-        questions: questions,
-        progress: progress == null ? this.progress : progress(),
-        course: course,
-        stations: stations,
-        reported: reported ?? this.reported,
-      );
+  Topic _with({
+    TopicProgress? Function()? progress,
+    Set<Station>? reported,
+    List<Station>? stations,
+  }) => Topic(
+    id: id,
+    level: level,
+    format: format,
+    titleDe: titleDe,
+    titleEn: titleEn,
+    blurbDe: blurbDe,
+    blurbEn: blurbEn,
+    drawing: drawing,
+    minutes: minutes,
+    stepCount: stepCount,
+    questions: questions,
+    progress: progress == null ? this.progress : progress(),
+    course: course,
+    stations: stations ?? this.stations,
+    classicStations: _classic,
+    reported: reported ?? this.reported,
+  );
+
+  /// As it is for a learner without the course (the backend's switch off
+  /// for their level): the stations of its classic steps alone, as the app
+  /// was before the course.
+  Topic outsideCourse() => _classic == null || listEquals(_classic, stations)
+      ? this
+      : _with(stations: _classic);
 
   Topic withProgress(TopicProgress? progress) =>
       _with(progress: () => progress);
@@ -536,8 +566,7 @@ sealed class TopicStep {
   int get questions;
 
   /// The kinds this app shows. A step of any other kind is left out
-  /// ([maybe]); the course's (listen, hear_pick, hear_build, hear_word,
-  /// grammar) join as the app learns them.
+  /// ([maybe]); the course's (grammar) join as the app learns them.
   static const shown = {
     'words',
     'dialogue',
@@ -549,16 +578,87 @@ sealed class TopicStep {
     'expressions',
     'choice',
     'argue',
+    ...ofCourse,
   };
+
+  /// The kinds only a learner with the course gets (they're left out of
+  /// a topic outside it: [TopicDetail.outsideCourse]); all of them are
+  /// heard, so each is shown only with its recordings on the phone.
+  static const ofCourse = {'listen', 'hear_pick', 'hear_build', 'hear_word'};
 
   static bool shows(Object? kind) => shown.contains(kind);
 
-  /// The step, or null for one of a kind this app doesn't show.
-  /// [FormatException] for one it shows that is incomplete.
-  static TopicStep? maybe(Json json) =>
-      shows(json['kind']) ? fromJson(json) : null;
+  /// Whether this app shows [step] of the topic [topic] (its JSON): a kind
+  /// it knows, and for one that is heard, its recordings on the phone.
+  static bool showsStep(Json step, Json topic) {
+    final kind = step['kind'];
+    if (!shows(kind)) return false;
+    if (!ofCourse.contains(kind)) return true;
+    final id = topic['id'];
+    if (id is! String) return false;
+    final clips = UnitClips.current;
+    return switch (kind) {
+      'listen' => clips.hasLines(id, [
+        for (final line in _dialogueOf(topic)?['lines'] ?? const [])
+          if (line is Json) _maybe(line, 'id'),
+      ]),
+      'hear_pick' || 'hear_build' => clips.hasLines(id, [_maybe(step, 'line')]),
+      'hear_word' => clips.hasWord(id, _maybe(step, 'word')),
+      _ => false,
+    };
+  }
 
-  static TopicStep fromJson(Json json) => switch (json['kind']) {
+  static Json? _dialogueOf(Json topic) => switch (topic['steps']) {
+    final List<dynamic> steps =>
+      steps.whereType<Json>().where((s) => s['kind'] == 'dialogue').firstOrNull,
+    _ => null,
+  };
+
+  static Json? _wordsOf(Json topic) => switch (topic['steps']) {
+    final List<dynamic> steps =>
+      steps.whereType<Json>().where((s) => s['kind'] == 'words').firstOrNull,
+    _ => null,
+  };
+
+  /// The step of [topic] (its JSON), or null for one this app doesn't show
+  /// ([showsStep]). [FormatException] for one it shows that is incomplete.
+  static TopicStep? maybe(Json json, [Json topic = const {}]) =>
+      showsStep(json, topic) ? fromJson(json, topic) : null;
+
+  /// Whether only a learner with the course gets it ([ofCourse]).
+  bool get ofTheCourse => false;
+
+  static TopicStep fromJson(
+    Json json, [
+    Json topic = const {},
+  ]) => switch (json['kind']) {
+    'listen' => ListenStep(
+      topic: _need(topic, 'id'),
+      dialogue: DialogueStep.fromJson(
+        _dialogueOf(topic) ??
+            (throw FormatException('a scene without its dialogue', json)),
+      ),
+    ),
+    'hear_pick' => HearPickStep(
+      topic: _need(topic, 'id'),
+      line: _lineOf(topic, _need(json, 'line')),
+      options: _strings(json, 'options', least: 3),
+      en: _text(json, 'en'),
+    ),
+    'hear_build' => HearBuildStep(
+      topic: _need(topic, 'id'),
+      line: _lineOf(topic, _need(json, 'line')),
+      sentence: _need(json, 'sentence'),
+      tiles: _strings(json, 'tiles'),
+      en: _text(json, 'en'),
+    ),
+    'hear_word' => HearWordStep(
+      topic: _need(topic, 'id'),
+      options: [
+        for (final id in _strings(json, 'options', least: 3))
+          _wordOf(topic, id),
+      ],
+    ),
     'words' => WordsStep([
       for (final w in _list(json, 'words')) TopicWord.fromJson(w),
     ]),
@@ -604,6 +704,30 @@ sealed class TopicStep {
     'argue' => ArgueStep.fromJson(json),
     final kind => throw FormatException('a step the app can\'t show: $kind'),
   };
+}
+
+/// The line [id] of [topic]'s dialogue.
+DialogueLine _lineOf(Json topic, String id) {
+  for (final line in _list(
+    TopicStep._dialogueOf(topic) ??
+        (throw FormatException('a line without its dialogue', topic)),
+    'lines',
+  )) {
+    if (line['id'] == id) return DialogueLine.fromJson(line);
+  }
+  throw FormatException('a line the dialogue doesn\'t have: $id', topic);
+}
+
+/// The word [id] of [topic]'s words.
+TopicWord _wordOf(Json topic, String id) {
+  for (final word in _list(
+    TopicStep._wordsOf(topic) ??
+        (throw FormatException('a word without its words', topic)),
+    'words',
+  )) {
+    if (word['id'] == id) return TopicWord.fromJson(word);
+  }
+  throw FormatException('a word the topic doesn\'t have: $id', topic);
 }
 
 class WordsStep extends TopicStep {
@@ -900,6 +1024,93 @@ class ArgueStep extends TopicStep {
   int get questions => scored;
 }
 
+/// Hören (the course): the unit's dialogue as a scene, every line heard in
+/// its recording. Asks nothing; done once heard to the end.
+class ListenStep extends TopicStep {
+  const ListenStep({required this.topic, required this.dialogue});
+
+  final String topic;
+  final DialogueStep dialogue;
+
+  /// What the learner says in it: the right reply where they pick one.
+  static String saidIn(DialogueLine line) =>
+      line.choices?.first.de ?? line.de ?? '';
+
+  /// Its English, the same way.
+  static String? englishOf(DialogueLine line) =>
+      line.choices?.first.en ?? line.en;
+
+  @override
+  bool get ofTheCourse => true;
+
+  @override
+  int get questions => 0;
+}
+
+/// Was hörst du? (the course): a line of the dialogue plays; its text among
+/// three ([options], the right one first). Heard again as often as wanted.
+class HearPickStep extends TopicStep {
+  const HearPickStep({
+    required this.topic,
+    required this.line,
+    required this.options,
+    this.en = '',
+  });
+
+  final String topic;
+  final DialogueLine line;
+  final List<String> options;
+  final String en;
+
+  @override
+  bool get ofTheCourse => true;
+
+  @override
+  int get questions => 1;
+}
+
+/// Hör und bau (the course): a line of the dialogue plays; the learner
+/// builds it from its tiles, as a build ([sentence] with its slots, [tiles]
+/// in the right order).
+class HearBuildStep extends TopicStep {
+  const HearBuildStep({
+    required this.topic,
+    required this.line,
+    required this.sentence,
+    required this.tiles,
+    this.en = '',
+  });
+
+  final String topic;
+  final DialogueLine line;
+  final String sentence;
+  final List<String> tiles;
+  final String en;
+
+  @override
+  bool get ofTheCourse => true;
+
+  @override
+  int get questions => 1;
+}
+
+/// Welches Wort? (the course, A0): a word plays; its drawing among three
+/// words' ([options], the one heard first).
+class HearWordStep extends TopicStep {
+  const HearWordStep({required this.topic, required this.options});
+
+  final String topic;
+  final List<TopicWord> options;
+
+  TopicWord get word => options.first;
+
+  @override
+  bool get ofTheCourse => true;
+
+  @override
+  int get questions => 1;
+}
+
 /// One topic with its steps, as the training needs it.
 class TopicDetail {
   const TopicDetail({
@@ -910,7 +1121,9 @@ class TopicDetail {
   });
 
   factory TopicDetail.fromJson(Json json) {
-    final steps = [for (final s in _list(json, 'steps')) ?TopicStep.maybe(s)];
+    final steps = [
+      for (final s in _list(json, 'steps')) ?TopicStep.maybe(s, json),
+    ];
     final topic = Topic.fromJson(json);
     final detail = TopicDetail(
       topic: topic,
@@ -969,7 +1182,30 @@ class TopicDetail {
     ExpressionsStep() => 'expressions',
     ChoiceStep() => 'choice',
     ArgueStep() => 'argue',
+    ListenStep() => 'listen',
+    HearPickStep() => 'hear_pick',
+    HearBuildStep() => 'hear_build',
+    HearWordStep() => 'hear_word',
   };
+
+  /// As it is for a learner without the course: its classic steps alone,
+  /// as the app was before the course.
+  TopicDetail outsideCourse() => steps.any((s) => s.ofTheCourse)
+      ? TopicDetail(
+          topic: topic.outsideCourse(),
+          help: help,
+          steps: [
+            for (final s in steps)
+              if (!s.ofTheCourse) s,
+          ],
+          saved: saved,
+        )
+      : TopicDetail(
+          topic: topic.outsideCourse(),
+          help: help,
+          steps: steps,
+          saved: saved,
+        );
 
   List<TopicWord> get words => [
     for (final s in steps)

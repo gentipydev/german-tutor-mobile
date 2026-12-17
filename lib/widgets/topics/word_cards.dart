@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../course/unit_clips.dart';
+import '../../course/unit_sound.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../../topics/topic_models.dart';
@@ -26,17 +28,26 @@ class PlateItem {
     this.plural,
     this.example,
     this.exampleEn,
+    this.clip,
+    this.heard = false,
   });
 
-  factory PlateItem.ofWord(TopicWord w) => PlateItem(
-    lemma: w.de,
-    article: w.article,
-    meaning: w.en,
-    drawing: w.drawing,
-    plural: w.plural,
-    example: w.example?.de,
-    exampleEn: w.example?.en,
-  );
+  /// [w], with its recording ([clip]) if [topic] has one in [tutor]'s
+  /// voice or another's: a word can be heard (the course, 2026-12-17).
+  factory PlateItem.ofWord(TopicWord w, {String? topic, String? tutor}) =>
+      PlateItem(
+        lemma: w.de,
+        article: w.article,
+        meaning: w.en,
+        drawing: w.drawing,
+        plural: w.plural,
+        example: w.example?.de,
+        exampleEn: w.example?.en,
+        clip: topic == null || w.id == null
+            ? null
+            : UnitClips.current.word(topic, w.id!, tutor: tutor),
+        heard: true,
+      );
 
   factory PlateItem.ofExpression(TopicExpression e) =>
       PlateItem(lemma: e.de, meaning: e.en, example: e.example);
@@ -55,6 +66,13 @@ class PlateItem {
 
   /// With its article: "die Brezel".
   String get full => article == null ? lemma : '$article $lemma';
+
+  /// Its recording (the word with its article); null: none.
+  final UnitClip? clip;
+
+  /// A word (not an expression): it can be heard, in its recording or the
+  /// phone's German voice.
+  final bool heard;
 }
 
 /// Wörter (round 2, 2026-12-16), and a preparation's Ausdrücke.
@@ -84,12 +102,19 @@ class PlateItem {
 /// [WordsStepView.expressions]: the same for key expressions, one group, no
 /// drawings; the plate shows the expression's example, then its meaning.
 class WordsStepView extends StatefulWidget {
+  /// [topic] and [tutor]: whose recordings of its words play (the topic's
+  /// in the learner's tutor's voice, or another's).
   WordsStepView({
     super.key,
     required WordsStep step,
     required this.help,
     required this.cues,
-  }) : items = [for (final w in step.words) PlateItem.ofWord(w)],
+    String? topic,
+    String? tutor,
+  }) : items = [
+         for (final w in step.words)
+           PlateItem.ofWord(w, topic: topic, tutor: tutor),
+       ],
        expressions = false;
 
   WordsStepView.expressions({
@@ -254,6 +279,7 @@ class _WordsStepViewState extends State<WordsStepView>
     final next = at + by;
     if (next < 0 || next >= _order.length) return;
     HapticFeedback.selectionClick();
+    FocusPlate.hush(_order[at]);
     setState(() {
       _at = next;
       _opened.add(next);
@@ -264,6 +290,7 @@ class _WordsStepViewState extends State<WordsStepView>
   Future<void> _close() async {
     final at = _at;
     if (at == null || _closing) return;
+    FocusPlate.hush(_order[at]);
     setState(() => _closing = true);
     final tile = _tiles[at]?.currentContext;
     if (tile != null && tile.mounted) {
@@ -776,6 +803,13 @@ class WordTile extends StatelessWidget {
 /// line of the dialogue that uses it). Picture before translation, so the
 /// learner guesses first. An expression shows its example, then its
 /// meaning. "×", ‹ ›.
+///
+/// A word can be heard (3.11, 2026-12-17): a speaker in the top-right
+/// corner, opposite "×" ("Anhören"), or a tap on the word itself, plays it
+/// with its article, in its recording ([PlateItem.clip]) or, for a word
+/// without one, in the phone's German voice; while it plays its drawing
+/// pulses faintly, and a second tap stops it. Without either the speaker
+/// isn't there. Stepping to another word, or closing, stops it.
 class FocusPlate extends StatefulWidget {
   const FocusPlate({
     super.key,
@@ -810,6 +844,27 @@ class FocusPlate extends StatefulWidget {
   static const meaningIn = Duration(milliseconds: 460);
 
   static const radius = 28.0;
+
+  /// The speaker's label for a screen reader.
+  static const hear = 'Anhören';
+
+  /// One faint pulse of the drawing while the word plays.
+  static const pulse = Duration(milliseconds: 620);
+
+  /// Whether [item] can be heard on this phone.
+  static bool hearable(PlateItem item) =>
+      item.heard && (item.clip != null || UnitSound.current.canSay);
+
+  /// Whether [item] is what plays now.
+  static bool playing(PlateItem item) {
+    final now = UnitSound.current.playing.value;
+    return now != null && (now == item.clip || now == item.full);
+  }
+
+  /// Stops [item] if it is what plays (and nothing else).
+  static void hush(PlateItem item) {
+    if (playing(item)) unawaited(UnitSound.current.stop());
+  }
 
   /// The drawing's box on the plate.
   static const drawingSide = 136.0;
@@ -858,6 +913,20 @@ class _FocusPlateState extends State<FocusPlate> with TickerProviderStateMixin {
   bool _begun = false;
   Timer? _beat;
 
+  /// The drawing's faint pulse while the word plays.
+  late final _pulse = AnimationController(
+    vsync: this,
+    duration: FocusPlate.pulse,
+  );
+  final _sound = UnitSound.current;
+  bool _playing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _sound.playing.addListener(_soundChanged);
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -868,6 +937,34 @@ class _FocusPlateState extends State<FocusPlate> with TickerProviderStateMixin {
   void didUpdateWidget(FocusPlate old) {
     super.didUpdateWidget(old);
     _begin();
+  }
+
+  void _soundChanged() {
+    final now = FocusPlate.playing(widget.item);
+    if (now == _playing || !mounted) return;
+    setState(() => _playing = now);
+    if (now && !context.reduceMotion) {
+      unawaited(_pulse.repeat(reverse: true));
+    } else {
+      _pulse.stop();
+      unawaited(
+        _pulse.animateTo(0, duration: const Duration(milliseconds: 200)),
+      );
+    }
+  }
+
+  /// The speaker, or the word, tapped: it plays; a second tap stops it.
+  void _hear() {
+    final item = widget.item;
+    if (!FocusPlate.hearable(item)) return;
+    HapticFeedback.selectionClick();
+    if (FocusPlate.playing(item)) {
+      unawaited(_sound.stop());
+    } else if (item.clip case final clip?) {
+      unawaited(_sound.play(clip));
+    } else {
+      unawaited(_sound.say(item.full));
+    }
   }
 
   void _begin() {
@@ -896,9 +993,13 @@ class _FocusPlateState extends State<FocusPlate> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    _sound.playing.removeListener(_soundChanged);
+    // Gone with the page (or the training): its word stops with it.
+    FocusPlate.hush(widget.item);
     _beat?.cancel();
     _draw.dispose();
     _meaning.dispose();
+    _pulse.dispose();
     super.dispose();
   }
 
@@ -906,6 +1007,7 @@ class _FocusPlateState extends State<FocusPlate> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     final item = widget.item;
     final (:at, :of) = widget.place;
+    final hearable = FocusPlate.hearable(item);
     final muted = context.colors.onSurfaceVariant;
     final meaning = Text(
       item.meaning,
@@ -961,6 +1063,25 @@ class _FocusPlateState extends State<FocusPlate> with TickerProviderStateMixin {
                     icon: const Icon(Icons.close_rounded),
                   ),
                 ),
+                const Spacer(),
+                if (hearable)
+                  Semantics(
+                    button: true,
+                    selected: _playing,
+                    attributedLabel: german(FocusPlate.hear),
+                    excludeSemantics: true,
+                    onTap: _hear,
+                    child: IconButton(
+                      key: const ValueKey('plate-hear'),
+                      onPressed: _hear,
+                      color: _playing ? context.colors.primary : muted,
+                      icon: Icon(
+                        _playing
+                            ? Icons.volume_up_rounded
+                            : Icons.volume_up_outlined,
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -981,28 +1102,44 @@ class _FocusPlateState extends State<FocusPlate> with TickerProviderStateMixin {
                           dimension: WordsStepView.oneColumn(context)
                               ? FocusPlate.drawingSideLarge
                               : FocusPlate.drawingSide,
-                          child: WordDrawingView(
-                            drawing: item.drawing,
-                            progress: _draw,
-                            stroke: 1.6,
+                          child: FadeTransition(
+                            key: const ValueKey('plate-pulse'),
+                            // Faintly, while the word plays.
+                            opacity: Tween(begin: 1.0, end: 0.62).animate(
+                              CurvedAnimation(
+                                parent: _pulse,
+                                curve: AppMotion.settle,
+                              ),
+                            ),
+                            child: WordDrawingView(
+                              drawing: item.drawing,
+                              progress: _draw,
+                              stroke: 1.6,
+                            ),
                           ),
                         ),
                       SizedBox(height: _drawn ? Space.sm : Space.md),
-                      Wrap(
-                        alignment: WrapAlignment.center,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: Space.sm,
-                        children: [
-                          if (item.article case final article?)
-                            ArticleChip(article),
-                          GermanText(
-                            item.lemma,
-                            textAlign: TextAlign.center,
-                            style: context.text.headlineSmall?.copyWith(
-                              color: context.colors.onSurface,
+                      GestureDetector(
+                        // The word itself plays too (the speaker is the
+                        // screen reader's way).
+                        onTap: hearable ? _hear : null,
+                        behavior: HitTestBehavior.opaque,
+                        child: Wrap(
+                          alignment: WrapAlignment.center,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: Space.sm,
+                          children: [
+                            if (item.article case final article?)
+                              ArticleChip(article),
+                            GermanText(
+                              item.lemma,
+                              textAlign: TextAlign.center,
+                              style: context.text.headlineSmall?.copyWith(
+                                color: context.colors.onSurface,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                       const SizedBox(height: Space.md),
                       FadeTransition(

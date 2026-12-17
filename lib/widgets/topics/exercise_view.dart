@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../course/unit_clips.dart';
 import '../../placement/placement_items.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
@@ -14,6 +15,7 @@ import '../placement/placement_metrics.dart';
 import '../placement/sentence_card.dart';
 import '../placement/sentence_flow.dart';
 import '../notebook/notebook_parts.dart';
+import 'hear_views.dart';
 import 'step_cues.dart';
 import 'topic_card_layout.dart';
 import 'topic_parts.dart';
@@ -34,6 +36,11 @@ import 'topic_parts.dart';
 /// Its cards come in the first time its step is shown; its answer counts as
 /// it's given ([onAnswer]); a step of a preparation (B1–C2) says what it
 /// practises above it and, once answered, why ([GapStep.note]).
+///
+/// Hör und bau ([HearBuildStep], the course, 2026-12-17) is a build whose
+/// sentence is heard: its line plays by itself as the step is first shown,
+/// and the speaker under the heading ([HearButton]) plays it again as often
+/// as wanted, never at a cost.
 class ExerciseStepView extends StatefulWidget {
   const ExerciseStepView({
     super.key,
@@ -42,11 +49,21 @@ class ExerciseStepView extends StatefulWidget {
     required this.seed,
     required this.cues,
     required this.onAnswer,
-  }) : assert(step is GapStep || step is ArticleStep || step is BuildStep);
+    this.tutor,
+  }) : assert(
+         step is GapStep ||
+             step is ArticleStep ||
+             step is BuildStep ||
+             step is HearBuildStep,
+       );
 
-  /// A [GapStep], [ArticleStep] or [BuildStep].
+  /// A [GapStep], [ArticleStep], [BuildStep] or [HearBuildStep].
   final TopicStep step;
   final bool help;
+
+  /// The learner's tutor: whose voice comes first where both recorded a
+  /// line (a [HearBuildStep]).
+  final String? tutor;
 
   /// The order the words are shown in.
   final int seed;
@@ -81,7 +98,8 @@ class ExerciseStepView extends StatefulWidget {
           if (a != article) PlacementOption(a),
       ],
     ),
-    BuildStep(:final sentence, :final tiles) => PlacementItem(
+    BuildStep(:final sentence, :final tiles) ||
+    HearBuildStep(:final sentence, :final tiles) => PlacementItem(
       id: 'topic-build',
       band: PlacementBand.a1,
       kind: PlacementKind.build,
@@ -91,12 +109,25 @@ class ExerciseStepView extends StatefulWidget {
     _ => throw ArgumentError.value(step, 'step', 'not an exercise of words'),
   };
 
+  /// The line a [HearBuildStep] plays; null for any other.
+  static UnitClip? clipOf(TopicStep step, {String? tutor}) => switch (step) {
+    HearBuildStep(:final topic, :final line) when line.id != null =>
+      UnitClips.current.line(
+        topic,
+        line.id!,
+        partner: line.partner,
+        tutor: tutor,
+      ),
+    _ => null,
+  };
+
   /// What it asks, in German and English: what a preparation's exercise
   /// practises, else its kind's question.
   static (String, String) headingOf(TopicStep step) => switch (step) {
     GapStep(skill: final skill?) ||
     BuildStep(skill: final skill?) => (skill.heading, ''),
     ArticleStep() => ('der, die oder das?', 'Which article?'),
+    HearBuildStep() => ('Hör zu und bau den Satz', 'Listen and build it.'),
     BuildStep() => ('Den Satz bauen', 'Build the sentence.'),
     _ => ('Welches Wort passt?', 'Which word fits?'),
   };
@@ -144,7 +175,20 @@ class _Card {
 }
 
 class _ExerciseStepViewState extends State<ExerciseStepView>
-    with TickerProviderStateMixin, StepTimers {
+    with TickerProviderStateMixin, StepTimers, HearsClips {
+  /// What a Hör und bau plays.
+  late final UnitClip? _clip = ExerciseStepView.clipOf(
+    widget.step,
+    tutor: widget.tutor,
+  );
+
+  @override
+  List<UnitClip> get ownClips => [?_clip];
+
+  void _hear() {
+    if (_clip case final clip?) unawaited(toggle(clip));
+  }
+
   /// Between the sentence and a wrong word parked under it.
   static const _parkGap = 4.0;
 
@@ -222,6 +266,8 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
     if (widget.cues.active && !old.cues.active) {
       _begin();
       resumeTimers();
+    } else if (!widget.cues.active && old.cues.active) {
+      hush();
     }
   }
 
@@ -244,6 +290,18 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       );
     }
     widget.cues.onEntered();
+    // A heard sentence plays by itself, once, as it's first shown.
+    if (_clip != null) {
+      after(
+        (context.reduceMotion || widget.cues.entered
+                ? Duration.zero
+                : TopicTiming.cardIn) +
+            HearStepView.firstPlay,
+        () {
+          if (!_answered) _hear();
+        },
+      );
+    }
   }
 
   @override
@@ -571,6 +629,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
     final more = switch (widget.step) {
       GapStep(:final en) ||
       BuildStep(:final en) ||
+      HearBuildStep(:final en) ||
       ArticleStep(:final en) => en,
       _ => null,
     };
@@ -578,6 +637,15 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StepHeading(de, english: en, help: widget.help, more: more),
+        if (_clip != null)
+          Center(
+            child: HearButton(
+              playing: hearing,
+              breath: breath,
+              onTap: _hear,
+              size: 56,
+            ),
+          ),
         Expanded(
           child: LayoutBuilder(
             builder: (context, constraints) {

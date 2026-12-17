@@ -160,6 +160,11 @@ Future<void> _answer(
       await frames(tester, 1800);
       if (wrong || note != null) await tap(find.byType(ContinueButton));
     }(),
+    // The listening steps (2026-12-17) need their sound: none here.
+    ListenStep() ||
+    HearPickStep() ||
+    HearWordStep() ||
+    HearBuildStep() => fail('a listening step without its sound: $step'),
     ArgueStep(:final sides, :final points) => () async {
       String de(String id) => points.firstWhere((p) => p.id == id).de;
       final mine = sides.first.points;

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:rive/rive.dart';
@@ -6,6 +8,8 @@ import 'auth/auth_gate.dart';
 import 'auth/auth_service.dart';
 import 'backend/backend_wake.dart';
 import 'config/env.dart';
+import 'course/unit_clips.dart';
+import 'course/unit_sound.dart';
 import 'data/api_client.dart';
 import 'data/app_data.dart';
 import 'theme/app_theme.dart';
@@ -26,6 +30,14 @@ Future<void> main() async {
     api: ApiClient(client: client, wake: wake),
   );
   await AuthService.initialize();
+  // The units' recordings this app has (a small index per tutor): the
+  // course's pages ask it as they're built.
+  UnitClips.current = await BundledUnitClips.load();
+  // What plays them, and the phone's German voice for a word without one
+  // (found in the background).
+  final sound = AppUnitSound();
+  UnitSound.current = sound;
+  unawaited(sound.prepare());
   runApp(TutorApp(choice: await TutorChoice.load(), data: data));
 }
 

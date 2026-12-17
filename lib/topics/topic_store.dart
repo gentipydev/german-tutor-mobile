@@ -91,8 +91,42 @@ class TopicStore extends ChangeNotifier {
     _notify();
   }
 
+  /// Whether the learner gets the course (the backend's switch for their
+  /// level; the gate says, and says again when the level changes). Without
+  /// it the topics are as the app showed them before the course: their
+  /// classic steps alone ([TopicDetail.outsideCourse]), no Hören, no
+  /// listening exercises.
+  bool get course => _course;
+  bool _course = false;
+  set course(bool on) => setCourse(on);
+
+  /// [course], told; [notify] false from within a build that reads the
+  /// store right after (its page is built anew anyway).
+  void setCourse(bool on, {bool notify = true}) {
+    if (on == _course) return;
+    _course = on;
+    if (notify) _notify();
+  }
+
+  /// [_list] as shown, made once per list read and switch.
+  TopicList? _shownList;
+  TopicList? _shownFrom;
+  bool? _shownCourse;
+
   /// The topics, once read (kept while a refresh runs or fails).
-  TopicList? get list => _list;
+  TopicList? get list {
+    final list = _list;
+    if (list == null || _course) return list;
+    if (!identical(list, _shownFrom) || _shownCourse != _course) {
+      _shownFrom = list;
+      _shownCourse = _course;
+      _shownList = TopicList(
+        help: list.help,
+        topics: [for (final t in list.topics) t.outsideCourse()],
+      );
+    }
+    return _shownList;
+  }
   bool get loading => _loading;
 
   /// The last list read's failure; null once one worked.
@@ -101,11 +135,14 @@ class TopicStore extends ChangeNotifier {
   /// English help lines (A0–A1), as the backend says.
   bool get help => _list?.help ?? false;
 
-  TopicDetail? detailOf(String id) => _details[id];
+  TopicDetail? detailOf(String id) => switch (_details[id]) {
+    final detail? when !_course => detail.outsideCourse(),
+    final detail => detail,
+  };
   ApiException? detailError(String id) => _detailErrors[id];
 
   Topic? topicOf(String id) {
-    for (final t in _list?.topics ?? const <Topic>[]) {
+    for (final t in list?.topics ?? const <Topic>[]) {
       if (t.id == id) return t;
     }
     return null;
@@ -157,14 +194,14 @@ class TopicStore extends ChangeNotifier {
 
   /// [id]'s steps: kept, or read now (null if that failed: [detailError]).
   Future<TopicDetail?> open(String id) {
-    if (_details[id] case final detail?) return Future.value(detail);
+    if (_details.containsKey(id)) return Future.value(detailOf(id));
     return _fetching[id] ??= () async {
       try {
         final detail = await _source.topic(id);
         if (_disposed) return null;
         _details[id] = detail;
         _detailErrors.remove(id);
-        return detail;
+        return detailOf(id);
       } on ApiException catch (e) {
         _detailErrors[id] = e;
         return null;

@@ -18,6 +18,8 @@ import 'choice_view.dart';
 import 'dialogue_view.dart';
 import 'exercise_view.dart';
 import 'finish_view.dart';
+import 'hear_views.dart';
+import 'listen_view.dart';
 import 'match_view.dart';
 import 'reading_view.dart';
 import 'step_cues.dart';
@@ -74,6 +76,7 @@ class TrainingView extends StatefulWidget {
     this.peek = false,
     this.onPeeked,
     this.tutorName,
+    this.tutorId,
     this.onDiscuss,
     this.back,
   });
@@ -122,6 +125,10 @@ class TrainingView extends StatefulWidget {
 
   /// Who "Diskutier es live mit …" names, on a preparation's Fertig.
   final String? tutorName;
+
+  /// The learner's tutor's id: where both tutors recorded a word or a line,
+  /// whose voice comes first (`UnitClips`).
+  final String? tutorId;
 
   /// "Diskutier es live mit {tutor}": the topic goes to a call. Null: no
   /// such button.
@@ -316,7 +323,10 @@ class _TrainingViewState extends State<TrainingView>
   /// Step [i] (or Fertig) is the page shown.
   void _visit(int i) {
     if (i < _end) {
-      if (!_run.wasShown(i)) setState(() => _run.show(i));
+      // (Hören counts as shown, and done, once heard to its end: [_heard].)
+      if (!_run.wasShown(i) && _steps[i] is! ListenStep) {
+        setState(() => _run.show(i));
+      }
       _note();
       if (i == 0) _armPeek();
       return;
@@ -329,6 +339,14 @@ class _TrainingViewState extends State<TrainingView>
       if (!_sent) _before = _store.topicOf(_id)?.progress;
     }
     if (_run.complete) _send();
+  }
+
+  /// Hören [step] was heard to its end: it's done, and so its station.
+  void _heard(int step) {
+    if (!mounted) return;
+    setState(() => _run.show(step));
+    _left.add(step);
+    _note();
   }
 
   void _answer(int step, int q, bool right) {
@@ -603,7 +621,36 @@ class _TrainingViewState extends State<TrainingView>
     final seed = _seed + 97 * i;
     void answer(int q, bool right) => _answer(i, q, right);
     return switch (_steps[i]) {
-      final WordsStep step => WordsStepView(step: step, help: help, cues: cues),
+      final WordsStep step => WordsStepView(
+        step: step,
+        help: help,
+        cues: cues,
+        topic: _id,
+        tutor: widget.tutorId,
+      ),
+      final ListenStep step => ListenStepView(
+        step: step,
+        help: help,
+        cues: cues,
+        tutor: widget.tutorId,
+        onHeard: () => _heard(i),
+      ),
+      final HearPickStep step => HearStepView(
+        step: step,
+        help: help,
+        seed: seed,
+        cues: cues,
+        tutor: widget.tutorId,
+        onAnswer: (right) => answer(0, right),
+      ),
+      final HearWordStep step => HearStepView(
+        step: step,
+        help: help,
+        seed: seed,
+        cues: cues,
+        tutor: widget.tutorId,
+        onAnswer: (right) => answer(0, right),
+      ),
       final ExpressionsStep step => WordsStepView.expressions(
         step: step,
         cues: cues,
@@ -645,6 +692,7 @@ class _TrainingViewState extends State<TrainingView>
         help: help,
         seed: seed,
         cues: cues,
+        tutor: widget.tutorId,
         onAnswer: (right) => answer(0, right),
       ),
     };

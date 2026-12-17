@@ -128,7 +128,9 @@ class _ReplyCardState extends State<ReplyCard> {
               )
             : Center(
                 child: SizedBox.square(
-                  dimension: ReplyCard.pictureSize.height - 18,
+                  // (A match card is [pictureSize]; a listening card is
+                  // bigger, its drawing with it.)
+                  dimension: widget.size.shortestSide - 18,
                   child: WordDrawingView(
                     drawing: widget.picture,
                     color: ink,

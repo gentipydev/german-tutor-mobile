@@ -809,17 +809,26 @@ class _AuthGateState extends State<AuthGate> {
     setState(() {
       if (level != null) _level = level;
     });
+    _topicsStore?.course = _course;
   }
 
   /// [user]'s topics, made on first use and kept for the app run; read
   /// once then (the phone's copy at once, the backend behind it).
+  ///
+  /// The store shows the course's steps only to a learner who gets the
+  /// course ([TopicStore.course]): told here, and again when the level or
+  /// the switches change ([_learnerChanged]).
   TopicStore _topicsFor(String user) {
     final now = _topicsStore;
-    if (now != null && now.ownerId == user) return now;
+    if (now != null && now.ownerId == user) {
+      now.setCourse(_course, notify: false);
+      return now;
+    }
     _dropTopics();
     final store = _topicsStore =
         widget.hooks.topicsFor?.call(user) ??
         TopicStore.forLearner(user, data: widget.data);
+    store.setCourse(_course, notify: false);
     store.addListener(_topicsChanged);
     return store;
   }
@@ -1182,12 +1191,13 @@ class _AuthGateState extends State<AuthGate> {
         )) {
           page = TopicsScreen(
             key: const ValueKey('topics'),
-            store: _topicsStore!,
+            store: _topicsStore!..setCourse(_course, notify: false),
             onClose: _closeTopics,
             level: _level,
             course: _course,
             openTopic: _topicsAt,
             tutorName: _tutor.name,
+            tutorId: _tutor.id,
             onDiscuss: _discuss,
             arrival: TopicsArrival.fromCard,
             random: widget.hooks.topicsRandom?.call(),

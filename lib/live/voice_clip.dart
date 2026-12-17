@@ -153,8 +153,8 @@ class VoiceClip {
   /// reports 0: counted down to the first sound from [startDelay], and held
   /// just before it if the player takes longer than that (it never runs
   /// ahead of a player that hasn't started). Negative before the first
-  /// sample is heard.
-  @visibleForTesting
+  /// sample is heard. (The Themen pages' player times a line's words by it
+  /// too: `UnitSound`.)
   static Duration heardAt(Duration reported, Duration sincePlay) {
     if (reported > Duration.zero) return reported - outputLag;
     final counted = sincePlay - startDelay;
