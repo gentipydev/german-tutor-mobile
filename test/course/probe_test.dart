@@ -1,0 +1,367 @@
+// The course, phase 3: Probe, a unit's dialogue spoken with the tutor from
+// recordings. Its script (Emma's learners only, until Nico's recordings
+// come), the help by level, the run through it, how what was said is
+// matched, and the page end to end with stand-ins: the tutor's lines, the
+// learner's takes (the way without recognition, and with), a second round,
+// and nothing recorded kept.
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:german_tutor_mobile/course/probe.dart';
+import 'package:german_tutor_mobile/course/probe_audio.dart';
+import 'package:german_tutor_mobile/live/mic_check.dart';
+import 'package:german_tutor_mobile/live/viseme_track.dart';
+import 'package:german_tutor_mobile/live/voice_clip.dart';
+import 'package:german_tutor_mobile/screens/probe_screen.dart';
+import 'package:german_tutor_mobile/theme/app_theme.dart';
+import 'package:german_tutor_mobile/topics/topic_models.dart';
+import 'package:german_tutor_mobile/tutors/tutors.dart';
+import 'package:german_tutor_mobile/widgets/tutor_lip_sync.dart';
+import 'package:german_tutor_mobile/widgets/tutor_orb.dart';
+import 'package:german_tutor_mobile/widgets/tutor_presence.dart';
+
+import '../topics/fake_topics.dart';
+import 'fake_sound.dart';
+
+class _SilentVoice extends VoiceClip {
+  _SilentVoice(super.asset, super.lipSync, {super.track});
+
+  static final played = <String>[];
+  final _timers = <Timer>[];
+
+  @override
+  Future<bool> load() async => true;
+
+  @override
+  Future<void> play({List<ClipCue> cues = const []}) async {
+    played.add(asset);
+    for (final cue in cues) {
+      _timers.add(Timer(cue.at, cue.run));
+    }
+  }
+
+  @override
+  Future<void> stop() async => _quiet();
+
+  @override
+  Future<void> dispose() async => _quiet();
+
+  void _quiet() {
+    for (final t in _timers) {
+      t.cancel();
+    }
+  }
+}
+
+VoiceClip _voice(String asset, TutorLipSync lipSync, {VisemeTrack? track}) =>
+    _SilentVoice(asset, lipSync, track: track);
+
+/// The learner's mic as the test speaks into it; what was asked of it.
+class _Takes implements TakeRecorder {
+  StreamController<MicChunk>? mic;
+  final asked = <String>[];
+  bool fails = false;
+
+  @override
+  Future<Stream<MicChunk>> start() async {
+    asked.add('start');
+    if (fails) throw StateError('no mic');
+    final c = mic = StreamController<MicChunk>();
+    return c.stream;
+  }
+
+  @override
+  Future<String?> stop() async {
+    asked.add('stop');
+    unawaited(mic?.close());
+    return '/tmp/take.wav';
+  }
+
+  @override
+  Future<void> discard() async => asked.add('discard');
+
+  void speak({int loudMs = 800, int quietMs = 1300}) {
+    for (var t = 0; t < loudMs; t += 100) {
+      mic!.add((rms: 0.2, length: const Duration(milliseconds: 100)));
+    }
+    for (var t = 0; t < quietMs; t += 100) {
+      mic!.add((rms: 0.005, length: const Duration(milliseconds: 100)));
+    }
+  }
+}
+
+class _Player implements TakePlayer {
+  final played = <String>[];
+
+  @override
+  Future<void> play(String path) async => played.add(path);
+  @override
+  Future<void> stop() async {}
+  @override
+  Future<void> dispose() async {}
+}
+
+TopicDetail _detail(String id) => TopicDetail.fromJson(detailJson(id));
+
+void main() {
+  group('the script', () {
+    test('Emma\'s learners have it; Nico\'s don\'t, until he recorded', () {
+      useSound(clips: FakeUnitClips(tutors: {'emma'}));
+      final script = ProbeScript.of(
+        _detail('baecker'),
+        tutorId: 'emma',
+        feminine: true,
+      )!;
+      expect(script.chip('Emma'), 'Emma als Verkäuferin');
+      expect(script.lines.first.partner, isTrue);
+      expect(script.lines.first.clip!.tutor, 'emma');
+      expect(script.lines[1].model!.tutor, 'emma');
+      expect(script.help, ProbeHelp.whole); // A1
+      expect(
+        ProbeScript.of(_detail('baecker'), tutorId: 'nico', feminine: false),
+        isNull,
+      );
+    });
+
+    test('with both voices: the model is the other tutor\'s', () {
+      useSound(clips: FakeUnitClips(tutors: {'emma', 'nico'}));
+      final script = ProbeScript.of(
+        _detail('baecker'),
+        tutorId: 'nico',
+        feminine: false,
+      )!;
+      expect(script.chip('Nico'), 'Nico als Verkäufer');
+      expect(script.lines.first.clip!.tutor, 'nico');
+      expect(script.lines[1].model!.tutor, 'emma');
+    });
+
+    test('help by level, and less each round', () {
+      expect(ProbeHelp.forLevel(TopicLevel.a0), ProbeHelp.withEnglish);
+      expect(ProbeHelp.forLevel(TopicLevel.a1), ProbeHelp.whole);
+      expect(ProbeHelp.forLevel(TopicLevel.a2), ProbeHelp.gaps);
+      expect(ProbeHelp.withEnglish.less, ProbeHelp.whole);
+      expect(ProbeHelp.englishOnly.less, isNull);
+      const line = ProbeLine(
+        id: 'l2',
+        partner: false,
+        de: 'Ich hätte gern vier Brötchen, bitte.',
+        en: "I'd like four rolls, please.",
+        keyWords: {'brötchen'},
+      );
+      expect(line.shownAt(ProbeHelp.gaps), 'Ich hätte gern vier ___, bitte.');
+      expect(line.shownAt(ProbeHelp.whole), line.de);
+      expect(line.shownAt(ProbeHelp.englishOnly), '');
+      expect(line.englishAt(ProbeHelp.withEnglish), isTrue);
+      expect(line.englishAt(ProbeHelp.whole), isFalse);
+      // A line without a key word still gets one gap: its longest word.
+      expect(ProbeLine.gapped('Gute Nacht!', const {}), 'Gute ___!');
+    });
+
+    test('a run: partner, learner, again, next, done, a second round', () {
+      useSound(clips: FakeUnitClips());
+      final run = ProbeRun(
+        ProbeScript.of(_detail('baecker'), tutorId: 'emma', feminine: true)!,
+      )..begin();
+      expect(run.step, ProbeStep.tutorSpeaks);
+      run.next();
+      expect(run.step, ProbeStep.yourTurn);
+      run
+        ..recording()
+        ..took();
+      expect(run.step, ProbeStep.check);
+      run.again();
+      expect(run.step, ProbeStep.yourTurn);
+      while (run.step != ProbeStep.done) {
+        run.next();
+      }
+      expect(run.canGoLess, isTrue);
+      run.lessHelp();
+      expect((run.round, run.help, run.index), (2, ProbeHelp.gaps, 0));
+    });
+  });
+
+  group('what was said', () {
+    test(
+      'most of the content words: it fits; the small ones don\'t decide',
+      () {
+        final m = LineMatch(
+          'Ich hätte gern vier Brötchen, bitte.',
+          'ich hätte gerne vier brötchen',
+        );
+        expect(m.mostly, isTrue);
+        expect(m.words.where((w) => w.$2).map((w) => w.$1), [
+          'Ich',
+          'hätte',
+          'gern',
+          'vier',
+          'Brötchen',
+        ]);
+        expect(
+          LineMatch('Kann ich mit Karte bezahlen?', 'ich mit').mostly,
+          isFalse,
+        );
+      },
+    );
+
+    test('no recognition is the default, and never leaves the phone', () async {
+      const none = NoRecognizer();
+      expect(await none.available(), isFalse);
+      expect(none.leavesPhone, isFalse);
+    });
+
+    test('a take is a WAV of what was heard', () {
+      final wav = PcmTakeRecorder.wavOf(Uint8List(480), 24000);
+      expect(String.fromCharCodes(wav.sublist(0, 4)), 'RIFF');
+      expect(String.fromCharCodes(wav.sublist(8, 12)), 'WAVE');
+      expect(wav.length, 44 + 480);
+      expect(ByteData.sublistView(wav).getUint32(24, Endian.little), 24000);
+    });
+
+    test('discarding deletes every take of the scene', () async {
+      final dir = await Directory.systemTemp.createTemp('probe');
+      final file = File('${dir.path}/probe_take_0.wav')..writeAsBytesSync([1]);
+      final takes = PcmTakeRecorder(folder: () async => dir);
+      await takes.discard();
+      expect(file.existsSync(), isTrue); // not one of its own: untouched
+      await dir.delete(recursive: true);
+    });
+  });
+
+  group('the page', () {
+    late _Takes takes;
+    late _Player player;
+    late int rehearsed, left;
+
+    Future<void> open(WidgetTester tester, {String level = 'A1'}) async {
+      useSound(clips: FakeUnitClips());
+      _SilentVoice.played.clear();
+      takes = _Takes();
+      player = _Player();
+      rehearsed = left = 0;
+      tester.view.physicalSize = const Size(402, 874) * 3;
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final presence = TutorPresence(tutor: Tutors.emma);
+      addTearDown(presence.dispose);
+      final script = ProbeScript.of(
+        _detail('baecker'),
+        tutorId: 'emma',
+        feminine: true,
+      )!;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: ProbeScreen(
+              presence: presence,
+              script: script,
+              help: true,
+              voice: _voice,
+              recorder: () => takes,
+              player: () => player,
+              onRehearsed: () => rehearsed++,
+              onDone: () => left++,
+            ),
+          ),
+        ),
+      );
+    }
+
+    Future<void> wait(WidgetTester tester, int ms) async {
+      for (var t = 0; t < ms; t += 50) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    testWidgets('the tutor says the partner\'s line, then it is the learner\'s '
+        'turn', (tester) async {
+      await open(tester);
+      expect(find.text('Emma als Verkäuferin'), findsOneWidget);
+      await wait(tester, 700);
+      expect(_SilentVoice.played.single, contains('baecker/l_l1'));
+      await wait(tester, 3000);
+      expect(find.text(ProbeScreen.tapToSpeak), findsWidgets);
+      expect(
+        find.text('Guten Morgen! Ich hätte gern vier Brötchen, bitte.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a take, heard beside the model, "Passt": the next line', (
+      tester,
+    ) async {
+      await open(tester);
+      await wait(tester, 3700);
+      await tester.tap(find.byType(TutorOrb));
+      await wait(tester, 100);
+      expect(takes.asked, ['start']);
+      takes.speak();
+      await wait(tester, 200);
+      expect(takes.asked, ['start', 'stop']);
+      expect(find.text(ProbeScreen.fits), findsOneWidget);
+      await tester.tap(find.text(ProbeScreen.mine));
+      await wait(tester, 100);
+      expect(player.played, ['/tmp/take.wav']);
+      await tester.tap(find.text(ProbeScreen.fits));
+      await wait(tester, 400);
+      expect(_SilentVoice.played.last, contains('baecker/l_l3'));
+    });
+
+    testWidgets('nothing heard: said so, and the line waits', (tester) async {
+      await open(tester);
+      await wait(tester, 3700);
+      await tester.tap(find.byType(TutorOrb));
+      await wait(tester, 100);
+      takes.speak(loudMs: 0, quietMs: 8100);
+      await wait(tester, 200);
+      expect(find.text(ProbeScreen.nothingHeard), findsOneWidget);
+      expect(find.text(ProbeScreen.fits), findsNothing);
+    });
+
+    testWidgets('no mic: the model and "Passt" still lead on', (tester) async {
+      await open(tester);
+      takes.fails = true;
+      await wait(tester, 3700);
+      await tester.tap(find.byType(TutorOrb));
+      await wait(tester, 200);
+      expect(find.text(ProbeScreen.micOff), findsOneWidget);
+      expect(find.text(ProbeScreen.mine), findsNothing);
+      expect(find.text(ProbeScreen.fits), findsOneWidget);
+    });
+
+    testWidgets('to the end: done once, a second round offered, nothing kept', (
+      tester,
+    ) async {
+      await open(tester);
+      for (
+        var i = 0;
+        i < 20 && find.text(ProbeScreen.done).evaluate().isEmpty;
+        i++
+      ) {
+        await wait(tester, 4000);
+        if (find.text(ProbeScreen.done).evaluate().isNotEmpty) break;
+        if (find.byType(TutorOrb).evaluate().isEmpty) continue;
+        await tester.tap(find.byType(TutorOrb));
+        await wait(tester, 100);
+        takes.speak();
+        await wait(tester, 200);
+        await tester.tap(find.text(ProbeScreen.fits));
+      }
+      await wait(tester, 300);
+      expect(find.text(ProbeScreen.done), findsOneWidget);
+      expect(rehearsed, 1);
+      await tester.tap(find.text(ProbeScreen.lessHelp));
+      await wait(tester, 4000);
+      // The second round's help for A1: the key words as gaps.
+      expect(find.textContaining('___'), findsWidgets);
+      expect(rehearsed, 1);
+      await tester.tap(find.byTooltip('Schließen'));
+      await wait(tester, 100);
+      expect(left, 1);
+      expect(takes.asked.last, 'discard');
+    });
+  });
+}

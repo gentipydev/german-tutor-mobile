@@ -1,0 +1,849 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../course/probe.dart';
+import '../course/probe_audio.dart';
+import '../course/unit_clips.dart';
+import '../course/unit_sound.dart';
+import '../live/mic_check.dart';
+import '../live/voice_clip.dart';
+import '../theme/app_tokens.dart';
+import '../theme/theme_context.dart';
+import '../widgets/answer_chip.dart';
+import '../widgets/continue_button.dart';
+import '../widgets/notebook/notebook_parts.dart';
+import '../widgets/spoken_language.dart';
+import '../widgets/spoken_text.dart';
+import '../widgets/tutor_character.dart';
+import '../widgets/tutor_orb.dart';
+import '../widgets/tutor_presence.dart';
+import '../widgets/tutor_stage.dart';
+import 'line_player.dart';
+
+/// Probe (the course, phase 3): a unit's dialogue as a scene with the
+/// tutor, from recordings: free, offline, no model. The tutor stands where
+/// every page has them (`TutorStage`, handed over unchanged), and a chip
+/// says who they play ("Emma als Verkäuferin"). They say the partner's
+/// lines (their recordings, their face speaking them, the words lit as they
+/// are said); the learner's line comes up as a card, with a speaker for its
+/// model and as much help as their level needs, and the orb is the
+/// microphone: a tap starts, a tap or a pause ends.
+///
+/// Then the learner hears their take beside the model and says themselves
+/// whether it fits ("Passt", "Nochmal"): that is the way without
+/// recognition, always there. Where a recogniser is ready on the phone
+/// ([recognizer]) the words it heard light up in the line: with most of the
+/// content words there a ring of light and the tutor's encouraging look,
+/// otherwise the reassuring look and "Nochmal?". Never a score, nothing
+/// red, no "falsch". The learner's takes never leave the phone and are
+/// deleted when the scene ends.
+///
+/// After the last line: a second round with less help is offered, never
+/// required; the station is done once the first round is through.
+class ProbeScreen extends StatefulWidget {
+  const ProbeScreen({
+    super.key,
+    required this.presence,
+    required this.script,
+    required this.onDone,
+    this.onRehearsed,
+    this.help = false,
+    this.recorder,
+    this.player,
+    this.recognizer = const NoRecognizer(),
+    this.voice,
+  });
+
+  /// The tutor, as the page before left them.
+  final TutorPresence presence;
+  final ProbeScript script;
+
+  /// The scene is left: back to Themen.
+  final VoidCallback onDone;
+
+  /// The first round is through: the unit's Probe station is done.
+  final VoidCallback? onRehearsed;
+
+  /// English help lines (A0–A1).
+  final bool help;
+
+  /// Records the learner's takes (tests: a stand-in); null: the device's.
+  final TakeRecorder Function()? recorder;
+
+  /// Plays a take; null: the device's.
+  final TakePlayer Function()? player;
+
+  /// Checks what was said; [NoRecognizer]: the learner rates their take.
+  final LineRecognizer recognizer;
+
+  /// Makes the clips the tutor's face speaks (tests: silent ones).
+  final VoiceMaker? voice;
+
+  /// The orb's words: what a tap does.
+  static const tapToSpeak = 'Tippen und sprechen';
+  static const tapToStop = 'Tippen zum Beenden';
+  static const fits = 'Passt';
+  static const again = 'Nochmal';
+  static const againAsk = 'Nochmal?';
+  static const mine = 'Mein Satz';
+  static const model = 'Vorbild';
+  static const done = 'Geschafft!';
+  static const doneEn = 'Done!';
+  static const lessHelp = 'Noch eine Runde, mit weniger Hilfe';
+  static const finish = 'Fertig';
+  static const nothingHeard = 'Nichts gehört. Noch einmal?';
+  static const micOff = 'Ohne Mikrofon: Vorbild anhören und mitsprechen.';
+
+  /// A pause this long after the learner spoke ends their take.
+  static const pause = Duration(milliseconds: 1200);
+
+  /// The longest take, and how long the orb waits for a first sound.
+  static const longest = Duration(seconds: 15);
+  static const waitsFor = Duration(seconds: 8);
+
+  /// Mic loudness (RMS) from which it counts as speech.
+  static const speech = 0.035;
+
+  @override
+  State<ProbeScreen> createState() => _ProbeScreenState();
+}
+
+class _ProbeScreenState extends State<ProbeScreen>
+    with SingleTickerProviderStateMixin {
+  late final ProbeRun _run = ProbeRun(widget.script);
+  late final TakeRecorder _recorder =
+      widget.recorder?.call() ?? PcmTakeRecorder();
+  late final TakePlayer _player = widget.player?.call() ?? DeviceTakePlayer();
+  TutorPresence get _nico => widget.presence;
+
+  final _gestures = StreamController<TutorGesture>.broadcast();
+  TutorMood _mood = TutorMood.attentive;
+  bool _talking = false;
+
+  /// The tutor's clips of the partner's lines (and, where they are the one
+  /// voice, the models), by line id: loaded before the mic ever opens.
+  final _clips = <String, VoiceClip>{};
+  final _loaded = <String, bool>{};
+
+  /// How many words of the line being said are lit.
+  final _lit = ValueNotifier<int>(0);
+
+  /// The line the tutor's face is saying, until it ends or is stopped.
+  Completer<void>? _saying;
+  final _micLevel = ValueNotifier<double>(0);
+  final _ripples = StreamController<void>.broadcast();
+
+  StreamSubscription<MicChunk>? _mic;
+  Timer? _limit;
+  Duration _quiet = Duration.zero,
+      _spoken = Duration.zero,
+      _heardFor = Duration.zero;
+  String? _take;
+  LineMatch? _match;
+  String? _note;
+  bool _leaving = false, _rehearsed = false, _ready = false;
+  int _turn = 0;
+
+  late final _light = AnimationController(
+    vsync: this,
+    duration: AppMotion.ring,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_prepare());
+  }
+
+  /// Every clip the face speaks is loaded first: loading sets the sound for
+  /// the whole app on iOS, which must never happen under an open mic.
+  Future<void> _prepare() async {
+    final make = widget.voice ?? VoiceClip.new;
+    for (final line in widget.script.lines) {
+      final clip = _faceClip(line);
+      if (clip == null) continue;
+      final voice = _clips[line.id] = make(clip.asset, _nico.lipSync);
+      _loaded[line.id] = await voice.load();
+      if (!mounted) return;
+    }
+    setState(() => _ready = true);
+    _run.begin();
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    if (mounted) _advance();
+  }
+
+  /// The clip of [line] that the tutor's face speaks: the partner's lines,
+  /// and the model of the learner's where it is in the tutor's own voice.
+  UnitClip? _faceClip(ProbeLine line) {
+    if (line.partner) return line.clip;
+    final model = line.model;
+    return model != null && model.tutor == widget.script.tutorId && model.face
+        ? model
+        : null;
+  }
+
+  void _advance() {
+    if (!mounted || _leaving) return;
+    _take = null;
+    _match = null;
+    _note = null;
+    switch (_run.step) {
+      case ProbeStep.tutorSpeaks:
+        unawaited(_sayPartner());
+      case ProbeStep.yourTurn:
+        setState(() => _mood = TutorMood.attentive);
+      case ProbeStep.done:
+        if (!_rehearsed) {
+          _rehearsed = true;
+          widget.onRehearsed?.call();
+        }
+        _gestures.add(TutorGesture.nod);
+        setState(() => _mood = TutorMood.encouraging);
+      case ProbeStep.recording || ProbeStep.check:
+        setState(() {});
+    }
+  }
+
+  /// The tutor says the partner's line, the words lit as they are heard;
+  /// then the next line.
+  Future<void> _sayPartner() async {
+    final line = _run.line!;
+    final turn = ++_turn;
+    _lit.value = 0;
+    setState(() => _mood = TutorMood.explaining);
+    await _speak(line, line.clip!);
+    if (!mounted || turn != _turn || _leaving) return;
+    await Future<void>.delayed(const Duration(milliseconds: 450));
+    if (!mounted || turn != _turn || _leaving) return;
+    _run.next();
+    _advance();
+  }
+
+  /// Plays [clip] of [line]: on the tutor's face where it has their frames
+  /// and loaded, else as sound alone; its words lit as they come.
+  Future<void> _speak(ProbeLine line, UnitClip clip) async {
+    final starts = clip.starts ?? const <int>[];
+    final cues = [
+      for (final (i, at) in starts.indexed)
+        ClipCue(
+          Duration(
+            milliseconds: (at - SpokenProgressLead.ms).clamp(0, 1 << 30),
+          ),
+          () {
+            if (mounted) _lit.value = i + 1;
+          },
+        ),
+    ];
+    final voice = _clips[line.id];
+    if (voice != null && (_loaded[line.id] ?? false) && clip.face) {
+      if (_saying case final s? when !s.isCompleted) s.complete();
+      final done = _saying = Completer<void>();
+      setState(() => _talking = true);
+      await voice.play(
+        cues: [
+          ...cues,
+          ClipCue(clip.length, () {
+            if (!done.isCompleted) done.complete();
+          }),
+        ],
+      );
+      // Its end cue completes it; a stop does too ([_stopVoices]).
+      final stall = Timer(clip.length + const Duration(seconds: 2), () {
+        if (!done.isCompleted) done.complete();
+      });
+      await done.future;
+      stall.cancel();
+      if (identical(_saying, done)) _saying = null;
+      if (mounted) setState(() => _talking = false);
+    } else {
+      await UnitSound.current.play(clip, cues: cues);
+    }
+    if (mounted) _lit.value = 1 << 20;
+  }
+
+  /// The model of the learner's line: in the tutor's face where it is their
+  /// voice, else heard (the other tutor's voice).
+  Future<void> _playModel() async {
+    final line = _run.line;
+    final model = line?.model;
+    if (line == null || model == null || _run.step == ProbeStep.recording) {
+      return;
+    }
+    unawaited(HapticFeedback.selectionClick());
+    await _player.stop();
+    _lit.value = 0;
+    await _speak(line, model);
+  }
+
+  Future<void> _playTake() async {
+    final take = _take;
+    if (take == null) return;
+    unawaited(HapticFeedback.selectionClick());
+    await _stopVoices();
+    await _player.play(take);
+  }
+
+  Future<void> _stopVoices() async {
+    final saying = _saying;
+    _saying = null;
+    if (saying != null && !saying.isCompleted) saying.complete();
+    for (final clip in _clips.values) {
+      await clip.stop();
+    }
+    await UnitSound.current.stop();
+    if (mounted && _talking) setState(() => _talking = false);
+  }
+
+  // ---- The orb: the microphone ------------------------------------------------
+
+  void _onOrb() {
+    switch (_run.step) {
+      case ProbeStep.yourTurn || ProbeStep.check:
+        unawaited(_record());
+      case ProbeStep.recording:
+        unawaited(_endTake());
+      case ProbeStep.tutorSpeaks || ProbeStep.done:
+        break;
+    }
+  }
+
+  Future<void> _record() async {
+    await _stopVoices();
+    await _player.stop();
+    final turn = ++_turn;
+    try {
+      final stream = await _recorder.start();
+      if (!mounted || turn != _turn || _leaving) {
+        await _recorder.stop();
+        return;
+      }
+      unawaited(HapticFeedback.lightImpact());
+      _quiet = _spoken = _heardFor = Duration.zero;
+      setState(() {
+        _run.recording();
+        _note = null;
+        _mood = TutorMood.attentive;
+      });
+      _limit = Timer(ProbeScreen.longest, () => unawaited(_endTake()));
+      _mic = stream.listen(_hear, onDone: () => unawaited(_endTake()));
+    } catch (e) {
+      // No mic (not allowed, or taken): the scene goes on without a take.
+      debugPrint('ProbeScreen: the mic did not open: $e');
+      if (!mounted) return;
+      setState(() {
+        _run.took();
+        _take = null;
+        _note = ProbeScreen.micOff;
+      });
+    }
+  }
+
+  /// One piece of the mic: the orb follows the voice; a pause after speech
+  /// ends the take, and so does a long wait with nothing heard.
+  void _hear(MicChunk chunk) {
+    _micLevel.value = ((chunk.rms - 0.01) * 8).clamp(0.0, 1.0);
+    _heardFor += chunk.length;
+    if (chunk.rms >= ProbeScreen.speech) {
+      _spoken += chunk.length;
+      _quiet = Duration.zero;
+    } else {
+      _quiet += chunk.length;
+    }
+    final paused =
+        _spoken > const Duration(milliseconds: 250) &&
+        _quiet >= ProbeScreen.pause;
+    final nothing =
+        _spoken == Duration.zero && _heardFor >= ProbeScreen.waitsFor;
+    if (paused || nothing) unawaited(_endTake());
+  }
+
+  Future<void> _endTake() async {
+    if (_run.step != ProbeStep.recording) return;
+    _limit?.cancel();
+    final mic = _mic;
+    _mic = null;
+    unawaited(mic?.cancel());
+    _micLevel.value = 0;
+    final heard = _spoken > const Duration(milliseconds: 250);
+    final take = await _recorder.stop();
+    if (!mounted) return;
+    if (!heard) {
+      setState(() {
+        _run.again();
+        _note = ProbeScreen.nothingHeard;
+      });
+      return;
+    }
+    setState(() {
+      _take = take;
+      _run.took();
+      _mood = TutorMood.attentive;
+    });
+  }
+
+  /// "Passt": a nod, then the next line.
+  void _fits() {
+    unawaited(HapticFeedback.lightImpact());
+    _gestures.add(TutorGesture.nod);
+    unawaited(_light.forward(from: 0));
+    _run.next();
+    _advance();
+  }
+
+  void _again() {
+    unawaited(HapticFeedback.selectionClick());
+    setState(() {
+      _run.again();
+      _take = null;
+      _match = null;
+      _mood = TutorMood.reassuring;
+    });
+  }
+
+  void _oneMoreRound() {
+    unawaited(HapticFeedback.selectionClick());
+    _run.lessHelp();
+    _advance();
+  }
+
+  Future<void> _leave() async {
+    if (_leaving) return;
+    _leaving = true;
+    _turn++;
+    _limit?.cancel();
+    unawaited(_mic?.cancel());
+    await _stopVoices();
+    await _player.stop();
+    await _recorder.discard();
+    widget.onDone();
+  }
+
+  @override
+  void dispose() {
+    _turn++;
+    final saying = _saying;
+    if (saying != null && !saying.isCompleted) saying.complete();
+    _limit?.cancel();
+    unawaited(_mic?.cancel());
+    // Nothing recorded stays: the takes go with the scene.
+    unawaited(_recorder.discard());
+    unawaited(_player.dispose());
+    for (final clip in _clips.values) {
+      unawaited(clip.dispose());
+    }
+    _gestures.close();
+    _ripples.close();
+    _lit.dispose();
+    _micLevel.dispose();
+    _light.dispose();
+    super.dispose();
+  }
+
+  // ---- The page -----------------------------------------------------------------
+
+  OrbState get _orb => switch (_run.step) {
+    ProbeStep.recording => OrbState.listening,
+    ProbeStep.yourTurn || ProbeStep.check => OrbState.inviting,
+    _ => OrbState.idle,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final tutor = _nico.tutor;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_leave());
+      },
+      child: TutorStage(
+        bandRises: true,
+        top: _TopRow(
+          chip: widget.script.chip(tutor.name),
+          onClose: () => unawaited(_leave()),
+        ),
+        nico: TutorCharacter(
+          key: _nico.face,
+          figure: tutor.figure,
+          talking: _talking,
+          mood: _mood,
+          gestures: _gestures.stream,
+          look: _nico.look,
+          lipSync: _nico.lipSync,
+          calm: true,
+          handingOver: _leaving,
+        ),
+        band: _ready ? _band(context) : const SizedBox.shrink(),
+      ),
+    );
+  }
+
+  Widget _band(BuildContext context) {
+    final line = _run.line;
+    final step = _run.step;
+    if (step == ProbeStep.done || line == null) return _doneBand(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (line.partner)
+            _PartnerLine(line: line, lit: _lit, help: widget.help)
+          else
+            _LearnerCard(
+              line: line,
+              help: _run.help,
+              helpLines: widget.help,
+              match: _match,
+              light: _light,
+              onModel: step == ProbeStep.recording ? null : _playModel,
+            ),
+          const SizedBox(height: Space.md),
+          if (!line.partner) ...[
+            TutorOrb(
+              state: _orb,
+              label: step == ProbeStep.recording
+                  ? ProbeScreen.tapToStop
+                  : ProbeScreen.tapToSpeak,
+              onTap: _onOrb,
+              level: _micLevel,
+              ripples: _ripples.stream,
+            ),
+            const SizedBox(height: Space.xs),
+            _checkRow(context, step),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _checkRow(BuildContext context, ProbeStep step) {
+    final note = _note;
+    if (step != ProbeStep.check) {
+      return SizedBox(
+        height: 104,
+        child: Center(
+          child: GermanText(
+            note ??
+                (step == ProbeStep.recording
+                    ? ProbeScreen.tapToStop
+                    : ProbeScreen.tapToSpeak),
+            textAlign: TextAlign.center,
+            style: context.text.bodyMedium?.copyWith(
+              color: context.colors.onSurfaceVariant,
+            ),
+          ),
+        ),
+      );
+    }
+    final unsure = _match != null && !_match!.mostly;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 104),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (_take == null && note != null)
+            GermanText(
+              note,
+              textAlign: TextAlign.center,
+              style: context.text.bodySmall?.copyWith(
+                color: context.colors.onSurfaceVariant,
+              ),
+            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (_take != null)
+                _SmallButton(
+                  icon: Icons.play_arrow_rounded,
+                  text: ProbeScreen.mine,
+                  onPressed: () => unawaited(_playTake()),
+                ),
+              const SizedBox(width: Space.sm),
+              _SmallButton(
+                icon: Icons.volume_up_rounded,
+                text: ProbeScreen.model,
+                onPressed: () => unawaited(_playModel()),
+              ),
+            ],
+          ),
+          const SizedBox(height: Space.xs),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              TextButton(
+                onPressed: _again,
+                child: Semantics(
+                  attributedLabel: german(
+                    unsure ? ProbeScreen.againAsk : ProbeScreen.again,
+                  ),
+                  excludeSemantics: true,
+                  child: Text(
+                    unsure ? ProbeScreen.againAsk : ProbeScreen.again,
+                  ),
+                ),
+              ),
+              const SizedBox(width: Space.md),
+              ContinueButton(text: ProbeScreen.fits, onPressed: _fits),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _doneBand(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        GermanText(ProbeScreen.done, style: context.text.headlineSmall),
+        if (widget.help) const HelpLine(ProbeScreen.doneEn),
+        const SizedBox(height: Space.md),
+        if (_run.canGoLess)
+          TextButton(
+            onPressed: _oneMoreRound,
+            child: Semantics(
+              attributedLabel: german(ProbeScreen.lessHelp),
+              excludeSemantics: true,
+              child: const Text(ProbeScreen.lessHelp),
+            ),
+          ),
+        const SizedBox(height: Space.xs),
+        ContinueButton(
+          text: ProbeScreen.finish,
+          onPressed: () => unawaited(_leave()),
+        ),
+        const SizedBox(height: Space.md),
+      ],
+    ),
+  );
+}
+
+/// How far ahead of its sound a word lights (as the sign-in's captions).
+abstract final class SpokenProgressLead {
+  static const ms = 80;
+}
+
+/// The chip that says who the tutor plays, and the way out.
+class _TopRow extends StatelessWidget {
+  const _TopRow({required this.chip, required this.onClose});
+
+  final String chip;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final glass = AnswerChip.colorsFor(selected: false, scheme: context.colors);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: Space.md),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: Space.sm + 4,
+              vertical: Space.xs + 2,
+            ),
+            decoration: ShapeDecoration(
+              color: glass.fill,
+              shape: StadiumBorder(
+                side: BorderSide(color: glass.edge, width: glass.edgeWidth),
+              ),
+            ),
+            child: GermanText(chip, style: context.text.labelLarge),
+          ),
+          const Spacer(),
+          IconButton(
+            tooltip: 'Schließen',
+            onPressed: onClose,
+            icon: const Icon(Icons.close_rounded),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The partner's line as the tutor says it, its words lit as heard.
+class _PartnerLine extends StatelessWidget {
+  const _PartnerLine({
+    required this.line,
+    required this.lit,
+    required this.help,
+  });
+
+  final ProbeLine line;
+  final ValueListenable<int> lit;
+  final bool help;
+
+  @override
+  Widget build(BuildContext context) => _ComeIn(
+    key: ValueKey('partner-${line.id}'),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Semantics(
+          attributedLabel: german(line.de),
+          excludeSemantics: true,
+          child: SpokenText(
+            line.de,
+            said: lit,
+            textAlign: TextAlign.center,
+            style: context.text.titleMedium,
+          ),
+        ),
+        if (help && line.en.isNotEmpty)
+          HelpLine(line.en, textAlign: TextAlign.center),
+        const SizedBox(height: 104 + OrbSize.diameter + Space.md),
+      ],
+    ),
+  );
+}
+
+/// The learner's line as a card: as much of it as their help shows, its
+/// English where that helps, a speaker for its model; with a recogniser,
+/// the words it heard lit, and a ring of light when most of them were.
+class _LearnerCard extends StatelessWidget {
+  const _LearnerCard({
+    required this.line,
+    required this.help,
+    required this.helpLines,
+    required this.light,
+    this.match,
+    this.onModel,
+  });
+
+  final ProbeLine line;
+  final ProbeHelp help;
+  final bool helpLines;
+  final LineMatch? match;
+  final Animation<double> light;
+  final VoidCallback? onModel;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = line.shownAt(help);
+    final english =
+        line.englishAt(help) || (helpLines && help != ProbeHelp.gaps);
+    return _ComeIn(
+      key: ValueKey('learner-${line.id}-${help.name}'),
+      child: NotebookCard(
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (shown.isNotEmpty)
+                    Semantics(
+                      attributedLabel: german(shown.replaceAll('___', '…')),
+                      excludeSemantics: true,
+                      child: _Lit(text: shown, match: match),
+                    ),
+                  if (english && line.en.isNotEmpty) HelpLine(line.en),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: 'Vorbild anhören',
+              onPressed: onModel,
+              icon: const Icon(Icons.volume_up_rounded),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A line with the words a recogniser heard lit (in the success colour,
+/// never anything red for the rest).
+class _Lit extends StatelessWidget {
+  const _Lit({required this.text, this.match});
+
+  final String text;
+  final LineMatch? match;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = context.text.titleMedium;
+    final m = match;
+    if (m == null) return Text(text, style: style);
+    final heard = {
+      for (final (w, on) in m.words)
+        if (on) w,
+    };
+    return Text.rich(
+      TextSpan(
+        children: [
+          for (final part in text.split(' ')) ...[
+            TextSpan(
+              text: part,
+              style:
+                  heard.contains(
+                    part.replaceAll(
+                      RegExp(r'[^\p{L}\p{N}]', unicode: true),
+                      '',
+                    ),
+                  )
+                  ? style?.copyWith(color: context.tutorColors.success)
+                  : style,
+            ),
+            const TextSpan(text: ' '),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _SmallButton extends StatelessWidget {
+  const _SmallButton({required this.icon, required this.text, this.onPressed});
+
+  final IconData icon;
+  final String text;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton.icon(
+    onPressed: onPressed,
+    icon: Icon(icon, size: 18),
+    style: OutlinedButton.styleFrom(
+      side: BorderSide(color: context.colors.outlineVariant, width: 0.75),
+      visualDensity: VisualDensity.compact,
+    ),
+    label: Semantics(
+      attributedLabel: german(text),
+      excludeSemantics: true,
+      child: Text(text),
+    ),
+  );
+}
+
+/// Comes in from a little below with the one settling curve (at once with
+/// reduce motion): each new line of the scene.
+class _ComeIn extends StatelessWidget {
+  const _ComeIn({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (context.reduceMotion) return child;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: AppMotion.enter,
+      curve: AppMotion.settle,
+      builder: (context, t, child) => Opacity(
+        opacity: t.clamp(0.0, 1.0),
+        child: Transform.translate(
+          offset: Offset(0, 12 * (1 - t)),
+          child: child,
+        ),
+      ),
+      child: child,
+    );
+  }
+}

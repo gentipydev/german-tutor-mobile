@@ -8,6 +8,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:sensors_plus/sensors_plus.dart' show AccelerometerEvent;
 
 import '../course/allowance.dart';
+import '../course/probe.dart';
+import '../course/probe_audio.dart';
+import '../course/station.dart';
 import '../course/sprechzeit.dart';
 import '../course/today.dart';
 import '../course/course_switches.dart';
@@ -28,6 +31,7 @@ import '../placement/placement_record.dart';
 import '../settings/settings_store.dart';
 import '../topics/topic_models.dart';
 import '../topics/topic_store.dart';
+import '../screens/probe_screen.dart';
 import '../screens/live_tutor_screen.dart';
 import '../screens/mic_screen.dart';
 import '../screens/notebook_screen.dart';
@@ -223,6 +227,9 @@ class GateHooks {
     this.placementRandom,
     this.topicsRandom,
     this.cheatSheetStore,
+    this.takes,
+    this.takePlayer,
+    this.recognizer,
     this.course,
     this.today = const NextStationToday(),
   });
@@ -255,6 +262,12 @@ class GateHooks {
 
   /// Where the device keeps a learner's Spickzettel choice.
   final ChoiceStore? cheatSheetStore;
+
+  /// Probe's microphone, the player of the learner's takes, and the
+  /// recogniser (tests: stand-ins; null: the device's, and none).
+  final TakeRecorder Function()? takes;
+  final TakePlayer Function()? takePlayer;
+  final LineRecognizer? recognizer;
 
   /// Who gets the course (tests); null: as the backend said with the
   /// start-up call.
@@ -393,6 +406,9 @@ class _AuthGateState extends State<AuthGate> {
   /// That conversation is the topic's Sprechzeit (the course): a role play
   /// with one goal and a time limit.
   bool _callMission = false;
+
+  /// Probe shows: a unit's dialogue spoken with the tutor (the course).
+  ProbeScript? _probe;
 
   /// The learner's level, for the mic page's English: their onboarding
   /// answer, or the backend's.
@@ -933,6 +949,33 @@ class _AuthGateState extends State<AuthGate> {
     _endHandOver();
   }
 
+  /// "Probe mit Emma" on a unit's Fertig: the topics page goes, and the
+  /// tutor comes onto their stage to play the scene.
+  void _rehearse(Topic topic) {
+    final detail = _topicsStore?.detailOf(topic.id);
+    if (!_topics || !mounted || detail == null) return;
+    final script = ProbeScript.of(
+      detail,
+      tutorId: _tutor.id,
+      feminine: _tutor.gender == TutorGender.female,
+    );
+    if (script == null) return;
+    _nico.handedOverPlace = null;
+    setState(() {
+      _topics = false;
+      _probe = script;
+    });
+    _endHandOver();
+  }
+
+  /// The scene is left: back to Themen, at the unit.
+  void _closeProbe() {
+    final topic = _probe?.topicId;
+    if (!mounted || topic == null) return;
+    setState(() => _probe = null);
+    _openTopics(at: topic);
+  }
+
   /// A call with limits ended: what is left today, and the unit's
   /// Sprechzeit mark (the backend sets it), are asked again.
   void _callEnded() {
@@ -961,6 +1004,7 @@ class _AuthGateState extends State<AuthGate> {
     tutorId: _tutor.id,
     tutorName: _tutor.name,
     onSprechzeit: _sprechzeit,
+    onProbe: _rehearse,
     allowance: () => _allowance,
     offline: () => _topicsStore?.error?.kind == ApiFailure.offline,
   );
@@ -972,6 +1016,7 @@ class _AuthGateState extends State<AuthGate> {
     _topicsAt = null;
     _callTopic = null;
     _callMission = false;
+    _probe = null;
     final store = _topicsStore;
     _topicsStore = null;
     if (store != null) {
@@ -1247,6 +1292,22 @@ class _AuthGateState extends State<AuthGate> {
             onClose: _closeSettings,
             onSwitchTutor: choice == null ? null : _openChoice,
             onSignOut: _signOut,
+          );
+        } else if (_probe != null && session != null && !_leaving) {
+          final script = _probe!;
+          page = ProbeScreen(
+            key: ValueKey('probe-${script.topicId}'),
+            presence: _nico,
+            script: script,
+            help: _level == CefrLevel.a0 || _level == CefrLevel.a1,
+            voice: widget.hooks.voice,
+            recorder: widget.hooks.takes,
+            player: widget.hooks.takePlayer,
+            recognizer: widget.hooks.recognizer ?? const NoRecognizer(),
+            onRehearsed: () => unawaited(
+              _topicsStore?.stationDone(script.topicId, Station.probe),
+            ),
+            onDone: _closeProbe,
           );
         } else if (AuthGate.showsTopics(
           open: _topics,
