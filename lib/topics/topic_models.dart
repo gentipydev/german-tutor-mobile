@@ -1,16 +1,22 @@
 /// What the backend's topic routes return (`/v1/topics…`, the content set
-/// `topics.v2`): the topics, one topic's steps, a learner's results.
-/// Immutable values; every `fromJson` ignores keys it doesn't know.
+/// `topics.v3`): the topics, one topic's steps, a learner's results and the
+/// stations they have done. Immutable values; every `fromJson` ignores keys
+/// it doesn't know.
 ///
 /// A topic is one of two formats ([TopicFormat]): a training (A0–A2: its
-/// words, a dialogue, exercises) or the preparation of a conversation
-/// ("Gespräch vorbereiten", B1–C2: a text, expressions, exercises, the
-/// arguments for both sides). A step the app can't show (a kind it doesn't
-/// know, or one that's incomplete) makes the whole topic unreadable
-/// ([FormatException]): half a training would score wrong. A drawing the
-/// app doesn't know is simply not drawn.
+/// words, a dialogue, exercises; as a unit of the course it has [TopicCourse]
+/// too) or the preparation of a conversation ("Gespräch vorbereiten", B1–C2:
+/// a text, expressions, exercises, the arguments for both sides).
+///
+/// A step of a kind the app doesn't know is left out (the course, 2026-12-17:
+/// a unit gains stations as the app learns them, and a go scores the
+/// questions it showed; the backend takes any total from the classic count
+/// to the whole one). A step of a kind it knows that is incomplete still
+/// makes the whole topic unreadable ([FormatException]). A drawing the app
+/// doesn't know is simply not drawn.
 library;
 
+import '../course/station.dart';
 import '../learner/learner_profile.dart';
 
 typedef Json = Map<String, dynamic>;
@@ -198,6 +204,80 @@ class TopicProgress {
   }
 }
 
+/// One thing a mission asks the learner to say, and its English.
+typedef MissionPhrase = ({String de, String en});
+
+/// A unit's Sprechzeit: who the tutor plays, the situation as the learner
+/// reads it, three things to try, and the sentence the tutor sets the scene
+/// with. The role and the scene come in the form a masculine and a feminine
+/// tutor says them.
+class TopicMission {
+  const TopicMission({
+    required this.roleM,
+    required this.roleF,
+    required this.roleEn,
+    required this.situationDe,
+    required this.situationEn,
+    required this.phrases,
+    required this.openingM,
+    required this.openingF,
+  });
+
+  factory TopicMission.fromJson(Json json) {
+    final role = json['role'], situation = json['situation'];
+    final opening = json['opening'];
+    if (role is! Json || situation is! Json || opening is! Json) {
+      throw FormatException('a mission without its parts', json);
+    }
+    return TopicMission(
+      roleM: _need(role, 'm'),
+      roleF: _need(role, 'f'),
+      roleEn: _text(role, 'en'),
+      situationDe: _need(situation, 'de'),
+      situationEn: _text(situation, 'en'),
+      phrases: [
+        for (final p in _list(json, 'phrases'))
+          (de: _need(p, 'de'), en: _text(p, 'en')),
+      ],
+      openingM: _need(opening, 'm'),
+      openingF: _need(opening, 'f'),
+    );
+  }
+
+  final String roleM, roleF, roleEn;
+  final String situationDe, situationEn;
+  final List<MissionPhrase> phrases;
+  final String openingM, openingF;
+
+  /// Who the tutor plays ("Kellnerin"), for a [feminine] tutor or not.
+  String role({required bool feminine}) => feminine ? roleF : roleM;
+}
+
+/// A topic as a unit of the course: its place in its level (1 is the
+/// first), and its mission.
+class TopicCourse {
+  const TopicCourse({required this.unit, required this.mission});
+
+  /// Null for a topic outside the course (or a `course` this app can't
+  /// read: the topic is then simply no unit).
+  static TopicCourse? maybe(Object? json) {
+    if (json is! Json) return null;
+    try {
+      return TopicCourse(
+        unit: _int(json, 'unit'),
+        mission: TopicMission.fromJson(json['mission'] as Json),
+      );
+    } on FormatException {
+      return null;
+    } on TypeError {
+      return null;
+    }
+  }
+
+  final int unit;
+  final TopicMission mission;
+}
+
 /// A topic as the list shows it.
 class Topic {
   const Topic({
@@ -213,28 +293,60 @@ class Topic {
     required this.questions,
     this.format = TopicFormat.training,
     this.progress,
+    this.course,
+    this.stations = const [],
+    this.reported = const {},
   });
 
   /// [FormatException] for a format this app doesn't know.
-  factory Topic.fromJson(Json json) => Topic(
-    id: _need(json, 'id'),
-    level: TopicLevel.fromWire(json['level']) ?? TopicLevel.a1,
-    format:
+  factory Topic.fromJson(Json json) {
+    final format =
         TopicFormat.parse(json['format']) ??
-        (throw FormatException('a format the app can\'t show', json)),
-    titleDe: _need(json, 'title_de'),
-    titleEn: _text(json, 'title_en'),
-    blurbDe: _text(json, 'blurb_de'),
-    blurbEn: _text(json, 'blurb_en'),
-    drawing: _text(json, 'drawing'),
-    minutes: _int(json, 'minutes'),
-    stepCount: _int(json, 'step_count'),
-    questions: _int(json, 'questions'),
-    progress: switch (json['progress']) {
-      final Json p => TopicProgress.fromJson(p),
-      _ => null,
-    },
-  );
+        (throw FormatException('a format the app can\'t show', json));
+    return Topic(
+      id: _need(json, 'id'),
+      level: TopicLevel.fromWire(json['level']) ?? TopicLevel.a1,
+      format: format,
+      titleDe: _need(json, 'title_de'),
+      titleEn: _text(json, 'title_en'),
+      blurbDe: _text(json, 'blurb_de'),
+      blurbEn: _text(json, 'blurb_en'),
+      drawing: _text(json, 'drawing'),
+      minutes: _int(json, 'minutes'),
+      stepCount: _int(json, 'step_count'),
+      questions: _int(json, 'questions'),
+      progress: switch (json['progress']) {
+        final Json p => TopicProgress.fromJson(p),
+        _ => null,
+      },
+      course: TopicCourse.maybe(json['course']),
+      stations: _stationsOf(json['steps'], format),
+      reported: _reported(json['stations']),
+    );
+  }
+
+  /// The stations of the steps this app shows, in order; without the steps
+  /// at hand (an older backend's list), what the format always has.
+  static List<Station> _stationsOf(Object? steps, TopicFormat format) {
+    if (steps is! List) {
+      return format == TopicFormat.prepare
+          ? Station.ofPreparation
+          : Station.ofTraining;
+    }
+    final out = <Station>[];
+    for (final step in steps) {
+      if (step is! Json || !TopicStep.shows(step['kind'])) continue;
+      final station = Station.ofKind(step['kind']);
+      if (station != null && !out.contains(station)) out.add(station);
+    }
+    return List.unmodifiable(out);
+  }
+
+  /// The stations the backend lists as done (`stations`: each with when).
+  static Set<Station> _reported(Object? json) => {
+    if (json is Map)
+      for (final key in json.keys) ?Station.fromWire(key),
+  };
 
   final String id;
   final TopicLevel level;
@@ -244,25 +356,68 @@ class Topic {
   /// Its drawing's id (`TopicDrawings`); one the app doesn't know draws
   /// nothing.
   final String drawing;
+
+  /// [stepCount] and [questions] are the backend's counts of the whole
+  /// topic; a go counts the steps this app shows (`TopicDetail.questions`).
   final int minutes, stepCount, questions;
 
   /// The learner's; null until they finish it once.
   final TopicProgress? progress;
 
-  Topic withProgress(TopicProgress? progress) => Topic(
-    id: id,
-    level: level,
-    format: format,
-    titleDe: titleDe,
-    titleEn: titleEn,
-    blurbDe: blurbDe,
-    blurbEn: blurbEn,
-    drawing: drawing,
-    minutes: minutes,
-    stepCount: stepCount,
-    questions: questions,
-    progress: progress,
-  );
+  /// As a unit of the course (A0–A2); null for a topic outside it.
+  final TopicCourse? course;
+
+  /// Its stations, in order: those its steps make up in this app.
+  final List<Station> stations;
+
+  /// The stations the learner has reported done (the backend's, and the
+  /// phone's own still on their way).
+  final Set<Station> reported;
+
+  /// The stations done: those reported, and what a training's result
+  /// stands for by itself ([Station.carried]: what a learner did before the
+  /// course stays done).
+  Set<Station> get done => {
+    ...reported,
+    if (format == TopicFormat.training && progress != null) ...Station.carried,
+  };
+
+  /// The first station still to do, in order; null once all are done.
+  Station? get next {
+    final done = this.done;
+    for (final station in stations) {
+      if (!done.contains(station)) return station;
+    }
+    return null;
+  }
+
+  /// Whether it is finished: every one of its stations done (a unit's
+  /// Wörter to Grammatik; a preparation's every step, none skipped).
+  bool get finished => stations.isNotEmpty && next == null;
+
+  Topic _with({TopicProgress? Function()? progress, Set<Station>? reported}) =>
+      Topic(
+        id: id,
+        level: level,
+        format: format,
+        titleDe: titleDe,
+        titleEn: titleEn,
+        blurbDe: blurbDe,
+        blurbEn: blurbEn,
+        drawing: drawing,
+        minutes: minutes,
+        stepCount: stepCount,
+        questions: questions,
+        progress: progress == null ? this.progress : progress(),
+        course: course,
+        stations: stations,
+        reported: reported ?? this.reported,
+      );
+
+  Topic withProgress(TopicProgress? progress) =>
+      _with(progress: () => progress);
+
+  Topic withReported(Set<Station> reported) => _with(reported: reported);
 
   /// Whether its English help lines show, when the learner's level gets
   /// them ([help], A0–A1): an A0 topic always has them; a preparation for a
@@ -309,6 +464,7 @@ class TopicWord {
     required this.de,
     required this.pos,
     required this.en,
+    this.id,
     this.article,
     this.plural,
     this.drawing,
@@ -316,6 +472,7 @@ class TopicWord {
   });
 
   factory TopicWord.fromJson(Json json) => TopicWord(
+    id: _maybe(json, 'id'),
     de: _need(json, 'de'),
     pos: _text(json, 'pos'),
     en: _need(json, 'en'),
@@ -336,6 +493,10 @@ class TopicWord {
 
   final String de, pos, en;
   final String? article, plural;
+
+  /// Its id within its topic: what its recording is named after; null for
+  /// a word without one (content from before the course).
+  final String? id;
 
   /// Its drawing's id (`WordDrawings`); null, or one the app doesn't know:
   /// no drawing.
@@ -373,6 +534,29 @@ sealed class TopicStep {
 
   /// How many of the learner's answers it scores.
   int get questions;
+
+  /// The kinds this app shows. A step of any other kind is left out
+  /// ([maybe]); the course's (listen, hear_pick, hear_build, hear_word,
+  /// grammar) join as the app learns them.
+  static const shown = {
+    'words',
+    'dialogue',
+    'gap',
+    'build',
+    'article',
+    'match',
+    'reading',
+    'expressions',
+    'choice',
+    'argue',
+  };
+
+  static bool shows(Object? kind) => shown.contains(kind);
+
+  /// The step, or null for one of a kind this app doesn't show.
+  /// [FormatException] for one it shows that is incomplete.
+  static TopicStep? maybe(Json json) =>
+      shows(json['kind']) ? fromJson(json) : null;
 
   static TopicStep fromJson(Json json) => switch (json['kind']) {
     'words' => WordsStep([
@@ -437,7 +621,13 @@ typedef Reply = ({String de, String en});
 /// A line of the dialogue: the partner's, the learner's own, or a point
 /// where the learner picks a reply ([choices], the right one first).
 class DialogueLine {
-  const DialogueLine({required this.partner, this.de, this.en, this.choices});
+  const DialogueLine({
+    required this.partner,
+    this.id,
+    this.de,
+    this.en,
+    this.choices,
+  });
 
   factory DialogueLine.fromJson(Json json) {
     final partner = json['who'] == 'partner';
@@ -451,6 +641,7 @@ class DialogueLine {
       throw FormatException('a line that says nothing', json);
     }
     return DialogueLine(
+      id: _maybe(json, 'id'),
       partner: partner,
       de: _maybe(json, 'de'),
       en: _maybe(json, 'en'),
@@ -459,6 +650,9 @@ class DialogueLine {
   }
 
   final bool partner;
+
+  /// Its id within its dialogue: what its recording is named after.
+  final String? id;
   final String? de, en;
   final List<Reply>? choices;
 
@@ -716,7 +910,7 @@ class TopicDetail {
   });
 
   factory TopicDetail.fromJson(Json json) {
-    final steps = [for (final s in _list(json, 'steps')) TopicStep.fromJson(s)];
+    final steps = [for (final s in _list(json, 'steps')) ?TopicStep.maybe(s)];
     final topic = Topic.fromJson(json);
     final detail = TopicDetail(
       topic: topic,
@@ -730,9 +924,9 @@ class TopicDetail {
           '$w',
       },
     );
-    if (steps.isEmpty || detail.questions != topic.questions) {
-      throw FormatException('steps and questions disagree', json);
-    }
+    // (Its questions are those of the steps shown: the backend's count is
+    // the whole topic's, with the kinds this app leaves out.)
+    if (steps.isEmpty) throw FormatException('a topic without steps', json);
     return detail;
   }
 
@@ -751,6 +945,31 @@ class TopicDetail {
   bool get helps => topic.helpWith(help);
 
   int get questions => steps.fold(0, (n, s) => n + s.questions);
+
+  /// The station each step belongs to, step by step.
+  List<Station> get stationOfStep => [
+    for (final s in steps) Station.ofKind(kindOf(s))!,
+  ];
+
+  /// The first step of [station]; null if the topic has none.
+  int? firstStepOf(Station station) {
+    final at = stationOfStep.indexOf(station);
+    return at < 0 ? null : at;
+  }
+
+  /// A step's kind, as the backend names it.
+  static String kindOf(TopicStep step) => switch (step) {
+    WordsStep() => 'words',
+    DialogueStep() => 'dialogue',
+    GapStep() => 'gap',
+    BuildStep() => 'build',
+    ArticleStep() => 'article',
+    MatchStep() => 'match',
+    ReadingStep() => 'reading',
+    ExpressionsStep() => 'expressions',
+    ChoiceStep() => 'choice',
+    ArgueStep() => 'argue',
+  };
 
   List<TopicWord> get words => [
     for (final s in steps)

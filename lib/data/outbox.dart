@@ -17,8 +17,13 @@ abstract final class OpKind {
   /// A finished topic training (`POST /v1/topics/{id}/progress`).
   static const topicFinish = 'topic.finish';
 
-  /// "Merken" (`POST /v1/topics/{id}/words`).
+  /// "Merken" (`POST /v1/topics/{id}/words`). No longer made (the words of
+  /// a finished topic go into the notebook by themselves); one still in a
+  /// queue from before is sent as it was.
   static const topicKeep = 'topic.keep';
+
+  /// A station of a topic done (`POST /v1/topics/{id}/stations`).
+  static const stationDone = 'station.done';
 }
 
 /// A change kept in the queue: its row, and its first try ([sent]: the

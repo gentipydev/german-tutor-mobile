@@ -3,10 +3,12 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../course/station.dart';
 import '../learner/learner_profile.dart';
 import '../topics/topic_api.dart';
 import '../topics/topic_models.dart';
 import 'app_data.dart';
+import 'content_store.dart';
 import 'doc_store.dart';
 import 'learner_repository.dart';
 import 'outbox.dart';
@@ -37,10 +39,14 @@ abstract interface class QueuedWrites {}
 ///   version, with the version as its ETag.
 /// - **The learner's part** (results, kept words, English help) is one call,
 ///   `GET /v1/me/topics`, kept with its ETag.
-/// - **A finished training and "Merken"** go through the outbox: shown at
-///   once (folded as the backend folds it), sent with a key; the backend's
-///   answer replaces the phone's fold (the server wins), a refusal takes it
-///   back.
+/// - **A finished training, a station done and "Merken"** go through the
+///   outbox: shown at once (folded as the backend folds it), sent with a
+///   key; the backend's answer replaces the phone's fold (the server wins),
+///   a refusal takes it back.
+///
+/// The content is the set `topics.v3` (the course, 2026-12-17: every step
+/// kind and each unit's `course`). Until the phone has it (the first start
+/// after an update, offline), what it kept as `topics.v2` is shown.
 ///
 /// With an older backend (no content routes), the old ones are read
 /// (`GET /v1/topics`, then each topic) and split the same way.
@@ -52,9 +58,12 @@ class TopicRepository implements TopicSource, TopicCache, QueuedWrites {
   /// Whose results and kept words: never another's.
   final String owner;
 
-  /// The content set the phone keeps: every format (round 2), as the
+  /// The content set the phone keeps: everything (the course), as the
   /// manifest names it.
-  static const set = 'topics.v2';
+  static const set = 'topics.v3';
+
+  /// The set an app from before the course kept: shown until [set] is here.
+  static const setBefore = 'topics.v2';
   static const mineKey = 'topics.mine';
   static const _legacy = 'legacy';
 
@@ -75,7 +84,9 @@ class TopicRepository implements TopicSource, TopicCache, QueuedWrites {
   Future<void> warm() => _warming ??= () async {
     try {
       await _data.claim(owner);
-      await _data.content.read(set);
+      if (await _data.content.read(set) == null) {
+        await _data.content.read(setBefore);
+      }
       await _loadPending();
       _subscriptions.add(
         _data.outbox.changes.listen((_) async {
@@ -101,7 +112,9 @@ class TopicRepository implements TopicSource, TopicCache, QueuedWrites {
     final ops = await _data.outbox.waiting(owner);
     _pending = [
       for (final o in ops)
-        if (o.kind == OpKind.topicFinish || o.kind == OpKind.topicKeep)
+        if (o.kind == OpKind.topicFinish ||
+            o.kind == OpKind.topicKeep ||
+            o.kind == OpKind.stationDone)
           _Change.of(o.id, o.kind, o.path, o.body, o.createdAt),
     ];
   }
@@ -125,6 +138,17 @@ class TopicRepository implements TopicSource, TopicCache, QueuedWrites {
         final saved = [...?(t['saved'] as List?)];
         if (!saved.contains(lemma)) saved.add(lemma);
         t['saved'] = saved;
+      });
+    };
+    outbox.onSent[OpKind.stationDone] = (settled) async {
+      final docs = data.docsFor(settled.op.owner);
+      final id = _Change.topicOf(settled.op.path);
+      final station = settled.body['station'];
+      if (docs == null || id == null || station is! String) return;
+      await _updateMine(docs, id, (t) {
+        final stations = <String, dynamic>{...?(t['stations'] as Map?)};
+        stations[station] = settled.answer?['done_at'] ?? settled.body['at'];
+        t['stations'] = stations;
       });
     };
   }
@@ -270,11 +294,13 @@ class TopicRepository implements TopicSource, TopicCache, QueuedWrites {
     bool help,
     Map<String, TopicProgress> progress,
     Map<String, Set<String>> saved,
+    Map<String, Set<Station>> stations,
   })
   _mine() {
     final json = _docs?.peek(mineKey)?.json;
     final progress = <String, TopicProgress>{};
     final saved = <String, Set<String>>{};
+    final stations = <String, Set<Station>>{};
     for (final t in switch (json?['topics']) {
       final List<dynamic> l => l,
       _ => const <dynamic>[],
@@ -291,6 +317,9 @@ class TopicRepository implements TopicSource, TopicCache, QueuedWrites {
         })
           '$w',
       };
+      if (t['stations'] case final Map<dynamic, dynamic> done) {
+        stations[id] = {for (final key in done.keys) ?Station.fromWire(key)};
+      }
     }
     for (final change in _pending) {
       switch (change) {
@@ -313,14 +342,28 @@ class TopicRepository implements TopicSource, TopicCache, QueuedWrites {
           if (body['lemma'] case final String lemma) {
             (saved[topic] ??= {}).add(lemma);
           }
+        case _Change(kind: OpKind.stationDone, :final topic, :final body):
+          if (Station.fromWire(body['station']) case final station?) {
+            (stations[topic] ??= {}).add(station);
+          }
         default:
       }
     }
-    return (help: _help(json), progress: progress, saved: saved);
+    return (
+      help: _help(json),
+      progress: progress,
+      saved: saved,
+      stations: stations,
+    );
   }
 
   /// English help, as the backend says; before it has said, as it decides
   /// (A0 and A1) from the profile the phone has.
+  /// The topics as the phone has them: the course's set, or until that is
+  /// here what an app from before the course kept.
+  ContentSnapshot? get _content =>
+      _data.content.peek(set) ?? _data.content.peek(setBefore);
+
   bool _help(Json? mine) {
     if (mine?['help'] case final bool help) return help;
     final level = CefrLevel.fromWire(
@@ -331,7 +374,7 @@ class TopicRepository implements TopicSource, TopicCache, QueuedWrites {
 
   @override
   TopicList? get keptList {
-    final content = _data.usable ? _data.content.peek(set) : null;
+    final content = _data.usable ? _content : null;
     if (content == null) return null;
     final mine = _mine();
     return TopicList(
@@ -339,7 +382,9 @@ class TopicRepository implements TopicSource, TopicCache, QueuedWrites {
       topics: [
         for (final item in content.items)
           if (_readable(item) case final topic?)
-            topic.withProgress(mine.progress['${item['id']}']),
+            topic
+                .withProgress(mine.progress['${item['id']}'])
+                .withReported(mine.stations['${item['id']}'] ?? const {}),
       ],
     );
   }
@@ -357,7 +402,7 @@ class TopicRepository implements TopicSource, TopicCache, QueuedWrites {
 
   @override
   TopicDetail? keptDetail(String id) {
-    final content = _data.usable ? _data.content.peek(set) : null;
+    final content = _data.usable ? _content : null;
     final item = content?.items.where((t) => t['id'] == id).firstOrNull;
     if (item == null) return null;
     final mine = _mine();
@@ -368,7 +413,9 @@ class TopicRepository implements TopicSource, TopicCache, QueuedWrites {
         'saved': [...?mine.saved[id]],
       });
       return TopicDetail(
-        topic: detail.topic.withProgress(mine.progress[id]),
+        topic: detail.topic
+            .withProgress(mine.progress[id])
+            .withReported(mine.stations[id] ?? const {}),
         help: detail.help,
         steps: detail.steps,
         saved: detail.saved,
@@ -413,6 +460,20 @@ class TopicRepository implements TopicSource, TopicCache, QueuedWrites {
       if (e.refused) rethrow;
       return true;
     }
+  }
+
+  /// Kept and shown at once, sent through the outbox; never throws (one the
+  /// backend refuses is taken back by the queue).
+  @override
+  Future<void> stationDone(String id, Station station, DateTime at) async {
+    await warm();
+    if (_direct) return _api.stationDone(id, station, at);
+    final queued = await _queue(
+      OpKind.stationDone,
+      TopicApi.stationsPath(id),
+      TopicApi.stationBody(station, at),
+    );
+    unawaited(queued.sent.then((_) {}, onError: (_) {}));
   }
 
   Future<Queued> _queue(String kind, String path, Json body) async {

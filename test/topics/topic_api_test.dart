@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:german_tutor_mobile/course/station.dart';
 import 'package:german_tutor_mobile/topics/topic_api.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -149,10 +150,36 @@ void main() {
     });
 
     test('a topic the app can\'t show is the backend\'s failure', () async {
+      // (A step of a kind it knows, incomplete. One of a kind it doesn't
+      // know is left out since the course: topic_models_test.)
       final broken = detailJson('baecker');
-      (broken['steps'] as List).add({'kind': 'essay'});
+      (broken['steps'] as List).add({'kind': 'gap'});
       final topics = api((_) async => json(broken));
       expect(await failure(() => topics.topic('baecker')), ApiFailure.server);
+    });
+
+    test('a station done is posted with when', () async {
+      late http.Request sent;
+      final topics = api((request) async {
+        sent = request;
+        return json({
+          'station': 'words',
+          'first_done_at': '2026-12-17T09:00:00Z',
+          'done_at': '2026-12-17T09:00:00Z',
+          'times': 1,
+        });
+      });
+      await topics.stationDone(
+        'cafe',
+        Station.words,
+        DateTime.utc(2026, 12, 17, 9),
+      );
+      expect(sent.method, 'POST');
+      expect(sent.url.path, '/v1/topics/cafe/stations');
+      expect(jsonDecode(sent.body), {
+        'station': 'words',
+        'at': '2026-12-17T09:00:00.000Z',
+      });
     });
 
     test('a body that isn\'t JSON', () async {

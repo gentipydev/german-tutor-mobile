@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../auth/auth_service.dart';
+import '../course/course_switches.dart';
 import '../data/api_client.dart';
 import '../data/learner_repository.dart';
 import '../placement/placement_record.dart';
@@ -166,6 +167,17 @@ class LearnerApi implements SettingsSource, KeptSettings {
   @override
   Future<LearnerSettings> saveSetting(Map<String, Object?> patch) async =>
       LearnerSettings.fromJson(await _change(patch));
+
+  /// Who gets what of the course, as the backend last said (the phone's
+  /// copy of the start-up call); nobody anything while that isn't known.
+  CourseSwitches get courseSwitches {
+    final user = _user;
+    return user == null ? CourseSwitches.none : data!.switches(user);
+  }
+
+  /// The profile changed on the phone (an answer came, a change went): the
+  /// course's switches may have, too. Nothing without the phone's data.
+  Stream<void> get changes => data?.changes ?? const Stream.empty();
 
   /// The learner as the phone has them (`/v1/me`'s answer), at once; null
   /// without the phone's copy, or before it has been read. The Spickzettel

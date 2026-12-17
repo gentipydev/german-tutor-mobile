@@ -8,16 +8,23 @@ import 'package:german_tutor_mobile/learner/learner_patch.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-/// The backend as the app sees it (german-tutor-backend, branch `data`):
-/// each learner's profile, notebook, topic results and kept words, by the
-/// token they sign with (`token-<user>`); the content as the content route
-/// serves it (test/topics/topics.json); ETags on every GET (304 when they
-/// match); Idempotency-Key replays; Edited-At's latest edit wins.
+/// The backend as the app sees it (german-tutor-backend, branch
+/// `themen-kurs`): each learner's profile, notebook, topic results,
+/// stations and kept words, by the token they sign with (`token-<user>`);
+/// the content as the content route serves it (test/topics/topics.json is
+/// the set `topics.v3`; the older sets hold its classic step kinds); the
+/// course's switches with the start-up call; ETags on every GET (304 when
+/// they match); Idempotency-Key replays; Edited-At's latest edit wins.
 ///
 /// [reachable] off: no connection. [status]: every call answers it. [hold]:
 /// calls wait for it.
 class FakeBackend {
-  FakeBackend({this.legacy = false}) {
+  FakeBackend({
+    this.legacy = false,
+    this.course = true,
+    this.courseLevels = const ['A0', 'A1', 'A2'],
+    this.limitLevels = const ['A0', 'A1', 'A2'],
+  }) {
     final file = jsonDecode(
       File('test/topics/topics.json').readAsStringSync(),
     ) as Map<String, dynamic>;
@@ -27,6 +34,60 @@ class FakeBackend {
 
   /// An older backend: no start-up call, no content routes, no keys.
   final bool legacy;
+
+  /// A backend that knows the course (the set `topics.v3`, stations, the
+  /// switches). Off: the one of before it (2026-12-16), which answers
+  /// `?v=3` with the classic kinds and says nothing of a course.
+  final bool course;
+
+  /// The course's switches, as the start-up call sends them.
+  List<String> courseLevels, limitLevels;
+
+  /// The step kinds every app knows.
+  static const classic = {
+    'words',
+    'dialogue',
+    'gap',
+    'build',
+    'article',
+    'match',
+    'reading',
+    'expressions',
+    'choice',
+    'argue',
+  };
+
+  /// A topic as the sets from before the course hold it.
+  static Map<String, dynamic> classicOf(Map<String, dynamic> topic) {
+    final steps = [
+      for (final s in topic['steps'] as List)
+        if (classic.contains(s['kind'])) s,
+    ];
+    return {
+      for (final MapEntry(:key, :value) in topic.entries)
+        if (key != 'course') key: value,
+      'steps': steps,
+      'step_count': steps.length,
+      'questions': steps.fold<int>(0, (n, s) => n + questionsIn(s as Map)),
+    };
+  }
+
+  static int questionsIn(Map<dynamic, dynamic> step) => switch (step['kind']) {
+    'words' || 'expressions' || 'listen' || 'grammar' => 0,
+    'dialogue' =>
+      (step['lines'] as List).where((l) => l['choices'] != null).length,
+    'match' => (step['pairs'] as List).length,
+    'reading' => (step['questions'] as List).length,
+    'argue' => 5,
+    _ => 1,
+  };
+
+  List<Map<String, dynamic>> get classicContent => [
+    for (final t in content) classicOf(t),
+  ];
+
+  /// The version of the sets from before the course.
+  String get classicVersion => 'classic-$contentVersion';
 
   late String contentVersion;
   late List<Map<String, dynamic>> content;
@@ -42,6 +103,7 @@ class FakeBackend {
   final notebook = <String, Map<String, Map<String, dynamic>>>{};
   final progress = <String, Map<String, Map<String, dynamic>>>{};
   final kept = <String, Map<String, Set<String>>>{};
+  final stations = <String, Map<String, Map<String, String>>>{};
   final keys = <String, Map<String, (String, Map<String, dynamic>)>>{};
 
   /// How often each write was done (not replayed).
@@ -95,7 +157,7 @@ class FakeBackend {
       final body = _get(user, path, request.url.queryParameters);
       if (body == null) return http.Response('{"detail": "not found"}', 404);
       final etag = path == '/v1/content/topics'
-          ? '"$contentVersion"'
+          ? '"${body['version']}"'
           : '"${sha256.convert(utf8.encode(jsonEncode(body))).toString().substring(0, 32)}"';
       final asked = request.headers['If-None-Match'];
       if (asked != null && asked.replaceFirst('W/', '') == etag) {
@@ -148,18 +210,19 @@ class FakeBackend {
         return {
           'me': p,
           'tutor': (p['preferences'] as Map)['tutor'],
-          'content': {'topics': contentVersion, 'topics.v2': contentVersion},
+          'content': _sets,
+          if (course)
+            'course': {'levels': courseLevels, 'limit_levels': limitLevels},
         };
       case '/v1/me':
         return profile(user);
       case '/v1/content/manifest':
-        return legacy
-            ? null
-            : {
-                'sets': {'topics': contentVersion, 'topics.v2': contentVersion},
-              };
+        return legacy ? null : {'sets': _sets};
       case '/v1/content/topics':
-        return legacy ? null : {'version': contentVersion, 'topics': content};
+        if (legacy) return null;
+        return course && (int.tryParse(query['v'] ?? '') ?? 1) >= 3
+            ? {'version': contentVersion, 'topics': content}
+            : {'version': classicVersion, 'topics': classicContent};
       case '/v1/me/topics':
         if (legacy) return null;
         return {
@@ -170,6 +233,7 @@ class FakeBackend {
                 'id': t['id'],
                 'progress': progress[user]?[t['id']],
                 'saved': _saved(user, t),
+                if (course) 'stations': _stations(user, t),
               },
           ],
         };
@@ -177,14 +241,14 @@ class FakeBackend {
         return {
           'help': _help(user),
           'topics': [
-            for (final t in content)
+            for (final t in classicContent)
               {...t, 'progress': progress[user]?[t['id']]}..remove('steps'),
           ],
         };
     }
     if (path.startsWith('/v1/topics/')) {
       final id = path.substring('/v1/topics/'.length);
-      final t = content.where((t) => t['id'] == id).firstOrNull;
+      final t = classicContent.where((t) => t['id'] == id).firstOrNull;
       if (t == null) return null;
       return {
         ...t,
@@ -243,14 +307,35 @@ class FakeBackend {
       updated['automatic'] = LearnerPatch.automaticFor(updated);
       return me[user] = updated;
     }
-    final m = RegExp(r'^/v1/topics/([^/]+)/(progress|words)$').firstMatch(path);
+    final m = RegExp(r'^/v1/topics/([^/]+)/(progress|words|stations)$')
+        .firstMatch(path);
     if (method == 'POST' && m != null) {
       final id = m.group(1)!;
       final topic = content.where((t) => t['id'] == id).firstOrNull;
       if (topic == null) return null;
+      if (m.group(2) == 'stations') {
+        if (!course) return null;
+        final station = body['station'] as String;
+        final own = {
+          for (final s in topic['steps'] as List) _stationOf['${s['kind']}'],
+          if (topic['course'] != null) 'probe',
+        };
+        if (!own.contains(station)) return {'refused': true};
+        final at = body['at'] as String? ?? '2026-12-16T12:00:00Z';
+        ((stations[user] ??= {})[id] ??= {})[station] = at;
+        return {
+          'station': station,
+          'first_done_at': at,
+          'done_at': at,
+          'times': 1,
+        };
+      }
       if (m.group(2) == 'progress') {
         final correct = body['correct'] as int, total = body['total'] as int;
-        if (total != topic['questions']) return {'refused': true};
+        // The classic count (an app from before the course) to the whole one.
+        final least = classicOf(topic)['questions'] as int;
+        final most = course ? topic['questions'] as int : least;
+        if (total < least || total > most) return {'refused': true};
         final old = progress[user]?[id];
         final first = old == null;
         final up =
@@ -279,6 +364,43 @@ class FakeBackend {
       };
     }
     return null;
+  }
+
+  Map<String, String> get _sets => {
+    'topics': classicVersion,
+    'topics.v2': classicVersion,
+    if (course) 'topics.v3': contentVersion,
+  };
+
+  static const _stationOf = {
+    'words': 'words',
+    'listen': 'listen',
+    'dialogue': 'dialogue',
+    'gap': 'exercises',
+    'build': 'exercises',
+    'article': 'exercises',
+    'match': 'exercises',
+    'choice': 'exercises',
+    'hear_pick': 'exercises',
+    'hear_build': 'exercises',
+    'hear_word': 'exercises',
+    'grammar': 'grammar',
+    'reading': 'reading',
+    'expressions': 'expressions',
+    'argue': 'argue',
+  };
+
+  /// As the backend: what was reported, and for a training with a result
+  /// its words, dialogue and exercises.
+  Map<String, String> _stations(String user, Map<String, dynamic> topic) {
+    final id = topic['id'];
+    final result = progress[user]?[id];
+    return {
+      if (result != null && topic['format'] == 'training')
+        for (final s in const ['words', 'dialogue', 'exercises'])
+          s: result['first_done_at'] as String,
+      ...?stations[user]?[id],
+    };
   }
 
   bool _help(String user) =>

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:german_tutor_mobile/course/station.dart';
 import 'package:german_tutor_mobile/topics/topic_api.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 
@@ -25,12 +26,25 @@ List<Json> topicsAt(String level) => [
     if (t['level'] == level) t,
 ];
 
-/// The four topics, with [help] and results as asked.
-Json listJson({bool help = false, Map<String, Json> progress = const {}}) => {
+/// Every topic (its steps too, as the phone's copy of the content has them:
+/// the list reads each topic's stations from them), with [help], results
+/// and the stations done as asked.
+Json listJson({
+  bool help = false,
+  Map<String, Json> progress = const {},
+  Map<String, Set<Station>> stations = const {},
+}) => {
   'help': help,
   'topics': [
     for (final t in _topics())
-      {...t, 'progress': progress[t['id']]}..remove('steps'),
+      {
+        ...t,
+        'progress': progress[t['id']],
+        'stations': {
+          for (final s in stations[t['id']] ?? const <Station>{})
+            s.wire: '2026-12-15T10:00:00+00:00',
+        },
+      },
   ],
 };
 
@@ -38,11 +52,13 @@ Json detailJson(
   String id, {
   bool help = false,
   List<String> saved = const [],
+  Set<Station> stations = const {},
 }) => {
   ..._topics().firstWhere((t) => t['id'] == id),
   'help': help,
   'saved': saved,
   'progress': null,
+  'stations': {for (final s in stations) s.wire: '2026-12-15T10:00:00+00:00'},
 };
 
 Json progressJson(int best, int last, {int total = 14, int times = 1}) => {
@@ -66,9 +82,14 @@ class FakeTopics implements TopicSource {
   final Set<String> kept = {};
   final List<(String, int, int)> finished = [];
   final List<(String, String)> keeps = [];
+
+  /// The stations done, by topic, and each report as it came.
+  final Map<String, Set<Station>> stations = {};
+  final List<(String, Station)> stationsSent = [];
   int listReads = 0;
   final Map<String, int> topicReads = {};
   ApiException? failing, failingFinish, failingKeep, failingTopic;
+  ApiException? failingStation;
   bool closed = false;
 
   Future<T> _answer<T>(T Function() value, [ApiException? failure]) async {
@@ -81,7 +102,9 @@ class FakeTopics implements TopicSource {
   Future<TopicList> topics() {
     listReads++;
     return _answer(
-      () => TopicList.fromJson(listJson(help: help, progress: progress)),
+      () => TopicList.fromJson(
+        listJson(help: help, progress: progress, stations: stations),
+      ),
       failing,
     );
   }
@@ -97,6 +120,7 @@ class FakeTopics implements TopicSource {
           for (final k in kept)
             if (k.startsWith('$id/')) k.substring(id.length + 1),
         ],
+        stations: stations[id] ?? const {},
       );
       json['progress'] = progress[id];
       return TopicDetail.fromJson(json);
@@ -130,6 +154,13 @@ class FakeTopics implements TopicSource {
     keeps.add((id, lemma));
     return kept.add('$id/$lemma');
   }, failing ?? failingKeep);
+
+  @override
+  Future<void> stationDone(String id, Station station, DateTime at) =>
+      _answer(() {
+        stationsSent.add((id, station));
+        (stations[id] ??= {}).add(station);
+      }, failing ?? failingStation);
 
   @override
   void close() => closed = true;

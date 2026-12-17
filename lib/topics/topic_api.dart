@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:http/http.dart' as http;
 
+import '../course/station.dart';
 import '../data/api_client.dart';
 import 'topic_models.dart';
 
@@ -24,6 +25,9 @@ abstract interface class TopicSource {
   /// "Merken": [lemma], one of [id]'s words, into the learner's notebook.
   /// True if it's kept now, false if it was kept already.
   Future<bool> keep(String id, String lemma);
+
+  /// [station] of [id] is done, at [at].
+  Future<void> stationDone(String id, Station station, DateTime at);
 
   void close();
 }
@@ -60,13 +64,22 @@ class TopicApi implements TopicSource {
   static const listPath = '/v1/topics';
   static const contentPath = '/v1/content/topics';
 
-  /// Every format (round 2): without it, the route holds the trainings
-  /// alone, for the apps from before.
-  static const contentQuery = {'v': '2'};
+  /// Everything (the course): every format and every step kind, each
+  /// unit's `course`. An older backend answers with what it has (every
+  /// format in the classic kinds); without the query the route holds the
+  /// trainings alone, for the apps from before round 2.
+  static const contentQuery = {'v': '3'};
   static const minePath = '/v1/me/topics';
   static String path(String id) => '/v1/topics/${Uri.encodeComponent(id)}';
   static String progressPath(String id) => '${path(id)}/progress';
   static String wordsPath(String id) => '${path(id)}/words';
+  static String stationsPath(String id) => '${path(id)}/stations';
+
+  /// What `POST …/stations` takes.
+  static Map<String, Object?> stationBody(Station station, DateTime at) => {
+    'station': station.wire,
+    'at': at.toUtc().toIso8601String(),
+  };
 
   @override
   Future<TopicList> topics() async =>
@@ -111,6 +124,11 @@ class TopicApi implements TopicSource {
       body: {'lemma': lemma},
     )).json!;
     return json['status'] == 'saved';
+  }
+
+  @override
+  Future<void> stationDone(String id, Station station, DateTime at) async {
+    await api.send('POST', stationsPath(id), body: stationBody(station, at));
   }
 
   @override

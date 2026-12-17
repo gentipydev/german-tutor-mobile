@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../course/course_switches.dart';
 import '../learner/learner_patch.dart';
 import 'api_client.dart';
 import 'app_data.dart';
@@ -94,6 +95,13 @@ class LearnerRepository {
       for (final p in _pending) p.$2,
     ]);
   }
+
+  /// Who gets what of the course, as the backend last said with the
+  /// start-up call ([refresh]); nobody gets anything until it has (an older
+  /// backend never says).
+  CourseSwitches switches(String user) => CourseSwitches.fromBootstrap(
+    _data.docsFor(user)?.peek(bootstrapKey)?.json,
+  );
 
   /// [user]'s profile as the phone has it, once the database is theirs.
   Future<Map<String, dynamic>?> kept(String user) async {

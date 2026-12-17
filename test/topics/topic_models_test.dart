@@ -16,7 +16,9 @@ void main() {
     expect(first.level, TopicLevel.a0);
     expect(first.format, TopicFormat.training);
     expect(first.drawing, 'hallo');
-    expect((first.minutes, first.stepCount), (2, 5));
+    // (The backend's count of the whole unit: with the course, its dialogue
+    // to listen to and two listening exercises.)
+    expect((first.minutes, first.stepCount), (2, 8));
     expect(first.progress, isNull);
     final arzt = list.topics.firstWhere((t) => t.id == 'arzt').progress!;
     expect((arzt.bestCorrect, arzt.bestTotal, arzt.lastCorrect), (12, 14, 9));
@@ -36,7 +38,14 @@ void main() {
   for (final id in fixtureIds) {
     test('$id: every step reads, and scores its questions', () {
       final detail = TopicDetail.fromJson(detailJson(id, saved: const []));
-      expect(detail.questions, detail.topic.questions);
+      // A go scores the steps this app shows: the classic kinds. The
+      // backend's count is the whole unit's, its listening exercises too.
+      final listening = _listening(id);
+      expect(detail.questions, detail.topic.questions - listening);
+      expect(
+        detail.steps.map(TopicDetail.kindOf),
+        everyElement(isIn(TopicStep.shown)),
+      );
       if (detail.topic.format == TopicFormat.training) {
         expect(detail.steps.first, isA<WordsStep>());
         expect(detail.steps[1], isA<DialogueStep>());
@@ -82,15 +91,31 @@ void main() {
     expect(detail.saved, {'Zug', 'umsteigen'});
   });
 
-  test('a step the app cannot show makes the topic unreadable', () {
+  // The course (2026-12-17) changed this: a unit gains stations as the app
+  // learns them, so a step of a kind the app doesn't know is left out (it
+  // used to make the topic unreadable), and a go counts what it showed.
+  test('a step of a kind the app does not know is left out', () {
     final json = detailJson('baecker');
+    final known = TopicDetail.fromJson(json);
     (json['steps'] as List).add({'kind': 'essay', 'prompt': 'Schreib!'});
+    final detail = TopicDetail.fromJson(json);
+    expect(detail.steps, hasLength(known.steps.length));
+    expect(detail.questions, known.questions);
+  });
+
+  test('a step of a kind it knows that is incomplete still makes the topic '
+      'unreadable', () {
+    final json = detailJson('baecker');
+    (json['steps'] as List).add({'kind': 'article', 'noun': 'Zug'});
     expect(() => TopicDetail.fromJson(json), throwsFormatException);
   });
 
-  test('steps that disagree with the topic\'s questions are refused', () {
+  test('a topic with no step the app can show is unreadable', () {
     final json = detailJson('arzt');
-    (json['steps'] as List).removeLast();
+    json['steps'] = [
+      {'kind': 'listen'},
+      {'kind': 'essay'},
+    ];
     expect(() => TopicDetail.fromJson(json), throwsFormatException);
   });
 
@@ -174,3 +199,9 @@ void main() {
     });
   });
 }
+
+/// How many listening exercises [id] has in the fixture (one question each).
+int _listening(String id) => [
+  for (final s in detailJson(id)['steps'] as List)
+    if (const {'hear_pick', 'hear_build', 'hear_word'}.contains(s['kind'])) s,
+].length;

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../course/station.dart';
 import '../data/app_data.dart';
 import '../data/topic_repository.dart';
 import 'topic_api.dart';
@@ -17,6 +18,8 @@ import 'topic_models.dart';
 ///   at the next [load].
 /// - [keep] ("Merken") shows the word as kept at once, and takes it back if
 ///   the backend couldn't keep it.
+/// - [stationDone] marks a station of a topic as done at once and sends it;
+///   one that couldn't be sent is sent again at the next [load].
 ///
 /// With a source that keeps the topics on the phone ([TopicCache]), the page
 /// opens at once with what was kept (offline too), and follows what the
@@ -53,6 +56,9 @@ class TopicStore extends ChangeNotifier {
   final _detailErrors = <String, ApiException>{};
   final _fetching = <String, Future<TopicDetail?>>{};
   final _pending = <String, ({int correct, int total})>{};
+
+  /// Stations done that couldn't be sent yet (a source without a queue).
+  final _stationsPending = <(String, Station), DateTime>{};
   bool _disposed = false;
   StreamSubscription<void>? _following;
 
@@ -209,22 +215,88 @@ class TopicStore extends ChangeNotifier {
       await _send(id);
       if (_disposed) return;
     }
+    for (final MapEntry(key: (id, station), value: at)
+        in _stationsPending.entries.toList()) {
+      await _sendStation(id, station, at);
+      if (_disposed) return;
+    }
+  }
+
+  // ---- Stations -------------------------------------------------------------------
+
+  /// [station] of [id] is done: its mark shows at once, and it is sent (a
+  /// source with a queue sends it again itself; otherwise the next [load]
+  /// does). One already reported isn't sent again.
+  Future<void> stationDone(String id, Station station) async {
+    final topic = topicOf(id) ?? _details[id]?.topic;
+    if (_disposed || topic == null || topic.reported.contains(station)) return;
+    final at = _clock();
+    _setReported(id, {...topic.reported, station});
+    if (!_queued) _stationsPending[(id, station)] = at;
+    await _sendStation(id, station, at);
+  }
+
+  Future<void> _sendStation(String id, Station station, DateTime at) async {
+    try {
+      await _source.stationDone(id, station, at);
+      _stationsPending.remove((id, station));
+    } on ApiException catch (e) {
+      debugPrint(
+        'TopicStore: $id ${station.wire} goes later or not at all: $e',
+      );
+      // Refused (it can't be right): sending it again wouldn't help.
+      if (e.kind == ApiFailure.notFound || e.refused) {
+        _stationsPending.remove((id, station));
+      }
+    }
+  }
+
+  void _setReported(String id, Set<Station> reported) {
+    final list = _list;
+    if (list != null) {
+      _list = TopicList(
+        help: list.help,
+        topics: [
+          for (final t in list.topics)
+            t.id == id ? t.withReported(reported) : t,
+        ],
+      );
+    }
+    if (_details[id] case final detail?) {
+      _details[id] = TopicDetail(
+        topic: detail.topic.withReported(reported),
+        help: detail.help,
+        steps: detail.steps,
+        saved: detail.saved,
+      );
+    }
+    _notify();
   }
 
   /// A fresh list with what's still to be sent folded in, so a result never
   /// disappears from the page while it waits.
   TopicList _withPending(TopicList read) {
-    if (_pending.isEmpty) return read;
+    if (_pending.isEmpty && _stationsPending.isEmpty) return read;
+    Topic withStations(Topic t) {
+      final waiting = {
+        for (final (id, station) in _stationsPending.keys)
+          if (id == t.id) station,
+      };
+      return waiting.isEmpty ? t : t.withReported({...t.reported, ...waiting});
+    }
+
     return TopicList(
       help: read.help,
       topics: [
         for (final t in read.topics)
           if (_pending[t.id] case final p?)
-            t.withProgress(
-              TopicProgress.fold(t.progress, p.correct, p.total, _clock()),
+            withStations(
+              t.withProgress(
+                TopicProgress.fold(t.progress, p.correct, p.total, _clock()),
+              ),
             )
           else
-            t,
+            withStations(t),
       ],
     );
   }
@@ -247,6 +319,14 @@ class TopicStore extends ChangeNotifier {
         for (final t in list.topics) t.id == id ? t.withProgress(progress) : t,
       ],
     );
+    if (_details[id] case final detail?) {
+      _details[id] = TopicDetail(
+        topic: detail.topic.withProgress(progress),
+        help: detail.help,
+        steps: detail.steps,
+        saved: detail.saved,
+      );
+    }
     _notify();
   }
 

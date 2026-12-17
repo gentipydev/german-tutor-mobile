@@ -108,10 +108,14 @@ void main() {
       ], reason: 'the content is kept');
       expect(backend.requests.single.headers['If-None-Match'], isNotNull);
 
-      // The start-up call says the topics changed.
+      // The start-up call says the topics changed (the course's set).
       backend.content[0]['title_de'] = 'Beim Bäcker!';
       backend.contentVersion = 'v2';
-      data.noteManifest({'topics': 'v1-other', 'topics.v2': 'v2'});
+      data.noteManifest({
+        'topics': 'v1-other',
+        'topics.v2': 'v1-other',
+        'topics.v3': 'v2',
+      });
       backend.requests.clear();
       await store.load();
       expect(backend.calls.first, 'GET /v1/content/topics');
@@ -120,7 +124,7 @@ void main() {
     },
   );
 
-  test('the content is asked for in both formats (v2); a topic in a format '
+  test('the content is asked for whole (v3); a topic in a format '
       'this app doesn\'t know is left out, the rest shown', () async {
     backend.content = [
       ...backend.content,
@@ -137,7 +141,7 @@ void main() {
     final asked = backend.requests.firstWhere(
       (r) => r.url.path == '/v1/content/topics',
     );
-    expect(asked.url.queryParameters['v'], '2');
+    expect(asked.url.queryParameters['v'], '3');
     final ids = store.list!.topics.map((t) => t.id).toList();
     expect(ids, isNot(contains('later')));
     expect(ids, hasLength(backend.content.length - 1));
