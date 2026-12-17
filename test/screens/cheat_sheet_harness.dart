@@ -1,0 +1,322 @@
+// The tutor page with its Spickzettel, as its tests open it: a conversation
+// that only records what is asked of it, the mic's permission as the test
+// sets it, and the device's store in memory. (Until 2026-12-17 this was the
+// warm-up's harness: its silent voice for the warm-up's lines and what the
+// call's sound waited for went with the warm-up.)
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:german_tutor_mobile/cheatsheet/cheat_sheet_setup.dart';
+import 'package:german_tutor_mobile/cheatsheet/level_cheat_sheet.dart';
+import 'package:german_tutor_mobile/learner/learner_profile.dart';
+import 'package:german_tutor_mobile/live/expression_director.dart';
+import 'package:german_tutor_mobile/live/live_tutor_session.dart';
+import 'package:german_tutor_mobile/live/mic_access.dart';
+import 'package:german_tutor_mobile/screens/live_tutor_screen.dart';
+import 'package:german_tutor_mobile/theme/app_theme.dart';
+import 'package:german_tutor_mobile/tutors/tutor.dart';
+import 'package:german_tutor_mobile/tutors/tutor_choice.dart';
+import 'package:german_tutor_mobile/tutors/tutors.dart';
+import 'package:german_tutor_mobile/widgets/cheatsheet/cheat_sheet.dart';
+import 'package:german_tutor_mobile/widgets/cheatsheet/cheat_sheet_tile.dart';
+import 'package:german_tutor_mobile/widgets/hub/hub_button.dart';
+import 'package:german_tutor_mobile/widgets/tutor_character.dart';
+import 'package:german_tutor_mobile/widgets/tutor_orb.dart';
+import 'package:german_tutor_mobile/widgets/tutor_presence.dart';
+
+/// The device's store, in memory.
+class MemoryStore implements ChoiceStore {
+  final values = <String, String>{};
+
+  @override
+  Future<String?> read(String key) async => values[key];
+
+  @override
+  Future<void> write(String key, String value) async => values[key] = value;
+}
+
+/// The tutor page's conversation, as a test sets it: what was asked of it,
+/// and the topic each start was about.
+class FakeSession extends LiveTutorSession {
+  FakeSession(TutorLipSync lipSync, ExpressionDirector director)
+    : super(
+        lipSync: lipSync,
+        director: director,
+        accessToken: () async => null,
+      );
+
+  /// Every call made on it, in order ("start", "stop", "interrupt", …).
+  final asked = <String>[];
+  int get starts => asked.where((a) => a == 'start').length;
+
+  /// What each start was about; null: a free conversation.
+  final topics = <String?>[];
+
+  @override
+  Future<void> start() async {
+    asked.add('start');
+    topics.add(topic);
+    topic = null;
+    status = LiveStatus.connecting;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> stop() async {
+    asked.add('stop');
+    status = LiveStatus.offline;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> interrupt() async => asked.add('interrupt');
+
+  @override
+  void setMuted(bool value) => asked.add('mute $value');
+
+  @override
+  void lessonEvent(LessonEvent e) => asked.add('lesson ${e.name}');
+
+  void show({LiveStatus? status, String? tutor, String? student}) {
+    if (status != null) this.status = status;
+    if (tutor != null) tutorCaption = tutor;
+    if (student != null) studentCaption = student;
+    notifyListeners();
+  }
+}
+
+/// The mic's permission, as the test sets it.
+class FakeMic implements MicAccess {
+  FakeMic(this.now);
+
+  MicPermission now;
+  int reads = 0;
+
+  @override
+  bool deniedThisRun = false;
+
+  @override
+  Future<MicPermission> status() async {
+    reads++;
+    return now;
+  }
+
+  @override
+  Future<bool> request() async => true;
+
+  @override
+  Future<bool> openSettings() async => true;
+}
+
+/// A source that puts items of its own first for a call about a topic, as
+/// a unit's Sprechzeit will: what it was asked, and the level's items behind
+/// it.
+class TopicFirstSource implements CheatSheetSource {
+  TopicFirstSource(this.first);
+
+  final List<CheatSheetItem> first;
+  final asked = <(CefrLevel, String?)>[];
+
+  @override
+  bool onByDefault(CheatSheetLearner learner) =>
+      const LevelCheatSheet().onByDefault(learner);
+
+  @override
+  Future<CheatSheetPlan> sheetFor(
+    CheatSheetLearner learner, {
+    String? topic,
+  }) async {
+    asked.add((learner.level, topic));
+    final plan = const LevelCheatSheet().planFor(learner);
+    return topic == null ? plan : plan.withFirst(first);
+  }
+}
+
+/// The tutor page a test has open, and everything behind it.
+class TutorPage {
+  TutorPage({
+    required this.tutor,
+    required this.level,
+    required this.prefs,
+    required this.mic,
+  });
+
+  final Tutor tutor;
+  final CefrLevel level;
+  final CheatSheetPrefs prefs;
+  final FakeMic mic;
+  final sessions = <FakeSession>[];
+  final haptics = <String>[];
+  int micPages = 0;
+
+  FakeSession get session => sessions.single;
+}
+
+/// Opens the tutor page with the Spickzettel's setup for a learner at
+/// [level], on a phone-sized view.
+Future<TutorPage> openTutorPage(
+  WidgetTester tester, {
+  CefrLevel level = CefrLevel.a1,
+  Tutor? tutor,
+  String? name = 'Ana',
+  MicPermission mic = MicPermission.granted,
+  ChoiceStore? store,
+  bool formal = false,
+  Size size = const Size(402, 874),
+  double textScale = 1,
+  Brightness brightness = Brightness.light,
+  bool reduceMotion = false,
+  bool micPage = true,
+  String? topic,
+  bool startOnOpen = false,
+  bool withCheatSheet = true,
+  CheatSheetSource source = const LevelCheatSheet(),
+}) async {
+  final who = tutor ?? Tutors.nico;
+  final prefs = CheatSheetPrefs(ownerId: 'mia', store: store ?? MemoryStore());
+  final page = TutorPage(
+    tutor: who,
+    level: level,
+    prefs: prefs,
+    mic: FakeMic(mic),
+  );
+  tester.view.physicalSize = size * 3;
+  tester.view.devicePixelRatio = 3;
+  tester.view.padding = const FakeViewPadding(top: 62 * 3, bottom: 34 * 3);
+  addTearDown(tester.view.reset);
+  if (reduceMotion) {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+  }
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+    SystemChannels.platform,
+    (call) async {
+      if (call.method == 'HapticFeedback.vibrate') {
+        page.haptics.add(
+          '${call.arguments}'.replaceFirst('HapticFeedbackType.', ''),
+        );
+      }
+      return null;
+    },
+  );
+  addTearDown(
+    () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      null,
+    ),
+  );
+  final presence = TutorPresence(tutor: who);
+  addTearDown(presence.dispose);
+  addTearDown(prefs.dispose);
+  await tester.pumpWidget(
+    MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: brightness == Brightness.dark ? AppTheme.dark : AppTheme.light,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(textScale)),
+        child: child!,
+      ),
+      home: LiveTutorScreen(
+        presence: presence,
+        micAccess: page.mic,
+        onMicNeeded: micPage
+            ? () {
+                page.micPages++;
+                return false;
+              }
+            : null,
+        help: level == CefrLevel.a0 || level == CefrLevel.a1,
+        topic: topic,
+        startOnOpen: startOnOpen,
+        cheatSheet: withCheatSheet
+            ? CheatSheetSetup(
+                source: source,
+                learner: () async => CheatSheetLearner(
+                  level: level,
+                  tutorName: who.name,
+                  name: name,
+                  formal: formal,
+                ),
+                prefs: prefs,
+              )
+            : null,
+        session: (lipSync, director) {
+          final session = FakeSession(lipSync, director);
+          page.sessions.add(session);
+          return session;
+        },
+      ),
+    ),
+  );
+  // The page's controls come in.
+  await frames(tester, 800);
+  return page;
+}
+
+/// [ms] of frames, 16 ms apart.
+Future<void> frames(WidgetTester tester, int ms) async {
+  for (var t = 0; t < ms; t += 16) {
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+}
+
+Finder get orb => find.byType(TutorOrb);
+Finder get chip => find.byType(CheatSheetChip);
+Finder get sheet => find.byType(CheatSheet);
+Finder get tiles => find.byType(CheatSheetTile);
+Finder get menuButton => find.byType(HubButton);
+
+TutorCharacter face(WidgetTester tester) =>
+    tester.widget<TutorCharacter>(find.byType(TutorCharacter));
+
+/// A tap on the orb, and what follows it settled.
+Future<void> tapOrb(WidgetTester tester) async {
+  await tester.tap(orb);
+  await frames(tester, 600);
+}
+
+/// The call the page asked for runs.
+Future<void> goLive(WidgetTester tester, TutorPage page) async {
+  page.session.show(status: LiveStatus.live, tutor: 'Hallo Ana!');
+  await frames(tester, 300);
+}
+
+/// A tap on the orb, and the call running.
+Future<TutorPage> inCall(
+  WidgetTester tester, {
+  CefrLevel level = CefrLevel.a1,
+  Tutor? tutor,
+  ChoiceStore? store,
+  Brightness brightness = Brightness.light,
+  bool reduceMotion = false,
+  double textScale = 1,
+  Size size = const Size(402, 874),
+  CheatSheetSource source = const LevelCheatSheet(),
+}) async {
+  final page = await openTutorPage(
+    tester,
+    level: level,
+    tutor: tutor,
+    store: store,
+    brightness: brightness,
+    reduceMotion: reduceMotion,
+    textScale: textScale,
+    size: size,
+    source: source,
+  );
+  await tapOrb(tester);
+  await goLive(tester, page);
+  return page;
+}
+
+/// The tile of [T]'s kind.
+Finder tileOf<T extends CheatSheetItem>() =>
+    find.byWidgetPredicate((w) => w is CheatSheetTile && w.item is T);
+
+/// Opens the Spickzettel from its chip.
+Future<void> openSheet(WidgetTester tester) async {
+  await tester.tap(chip);
+  await frames(tester, 700);
+}

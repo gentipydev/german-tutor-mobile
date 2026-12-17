@@ -168,8 +168,8 @@ class LearnerApi implements SettingsSource, KeptSettings {
       LearnerSettings.fromJson(await _change(patch));
 
   /// The learner as the phone has them (`/v1/me`'s answer), at once; null
-  /// without the phone's copy, or before it has been read. The warm-up
-  /// takes their name and what explaining means for them from it.
+  /// without the phone's copy, or before it has been read. The Spickzettel
+  /// takes their name and the Anrede from it.
   Map<String, dynamic>? get keptMe {
     final user = _user;
     return user == null ? null : data!.peek(user);

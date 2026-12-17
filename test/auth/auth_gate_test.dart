@@ -45,7 +45,6 @@ import 'package:german_tutor_mobile/widgets/answer_chip.dart';
 import 'package:german_tutor_mobile/widgets/sign_in_button.dart';
 import 'package:german_tutor_mobile/widgets/tutor_character.dart';
 import 'package:german_tutor_mobile/widgets/tutor_orb.dart';
-import 'package:german_tutor_mobile/widgets/warmup/warm_up_view.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
@@ -875,8 +874,7 @@ void main() {
   group('the mic page', () {
     testWidgets('the orb without the mic: the mic page, in English too for an '
         'A0 learner (their level from the backend); back with the mic, the '
-        'warm-up rises (it is on at A0), and "Direkt starten" starts the '
-        'conversation', (tester) async {
+        'conversation starts', (tester) async {
       final run = await _start(tester, signedIn: 'mia', levels: {'mia': 'A0'});
       await _launch(tester);
       await tester.tap(find.byType(TutorOrb));
@@ -897,17 +895,9 @@ void main() {
       await _frames(tester, 1000);
       expect(find.byType(LiveTutorScreen), findsOneWidget);
       await _frames(tester, 1200);
-      // The learner tapped the orb to talk: the warm-up comes first, as
-      // after every tap on it (2026-12-16); nothing has started yet.
-      await _frames(tester, 1200);
-      expect(find.byType(WarmUpView), findsOneWidget);
-      expect(find.text(WarmUpView.heading), findsOneWidget);
-      expect(find.text(WarmUpView.headingEn), findsOneWidget);
-      expect(run.talks.last.starts, 0);
-      await tester.tap(find.text(WarmUpView.start));
-      await _frames(tester, 1500);
+      // (From 2026-12-16 to 2026-12-17 a warm-up rose here first; it went,
+      // and the conversation starts by itself again.)
       expect(run.talks.last.starts, 1);
-      expect(find.byType(WarmUpView), findsNothing);
     });
 
     testWidgets('a session that ends on the mic page fades to sign-in; the '

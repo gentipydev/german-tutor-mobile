@@ -3,15 +3,13 @@ import '../../screens/mic_lines.dart';
 import '../../screens/onboarding_lines.dart';
 import '../../screens/placement_lines.dart';
 import '../../screens/spoken_words.dart';
-import '../../screens/warm_up_lines.dart';
 import '../../widgets/placement/nico_outline.dart';
 import '../tutor.dart';
 import '../tutor_figure.dart';
 import '../tutor_lines.dart';
 
 /// Nico, the first tutor. What he says lives where it always has (greetings.dart,
-/// onboarding_lines.dart, mic_lines.dart, placement_lines.dart,
-/// warm_up_lines.dart); this only
+/// onboarding_lines.dart, mic_lines.dart, placement_lines.dart); this only
 /// names it as a [Tutor]'s.
 final nico = Tutor(
   id: 'nico',
@@ -81,7 +79,6 @@ final nico = Tutor(
       last: PlacementLines.mLetzte,
       done: PlacementLines.mFertig,
     ),
-    warmUp: WarmUpLines.script,
     words: {...spokenWordStarts, ..._greetingWords},
   ),
 );

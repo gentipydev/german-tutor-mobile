@@ -84,15 +84,12 @@ flutter:
     # The mic page's lines (MicLines), recorded the same way.
     - assets/audio/mic/
     - assets/audio/placement/
-    # The warm-up before a call: its opening line and the two start lines.
-    - assets/audio/warmup/
     # The same lines in Emma's voice (record_greetings.py --tutor emma).
     - assets/audio/emma/greetings/
     - assets/audio/emma/greetings/alone/
     - assets/audio/emma/onboarding/
     - assets/audio/emma/mic/
     - assets/audio/emma/placement/
-    - assets/audio/emma/warmup/
 
   # Bundled, never fetched at runtime (static instances from Google Fonts, OFL).
   # Family names must match AppFonts in lib/theme/app_text_theme.dart.

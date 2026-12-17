@@ -161,11 +161,6 @@ void main() {
           {'error': s.error},
         ),
         (
-          'ready, beside the warm-up\'s "Los geht\'s"',
-          inviting(OrbLight.ready),
-          {'onSurface': s.onSurface},
-        ),
-        (
           'answering a tap, over "Connecting…"',
           [for (var a = 0.0; a <= 1; a += 0.02) OrbLight.at(answer: a)],
           {'onSurfaceVariant': s.onSurfaceVariant},

@@ -123,22 +123,6 @@ class LiveTutorSession extends ChangeNotifier {
   /// Themen ("Diskutier es live"). The next [start] takes it (once).
   String? topic;
 
-  /// What the live audio waits for in the next conversation: a recorded
-  /// line the tutor is still saying as it connects (the warm-up's "Bereit?
-  /// Dann los!", 2026-12-16). The next [start] takes it (once).
-  ///
-  /// The connection goes ahead at once; the call's own sound waits until it
-  /// is done, at most [holdAtMost]: the player of his live voice (which sets
-  /// iOS's play-and-record, and would move a clip still playing to the
-  /// earpiece) and the microphone (which would hear the line and send it
-  /// to GPT-Live as the learner's). What he says meanwhile waits, queued,
-  /// and the conversation shows as connecting until then. GPT-Live hears
-  /// silence from the learner meanwhile, as it always hears something.
-  Future<void>? audioAfter;
-
-  /// The longest [audioAfter] holds the call's sound back, once connected.
-  static const holdAtMost = Duration(seconds: 4);
-
   /// Makes the connection to the backend (tests: a stand-in).
   final LiveClientMaker _makeClient;
 
@@ -255,8 +239,6 @@ class LiveTutorSession extends ChangeNotifier {
 
   Future<void> start() async {
     if (status == LiveStatus.connecting || status == LiveStatus.live) return;
-    final hold = audioAfter;
-    audioAfter = null;
     status = LiveStatus.connecting;
     error = null;
     problem = null;
@@ -284,7 +266,7 @@ class LiveTutorSession extends ChangeNotifier {
         return;
       }
       final playback = _makePlayback();
-      if (hold == null) await playback.init();
+      await playback.init();
       _playback = playback;
       _resetTimeline();
       _timingLog = Env.liveTimingLog;
@@ -295,11 +277,6 @@ class LiveTutorSession extends ChangeNotifier {
       _client = client;
       _events = client.events.listen(_onEvent);
       await client.connect();
-      if (hold != null) {
-        if (!await _held(hold, client)) return;
-        await playback.init();
-        if (!_still(client)) return;
-      }
       // Start the mic after the player, so the recorder's playAndRecord
       // session (default-to-speaker) is the one in force.
       final stream =
@@ -343,41 +320,6 @@ class LiveTutorSession extends ChangeNotifier {
     }
   }
 
-  /// Connected, the call's sound waits for [hold] (at most [holdAtMost]),
-  /// GPT-Live hearing silence meanwhile; a conversation that started
-  /// meanwhile shows as live once it's over. False if the conversation
-  /// ended or went away meanwhile.
-  Future<bool> _held(Future<void> hold, GptLiveClient client) async {
-    _holding = true;
-    final silence = Uint8List(_rate * 2 * _silenceEvery.inMilliseconds ~/ 1000);
-    final feed = Timer.periodic(_silenceEvery, (_) {
-      if (!muted) client.appendAudio(silence);
-    });
-    try {
-      await hold.timeout(holdAtMost, onTimeout: () {});
-    } catch (e) {
-      debugPrint('LiveTutorSession: the line before the call: $e');
-    } finally {
-      feed.cancel();
-      _holding = false;
-    }
-    if (!_still(client)) return false;
-    if (_startedWhileHeld) {
-      _startedWhileHeld = false;
-      status = LiveStatus.live;
-      notifyListeners();
-    }
-    return true;
-  }
-
-  /// How often GPT-Live gets the learner's silence while the call's sound
-  /// waits ([audioAfter]).
-  static const _silenceEvery = Duration(milliseconds: 100);
-
-  /// The call's sound is waiting for [audioAfter], and whether GPT-Live
-  /// said it had started meanwhile.
-  bool _holding = false, _startedWhileHeld = false;
-
   /// [client]'s conversation is still the one going on.
   bool _still(GptLiveClient client) => !_disposed && identical(_client, client);
 
@@ -396,7 +338,6 @@ class LiveTutorSession extends ChangeNotifier {
     if (recorder != null && await recorder.isRecording()) {
       await recorder.stop();
     }
-    _holding = _startedWhileHeld = false;
     await _events?.cancel();
     _events = null;
     await _client?.dispose();
@@ -462,11 +403,6 @@ class LiveTutorSession extends ChangeNotifier {
   void _onEvent(LiveEvent e) {
     switch (e) {
       case LiveStarted():
-        if (_holding) {
-          // Connecting, as far as the page knows, until the line is done.
-          _startedWhileHeld = true;
-          return;
-        }
         status = LiveStatus.live;
         notifyListeners();
       case LiveAudio(:final pcm):

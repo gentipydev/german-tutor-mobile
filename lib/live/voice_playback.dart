@@ -67,13 +67,6 @@ class VoicePlayback {
     FlutterPcmSound.setFeedCallback(_onFeed);
     _setUp = true;
     _ready = true;
-    // What came before it was ready (the call's sound held back while a
-    // recorded line finished, `LiveTutorSession.audioAfter`) plays now, as
-    // it would have on arrival.
-    if (!_started && _queued >= _samples(jitter)) {
-      _started = true;
-      _feed();
-    }
   }
 
   /// Appends little-endian PCM16; any odd trailing byte waits for the next.
@@ -166,7 +159,7 @@ class VoicePlayback {
 
   Future<void> dispose() async {
     _ready = false;
-    // Never set up (held back, then gone): nothing to release.
+    // Never set up (gone before [init] was through): nothing to release.
     if (!_setUp) return;
     _setUp = false;
     FlutterPcmSound.setFeedCallback(null);

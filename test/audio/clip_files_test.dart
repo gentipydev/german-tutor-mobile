@@ -36,7 +36,6 @@ final _played = <String>{
     for (final l in tutor.lines.onboarding.all) l.clip,
     for (final l in tutor.lines.mic.all) l.clip,
     for (final l in tutor.lines.placement.all) l.clip,
-    for (final l in tutor.lines.warmUp.all) l.clip,
   ],
   ...AudioLipSyncPlayer.defaultClips,
 };
@@ -55,7 +54,11 @@ List<String> _files(String dir, bool Function(String) keep) => [
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  final masters = _files(mastersDir, (p) => p.endsWith('.wav'));
+  // (Not the retired ones: lines the app no longer says, kept unshipped.)
+  final masters = _files(
+    mastersDir,
+    (p) => p.endsWith('.wav') && !isRetired(p),
+  );
   final clips = [for (final m in masters) clipOf(m)];
 
   test('every clip the app plays has its master, and every master is '
@@ -63,6 +66,24 @@ void main() {
     expect(masters, isNotEmpty);
     expect(clips.toSet(), _played);
     expect(_played, everyElement(endsWith('.m4a')));
+  });
+
+  test('the warm-up\'s lines are retired: their masters are kept, and '
+      'nothing of them ships', () {
+    // The warm-up before a call went on 2026-12-17; its three lines per
+    // tutor stay as masters, where build_clips.py builds nothing.
+    final retired = _files(retiredMastersDir, (p) => p.endsWith('.wav'));
+    expect(retired, [
+      for (final tutor in ['emma/', ''])
+        for (final line in ['go_a', 'go_b', 'opening'])
+          '$retiredMastersDir/${tutor}warmup/$line.wav',
+    ]);
+    expect(Directory('assets/audio/warmup').existsSync(), isFalse);
+    expect(Directory('assets/audio/emma/warmup').existsSync(), isFalse);
+    expect(Directory('assets/audio/_retired').existsSync(), isFalse);
+    final builder = File('tools/audio/build_clips.py').readAsStringSync();
+    expect(builder, contains('RETIRED = "_retired"'));
+    expect(builder, contains('if not retired(m)'));
   });
 
   test('no WAV is left in assets/', () {

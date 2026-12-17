@@ -33,6 +33,11 @@ Building everything also removes clips and frames whose master is gone, and
 refuses to run while a WAV is left in assets/audio/. The output is the same
 bytes for the same master, so a rebuild changes only what changed.
 
+audio_masters/_retired/ holds the masters of lines the app no longer says
+(the warm-up's opening and start lines, 2026-12-17), kept in case a line
+comes back: nothing in it is built, whether everything is built or a path
+in it is named. To bring a line back, move its master out of there.
+
 Why these settings (2026-12-16, tools in ~/tools/audio_compress_session): at
 64 kbps Apple's encoder scored WB-PESQ 4.44 on ten lines of both tutors, where
 ffmpeg's own AAC scored 4.29 and reached only 4.33 at 128 kbps; `aac_at`
@@ -67,6 +72,9 @@ from pathlib import Path
 APP = Path(__file__).resolve().parents[2]
 MASTERS = APP / "audio_masters"
 CLIPS = APP / "assets" / "audio"
+
+# Masters kept but not shipped: lines the app no longer says.
+RETIRED = "_retired"
 
 ENCODER = "aac_at"
 BITRATE = "64k"
@@ -333,9 +341,14 @@ def frames(jobs: list[tuple[str, Path, Path]]) -> None:
                    cwd=APP, check=True, stdout=subprocess.DEVNULL)
 
 
+def retired(master: Path) -> bool:
+    """Whether a master is in audio_masters/_retired/: kept, never built."""
+    return RETIRED in master.resolve().relative_to(MASTERS.resolve()).parts
+
+
 def masters_in(paths: list[str]) -> list[Path]:
     if not paths:
-        return sorted(MASTERS.rglob("*.wav"))
+        return sorted(m for m in MASTERS.rglob("*.wav") if not retired(m))
     found: list[Path] = []
     for p in paths:
         path = Path(p).resolve()
@@ -347,7 +360,7 @@ def masters_in(paths: list[str]) -> list[Path]:
             raise SystemExit(f"{p}: not a master or a folder of them")
         if MASTERS.resolve() not in path.parents and path != MASTERS.resolve():
             raise SystemExit(f"{p}: not under {MASTERS}")
-    return found
+    return [m for m in found if not retired(m)]
 
 
 def build(masters: list[Path], into: Path) -> None:

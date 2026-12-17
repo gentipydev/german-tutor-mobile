@@ -6,6 +6,14 @@ import 'dart:typed_data';
 /// The folder of the WAV masters, at the app's root; not bundled.
 const mastersDir = 'audio_masters';
 
+/// Where the masters of lines the app no longer says are kept
+/// (tools/audio/build_clips.py builds nothing from it): the warm-up's three
+/// lines per tutor, since 2026-12-17.
+const retiredMastersDir = '$mastersDir/_retired';
+
+/// Whether [master] is kept but not shipped.
+bool isRetired(String master) => master.startsWith('$retiredMastersDir/');
+
 /// The master of [clip], a path under `assets/` such as
 /// `audio/greetings/hallo.m4a`: `audio_masters/greetings/hallo.wav`.
 String masterOf(String clip) {

@@ -126,11 +126,6 @@ class OrbLight {
   static const besideWords = 0.5;
   static const besideError = 0.25;
 
-  /// Beside the warm-up's words once every tile is seen: a little brighter
-  /// than [besideWords], as it says "ready"; its own line under it
-  /// ("Los geht's") is in full ink (contrast_test.dart).
-  static const ready = 0.75;
-
   /// The alpha of a full wave, and of the halo, at their strongest point.
   static const waveAlpha = 0.30;
   static const haloAlpha = 0.34;
