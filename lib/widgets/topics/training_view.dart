@@ -181,12 +181,12 @@ class _TrainingViewState extends State<TrainingView>
 
   /// The topic as the store has it now (its stations done), else as the
   /// visit opened with.
-  Topic get _topic => widget.store.topicOf(_id) ?? _detail.topic;
+  Topic get _topic => _store.topicOf(_id) ?? _detail.topic;
 
   /// A unit's go as the phone kept it, if it isn't over; else a fresh one.
   TopicRun _firstRun() {
-    if (widget.course) {
-      final kept = TopicRun.restore(widget.store.runs.runOf(_id), [
+    if (_unit) {
+      final kept = TopicRun.restore(_store.runs.runOf(_id), [
         for (final s in _steps) s.questions,
       ]);
       if (kept != null && !kept.complete) {
@@ -203,7 +203,7 @@ class _TrainingViewState extends State<TrainingView>
   /// Where the training opens: a unit's go where it was left; a unit not
   /// begun in this go at its next station; anything else at the start.
   int _firstPage() {
-    if (!widget.course || widget.firstStep != 0) {
+    if (!_unit || widget.firstStep != 0) {
       return widget.firstStep.clamp(0, _end);
     }
     if (_run.begun) return _run.firstOpen ?? 0;
@@ -213,15 +213,24 @@ class _TrainingViewState extends State<TrainingView>
 
   /// A step done before this go (its station is done) or in it.
   bool _done(int step) =>
-      _run.done(step) ||
-      (widget.course && _topic.done.contains(_stations[step]));
+      _run.done(step) || (_unit && _topic.done.contains(_stations[step]));
+
+  /// The store and whether this is a unit's go, kept for what is told
+  /// after this page is gone (leaving it tells the last of it).
+  late final TopicStore _store = widget.store;
+  late final bool _unit = widget.course;
+  late final String _topicId = widget.detail.topic.id;
 
   /// After anything was shown, answered or left: the stations whose steps
   /// are all done are reported, and a unit's go is kept (forgotten once it
   /// is complete: its result goes instead).
+  ///
+  /// The store is told a moment later, never from within a build or while
+  /// this page is being taken away (telling it notifies other pages).
   void _note() {
-    if (widget.store.isDisposed) return;
+    if (_store.isDisposed) return;
     final reported = _topic.reported;
+    final done = <Station>[];
     for (final station in {..._stations}) {
       if (_told.contains(station) || reported.contains(station)) continue;
       var all = true;
@@ -231,13 +240,18 @@ class _TrainingViewState extends State<TrainingView>
       }
       if (!all) continue;
       _told.add(station);
-      unawaited(widget.store.stationDone(_id, station));
+      done.add(station);
     }
-    if (widget.course) {
-      unawaited(
-        widget.store.runs.keepRun(_id, _run.complete ? null : _run.toJson()),
-      );
-    }
+    final kept = _unit ? (_run.complete ? null : _run.toJson()) : null;
+    if (done.isEmpty && !_unit) return;
+    final id = _id;
+    scheduleMicrotask(() {
+      if (_store.isDisposed) return;
+      for (final station in done) {
+        unawaited(_store.stationDone(id, station));
+      }
+      if (_unit) unawaited(_store.runs.keepRun(id, kept));
+    });
   }
 
   /// The Fertig page.
@@ -247,6 +261,10 @@ class _TrainingViewState extends State<TrainingView>
   @override
   void initState() {
     super.initState();
+    // Read now: they are used once more after this page is gone.
+    _store;
+    _unit;
+    _topicId;
     WidgetsBinding.instance.addObserver(this);
     widget.shown?.addListener(_shownChanged);
     if (_shown) _visit(_page);
@@ -279,10 +297,12 @@ class _TrainingViewState extends State<TrainingView>
 
   @override
   void dispose() {
-    // Leaving the training leaves its step.
+    // Leaving the training leaves its step. What that means for the store
+    // (a station done, the go's result) is told once the tree is done with
+    // this page: telling it notifies other pages.
     if (_page < _end && _run.wasShown(_page)) _left.add(_page);
     _note();
-    _sendIfReached();
+    scheduleMicrotask(_sendIfReached);
     WidgetsBinding.instance.removeObserver(this);
     widget.shown?.removeListener(_shownChanged);
     _peekTimer?.cancel();
@@ -304,7 +324,7 @@ class _TrainingViewState extends State<TrainingView>
     _note();
     if (!_reachedEnd) {
       _reachedEnd = true;
-      _before = widget.store.topicOf(_id)?.progress;
+      _before = _store.topicOf(_id)?.progress;
     }
     if (_run.complete) _send();
   }
@@ -316,16 +336,16 @@ class _TrainingViewState extends State<TrainingView>
   }
 
   void _send() {
-    if (_sent || widget.store.isDisposed) return;
+    if (_sent || _store.isDisposed) return;
     _sent = true;
-    unawaited(widget.store.finished(_id, _run.correct, _run.total));
+    unawaited(_store.finished(_topicId, _run.correct, _run.total));
   }
 
   /// The go ends: what it reached is sent, once. A unit's go isn't over
   /// while steps are open: it is kept, and sent when it is complete.
   void _sendIfReached() {
     if (!_reachedEnd) return;
-    if (widget.course && !_run.complete) return;
+    if (_unit && !_run.complete) return;
     _send();
   }
 
@@ -333,8 +353,8 @@ class _TrainingViewState extends State<TrainingView>
   void _again() {
     _sendIfReached();
     final old = _pages;
-    if (widget.course && !widget.store.isDisposed) {
-      unawaited(widget.store.runs.keepRun(_id, null));
+    if (_unit && !_store.isDisposed) {
+      unawaited(_store.runs.keepRun(_id, null));
     }
     setState(() {
       _run = TopicRun.of(_detail);
