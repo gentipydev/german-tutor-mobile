@@ -165,6 +165,8 @@ Future<void> _answer(
     HearPickStep() ||
     HearWordStep() ||
     HearBuildStep() => fail('a listening step without its sound: $step'),
+    // (Nor has it the grammar cards: test/grammar, test/course.)
+    GrammarStep() => fail('a Grammatik without its card: $step'),
     ArgueStep(:final sides, :final points) => () async {
       String de(String id) => points.firstWhere((p) => p.id == id).de;
       final mine = sides.first.points;

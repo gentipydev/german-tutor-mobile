@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 
 import '../grammar/grammar_learner.dart';
 import '../notebook/notebook_models.dart';
-import 'api_client.dart';
 import 'app_data.dart';
 import 'doc_store.dart';
 import 'outbox.dart';
@@ -123,6 +122,9 @@ class CourseStateRepository extends ChangeNotifier implements GrammarLearner {
 
   final _cards = <String, KeptCard>{};
   final _days = <String, PracticeDay>{};
+
+  /// The cards kept here and not handed to the outbox yet.
+  final _unsent = <String>{};
   var _words = const <NotebookReviewWord>[];
   var _patterns = const <PracticePattern>[];
   Future<void>? _warming;
@@ -184,7 +186,7 @@ class CourseStateRepository extends ChangeNotifier implements GrammarLearner {
       await _data.claim(owner);
       final docs = _docs;
       if (docs == null) return;
-      _fold(docs.peek(mineKey)?.json, fromServer: false);
+      _fold(docs.peek(mineKey)?.json);
       final cards = docs.peek(cardsKey)?.json ?? const {};
       for (final MapEntry(:key, :value) in cards.entries) {
         if (KeptCard.fromJson(value) case final card?) _keepLater(key, card);
@@ -209,20 +211,23 @@ class CourseStateRepository extends ChangeNotifier implements GrammarLearner {
     try {
       final kept = docs?.peek(mineKey);
       final answer = await _data.api.get(path, etag: kept?.etag, guard: _guard);
-      if (answer.notModified || _disposed) return;
+      if (_disposed) return;
+      if (answer.notModified) {
+        await _sendMissing(kept?.json ?? const {});
+        return;
+      }
       final json = answer.json ?? const {};
       await docs?.write(mineKey, json, etag: answer.etag);
-      _fold(json, fromServer: true);
+      _fold(json);
       await _keepLocal();
       _changed();
-    } on ApiException catch (e) {
-      debugPrint('CourseState: as kept ($e)');
+      await _sendMissing(json);
     } catch (e) {
       debugPrint('CourseState: as kept ($e)');
     }
   }
 
-  void _fold(Map<String, dynamic>? json, {required bool fromServer}) {
+  void _fold(Map<String, dynamic>? json) {
     if (json == null) return;
     _read = true;
     for (final c in json['cards'] as List? ?? const []) {
@@ -271,25 +276,62 @@ class CourseStateRepository extends ChangeNotifier implements GrammarLearner {
   }
 
   /// [changed] cards are the learner's now (a review's answers, a grammar
-  /// card practised): kept on the phone at once, sent behind.
-  Future<void> saveCards(Map<String, Map<String, dynamic>> changed) async {
+  /// card practised): kept on the phone at once, and sent with [sendKept].
+  /// A review keeps each answer as it comes and sends them all together when
+  /// it ends.
+  Future<void> keepCards(Map<String, Map<String, dynamic>> changed) async {
     if (changed.isEmpty) return;
     await warm();
     final at = _clock().toUtc();
     for (final MapEntry(:key, :value) in changed.entries) {
       _cards[key] = KeptCard(value, at);
+      _unsent.add(key);
     }
     _changed();
     await _keepLocal();
-    final entries = changed.entries.toList();
-    for (var i = 0; i < entries.length; i += batch) {
+  }
+
+  /// Sends the cards kept and not sent yet, through the outbox.
+  Future<void> sendKept() async {
+    final keys = _unsent.toList();
+    _unsent.clear();
+    for (var i = 0; i < keys.length; i += batch) {
       await _send(OpKind.courseCards, cardsPath, {
         'cards': [
-          for (final e in entries.skip(i).take(batch))
-            {'key': e.key, 'state': e.value, 'edited_at': at.toIso8601String()},
+          for (final key in keys.skip(i).take(batch))
+            {
+              'key': key,
+              'state': _cards[key]!.state,
+              'edited_at': _cards[key]!.at.toIso8601String(),
+            },
         ],
       });
     }
+  }
+
+  /// [keepCards] and [sendKept] in one.
+  Future<void> saveCards(Map<String, Map<String, dynamic>> changed) async {
+    await keepCards(changed);
+    await sendKept();
+  }
+
+  /// What the phone kept and the backend doesn't have (the app was closed in
+  /// the middle of a review): sent again, unless it is on its way already.
+  Future<void> _sendMissing(Map<String, dynamic> json) async {
+    final theirs = <String, DateTime>{
+      for (final c in json['cards'] as List? ?? const [])
+        if (c is Map && c['key'] is String)
+          c['key'] as String: ?DateTime.tryParse('${c['edited_at']}'),
+    };
+    final missing = [
+      for (final MapEntry(:key, :value) in _cards.entries)
+        if (theirs[key]?.isBefore(value.at) ?? true) key,
+    ];
+    if (missing.isEmpty || !_data.usable) return;
+    final waiting = await _data.outbox.waiting(owner, kind: OpKind.courseCards);
+    if (waiting.isNotEmpty || _disposed) return;
+    _unsent.addAll(missing);
+    await sendKept();
   }
 
   /// [seconds] more of practice on [day] (the learner's calendar), and the

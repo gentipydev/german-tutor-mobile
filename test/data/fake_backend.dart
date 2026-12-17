@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show max;
 
 import 'package:crypto/crypto.dart';
 import 'package:german_tutor_mobile/data/api_client.dart';
@@ -22,6 +23,7 @@ class FakeBackend {
   FakeBackend({
     this.legacy = false,
     this.course = true,
+    this.grammar = false,
     this.courseLevels = const ['A0', 'A1', 'A2'],
     this.limitLevels = const ['A0', 'A1', 'A2'],
   }) {
@@ -39,6 +41,22 @@ class FakeBackend {
   /// switches). Off: the one of before it (2026-12-16), which answers
   /// `?v=3` with the classic kinds and says nothing of a course.
   final bool course;
+
+  /// Whether it serves the grammar cards (the set `grammar`, the course's
+  /// phase 4: test/grammar/grammar.json).
+  final bool grammar;
+
+  /// The grammar cards as served.
+  late Map<String, dynamic> grammarSet = jsonDecode(
+    File('test/grammar/grammar.json').readAsStringSync(),
+  ) as Map<String, dynamic>;
+
+  /// The learners' course state (phase 4): cards by key (the latest edit
+  /// wins), days (each count only grows), and what the brain knows.
+  final courseCards = <String, Map<String, Map<String, dynamic>>>{};
+  final courseDays = <String, Map<String, Map<String, dynamic>>>{};
+  final courseWords = <String, List<Map<String, dynamic>>>{};
+  final coursePatterns = <String, List<Map<String, dynamic>>>{};
 
   /// The course's switches, as the start-up call sends them.
   List<String> courseLevels, limitLevels;
@@ -156,7 +174,7 @@ class FakeBackend {
     if (method == 'GET') {
       final body = _get(user, path, request.url.queryParameters);
       if (body == null) return http.Response('{"detail": "not found"}', 404);
-      final etag = path == '/v1/content/topics'
+      final etag = path.startsWith('/v1/content/') && body['version'] != null
           ? '"${body['version']}"'
           : '"${sha256.convert(utf8.encode(jsonEncode(body))).toString().substring(0, 32)}"';
       final asked = request.headers['If-None-Match'];
@@ -223,6 +241,17 @@ class FakeBackend {
         return course && (int.tryParse(query['v'] ?? '') ?? 1) >= 3
             ? {'version': contentVersion, 'topics': content}
             : {'version': classicVersion, 'topics': classicContent};
+      case '/v1/content/grammar':
+        return grammar ? grammarSet : null;
+      case '/v1/me/course':
+        if (legacy || !course) return null;
+        final days = courseDays[user]?.values.toList() ?? [];
+        return {
+          'cards': courseCards[user]?.values.toList() ?? [],
+          'days': days..sort((a, b) => '${a['day']}'.compareTo('${b['day']}')),
+          'words': courseWords[user] ?? [],
+          'patterns': coursePatterns[user] ?? [],
+        };
       case '/v1/me/topics':
         if (legacy) return null;
         return {
@@ -307,6 +336,35 @@ class FakeBackend {
       updated['automatic'] = LearnerPatch.automaticFor(updated);
       return me[user] = updated;
     }
+    if (method == 'POST' && path == '/v1/me/course/cards') {
+      final mine = courseCards[user] ??= {};
+      var stored = 0;
+      for (final c in (body['cards'] as List).cast<Map<String, dynamic>>()) {
+        final was = mine[c['key']];
+        if (was != null &&
+            !DateTime.parse(was['edited_at'] as String)
+                .isBefore(DateTime.parse(c['edited_at'] as String))) {
+          continue;
+        }
+        mine[c['key'] as String] = c;
+        stored++;
+      }
+      return {'stored': stored};
+    }
+    if (method == 'POST' && path == '/v1/me/course/days') {
+      final mine = courseDays[user] ??= {};
+      for (final d in (body['days'] as List).cast<Map<String, dynamic>>()) {
+        final was = mine[d['day']];
+        int most(String key) =>
+            max((was?[key] as int?) ?? 0, (d[key] as int?) ?? 0);
+        mine[d['day'] as String] = {
+          'day': d['day'],
+          'seconds': most('seconds'),
+          'live_seconds': most('live_seconds'),
+        };
+      }
+      return {'stored': (body['days'] as List).length};
+    }
     final m = RegExp(r'^/v1/topics/([^/]+)/(progress|words|stations)$')
         .firstMatch(path);
     if (method == 'POST' && m != null) {
@@ -370,6 +428,7 @@ class FakeBackend {
     'topics': classicVersion,
     'topics.v2': classicVersion,
     if (course) 'topics.v3': contentVersion,
+    if (grammar) 'grammar': grammarSet['version'] as String,
   };
 
   static const _stationOf = {

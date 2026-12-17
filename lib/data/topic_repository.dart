@@ -109,6 +109,9 @@ class TopicRepository
           _changed();
         }),
       );
+      _subscriptions.add(
+        _data.manifestChanged.listen((_) => unawaited(_ensureGrammar())),
+      );
       final docs = _docs;
       if (docs != null) {
         _subscriptions.add(
@@ -260,24 +263,27 @@ class TopicRepository
   /// names a newer version. Never in the way of the topics: without them
   /// (offline the first time, an older backend) the Grammatik stations are
   /// left out until they come.
-  Future<void> _ensureGrammar() async {
+  Future<void> _ensureGrammar() => _grammarComing ??= _readGrammar()
+      .whenComplete(() => _grammarComing = null);
+  Future<void>? _grammarComing;
+
+  Future<void> _readGrammar() async {
     try {
       final kept =
-          _data.content.peek(grammarSet) ?? await _data.content.read(grammarSet);
+          _data.content.peek(grammarSet) ??
+          await _data.content.read(grammarSet);
       final wanted = _data.manifest[grammarSet];
-      if (kept != null && (wanted == null || wanted == kept.version)) {
-        if (_useGrammar(kept)) _changed();
-        return;
-      }
+      if (kept != null && _useGrammar(kept)) _changed();
+      // (A manifest that doesn't name it: an older backend, or not asked
+      // yet; its coming brings us back here.)
+      if (wanted == null || wanted == kept?.version) return;
       final answer = await _data.api.get(
         grammarPath,
         etag: kept == null ? null : '"${kept.version}"',
         guard: _guard,
       );
       if (answer.notModified && kept != null) {
-        await _data.content.checked(grammarSet);
-        if (_useGrammar(kept)) _changed();
-        return;
+        return await _data.content.checked(grammarSet);
       }
       final json = answer.json!;
       final put = await _data.content.put(grammarSet, '${json['version']}', [
