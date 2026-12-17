@@ -24,6 +24,7 @@ class CoursePageFrame extends StatefulWidget {
     this.middle,
     this.onBack,
     this.fromCard = false,
+    this.toEdge = false,
     this.closeLabel = 'Schließen',
   });
 
@@ -36,6 +37,10 @@ class CoursePageFrame extends StatefulWidget {
   /// Back inside the page; true if something closed.
   final bool Function()? onBack;
   final bool fromCard;
+
+  /// The child runs to the screen's lower edge and keeps its own room there
+  /// (a list); else it ends above the safe area.
+  final bool toEdge;
 
   /// What × is called for a screen reader.
   final String closeLabel;
@@ -129,7 +134,13 @@ class _CoursePageFrameState extends State<CoursePageFrame>
                     ),
                   ),
                   const SizedBox(height: Space.sm),
-                  Expanded(child: SafeArea(top: false, child: widget.child)),
+                  Expanded(
+                    child: SafeArea(
+                      top: false,
+                      bottom: !widget.toEdge,
+                      child: widget.child,
+                    ),
+                  ),
                 ],
               ),
             ),

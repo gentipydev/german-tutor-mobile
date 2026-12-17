@@ -55,10 +55,10 @@ class GrammarScreen extends StatefulWidget {
 
 class _GrammarScreenState extends State<GrammarScreen>
     with SingleTickerProviderStateMixin {
-  late String? _open = widget.cards.has(widget.openAt) ? widget.openAt : null;
+  String? _open;
 
   /// Opened at a card: there is no list behind it.
-  late final bool _alone = _open != null;
+  bool _alone = false;
   final _inner = InnerBack();
   final _scroll = ScrollController();
   int _visit = 0;
@@ -71,6 +71,15 @@ class _GrammarScreenState extends State<GrammarScreen>
 
   bool get _help =>
       widget.level == CefrLevel.a0 || widget.level == CefrLevel.a1;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.cards.has(widget.openAt)) {
+      _open = widget.openAt;
+      _alone = true;
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -120,6 +129,7 @@ class _GrammarScreenState extends State<GrammarScreen>
       onClose: widget.onClose,
       onBack: _back,
       fromCard: widget.fromCard,
+      toEdge: card == null,
       child: AnimatedSwitcher(
         duration: context.motion(AppMotion.standard),
         switchInCurve: AppMotion.curveEnter,
@@ -160,7 +170,12 @@ class _GrammarScreenState extends State<GrammarScreen>
     return ListView(
       key: const PageStorageKey('grammar'),
       controller: _scroll,
-      padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.xl),
+      padding: EdgeInsets.fromLTRB(
+        Space.lg,
+        0,
+        Space.lg,
+        Space.xl + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         Semantics(
           header: true,

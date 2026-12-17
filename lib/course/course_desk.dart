@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
+import '../cheatsheet/cheat_sheet_items.dart';
 import '../data/course_state_repository.dart';
 import '../grammar/grammar.dart';
 import '../learner/learner_profile.dart';
+import '../notebook/notebook_models.dart';
 import '../review/review_cards.dart';
 import '../review/review_session.dart';
 import '../screens/topics_screen.dart';
@@ -135,6 +137,67 @@ class CourseDesk {
           (topic: topic, detail: detail),
     ];
     return all.length < units.length ? const [] : LevelCheck.draw(all, random);
+  }
+
+  /// What the Spickzettel holds first in a free conversation: up to three
+  /// words due today, each with a sentence that uses it, and the pattern
+  /// being practised, as its grammar card shows it. Empty when there is
+  /// neither.
+  List<CheatSheetItem> get sheetItems {
+    final words = <CheatSheetItem>[];
+    for (final turn in review.turns) {
+      if (words.length == 3 || turn.fresh) break;
+      final item = turn.item;
+      if (item is! UnitWordCard) continue;
+      final word = item.word;
+      final example = _exampleOf(word, topics.stepsOf(item.topic));
+      if (example == null) continue;
+      words.add(
+        word.article == null
+            ? PhraseItem(
+                phrase: Said(word.de, word.en),
+                example: example,
+                drawing: word.drawing,
+              )
+            : WordItem(
+                article: word.article!,
+                word: Said(word.de, word.en),
+                example: example,
+                drawing: word.drawing,
+              ),
+      );
+    }
+    final key = order.grammarFor([
+      for (final p in state?.patterns ?? const <PracticePattern>[])
+        if (p.status == PatternStatus.active && GrammarSet.current.has(p.key))
+          (key: p.key, lastSeen: p.lastSeenAt, occurrences: p.occurrences),
+    ]);
+    final card = GrammarSet.current[key];
+    return [
+      ...words,
+      if (card != null)
+        PatternItem(
+          rule: Said(card.titleDe),
+          example: Said(card.examples.first.de, card.examples.first.en),
+          moved: card.examples.first.focus.first
+              .replaceAll(RegExp(r'[\[\]]'), '')
+              .split('=')
+              .first,
+        ),
+    ];
+  }
+
+  /// A sentence that uses [word]: its own, else the line of the unit's
+  /// dialogue that has it.
+  static Said? _exampleOf(TopicWord word, TopicDetail? detail) {
+    if (word.example case final own?) return Said(own.de, own.en);
+    final has = RegExp(
+      '(?<![\\wäöüÄÖÜß])${RegExp.escape(word.de)}(?![\\wäöüÄÖÜß])',
+    );
+    for (final line in detail?.dialogue?.lines ?? const <DialogueLine>[]) {
+      if (has.hasMatch(line.said)) return Said(line.said, line.saidEn);
+    }
+    return null;
   }
 
   /// What is done of each unit now, to tell later what came new.

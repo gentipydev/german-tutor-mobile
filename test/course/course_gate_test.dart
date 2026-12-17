@@ -12,7 +12,15 @@ import 'package:german_tutor_mobile/auth/auth_gate.dart';
 import 'package:german_tutor_mobile/auth/auth_service.dart';
 import 'package:german_tutor_mobile/auth/sign_in_provider.dart';
 import 'package:german_tutor_mobile/course/course_switches.dart';
+import 'package:german_tutor_mobile/course/course_desk.dart';
 import 'package:german_tutor_mobile/course/station.dart';
+import 'package:german_tutor_mobile/data/course_state_repository.dart';
+import 'package:german_tutor_mobile/grammar/grammar.dart';
+import 'package:german_tutor_mobile/notebook/notebook_models.dart';
+import 'package:german_tutor_mobile/screens/grammar_screen.dart';
+import 'package:german_tutor_mobile/screens/level_check_screen.dart';
+import 'package:german_tutor_mobile/screens/review_screen.dart';
+import 'package:german_tutor_mobile/widgets/course/level_check_card.dart';
 import 'package:german_tutor_mobile/screens/probe_screen.dart';
 import 'package:german_tutor_mobile/widgets/topics/finish_view.dart';
 import 'package:german_tutor_mobile/data/app_data.dart';
@@ -41,7 +49,7 @@ import 'package:german_tutor_mobile/widgets/sign_in_button.dart';
 import 'package:german_tutor_mobile/widgets/topics/topic_card.dart';
 import 'package:german_tutor_mobile/widgets/topics/training_view.dart';
 import 'package:german_tutor_mobile/widgets/topics/word_cards.dart';
-import 'package:german_tutor_mobile/widgets/tutor_lip_sync.dart';
+import 'package:german_tutor_mobile/widgets/tutor_character.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -51,6 +59,9 @@ import 'package:supabase_flutter/supabase_flutter.dart'
 
 import '../data/fake_backend.dart';
 import '../topics/fake_topics.dart';
+import '../grammar/fake_grammar.dart';
+import 'course_harness.dart' show allThree, unitsOf;
+import 'fake_course_state.dart';
 import 'fake_sound.dart';
 
 /// The real AuthGate with the course (2026-12-17): for a learner whose level
@@ -286,6 +297,7 @@ Future<_Run> _start(
   CourseSwitches? course,
   AppData Function(_Auth auth)? data,
   void Function(FakeTopics source)? topics,
+  FakeCourseState? state,
 }) async {
   tester.view.physicalSize = const Size(440, 956) * 3;
   tester.view.devicePixelRatio = 3;
@@ -313,6 +325,7 @@ Future<_Run> _start(
                   return store;
                 },
           topicsRandom: () => math.Random(1),
+          courseStateFor: state == null ? null : (_) => state,
           voice: _voice,
           tiltEvents: const Stream.empty(),
           clock: () => DateTime(2026, 12, 17, 14),
@@ -992,6 +1005,190 @@ void main() {
       expect(find.byType(ProbeScreen), findsNothing);
       expect(find.byType(TopicsScreen), findsOneWidget);
       expect(_topicsPage(tester).openTopic, 'baecker');
+      await tester.pump(const Duration(seconds: 3));
+    });
+  });
+
+  group('the course\'s other pages (phase 4)', () {
+    final spoken = {...allThree, Station.sprechzeit};
+
+    testWidgets('Heute\'s review: its page, each answer kept, the time '
+        'counted, and a nod back in the menu', (tester) async {
+      final state = FakeCourseState();
+      await _start(
+        tester,
+        learners: _Learners(level: 'A1'),
+        course: _a0a2,
+        state: state,
+        topics: (source) => source.stations.addAll({
+          for (final id in unitsOf('A1')) id: {...spoken},
+        }),
+      );
+      await _launch(tester);
+      expect(state.refreshed, 1);
+      // Every unit done: the check first, then the new cards.
+      expect(find.text('Stufen-Check A1'), findsOneWidget);
+      await tester.tap(find.textContaining('Wiederholen · '));
+      await _frames(tester, 2200);
+      expect(find.byType(ReviewScreen), findsOneWidget);
+      expect(find.byType(LiveTutorScreen), findsNothing);
+      final plan = tester.widget<ReviewScreen>(find.byType(ReviewScreen)).plan;
+      expect(plan.fresh, 6);
+      for (var i = 0; i < 6; i++) {
+        await tester.tap(find.text('Zeigen'));
+        await _frames(tester, 700);
+        await tester.tap(find.text('Gewusst'));
+        await _frames(tester, 900);
+      }
+      expect(find.text(ReviewScreen.finished), findsOneWidget);
+      expect(state.cards, hasLength(6));
+      expect(state.sent, greaterThan(0));
+      await tester.tap(find.text('Fertig'));
+      await _frames(tester, 900);
+      expect(find.byType(LiveTutorScreen), findsOneWidget);
+      expect(_menuOpen(tester), isTrue);
+      expect(_tutorPage(tester).moment, anyOf(isNull, MenuMoment.nod));
+      // The day's new cards are done: not offered again today.
+      expect(find.textContaining('Wiederholen · '), findsNothing);
+      await _frames(tester, 3000);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the Stufen-Check from Themen: passed another day, the next '
+        'level is taken: saved as the course\'s, the tutor proud', (
+      tester,
+    ) async {
+      final learners = _Learners(level: 'A1');
+      final state = FakeCourseState(
+        cards: {
+          'check:a1': KeptCard(const {'passed': true}, DateTime(2026, 12, 10)),
+        },
+      );
+      await _start(
+        tester,
+        learners: learners,
+        course: _a0a2,
+        state: state,
+        topics: (source) => source.stations.addAll({
+          for (final id in unitsOf('A1')) id: {...spoken},
+        }),
+      );
+      await _launch(tester);
+      await _fromMenu(tester, 'Themen');
+      await _frames(tester, 2500);
+      final card = find.byType(LevelCheckCard);
+      await tester.ensureVisible(card);
+      await tester.pump();
+      await tester.tap(card);
+      await _frames(tester, 1800);
+      expect(find.byType(LevelCheckScreen), findsOneWidget);
+      await tester.tap(find.text('Weiter mit A2'));
+      await _frames(tester, 400);
+      expect(learners.patches.single, {
+        'level': 'A2',
+        'level_source': 'course',
+      });
+      await _frames(tester, 2200);
+      expect(find.byType(LiveTutorScreen), findsOneWidget);
+      expect(find.text('Beim Arzt · Wörter'), findsOneWidget);
+      final face = tester.widget<TutorCharacter>(find.byType(TutorCharacter));
+      expect(face.mood, TutorMood.proud);
+      await _frames(tester, 4000);
+      expect(
+        tester.widget<TutorCharacter>(find.byType(TutorCharacter)).mood,
+        isNot(TutorMood.proud),
+      );
+    });
+
+    testWidgets('no check while a unit is open', (tester) async {
+      await _start(
+        tester,
+        learners: _Learners(level: 'A1'),
+        course: _a0a2,
+        state: FakeCourseState(),
+        topics: (source) => source.stations.addAll({
+          for (final id in unitsOf('A1').take(3)) id: {...spoken},
+        }),
+      );
+      await _launch(tester);
+      await _fromMenu(tester, 'Themen');
+      await _frames(tester, 2500);
+      expect(find.byType(LevelCheckCard), findsNothing);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('a grammar card from Heute, practised, and back', (
+      tester,
+    ) async {
+      GrammarSet.current = fixtureGrammar();
+      addTearDown(() => GrammarSet.current = GrammarSet.none);
+      final state = FakeCourseState(
+        patterns: [
+          PracticePattern(
+            key: 'case.accusative',
+            labelDe: 'Akkusativ',
+            lastSeenAt: DateTime(2026, 12, 16),
+          ),
+        ],
+      );
+      await _start(
+        tester,
+        learners: _Learners(level: 'A1'),
+        course: _a0a2,
+        state: state,
+      );
+      await _launch(tester);
+      await tester.tap(find.text('Grammatik · Akkusativ'));
+      await _frames(tester, 2200);
+      expect(find.byType(GrammarScreen), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await _frames(tester, 1800);
+      expect(find.byType(LiveTutorScreen), findsOneWidget);
+      expect(_menuOpen(tester), isTrue);
+      expect(find.text('Grammatik · Akkusativ'), findsOneWidget);
+      // Once practised, it has had its day.
+      state.practisedNow('case.accusative');
+      await _frames(tester, 300);
+      expect(find.text('Grammatik · Akkusativ'), findsNothing);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('Heute\'s Sprechzeit starts here: the menu closes, the call '
+        'begins with the unit', (tester) async {
+      final run = await _start(
+        tester,
+        learners: _Learners(level: 'A1'),
+        course: _a0a2,
+        state: FakeCourseState(),
+        topics: (source) => source.stations['baecker'] = {...allThree},
+      );
+      await _launch(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(TodayCard),
+          matching: find.textContaining('Sprechzeit: Beim Bäcker'),
+        ),
+      );
+      await _frames(tester, 2500);
+      expect(find.byType(LiveTutorScreen), findsOneWidget);
+      expect(_menuOpen(tester), isFalse);
+      expect(run.talks.last.startedWith, [('baecker', true)]);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('the switch off: no Heute, no course state, no review', (
+      tester,
+    ) async {
+      final state = FakeCourseState();
+      await _start(
+        tester,
+        learners: _Learners(level: 'A1'),
+        course: CourseSwitches.none,
+        state: state,
+      );
+      await _launch(tester);
+      expect(state.refreshed, 0);
+      expect(find.byType(TodayCard), findsNothing);
       await tester.pump(const Duration(seconds: 3));
     });
   });

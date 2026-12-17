@@ -1684,6 +1684,7 @@ class _AuthGateState extends State<AuthGate> {
               ),
               null => const [],
             },
+            personalSheet: course ? () => _deskFor(user).sheetItems : null,
             onCallRecord: _learners.callRecord,
             onCallEnded: _callEnded,
             onBackToTopic: (topic) => _openTopics(at: topic),

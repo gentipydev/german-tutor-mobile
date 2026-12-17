@@ -626,8 +626,7 @@ void main() {
       (Tutors.nico, Brightness.dark, false, 1.0),
       (Tutors.emma, Brightness.light, true, 1.5),
     ]) {
-      final name =
-          '${tutor.id}_${brightness.name}${scale > 1 ? '_large' : ''}';
+      final name = '${tutor.id}_${brightness.name}${scale > 1 ? '_large' : ''}';
       testWidgets(name, (tester) async {
         final station = _plan(
           'A1',

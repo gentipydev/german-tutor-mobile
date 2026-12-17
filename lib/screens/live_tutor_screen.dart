@@ -115,6 +115,7 @@ class LiveTutorScreen extends StatefulWidget {
     this.offer,
     this.allowance,
     this.missionSheet,
+    this.personalSheet,
     this.onCallRecord,
     this.onCallEnded,
     this.onBackToTopic,
@@ -141,6 +142,10 @@ class LiveTutorScreen extends StatefulWidget {
 
   /// A unit's three phrases, first on the Spickzettel in its Sprechzeit.
   final List<CheatSheetItem> Function(String topic)? missionSheet;
+
+  /// What a free conversation's Spickzettel holds first for this learner
+  /// (the course: words due, the pattern being practised); null: nothing.
+  final List<CheatSheetItem> Function()? personalSheet;
 
   /// How a call went (`GET /v1/me/calls/{id}`), for the recap card after a
   /// Sprechzeit; null: no recap.
@@ -470,6 +475,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       });
     });
   }
+
   LiveStatus _lastStatus = LiveStatus.offline;
 
   /// How the last call ended, said calmly under the orb (its time was up,
@@ -1007,6 +1013,13 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
         // A Sprechzeit: the unit's three phrases first.
         if (mission && topic != null && widget.missionSheet != null) {
           plan = plan.withFirst(widget.missionSheet!(topic));
+        }
+        // A free conversation: the learner's own words and pattern first.
+        if (topic == null) {
+          if (widget.personalSheet?.call() case final mine?
+              when mine.isNotEmpty) {
+            plan = plan.withFirst(mine);
+          }
         }
       }
     } catch (e) {
