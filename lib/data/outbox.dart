@@ -24,6 +24,14 @@ abstract final class OpKind {
 
   /// A station of a topic done (`POST /v1/topics/{id}/stations`).
   static const stationDone = 'station.done';
+
+  /// The course's cards as the phone has them now: the review's schedules,
+  /// the grammar cards' marks (`POST /v1/me/course/cards`; the latest edit
+  /// of a card wins).
+  static const courseCards = 'course.cards';
+
+  /// A day of practice (`POST /v1/me/course/days`; its count only grows).
+  static const courseDay = 'course.day';
 }
 
 /// A change kept in the queue: its row, and its first try ([sent]: the

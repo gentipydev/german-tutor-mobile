@@ -1,0 +1,393 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+
+import '../course/station.dart';
+import '../course/unit_clips.dart';
+import '../data/course_state_repository.dart';
+import '../notebook/notebook_models.dart';
+import '../topics/topic_models.dart';
+
+/// What a review card asks for.
+enum ReviewKind {
+  /// The drawing (or the meaning) first, then the word; the learner says
+  /// how well they knew it.
+  recall,
+
+  /// der, die or das.
+  article,
+
+  /// Heard, then picked (a word's drawing, a line's text).
+  listen,
+
+  /// A line built from its words.
+  build,
+
+  /// A line with one word missing.
+  gap,
+
+  /// Was ist richtig? (one of the learner's own patterns: the correct form
+  /// beside what was said, never labelled as theirs).
+  choose,
+}
+
+/// Where a card comes from.
+enum ReviewSource { unit, notebook, mistake }
+
+/// The front and back of a recall card: a word's drawing or its meaning,
+/// then the word.
+@immutable
+class RecallPrompt {
+  const RecallPrompt({
+    required this.german,
+    required this.english,
+    this.drawing,
+    this.topic,
+    this.wordId,
+  });
+
+  /// The word with its article ("die Brezel").
+  final String german;
+
+  /// What it means.
+  final String english;
+
+  /// Its drawing's id, where it has one (shown first, else [english]).
+  final String? drawing;
+
+  /// Where its recording is, if it has one.
+  final String? topic, wordId;
+}
+
+/// One card of the review: something the learner met, kept under one [key]
+/// with one schedule, asked in turn in each of its [kinds].
+@immutable
+sealed class ReviewItem {
+  const ReviewItem();
+
+  /// Its name in the learner's cards ("word:baecker/brot", "line:…",
+  /// "nb:412", "fix:case.accusative/1a2b3c4d").
+  String get key;
+  ReviewSource get source;
+
+  /// The unit it comes from (unit cards).
+  String? get topicId => null;
+
+  /// The pattern it practises (the learner's own cards).
+  String? get pattern => null;
+
+  /// The ways it can be asked, in turn.
+  List<ReviewKind> get kinds;
+
+  /// How it is asked on its [reps]th review.
+  ReviewKind kindAt(int reps) => kinds[reps % kinds.length];
+
+  /// The step that asks it as [kind] ([RecallPrompt] for a recall, else a
+  /// [TopicStep] the exercise views show); [seed] picks the other options.
+  Object stepFor(ReviewKind kind, int seed);
+}
+
+/// A word of a unit whose Wörter are done.
+class UnitWordCard extends ReviewItem {
+  UnitWordCard({required this.topic, required this.word, required this.others});
+
+  final String topic;
+  final TopicWord word;
+
+  /// The unit's other words (for "Welches Wort?").
+  final List<TopicWord> others;
+
+  @override
+  String get key => 'word:$topic/${word.id}';
+
+  @override
+  ReviewSource get source => ReviewSource.unit;
+
+  @override
+  String? get topicId => topic;
+
+  List<TopicWord> get _drawn => [
+    for (final w in others)
+      if (w.drawing != null && w.id != null && w.id != word.id) w,
+  ];
+
+  bool get _heard =>
+      word.drawing != null &&
+      _drawn.length >= 2 &&
+      UnitClips.current.hasWord(topic, word.id);
+
+  @override
+  late final List<ReviewKind> kinds = [
+    ReviewKind.recall,
+    if (word.noun) ReviewKind.article,
+    if (_heard) ReviewKind.listen,
+  ];
+
+  @override
+  Object stepFor(ReviewKind kind, int seed) => switch (kind) {
+    ReviewKind.article => ArticleStep(
+      noun: word.de,
+      article: word.article!,
+      en: word.en,
+    ),
+    ReviewKind.listen => HearWordStep(
+      topic: topic,
+      options: [word, ...(_drawn..shuffle(math.Random(seed))).take(2)],
+    ),
+    _ => RecallPrompt(
+      german: word.full,
+      english: word.en,
+      drawing: word.drawing,
+      topic: topic,
+      wordId: word.id,
+    ),
+  };
+}
+
+/// A line the learner says in a unit's dialogue, once its Dialog is done.
+class UnitLineCard extends ReviewItem {
+  UnitLineCard({
+    required this.topic,
+    required this.line,
+    required this.dialogue,
+    required this.words,
+  });
+
+  final String topic;
+  final DialogueLine line;
+  final DialogueStep dialogue;
+
+  /// The unit's words (a gap's other options).
+  final List<TopicWord> words;
+
+  @override
+  String get key => 'line:$topic/${line.id}';
+
+  @override
+  ReviewSource get source => ReviewSource.unit;
+
+  @override
+  String? get topicId => topic;
+
+  String get _said => line.said;
+
+  /// The other lines of the scene, for "Was hörst du?".
+  List<String> get _otherLines => [
+    for (final l in dialogue.lines)
+      if (l.said != _said) l.said,
+  ];
+
+  ({String sentence, String word})? get _gap {
+    final tokens = _said.split(' ');
+    final known = {for (final w in words) w.de.toLowerCase()};
+    var best = -1;
+    for (var i = 0; i < tokens.length; i++) {
+      final bare = _bare(tokens[i]);
+      if (bare.length < 3) continue;
+      final better = best < 0 ||
+          (known.contains(bare.toLowerCase()) &&
+              !known.contains(_bare(tokens[best]).toLowerCase())) ||
+          (known.contains(bare.toLowerCase()) ==
+                  known.contains(_bare(tokens[best]).toLowerCase()) &&
+              bare.length > _bare(tokens[best]).length);
+      if (better) best = i;
+    }
+    if (best < 0) return null;
+    final word = _bare(tokens[best]);
+    final sentence = [
+      for (var i = 0; i < tokens.length; i++)
+        i == best ? tokens[i].replaceFirst(word, '___') : tokens[i],
+    ].join(' ');
+    return (sentence: sentence, word: word);
+  }
+
+  List<String> _gapOthers(String right, int seed) {
+    final pool = <String>{
+      for (final w in words)
+        if (!w.de.contains(' ') && w.de.toLowerCase() != right.toLowerCase())
+          w.de,
+    }.toList()..shuffle(math.Random(seed));
+    return pool.take(2).toList();
+  }
+
+  ({String sentence, List<String> tiles})? get _build {
+    final text = _said.trim();
+    final end = RegExp(r'[.!?…]+$').firstMatch(text)?.group(0) ?? '';
+    final tokens = text
+        .substring(0, text.length - end.length)
+        .split(' ')
+        .where((t) => t.isNotEmpty)
+        .toList();
+    if (tokens.length < 2) return null;
+    final fixed = math.max(0, tokens.length - 5);
+    final tiles = tokens.sublist(fixed);
+    if (tiles.toSet().length != tiles.length) return null;
+    final sentence = [
+      ...tokens.take(fixed),
+      for (final _ in tiles) '___',
+    ].join(' ');
+    return (sentence: '$sentence$end', tiles: tiles);
+  }
+
+  bool get _heard =>
+      _otherLines.length >= 2 && UnitClips.current.hasLines(topic, [line.id]);
+
+  @override
+  late final List<ReviewKind> kinds = [
+    if (_build != null) ReviewKind.build,
+    if (_heard) ReviewKind.listen,
+    if (_gap case final g? when _gapOthers(g.word, 0).length == 2)
+      ReviewKind.gap,
+    if (_build == null && !_heard) ReviewKind.recall,
+  ];
+
+  @override
+  Object stepFor(ReviewKind kind, int seed) {
+    final en = line.saidEn;
+    switch (kind) {
+      case ReviewKind.build:
+        final b = _build!;
+        return BuildStep(sentence: b.sentence, tiles: b.tiles, en: en);
+      case ReviewKind.listen:
+        return HearPickStep(
+          topic: topic,
+          line: line,
+          options: [_said, ...(_otherLines..shuffle(math.Random(seed))).take(2)],
+          en: en,
+        );
+      case ReviewKind.gap:
+        final g = _gap!;
+        return GapStep(
+          sentence: g.sentence,
+          options: [g.word, ..._gapOthers(g.word, seed)],
+          en: en,
+        );
+      default:
+        return RecallPrompt(german: _said, english: en);
+    }
+  }
+}
+
+/// A word of the notebook: one the tutor taught, or the learner asked
+/// about; asked from its meaning (it has no drawing).
+class NotebookWordCard extends ReviewItem {
+  const NotebookWordCard(this.word);
+
+  final NotebookReviewWord word;
+
+  @override
+  String get key => 'nb:${word.id}';
+
+  @override
+  ReviewSource get source => ReviewSource.notebook;
+
+  @override
+  List<ReviewKind> get kinds => [
+    ReviewKind.recall,
+    if (word.pos == 'noun' && word.article != null) ReviewKind.article,
+  ];
+
+  @override
+  Object stepFor(ReviewKind kind, int seed) => kind == ReviewKind.article
+      ? ArticleStep(noun: word.lemma, article: word.article!, en: word.gloss ?? '')
+      : RecallPrompt(german: word.full, english: word.gloss ?? '');
+}
+
+/// One of the learner's own patterns, from what they said: the correct
+/// form beside theirs ("Was ist richtig?"), never labelled as theirs.
+class MistakeCard extends ReviewItem {
+  const MistakeCard({
+    required this.patternKey,
+    required this.label,
+    required this.said,
+    required this.correct,
+  });
+
+  final String patternKey, label, said, correct;
+
+  @override
+  String get key => 'fix:$patternKey/${_hash('$said|$correct')}';
+
+  @override
+  ReviewSource get source => ReviewSource.mistake;
+
+  @override
+  String? get pattern => patternKey;
+
+  @override
+  List<ReviewKind> get kinds => const [ReviewKind.choose];
+
+  @override
+  Object stepFor(ReviewKind kind, int seed) => ChoiceStep(
+    prompt: 'Was ist richtig?',
+    options: [correct, said],
+    note: label,
+  );
+}
+
+/// The units the learner's level has, with their steps (course order).
+typedef ReviewUnit = ({Topic topic, TopicDetail detail});
+
+/// Every card the learner has material for, in course order: the units'
+/// words (once Wörter is done) and lines (once Dialog is done), then the
+/// notebook's words, then their own patterns' examples (two newest each).
+List<ReviewItem> reviewItems({
+  required List<ReviewUnit> units,
+  List<NotebookReviewWord> words = const [],
+  List<PracticePattern> patterns = const [],
+}) {
+  final out = <ReviewItem>[];
+  final seen = <String>{};
+  void add(ReviewItem item) {
+    if (seen.add(item.key) && item.kinds.isNotEmpty) out.add(item);
+  }
+
+  final unitWords = <String>{};
+  for (final (:topic, :detail) in units) {
+    final done = topic.done;
+    final all = detail.words;
+    if (done.contains(Station.words)) {
+      for (final w in all) {
+        if (w.id == null) continue;
+        add(UnitWordCard(topic: topic.id, word: w, others: all));
+        unitWords.add(w.de.toLowerCase());
+      }
+    }
+    final dialogue = detail.dialogue;
+    if (dialogue != null && done.contains(Station.dialogue)) {
+      for (final l in dialogue.lines) {
+        if (l.partner || l.id == null) continue;
+        add(UnitLineCard(topic: topic.id, line: l, dialogue: dialogue, words: all));
+      }
+    }
+  }
+  for (final w in words) {
+    if (w.gloss == null || unitWords.contains(w.lemma.toLowerCase())) continue;
+    add(NotebookWordCard(w));
+  }
+  for (final p in patterns) {
+    for (final e in p.examples.take(2)) {
+      if (e.said.trim().isEmpty || e.said.trim() == e.correct.trim()) continue;
+      add(MistakeCard(
+        patternKey: p.key,
+        label: p.labelDe,
+        said: e.said.trim(),
+        correct: e.correct.trim(),
+      ));
+    }
+  }
+  return out;
+}
+
+final _edges = RegExp(r'^[„“"(]+|[.,!?;:…“")]+$');
+String _bare(String token) => token.replaceAll(_edges, '');
+
+/// FNV-1a, 32 bits, as 8 hex digits: a stable short name for a text.
+String _hash(String text) {
+  var h = 0x811c9dc5;
+  for (final c in text.codeUnits) {
+    h ^= c;
+    h = (h * 0x01000193) & 0xffffffff;
+  }
+  return h.toRadixString(16).padLeft(8, '0');
+}

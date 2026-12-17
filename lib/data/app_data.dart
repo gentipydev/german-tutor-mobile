@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../auth/auth_service.dart';
 import 'api_client.dart';
 import 'content_store.dart';
+import 'course_state_repository.dart';
 import 'db/app_database.dart';
 import 'db/database_opener.dart';
 import 'doc_store.dart';
@@ -241,6 +242,10 @@ class AppData with WidgetsBindingObserver {
 
   /// The topics, and [owner]'s part of them, kept on the phone.
   TopicRepository topicsFor(String owner) => TopicRepository(this, owner);
+
+  /// [owner]'s review cards, grammar marks and days of practice.
+  CourseStateRepository courseStateFor(String owner) =>
+      CourseStateRepository(this, owner, clock: _clock);
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {

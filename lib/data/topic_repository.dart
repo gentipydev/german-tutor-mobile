@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../course/local_marks.dart';
 import '../course/station.dart';
+import '../grammar/grammar.dart';
 import '../learner/learner_profile.dart';
 import '../topics/topic_api.dart';
 import '../topics/topic_models.dart';
@@ -66,6 +67,13 @@ class TopicRepository
 
   /// The set an app from before the course kept: shown until [set] is here.
   static const setBefore = 'topics.v2';
+
+  /// The grammar cards (the course's phase 4), kept like the topics: read
+  /// into [GrammarSet.current] as the topics are warmed (a unit's Grammatik
+  /// is a station only with its card on the phone), fetched again when the
+  /// manifest names a new version.
+  static const grammarSet = 'grammar';
+  static const grammarPath = '/v1/content/grammar';
   static const mineKey = 'topics.mine';
 
   /// What this phone has shown the learner ([LocalMarks]): theirs, never
@@ -93,6 +101,7 @@ class TopicRepository
       if (await _data.content.read(set) == null) {
         await _data.content.read(setBefore);
       }
+      _useGrammar(await _data.content.read(grammarSet));
       await _loadPending();
       _subscriptions.add(
         _data.outbox.changes.listen((_) async {
@@ -193,6 +202,7 @@ class TopicRepository
     await warm();
     if (_direct) return _api.topics();
     await _ensureContent();
+    await _ensureGrammar();
     try {
       await _refreshMine();
     } on ApiException catch (e) {
@@ -244,6 +254,48 @@ class TopicRepository
       }
       rethrow;
     }
+  }
+
+  /// The grammar cards, loaded on first use and again when the manifest
+  /// names a newer version. Never in the way of the topics: without them
+  /// (offline the first time, an older backend) the Grammatik stations are
+  /// left out until they come.
+  Future<void> _ensureGrammar() async {
+    try {
+      final kept =
+          _data.content.peek(grammarSet) ?? await _data.content.read(grammarSet);
+      final wanted = _data.manifest[grammarSet];
+      if (kept != null && (wanted == null || wanted == kept.version)) {
+        if (_useGrammar(kept)) _changed();
+        return;
+      }
+      final answer = await _data.api.get(
+        grammarPath,
+        etag: kept == null ? null : '"${kept.version}"',
+        guard: _guard,
+      );
+      if (answer.notModified && kept != null) {
+        await _data.content.checked(grammarSet);
+        if (_useGrammar(kept)) _changed();
+        return;
+      }
+      final json = answer.json!;
+      final put = await _data.content.put(grammarSet, '${json['version']}', [
+        for (final c in json['cards'] as List) c as Json,
+      ], idOf: (c) => '${c['key']}');
+      if (_useGrammar(put)) _changed();
+    } catch (e) {
+      debugPrint('TopicRepository: the grammar cards as kept ($e)');
+    }
+  }
+
+  /// Makes [kept] the app's grammar cards; true if they changed.
+  static bool _useGrammar(ContentSnapshot? kept) {
+    if (kept == null || GrammarSet.current.version == kept.version) {
+      return false;
+    }
+    GrammarSet.current = GrammarSet.fromItems(kept.version, kept.items);
+    return true;
   }
 
   Future<void> _refreshMine() async {

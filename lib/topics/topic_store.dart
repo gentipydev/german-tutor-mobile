@@ -162,6 +162,20 @@ class TopicStore extends ChangeNotifier {
   };
   ApiException? detailError(String id) => _detailErrors[id];
 
+  /// [id]'s steps as the phone has them, without asking the backend (the
+  /// review, the level check): what was opened, else what's kept; null if
+  /// neither.
+  TopicDetail? stepsOf(String id) {
+    if (detailOf(id) case final detail?) return detail;
+    if (_source case final TopicCache cache) {
+      if (cache.keptDetail(id) case final detail?) {
+        _details[id] = detail;
+        return detailOf(id);
+      }
+    }
+    return null;
+  }
+
   Topic? topicOf(String id) {
     for (final t in list?.topics ?? const <Topic>[]) {
       if (t.id == id) return t;

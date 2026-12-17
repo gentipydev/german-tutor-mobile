@@ -23,6 +23,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 
 import '../course/station.dart';
 import '../course/unit_clips.dart';
+import '../grammar/grammar.dart';
 import '../learner/learner_profile.dart';
 import '../tutors/tutors.dart';
 
@@ -617,7 +618,7 @@ sealed class TopicStep {
   int get questions;
 
   /// The kinds this app shows. A step of any other kind is left out
-  /// ([maybe]); the course's (grammar) join as the app learns them.
+  /// ([maybe]).
   static const shown = {
     'words',
     'dialogue',
@@ -633,9 +634,16 @@ sealed class TopicStep {
   };
 
   /// The kinds only a learner with the course gets (they're left out of
-  /// a topic outside it: [TopicDetail.outsideCourse]); all of them are
-  /// heard, so each is shown only with its recordings on the phone.
-  static const ofCourse = {'listen', 'hear_pick', 'hear_build', 'hear_word'};
+  /// a topic outside it: [TopicDetail.outsideCourse]). Each is shown only
+  /// with what it needs on the phone: a heard one with its recordings, the
+  /// Grammatik with its card (the set `grammar`, [GrammarSet.current]).
+  static const ofCourse = {
+    'listen',
+    'hear_pick',
+    'hear_build',
+    'hear_word',
+    'grammar',
+  };
 
   static bool shows(Object? kind) => shown.contains(kind);
 
@@ -655,6 +663,7 @@ sealed class TopicStep {
       ]),
       'hear_pick' || 'hear_build' => clips.hasLines(id, [_maybe(step, 'line')]),
       'hear_word' => clips.hasWord(id, _maybe(step, 'word')),
+      'grammar' => GrammarSet.current.has(_maybe(step, 'pattern')),
       _ => false,
     };
   }
@@ -710,6 +719,7 @@ sealed class TopicStep {
           _wordOf(topic, id),
       ],
     ),
+    'grammar' => GrammarStep(_need(json, 'pattern')),
     'words' => WordsStep([
       for (final w in _list(json, 'words')) TopicWord.fromJson(w),
     ]),
@@ -1167,6 +1177,24 @@ class HearWordStep extends TopicStep {
   int get questions => 1;
 }
 
+/// Grammatik (the course): the grammar card of the unit's pattern ([card],
+/// from the set `grammar`). Its exercises count for the card, not for the
+/// topic ([questions] 0); the station is done once they're answered.
+class GrammarStep extends TopicStep {
+  const GrammarStep(this.pattern);
+
+  /// The brain's pattern key ("case.accusative").
+  final String pattern;
+
+  GrammarCard? get card => GrammarSet.current[pattern];
+
+  @override
+  bool get ofTheCourse => true;
+
+  @override
+  int get questions => 0;
+}
+
 /// One topic with its steps, as the training needs it.
 class TopicDetail {
   const TopicDetail({
@@ -1245,6 +1273,7 @@ class TopicDetail {
     HearPickStep() => 'hear_pick',
     HearBuildStep() => 'hear_build',
     HearWordStep() => 'hear_word',
+    GrammarStep() => 'grammar',
   };
 
   /// As it is for a learner without the course: its classic steps alone,
