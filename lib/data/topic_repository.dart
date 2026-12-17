@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../course/local_marks.dart';
 import '../course/station.dart';
 import '../learner/learner_profile.dart';
 import '../topics/topic_api.dart';
@@ -50,7 +51,8 @@ abstract interface class QueuedWrites {}
 ///
 /// With an older backend (no content routes), the old ones are read
 /// (`GET /v1/topics`, then each topic) and split the same way.
-class TopicRepository implements TopicSource, TopicCache, QueuedWrites {
+class TopicRepository
+    implements TopicSource, TopicCache, QueuedWrites, LocalMarks {
   TopicRepository(this._data, this.owner);
 
   final AppData _data;
@@ -65,6 +67,10 @@ class TopicRepository implements TopicSource, TopicCache, QueuedWrites {
   /// The set an app from before the course kept: shown until [set] is here.
   static const setBefore = 'topics.v2';
   static const mineKey = 'topics.mine';
+
+  /// What this phone has shown the learner ([LocalMarks]): theirs, never
+  /// sent.
+  static const localKey = 'course.local';
   static const _legacy = 'legacy';
 
   /// The learner's topic changes still waiting, oldest first.
@@ -425,6 +431,32 @@ class TopicRepository implements TopicSource, TopicCache, QueuedWrites {
     }
   }
 
+  // ---- What this phone has shown (never sent) ------------------------------------
+
+  Json get _local => _docs?.peek(localKey)?.json ?? const {};
+
+  @override
+  Set<String> get checksShown => {
+    if (_local['checks'] case final List<dynamic> ids)
+      for (final id in ids) '$id',
+  };
+
+  @override
+  bool get peeked => _local['peeked'] == true;
+
+  @override
+  Future<void> showChecks(Iterable<String> ids) async {
+    final all = {...checksShown, ...ids};
+    if (all.length == checksShown.length) return;
+    await _docs?.write(localKey, {..._local, 'checks': all.toList()});
+  }
+
+  @override
+  Future<void> markPeeked() async {
+    if (peeked) return;
+    await _docs?.write(localKey, {..._local, 'peeked': true});
+  }
+
   // ---- Writing -------------------------------------------------------------------
 
   /// Kept and shown at once (folded as the backend folds it), sent through
@@ -443,23 +475,6 @@ class TopicRepository implements TopicSource, TopicCache, QueuedWrites {
       'total': total,
     });
     return FinishResult.fromJson(await queued.sent);
-  }
-
-  /// "Merken": kept and shown at once, sent through the outbox. True once
-  /// kept (or on its way); throws if the backend refused it.
-  @override
-  Future<bool> keep(String id, String lemma) async {
-    await warm();
-    if (_direct) return _api.keep(id, lemma);
-    final queued = await _queue(OpKind.topicKeep, TopicApi.wordsPath(id), {
-      'lemma': lemma,
-    });
-    try {
-      return (await queued.sent)['status'] == 'saved';
-    } on ApiException catch (e) {
-      if (e.refused) rethrow;
-      return true;
-    }
   }
 
   /// Kept and shown at once, sent through the outbox; never throws (one the

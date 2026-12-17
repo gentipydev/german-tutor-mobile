@@ -22,10 +22,6 @@ abstract interface class TopicSource {
     required int total,
   });
 
-  /// "Merken": [lemma], one of [id]'s words, into the learner's notebook.
-  /// True if it's kept now, false if it was kept already.
-  Future<bool> keep(String id, String lemma);
-
   /// [station] of [id] is done, at [at].
   Future<void> stationDone(String id, Station station, DateTime at);
 
@@ -72,6 +68,10 @@ class TopicApi implements TopicSource {
   static const minePath = '/v1/me/topics';
   static String path(String id) => '/v1/topics/${Uri.encodeComponent(id)}';
   static String progressPath(String id) => '${path(id)}/progress';
+
+  /// "Merken"'s route: the app no longer keeps single words (a finished
+  /// topic's words go into the notebook by themselves, 2026-12-17); a keep
+  /// still in the phone's queue from before is sent there as it was.
   static String wordsPath(String id) => '${path(id)}/words';
   static String stationsPath(String id) => '${path(id)}/stations';
 
@@ -115,16 +115,6 @@ class TopicApi implements TopicSource {
       body: {'correct': correct, 'total': total},
     )).json!,
   );
-
-  @override
-  Future<bool> keep(String id, String lemma) async {
-    final json = (await api.send(
-      'POST',
-      wordsPath(id),
-      body: {'lemma': lemma},
-    )).json!;
-    return json['status'] == 'saved';
-  }
 
   @override
   Future<void> stationDone(String id, Station station, DateTime at) async {

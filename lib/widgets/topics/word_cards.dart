@@ -8,11 +8,9 @@ import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../../topics/topic_models.dart';
 import '../answer_chip.dart';
-import '../continue_button.dart';
 import '../light.dart';
 import '../notebook/notebook_parts.dart';
 import '../spoken_language.dart';
-import 'finish_view.dart';
 import 'step_cues.dart';
 import 'topic_parts.dart';
 import 'word_drawings.dart';
@@ -71,14 +69,17 @@ class PlateItem {
 /// as a hand would, then its meaning fades in (with the plural for a noun,
 /// or the dialogue's line for a verb or phrase), so the learner guesses
 /// first. ‹ › step to the neighbouring word without closing; a tap outside,
-/// "×", a swipe down or back shrink it back into its tile. Its bookmark is
-/// "Merken".
+/// "×", a swipe down or back shrink it back into its tile.
 ///
 /// An opened word keeps a small finished drawing in its tile's corner, so
 /// the grid fills with drawings as the learner explores; once all are
-/// opened, one ring of light passes over the grid. "Weiter" works at any
-/// time. With reduce motion nothing grows or draws in: everything is there
-/// at once.
+/// opened, one ring of light passes over the grid. There is no "Weiter"
+/// here (2026-12-17): the learner moves on by swiping, or by a dot of the
+/// progress pill. With reduce motion nothing grows or draws in: everything
+/// is there at once.
+///
+/// (No "Merken" any more, here or on Fertig: a finished topic's words go
+/// into the notebook by themselves.)
 ///
 /// [WordsStepView.expressions]: the same for key expressions, one group, no
 /// drawings; the plate shows the expression's example, then its meaning.
@@ -88,8 +89,6 @@ class WordsStepView extends StatefulWidget {
     required WordsStep step,
     required this.help,
     required this.cues,
-    required this.kept,
-    required this.onKeep,
   }) : items = [for (final w in step.words) PlateItem.ofWord(w)],
        expressions = false;
 
@@ -97,8 +96,6 @@ class WordsStepView extends StatefulWidget {
     super.key,
     required ExpressionsStep step,
     required this.cues,
-    required this.kept,
-    required this.onKeep,
   }) : items = [for (final e in step.items) PlateItem.ofExpression(e)],
        help = false,
        expressions = true;
@@ -107,12 +104,6 @@ class WordsStepView extends StatefulWidget {
   final List<PlateItem> items;
   final bool help, expressions;
   final StepCues cues;
-
-  /// Whether a word (its lemma) is kept in the notebook.
-  final bool Function(String lemma) kept;
-
-  /// "Merken".
-  final void Function(String lemma) onKeep;
 
   static const hint = 'Tippe ein Wort an.';
   static const hintEn = 'Tap a word.';
@@ -380,10 +371,7 @@ class _WordsStepViewState extends State<WordsStepView>
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.only(bottom: Space.md, top: Space.xs),
-          child: Center(child: ContinueButton(onPressed: widget.cues.onNext)),
-        ),
+        const SizedBox(height: Space.md),
       ],
     );
   }
@@ -594,8 +582,6 @@ class _WordsStepViewState extends State<WordsStepView>
                               expressions: widget.expressions,
                               place: (at: at, of: _order.length),
                               ready: t >= 1 || context.reduceMotion,
-                              kept: widget.kept(item.lemma),
-                              onKeep: () => widget.onKeep(item.lemma),
                               onClose: () => unawaited(_close()),
                               onStep: _step,
                             ),
@@ -789,7 +775,7 @@ class WordTile extends StatelessWidget {
 /// as a hand would, then what it means fades in (with its plural, or the
 /// line of the dialogue that uses it). Picture before translation, so the
 /// learner guesses first. An expression shows its example, then its
-/// meaning. "×", the bookmark ("Merken"), ‹ ›.
+/// meaning. "×", ‹ ›.
 class FocusPlate extends StatefulWidget {
   const FocusPlate({
     super.key,
@@ -798,8 +784,6 @@ class FocusPlate extends StatefulWidget {
     required this.expressions,
     required this.place,
     required this.ready,
-    required this.kept,
-    required this.onKeep,
     required this.onClose,
     required this.onStep,
   });
@@ -812,8 +796,7 @@ class FocusPlate extends StatefulWidget {
 
   /// The plate is open (grown): the drawing may draw.
   final bool ready;
-  final bool kept;
-  final VoidCallback onKeep, onClose;
+  final VoidCallback onClose;
   final ValueChanged<int> onStep;
 
   /// Growing out of the tile, and back.
@@ -977,13 +960,6 @@ class _FocusPlateState extends State<FocusPlate> with TickerProviderStateMixin {
                     color: muted,
                     icon: const Icon(Icons.close_rounded),
                   ),
-                ),
-                const Spacer(),
-                MerkenButton(
-                  kept: widget.kept,
-                  label: item.full,
-                  onKeep: widget.onKeep,
-                  iconOnly: true,
                 ),
               ],
             ),

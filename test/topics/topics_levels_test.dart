@@ -13,25 +13,32 @@ import 'package:german_tutor_mobile/widgets/topics/topic_card.dart';
 import 'fake_topics.dart';
 import 'topic_harness.dart';
 
-/// Round 2's page: the learner's own level first (four cards), then
-/// "Andere Stufen", one level at a time; the next level suggested once all
-/// four of theirs have a best of 80 % or more; a preparation's Fertig takes
-/// its topic to a call.
+/// The topics page's levels. Since the polish of 2026-12-17 it shows the
+/// learner's own level alone (its four cards): another level is a change of
+/// level, in the settings. A finished topic has its check, no score; a
+/// preparation's Fertig takes its topic to a call.
+///
+/// (Round 2's "Andere Stufen", its level chips and the line "Alle vier
+/// Themen mit 80 % oder mehr · Weiter mit B1" are gone: their tests here
+/// were rewritten into what the page does now, or removed.)
 void main() {
   late LevelTopics source;
   late List<Topic> discussed;
 
-  Future<void> open(
+  Future<TopicStore> open(
     WidgetTester tester, {
     CefrLevel? level,
     bool help = false,
     Map<String, Json> progress = const {},
     double textScale = 1,
+    TopicStore? store,
   }) async {
-    source = LevelTopics(help: help)..progress.addAll(progress);
-    final store = TopicStore(source, ownerId: 'mia');
-    addTearDown(store.dispose);
-    discussed = [];
+    if (store == null) {
+      source = LevelTopics(help: help)..progress.addAll(progress);
+      store = TopicStore(source, ownerId: 'mia');
+      addTearDown(store.dispose);
+      discussed = [];
+    }
     await show(
       tester,
       TopicsScreen(
@@ -45,6 +52,7 @@ void main() {
       textScale: textScale,
     );
     await frames(tester, 2400);
+    return store;
   }
 
   List<String> titlesAt(String level) => [
@@ -52,66 +60,69 @@ void main() {
       if (t['level'] == level) t['title_de'] as String,
   ];
 
-  double topOf(WidgetTester tester, String text) =>
-      tester.getRect(find.text(text).first).top;
+  /// The page shows [level]'s four cards and no other level's.
+  void expectOnly(String level) {
+    expect(find.byType(TopicCard), findsNWidgets(4));
+    for (final other in LevelTopics.levels) {
+      for (final title in titlesAt(other)) {
+        expect(
+          find.text(title),
+          other == level ? findsOneWidget : findsNothing,
+          reason: '$title ($other) on the page of $level',
+        );
+      }
+    }
+  }
 
-  AnswerChip chip(WidgetTester tester, String code) =>
-      tester.widget<AnswerChip>(find.widgetWithText(AnswerChip, code));
-
-  testWidgets('their own level first, then "Andere Stufen" with the next one '
-      'up', (tester) async {
+  // (Was: 'their own level first, then "Andere Stufen" with the next one
+  // up'.)
+  testWidgets('their own level alone: its four cards under its name, nothing '
+      'of another level, no "Andere Stufen"', (tester) async {
     await open(tester, level: CefrLevel.a2);
-    final own = topOf(tester, TopicsScreen.ownLevel(TopicLevel.a2));
-    final others = topOf(tester, TopicsScreen.otherLevels);
+    final own = tester.getRect(find.text(TopicsScreen.ownLevel(TopicLevel.a2)));
+    expectOnly('A2');
     for (final title in titlesAt('A2')) {
-      expect(topOf(tester, title), inInclusiveRange(own, others));
+      expect(tester.getRect(find.text(title)).top, greaterThan(own.bottom));
     }
-    // Every other level offered, A2's own left out; B1 to start with.
-    for (final code in ['A0', 'A1', 'B1', 'B2', 'C1', 'C2']) {
-      expect(find.widgetWithText(AnswerChip, code), findsOneWidget);
+    expect(find.text('Andere Stufen'), findsNothing);
+    expect(find.text('Other levels'), findsNothing);
+    // No level to pick: no chips at all.
+    expect(find.byType(AnswerChip), findsNothing);
+    for (final level in TopicLevel.values) {
+      expect(find.text(level.code), findsNothing);
     }
-    expect(find.widgetWithText(AnswerChip, 'A2'), findsNothing);
-    expect(chip(tester, 'B1').selected, isTrue);
-    await tester.ensureVisible(find.text(titlesAt('B1').last));
-    for (final title in titlesAt('B1')) {
-      expect(find.text(title), findsOneWidget);
-      expect(
-        topOf(tester, title),
-        greaterThan(topOf(tester, TopicsScreen.otherLevels)),
-      );
-    }
-    expect(find.text(titlesAt('A1').first), findsNothing);
   });
 
-  testWidgets('a level picked in "Andere Stufen" shows its four', (
-    tester,
-  ) async {
-    await open(tester, level: CefrLevel.a2);
-    await tester.ensureVisible(find.widgetWithText(AnswerChip, 'C1'));
-    await tester.tap(find.widgetWithText(AnswerChip, 'C1'));
-    await tester.pump();
-    await frames(tester, 1200);
-    expect(chip(tester, 'C1').selected, isTrue);
-    for (final title in titlesAt('C1')) {
-      expect(find.text(title), findsOneWidget);
-    }
-    expect(find.text(titlesAt('B1').first), findsNothing);
+  // (Was: 'a level picked in "Andere Stufen" shows its four'. Another level
+  // is a change of the learner's level now.)
+  testWidgets('a change of level shows that level\'s four', (tester) async {
+    final store = await open(tester, level: CefrLevel.a2);
+    expectOnly('A2');
+    await open(tester, level: CefrLevel.b2, store: store);
+    expect(find.text(TopicsScreen.ownLevel(TopicLevel.b2)), findsOneWidget);
+    expect(find.text(TopicsScreen.ownLevel(TopicLevel.a2)), findsNothing);
+    expectOnly('B2');
   });
 
-  testWidgets('C1+ is C1; C2 comes next', (tester) async {
+  // (Was: 'C1+ is C1; C2 comes next'.)
+  testWidgets('C1+ is C1: its four', (tester) async {
     await open(tester, level: CefrLevel.c1);
     expect(find.text(TopicsScreen.ownLevel(TopicLevel.c1)), findsOneWidget);
-    expect(chip(tester, 'C2').selected, isTrue);
+    expectOnly('C1');
   });
 
-  testWidgets('a level not known yet: A1, then A2', (tester) async {
+  // (Was: 'a level not known yet: A1, then A2'.)
+  testWidgets('a level not known yet: A1', (tester) async {
     await open(tester);
     expect(find.text(TopicsScreen.ownLevel(TopicLevel.a1)), findsOneWidget);
-    expect(chip(tester, 'A2').selected, isTrue);
+    expectOnly('A1');
   });
 
-  testWidgets('all four of theirs at 80 % or more: a quiet line suggests the '
-      'next level, and leads there', (tester) async {
+  // (Was: 'all four of theirs at 80 % or more: a quiet line suggests the
+  // next level, and leads there', and 'one below 80 %: no line'. There is
+  // no such line any more, whatever the results.)
+  testWidgets('all four of theirs finished, each at 80 % or more: four '
+      'checks, and no word about the next level', (tester) async {
     final a1 = [
       for (final t in LevelTopics.all)
         if (t['level'] == 'A1') t['id'] as String,
@@ -124,65 +135,57 @@ void main() {
           id: progressJson(i == 0 ? 12 : 13, 10), // 12/14 = 86 %
       },
     );
-    expect(find.text(TopicsScreen.nextLevelLine), findsOneWidget);
-    // The level picked in "Andere Stufen" first, to see it change.
-    await tester.ensureVisible(find.widgetWithText(AnswerChip, 'B2'));
-    await tester.tap(find.widgetWithText(AnswerChip, 'B2'));
-    await tester.pump();
-    await frames(tester, 800);
-    await tester.ensureVisible(
-      find.text(TopicsScreen.nextLevelButton(TopicLevel.a2)),
-    );
-    await tester.tap(find.text(TopicsScreen.nextLevelButton(TopicLevel.a2)));
-    await tester.pump();
-    await frames(tester, 1200);
-    expect(chip(tester, 'A2').selected, isTrue);
-    expect(find.text(titlesAt('A2').first), findsOneWidget);
+    expectOnly('A1');
+    expect(find.byType(TopicCheck), findsNWidgets(4));
+    expect(find.textContaining('80'), findsNothing);
+    expect(find.textContaining('Weiter mit'), findsNothing);
+    expect(find.byType(TextButton), findsNothing);
+    expect(find.byIcon(Icons.arrow_forward_rounded), findsNothing);
   });
 
-  testWidgets('one below 80 %: no line', (tester) async {
-    final a1 = [
-      for (final t in LevelTopics.all)
-        if (t['level'] == 'A1') t['id'] as String,
-    ];
-    await open(
-      tester,
-      level: CefrLevel.a1,
-      progress: {
-        for (final (i, id) in a1.indexed)
-          id: progressJson(i == 0 ? 11 : 14, 10), // 11/14 = 79 %
-      },
-    );
-    expect(find.text(TopicsScreen.nextLevelLine), findsNothing);
-  });
-
-  testWidgets('done topics keep their best on their cards, in any level', (
-    tester,
-  ) async {
-    final b1 = LevelTopics.all.firstWhere((t) => t['level'] == 'B1');
+  // (Was: 'done topics keep their best on their cards, in any level'.)
+  testWidgets('a finished topic of theirs has its check and no score; one of '
+      'another level doesn\'t show', (tester) async {
+    final a2 = LevelTopics.all.firstWhere((t) => t['level'] == 'A2');
+    final a1 = LevelTopics.all.firstWhere((t) => t['level'] == 'A1');
     await open(
       tester,
       level: CefrLevel.a2,
-      progress: {b1['id'] as String: progressJson(10, 9, total: 11)},
+      progress: {
+        a2['id'] as String: progressJson(10, 9, total: 11),
+        a1['id'] as String: progressJson(14, 14),
+      },
     );
-    await tester.ensureVisible(find.text(b1['title_de'] as String));
-    expect(find.text('10/11'), findsOneWidget);
+    expect(find.text('10/11'), findsNothing);
+    expect(find.textContaining(RegExp(r'\d+\s*/\s*\d+')), findsNothing);
+    expect(find.text(a1['title_de'] as String), findsNothing);
+    expect(
+      find.descendant(
+        of: find.ancestor(
+          of: find.text(a2['title_de'] as String),
+          matching: find.byType(TopicCard),
+        ),
+        matching: find.byType(TopicCheck),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byType(TopicCheck), findsOneWidget);
   });
 
+  // (The A0 cards were reached through "Andere Stufen": now each learner
+  // sees their own level's.)
   testWidgets('English help: an A0 topic always; a preparation never', (
     tester,
   ) async {
-    await open(tester, level: CefrLevel.b2, help: true);
-    // Its English title under an A0 card, though a B2 learner gets none…
-    await tester.ensureVisible(find.widgetWithText(AnswerChip, 'A0'));
-    await tester.tap(find.widgetWithText(AnswerChip, 'A0'));
-    await tester.pump();
-    await frames(tester, 1200);
+    // Its English title under an A0 card, though the help is off…
+    await open(tester, level: CefrLevel.a0);
     final a0 = LevelTopics.all.firstWhere((t) => t['level'] == 'A0');
-    await tester.ensureVisible(find.text(a0['title_de'] as String));
     expect(find.text(a0['title_en'] as String), findsOneWidget);
     // … and none under a B1–C2 one, though the help is on.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await open(tester, level: CefrLevel.b2, help: true);
     final b2 = LevelTopics.all.firstWhere((t) => t['level'] == 'B2');
+    expect(find.text(b2['title_de'] as String), findsOneWidget);
     expect(find.text(b2['title_en'] as String), findsNothing);
   });
 

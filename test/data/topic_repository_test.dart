@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -5,8 +6,11 @@ import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:german_tutor_mobile/course/station.dart';
 import 'package:german_tutor_mobile/data/app_data.dart';
 import 'package:german_tutor_mobile/data/db/app_database.dart';
+import 'package:german_tutor_mobile/data/outbox.dart';
+import 'package:german_tutor_mobile/data/topic_repository.dart';
 import 'package:german_tutor_mobile/topics/topic_api.dart';
 import 'package:german_tutor_mobile/topics/topic_store.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -195,33 +199,32 @@ void main() {
     later.dispose();
   });
 
-  test(
-    'Merken offline stays kept and goes later; a refused one is taken back',
-    () async {
-      final store = TopicStore(app().topicsFor('mia'), ownerId: 'mia');
-      await store.load();
-      backend.reachable = false;
-      expect(await store.keep('baecker', 'Brot'), isTrue);
-      expect(store.kept('baecker', 'Brot'), isTrue);
-      backend.reachable = true;
-      await store.load();
-      for (
-        var i = 0;
-        i < 100 && (await db.select(db.outboxEntries).get()).isNotEmpty;
-        i++
-      ) {
-        await Future<void>.delayed(const Duration(milliseconds: 5));
-      }
-      expect(backend.kept['mia']!['baecker'], {'Brot'});
-      expect(store.kept('baecker', 'Brot'), isTrue);
-
-      backend.status = 422;
-      expect(await store.keep('baecker', 'Tüte'), isFalse);
-      await idle();
-      expect(store.kept('baecker', 'Tüte'), isFalse);
-      store.dispose();
-    },
-  );
+  // (The polish of 2026-12-17: no "Merken" any more; a finished topic's
+  // words go into the notebook by themselves, on the backend.)
+  test('a Merken still in the queue from before is sent as it was', () async {
+    final data = app();
+    final store = TopicStore(data.topicsFor('mia'), ownerId: 'mia');
+    await store.load();
+    backend.reachable = false;
+    final queued = await data.outbox.add(
+      kind: OpKind.topicKeep,
+      method: 'POST',
+      path: TopicApi.wordsPath('baecker'),
+      body: {'lemma': 'Brot'},
+    );
+    unawaited(queued.sent.then((_) {}, onError: (_) {}));
+    backend.reachable = true;
+    data.outbox.bringForward();
+    for (
+      var i = 0;
+      i < 100 && (await db.select(db.outboxEntries).get()).isNotEmpty;
+      i++
+    ) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    expect(backend.kept['mia']!['baecker'], {'Brot'});
+    store.dispose();
+  });
 
   test('an older backend\'s routes are read and split the same way', () async {
     backend = FakeBackend(legacy: true);
@@ -255,30 +258,87 @@ void main() {
     },
   );
 
-  test(
-    'another learner never sees this one\'s results or kept words',
-    () async {
+  test('another learner never sees this one\'s results or stations', () async {
+    final mia = TopicStore(app().topicsFor('mia'), ownerId: 'mia');
+    await mia.load();
+    // (15: a go's total in the kinds this app shows.)
+    await mia.finished('arzt', 9, 15);
+    await mia.stationDone('cafe', Station.words);
+    await idle();
+    mia.dispose();
+    session = 'leo';
+    final data = app();
+    await data.claim('leo');
+    backend.reachable = false;
+    final leo = TopicStore(data.topicsFor('leo'), ownerId: 'leo');
+    await leo.load();
+    expect(
+      leo.list!.topics.every((t) => t.progress == null),
+      isTrue,
+      reason: 'the content stays; Mia\'s results don\'t',
+    );
+    expect(leo.list!.topics.every((t) => t.done.isEmpty), isTrue);
+    leo.dispose();
+  });
+
+  // (The polish of 2026-12-17: the check that draws itself once, and the
+  // one-time peek of the next step.)
+  group('what the phone has shown the learner', () {
+    test('is kept on the phone for the next start, and never sent', () async {
+      final store = TopicStore(app().topicsFor('mia'), ownerId: 'mia');
+      await store.load();
+      await idle();
+      expect(store.marks, isA<TopicRepository>(), reason: 'the phone\'s own');
+      expect(store.marks.checksShown, isEmpty);
+      expect(store.marks.peeked, isFalse);
+      backend.requests.clear();
+
+      await store.marks.showChecks(['baecker']);
+      expect(store.marks.checksShown, {'baecker'});
+      expect(store.marks.peeked, isFalse);
+      await store.marks.markPeeked();
+      await store.marks.showChecks(['arzt', 'baecker']);
+      await store.marks.markPeeked();
+      expect(store.marks.checksShown, {'baecker', 'arzt'});
+      expect(store.marks.peeked, isTrue);
+      await idle();
+      expect(backend.calls, isEmpty, reason: 'the phone\'s alone');
+      expect(await db.select(db.outboxEntries).get(), isEmpty);
+      final kept = await (db.select(
+        db.docs,
+      )..where((d) => d.key.equals(TopicRepository.localKey))).getSingle();
+      expect(kept.owner, 'mia');
+      expect(jsonDecode(kept.body), {
+        'checks': ['baecker', 'arzt'],
+        'peeked': true,
+      });
+      store.dispose();
+
+      // The next start, offline: still known.
+      backend.reachable = false;
+      final later = TopicStore(app().topicsFor('mia'), ownerId: 'mia');
+      await later.load();
+      expect(later.marks.checksShown, {'baecker', 'arzt'});
+      expect(later.marks.peeked, isTrue);
+      later.dispose();
+    });
+
+    test('is the learner\'s own: wiped with them', () async {
       final mia = TopicStore(app().topicsFor('mia'), ownerId: 'mia');
       await mia.load();
-      await mia.finished('arzt', 9, 14);
-      await mia.keep('arzt', 'Rezept');
-      await idle();
+      await mia.marks.showChecks(['baecker']);
+      await mia.marks.markPeeked();
       mia.dispose();
       session = 'leo';
       final data = app();
       await data.claim('leo');
-      backend.reachable = false;
       final leo = TopicStore(data.topicsFor('leo'), ownerId: 'leo');
       await leo.load();
-      expect(
-        leo.list!.topics.every((t) => t.progress == null),
-        isTrue,
-        reason: 'the content stays; Mia\'s results don\'t',
-      );
-      expect(leo.kept('arzt', 'Rezept'), isFalse);
+      expect(leo.marks.checksShown, isEmpty);
+      expect(leo.marks.peeked, isFalse);
       leo.dispose();
-    },
-  );
+    });
+  });
 }
 
 /// JSON as Python's json.dumps(sort_keys=True, separators=(",", ":"),

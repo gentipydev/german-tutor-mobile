@@ -74,18 +74,6 @@ void main() {
     },
   );
 
-  test('Merken: the word is POSTed; kept now, or already', () async {
-    var status = 'saved';
-    final topics = api(
-      (_) async => json({'status': status, 'saved_at': '2026-12-15T10:00:00Z'}),
-    );
-    expect(await topics.keep('wochenende', 'Zeit haben'), isTrue);
-    status = 'already';
-    expect(await topics.keep('wochenende', 'Zeit haben'), isFalse);
-    expect(requests.first.url.path, '/v1/topics/wochenende/words');
-    expect(jsonDecode(requests.first.body), {'lemma': 'Zeit haben'});
-  });
-
   test('an id is kept out of the path\'s way', () async {
     final topics = api((_) async => json(detailJson('baecker')));
     await topics.topic('a/b');

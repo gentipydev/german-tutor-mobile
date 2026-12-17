@@ -38,6 +38,7 @@ import 'package:german_tutor_mobile/screens/topics_screen.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/topics/topic_store.dart';
 import 'package:german_tutor_mobile/widgets/topics/finish_view.dart';
+import 'package:german_tutor_mobile/widgets/topics/topic_card.dart';
 import 'package:german_tutor_mobile/widgets/hub/hub_button.dart';
 import 'package:german_tutor_mobile/widgets/hub/hub_card.dart';
 import 'package:german_tutor_mobile/widgets/settings/settings_parts.dart';
@@ -336,7 +337,9 @@ Future<_Run> _start(
               : (owner) {
                   final source = FakeTopics();
                   if (owner == 'mia') {
-                    source.progress['arzt'] = progressJson(12, 12);
+                    // (A topic of her own level, A1: the page shows no
+                    // other level since 2026-12-17. It was 'arzt', A2.)
+                    source.progress['baecker'] = progressJson(12, 12);
                   }
                   final store = TopicStore(source, ownerId: owner);
                   run.topicSources.add(source);
@@ -471,7 +474,9 @@ void main() {
     expect(find.byType(TopicsScreen), findsOneWidget);
     expect(find.byType(TutorCharacter), findsNothing);
     expect(run.topicStores.single.ownerId, 'mia');
-    expect(find.text('12/14'), findsOneWidget); // her best
+    // Her finished topic. (Its check: no "12/14" on a card since
+    // 2026-12-17.)
+    expect(find.byType(TopicCheck), findsOneWidget);
     await tester.tap(find.byTooltip('Zurück'));
     await _frames(tester, 1500);
     expect(find.byType(LiveTutorScreen), findsOneWidget);
@@ -534,7 +539,8 @@ void main() {
     await _launch(tester);
     await _fromMenu(tester, 'Themen');
     await _frames(tester, 1500);
-    expect(find.text('12/14'), findsOneWidget);
+    // (Her finished topic's check, where "12/14" was until 2026-12-17.)
+    expect(find.byType(TopicCheck), findsOneWidget);
 
     // The session ends while the topics show: the sign-in page, and hers
     // are dropped as the next sign-in starts.
@@ -549,7 +555,8 @@ void main() {
     await _fromMenu(tester, 'Themen');
     await _frames(tester, 1500);
     expect(run.topicStores.map((s) => s.ownerId), ['mia', 'jan']);
-    expect(find.text('12/14'), findsNothing); // not hers
+    expect(find.byType(TopicCard), findsNWidgets(4));
+    expect(find.byType(TopicCheck), findsNothing); // not hers
     await tester.pump(const Duration(seconds: 3));
   });
 

@@ -100,33 +100,4 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(source.finished, isEmpty);
   });
-
-  test('Merken shows at once; a word the backend couldn\'t keep is taken '
-      'back', () async {
-    final source = FakeTopics();
-    final store = storeOf(source);
-    await store.load();
-    expect(store.kept('baecker', 'Brezel'), isFalse);
-    final keeping = store.keep('baecker', 'Brezel');
-    expect(store.kept('baecker', 'Brezel'), isTrue);
-    expect(await keeping, isTrue);
-    expect(source.keeps, [('baecker', 'Brezel')]);
-    // Kept already: nothing sent.
-    expect(await store.keep('baecker', 'Brezel'), isTrue);
-    expect(source.keeps, hasLength(1));
-
-    source.failingKeep = const ApiException(ApiFailure.offline);
-    final failing = store.keep('baecker', 'Tüte');
-    expect(store.kept('baecker', 'Tüte'), isTrue);
-    expect(await failing, isFalse);
-    expect(store.kept('baecker', 'Tüte'), isFalse);
-  });
-
-  test('what the backend has kept comes with the topic', () async {
-    final source = FakeTopics()..kept.add('arzt/Fieber');
-    final store = storeOf(source);
-    await store.load();
-    expect(store.kept('arzt', 'Fieber'), isTrue);
-    expect(store.kept('arzt', 'Husten'), isFalse);
-  });
 }

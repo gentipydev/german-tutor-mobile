@@ -7,7 +7,6 @@ import 'package:german_tutor_mobile/data/topic_repository.dart';
 import 'package:german_tutor_mobile/screens/topics_screen.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/topics/topic_store.dart';
-import 'package:german_tutor_mobile/widgets/continue_button.dart';
 import 'package:german_tutor_mobile/widgets/topics/dialogue_view.dart';
 import 'package:german_tutor_mobile/widgets/topics/word_cards.dart';
 
@@ -158,8 +157,9 @@ void main() {
     await frames(tester, 2000);
     await tester.tap(find.text('Beim Bäcker'));
     await frames(tester, 2000);
-    // On to the dialogue, then "×".
-    await tester.tap(find.byType(ContinueButton));
+    // On to the dialogue, then "×". (No "Weiter" on the words step since
+    // 2026-12-17: swipe on.)
+    await swipeStep(tester);
     await frames(tester, 1200);
     expect(find.byType(DialogueStepView), findsOneWidget);
     final dialogue = tester.state(find.byType(DialogueStepView));

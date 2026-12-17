@@ -86,4 +86,71 @@ void main() {
     expect(ReviewStatus.parse('archived'), ReviewStatus.none);
     expect(PatternStatus.parse(null), PatternStatus.active);
   });
+
+  // (The polish of 2026-12-17: a finished topic's words go into the
+  // notebook by themselves, each with its topic's title.)
+  test('a word that came with a topic: its source, and the topic\'s '
+      'title', () {
+    Json word({Object? source, Object? title, bool saved = false}) => {
+      'id': 9,
+      'lemma': 'Kasse',
+      'article': 'die',
+      'gloss': 'checkout',
+      'source': ?source,
+      'topic_title': ?title,
+      'saved': saved,
+      'times_seen': 1,
+      'first_seen_at': '2026-12-16T10:00:00Z',
+      'last_seen_at': '2026-12-16T10:00:00Z',
+    };
+    expect(WordSource.parse('topic'), WordSource.topic);
+    final topic = NotebookWord.fromJson(
+      word(source: 'topic', title: 'Im Supermarkt'),
+    );
+    expect(topic.source, WordSource.topic);
+    expect(topic.topicTitle, 'Im Supermarkt');
+    expect(topic.saved, isFalse);
+    // The rest of it reads as before.
+    expect(
+      (topic.lemma, topic.article, topic.gloss),
+      ('Kasse', 'die', 'checkout'),
+    );
+
+    // One that came another way keeps its own source, and the title beside
+    // it.
+    final saved = NotebookWord.fromJson(
+      word(source: 'saved', title: 'Im Supermarkt', saved: true),
+    );
+    expect(saved.source, WordSource.saved);
+    expect(saved.saved, isTrue);
+    expect(saved.topicTitle, 'Im Supermarkt');
+    final taught = NotebookWord.fromJson(
+      word(source: 'taught', title: 'Beim Bäcker'),
+    );
+    expect(taught.source, WordSource.taught);
+    expect(taught.topicTitle, 'Beim Bäcker');
+
+    // No title, an empty one, or one that isn't text: none.
+    for (final title in [null, '', '  ', 7]) {
+      expect(
+        NotebookWord.fromJson(word(source: 'topic', title: title)).topicTitle,
+        isNull,
+        reason: '$title',
+      );
+    }
+    // A backend from before knows no topics: nothing of one.
+    final before = NotebookWord.fromJson(word(source: 'asked'));
+    expect(before.source, WordSource.asked);
+    expect(before.topicTitle, isNull);
+    final day = DateTime(2026, 12, 16);
+    expect(
+      NotebookWord(
+        id: 1,
+        lemma: 'Tisch',
+        firstSeenAt: day,
+        lastSeenAt: day,
+      ).topicTitle,
+      isNull,
+    );
+  });
 }

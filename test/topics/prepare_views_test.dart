@@ -77,19 +77,14 @@ void main() {
   });
 
   group('Ausdrücke', () {
+    // (2026-12-17: no "Merken" on an expression's plate, and no "Weiter"
+    // under the tiles: the learner swipes on.)
     testWidgets('tiles without drawings; a plate with the example first, then '
-        'the meaning', (tester) async {
-      final keeps = <String>[];
+        'the meaning; nothing to keep, no "Weiter"', (tester) async {
+      final rec = StepRecorder();
       await show(
         tester,
-        page(
-          WordsStepView.expressions(
-            step: expressions,
-            cues: StepRecorder().cues,
-            kept: (_) => false,
-            onKeep: keeps.add,
-          ),
-        ),
+        page(WordsStepView.expressions(step: expressions, cues: rec.cues)),
       );
       await frames(tester, 1000);
       final first = expressions.items.first;
@@ -121,8 +116,10 @@ void main() {
       expect(opacityOf('„${first.example}“'), greaterThan(opacityOf(first.en)));
       await frames(tester, 800);
       expect(opacityOf(first.en), 1);
-      await tester.tap(find.byIcon(Icons.bookmark_border_rounded));
-      expect(keeps, [first.de]);
+      expect(find.byIcon(Icons.bookmark_border_rounded), findsNothing);
+      expect(find.byIcon(Icons.bookmark_rounded), findsNothing);
+      expect(find.byType(ContinueButton), findsNothing);
+      expect(rec.nexts, isEmpty);
     });
   });
 

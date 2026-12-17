@@ -81,14 +81,13 @@ class FakeTopics implements TopicSource {
   final Map<String, Json> progress = {};
   final Set<String> kept = {};
   final List<(String, int, int)> finished = [];
-  final List<(String, String)> keeps = [];
 
   /// The stations done, by topic, and each report as it came.
   final Map<String, Set<Station>> stations = {};
   final List<(String, Station)> stationsSent = [];
   int listReads = 0;
   final Map<String, int> topicReads = {};
-  ApiException? failing, failingFinish, failingKeep, failingTopic;
+  ApiException? failing, failingFinish, failingTopic;
   ApiException? failingStation;
   bool closed = false;
 
@@ -148,12 +147,6 @@ class FakeTopics implements TopicSource {
       'first': old == null,
     });
   }, failing ?? failingFinish);
-
-  @override
-  Future<bool> keep(String id, String lemma) => _answer(() {
-    keeps.add((id, lemma));
-    return kept.add('$id/$lemma');
-  }, failing ?? failingKeep);
 
   @override
   Future<void> stationDone(String id, Station station, DateTime at) =>

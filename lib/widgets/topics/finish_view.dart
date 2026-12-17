@@ -15,8 +15,9 @@ import 'topic_parts.dart';
 
 /// Fertig: the score on one fine ring that fills to it and lands with a
 /// light tap and a ring of light; how it stands against the learner's best;
-/// the topic's words (a preparation's expressions), each to keep in the
-/// notebook ("Merken"); "Nochmal" and "Fertig".
+/// the topic's words (a preparation's expressions: article, word, meaning);
+/// "Nochmal" and "Fertig". (No "Merken" any more, 2026-12-17: a finished
+/// topic's words go into the notebook by themselves.)
 ///
 /// Round 2 (2026-12-16): Fertig comes after the last step, and the learner
 /// may have skipped some ([open]): a quiet line says how many, with a way
@@ -30,8 +31,6 @@ class FinishView extends StatefulWidget {
     required this.correct,
     required this.total,
     required this.help,
-    required this.kept,
-    required this.onKeep,
     required this.onAgain,
     required this.onClose,
     this.cues,
@@ -55,11 +54,6 @@ class FinishView extends StatefulWidget {
   /// Back to step [step] (the first skipped one).
   final ValueChanged<int>? onJump;
 
-  /// Whether a word or expression (its `de`) is kept in the notebook.
-  final bool Function(String lemma) kept;
-
-  /// "Merken": keep a word or expression.
-  final void Function(String lemma) onKeep;
   final VoidCallback onAgain, onClose;
 
   /// "Diskutier es live mit {tutor}" (a preparation's); null: none.
@@ -284,8 +278,6 @@ class _FinishViewState extends State<FinishView> with TickerProviderStateMixin {
                     article: item.article,
                     meaning: item.meaning,
                     full: item.full,
-                    kept: widget.kept(item.lemma),
-                    onKeep: () => widget.onKeep(item.lemma),
                   ),
                 ),
             ],
@@ -357,118 +349,56 @@ class _Skipped extends StatelessWidget {
   );
 }
 
-/// A word or expression of the topic: its article chip, what it is, what it
-/// means, and "Merken" (kept: "Gemerkt", for good: the notebook has no way
-/// to let go).
+/// A word or expression of the topic: its article chip, what it is and
+/// what it means.
 class _WordRow extends StatelessWidget {
   const _WordRow({
     required this.lemma,
     required this.article,
     required this.meaning,
     required this.full,
-    required this.kept,
-    required this.onKeep,
   });
 
   final String lemma, meaning, full;
   final String? article;
-  final bool kept;
-  final VoidCallback onKeep;
 
   @override
   Widget build(BuildContext context) {
-    return NotebookCard(
-      padding: const EdgeInsets.fromLTRB(
-        Space.md,
-        Space.xs,
-        Space.xs,
-        Space.xs,
-      ),
-      child: Row(
-        children: [
-          if (article case final article?) ...[
-            ArticleChip(article),
-            const SizedBox(width: Space.sm),
-          ],
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                GermanText(lemma, style: context.text.titleSmall),
-                Text(
-                  meaning,
-                  style: context.text.bodySmall?.copyWith(
-                    color: context.colors.onSurfaceVariant,
+    // One row for a screen reader: the word with its article in German
+    // ("die Brezel"), then what it means, in its own language.
+    return MergeSemantics(
+      child: NotebookCard(
+        padding: const EdgeInsets.symmetric(
+          horizontal: Space.md,
+          vertical: Space.sm,
+        ),
+        child: Row(
+          children: [
+            if (article case final article?) ...[
+              ExcludeSemantics(child: ArticleChip(article)),
+              const SizedBox(width: Space.sm),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Semantics(
+                    attributedLabel: german(full),
+                    excludeSemantics: true,
+                    child: GermanText(lemma, style: context.text.titleSmall),
                   ),
-                ),
-              ],
-            ),
-          ),
-          MerkenButton(kept: kept, label: full, onKeep: onKeep),
-        ],
-      ),
-    );
-  }
-}
-
-/// "Merken" / "Gemerkt": keeps a word in the learner's notebook, once and
-/// for good (the notebook has no way to let go). Fertig's rows and a word's
-/// plate share it.
-class MerkenButton extends StatelessWidget {
-  const MerkenButton({
-    super.key,
-    required this.kept,
-    required this.label,
-    required this.onKeep,
-    this.iconOnly = false,
-  });
-
-  final bool kept;
-
-  /// What is kept, as read out ("die Brezel").
-  final String label;
-  final VoidCallback onKeep;
-
-  /// The bookmark alone (on a plate).
-  final bool iconOnly;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = kept ? 'Gemerkt' : 'Merken';
-    final icon = AnimatedSwitcher(
-      duration: context.motion(AppMotion.standard),
-      child: Icon(
-        kept ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
-        key: ValueKey(kept),
-        size: 20,
-      ),
-    );
-    void keep() {
-      HapticFeedback.selectionClick();
-      onKeep();
-    }
-
-    return Semantics(
-      button: true,
-      enabled: !kept,
-      attributedLabel: german('$label: $text'),
-      excludeSemantics: true,
-      onTap: kept ? null : onKeep,
-      child: iconOnly
-          ? IconButton(
-              onPressed: kept ? null : keep,
-              color: context.colors.primary,
-              disabledColor: context.colors.primary,
-              icon: icon,
-            )
-          : TextButton.icon(
-              onPressed: kept ? null : keep,
-              style: TextButton.styleFrom(
-                disabledForegroundColor: context.colors.primary,
+                  Text(
+                    meaning,
+                    style: context.text.bodySmall?.copyWith(
+                      color: context.colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ),
-              icon: icon,
-              label: Text(text),
             ),
+          ],
+        ),
+      ),
     );
   }
 }

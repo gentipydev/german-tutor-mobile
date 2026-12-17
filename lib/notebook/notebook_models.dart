@@ -18,15 +18,18 @@ enum ReviewStatus {
   };
 }
 
-/// How a word came: Nico taught it, the learner asked, or asked to keep it.
+/// How a word came: the tutor taught it, the learner asked, asked to keep
+/// it, or it came with a topic they finished.
 enum WordSource {
   taught,
   asked,
-  saved;
+  saved,
+  topic;
 
   static WordSource parse(Object? value) => switch (value) {
     'asked' => asked,
     'saved' => saved,
+    'topic' => topic,
     _ => taught,
   };
 }
@@ -222,9 +225,11 @@ class NotebookWord {
     required this.lastSeenAt,
     this.isNew = false,
     this.tutor,
+    this.topicTitle,
   });
 
   factory NotebookWord.fromJson(Json json) => NotebookWord(
+    topicTitle: _maybeText(json, 'topic_title'),
     id: _int(json, 'id'),
     lemma: _text(json, 'lemma'),
     article: switch (json['article']) {
@@ -258,6 +263,10 @@ class NotebookWord {
 
   /// First met in the latest reviewed conversation.
   final bool isNew;
+
+  /// The topic it belongs to ("Im Supermarkt"), whatever its [source]; null:
+  /// none.
+  final String? topicTitle;
 
   /// Whose conversation it first came up in; null for Nico's.
   final String? tutor;

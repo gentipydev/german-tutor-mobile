@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../course/local_marks.dart';
 import '../course/station.dart';
 import '../data/app_data.dart';
 import '../data/topic_repository.dart';
@@ -16,8 +17,6 @@ import 'topic_models.dart';
 /// - [finished] shows a finished training's result at once (folded as the
 ///   backend folds it) and sends it; one that couldn't be sent is sent again
 ///   at the next [load].
-/// - [keep] ("Merken") shows the word as kept at once, and takes it back if
-///   the backend couldn't keep it.
 /// - [stationDone] marks a station of a topic as done at once and sends it;
 ///   one that couldn't be sent is sent again at the next [load].
 ///
@@ -45,6 +44,14 @@ class TopicStore extends ChangeNotifier {
 
   final TopicSource _source;
   final DateTime Function() _clock;
+
+  /// What this phone has already shown the learner (the checks drawn, the
+  /// one-time peek): the phone's own with a source that keeps things there,
+  /// else this run's.
+  late final LocalMarks marks = switch (_source) {
+    final LocalMarks kept => kept,
+    _ => MemoryMarks(),
+  };
 
   /// The signed-in user these belong to: never shown to another.
   final String ownerId;
@@ -327,40 +334,6 @@ class TopicStore extends ChangeNotifier {
         saved: detail.saved,
       );
     }
-    _notify();
-  }
-
-  /// Whether [lemma] of [id] is kept in the learner's notebook.
-  bool kept(String id, String lemma) =>
-      _details[id]?.saved.contains(lemma) ?? false;
-
-  /// "Merken": [lemma] of [id] shows as kept at once. True once the backend
-  /// has it (or had it already); false if it couldn't, and it's taken back.
-  Future<bool> keep(String id, String lemma) async {
-    final detail = _details[id];
-    if (detail == null) return false;
-    if (detail.saved.contains(lemma)) return true;
-    _setSaved(id, {...detail.saved, lemma});
-    try {
-      await _source.keep(id, lemma);
-      return true;
-    } on ApiException catch (e) {
-      debugPrint('TopicStore: keeping $lemma failed: $e');
-      final now = _details[id];
-      if (now != null) _setSaved(id, {...now.saved}..remove(lemma));
-      return false;
-    }
-  }
-
-  void _setSaved(String id, Set<String> saved) {
-    final detail = _details[id];
-    if (detail == null || _disposed) return;
-    _details[id] = TopicDetail(
-      topic: detail.topic,
-      help: detail.help,
-      steps: detail.steps,
-      saved: saved,
-    );
     _notify();
   }
 

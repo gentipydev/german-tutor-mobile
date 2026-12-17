@@ -67,6 +67,53 @@ class _Gone extends _Source {
       : super.conversation(id);
 }
 
+/// The demo, except its words are these: one that came with a topic the
+/// learner finished, one of a topic that she saved, one the tutor taught
+/// that belongs to a topic too, and one of a topic without a title (the
+/// polish of 2026-12-17).
+class _TopicWords extends _Source {
+  _TopicWords({super.level});
+
+  static Map<String, dynamic> _word(
+    int id,
+    String lemma,
+    String source, {
+    String? title,
+    bool saved = false,
+  }) => {
+    'id': id,
+    'lemma': lemma,
+    'article': 'die',
+    'pos': 'noun',
+    'gloss': 'word $id',
+    'source': source,
+    'topic_title': ?title,
+    'saved': saved,
+    'saved_at': saved ? '2026-12-08T09:00:00' : null,
+    'times_seen': 1,
+    'first_seen_at': '2026-12-06T09:00:00',
+    'last_seen_at': '2026-12-06T09:00:00',
+  };
+
+  @override
+  Future<WordPage> words({String? before, bool savedOnly = false}) =>
+      _ask(() async {
+        final all = [
+          _word(1, 'Kasse', 'topic', title: 'Im Supermarkt'),
+          _word(2, 'Tüte', 'topic', title: 'Im Supermarkt', saved: true),
+          _word(3, 'Brezel', 'taught', title: 'Beim Bäcker'),
+          _word(4, 'Quittung', 'topic'),
+        ];
+        return WordPage.fromJson({
+          'items': [
+            for (final w in all)
+              if (!savedOnly || w['saved'] == true) w,
+          ],
+          'next': null,
+        });
+      });
+}
+
 class _Page {
   _Page(this.presence, this.store, this.closed);
 
@@ -214,6 +261,80 @@ void main() {
       await tester.pump(const Duration(seconds: 4));
     },
   );
+
+  // (The polish of 2026-12-17: a finished topic's words come into the
+  // notebook by themselves, and an opened row says which topic.)
+  testWidgets(
+    'Wörter: a word that came with a topic says "Aus dem Thema: …"; a '
+    'saved or taught one of a topic says so as well',
+    (tester) async {
+      await _open(
+        tester,
+        source: _TopicWords(),
+        section: NotebookSection.words,
+      );
+      await _settle(tester);
+      Future<void> open(String lemma) async {
+        await _scrollTo(tester, find.text(lemma));
+        await tester.tap(find.text(lemma));
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+
+      // Closed rows say nothing of where a word came from.
+      expect(find.textContaining('Thema'), findsNothing);
+
+      await open('Kasse');
+      expect(
+        find.text('Aus dem Thema: Im Supermarkt · vor 3 Tagen'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('erklärt'), findsNothing);
+      await open('Kasse'); // closed again
+
+      await open('Tüte');
+      expect(find.text('Gemerkt · gestern'), findsOneWidget);
+      expect(find.text('Aus dem Thema: Im Supermarkt'), findsOneWidget);
+      await open('Tüte');
+
+      await open('Brezel');
+      expect(find.text('Nico hat es erklärt · vor 3 Tagen'), findsOneWidget);
+      expect(find.text('Aus dem Thema: Beim Bäcker'), findsOneWidget);
+      await open('Brezel');
+
+      await open('Quittung');
+      expect(find.text('Aus einem Thema · vor 3 Tagen'), findsOneWidget);
+      // B1: no English under any of it.
+      expect(find.textContaining('From'), findsNothing);
+      await tester.pump(const Duration(seconds: 4));
+    },
+  );
+
+  testWidgets('Wörter, A1: "From the topic: …" under the German line', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      source: _TopicWords(level: 'A1'),
+      section: NotebookSection.words,
+    );
+    await _settle(tester);
+    await _scrollTo(tester, find.text('Kasse'));
+    await tester.tap(find.text('Kasse'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(
+      find.text('Aus dem Thema: Im Supermarkt · vor 3 Tagen'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('From the topic: Im Supermarkt · 3 days ago'),
+      findsOneWidget,
+    );
+    await _scrollTo(tester, find.text('Quittung'));
+    await tester.tap(find.text('Quittung'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('From a topic · 3 days ago'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+  });
 
   testWidgets('Üben: three groups; a card opens what it is about; never red', (
     tester,

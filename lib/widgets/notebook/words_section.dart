@@ -133,6 +133,12 @@ class WordRow extends StatefulWidget {
   final void Function(GlobalKey key) onOpened;
   final DateTime? now;
 
+  /// "Aus dem Thema: Im Supermarkt": where a word that came with a topic is
+  /// from (the topic's own German title), and its English for A0–A1.
+  static ({String de, String en}) fromTopic(String? title) => title == null
+      ? (de: 'Aus einem Thema', en: 'From a topic')
+      : (de: 'Aus dem Thema: $title', en: 'From the topic: $title');
+
   @override
   State<WordRow> createState() => _WordRowState();
 }
@@ -155,12 +161,18 @@ class _WordRowState extends State<WordRow> {
       color: context.colors.onSurfaceVariant,
     );
     final tutor = Tutors.whoTaught(w.tutor);
+    final fromTopic = WordRow.fromTopic(w.topicTitle);
     final (how, howEn, day) = w.saved
         ? ('Gemerkt', 'Saved', w.savedAt ?? w.firstSeenAt)
         : switch (w.source) {
             WordSource.asked => ('Gefragt', 'You asked', w.firstSeenAt),
+            // It came with a topic the learner finished.
+            WordSource.topic => (fromTopic.de, fromTopic.en, w.firstSeenAt),
             _ => (tutor.explainedIt, tutor.explainedItEn, w.firstSeenAt),
           };
+    // One that came another way and belongs to a topic too says so as well.
+    final alsoTopic =
+        w.topicTitle != null && (w.saved || w.source != WordSource.topic);
     return KeyedSubtree(
       key: _key,
       child: NotebookCard(
@@ -219,6 +231,15 @@ class _WordRowState extends State<WordRow> {
                 ),
                 if (widget.help)
                   HelpLine('$howEn · ${englishDay(day, now: widget.now)}'),
+                if (alsoTopic) ...[
+                  GermanText(
+                    fromTopic.de,
+                    style: context.text.bodySmall?.copyWith(
+                      color: context.colors.onSurfaceVariant,
+                    ),
+                  ),
+                  if (widget.help) HelpLine(fromTopic.en),
+                ],
                 if (w.timesSeen > 1) ...[
                   GermanText(
                     '${w.timesSeen}× begegnet',

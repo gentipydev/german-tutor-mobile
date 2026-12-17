@@ -40,6 +40,12 @@ import 'word_cards.dart';
 /// after Fertig was reached (leaving, "Nochmal", "Diskutier es live", the
 /// app going to the background), so steps done through Fertig's way back
 /// still count. A go that never reached Fertig isn't sent. "×" leaves.
+///
+/// The first step (the words, the expressions) has no "Weiter"
+/// (2026-12-17): the learner swipes on, or taps a dot. On the first topic
+/// a learner ever opens ([peek]) the next step peeks in from the right
+/// edge once, a few points, and settles back, to show there is more: never
+/// again ([onPeeked]), and never with reduce motion.
 class TrainingView extends StatefulWidget {
   const TrainingView({
     super.key,
@@ -51,6 +57,8 @@ class TrainingView extends StatefulWidget {
     this.showDrawing = true,
     this.shown,
     this.firstStep = 0,
+    this.peek = false,
+    this.onPeeked,
     this.tutorName,
     this.onDiscuss,
     this.back,
@@ -80,6 +88,19 @@ class TrainingView extends StatefulWidget {
   /// answered).
   @visibleForTesting
   final int firstStep;
+
+  /// The next step peeks in once, a moment after the first is on the page.
+  final bool peek;
+
+  /// The peek is over, played or not needed (the learner moved on by
+  /// themselves): it isn't offered again.
+  final VoidCallback? onPeeked;
+
+  /// How long after the first step is shown, how far, and how long each way.
+  static const peekAfter = Duration(milliseconds: 1600);
+  static const peekBy = 28.0;
+  static const peekOut = Duration(milliseconds: 380);
+  static const peekBack = Duration(milliseconds: 520);
 
   /// Who "Diskutier es live mit …" names, on a preparation's Fertig.
   final String? tutorName;
@@ -122,6 +143,10 @@ class _TrainingViewState extends State<TrainingView>
 
   /// The learner's results before this go reached Fertig.
   TopicProgress? _before;
+
+  /// The one-time peek: armed once the first step is shown.
+  Timer? _peekTimer;
+  bool _peekArmed = false, _peekWaits = false;
 
   TopicDetail get _detail => widget.detail;
   List<TopicStep> get _steps => _detail.steps;
@@ -169,6 +194,7 @@ class _TrainingViewState extends State<TrainingView>
     _sendIfReached();
     WidgetsBinding.instance.removeObserver(this);
     widget.shown?.removeListener(_shownChanged);
+    _peekTimer?.cancel();
     _pages.dispose();
     _fade.dispose();
     super.dispose();
@@ -180,6 +206,7 @@ class _TrainingViewState extends State<TrainingView>
   void _visit(int i) {
     if (i < _end) {
       if (!_run.wasShown(i)) setState(() => _run.show(i));
+      if (i == 0) _armPeek();
       return;
     }
     if (!_reachedEnd) {
@@ -230,6 +257,47 @@ class _TrainingViewState extends State<TrainingView>
   void _discuss() {
     _sendIfReached();
     widget.onDiscuss?.call(_detail.topic);
+  }
+
+  // ---- The one-time peek -----------------------------------------------------------
+
+  void _armPeek() {
+    if (!widget.peek || _peekArmed || _steps.length < 2) return;
+    _peekArmed = true;
+    // Looked up after this frame: the first visit can come from initState.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (context.reduceMotion) return;
+      _peekTimer = Timer(TrainingView.peekAfter, _peekNow);
+    });
+  }
+
+  /// The next step shows a few points of itself at the right edge, then
+  /// settles back. Not over a word's plate (it waits for it to close); not
+  /// needed once the learner has moved on by themselves.
+  Future<void> _peekNow() async {
+    if (!mounted) return;
+    if (_modal) {
+      _peekWaits = true;
+      return;
+    }
+    widget.onPeeked?.call();
+    if (_page != 0 || _jumping || !_pages.hasClients) return;
+    final position = _pages.position;
+    if (position.pixels != 0 || position.isScrollingNotifier.value) return;
+    await _pages.animateTo(
+      TrainingView.peekBy,
+      duration: TrainingView.peekOut,
+      curve: AppMotion.settle,
+    );
+    if (!mounted || !_pages.hasClients || _page != 0) return;
+    // (A finger on the page by now has taken it over.)
+    if (_pages.position.pixels != TrainingView.peekBy) return;
+    await _pages.animateTo(
+      0,
+      duration: TrainingView.peekBack,
+      curve: AppMotion.settle,
+    );
   }
 
   // ---- Moving between the steps ---------------------------------------------------
@@ -353,59 +421,41 @@ class _TrainingViewState extends State<TrainingView>
       onNext: () => _next(i),
       onModal: (open) {
         if (open != _modal && mounted) setState(() => _modal = open);
+        if (!open && _peekWaits) {
+          _peekWaits = false;
+          _peekTimer = Timer(const Duration(milliseconds: 500), _peekNow);
+        }
       },
       back: _back,
     );
     final help = _detail.helps;
     if (i == _end) {
-      return ListenableBuilder(
-        listenable: widget.store,
-        builder: (context, _) => FinishView(
-          detail: _detail,
-          correct: _run.correct,
-          total: _run.total,
-          help: help,
-          before: _before,
-          open: _run.open,
-          onJump: (step) => unawaited(_goTo(step)),
-          kept: (lemma) =>
-              widget.store.kept(_id, lemma) || _detail.saved.contains(lemma),
-          onKeep: (lemma) => unawaited(widget.store.keep(_id, lemma)),
-          onAgain: _again,
-          onClose: _close,
-          onDiscuss:
-              _detail.topic.format == TopicFormat.prepare &&
-                  widget.onDiscuss != null
-              ? _discuss
-              : null,
-          tutorName: widget.tutorName,
-          cues: cues,
-        ),
+      return FinishView(
+        detail: _detail,
+        correct: _run.correct,
+        total: _run.total,
+        help: help,
+        before: _before,
+        open: _run.open,
+        onJump: (step) => unawaited(_goTo(step)),
+        onAgain: _again,
+        onClose: _close,
+        onDiscuss:
+            _detail.topic.format == TopicFormat.prepare &&
+                widget.onDiscuss != null
+            ? _discuss
+            : null,
+        tutorName: widget.tutorName,
+        cues: cues,
       );
     }
     final seed = _seed + 97 * i;
     void answer(int q, bool right) => _answer(i, q, right);
     return switch (_steps[i]) {
-      final WordsStep step => ListenableBuilder(
-        listenable: widget.store,
-        builder: (context, _) => WordsStepView(
-          step: step,
-          help: help,
-          cues: cues,
-          kept: (lemma) =>
-              widget.store.kept(_id, lemma) || _detail.saved.contains(lemma),
-          onKeep: (lemma) => unawaited(widget.store.keep(_id, lemma)),
-        ),
-      ),
-      final ExpressionsStep step => ListenableBuilder(
-        listenable: widget.store,
-        builder: (context, _) => WordsStepView.expressions(
-          step: step,
-          cues: cues,
-          kept: (lemma) =>
-              widget.store.kept(_id, lemma) || _detail.saved.contains(lemma),
-          onKeep: (lemma) => unawaited(widget.store.keep(_id, lemma)),
-        ),
+      final WordsStep step => WordsStepView(step: step, help: help, cues: cues),
+      final ExpressionsStep step => WordsStepView.expressions(
+        step: step,
+        cues: cues,
       ),
       final DialogueStep step => DialogueStepView(
         step: step,

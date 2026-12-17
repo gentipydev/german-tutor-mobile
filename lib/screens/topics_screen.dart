@@ -27,19 +27,20 @@ import '../widgets/topics/training_view.dart';
 ///
 /// The topics are soft glass cards, loose in two columns (one with large
 /// text), each with its fine line drawing, which draws itself as the page
-/// opens; a done one shows the learner's best. A tap opens the training out
-/// of its card: the card grows into the page and its drawing is carried to
-/// the training's head, as the training comes up in it ([TrainingView]).
-/// Leaving it, the page shrinks back into the card. With reduce motion
-/// everything is in place at once.
+/// opens. A tap opens the training out of its card: the card grows into the
+/// page and its drawing is carried to the training's head, as the training
+/// comes up in it ([TrainingView]). Leaving it, the page shrinks back into
+/// the card. With reduce motion everything is in place at once.
 ///
-/// Round 2 (2026-12-16): four topics for every level, A0 to C2. The
-/// learner's own level comes first ([level], four cards); then "Andere
-/// Stufen", the rest by level, one level at a time (the next one up to
-/// start with). With a best of 80 % or more in all four of their level, a
-/// quiet line suggests the next level's topics (their level itself stays in
-/// the settings). A preparation's Fertig can take its topic to a call
-/// ([onDiscuss]).
+/// Round 2 (2026-12-16): four topics for every level, A0 to C2. A
+/// preparation's Fertig can take its topic to a call ([onDiscuss]).
+///
+/// The polish of 2026-12-17: the page shows the learner's own level alone
+/// ([level], its four cards; another level is a change of level, in the
+/// settings). A finished topic has a small check in its card's corner, no
+/// score; the first time the page shows it, the check draws itself with a
+/// faint ring of light ([TopicStore.marks] remembers), then it is simply
+/// there.
 ///
 /// Back (the arrow, Android's back, a swipe from the left edge on iOS)
 /// closes an open training first; otherwise it leaves the page.
@@ -92,18 +93,7 @@ class TopicsScreen extends StatefulWidget {
 
   static String ownLevel(TopicLevel level) => 'Deine Stufe · ${level.code}';
   static const ownLevelEn = 'Your level';
-  static const otherLevels = 'Andere Stufen';
-  static const otherLevelsEn = 'Other levels';
   static const noneYet = 'Für diese Stufe gibt es noch keine Themen.';
-
-  /// The quiet line once all four of their level have a best of 80 % or
-  /// more.
-  static const nextLevelLine = 'Alle vier Themen mit 80\u00a0% oder mehr.';
-  static const nextLevelLineEn = 'All four topics at 80\u00a0% or more.';
-  static String nextLevelButton(TopicLevel level) => 'Weiter mit ${level.code}';
-
-  /// A best this good, in all four, suggests the next level.
-  static const nextLevelShare = 0.8;
 
   /// How long the card takes to grow into the page, and to shrink back.
   static const grow = Duration(milliseconds: 520);
@@ -152,18 +142,13 @@ class _TopicsScreenState extends State<TopicsScreen>
     duration: TopicsScreen.drawing,
   );
 
-  /// "Andere Stufen": its cards come in and draw themselves as a level is
-  /// picked.
-  late final _otherIn = AnimationController(
+  /// The checks drawing themselves now: finished topics the page shows for
+  /// the first time ([_fresh]). One not yet shown waits, undrawn.
+  late final _checkIn = AnimationController(
     vsync: this,
-    duration: RiseIn.total(4),
+    duration: TopicCheck.draw,
   );
-  late final _otherDrawn = AnimationController(
-    vsync: this,
-    duration: TopicsScreen.drawing,
-  );
-  TopicLevel? _other;
-  final _otherKey = GlobalKey(debugLabel: 'other levels');
+  var _fresh = <String>{};
 
   /// The opening training is on the page (the card has grown far enough
   /// to show it): its first step's entrance may play.
@@ -196,6 +181,10 @@ class _TopicsScreenState extends State<TopicsScreen>
   Topic? _open;
   int _visit = 0;
 
+  /// The open visit is the first topic this learner ever opened: its next
+  /// step peeks in once.
+  bool _peek = false;
+
   /// The steps this visit opened with: kept for the whole visit, whatever
   /// the store reads behind it (only the kept words follow the store).
   TopicDetail? _visitDetail;
@@ -216,9 +205,43 @@ class _TopicsScreenState extends State<TopicsScreen>
     _grow.addListener(() {
       if (!_closing && _grow.value >= _showsAt) _trainingShown.value = true;
     });
+    _store.addListener(_drawNewChecks);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_store.load());
     });
+  }
+
+  /// The finished topics of the learner's level whose check this phone
+  /// hasn't shown yet draw it now, once the list is on the page (not behind
+  /// an open training, not while the page comes in); from then on it is
+  /// simply there.
+  void _drawNewChecks() {
+    if (!mounted || _open != null || _leaving) return;
+    if (!_begun || _cardsIn.value < 1) return;
+    final list = _store.list;
+    if (list == null) return;
+    final shown = _store.marks.checksShown;
+    final fresh = {
+      for (final t in list.at(_own))
+        if (t.finished && !shown.contains(t.id)) t.id,
+    };
+    if (fresh.isEmpty) return;
+    unawaited(_store.marks.showChecks(fresh));
+    setState(() => _fresh = {..._fresh, ...fresh});
+    if (context.reduceMotion) {
+      _checkIn.value = 1;
+    } else {
+      unawaited(_checkIn.forward(from: 0));
+    }
+  }
+
+  /// How far [topic]'s check is drawn: there, drawing itself now, or (a
+  /// finish the page hasn't shown yet) still to come.
+  Animation<double> _checkOf(Topic topic) {
+    if (_fresh.contains(topic.id)) return _checkIn;
+    return _store.marks.checksShown.contains(topic.id)
+        ? kAlwaysCompleteAnimation
+        : kAlwaysDismissedAnimation;
   }
 
   @override
@@ -230,19 +253,20 @@ class _TopicsScreenState extends State<TopicsScreen>
       _headIn.value = 1;
       _cardsIn.value = 1;
       _drawn.value = 1;
-      _otherIn.value = 1;
-      _otherDrawn.value = 1;
       _cover.value = 0;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _drawNewChecks());
       return;
     }
     if (_cover.value > 0) {
       unawaited(_cover.animateBack(0, curve: AppMotion.curve));
     }
     unawaited(_headIn.forward());
-    _after(const Duration(milliseconds: 120), () => _cardsIn.forward());
+    _after(
+      const Duration(milliseconds: 120),
+      // The cards in place: the new checks draw.
+      () => _cardsIn.forward().whenCompleteOrCancel(_drawNewChecks),
+    );
     _after(const Duration(milliseconds: 220), () => _drawn.forward());
-    _after(const Duration(milliseconds: 360), () => _otherIn.forward());
-    _after(const Duration(milliseconds: 460), () => _otherDrawn.forward());
   }
 
   void _after(Duration d, VoidCallback run) {
@@ -258,12 +282,12 @@ class _TopicsScreenState extends State<TopicsScreen>
     for (final t in _timers) {
       t.cancel();
     }
+    _store.removeListener(_drawNewChecks);
     _headIn.dispose();
     _cardsIn.dispose();
     _cover.dispose();
     _drawn.dispose();
-    _otherIn.dispose();
-    _otherDrawn.dispose();
+    _checkIn.dispose();
     _trainingShown.dispose();
     _grown.dispose();
     _grow.dispose();
@@ -296,6 +320,7 @@ class _TopicsScreenState extends State<TopicsScreen>
     setState(() {
       _open = topic;
       _visit++;
+      _peek = !_store.marks.peeked;
       _visitDetail = null;
       _visitRandom = seeded == null
           ? null
@@ -340,6 +365,8 @@ class _TopicsScreenState extends State<TopicsScreen>
       _open = null;
       _closing = false;
     });
+    // Back on the list: a topic finished in there gets its check now.
+    _drawNewChecks();
   }
 
   /// Back: what's open on a training's step (a word's plate) closes first,
@@ -512,66 +539,9 @@ class _TopicsScreenState extends State<TopicsScreen>
 
   TopicLevel get _own => TopicLevel.ofLearner(widget.level);
 
-  /// The levels "Andere Stufen" offers: every one with topics but theirs.
-  List<TopicLevel> _otherLevels(TopicList list) => [
-    for (final level in TopicLevel.values)
-      if (level != _own && list.at(level).isNotEmpty) level,
-  ];
-
-  /// The level "Andere Stufen" shows: as picked, else the next one up.
-  TopicLevel? _otherOf(List<TopicLevel> levels) {
-    if (levels.isEmpty) return null;
-    if (_other case final other? when levels.contains(other)) return other;
-    final next = _own.next;
-    if (next != null && levels.contains(next)) return next;
-    return levels.lastWhere(
-      (l) => l.index < _own.index,
-      orElse: () => levels.first,
-    );
-  }
-
-  /// The next level, if their best is [TopicsScreen.nextLevelShare] or
-  /// more in all four of theirs.
-  TopicLevel? _readyFor(List<Topic> own) {
-    final next = _own.next;
-    if (next == null || own.isEmpty) return null;
-    final all = own.every(
-      (t) => (t.progress?.bestShare ?? 0) >= TopicsScreen.nextLevelShare,
-    );
-    return all ? next : null;
-  }
-
-  /// [level] in "Andere Stufen": its cards come in and draw themselves.
-  void _pickLevel(TopicLevel level, {bool scroll = false}) {
-    if (_other == level && !scroll) return;
-    setState(() => _other = level);
-    if (context.reduceMotion) {
-      _otherIn.value = 1;
-      _otherDrawn.value = 1;
-    } else {
-      unawaited(_otherIn.forward(from: 0));
-      unawaited(_otherDrawn.forward(from: 0));
-    }
-    if (!scroll) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final there = _otherKey.currentContext;
-      if (there == null || !there.mounted) return;
-      unawaited(
-        Scrollable.ensureVisible(
-          there,
-          duration: context.motion(AppMotion.enter),
-          curve: AppMotion.settle,
-        ),
-      );
-    });
-  }
-
-  /// Their own level's four, then "Andere Stufen".
+  /// Their own level's four.
   Widget _levels(BuildContext context, TopicList list) {
     final own = list.at(_own);
-    final levels = _otherLevels(list);
-    final other = _otherOf(levels);
-    final ready = _readyFor(own);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -593,62 +563,6 @@ class _TopicsScreenState extends State<TopicsScreen>
           )
         else
           _cardsOf(context, own, list.help, progress: _cardsIn, drawn: _drawn),
-        if (ready != null) ...[
-          const SizedBox(height: Space.md),
-          _NextLevel(
-            level: ready,
-            help: list.help,
-            onTap: () => _pickLevel(ready, scroll: true),
-          ),
-        ],
-        if (other != null) ...[
-          const SizedBox(height: Space.xl),
-          KeyedSubtree(
-            key: _otherKey,
-            child: _SectionLabel(
-              TopicsScreen.otherLevels,
-              english: list.help ? TopicsScreen.otherLevelsEn : null,
-            ),
-          ),
-          const SizedBox(height: Space.sm),
-          // The chips' own margins space them (as in the notebook's row),
-          // so all six fit one line on a phone; their pills line up with
-          // the text above.
-          Transform.translate(
-            offset: const Offset(-AnswerChip.margin, 0),
-            child: Wrap(
-              children: [
-                for (final level in levels)
-                  AnswerChip(
-                    text: level.code,
-                    selected: level == other,
-                    exclusive: true,
-                    onPressed: () => _pickLevel(level),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: Space.md),
-          AnimatedSwitcher(
-            duration: context.motion(AppMotion.standard),
-            switchInCurve: AppMotion.settle,
-            switchOutCurve: AppMotion.curve,
-            layoutBuilder: (current, previous) => Stack(
-              alignment: Alignment.topCenter,
-              children: [...previous, ?current],
-            ),
-            child: KeyedSubtree(
-              key: ValueKey(other),
-              child: _cardsOf(
-                context,
-                list.at(other),
-                list.help,
-                progress: _otherIn,
-                drawn: _otherDrawn,
-              ),
-            ),
-          ),
-        ],
       ],
     );
   }
@@ -683,6 +597,7 @@ class _TopicsScreenState extends State<TopicsScreen>
                 ),
               ),
             ),
+            check: _checkOf(topic),
             drawingKey: _drawingKey(topic.id),
             showDrawing: _open?.id != topic.id,
             onTap: () => _openTopic(topic),
@@ -741,6 +656,7 @@ class _TopicsScreenState extends State<TopicsScreen>
                           child: TopicCard(
                             topic: topic,
                             help: topic.helpWith(_store.help),
+                            check: _checkOf(topic),
                             showDrawing: false,
                             onTap: () {},
                           ),
@@ -808,6 +724,8 @@ class _TopicsScreenState extends State<TopicsScreen>
             showDrawing: !_closing && _grow.value >= 1,
             shown: _trainingShown,
             firstStep: widget.firstStep,
+            peek: _peek,
+            onPeeked: () => unawaited(_store.marks.markPeeked()),
             tutorName: widget.tutorName,
             onDiscuss: widget.onDiscuss,
             back: _inner,
@@ -964,54 +882,5 @@ class _SectionLabel extends StatelessWidget {
         if (english case final english?) HelpLine(english),
       ],
     ),
-  );
-}
-
-/// All four of their level at 80 % or more: a quiet line, and the next
-/// level's topics a tap away (their level stays as it is).
-class _NextLevel extends StatelessWidget {
-  const _NextLevel({
-    required this.level,
-    required this.help,
-    required this.onTap,
-  });
-
-  final TopicLevel level;
-  final bool help;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            GermanText(
-              TopicsScreen.nextLevelLine,
-              style: context.text.bodyMedium?.copyWith(
-                color: context.colors.onSurfaceVariant,
-              ),
-            ),
-            if (help) const HelpLine(TopicsScreen.nextLevelLineEn),
-          ],
-        ),
-      ),
-      TextButton(
-        onPressed: onTap,
-        child: Semantics(
-          attributedLabel: german(TopicsScreen.nextLevelButton(level)),
-          excludeSemantics: true,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(TopicsScreen.nextLevelButton(level)),
-              const SizedBox(width: 2),
-              const Icon(Icons.arrow_forward_rounded, size: 18),
-            ],
-          ),
-        ),
-      ),
-    ],
   );
 }

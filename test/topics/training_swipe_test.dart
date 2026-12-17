@@ -267,17 +267,18 @@ void main() {
     expect(screen.mounted, isTrue);
   });
 
-  testWidgets('Merken on a plate goes the same route as on Fertig, and shows '
-      'the same', (tester) async {
+  // (No "Merken" since 2026-12-17, on a plate or on Fertig: a finished
+  // topic's words go into the notebook by themselves. This was "Merken on a
+  // plate goes the same route as on Fertig, and shows the same".)
+  testWidgets('nothing to keep, on a word\'s plate or on Fertig: the words '
+      'are listed there as they are', (tester) async {
     final detail = await open(tester);
     await tester.tap(find.text('Brezel'));
     await tester.pump();
     await frames(tester, 900);
-    await tester.tap(find.byIcon(Icons.bookmark_border_rounded));
-    await tester.pump();
-    await frames(tester, 300);
-    expect(source.keeps, [('baecker', 'Brezel')]);
-    expect(find.byIcon(Icons.bookmark_rounded), findsOneWidget);
+    expect(find.byType(FocusPlate), findsOneWidget);
+    expect(find.byIcon(Icons.bookmark_border_rounded), findsNothing);
+    expect(find.byIcon(Icons.bookmark_rounded), findsNothing);
     await tester.tap(find.byIcon(Icons.close_rounded).last);
     await tester.pump();
     await frames(tester, 700);
@@ -293,13 +294,20 @@ void main() {
     await tester.pump();
     await frames(tester, 900);
     await swipe(tester);
-    final row = find.ancestor(
-      of: find.text('Brezel'),
-      matching: find.byType(Row),
-    );
-    expect(
-      find.descendant(of: row.first, matching: find.text('Gemerkt')),
-      findsOneWidget,
-    );
+    final fertig = find.byType(FinishView);
+    expect(fertig, findsOneWidget);
+    for (final word in detail.words) {
+      final row = find.descendant(of: fertig, matching: find.text(word.de));
+      await tester.dragUntilVisible(
+        row,
+        find.descendant(of: fertig, matching: find.byType(ListView)),
+        const Offset(0, -120),
+      );
+      expect(row, findsOneWidget);
+    }
+    expect(find.text('Merken'), findsNothing);
+    expect(find.text('Gemerkt'), findsNothing);
+    expect(find.byIcon(Icons.bookmark_border_rounded), findsNothing);
+    expect(find.byIcon(Icons.bookmark_rounded), findsNothing);
   });
 }

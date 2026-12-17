@@ -17,33 +17,24 @@ void main() {
   final words = detail.steps.first as WordsStep;
 
   group('Wörter', () {
-    Future<({List<int> nexts, List<String> keeps, StepCues cues})> open(
+    // (No `kept:` / `onKeep:` since 2026-12-17: there is no "Merken".)
+    Future<({List<int> nexts, StepCues cues})> open(
       WidgetTester tester, {
       bool reduceMotion = false,
       bool help = false,
       double textScale = 1,
-      Set<String> kept = const {},
       InnerBack? back,
     }) async {
       final nexts = <int>[];
-      final keeps = <String>[];
       final cues = StepCues.alone(onNext: () => nexts.add(1), back: back);
       await show(
         tester,
-        page(
-          WordsStepView(
-            step: words,
-            help: help,
-            cues: cues,
-            kept: kept.contains,
-            onKeep: keeps.add,
-          ),
-        ),
+        page(WordsStepView(step: words, help: help, cues: cues)),
         reduceMotion: reduceMotion,
         textScale: textScale,
       );
       await frames(tester, 1000);
-      return (nexts: nexts, keeps: keeps, cues: cues);
+      return (nexts: nexts, cues: cues);
     }
 
     /// The tiles' words, as the page reads: row by row, left to right.
@@ -234,21 +225,29 @@ void main() {
       });
     }
 
-    testWidgets('its bookmark is Merken: kept as on Fertig', (tester) async {
-      final run = await open(tester);
+    // (No "Merken" since 2026-12-17. This was "its bookmark is Merken: kept
+    // as on Fertig" and "a kept word shows as kept on its plate".)
+    testWidgets('a plate has "×" and ‹ ›, and nothing to keep', (tester) async {
+      await open(tester);
       await tester.tap(find.text('Brezel'));
       await tester.pump();
       await frames(tester, 900);
-      await tester.tap(find.byIcon(Icons.bookmark_border_rounded));
-      expect(run.keeps, ['Brezel']);
-    });
-
-    testWidgets('a kept word shows as kept on its plate', (tester) async {
-      await open(tester, kept: {'Brezel'});
-      await tester.tap(find.text('Brezel'));
-      await tester.pump();
-      await frames(tester, 900);
-      expect(find.byIcon(Icons.bookmark_rounded), findsOneWidget);
+      final plate = find.byType(FocusPlate);
+      expect(plate, findsOneWidget);
+      expect(find.byIcon(Icons.bookmark_border_rounded), findsNothing);
+      expect(find.byIcon(Icons.bookmark_rounded), findsNothing);
+      expect(
+        tester
+            .widgetList<IconButton>(
+              find.descendant(of: plate, matching: find.byType(IconButton)),
+            )
+            .map((b) => (b.icon as Icon).icon),
+        [
+          Icons.close_rounded,
+          Icons.chevron_left_rounded,
+          Icons.chevron_right_rounded,
+        ],
+      );
     });
 
     testWidgets('a verb shows the dialogue\'s line that uses it', (
@@ -401,23 +400,39 @@ void main() {
       expect(light(), 1);
     });
 
-    testWidgets('"Weiter" goes on at any time', (tester) async {
+    // (No "Weiter" on the words step since 2026-12-17: the learner swipes
+    // on, or taps a dot of the pill. This was '"Weiter" goes on at any
+    // time'.)
+    testWidgets('no "Weiter": the step itself never goes on', (tester) async {
       final run = await open(tester);
-      await tester.tap(find.byType(ContinueButton));
-      expect(run.nexts, [1]);
+      expect(find.byType(ContinueButton), findsNothing);
+      expect(find.text('Weiter'), findsNothing);
+      // Opening every word and closing the plate doesn't go on either.
+      await tester.tap(find.text('Kuchen'));
+      await tester.pump();
+      await frames(tester, 900);
+      for (var i = 1; i < words.words.length; i++) {
+        await tester.tap(find.byIcon(Icons.chevron_right_rounded));
+        await tester.pump();
+        await frames(tester, 300);
+      }
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pump();
+      await frames(tester, 2400);
+      expect(find.byType(ContinueButton), findsNothing);
+      expect(run.nexts, isEmpty);
     });
   });
 
   group('Fertig', () {
-    Future<({List<String> kept, List<String> taps})> open(
+    // (No `kept:` / `onKeep:` since 2026-12-17: there is no "Merken".)
+    Future<({List<String> taps})> open(
       WidgetTester tester, {
       int correct = 11,
       TopicProgress? before,
-      Set<String> kept = const {},
       bool reduceMotion = false,
       bool help = false,
     }) async {
-      final keeps = <String>[];
       final taps = <String>[];
       await show(
         tester,
@@ -428,15 +443,13 @@ void main() {
             total: 14,
             help: help,
             before: before,
-            kept: kept.contains,
-            onKeep: keeps.add,
             onAgain: () => taps.add('again'),
             onClose: () => taps.add('close'),
           ),
         ),
         reduceMotion: reduceMotion,
       );
-      return (kept: keeps, taps: taps);
+      return (taps: taps);
     }
 
     ScoreRing ring(WidgetTester tester) =>
@@ -494,17 +507,52 @@ void main() {
       expect(find.text('Neues bestes Ergebnis'), findsNothing);
     });
 
-    testWidgets('Merken keeps a word; a kept one says so and keeps quiet', (
-      tester,
-    ) async {
-      final run = await open(tester, kept: {'Brot'}, reduceMotion: true);
-      expect(find.text('Gemerkt'), findsOneWidget); // Brot
-      final merken = find.widgetWithText(TextButton, 'Merken');
-      expect(merken, findsWidgets);
-      await tester.tap(merken.first); // Brötchen
-      expect(run.kept, ['Brötchen']);
-      await tester.tap(find.widgetWithText(TextButton, 'Gemerkt'));
-      expect(run.kept, ['Brötchen']);
+    // (No "Merken" since 2026-12-17: a finished topic's words go into the
+    // notebook by themselves. This was "Merken keeps a word; a kept one says
+    // so and keeps quiet".)
+    testWidgets('the topic\'s words: article, word and meaning, nothing to '
+        'keep', (tester) async {
+      await open(tester, reduceMotion: true, help: true);
+      expect(find.text('Wörter aus diesem Thema'), findsOneWidget);
+      expect(find.text('Words from this topic'), findsOneWidget);
+      final list = find.byType(ListView);
+      for (final word in words.words) {
+        await tester.dragUntilVisible(
+          find.text(word.de),
+          list,
+          const Offset(0, -120),
+        );
+        final row = find.ancestor(
+          of: find.text(word.de),
+          matching: find.byType(NotebookCard),
+        );
+        expect(row, findsOneWidget);
+        expect(
+          find.descendant(of: row, matching: find.text(word.en)),
+          findsOneWidget,
+        );
+        final chip = find.descendant(
+          of: row,
+          matching: find.byType(ArticleChip),
+        );
+        if (word.article case final article?) {
+          expect(tester.widget<ArticleChip>(chip).article, article);
+        } else {
+          expect(chip, findsNothing);
+        }
+        // A row is no button: nothing in it to tap.
+        for (final button in [TextButton, IconButton]) {
+          expect(
+            find.descendant(of: row, matching: find.byType(button)),
+            findsNothing,
+          );
+        }
+        expect(tester.widget<NotebookCard>(row).onTap, isNull);
+      }
+      expect(find.text('Merken'), findsNothing);
+      expect(find.text('Gemerkt'), findsNothing);
+      expect(find.byIcon(Icons.bookmark_border_rounded), findsNothing);
+      expect(find.byIcon(Icons.bookmark_rounded), findsNothing);
     });
 
     testWidgets('"Nochmal" and "Fertig"', (tester) async {

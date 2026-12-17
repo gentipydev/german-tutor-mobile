@@ -12,6 +12,7 @@ import 'package:german_tutor_mobile/widgets/topics/argue_view.dart';
 import 'package:german_tutor_mobile/widgets/topics/choice_view.dart';
 import 'package:german_tutor_mobile/widgets/topics/finish_view.dart';
 import 'package:german_tutor_mobile/widgets/topics/reading_view.dart';
+import 'package:german_tutor_mobile/widgets/topics/topic_card.dart';
 import 'package:german_tutor_mobile/widgets/topics/word_cards.dart';
 
 import 'fake_topics.dart';
@@ -21,7 +22,12 @@ import 'topic_harness.dart';
 /// matters): the words' grid with drawings collected, a word's plate, an
 /// expression's plate, Lesen, a choice after a wrong pick, Argumente's
 /// statements, a preparation's Fertig with steps skipped, and the topics
-/// page with the learner's level first and the next level suggested.
+/// page with the learner's level alone, all four of it finished.
+///
+/// (The polish of 2026-12-17 changed the pictures of the words' grid and the
+/// plates (no "Weiter", no bookmark), of Fertig (no "Merken") and of the
+/// topics page (no scores, no "Andere Stufen", no line about the next
+/// level).)
 void main() {
   final baecker = detailOf('baecker');
   final homeoffice = detailOf('homeoffice');
@@ -40,13 +46,7 @@ void main() {
       await show(
         tester,
         page(
-          WordsStepView(
-            step: words,
-            help: false,
-            cues: StepRecorder().cues,
-            kept: (_) => false,
-            onKeep: (_) {},
-          ),
+          WordsStepView(step: words, help: false, cues: StepRecorder().cues),
         ),
         theme: theme,
       );
@@ -70,8 +70,6 @@ void main() {
             step: words,
             help: name == 'light',
             cues: StepRecorder().cues,
-            kept: (lemma) => lemma == 'Brezel',
-            onKeep: (_) {},
           ),
         ),
         theme: theme,
@@ -175,8 +173,6 @@ void main() {
             help: false,
             open: const [2, 5],
             onJump: (_) {},
-            kept: (lemma) => lemma == homeoffice.expressions.first.de,
-            onKeep: (_) {},
             onAgain: () {},
             onClose: () {},
             onDiscuss: () {},
@@ -190,9 +186,11 @@ void main() {
       await golden(tester, 'finish_prepare_$name');
     });
 
-    testWidgets('the topics page: their level, the next suggested, $name', (
-      tester,
-    ) async {
+    // (2026-12-17: this was "their level, the next suggested": the page
+    // shows the learner's level alone now, a finished topic with its check,
+    // and no line about the next level, whatever their results.)
+    testWidgets('the topics page: their level alone, all four finished, '
+        '$name', (tester) async {
       final source = FakeTopics(help: name == 'light');
       for (final t in topicsAt('A1')) {
         source.progress[t['id'] as String] = progressJson(
@@ -214,8 +212,8 @@ void main() {
         theme: theme,
       );
       await frames(tester, 2600);
-      await tester.drag(find.byType(Scrollable).first, const Offset(0, -360));
-      await frames(tester, 1800);
+      expect(find.byType(TopicCard), findsNWidgets(4));
+      expect(find.byType(TopicCheck), findsNWidgets(4));
       await golden(tester, 'list_levels_$name');
     });
   }
@@ -223,15 +221,7 @@ void main() {
   testWidgets('a word\'s plate at large text', (tester) async {
     await show(
       tester,
-      page(
-        WordsStepView(
-          step: words,
-          help: true,
-          cues: StepRecorder().cues,
-          kept: (_) => false,
-          onKeep: (_) {},
-        ),
-      ),
+      page(WordsStepView(step: words, help: true, cues: StepRecorder().cues)),
       textScale: 2,
     );
     await frames(tester, 1000);
@@ -249,14 +239,7 @@ void main() {
     final step = homeoffice.steps.whereType<ExpressionsStep>().single;
     await show(
       tester,
-      page(
-        WordsStepView.expressions(
-          step: step,
-          cues: StepRecorder().cues,
-          kept: (_) => false,
-          onKeep: (_) {},
-        ),
-      ),
+      page(WordsStepView.expressions(step: step, cues: StepRecorder().cues)),
     );
     await frames(tester, 1000);
     await tester.tap(find.text(step.items[1].de));
