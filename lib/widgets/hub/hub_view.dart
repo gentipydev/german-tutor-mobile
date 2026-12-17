@@ -9,8 +9,8 @@ import '../rise.dart';
 import '../spoken_language.dart';
 import '../topics/topic_parts.dart';
 import '../tutor_placement.dart';
-import 'hub_card.dart';
 import 'hub_entries.dart';
+import 'today_card.dart';
 
 /// The menu on the tutor page (2026-12-15): the tutor has made room, in
 /// their portrait at the top left ([PortraitGeometry]); beside it who they
@@ -65,6 +65,26 @@ class HubView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final count = entries.length + (onTour == null ? 0 : 1);
+    // Heute across the page, then the places in their two columns.
+    final today = entries.isNotEmpty && entries.first.today != null
+        ? entries.first
+        : null;
+    final places = today == null ? entries : entries.sublist(1);
+    final before = today == null ? 0 : 1;
+    Widget card(HubEntry entry, int i) => RiseIn(
+      progress: cardsIn,
+      index: i,
+      count: count,
+      child: KeyedSubtree(
+        key: cardKey(entry.id),
+        child: hubCardOf(
+          entry,
+          help: help,
+          drawn: drawn,
+          showWords: growing != entry.id,
+        ),
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -92,27 +112,14 @@ class HubView extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (today != null) ...[
+                  card(today, 0),
+                  const SizedBox(height: Space.md),
+                ],
                 LooseColumns(
-                  count: entries.length,
+                  count: places.length,
                   oneColumn: LooseColumns.oneColumnFor(context),
-                  itemBuilder: (context, i) {
-                    final entry = entries[i];
-                    return RiseIn(
-                      progress: cardsIn,
-                      index: i,
-                      count: count,
-                      child: KeyedSubtree(
-                        key: cardKey(entry.id),
-                        child: HubCard(
-                          entry: entry,
-                          help: help,
-                          drawn: drawn,
-                          showWords: growing != entry.id,
-                          onTap: entry.onOpen,
-                        ),
-                      ),
-                    );
-                  },
+                  itemBuilder: (context, i) => card(places[i], before + i),
                 ),
                 if (onTour case final onTour?)
                   RiseIn(

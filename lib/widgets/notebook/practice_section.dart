@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../course/course_place.dart';
 import '../../notebook/notebook_models.dart';
 import '../../notebook/notebook_store.dart';
 import '../../theme/app_tokens.dart';
@@ -21,6 +22,7 @@ class PracticeSection extends StatefulWidget {
     required this.actions,
     required this.help,
     this.focus,
+    this.course,
   });
 
   /// Who teaches now.
@@ -32,6 +34,19 @@ class PracticeSection extends StatefulWidget {
   /// A pattern to open and scroll to ("Als Nächstes" on the overview).
   final String? focus;
 
+  /// The course (A0–A2): the day's review and the grammar cards, above the
+  /// patterns; null: neither.
+  final NotebookCourse? course;
+
+  static const review = 'Wiederholen';
+  static const reviewEn = 'Review';
+  static const reviewLine = 'Die Karten von heute.';
+  static const reviewLineEn = "Today's cards.";
+  static const rules = 'Grammatik';
+  static const rulesEn = 'Grammar';
+  static const rulesLine = 'Alle Regeln mit Übungen.';
+  static const rulesLineEn = 'All the rules, with exercises.';
+
   static const emptyA0 = 'Für den Anfang sammeln wir Wörter.';
   static const emptyA0En = 'For a start, we collect words.';
 
@@ -40,6 +55,35 @@ class PracticeSection extends StatefulWidget {
 }
 
 class _PracticeSectionState extends State<PracticeSection> {
+  /// The course's two places, above the patterns: today's review while there
+  /// is one, and the rules.
+  List<Widget> _course(BuildContext context) {
+    final course = widget.course;
+    if (course == null) return const [];
+    return [
+      if (!course.review().isEmpty)
+        _Place(
+          key: const ValueKey('review'),
+          title: PracticeSection.review,
+          titleEn: PracticeSection.reviewEn,
+          line: PracticeSection.reviewLine,
+          lineEn: PracticeSection.reviewLineEn,
+          help: widget.help,
+          onTap: () => course.openReview(context),
+        ),
+      if (!course.grammar.isEmpty)
+        _Place(
+          key: const ValueKey('rules'),
+          title: PracticeSection.rules,
+          titleEn: PracticeSection.rulesEn,
+          line: PracticeSection.rulesLine,
+          lineEn: PracticeSection.rulesLineEn,
+          help: widget.help,
+          onTap: () => course.openGrammar(context, null),
+        ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final part = widget.store.practice;
@@ -50,9 +94,10 @@ class _PracticeSectionState extends State<PracticeSection> {
           ? NotebookErrorLine(onRetry: widget.store.retry, help: help)
           : const NotebookPlaceholders();
     }
+    final course = _course(context);
     if (practice.isEmpty) {
       final a0 = widget.store.overview.data?.level == 'A0';
-      return a0
+      final empty = a0
           ? NotebookEmpty(
               PracticeSection.emptyA0,
               help: help ? PracticeSection.emptyA0En : null,
@@ -61,6 +106,11 @@ class _PracticeSectionState extends State<PracticeSection> {
               widget.tutor.nothingToPractise,
               help: help ? widget.tutor.nothingToPractiseEn : null,
             );
+      if (course.isEmpty) return empty;
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.lg),
+        children: [...course, empty],
+      );
     }
     final groups = [
       ('Üben wir gerade', "We're practising this", practice.practising),
@@ -76,6 +126,7 @@ class _PracticeSectionState extends State<PracticeSection> {
             help: help,
             quiet: true,
           ),
+        ...course,
         for (final (title, en, patterns) in groups)
           if (patterns.isNotEmpty) ...[
             SectionHeading(title, help: help ? en : null),
@@ -88,12 +139,119 @@ class _PracticeSectionState extends State<PracticeSection> {
                   help: help,
                   open: p.key == widget.focus,
                   onOpened: widget.actions.cardOpened,
+                  onRule: switch (widget.course) {
+                    final course? when course.grammar.has(p.key) =>
+                      () => course.openGrammar(context, p.key),
+                    _ => null,
+                  },
                 ),
               ),
           ],
       ],
     );
   }
+}
+
+/// A place of the course in Üben: its name, what's there, an arrow.
+class _Place extends StatelessWidget {
+  const _Place({
+    super.key,
+    required this.title,
+    required this.titleEn,
+    required this.line,
+    required this.lineEn,
+    required this.help,
+    required this.onTap,
+  });
+
+  final String title, titleEn, line, lineEn;
+  final bool help;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: Space.sm),
+    child: NotebookCard(
+      onTap: onTap,
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                GermanText(
+                  title,
+                  style: context.text.titleMedium?.copyWith(
+                    color: context.colors.onSurface,
+                  ),
+                ),
+                if (help) HelpLine(titleEn),
+                GermanText(
+                  line,
+                  style: context.text.bodySmall?.copyWith(
+                    color: context.colors.onSurfaceVariant,
+                  ),
+                ),
+                if (help) HelpLine(lineEn),
+              ],
+            ),
+          ),
+          const SizedBox(width: Space.sm),
+          ExcludeSemantics(
+            child: Icon(
+              Icons.arrow_forward_rounded,
+              size: 20,
+              color: context.colors.primary,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// "Regel und Übungen": from a pattern to its grammar card.
+class _RuleButton extends StatelessWidget {
+  const _RuleButton({
+    required this.onTap,
+    required this.help,
+    required this.ink,
+  });
+
+  final VoidCallback onTap;
+  final bool help;
+  final Color ink;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    attributedLabel: german(PracticeCard.rule),
+    excludeSemantics: true,
+    onTap: onTap,
+    child: TextButton(
+      onPressed: onTap,
+      style: TextButton.styleFrom(
+        foregroundColor: ink,
+        padding: EdgeInsets.zero,
+        alignment: Alignment.centerLeft,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(PracticeCard.rule),
+              if (help) const HelpLine(PracticeCard.ruleEn),
+            ],
+          ),
+          const SizedBox(width: Space.sm),
+          const Icon(Icons.arrow_forward_rounded, size: 18),
+        ],
+      ),
+    ),
+  );
 }
 
 /// One pattern: its German name, the newest example; for one getting
@@ -106,7 +264,14 @@ class PracticeCard extends StatefulWidget {
     required this.help,
     required this.onOpened,
     this.open = false,
+    this.onRule,
   });
+
+  /// To the pattern's grammar card (the course); null: there is none.
+  final VoidCallback? onRule;
+
+  static const rule = 'Regel und Übungen';
+  static const ruleEn = 'Rule and exercises';
 
   final PracticePattern pattern;
   final bool help;
@@ -210,6 +375,10 @@ class _PracticeCardState extends State<PracticeCard> {
                       style: context.text.bodySmall?.copyWith(color: muted),
                     ),
                   ),
+                if (widget.onRule case final onRule?) ...[
+                  const SizedBox(height: Space.xs),
+                  _RuleButton(onTap: onRule, help: widget.help, ink: ink),
+                ],
               ],
             ],
           ),
@@ -243,10 +412,7 @@ class SaidAndCorrect extends StatelessWidget {
       spacing: Space.xs,
       runSpacing: 2,
       children: [
-        GermanText(
-          said,
-          style: context.text.bodyMedium?.copyWith(color: ink),
-        ),
+        GermanText(said, style: context.text.bodyMedium?.copyWith(color: ink)),
         ExcludeSemantics(
           child: Icon(Icons.arrow_forward_rounded, size: 16, color: ink),
         ),

@@ -13,12 +13,19 @@ import '../course/probe_audio.dart';
 import '../course/speech_model.dart';
 import '../course/station.dart';
 import '../course/sprechzeit.dart';
+import '../course/course_desk.dart';
+import '../course/course_place.dart';
+import '../course/level_check.dart';
+import '../course/personal_order.dart';
+import '../course/practice_time.dart';
 import '../course/today.dart';
 import '../course/course_switches.dart';
 import '../cheatsheet/cheat_sheet_setup.dart';
 import '../cheatsheet/level_cheat_sheet.dart';
 import '../config/env.dart';
 import '../data/app_data.dart';
+import '../data/course_state_repository.dart';
+import '../grammar/grammar.dart';
 import '../learner/learner_api.dart';
 import '../learner/learner_profile.dart';
 import '../live/expression_director.dart';
@@ -32,7 +39,10 @@ import '../placement/placement_record.dart';
 import '../settings/settings_store.dart';
 import '../topics/topic_models.dart';
 import '../topics/topic_store.dart';
+import '../screens/grammar_screen.dart';
+import '../screens/level_check_screen.dart';
 import '../screens/probe_screen.dart';
+import '../screens/review_screen.dart';
 import '../screens/live_tutor_screen.dart';
 import '../screens/mic_screen.dart';
 import '../screens/notebook_screen.dart';
@@ -46,6 +56,7 @@ import '../tutors/tutor.dart';
 import '../tutors/tutor_choice.dart';
 import '../tutors/tutors.dart';
 import '../widgets/ambient_backdrop.dart';
+import '../widgets/course/level_check_card.dart';
 import '../widgets/page_switch.dart';
 import '../widgets/tutor_lip_sync.dart';
 import '../widgets/tutor_placement.dart';
@@ -233,13 +244,18 @@ class GateHooks {
     this.recognizer,
     this.recognition,
     this.course,
-    this.today = const NextStationToday(),
+    this.today = const RulesToday(),
+    this.courseStateFor,
   });
 
   final GateAuth? auth;
   final LearnerApi? learners;
   final NotebookStore Function(String ownerId)? notebookFor;
   final TopicStore Function(String ownerId)? topicsFor;
+
+  /// The learner's review cards, grammar marks and days (tests); null: the
+  /// phone's database.
+  final CourseStateRepository Function(String ownerId)? courseStateFor;
   final VoiceClip Function(
     String asset,
     TutorLipSync lipSync, {
@@ -415,6 +431,21 @@ class _AuthGateState extends State<AuthGate> {
 
   /// Probe shows: a unit's dialogue spoken with the tutor (the course).
   ProbeScript? _probe;
+
+  /// The course's page beside Themen the menu led to (Wiederholen,
+  /// Grammatik, the Stufen-Check); null: none.
+  CoursePlace? _place;
+  bool _placeFromMenu = true;
+
+  /// The learner's review cards, grammar marks and days of practice, while
+  /// they get the course.
+  CourseStateRepository? _courseState;
+
+  /// What was done of each unit when the learner left the menu, and what
+  /// they did since then beside it: the tutor's silent reaction when they
+  /// are back ([MenuMoment]).
+  Map<String, Set<Station>>? _doneBefore;
+  MenuMoment? _moment;
 
   /// Recognition in Probe: offered once, kept on the device, the model
   /// downloaded on the learner's yes (never bundled).
@@ -883,9 +914,59 @@ class _AuthGateState extends State<AuthGate> {
     if (mounted && !_topics) setState(() {});
   }
 
-  /// Today's plan for [user], from the topics the phone has; the store is
-  /// asked to read them the first time.
-  TodayPlan _todayFor(String user) {
+  DateTime get _now => (widget.hooks.clock ?? DateTime.now)();
+
+  /// [user]'s course state, read once (the phone's copy at once, the
+  /// backend behind it); null without a place to keep one.
+  CourseStateRepository? _stateFor(String user) {
+    final now = _courseState;
+    if (now != null && now.owner == user) return now;
+    _dropCourseState();
+    final made =
+        widget.hooks.courseStateFor?.call(user) ??
+        widget.data?.courseStateFor(user);
+    if (made == null) return null;
+    made.addListener(_courseStateChanged);
+    unawaited(made.refresh());
+    return _courseState = made;
+  }
+
+  void _courseStateChanged() {
+    if (mounted && !_topics && _place == null) setState(() {});
+  }
+
+  void _dropCourseState() {
+    _place = null;
+    _doneBefore = null;
+    _moment = null;
+    final state = _courseState;
+    _courseState = null;
+    if (state != null) {
+      state.removeListener(_courseStateChanged);
+      Timer(_storeGone, state.dispose);
+    }
+  }
+
+  /// The course as it stands for [user] now.
+  CourseDesk _deskFor(String user) => CourseDesk(
+    topics: _topicsFor(user),
+    state: _stateFor(user),
+    learner: CourseLearner.fromMe(_learners.keptMe),
+    level: _level,
+    now: _now,
+    allowance: _allowance,
+    offline: _topicsStore?.error?.kind == ApiFailure.offline,
+    source: widget.hooks.today,
+  );
+
+  /// Seconds practised on a page of the course: today's.
+  void _practised(int seconds) => unawaited(
+    _courseState?.addPractice(TodayProgress.dayOf(_now), seconds: seconds),
+  );
+
+  /// What the Heute card shows [user], from what the phone has; the topics
+  /// are read the first time.
+  TodayView _todayFor(String user) {
     final store = _topicsFor(user);
     if (store.list == null && !store.loading && store.error == null) {
       // After this frame: reading notifies the page.
@@ -893,18 +974,207 @@ class _AuthGateState extends State<AuthGate> {
         if (mounted && !store.isDisposed) unawaited(store.load());
       });
     }
-    final units = TopicsScreen.ordered(
-      store.list?.at(TopicLevel.ofLearner(_level)) ?? const [],
-      course: true,
-    );
-    return widget.hooks.today.planFor(units);
+    return _deskFor(user).today;
   }
 
-  /// Heute: the topics page comes, and opens today's unit by itself.
-  bool _openToday() {
+  /// Something of Heute was tapped: its page comes (the topics page opens a
+  /// unit by itself). A Sprechzeit the tutor page starts itself; when it
+  /// can't, its unit opens, at Fertig.
+  bool _openToday(TodayItem? item) {
     final user = _auth.session?.user.id;
     if (user == null) return false;
-    return _openTopics(at: _todayFor(user).topicId);
+    return switch (item) {
+      TodayStation(:final topic) ||
+      TodayAgain(:final topic) => _openTopics(at: topic.id),
+      TodaySprechzeit(:final offer) => _openTopics(at: offer.topic.id),
+      TodayReview(:final plan) => _openPlace(
+        ReviewPlace(plan, _stateFor(user)?.cards ?? const {}),
+      ),
+      TodayGrammar(:final card) => _openPlace(GrammarPlace(card.key)),
+      TodayLevelCheck() => _openCheck(),
+      null => _openTopics(),
+    };
+  }
+
+  /// A page of the course beside Themen: from the menu it takes over from
+  /// its grown card, as Themen does; from Themen it fades in.
+  bool _openPlace(CoursePlace place) {
+    final user = _auth.session?.user.id;
+    if (_leaving || user == null || !mounted) return false;
+    _noteDone(user);
+    setState(() {
+      _placeFromMenu = !_topics;
+      _handOver = !_topics;
+      _topics = false;
+      _place = place;
+    });
+    _endHandOver();
+    return true;
+  }
+
+  /// The Stufen-Check of the learner's level, a fresh draw; false while its
+  /// units aren't on the phone.
+  bool _openCheck() {
+    final user = _auth.session?.user.id;
+    final level = _level;
+    if (user == null || level == null) return false;
+    final desk = _deskFor(user);
+    final passed = desk.check == CheckStanding.passed;
+    final items = passed
+        ? const <CheckItem>[]
+        : desk.checkItems(widget.hooks.topicsRandom?.call() ?? math.Random());
+    if (!passed && items.isEmpty) return _openTopics();
+    return _openPlace(LevelCheckPlace(level, items, passed: passed));
+  }
+
+  /// The place is left: back to the menu.
+  void _closePlace() {
+    if (_place == null || !mounted) return;
+    unawaited(_courseState?.sendKept());
+    _nico.handedOverPlace = TutorPlace.portrait;
+    _takeStock();
+    setState(() => _place = null);
+  }
+
+  /// The menu is left for the course's pages: what is done now.
+  void _noteDone(String user) => _doneBefore ??= _deskFor(user).doneNow;
+
+  /// Back in the menu: what came new, for the tutor's silent reaction.
+  void _takeStock() {
+    final user = _auth.session?.user.id;
+    final before = _doneBefore;
+    _doneBefore = null;
+    if (user == null || before == null || !_course) return;
+    final since = _deskFor(user).momentSince(before);
+    if (since != null && since.index > (_moment?.index ?? -1)) _moment = since;
+  }
+
+  /// The learner takes the level the check opened to them: theirs at once,
+  /// saved as the course's.
+  void _takeLevel(CefrLevel next) {
+    unawaited(_saveLevel(next));
+    _doneBefore = null;
+    _moment = MenuMoment.proud;
+    setState(() => _level = next);
+    _topicsStore?.course = _course;
+    _closePlace();
+  }
+
+  Future<void> _saveLevel(CefrLevel next) async {
+    try {
+      await _learners.saveCourseLevel(next);
+    } catch (e) {
+      debugPrint('AuthGate: saving the level failed: $e');
+    }
+  }
+
+  /// The page of [place]. [close]: how it leaves (the gate's own, or the
+  /// route's over the notebook).
+  Widget _placePage(
+    CoursePlace place, {
+    required VoidCallback close,
+    required bool fromCard,
+  }) {
+    final help = _level == CefrLevel.a0 || _level == CefrLevel.a1;
+    final state = _courseState;
+    final page = switch (place) {
+      ReviewPlace(:final plan, :final cards) => ReviewScreen(
+        plan: plan,
+        cards: cards,
+        help: help,
+        tutor: _tutor.id,
+        grammar: GrammarSet.current,
+        learner: state,
+        seed: _now.day,
+        clock: widget.hooks.clock,
+        fromCard: fromCard,
+        onAnswered: (key, card) => unawaited(state?.keepCards({key: card})),
+        onFinished: () {
+          unawaited(state?.sendKept());
+          _moment ??= MenuMoment.nod;
+        },
+        onClose: close,
+      ),
+      GrammarPlace(:final pattern) => GrammarScreen(
+        cards: GrammarSet.current,
+        level: _level,
+        learner: state,
+        openAt: pattern,
+        fromCard: fromCard,
+        onClose: close,
+      ),
+      LevelCheckPlace(:final level, :final items, :final passed) =>
+        LevelCheckScreen(
+          level: level,
+          items: items,
+          passedBefore: passed,
+          titleOf: (id) => _topicsStore?.topicOf(id)?.titleDe ?? id,
+          help: help,
+          tutor: _tutor.id,
+          seed: _now.day,
+          fromCard: fromCard,
+          onResult: (passed) => unawaited(
+            state?.saveCards({
+              LevelCheck.keyOf(level): {'passed': passed},
+            }),
+          ),
+          onNextLevel: _takeLevel,
+          onTopic: (id) {
+            setState(() => _place = null);
+            _openTopics(at: id);
+          },
+          onClose: close,
+        ),
+    };
+    return CountsPractice(
+      key: ValueKey('place-${place.runtimeType}-${identityHashCode(place)}'),
+      onSeconds: _practised,
+      child: page,
+    );
+  }
+
+  /// The course in the notebook's Üben; null for a learner without it.
+  NotebookCourse? _notebookCourse() {
+    final user = _auth.session?.user.id;
+    if (!_course || user == null) return null;
+    final state = _stateFor(user);
+    if (state == null) return null;
+    void over(BuildContext context, CoursePlace place) {
+      final navigator = Navigator.of(context);
+      unawaited(
+        navigator
+            .push(
+              CourseRoute(
+                context: context,
+                builder: (_) =>
+                    _placePage(place, close: navigator.pop, fromCard: false),
+              ),
+            )
+            .then((_) => _courseState?.sendKept()),
+      );
+    }
+
+    return NotebookCourse(
+      grammar: GrammarSet.current,
+      learner: state,
+      review: () => _deskFor(user).review,
+      openReview: (context) =>
+          over(context, ReviewPlace(_deskFor(user).review, state.cards)),
+      openGrammar: (context, pattern) => over(context, GrammarPlace(pattern)),
+    );
+  }
+
+  /// The Stufen-Check under the level's units, once it is open.
+  WidgetBuilder? _checkCard(String user) {
+    final level = _level;
+    final standing = _deskFor(user).check;
+    if (level == null || standing == CheckStanding.closed) return null;
+    return (context) => LevelCheckCard(
+      level: level,
+      passed: standing == CheckStanding.passed,
+      help: level == CefrLevel.a0 || level == CefrLevel.a1,
+      onTap: _openCheck,
+    );
   }
 
   /// "Themen": the topics page comes. No tutor there: the menu's card has
@@ -915,6 +1185,7 @@ class _AuthGateState extends State<AuthGate> {
     final user = _auth.session?.user.id;
     if (_leaving || user == null || !mounted) return false;
     _topicsFor(user);
+    if (_course) _noteDone(user);
     setState(() {
       _topics = true;
       _topicsAt = at;
@@ -929,6 +1200,7 @@ class _AuthGateState extends State<AuthGate> {
   void _closeTopics() {
     if (!_topics || !mounted) return;
     _nico.handedOverPlace = TutorPlace.portrait;
+    _takeStock();
     setState(() => _topics = false);
   }
 
@@ -993,9 +1265,22 @@ class _AuthGateState extends State<AuthGate> {
   void _callEnded() {
     unawaited(
       _learners.refreshAllowance().then((_) {
-        if (mounted) setState(() {});
+        if (!mounted) return;
+        setState(() {});
+        // The day's live seconds count for its practice too.
+        final allowance = _allowance;
+        if (allowance != null && allowance.usedSeconds > 0) {
+          unawaited(
+            _courseState?.addPractice(
+              TodayProgress.dayOf(_now),
+              live: allowance.usedSeconds,
+            ),
+          );
+        }
       }),
     );
+    // (What the brain noted in it: Heute's grammar card, the review.)
+    unawaited(_courseState?.refresh());
     final store = _topicsStore;
     if (store != null && !store.isDisposed) unawaited(store.load());
   }
@@ -1029,6 +1314,7 @@ class _AuthGateState extends State<AuthGate> {
     _callTopic = null;
     _callMission = false;
     _probe = null;
+    _dropCourseState();
     final store = _topicsStore;
     _topicsStore = null;
     if (store != null) {
@@ -1288,6 +1574,7 @@ class _AuthGateState extends State<AuthGate> {
             presence: _nico,
             store: _notebookStore!,
             onClose: _closeNotebook,
+            course: _notebookCourse(),
           );
         } else if (AuthGate.showsSettings(
           open: _settings,
@@ -1307,21 +1594,30 @@ class _AuthGateState extends State<AuthGate> {
           );
         } else if (_probe != null && session != null && !_leaving) {
           final script = _probe!;
-          page = ProbeScreen(
+          page = CountsPractice(
             key: ValueKey('probe-${script.topicId}'),
-            presence: _nico,
-            script: script,
-            help: _level == CefrLevel.a0 || _level == CefrLevel.a1,
-            voice: widget.hooks.voice,
-            recorder: widget.hooks.takes,
-            player: widget.hooks.takePlayer,
-            recognizer:
-                widget.hooks.recognizer ?? OfflineRecognizer(_recognition),
-            offer: _recognition,
-            onRehearsed: () => unawaited(
-              _topicsStore?.stationDone(script.topicId, Station.probe),
+            onSeconds: _practised,
+            child: ProbeScreen(
+              presence: _nico,
+              script: script,
+              help: _level == CefrLevel.a0 || _level == CefrLevel.a1,
+              voice: widget.hooks.voice,
+              recorder: widget.hooks.takes,
+              player: widget.hooks.takePlayer,
+              recognizer:
+                  widget.hooks.recognizer ?? OfflineRecognizer(_recognition),
+              offer: _recognition,
+              onRehearsed: () => unawaited(
+                _topicsStore?.stationDone(script.topicId, Station.probe),
+              ),
+              onDone: _closeProbe,
             ),
-            onDone: _closeProbe,
+          );
+        } else if (_place != null && session != null && !_leaving) {
+          page = _placePage(
+            _place!,
+            close: _closePlace,
+            fromCard: _placeFromMenu,
           );
         } else if (AuthGate.showsTopics(
           open: _topics,
@@ -1341,6 +1637,9 @@ class _AuthGateState extends State<AuthGate> {
             tutorId: _tutor.id,
             onDiscuss: _discuss,
             speaking: _course ? _bridge() : null,
+            grammar: _course ? _stateFor(session!.user.id) : null,
+            below: _course ? _checkCard(session!.user.id) : null,
+            onPractice: _course ? _practised : null,
             arrival: TopicsArrival.fromCard,
             random: widget.hooks.topicsRandom?.call(),
           );
@@ -1359,8 +1658,10 @@ class _AuthGateState extends State<AuthGate> {
             onNotebook: _openNotebook,
             onSettings: _openSettings,
             onTopics: _openTopics,
-            today: course ? _todayFor(user).line : null,
+            today: course ? _todayFor(user) : null,
             onToday: course ? _openToday : null,
+            moment: course ? _moment : null,
+            onMomentTaken: () => _moment = null,
             menuOnOpen: menu,
             onMenuTaken: () => _menuOpened = true,
             onMicNeeded: _openMic,

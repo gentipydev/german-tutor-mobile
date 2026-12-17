@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../course/today.dart';
 import 'hub_drawings.dart';
 
 /// A place the menu on the tutor page leads to (2026-12-15). The menu shows
@@ -14,22 +15,26 @@ class HubEntry {
     required this.lineEn,
     required this.drawing,
     required this.onOpen,
+    this.today,
+    this.onItem,
   });
 
-  /// Heute (the course): today's plan, one thing to do next ([line], as
-  /// `TodayPlan.line` says it).
+  /// Heute (the course): today's plan and how the day is going, on a card
+  /// of its own across the page (`TodayCard`). [onItem]: what of the plan
+  /// was tapped (null: nothing is planned yet).
   factory HubEntry.today({
-    required String line,
-    required String lineEn,
-    required VoidCallback onOpen,
+    required TodayView view,
+    required ValueChanged<TodayItem?> onItem,
   }) => HubEntry(
     id: todayId,
     title: 'Heute',
     titleEn: 'Today',
-    line: line,
-    lineEn: lineEn,
+    line: view.plan.line.de,
+    lineEn: view.plan.line.en,
     drawing: HubDrawing.sunrise,
-    onOpen: onOpen,
+    onOpen: () => onItem(view.plan.next),
+    today: view,
+    onItem: onItem,
   );
 
   static const todayId = 'today';
@@ -74,4 +79,9 @@ class HubEntry {
 
   final HubDrawing drawing;
   final VoidCallback onOpen;
+
+  /// Heute's plan and day, and what a tap on one of its lines does; null
+  /// for any other place.
+  final TodayView? today;
+  final ValueChanged<TodayItem?>? onItem;
 }

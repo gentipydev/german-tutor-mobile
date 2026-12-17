@@ -148,6 +148,11 @@ class LearnerApi implements SettingsSource, KeptSettings {
   Future<void> savePlacement(PlacementRecord record) =>
       _change(record.toPatch());
 
+  /// The Stufen-Check's next level, taken by the learner: their level from
+  /// now, saved as the course's (`level_source`), not as set by hand.
+  Future<void> saveCourseLevel(CefrLevel level) =>
+      _change({'level': level.wire, 'level_source': 'course'});
+
   /// The settings page's settings, and what each preference means on
   /// automatic for the learner now.
   @override

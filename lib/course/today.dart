@@ -1,13 +1,24 @@
+import 'package:flutter/foundation.dart';
+
+import '../data/course_state_repository.dart';
+import '../grammar/grammar.dart';
+import '../learner/learner_profile.dart';
+import '../notebook/notebook_models.dart';
+import '../review/review_session.dart';
 import '../topics/topic_models.dart';
+import 'allowance.dart';
+import 'level_check.dart';
+import 'personal_order.dart';
+import 'sprechzeit.dart';
 import 'station.dart';
 
-/// What Heute offers a learner now: one thing to do next.
-///
-/// Phase 1 of the course knows one kind, the next station of the next unit
-/// ([TodayStation]); the review, a Sprechzeit and a grammar card join it in
-/// later phases, each as one more kind.
+/// Something Heute offers a learner now. What it says avoids du and Sie, as
+/// the tutor page does; its English is for A0–A1.
+@immutable
 sealed class TodayItem {
   const TodayItem();
+
+  ({String de, String en}) get line;
 }
 
 /// The next station of the unit to do next.
@@ -16,64 +27,313 @@ class TodayStation extends TodayItem {
 
   final Topic topic;
   final Station station;
+
+  @override
+  ({String de, String en}) get line => (
+    de: '${topic.titleDe} · ${station.label}',
+    en: '${_english(topic)} · ${station.labelEn}',
+  );
 }
 
-/// Every unit of the learner's level is finished.
-class TodayAllDone extends TodayItem {
-  const TodayAllDone();
+/// The review: cards due today, or a few new ones.
+class TodayReview extends TodayItem {
+  const TodayReview(this.plan);
+
+  final ReviewPlan plan;
+
+  @override
+  ({String de, String en}) get line => (
+    de: 'Wiederholen · ${plan.minutes} Min.',
+    en: 'Review · ${plan.minutes} min',
+  );
 }
 
-/// Today's plan: what comes first ([next]); null while nothing is known yet
-/// (the topics aren't on the phone).
+/// A finished unit's Sprechzeit, with minutes left today.
+class TodaySprechzeit extends TodayItem {
+  const TodaySprechzeit(this.offer);
+
+  final SprechzeitOffer offer;
+
+  @override
+  ({String de, String en}) get line => (de: offer.line, en: offer.lineEn);
+}
+
+/// The grammar card of a pattern that came up in the last conversations.
+class TodayGrammar extends TodayItem {
+  const TodayGrammar(this.card);
+
+  final GrammarCard card;
+
+  @override
+  ({String de, String en}) get line =>
+      (de: 'Grammatik · ${card.titleDe}', en: 'Grammar · ${card.titleDe}');
+}
+
+/// The level's check: to take, or passed with the next level waiting.
+class TodayLevelCheck extends TodayItem {
+  const TodayLevelCheck(this.level, {required this.passed});
+
+  final CefrLevel level;
+  final bool passed;
+
+  @override
+  ({String de, String en}) get line {
+    final next = LevelCheck.after(level);
+    return passed && next != null
+        ? (de: 'Weiter mit ${next.code}', en: 'On to ${next.code}')
+        : (de: 'Stufen-Check ${level.code}', en: 'Level check ${level.code}');
+  }
+}
+
+/// Every unit is finished: one of them once more, the learner's own sort of
+/// topic first.
+class TodayAgain extends TodayItem {
+  const TodayAgain(this.topic);
+
+  final Topic topic;
+
+  @override
+  ({String de, String en}) get line => (
+    de: 'Noch einmal: ${topic.titleDe}',
+    en: 'Once more: ${_english(topic)}',
+  );
+}
+
+String _english(Topic topic) =>
+    topic.titleEn.isEmpty ? topic.titleDe : topic.titleEn;
+
+/// Today's plan: what comes first, then what else there is ([items], at most
+/// [TodayPlan.most]); empty while nothing is known yet.
+@immutable
 class TodayPlan {
-  const TodayPlan(this.next);
+  const TodayPlan(this.items);
 
-  final TodayItem? next;
+  final List<TodayItem> items;
 
-  static const unknown = TodayPlan(null);
+  static const unknown = TodayPlan([]);
+  static const most = 3;
 
-  /// What the Heute card says, in German (never addressing the learner
-  /// with du or Sie, as the tutor page doesn't), and in English for A0–A1.
-  ({String de, String en}) get line => switch (next) {
-    TodayStation(:final topic, :final station) => (
-      de: '${topic.titleDe} · ${station.label}',
-      en:
-          '${topic.titleEn.isEmpty ? topic.titleDe : topic.titleEn} · '
-          '${station.labelEn}',
-    ),
-    TodayAllDone() => (
-      de: 'Alle Themen dieser Stufe sind fertig.',
-      en: 'Every topic of this level is done.',
-    ),
-    null => (de: 'Weiter im Kurs.', en: 'On with the course.'),
-  };
+  TodayItem? get next => items.firstOrNull;
 
-  /// The topic Heute leads to; null: the Themen page itself.
-  String? get topicId => switch (next) {
-    TodayStation(:final topic) => topic.id,
-    _ => null,
-  };
+  /// What the Heute card says first.
+  ({String de, String en}) get line =>
+      next?.line ?? (de: 'Weiter im Kurs.', en: 'On with the course.');
+}
+
+/// What today's rules look at: all of it on the phone.
+@immutable
+class TodayFacts {
+  const TodayFacts({
+    required this.units,
+    required this.order,
+    this.level,
+    this.review = ReviewPlan.empty,
+    this.allowance,
+    this.offline = false,
+    this.patterns = const [],
+    this.grammar,
+    this.cards = const {},
+  });
+
+  /// The level's units, in course order.
+  final List<Topic> units;
+  final PersonalOrder order;
+  final CefrLevel? level;
+  final ReviewPlan review;
+
+  /// The live minutes left; null while they aren't known.
+  final LiveAllowance? allowance;
+
+  /// The backend couldn't be reached last time: nothing live is offered.
+  final bool offline;
+
+  /// The patterns the brain is practising with them (Üben).
+  final List<PracticePattern> patterns;
+
+  /// The grammar cards on the phone.
+  final GrammarSet? grammar;
+
+  /// The learner's cards (the marks of the grammar cards and the check).
+  final Map<String, KeptCard> cards;
+
+  DateTime get now => order.now;
 }
 
 /// What a learner sees today, by rules on the phone (no model, no network):
 /// one seam, with the rules of the day behind it.
 abstract interface class TodaySource {
-  /// The plan for a learner whose level has these [units], in course order.
-  TodayPlan planFor(List<Topic> units);
+  TodayPlan planFor(TodayFacts facts);
 }
 
-/// Phase 1's rules: the next station of the first unit not finished.
-class NextStationToday implements TodaySource {
-  const NextStationToday();
+/// The rules (3.9), in this order, each only when it is there:
+/// 1. the review, when cards are due;
+/// 2. the next station of the next unit; with every unit finished, the
+///    Stufen-Check, or the next level once it is passed;
+/// 3. a finished unit's Sprechzeit, with minutes left and a connection;
+/// 4. the grammar card of a pattern the last conversations brought up
+///    ([recent]), until it has been practised since;
+/// 5. new cards to review, when none are due;
+/// 6. with nothing else left, a unit once more.
+class RulesToday implements TodaySource {
+  const RulesToday();
+
+  /// How long ago a pattern may have come up.
+  static const recent = Duration(days: 14);
 
   @override
-  TodayPlan planFor(List<Topic> units) {
+  TodayPlan planFor(TodayFacts facts) {
+    final units = facts.units;
     if (units.isEmpty) return TodayPlan.unknown;
-    for (final unit in units) {
-      if (unit.next case final station?) {
-        return TodayPlan(TodayStation(topic: unit, station: station));
+    final items = <TodayItem>[
+      if (facts.review.due > 0) TodayReview(facts.review),
+      ?_station(units),
+      ?_check(facts),
+      ?_sprechzeit(facts),
+      ?_grammar(facts),
+      if (facts.review.due == 0 && facts.review.fresh > 0)
+        TodayReview(facts.review),
+    ];
+    if (items.isEmpty) {
+      if (facts.order.unitAfterLevel(units) case final again?) {
+        items.add(TodayAgain(again));
       }
     }
-    return const TodayPlan(TodayAllDone());
+    return TodayPlan(List.unmodifiable(items.take(TodayPlan.most)));
   }
+
+  static TodayItem? _station(List<Topic> units) {
+    for (final unit in units) {
+      if (unit.next case final station?) {
+        return TodayStation(topic: unit, station: station);
+      }
+    }
+    return null;
+  }
+
+  static TodayItem? _check(TodayFacts facts) {
+    final level = facts.level;
+    if (level == null) return null;
+    final standing = LevelCheck.standing(
+      level: level,
+      units: facts.units,
+      cards: facts.cards,
+      order: facts.order,
+    );
+    switch (standing) {
+      case CheckStanding.closed:
+        return null;
+      case CheckStanding.open:
+        return TodayLevelCheck(level, passed: false);
+      case CheckStanding.passed:
+        return TodayLevelCheck(level, passed: true);
+      case CheckStanding.tried:
+        // Another day: the units come first until then.
+        final at = facts.cards[LevelCheck.keyOf(level)]!.at.toLocal();
+        final now = facts.now.toLocal();
+        final today =
+            at.year == now.year && at.month == now.month && at.day == now.day;
+        return today ? null : TodayLevelCheck(level, passed: false);
+    }
+  }
+
+  static TodayItem? _sprechzeit(TodayFacts facts) {
+    if (facts.offline) return null;
+    final offer = SprechzeitOffer.next(facts.units, facts.allowance, facts.now);
+    return offer == null ? null : TodaySprechzeit(offer);
+  }
+
+  static TodayItem? _grammar(TodayFacts facts) {
+    final grammar = facts.grammar;
+    if (grammar == null || grammar.isEmpty) return null;
+    final key = facts.order.grammarFor([
+      for (final p in facts.patterns)
+        if (p.status == PatternStatus.active &&
+            grammar.has(p.key) &&
+            facts.now.difference(p.lastSeenAt) <= recent &&
+            !(facts.cards[CourseStateRepository.grammarKey(p.key)]?.at.isAfter(
+                  p.lastSeenAt,
+                ) ??
+                false))
+          (key: p.key, lastSeen: p.lastSeenAt, occurrences: p.occurrences),
+    ]);
+    return key == null ? null : TodayGrammar(grammar[key]!);
+  }
+}
+
+/// How today is going: the daily goal's ring, and the days in a row.
+@immutable
+class TodayProgress {
+  const TodayProgress({required this.share, required this.streak});
+
+  static const none = TodayProgress(share: 0, streak: 0);
+
+  /// How much of the daily goal is done (0–1).
+  final double share;
+
+  /// Days in a row with some practice, today included once it has any. A day
+  /// missed just starts it again; nothing is said about it.
+  final int streak;
+
+  bool get reached => share >= 1;
+
+  /// A day counts from this much practice.
+  static const least = 60;
+
+  /// The calendar day of [at], as the days are kept ("2026-12-17").
+  static String dayOf(DateTime at) {
+    final l = at.toLocal();
+    String two(int n) => '$n'.padLeft(2, '0');
+    return '${l.year}-${two(l.month)}-${two(l.day)}';
+  }
+
+  /// From the [days] kept, and what was spoken live today ([liveToday], the
+  /// allowance's used seconds).
+  factory TodayProgress.of(
+    Map<String, PracticeDay> days, {
+    required int goalMinutes,
+    required DateTime now,
+    int liveToday = 0,
+  }) {
+    final today = (days[dayOf(now)] ?? const PracticeDay()).merge(
+      PracticeDay(live: liveToday),
+    );
+    final local = now.toLocal();
+    bool counts(int back) => back == 0
+        ? today.total >= least
+        : (days[dayOf(DateTime(local.year, local.month, local.day - back, 12))]
+                      ?.total ??
+                  0) >=
+              least;
+    var streak = 0;
+    for (var back = counts(0) ? 0 : 1; counts(back); back++) {
+      streak++;
+    }
+    return TodayProgress(
+      share: goalMinutes <= 0
+          ? 0
+          : (today.total / (goalMinutes * 60)).clamp(0, 1).toDouble(),
+      streak: streak,
+    );
+  }
+
+  /// The days in a row, in words; null while there is nothing to say.
+  ({String de, String en})? get streakLine => streak < 2
+      ? null
+      : (de: '$streak Tage in Folge', en: '$streak days in a row');
+
+  @override
+  bool operator ==(Object other) =>
+      other is TodayProgress && other.share == share && other.streak == streak;
+
+  @override
+  int get hashCode => Object.hash(share, streak);
+}
+
+/// What the Heute card shows: the plan, and how today is going.
+@immutable
+class TodayView {
+  const TodayView(this.plan, {this.progress = TodayProgress.none});
+
+  final TodayPlan plan;
+  final TodayProgress progress;
 }

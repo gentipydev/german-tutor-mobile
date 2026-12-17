@@ -42,6 +42,11 @@ abstract final class LearnerPatch {
     Map<String, Object?> later,
   ) {
     final out = Map<String, Object?>.of(earlier);
+    // (Who set a level goes with that level: one set by hand after the
+    // Stufen-Check's is the learner's own word.)
+    if (later.containsKey('level') && !later.containsKey('level_source')) {
+      out.remove('level_source');
+    }
     for (final MapEntry(:key, :value) in later.entries) {
       final old = out[key];
       if (key == 'preferences' && value is Map && old is Map) {

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../course/course_place.dart';
 import '../notebook/notebook_models.dart';
 import '../notebook/notebook_store.dart';
 import '../theme/app_tokens.dart';
@@ -50,6 +51,7 @@ class NotebookScreen extends StatefulWidget {
     required this.store,
     required this.onClose,
     this.now,
+    this.course,
   });
 
   final TutorPresence presence;
@@ -61,6 +63,10 @@ class NotebookScreen extends StatefulWidget {
 
   /// Today, for "gestern"; the clock's when null.
   final DateTime? now;
+
+  /// The course in Üben (A0–A2): the review, the grammar cards. Null:
+  /// neither.
+  final NotebookCourse? course;
 
   static const title = 'Notizbuch';
   static const titleEn = 'Notebook';
@@ -579,6 +585,7 @@ class _NotebookScreenState extends State<NotebookScreen>
           actions: actions,
           help: help,
           focus: _focus,
+          course: widget.course,
         ),
         NotebookSection.conversations => ConversationsSection(
           key: const ValueKey('conversations'),

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../course/practice_time.dart';
 import '../course/sprechzeit.dart';
 import '../grammar/grammar_learner.dart';
 import '../learner/learner_profile.dart';
@@ -70,6 +71,8 @@ class TopicsScreen extends StatefulWidget {
     this.onDiscuss,
     this.speaking,
     this.grammar,
+    this.below,
+    this.onPractice,
     this.random,
     this.firstStep = 0,
     this.arrival = TopicsArrival.fade,
@@ -105,6 +108,13 @@ class TopicsScreen extends StatefulWidget {
 
   /// What the units' grammar cards know of the learner; null: nothing.
   final GrammarLearner? grammar;
+
+  /// Under the level's units, once they are in (the Stufen-Check's card);
+  /// null: nothing.
+  final WidgetBuilder? below;
+
+  /// Seconds practised in a training (the daily goal); null: not counted.
+  final ValueChanged<int>? onPractice;
 
   /// How the page comes in.
   final TopicsArrival arrival;
@@ -668,6 +678,15 @@ class _TopicsScreenState extends State<TopicsScreen>
           )
         else
           _cardsOf(context, own, list.help, progress: _cardsIn, drawn: _drawn),
+        if (widget.below case final below? when own.isNotEmpty) ...[
+          const SizedBox(height: Space.lg),
+          RiseIn(
+            progress: _cardsIn,
+            index: own.length - 1,
+            count: own.length,
+            child: below(context),
+          ),
+        ],
       ],
     );
   }
@@ -825,25 +844,29 @@ class _TopicsScreenState extends State<TopicsScreen>
       builder: (context, _) {
         final detail = _visitDetail ??= _store.detailOf(topic.id);
         if (detail != null) {
-          return TrainingView(
-            key: ValueKey('training-$_visit'),
-            detail: detail,
-            store: _store,
-            random: _visitRandom,
-            drawingKey: _header,
-            showDrawing: !_closing && _grow.value >= 1,
-            shown: _trainingShown,
-            firstStep: widget.firstStep,
-            course: widget.course && topic.course != null,
-            peek: _peek,
-            onPeeked: () => unawaited(_store.marks.markPeeked()),
-            tutorName: widget.tutorName,
-            tutorId: widget.tutorId,
-            onDiscuss: widget.onDiscuss,
-            speaking: widget.speaking,
-            grammar: widget.grammar,
-            back: _inner,
-            onClose: () => unawaited(_closeTopic()),
+          return CountsPractice(
+            key: ValueKey('practice-$_visit'),
+            onSeconds: widget.onPractice,
+            child: TrainingView(
+              key: ValueKey('training-$_visit'),
+              detail: detail,
+              store: _store,
+              random: _visitRandom,
+              drawingKey: _header,
+              showDrawing: !_closing && _grow.value >= 1,
+              shown: _trainingShown,
+              firstStep: widget.firstStep,
+              course: widget.course && topic.course != null,
+              peek: _peek,
+              onPeeked: () => unawaited(_store.marks.markPeeked()),
+              tutorName: widget.tutorName,
+              tutorId: widget.tutorId,
+              onDiscuss: widget.onDiscuss,
+              speaking: widget.speaking,
+              grammar: widget.grammar,
+              back: _inner,
+              onClose: () => unawaited(_closeTopic()),
+            ),
           );
         }
         return _Waiting(

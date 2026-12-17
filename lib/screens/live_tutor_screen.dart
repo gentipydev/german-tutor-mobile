@@ -5,7 +5,9 @@ import 'package:flutter/services.dart';
 
 import '../cheatsheet/cheat_sheet_setup.dart';
 import '../course/allowance.dart';
+import '../course/course_desk.dart';
 import '../course/sprechzeit.dart';
+import '../course/today.dart';
 import '../live/expression_director.dart';
 import '../live/live_tutor_session.dart';
 import '../live/mic_access.dart';
@@ -21,6 +23,7 @@ import '../widgets/hub/hub_button.dart';
 import '../widgets/hub/hub_card.dart';
 import '../widgets/hub/hub_entries.dart';
 import '../widgets/hub/hub_view.dart';
+import '../widgets/hub/today_card.dart';
 import '../widgets/orb_waves.dart';
 import '../widgets/rise.dart';
 import '../widgets/spoken_language.dart';
@@ -101,6 +104,8 @@ class LiveTutorScreen extends StatefulWidget {
     this.onTopicTaken,
     this.help = false,
     this.today,
+    this.moment,
+    this.onMomentTaken,
     this.onToday,
     this.menuOnOpen = false,
     this.onMenuTaken,
@@ -178,13 +183,20 @@ class LiveTutorScreen extends StatefulWidget {
   /// mic's permission, and the session asks for it.
   final bool Function()? onMicNeeded;
 
-  /// Heute (the course, A0–A2): what its card says, the menu's first; null:
-  /// no such card.
-  final ({String de, String en})? today;
+  /// Heute (the course, A0–A2): today's plan and how the day is going, the
+  /// menu's first card; null: no such card.
+  final TodayView? today;
 
-  /// Heute is tapped: its card grows into the page it leads to (the topics,
-  /// at today's unit), as "Themen" does. False: it didn't open.
-  final bool Function()? onToday;
+  /// Something of Heute is tapped (null: no plan is known yet): its card
+  /// grows into the page it leads to, as "Themen" does. False: it didn't
+  /// open. (A Sprechzeit is this page's own: the menu closes and the call
+  /// starts.)
+  final bool Function(TodayItem? item)? onToday;
+
+  /// What the learner did on the page they come back from: the tutor's
+  /// silent reaction, once, in their portrait ([MenuMoment]); null: none.
+  final MenuMoment? moment;
+  final VoidCallback? onMomentTaken;
 
   /// The page opens with its menu (the course, A0–A2, after the entrance):
   /// once it is in, the tutor goes into their portrait and the cards come,
@@ -427,6 +439,37 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   ToastHandle? _toast;
   TutorMood? _comfort;
   Timer? _comfortTimer;
+
+  /// Heute's Sprechzeit was tapped: it starts once the menu has closed.
+  bool _startAfterHub = false;
+
+  /// The silent reaction in the menu ([LiveTutorScreen.moment]), by the
+  /// notebook's calm rules: a while after the page is in, once; a look stays
+  /// [_momentHold].
+  static const _momentAfter = Duration(milliseconds: 1200);
+  static const _momentHold = Duration(seconds: 3);
+  TutorMood? _moment;
+  Timer? _momentTimer;
+
+  void _takeMoment(MenuMoment moment) {
+    widget.onMomentTaken?.call();
+    _momentTimer = Timer(_momentAfter, () {
+      if (!mounted || !_hubWanted || _exiting || context.reduceMotion) return;
+      final mood = switch (moment) {
+        MenuMoment.nod => null,
+        MenuMoment.encouraging => TutorMood.encouraging,
+        MenuMoment.proud => TutorMood.proud,
+      };
+      if (mood == null) {
+        _director.acknowledge();
+        return;
+      }
+      setState(() => _moment = mood);
+      _momentTimer = Timer(_momentHold, () {
+        if (mounted) setState(() => _moment = null);
+      });
+    });
+  }
   LiveStatus _lastStatus = LiveStatus.offline;
 
   /// How the last call ended, said calmly under the orb (its time was up,
@@ -470,7 +513,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     ),
   );
 
-  TutorMood get _mood => _carried ?? _comfort ?? _director.mood;
+  TutorMood get _mood => _carried ?? _comfort ?? _moment ?? _director.mood;
 
   @override
   void initState() {
@@ -490,6 +533,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       _hub.value = 1;
       _hubItems.value = 0;
       _drawn.value = 1;
+      if (widget.moment case final moment?) _takeMoment(moment);
     }
     _hub.addStatusListener(_onHubStatus);
     // The sign-in and onboarding pages move his look as the Lesson demo
@@ -995,11 +1039,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// The places the menu leads to, as this page has them.
   List<HubEntry> get _entries => [
     if (widget.today case final today? when widget.onToday != null)
-      HubEntry.today(
-        line: today.de,
-        lineEn: today.en,
-        onOpen: () => unawaited(_growInto(HubEntry.todayId, widget.onToday)),
-      ),
+      HubEntry.today(view: today, onItem: _onToday),
     if (widget.onTopics != null)
       HubEntry.topics(() => unawaited(_growInto('topics', widget.onTopics))),
     if (widget.onNotebook case final open?)
@@ -1007,6 +1047,21 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     if (widget.onSettings case final open?)
       HubEntry.settings(() => unawaited(_leaveHubFor(open))),
   ];
+
+  /// Something of Heute was tapped: its Sprechzeit starts here, once the
+  /// menu has closed and the tutor is back on the stage; anything else grows
+  /// into its page.
+  void _onToday(TodayItem? item) {
+    if (item is TodaySprechzeit && widget.offer != null) {
+      if (_exiting || !_hubWanted) return;
+      _startAfterHub = true;
+      _closeHub();
+      return;
+    }
+    unawaited(
+      _growInto(HubEntry.todayId, () => widget.onToday?.call(item) ?? false),
+    );
+  }
 
   /// Whether the menu can open now: no conversation running or starting,
   /// and the page not on its way out.
@@ -1018,6 +1073,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// up into his portrait as the cards come.
   Future<void> _openHub() async {
     if (_hubWanted || !_hubOffered) return;
+    _startAfterHub = false;
     setState(() => _hubWanted = true);
     _calmForHub();
     if (!await _clearWords() || !mounted || !_hubWanted) return;
@@ -1100,9 +1156,14 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     );
   }
 
-  /// Closed: the tutor page's own motion and glances again.
+  /// Closed: the tutor page's own motion and glances again (and Heute's
+  /// Sprechzeit, if that is why it closed).
   void _leftHub() {
     if (_exiting) return;
+    if (_startAfterHub) {
+      _startAfterHub = false;
+      _onOrb();
+    }
     _look.natural = false;
     _glances = 0;
     _syncGlances();
@@ -1344,6 +1405,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     _menuTimer?.cancel();
     _carryTimer?.cancel();
     _comfortTimer?.cancel();
+    _momentTimer?.cancel();
     _toast?.dismiss();
     _glanceTimer?.cancel();
     _answerTimer?.cancel();
@@ -1659,11 +1721,7 @@ class _GrowingCard extends StatelessWidget {
                         child: Opacity(
                           opacity: words,
                           child: ExcludeSemantics(
-                            child: HubCard(
-                              entry: entry,
-                              help: help,
-                              onTap: () {},
-                            ),
+                            child: hubCardOf(entry, help: help, still: true),
                           ),
                         ),
                       ),
