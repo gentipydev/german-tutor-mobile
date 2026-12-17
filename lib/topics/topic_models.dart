@@ -263,6 +263,17 @@ class TopicMission {
 
   /// Who the tutor plays ("Kellnerin"), for a [feminine] tutor or not.
   String role({required bool feminine}) => feminine ? roleF : roleM;
+
+  /// The dialogue's [partner] as heard in a [feminine] voice or not: the
+  /// role's form that fits it ("Kellner" in Emma's voice is the
+  /// "Kellnerin"); anyone who isn't that role (a friend's name, a salon)
+  /// as they are.
+  String partnerHeard(String partner, {required bool feminine}) {
+    final name = partner.toLowerCase();
+    final same =
+        roleF.toLowerCase() == name || roleM.toLowerCase().endsWith(name);
+    return same ? role(feminine: feminine) : partner;
+  }
 }
 
 /// A topic as a unit of the course: its place in its level (1 is the

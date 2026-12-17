@@ -682,6 +682,7 @@ class _TrainingViewState extends State<TrainingView>
         help: help,
         cues: cues,
         tutor: widget.tutorId,
+        mission: _detail.topic.course?.mission,
         onHeard: () => _heard(i),
       ),
       final GrammarStep step when step.card != null => GrammarCardView(

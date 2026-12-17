@@ -8,6 +8,8 @@ import '../../live/voice_clip.dart' show ClipCue;
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../../topics/topic_models.dart';
+import '../../tutors/tutor.dart';
+import '../../tutors/tutors.dart';
 import '../continue_button.dart';
 import '../notebook/notebook_parts.dart';
 import '../placement/answer_card.dart';
@@ -42,6 +44,7 @@ class ListenStepView extends StatefulWidget {
     required this.cues,
     required this.onHeard,
     this.tutor,
+    this.mission,
   });
 
   final ListenStep step;
@@ -53,6 +56,10 @@ class ListenStepView extends StatefulWidget {
 
   /// The learner's tutor.
   final String? tutor;
+
+  /// The unit's mission: who the partner is, in the form that fits the
+  /// voice that speaks them; null: as the dialogue names them.
+  final TopicMission? mission;
 
   static const heading = 'Hör zu';
   static const headingEn = 'Listen.';
@@ -305,6 +312,22 @@ class _ListenStepViewState extends State<ListenStepView>
     });
   }
 
+  /// The partner as heard: their voice is a tutor's, a woman's or a man's.
+  String get _partner {
+    final name = widget.step.dialogue.partnerDe;
+    final voice = _lines
+        .where((l) => l.line.partner && l.clip != null)
+        .map((l) => Tutors.byId(l.clip!.tutor))
+        .firstOrNull;
+    return voice == null
+        ? name
+        : widget.mission?.partnerHeard(
+                name,
+                feminine: voice.gender == TutorGender.female,
+              ) ??
+              name;
+  }
+
   @override
   Widget build(BuildContext context) {
     final partner = widget.step.dialogue;
@@ -331,7 +354,7 @@ class _ListenStepViewState extends State<ListenStepView>
                 child: Row(
                   children: [
                     GermanText(
-                      partner.partnerDe,
+                      _partner,
                       style: context.text.labelMedium?.copyWith(
                         color: context.colors.onSurfaceVariant,
                       ),

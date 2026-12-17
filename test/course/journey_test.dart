@@ -314,6 +314,24 @@ void main() {
       expect(by('Lena', '').partnerHelp, isNull);
     });
 
+    test('the partner is named as their voice is heard', () {
+      String heard(String unit, {required bool feminine}) {
+        final detail = detailOf(unit);
+        return detail.topic.course!.mission.partnerHeard(
+          detail.dialogue!.partnerDe,
+          feminine: feminine,
+        );
+      }
+
+      expect(heard('cafe', feminine: true), 'Kellnerin');
+      expect(heard('cafe', feminine: false), 'Kellner');
+      expect(heard('baecker', feminine: false), 'Verkäufer');
+      expect(heard('bahnhof', feminine: true), 'Bahnmitarbeiterin');
+      // A name, a salon: as they are.
+      expect(heard('hallo', feminine: false), 'Lena');
+      expect(heard('telefon', feminine: false), 'Friseursalon');
+    });
+
     test('the menu calls Themen the course for a learner who has it', () {
       expect(
         HubEntry.topics(() {}, course: true).line,
