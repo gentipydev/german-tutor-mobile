@@ -196,7 +196,7 @@ abstract final class Pieces {
       station: Station.words,
       count: PieceCount.none,
       needs: (drawings: 'optional', audio: 'optional'),
-      says: 'Each tile reads the word with its article, then its meaning.',
+      says: 'Each tile is a button that reads the word with its article, in German.',
     ),
     PieceType(
       type: 'dialogue',
@@ -205,9 +205,7 @@ abstract final class Pieces {
       station: Station.dialogue,
       count: PieceCount.eachChoice,
       needs: (drawings: 'no', audio: 'optional'),
-      says:
-          'Each line is read with who says it; the replies are buttons, read '
-          'in the order shown.',
+      says: 'The lines are read in German, in order; where the learner picks, the replies are buttons.',
     ),
     PieceType(
       type: 'gap',
@@ -215,9 +213,7 @@ abstract final class Pieces {
       holds: (s) => s is GapStep,
       station: Station.exercises,
       count: PieceCount.one,
-      says:
-          'The sentence is read with "Lücke" for the gap, then the three '
-          'words as buttons.',
+      says: 'The sentence is read in German; the three words are buttons.',
     ),
     PieceType(
       type: 'build',
@@ -225,7 +221,7 @@ abstract final class Pieces {
       holds: (s) => s is BuildStep,
       station: Station.exercises,
       count: PieceCount.one,
-      says: 'The tiles are buttons; each slot says what it holds.',
+      says: 'The sentence is read in German; the tiles are buttons.',
     ),
     PieceType(
       type: 'article',
@@ -233,7 +229,7 @@ abstract final class Pieces {
       holds: (s) => s is ArticleStep,
       station: Station.exercises,
       count: PieceCount.one,
-      says: 'The noun is read, then der, die and das as buttons.',
+      says: 'The noun is read in German; der, die and das are buttons.',
     ),
     PieceType(
       type: 'match',
@@ -242,7 +238,7 @@ abstract final class Pieces {
       station: Station.exercises,
       count: PieceCount.eachPair,
       needs: (drawings: 'optional', audio: 'no'),
-      says: 'Both columns are buttons; a drawing is read as its meaning.',
+      says: 'Both columns are buttons; a word is read in German, a drawing as its English meaning.',
     ),
     PieceType(
       type: 'reading',
@@ -250,7 +246,7 @@ abstract final class Pieces {
       holds: (s) => s is ReadingStep,
       station: Station.reading,
       count: PieceCount.eachQuestion,
-      says: 'The text is read by paragraph; the answers are buttons.',
+      says: 'The text and the questions are read in German; the answers are buttons.',
     ),
     PieceType(
       type: 'expressions',
@@ -258,7 +254,7 @@ abstract final class Pieces {
       holds: (s) => s is ExpressionsStep,
       station: Station.expressions,
       count: PieceCount.none,
-      says: 'Each tile reads the expression, then its meaning.',
+      says: 'Each tile is a button that reads the expression, in German.',
     ),
     PieceType(
       type: 'choice',
@@ -266,7 +262,7 @@ abstract final class Pieces {
       holds: (s) => s is ChoiceStep,
       station: Station.exercises,
       count: PieceCount.one,
-      says: 'The prompt is read, then the three sentences as buttons.',
+      says: 'The prompt is read in German; the three sentences are buttons.',
     ),
     PieceType(
       type: 'argue',
@@ -274,7 +270,7 @@ abstract final class Pieces {
       holds: (s) => s is ArgueStep,
       station: Station.argue,
       count: PieceCount.five,
-      says: 'Points are buttons; the statement is read as it grows.',
+      says: 'The points and the connectors are buttons, read in German.',
     ),
     PieceType(
       type: 'listen',
@@ -285,9 +281,7 @@ abstract final class Pieces {
       needs: (drawings: 'no', audio: 'required'),
       ofCourse: true,
       available: StepsV1.listenThere,
-      says:
-          'Each line is read with who says it; the recording plays beside '
-          'it.',
+      says: 'The lines are read in German as they are said; hearing it again and going on are buttons.',
     ),
     PieceType(
       type: 'hear_pick',
@@ -298,7 +292,7 @@ abstract final class Pieces {
       needs: (drawings: 'no', audio: 'required'),
       ofCourse: true,
       available: StepsV1.lineThere,
-      says: 'A play button, then the three texts as buttons.',
+      says: 'A play button, then the three texts as buttons, read in German.',
     ),
     PieceType(
       type: 'hear_build',
@@ -309,9 +303,7 @@ abstract final class Pieces {
       needs: (drawings: 'no', audio: 'required'),
       ofCourse: true,
       available: StepsV1.lineThere,
-      says:
-          'A play button; the tiles are buttons; each slot says what it '
-          'holds.',
+      says: 'A play button; the tiles are buttons, read in German.',
     ),
     PieceType(
       type: 'hear_word',
@@ -322,9 +314,7 @@ abstract final class Pieces {
       needs: (drawings: 'required', audio: 'required'),
       ofCourse: true,
       available: StepsV1.wordThere,
-      says:
-          'A play button, then three drawings, each read as its English '
-          'meaning.',
+      says: 'A play button, then three drawings as buttons, each read as its English meaning.',
     ),
     PieceType(
       type: 'grammar',
@@ -334,11 +324,15 @@ abstract final class Pieces {
       count: PieceCount.none,
       ofCourse: true,
       available: StepsV1.cardThere,
-      says:
-          'The rule is read, then each example\'s sentence, then the '
-          'exercises.',
+      says: "The rule is read in German (with its English for A0 and A1), then each example's sentence; the exercises follow as their own types.",
     ),
   ]);
+
+  /// Active type versions of the catalog this app doesn't draw, each with
+  /// the reason (`test/pieces/catalog_test.dart` holds the registry and
+  /// this list to the catalog: every active type version is in one of
+  /// them). None today.
+  static const Map<String, String> notDrawn = {};
 
   static final Map<String, PieceType> _byName = {
     for (final piece in all) piece.name: piece,

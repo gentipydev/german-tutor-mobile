@@ -57,6 +57,7 @@ dev_dependencies:
   # content version), and SharedPreferencesAsync gets an in-memory store.
   crypto: ^3.0.8
   shared_preferences_platform_interface: ^2.4.2
+  json_schema: ^5.2.2
 
 # package:sqlite3 bundles SQLite through a build hook; this picks its
 # SQLite3MultipleCiphers build (prebuilt, every platform) so the database is

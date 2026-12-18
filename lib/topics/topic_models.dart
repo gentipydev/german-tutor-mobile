@@ -141,9 +141,18 @@ List<Json> _list(Json json, String key) => switch (json[key]) {
   _ => throw FormatException('missing "$key"', json),
 };
 
+/// A list of texts (options, tiles): each one a text that says something,
+/// as every type's schema requires (an empty one can't be shown, or read
+/// out).
 List<String> _strings(Json json, String key, {int least = 2}) {
   final list = switch (json[key]) {
-    final List<dynamic> l => [for (final e in l) '$e'],
+    final List<dynamic> l => [
+      for (final e in l)
+        if (e is String && e.trim().isNotEmpty)
+          e
+        else
+          throw FormatException('an empty "$key"', json),
+    ],
     _ => const <String>[],
   };
   if (list.length < least) throw FormatException('too few "$key"', json);
