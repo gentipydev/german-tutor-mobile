@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../data/course_state_repository.dart';
@@ -8,6 +10,7 @@ import '../review/review_session.dart';
 import '../topics/topic_models.dart';
 import 'allowance.dart';
 import 'level_check.dart';
+import 'local_marks.dart';
 import 'personal_order.dart';
 import 'sprechzeit.dart';
 import 'station.dart';
@@ -115,9 +118,20 @@ class TodayPlan {
 
   TodayItem? get next => items.firstOrNull;
 
-  /// What the Heute card says first.
-  ({String de, String en}) get line =>
-      next?.line ?? (de: 'Weiter im Kurs.', en: 'On with the course.');
+  /// The plan's first, in words; with nothing planned, [onward].
+  ({String de, String en}) get line => next?.line ?? onward;
+
+  /// With nothing to suggest: on with the course (Themen).
+  static const onward = (de: 'Weiter im Kurs.', en: 'On with the course.');
+
+  /// What the Heute card suggests (2026-12-18): the plan's first item that
+  /// isn't a Sprechzeit. A call never starts from that card: the Sprechzeit
+  /// is offered on the tutor's own page, under the orb. Null: nothing.
+  TodayItem? get suggestion =>
+      items.where((item) => item is! TodaySprechzeit).firstOrNull;
+
+  /// The suggestion in words; with none, [onward].
+  ({String de, String en}) get suggestionLine => suggestion?.line ?? onward;
 }
 
 /// What today's rules look at: all of it on the phone.
@@ -332,8 +346,61 @@ class TodayProgress {
 /// What the Heute card shows: the plan, and how today is going.
 @immutable
 class TodayView {
-  const TodayView(this.plan, {this.progress = TodayProgress.none});
+  const TodayView(
+    this.plan, {
+    this.progress = TodayProgress.none,
+    this.day,
+    this.seen,
+  });
 
   final TodayPlan plan;
   final TodayProgress progress;
+
+  /// Today, as the days are kept ("2026-12-18"); null: not known.
+  final String? day;
+
+  /// What the card has shown before; null: nothing remembered.
+  final TodaySeen? seen;
+
+  /// The daily goal is reached, and the card hasn't shown it so today.
+  bool get goalMomentDue =>
+      progress.reached && !(seen?.goalShownOn(day) ?? false);
+
+  /// The same, remembering in [seen].
+  TodayView seenBy(TodaySeen seen) =>
+      TodayView(plan, progress: progress, day: day, seen: seen);
+}
+
+/// What the Heute card has shown (2026-12-18): in this run of the app, its
+/// ring's share and its suggestion as it last showed them, so that back in
+/// the menu the ring fills on from there and a new suggestion rises in where
+/// the old one was; and, kept on the phone by day ([marks]), the day it last
+/// showed the daily goal reached, so that moment plays once a day.
+class TodaySeen {
+  TodaySeen({this.marks});
+
+  /// Where the phone keeps the goal's day; null: this run alone.
+  final LocalMarks? marks;
+
+  /// The ring's share, as last shown; null: not shown yet in this run.
+  double? share;
+
+  /// The suggestion, as last shown.
+  ({String de, String en})? line;
+
+  /// The goal's day, as this run knows it (the phone may not have it yet).
+  String? _goalDay;
+
+  /// Whether the goal was shown reached on [day] (null: a day not known,
+  /// remembered for this run alone).
+  bool goalShownOn(String? day) {
+    final key = day ?? '';
+    return _goalDay == key || (day != null && marks?.goalDay == day);
+  }
+
+  /// The goal was shown reached on [day]: kept on the phone.
+  void goalShown(String? day) {
+    _goalDay = day ?? '';
+    if (day != null) unawaited(marks?.markGoalDay(day));
+  }
 }

@@ -113,6 +113,7 @@ class CourseDesk {
       now: now,
       liveToday: allowance?.usedSeconds ?? 0,
     ),
+    day: TodayProgress.dayOf(now),
   );
 
   /// Where they stand with their level's check.

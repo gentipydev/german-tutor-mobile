@@ -453,6 +453,12 @@ Future<void> _fromMenu(WidgetTester tester, String title) async {
   await tester.tap(_card(title).first);
 }
 
+/// The Stufen-Check of the day, tried and not passed (the gate's clock is
+/// 2026-12-17, 14:00): the plan leaves it out until tomorrow.
+final _triedToday = KeptCard(const {
+  'passed': false,
+}, DateTime(2026, 12, 17, 9));
+
 TopicsScreen _topicsPage(WidgetTester tester) =>
     tester.widget<TopicsScreen>(find.byType(TopicsScreen));
 
@@ -1165,7 +1171,9 @@ void main() {
 
     testWidgets('Heute\'s review: its page, each answer kept, the time '
         'counted, and a nod back in the menu', (tester) async {
-      final state = FakeCourseState();
+      // (Heute shows one suggestion since 2026-12-18: every unit done and
+      // the check tried today, it is the new cards.)
+      final state = FakeCourseState(cards: {'check:a1': _triedToday});
       await _start(
         tester,
         learners: _Learners(level: 'A1'),
@@ -1177,9 +1185,13 @@ void main() {
       );
       await _launch(tester);
       expect(state.refreshed, 1);
-      // Every unit done: the check first, then the new cards.
-      expect(find.text('Stufen-Check A1'), findsOneWidget);
-      await tester.tap(find.textContaining('Wiederholen · '));
+      expect(find.text('Stufen-Check A1'), findsNothing);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(TodayCard),
+          matching: find.textContaining('Wiederholen · '),
+        ),
+      );
       await _frames(tester, 2200);
       expect(find.byType(ReviewScreen), findsOneWidget);
       expect(find.byType(LiveTutorScreen), findsNothing);
@@ -1192,16 +1204,17 @@ void main() {
         await _frames(tester, 900);
       }
       expect(find.text(ReviewScreen.finished), findsOneWidget);
-      expect(state.cards, hasLength(6));
+      expect(state.cards.keys.where((k) => k != 'check:a1'), hasLength(6));
       expect(state.sent, greaterThan(0));
       await tester.tap(find.text('Fertig'));
       await _frames(tester, 900);
       expect(find.byType(LiveTutorScreen), findsOneWidget);
       expect(_menuOpen(tester), isTrue);
       expect(_tutorPage(tester).moment, anyOf(isNull, MenuMoment.nod));
-      // The day's new cards are done: not offered again today.
-      expect(find.textContaining('Wiederholen · '), findsNothing);
+      // The day's new cards are done: not offered again today (the next
+      // suggestion rises in where they were, once the menu's cards are in).
       await _frames(tester, 3000);
+      expect(find.textContaining('Wiederholen · '), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
@@ -1273,7 +1286,10 @@ void main() {
     ) async {
       GrammarSet.current = fixtureGrammar();
       addTearDown(() => GrammarSet.current = GrammarSet.none);
+      // (Heute's one suggestion: every unit done, its Grammatik too, and the
+      // check tried today: the grammar card of the last conversations.)
       final state = FakeCourseState(
+        cards: {'check:a1': _triedToday},
         patterns: [
           PracticePattern(
             key: 'case.accusative',
@@ -1287,6 +1303,9 @@ void main() {
         learners: _Learners(level: 'A1'),
         course: _a0a2,
         state: state,
+        topics: (source) => source.stations.addAll({
+          for (final id in unitsOf('A1')) id: {...spoken, Station.grammar},
+        }),
       );
       await _launch(tester);
       await tester.tap(find.text('Grammatik · Akkusativ'));
@@ -1297,15 +1316,19 @@ void main() {
       expect(find.byType(LiveTutorScreen), findsOneWidget);
       expect(_menuOpen(tester), isTrue);
       expect(find.text('Grammatik · Akkusativ'), findsOneWidget);
-      // Once practised, it has had its day.
+      // Once practised, it has had its day (the next suggestion rises in
+      // where it was).
       state.practisedNow('case.accusative');
-      await _frames(tester, 300);
+      await _frames(tester, 700);
       expect(find.text('Grammatik · Akkusativ'), findsNothing);
       await tester.pump(const Duration(seconds: 3));
     });
 
-    testWidgets('Heute\'s Sprechzeit starts here: the menu closes, the call '
-        'begins with the unit', (tester) async {
+    // (Until 2026-12-18 Heute's Sprechzeit started the call here. Heute
+    // shows one suggestion now, never a Sprechzeit: that is offered under the
+    // orb, on the tutor's own page.)
+    testWidgets('Heute never starts a call: with a Sprechzeit in the plan it '
+        'suggests the next station, and its tap opens Themen', (tester) async {
       final run = await _start(
         tester,
         learners: _Learners(level: 'A1'),
@@ -1314,16 +1337,15 @@ void main() {
         topics: (source) => source.stations['baecker'] = {...allThree},
       );
       await _launch(tester);
-      await tester.tap(
-        find.descendant(
-          of: find.byType(TodayCard),
-          matching: find.textContaining('Sprechzeit: Beim Bäcker'),
-        ),
+      final heute = find.byType(TodayCard);
+      expect(
+        find.descendant(of: heute, matching: find.textContaining('Sprechzeit')),
+        findsNothing,
       );
+      await tester.tap(heute);
       await _frames(tester, 2500);
-      expect(find.byType(LiveTutorScreen), findsOneWidget);
-      expect(_menuOpen(tester), isFalse);
-      expect(run.talks.last.startedWith, [('baecker', true)]);
+      expect(find.byType(TopicsScreen), findsOneWidget);
+      expect(run.talks.expand((t) => t.startedWith), isEmpty);
       await tester.pump(const Duration(seconds: 3));
     });
 

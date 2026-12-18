@@ -1026,9 +1026,15 @@ class _MarkingTopics extends FakeTopics implements LocalMarks {
   bool peeked = false;
 
   @override
+  String? goalDay;
+
+  @override
   Future<void> showChecks(Iterable<String> ids) async =>
       checksShown.addAll(ids);
 
   @override
   Future<void> markPeeked() async => peeked = true;
+
+  @override
+  Future<void> markGoalDay(String day) async => goalDay = day;
 }

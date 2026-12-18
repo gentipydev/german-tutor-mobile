@@ -233,6 +233,34 @@ void main() {
         }
       }
 
+      // Heute's card (2026-12-18), on the cards' glass over the wash: its
+      // "Tagesziel geschafft" in sage is text (4.5:1); its goal ring, a line
+      // in the primary or, closed, the sage at 0.85, is a graphic (3:1).
+      final card = AnswerChip.colorsFor(selected: false, scheme: s);
+      for (final (name, wash) in [
+        ('ambientWashTop', t.ambientWashTop),
+        ('ambientWashBottom', t.ambientWashBottom),
+      ]) {
+        final glass = Color.alphaBlend(card.fill, wash);
+        test('Heute: "Tagesziel geschafft" (success) on its glass over $name '
+            '>= 4.5', () {
+          expect(contrast(t.success, glass), greaterThanOrEqualTo(4.5));
+        });
+        for (final (ring, ink) in [
+          ('primary', s.primary),
+          ('success', t.success),
+        ]) {
+          test('Heute: the goal ring ($ring at 0.85) on its glass over $name '
+              '>= 3.0', () {
+            final painted = Color.alphaBlend(
+              ink.withValues(alpha: 0.85),
+              glass,
+            );
+            expect(contrast(painted, glass), greaterThanOrEqualTo(3.0));
+          });
+        }
+      }
+
       // The placement check's cards, in the same glass: their words on the
       // fill as painted, and the thin sage line of a right one.
       for (final look in CardLook.values) {

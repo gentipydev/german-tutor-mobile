@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:german_tutor_mobile/course/local_marks.dart';
 import 'package:german_tutor_mobile/course/station.dart';
 import 'package:german_tutor_mobile/course/course_desk.dart';
 import 'package:german_tutor_mobile/course/today.dart';
@@ -9,6 +11,7 @@ import 'package:german_tutor_mobile/review/review_session.dart';
 import 'package:german_tutor_mobile/screens/live_tutor_screen.dart';
 import 'package:german_tutor_mobile/screens/topics_screen.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
+import 'package:german_tutor_mobile/theme/tutor_colors.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/tutors/tutor.dart';
 import 'package:german_tutor_mobile/tutors/tutors.dart';
@@ -16,6 +19,7 @@ import 'package:german_tutor_mobile/widgets/hub/hub_button.dart';
 import 'package:german_tutor_mobile/widgets/hub/hub_drawings.dart';
 import 'package:german_tutor_mobile/widgets/hub/hub_entries.dart';
 import 'package:german_tutor_mobile/widgets/hub/hub_view.dart';
+import 'package:german_tutor_mobile/widgets/hub/today_card.dart';
 import 'package:german_tutor_mobile/widgets/notebook/notebook_parts.dart';
 import 'package:german_tutor_mobile/widgets/topics/topic_parts.dart';
 import 'package:german_tutor_mobile/widgets/tutor_character.dart';
@@ -24,6 +28,7 @@ import 'package:german_tutor_mobile/widgets/tutor_placement.dart';
 import 'package:german_tutor_mobile/widgets/tutor_presence.dart';
 
 import '../screens/cheat_sheet_harness.dart';
+import 'course_harness.dart' show allThree;
 import '../grammar/fake_grammar.dart';
 import '../topics/fake_topics.dart';
 import 'fake_today.dart';
@@ -72,6 +77,8 @@ Future<_Page> _show(
   WidgetTester tester, {
   TodayPlan? today,
   TodayProgress progress = TodayProgress.none,
+  TodaySeen? seen,
+  String? day,
   MenuMoment? moment,
   bool withOnToday = true,
   bool menuOnOpen = false,
@@ -113,7 +120,9 @@ Future<_Page> _show(
       home: LiveTutorScreen(
         presence: presence,
         help: help,
-        today: today == null ? null : TodayView(today, progress: progress),
+        today: today == null
+            ? null
+            : TodayView(today, progress: progress, day: day, seen: seen),
         onToday: withOnToday
             ? (item) {
                 page.items.add(item);
@@ -154,6 +163,46 @@ List<HubEntry> _entries(WidgetTester tester) =>
     tester.widget<HubView>(find.byType(HubView)).entries;
 
 Finder _card(String id) => menuCard(id);
+
+/// The labels of the buttons a screen reader finds in [card].
+List<String> _buttonsIn(WidgetTester tester, Finder card) {
+  final out = <String>[];
+  void walk(SemanticsNode node) {
+    if (node.flagsCollection.isButton) out.add(node.label);
+    node.visitChildren((child) {
+      walk(child);
+      return true;
+    });
+  }
+
+  walk(tester.getSemantics(card));
+  return out;
+}
+
+/// The haptics asked for, by type.
+List<String> _haptics(WidgetTester tester) {
+  final felt = <String>[];
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+    SystemChannels.platform,
+    (call) async {
+      if (call.method == 'HapticFeedback.vibrate') {
+        felt.add('${call.arguments}');
+      }
+      return null;
+    },
+  );
+  addTearDown(
+    () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      null,
+    ),
+  );
+  return felt;
+}
+
+/// The ring's share as drawn now.
+double _ringShare(WidgetTester tester) =>
+    tester.widget<GoalRing>(find.byType(GoalRing)).share;
 
 void main() {
   setUp(() {
@@ -213,8 +262,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('with help (A0–A1): "Today" and the line in English under '
-        'the German', (tester) async {
+    testWidgets('with help (A0–A1): "· Today" beside "Heute", the '
+        'suggestion\'s English under it', (tester) async {
       final plan = _plan(
         'A0',
         stations: {
@@ -225,22 +274,24 @@ void main() {
       await _show(tester, today: plan, help: true);
       await _openMenu(tester);
       final heute = _card(HubEntry.todayId);
-      for (final (german, english) in const [
-        ('Heute', 'Today'),
-        ('Hallo! · Dialog', 'Hello! · Dialogue'),
-      ]) {
-        final de = find.descendant(of: heute, matching: find.text(german));
-        final en = find.descendant(
-          of: heute,
-          matching: find.widgetWithText(HelpLine, english),
-        );
-        expect(de, findsOneWidget);
-        expect(en, findsOneWidget);
-        expect(
-          tester.getRect(de).bottom,
-          lessThanOrEqualTo(tester.getRect(en).top),
-        );
-      }
+      Finder inIt(Finder f) => find.descendant(of: heute, matching: f);
+      final caption = inIt(find.text('Heute'));
+      final today = inIt(find.widgetWithText(HelpLine, '· Today'));
+      expect(caption, findsOneWidget);
+      expect(today, findsOneWidget);
+      // Beside it, on its line.
+      expect(
+        tester.getRect(today).left,
+        greaterThan(tester.getRect(caption).right),
+      );
+      final de = inIt(find.text('Hallo! · Dialog'));
+      final en = inIt(find.widgetWithText(HelpLine, 'Hello! · Dialogue'));
+      expect(de, findsOneWidget);
+      expect(en, findsOneWidget);
+      expect(
+        tester.getRect(de).bottom,
+        lessThanOrEqualTo(tester.getRect(en).top),
+      );
     });
 
     testWidgets('every unit done, and the plan not known yet: Heute says so', (
@@ -296,21 +347,21 @@ void main() {
       await _show(tester, today: _plan('A0'));
       await _openMenu(tester);
       final node = tester.getSemantics(
-        find
-            .descendant(
-              of: find.byKey(const ValueKey('today-0')),
-              matching: find.byType(Semantics),
-            )
-            .first,
+        find.descendant(
+          of: _card(HubEntry.todayId),
+          matching: find.bySemanticsLabel('Hallo! · Wörter'),
+        ),
       );
-      expect(node.label, 'Hallo! · Wörter');
-      expect(find.bySemanticsLabel('Tagesziel: 0 Prozent'), findsOneWidget);
       expect(node.flagsCollection.isButton, isTrue);
       expect(
         node.getSemanticsData().attributedLabel.attributes,
         isNotEmpty,
         reason: 'said in German',
       );
+      // The card's one button; "Heute" a heading; how far the day is.
+      expect(_buttonsIn(tester, _card(HubEntry.todayId)), ['Hallo! · Wörter']);
+      expect(find.semantics.byLabel('Heute'), findsOne);
+      expect(find.semantics.byLabel('Tagesziel: 0 Prozent'), findsOne);
       handle.dispose();
     });
 
@@ -391,6 +442,238 @@ void main() {
       expect(heute.bottom, lessThanOrEqualTo(themen.top));
       expect(find.text('Beim Bäcker · Wörter'), findsOneWidget);
       expect(find.text('At the bakery · Words'), findsOneWidget);
+    });
+  });
+
+  // 2026-12-18: one suggestion and one tap (until then up to three rows).
+  group('Heute: one suggestion, one tap', () {
+    final review = const TodayReview(ReviewPlan([], due: 8, fresh: 0));
+    TodayItem station() => _plan(
+      'A1',
+      stations: {
+        'baecker': {Station.words, Station.dialogue},
+      },
+    ).next!;
+    TodayItem sprechzeit() => _plan(
+      'A1',
+      stations: {'baecker': allThree},
+    ).items.whereType<TodaySprechzeit>().first;
+
+    testWidgets('one button: the plan\'s first, and its tap opens it', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      final page = await _show(
+        tester,
+        today: TodayPlan([review, station(), sprechzeit()]),
+      );
+      await _openMenu(tester);
+      final heute = _card(HubEntry.todayId);
+      expect(_buttonsIn(tester, heute), [review.line.de]);
+      expect(
+        find.descendant(of: heute, matching: find.text(station().line.de)),
+        findsNothing,
+      );
+      await tester.tap(heute);
+      await frames(tester, 1200);
+      expect(page.items, [review]);
+      handle.dispose();
+    });
+
+    testWidgets('a Sprechzeit is never the suggestion: the station after it', (
+      tester,
+    ) async {
+      final page = await _show(
+        tester,
+        today: TodayPlan([sprechzeit(), station()]),
+      );
+      await _openMenu(tester);
+      final heute = _card(HubEntry.todayId);
+      expect(
+        find.descendant(of: heute, matching: find.textContaining('Sprechzeit')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: heute, matching: find.text(station().line.de)),
+        findsOneWidget,
+      );
+      await tester.tap(heute);
+      await frames(tester, 1200);
+      expect(page.items.single, isA<TodayStation>());
+    });
+
+    testWidgets('a plan of only a Sprechzeit: "Weiter im Kurs." (Themen), and '
+        'no call starts', (tester) async {
+      final page = await _show(tester, today: TodayPlan([sprechzeit()]));
+      await _openMenu(tester);
+      expect(find.text('Weiter im Kurs.'), findsOneWidget);
+      await tester.tap(_card(HubEntry.todayId));
+      await frames(tester, 1200);
+      expect(page.items, [null]);
+      expect(page.sessions.expand((s) => s.topics), isEmpty);
+    });
+
+    testWidgets('as tall for a plan of three as for a plan of one', (
+      tester,
+    ) async {
+      Future<double> height(TodayPlan plan) async {
+        await _show(tester, today: plan);
+        await _openMenu(tester);
+        final h = tester.getSize(_card(HubEntry.todayId)).height;
+        await tester.pumpWidget(const SizedBox());
+        return h;
+      }
+
+      final one = await height(TodayPlan([review]));
+      final three = await height(
+        TodayPlan([
+          review,
+          station(),
+          TodayGrammar(fixtureGrammar()['case.accusative']!),
+        ]),
+      );
+      expect(three, one);
+    });
+
+    testWidgets('the ring: 56 pt, no number; to a screen reader how far the '
+        'day is, "Tagesziel geschafft" once reached', (tester) async {
+      final handle = tester.ensureSemantics();
+      await _show(
+        tester,
+        today: TodayPlan([review]),
+        progress: const TodayProgress(share: 0.4, streak: 0),
+      );
+      await _openMenu(tester);
+      expect(tester.getSize(find.byType(GoalRing)).width, TodayCard.ringSize);
+      expect(find.semantics.byLabel('Tagesziel: 40 Prozent'), findsOne);
+      expect(find.textContaining('%'), findsNothing);
+      expect(find.textContaining('40'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await _show(
+        tester,
+        today: TodayPlan([review]),
+        progress: const TodayProgress(share: 1, streak: 0),
+      );
+      await _openMenu(tester);
+      expect(find.semantics.byLabel(TodayCard.goalReached), findsAtLeast(1));
+      handle.dispose();
+    });
+
+    testWidgets('the goal reached, once a day: the ring closes, its light, a '
+        'light tap, "Tagesziel geschafft"; the next time simply there', (
+      tester,
+    ) async {
+      final felt = _haptics(tester);
+      final marks = MemoryMarks();
+      final seen = TodaySeen(marks: marks)..share = 0.7;
+      await _show(
+        tester,
+        today: TodayPlan([review]),
+        progress: const TodayProgress(share: 1, streak: 2),
+        day: '2026-12-17',
+        seen: seen,
+      );
+      await frames(tester, 1000);
+      // Before the menu: nothing played.
+      expect(marks.goalDay, isNull);
+      await tester.tap(find.byTooltip(HubButton.openLabel));
+      await frames(tester, 900);
+      // Closing from where it was.
+      expect(_ringShare(tester), lessThan(1));
+      await frames(tester, 1600);
+      expect(_ringShare(tester), 1);
+      expect(find.text(TodayCard.goalReached), findsOneWidget);
+      expect(find.text(TodayCard.heute), findsNothing);
+      expect(felt, contains('HapticFeedbackType.lightImpact'));
+      expect(marks.goalDay, '2026-12-17');
+      final caption = tester.widget<Text>(find.text(TodayCard.goalReached));
+      expect(
+        caption.style?.color,
+        AppTheme.light.extension<TutorColors>()!.success,
+      );
+
+      // The same day again: simply there, nothing plays.
+      felt.clear();
+      await tester.pumpWidget(const SizedBox());
+      await _show(
+        tester,
+        today: TodayPlan([review]),
+        progress: const TodayProgress(share: 1, streak: 2),
+        day: '2026-12-17',
+        seen: TodaySeen(marks: marks),
+      );
+      await _openMenu(tester);
+      expect(find.text(TodayCard.goalReached), findsOneWidget);
+      expect(felt, isNot(contains('HapticFeedbackType.lightImpact')));
+      // The suggestion stays, as something more to do.
+      expect(find.text(review.line.de), findsOneWidget);
+    });
+
+    testWidgets('back in the menu: the ring fills on from what it showed, and '
+        'the new suggestion rises in where the old one was', (tester) async {
+      final seen = TodaySeen()
+        ..share = 0.2
+        ..line = station().line;
+      await _show(
+        tester,
+        today: TodayPlan([review]),
+        progress: const TodayProgress(share: 0.6, streak: 0),
+        seen: seen,
+        menuOnOpen: true,
+        place: TutorPlace.portrait,
+      );
+      await tester.pump();
+      // As the menu was left: the old suggestion, the ring where it was.
+      expect(find.text(station().line.de), findsOneWidget);
+      expect(_ringShare(tester), closeTo(0.2, 1e-9));
+      await frames(tester, 1800);
+      expect(find.text(station().line.de), findsNothing);
+      expect(find.text(review.line.de), findsOneWidget);
+      expect(_ringShare(tester), closeTo(0.6, 1e-9));
+      // Remembered for the next time.
+      expect(seen.share, 0.6);
+      expect(seen.line, review.line);
+    });
+
+    testWidgets('with reduce motion: each state at once', (tester) async {
+      final seen = TodaySeen()
+        ..share = 0.2
+        ..line = station().line;
+      await _show(
+        tester,
+        today: TodayPlan([review]),
+        progress: const TodayProgress(share: 1, streak: 0),
+        seen: seen,
+        reduceMotion: true,
+        menuOnOpen: true,
+        place: TutorPlace.portrait,
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.text(review.line.de), findsOneWidget);
+      expect(find.text(station().line.de), findsNothing);
+      expect(_ringShare(tester), 1);
+      expect(find.text(TodayCard.goalReached), findsOneWidget);
+    });
+
+    testWidgets('the tutor\'s look waits for the day\'s goal, so the two '
+        'don\'t crowd each other', (tester) async {
+      TutorMood mood() =>
+          tester.widget<TutorCharacter>(find.byType(TutorCharacter)).mood;
+      await _show(
+        tester,
+        today: TodayPlan([review]),
+        progress: const TodayProgress(share: 1, streak: 0),
+        seen: TodaySeen()..share = 0.8,
+        day: '2026-12-17',
+        moment: MenuMoment.encouraging,
+        menuOnOpen: true,
+        place: TutorPlace.portrait,
+      );
+      await frames(tester, 1600);
+      expect(mood(), isNot(TutorMood.encouraging), reason: 'the goal first');
+      await frames(tester, 1800);
+      expect(mood(), TutorMood.encouraging);
     });
   });
 
@@ -654,6 +937,38 @@ void main() {
         await expectLater(
           find.byType(LiveTutorScreen),
           matchesGoldenFile('goldens/menu_full_$name.png'),
+        );
+      });
+    }
+  });
+
+  // (New with the course polish of 2026-12-18: today's goal reached, the
+  // day's moment played.)
+  group('golden: the goal reached', () {
+    for (final (tutor, brightness, help) in [
+      (Tutors.nico, Brightness.light, true),
+      (Tutors.emma, Brightness.dark, false),
+    ]) {
+      testWidgets('${tutor.name}, ${brightness.name}', (tester) async {
+        await _show(
+          tester,
+          today: _plan('A1', stations: {'baecker': allThree}),
+          progress: const TodayProgress(share: 1, streak: 3),
+          day: '2026-12-17',
+          seen: TodaySeen()..share = 0.85,
+          menuOnOpen: true,
+          help: help,
+          tutor: tutor,
+          brightness: brightness,
+        );
+        await frames(tester, 1200);
+        await frames(tester, 4000);
+        expect(find.text(TodayCard.goalReached), findsOneWidget);
+        await expectLater(
+          find.byType(LiveTutorScreen),
+          matchesGoldenFile(
+            'goldens/menu_goal_${tutor.id}_${brightness.name}.png',
+          ),
         );
       });
     }

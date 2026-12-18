@@ -969,7 +969,9 @@ class _AuthGateState extends State<AuthGate> {
   );
 
   /// What the Heute card shows [user], from what the phone has; the topics
-  /// are read the first time.
+  /// are read the first time. The card remembers what it showed in
+  /// [_todaySeen] (this learner's, for this run; the goal's day on the
+  /// phone, with the topics' marks).
   TodayView _todayFor(String user) {
     final store = _topicsFor(user);
     if (store.list == null && !store.loading && store.error == null) {
@@ -978,8 +980,12 @@ class _AuthGateState extends State<AuthGate> {
         if (mounted && !store.isDisposed) unawaited(store.load());
       });
     }
-    return _deskFor(user).today;
+    final seen = _todaySeen ??= TodaySeen(marks: store.marks);
+    return _deskFor(user).today.seenBy(seen);
   }
+
+  /// What Heute showed this learner in this run ([_todayFor]).
+  TodaySeen? _todaySeen;
 
   /// Something of Heute was tapped: its page comes (the topics page opens a
   /// unit by itself). A Sprechzeit the tutor page starts itself; when it
@@ -1321,6 +1327,7 @@ class _AuthGateState extends State<AuthGate> {
     _topics = false;
     _topicsAt = null;
     _topicsShow = null;
+    _todaySeen = null;
     _callTopic = null;
     _callMission = false;
     _probe = null;

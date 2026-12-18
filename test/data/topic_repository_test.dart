@@ -338,6 +338,41 @@ void main() {
       expect(leo.marks.peeked, isFalse);
       leo.dispose();
     });
+
+    // (The course polish of 2026-12-18: Heute's "Tagesziel geschafft", once
+    // a day.)
+    test('the day Heute showed the goal reached: kept on the phone, never '
+        'sent, the learner\'s own', () async {
+      final store = TopicStore(app().topicsFor('mia'), ownerId: 'mia');
+      await store.load();
+      await idle();
+      expect(store.marks.goalDay, isNull);
+      backend.requests.clear();
+      await store.marks.showChecks(['baecker']);
+      await store.marks.markGoalDay('2026-12-17');
+      await store.marks.markGoalDay('2026-12-18');
+      expect(store.marks.goalDay, '2026-12-18');
+      // The other marks stay as they were.
+      expect(store.marks.checksShown, {'baecker'});
+      await idle();
+      expect(backend.calls, isEmpty, reason: 'the phone\'s alone');
+      expect(await db.select(db.outboxEntries).get(), isEmpty);
+      store.dispose();
+
+      backend.reachable = false;
+      final later = TopicStore(app().topicsFor('mia'), ownerId: 'mia');
+      await later.load();
+      expect(later.marks.goalDay, '2026-12-18');
+      later.dispose();
+
+      session = 'leo';
+      final data = app();
+      await data.claim('leo');
+      final leo = TopicStore(data.topicsFor('leo'), ownerId: 'leo');
+      await leo.load();
+      expect(leo.marks.goalDay, isNull);
+      leo.dispose();
+    });
   });
 }
 

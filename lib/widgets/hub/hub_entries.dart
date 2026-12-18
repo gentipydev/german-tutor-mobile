@@ -19,9 +19,11 @@ class HubEntry {
     this.onItem,
   });
 
-  /// Heute (the course): today's plan and how the day is going, on a card
-  /// of its own across the page (`TodayCard`). [onItem]: what of the plan
-  /// was tapped (null: nothing is planned yet).
+  /// Heute (the course): one suggestion for today and how the day is going,
+  /// on a card of its own across the page (`TodayCard`). [onItem]: the
+  /// suggestion, tapped (null: nothing to suggest: the course, Themen).
+  /// (Since 2026-12-18 the plan's first that isn't a Sprechzeit:
+  /// [TodayPlan.suggestion].)
   factory HubEntry.today({
     required TodayView view,
     required ValueChanged<TodayItem?> onItem,
@@ -29,10 +31,10 @@ class HubEntry {
     id: todayId,
     title: 'Heute',
     titleEn: 'Today',
-    line: view.plan.line.de,
-    lineEn: view.plan.line.en,
+    line: view.plan.suggestionLine.de,
+    lineEn: view.plan.suggestionLine.en,
     drawing: HubDrawing.sunrise,
-    onOpen: () => onItem(view.plan.next),
+    onOpen: () => onItem(view.plan.suggestion),
     today: view,
     onItem: onItem,
   );
@@ -85,8 +87,8 @@ class HubEntry {
   final HubDrawing drawing;
   final VoidCallback onOpen;
 
-  /// Heute's plan and day, and what a tap on one of its lines does; null
-  /// for any other place.
+  /// Heute's plan and day, and what a tap on its suggestion does; null for
+  /// any other place.
   final TodayView? today;
   final ValueChanged<TodayItem?>? onItem;
 }

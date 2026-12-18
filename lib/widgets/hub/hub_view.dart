@@ -81,6 +81,7 @@ class HubView extends StatelessWidget {
           entry,
           help: help,
           drawn: drawn,
+          arrived: cardsIn,
           showWords: growing != entry.id,
         ),
       ),

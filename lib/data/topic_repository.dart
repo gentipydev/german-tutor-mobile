@@ -516,6 +516,18 @@ class TopicRepository
   }
 
   @override
+  String? get goalDay => switch (_local['goal']) {
+    final String day => day,
+    _ => null,
+  };
+
+  @override
+  Future<void> markGoalDay(String day) async {
+    if (goalDay == day) return;
+    await _docs?.write(localKey, {..._local, 'goal': day});
+  }
+
+  @override
   Json? runOf(String topic) => switch (_local['runs']) {
     final Map<dynamic, dynamic> runs => switch (runs[topic]) {
       final Json run => run,
