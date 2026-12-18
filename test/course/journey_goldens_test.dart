@@ -13,7 +13,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/course/allowance.dart';
 import 'package:german_tutor_mobile/course/probe.dart';
 import 'package:german_tutor_mobile/course/probe_audio.dart';
-import 'package:german_tutor_mobile/course/speech_model.dart';
 import 'package:german_tutor_mobile/course/sprechzeit.dart';
 import 'package:german_tutor_mobile/course/station.dart';
 import 'package:german_tutor_mobile/data/course_state_repository.dart';
@@ -33,7 +32,6 @@ import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/topics/topic_store.dart';
 import 'package:german_tutor_mobile/tutors/tutor.dart';
-import 'package:german_tutor_mobile/tutors/tutor_choice.dart';
 import 'package:german_tutor_mobile/tutors/tutors.dart';
 import 'package:german_tutor_mobile/widgets/ambient_backdrop.dart';
 import 'package:german_tutor_mobile/widgets/course/level_check_card.dart';
@@ -112,7 +110,7 @@ class _Takes implements TakeRecorder {
   @override
   Future<Take?> stop() async {
     unawaited(mic?.close());
-    return (play: '/tmp/take.wav', hear: '/tmp/take_16k.wav');
+    return (play: '/tmp/take.wav');
   }
 
   @override
@@ -135,31 +133,6 @@ class _Player implements TakePlayer {
   Future<void> stop() async {}
   @override
   Future<void> dispose() async {}
-}
-
-class _Model implements SpeechModel {
-  _Model(this.heard);
-  final String heard;
-  @override
-  int get bytes => 77691713;
-  @override
-  Future<bool> present() async => true;
-  @override
-  Future<void> download() async {}
-  @override
-  Future<String?> transcribe(String wav, {required String prompt}) async =>
-      heard;
-  @override
-  Future<void> release() async {}
-}
-
-class _Store implements ChoiceStore {
-  _Store(this.value);
-  String? value;
-  @override
-  Future<String?> read(String key) async => value;
-  @override
-  Future<void> write(String key, String value) async => this.value = value;
 }
 
 Topic _unit(String id, {Set<Station> done = const {}, String tutor = 'emma'}) =>
@@ -349,18 +322,11 @@ void main() {
       _Look look,
       Tutor tutor, {
       String id = 'baecker',
-      String? choice = 'off',
-      String heard = '',
     }) async {
       useSound(clips: FakeUnitClips(tutors: {tutor.id}));
       takes = _Takes();
       final presence = TutorPresence(tutor: tutor);
       addTearDown(presence.dispose);
-      final offer = RecognitionOffer(
-        store: _Store(choice),
-        model: _Model(heard),
-      );
-      addTearDown(offer.dispose);
       final detail = TopicDetail.fromJson(detailJson(id));
       await show(
         tester,
@@ -373,8 +339,6 @@ void main() {
           )!,
           help: detail.topic.level != TopicLevel.a2,
           voice: _voice,
-          offer: offer,
-          recognizer: OfflineRecognizer(offer),
           recorder: () => takes,
           player: _Player.new,
           onDone: () {},
@@ -394,12 +358,6 @@ void main() {
     }
 
     for (final (look, tutor) in [(_light, Tutors.emma), (_dark, Tutors.nico)]) {
-      testWidgets('the offer, ${tutor.name}, ${look.name}', (tester) async {
-        await open(tester, look, tutor, choice: null);
-        await frames(tester, 900);
-        await _golden(tester, 'probe_offer_${tutor.id}', look);
-      });
-
       testWidgets('the tutor\'s line, ${tutor.name}, ${look.name}', (
         tester,
       ) async {
@@ -438,17 +396,8 @@ void main() {
         await _golden(tester, 'probe_recording_${tutor.id}', look);
       });
 
-      testWidgets('a take, checked, ${tutor.name}, ${look.name}', (
-        tester,
-      ) async {
-        await open(
-          tester,
-          look,
-          tutor,
-          id: id,
-          choice: 'on',
-          heard: look.dark ? 'Guten Tag' : 'guten morgen ich hätte gern vier',
-        );
+      testWidgets('a take, ${tutor.name}, ${look.name}', (tester) async {
+        await open(tester, look, tutor, id: id);
         await theirTurn(tester);
         await tester.tap(find.byType(TutorOrb));
         await frames(tester, 100);

@@ -321,13 +321,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.1.2"
-  ffmpeg_kit_flutter_new_min:
-    dependency: "direct overridden"
-    description:
-      path: "packages/no_ffmpeg"
-      relative: true
-    source: path
-    version: "3.7.2"
   file:
     dependency: transitive
     description:
@@ -473,14 +466,6 @@ packages:
     description: flutter
     source: sdk
     version: "0.0.0"
-  freezed_annotation:
-    dependency: transitive
-    description:
-      name: freezed_annotation
-      sha256: "7294967ff0a6d98638e7acb774aac3af2550777accd8149c90af5b014e6d44d8"
-      url: "https://pub.dev"
-    source: hosted
-    version: "3.1.0"
   fsrs:
     dependency: "direct main"
     description:
@@ -1240,14 +1225,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.4.0"
-  universal_io:
-    dependency: transitive
-    description:
-      name: universal_io
-      sha256: f63cbc48103236abf48e345e07a03ce5757ea86285ed313a6a032596ed9301e2
-      url: "https://pub.dev"
-    source: hosted
-    version: "2.3.1"
   uri:
     dependency: transitive
     description:
@@ -1384,14 +1361,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.2.0"
-  whisper_ggml:
-    dependency: "direct main"
-    description:
-      name: whisper_ggml
-      sha256: b04b1102f23336595cc2a8db5a2f1471feef6b664dc43486b7b3ef44a3cf2fa4
-      url: "https://pub.dev"
-    source: hosted
-    version: "2.14.1"
   win32:
     dependency: transitive
     description:

@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 
 import '../course/probe.dart';
 import '../course/probe_audio.dart';
-import '../course/speech_model.dart';
 import '../course/unit_clips.dart';
 import '../course/unit_sound.dart';
 import '../live/mic_check.dart';
@@ -36,13 +35,10 @@ import 'line_player.dart';
 ///
 /// Then the learner hears their take beside the model (two small round
 /// buttons on the card) and says themselves whether it fits: "Passt" goes
-/// on, a tap on the orb says it again. That is the way without recognition,
-/// always there. Where a recogniser is ready on the phone
-/// ([recognizer]) the words it heard light up in the line: with most of the
-/// content words there a ring of light and the tutor's encouraging look,
-/// otherwise the reassuring look and "Nochmal?". Never a score, nothing
-/// red, no "falsch". The learner's takes never leave the phone and are
-/// deleted when the scene ends.
+/// on, a tap on the orb says it again. Nothing checks the take (speech
+/// recognition was removed 2026-12-18: it could only tell whether the line
+/// was said, not how well). The learner's takes never leave the phone and
+/// are deleted when the scene ends.
 ///
 /// Fewer things at once (2026-12-18): under the tutor only what the step
 /// needs (the line, the orb, one quiet line under it saying what a tap does
@@ -62,34 +58,8 @@ class ProbeScreen extends StatefulWidget {
     this.help = false,
     this.recorder,
     this.player,
-    this.recognizer = const NoRecognizer(),
-    this.offer,
     this.voice,
   });
-
-  /// Recognition offered once ("Mithören lassen?"); null: not offered.
-  final RecognitionOffer? offer;
-
-  static const offerTitle = 'Mithören lassen?';
-  static String offerLine(String size) =>
-      'Dann zeigt die App, welche Wörter sie verstanden hat. Dafür lädt sie '
-      'einmal ein Sprachmodell ($size, am besten im WLAN). Die Aufnahmen '
-      'bleiben auf dem Handy.';
-  static const offerYes = 'Ja, laden';
-  static const offerNo = 'Nein, danke';
-  static const loading = 'Das Sprachmodell wird geladen …';
-  static const checking = 'Einen Moment …';
-  static const checkingEn = 'One moment …';
-
-  // The same for A0–A1, small under the German.
-  static const offerTitleEn = 'Let the app listen along?';
-  static String offerLineEn(String size) =>
-      'It then shows which words it understood. For that it downloads a '
-      'speech model once ($size, best on Wi-Fi). Your recordings stay on '
-      'the phone.';
-  static const offerYesEn = 'Yes, download';
-  static const offerNoEn = 'No, thanks';
-  static const loadingEn = 'The speech model is downloading …';
 
   /// The tutor, as the page before left them.
   final TutorPresence presence;
@@ -110,9 +80,6 @@ class ProbeScreen extends StatefulWidget {
   /// Plays a take; null: the device's.
   final TakePlayer Function()? player;
 
-  /// Checks what was said; [NoRecognizer]: the learner rates their take.
-  final LineRecognizer recognizer;
-
   /// Makes the clips the tutor's face speaks (tests: silent ones).
   final VoiceMaker? voice;
 
@@ -126,10 +93,6 @@ class ProbeScreen extends StatefulWidget {
 
   /// The orb recording, to a screen reader.
   static const recordingLabel = 'Aufnahme läuft. Tippen zum Beenden';
-
-  /// The recogniser unsure of a take: the gentle "once more?".
-  static const againAsk = 'Nochmal?';
-  static const againAskEn = 'Once more?';
 
   /// A take is in, and fits: on to the next line.
   static const fits = 'Passt';
@@ -168,8 +131,6 @@ class ProbeScreen extends StatefulWidget {
     (tapToSpeak, tapToSpeakEn),
     (tapToStop, tapToStopEn),
     (sayAgain, sayAgainEn),
-    (againAsk, againAskEn),
-    (checking, checkingEn),
     (nothingHeard, nothingHeardEn),
   ];
 
@@ -218,8 +179,6 @@ class _ProbeScreenState extends State<ProbeScreen>
       _spoken = Duration.zero,
       _heardFor = Duration.zero;
   Take? _take;
-  bool _checking = false;
-  LineMatch? _match;
   (String, String)? _note;
   bool _leaving = false, _rehearsed = false, _ready = false;
   int _turn = 0;
@@ -232,17 +191,7 @@ class _ProbeScreenState extends State<ProbeScreen>
   @override
   void initState() {
     super.initState();
-    widget.offer?.addListener(_offerChanged);
     unawaited(_prepare());
-  }
-
-  void _offerChanged() {
-    if (!mounted) return;
-    setState(() {});
-    // Answered before the scene: it starts.
-    if (_ready && !_begun && !(widget.offer?.asks ?? false)) {
-      unawaited(_begin());
-    }
   }
 
   bool _begun = false;
@@ -268,9 +217,6 @@ class _ProbeScreenState extends State<ProbeScreen>
       if (!mounted) return;
     }
     setState(() => _ready = true);
-    // Recognition is offered once, before the scene, on its own.
-    await widget.offer?.load();
-    if (!mounted || (widget.offer?.asks ?? false)) return;
     await _begin();
   }
 
@@ -287,7 +233,6 @@ class _ProbeScreenState extends State<ProbeScreen>
   void _advance() {
     if (!mounted || _leaving) return;
     _take = null;
-    _match = null;
     _note = null;
     switch (_run.step) {
       case ProbeStep.tutorSpeaks:
@@ -491,34 +436,6 @@ class _ProbeScreenState extends State<ProbeScreen>
       _run.took();
       _mood = TutorMood.attentive;
     });
-    if (take != null) await _check(take);
-  }
-
-  /// With a recogniser: the words it heard light up in the line; with most
-  /// of the content words there, a ring of light and the encouraging look,
-  /// otherwise the reassuring look and "Nochmal?". Never blocks: without an
-  /// answer the learner rates their take, as always.
-  Future<void> _check(Take take) async {
-    final line = _run.line;
-    final recognizer = widget.recognizer;
-    if (line == null || !await recognizer.available()) return;
-    final turn = _turn;
-    if (!mounted) return;
-    setState(() => _checking = true);
-    final heard = await recognizer.hear(take.hear, expected: line.de);
-    if (!mounted || turn != _turn || _run.step != ProbeStep.check) return;
-    setState(() {
-      _checking = false;
-      if (heard == null || heard.isEmpty) return;
-      final match = _match = LineMatch(line.de, heard);
-      if (match.mostly) {
-        _mood = TutorMood.encouraging;
-        unawaited(_light.forward(from: 0));
-        unawaited(HapticFeedback.lightImpact());
-      } else {
-        _mood = TutorMood.reassuring;
-      }
-    });
   }
 
   /// "Passt": a nod, then the next line.
@@ -557,8 +474,6 @@ class _ProbeScreenState extends State<ProbeScreen>
     unawaited(_mic?.cancel());
     // Nothing recorded stays: the takes go with the scene.
     unawaited(_recorder.discard());
-    unawaited(widget.recognizer.release());
-    widget.offer?.removeListener(_offerChanged);
     unawaited(_player.dispose());
     for (final clip in _clips.values) {
       unawaited(clip.dispose());
@@ -587,21 +502,12 @@ class _ProbeScreenState extends State<ProbeScreen>
   };
 
   /// The one quiet line under the orb, and its English: what a tap does now,
-  /// or what happened (nothing heard, no microphone, the recogniser's
-  /// "Nochmal?", its moment).
+  /// or what happened (nothing heard, no microphone).
   (String, String) get _quietLine {
     final note = _note;
     return switch (_run.step) {
       ProbeStep.recording => (ProbeScreen.tapToStop, ProbeScreen.tapToStopEn),
-      ProbeStep.check when _checking => (
-        ProbeScreen.checking,
-        ProbeScreen.checkingEn,
-      ),
       ProbeStep.check when _take == null && note != null => note,
-      ProbeStep.check when _match != null && !_match!.mostly => (
-        ProbeScreen.againAsk,
-        ProbeScreen.againAskEn,
-      ),
       ProbeStep.check => (ProbeScreen.sayAgain, ProbeScreen.sayAgainEn),
       _ => note ?? (ProbeScreen.tapToSpeak, ProbeScreen.tapToSpeakEn),
     };
@@ -638,13 +544,6 @@ class _ProbeScreenState extends State<ProbeScreen>
   }
 
   Widget _band(BuildContext context) {
-    final offer = widget.offer;
-    if (!_begun && offer != null && offer.asks) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-        child: _OfferCard(offer: offer, help: widget.help),
-      );
-    }
     if (!_begun) return const SizedBox.shrink();
     final line = _run.line;
     final step = _run.step;
@@ -722,8 +621,6 @@ class _ProbeScreenState extends State<ProbeScreen>
               // Said: the whole line, to compare.
               whole: step == ProbeStep.check,
               helpLines: widget.help,
-              match: _match,
-              light: _light,
               onModel: step == ProbeStep.recording ? null : _playModel,
               onTake: step == ProbeStep.check && _take != null
                   ? () => unawaited(_playTake())
@@ -732,11 +629,6 @@ class _ProbeScreenState extends State<ProbeScreen>
           ],
           SizedBox(height: air.cardToOrb),
           if (!line.partner) ...[
-            if (widget.offer?.downloading ?? false)
-              _Quiet(
-                ProbeScreen.loading,
-                english: widget.help ? ProbeScreen.loadingEn : null,
-              ),
             _RingOfLight(
               light: _light,
               child: TutorOrb(
@@ -760,7 +652,7 @@ class _ProbeScreenState extends State<ProbeScreen>
   /// the note without a microphone).
   Widget _underTheOrb(BuildContext context, ProbeStep step, double room) {
     final (de, en) = _quietLine;
-    final fits = step == ProbeStep.check && !_checking;
+    final fits = step == ProbeStep.check;
     final air = ProbeScreen.airFor(MediaQuery.textScalerOf(context));
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -980,17 +872,13 @@ class _Before extends StatelessWidget {
 /// The learner's line as a card: as much of it as their help shows, its
 /// English where that helps; at its trailing side small round buttons, the
 /// model (a speaker), and once they have said it their own take (a play
-/// sign) before it, in a place kept for it from the start; with a
-/// recogniser, the words it heard lit, and a ring of light when most of them
-/// were.
+/// sign) before it, in a place kept for it from the start.
 class _LearnerCard extends StatelessWidget {
   const _LearnerCard({
     required this.line,
     required this.help,
     required this.helpLines,
-    required this.light,
     this.whole = false,
-    this.match,
     this.onModel,
     this.onTake,
   });
@@ -1001,8 +889,6 @@ class _LearnerCard extends StatelessWidget {
   final ProbeLine line;
   final ProbeHelp help;
   final bool helpLines;
-  final LineMatch? match;
-  final Animation<double> light;
 
   /// The model; null while the mic is open.
   final VoidCallback? onModel;
@@ -1028,7 +914,7 @@ class _LearnerCard extends StatelessWidget {
                     Semantics(
                       attributedLabel: german(shown.replaceAll('___', '…')),
                       excludeSemantics: true,
-                      child: _Lit(text: shown, match: match),
+                      child: Text(shown, style: context.text.titleMedium),
                     ),
                   if (english && line.en.isNotEmpty) HelpLine(line.en),
                 ],
@@ -1056,47 +942,6 @@ class _LearnerCard extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// A line with the words a recogniser heard lit (in the success colour,
-/// never anything red for the rest).
-class _Lit extends StatelessWidget {
-  const _Lit({required this.text, this.match});
-
-  final String text;
-  final LineMatch? match;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = context.text.titleMedium;
-    final m = match;
-    if (m == null) return Text(text, style: style);
-    final heard = {
-      for (final (w, on) in m.words)
-        if (on) w,
-    };
-    return Text.rich(
-      TextSpan(
-        children: [
-          for (final part in text.split(' ')) ...[
-            TextSpan(
-              text: part,
-              style:
-                  heard.contains(
-                    part.replaceAll(
-                      RegExp(r'[^\p{L}\p{N}]', unicode: true),
-                      '',
-                    ),
-                  )
-                  ? style?.copyWith(color: context.tutorColors.success)
-                  : style,
-            ),
-            const TextSpan(text: ' '),
-          ],
-        ],
       ),
     );
   }
@@ -1193,112 +1038,8 @@ class _ComeIn extends StatelessWidget {
   }
 }
 
-/// A quiet line of the scene's own (loading, checking): no spinner.
-class _Quiet extends StatelessWidget {
-  const _Quiet(this.text, {this.english});
-
-  final String text;
-
-  /// Its English (A0–A1); null: none.
-  final String? english;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: Space.xs),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        GermanText(
-          text,
-          textAlign: TextAlign.center,
-          style: context.text.bodySmall?.copyWith(
-            color: context.colors.onSurfaceVariant,
-          ),
-        ),
-        if (english case final english?)
-          HelpLine(english, textAlign: TextAlign.center),
-      ],
-    ),
-  );
-}
-
-/// "Mithören lassen?": recognition offered once, in plain words, before
-/// its first use: what it does, what it loads, and that the takes stay on
-/// the phone.
-class _OfferCard extends StatelessWidget {
-  const _OfferCard({required this.offer, required this.help});
-
-  final RecognitionOffer offer;
-
-  /// English under the German (A0–A1): nobody should have to guess what is
-  /// downloaded, and where their voice goes.
-  final bool help;
-
-  Widget _answer(String de, String en, VoidCallback onPressed) => TextButton(
-    onPressed: onPressed,
-    child: Semantics(
-      attributedLabel: german(de),
-      excludeSemantics: true,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [Text(de), if (help) HelpLine(en)],
-      ),
-    ),
-  );
-
-  @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    physics: const ClampingScrollPhysics(),
-    padding: const EdgeInsets.only(bottom: Space.sm),
-    child: NotebookCard(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          GermanText(
-            ProbeScreen.offerTitle,
-            style: context.text.titleMedium?.copyWith(
-              color: context.colors.onSurface,
-            ),
-          ),
-          if (help) const HelpLine(ProbeScreen.offerTitleEn),
-          const SizedBox(height: Space.xs),
-          GermanText(
-            ProbeScreen.offerLine(offer.size),
-            style: context.text.bodySmall?.copyWith(
-              color: context.colors.onSurfaceVariant,
-            ),
-          ),
-          if (help) ...[
-            const SizedBox(height: 2),
-            HelpLine(ProbeScreen.offerLineEn(offer.size)),
-          ],
-          Align(
-            alignment: Alignment.centerRight,
-            child: Wrap(
-              alignment: WrapAlignment.end,
-              children: [
-                _answer(
-                  ProbeScreen.offerNo,
-                  ProbeScreen.offerNoEn,
-                  () => unawaited(offer.decline()),
-                ),
-                _answer(
-                  ProbeScreen.offerYes,
-                  ProbeScreen.offerYesEn,
-                  () => unawaited(offer.accept()),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
-/// A ring of light that leaves the orb once, when most of a line was
-/// heard (never with reduce motion: nothing then).
+/// A ring of light that leaves the orb once, when the learner says their
+/// take fits ("Passt") (never with reduce motion: nothing then).
 class _RingOfLight extends StatelessWidget {
   const _RingOfLight({required this.light, required this.child});
 

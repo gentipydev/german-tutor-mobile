@@ -116,7 +116,7 @@ class _Takes implements TakeRecorder {
   @override
   Future<Take?> stop() async {
     unawaited(mic?.close());
-    return (play: '/tmp/take.wav', hear: '/tmp/take_16k.wav');
+    return (play: '/tmp/take.wav');
   }
 
   @override

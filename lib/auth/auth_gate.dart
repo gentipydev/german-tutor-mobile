@@ -10,7 +10,6 @@ import 'package:sensors_plus/sensors_plus.dart' show AccelerometerEvent;
 import '../course/allowance.dart';
 import '../course/probe.dart';
 import '../course/probe_audio.dart';
-import '../course/speech_model.dart';
 import '../course/station.dart';
 import '../course/sprechzeit.dart';
 import '../course/course_desk.dart';
@@ -241,8 +240,6 @@ class GateHooks {
     this.cheatSheetStore,
     this.takes,
     this.takePlayer,
-    this.recognizer,
-    this.recognition,
     this.course,
     this.today = const RulesToday(),
     this.courseStateFor,
@@ -281,15 +278,10 @@ class GateHooks {
   /// Where the device keeps a learner's Spickzettel choice.
   final ChoiceStore? cheatSheetStore;
 
-  /// Probe's microphone, the player of the learner's takes, and the
-  /// recogniser (tests: stand-ins; null: the device's, and none).
+  /// Probe's microphone and the player of the learner's takes (tests:
+  /// stand-ins; null: the device's).
   final TakeRecorder Function()? takes;
   final TakePlayer Function()? takePlayer;
-  final LineRecognizer? recognizer;
-
-  /// Probe's recognition offer (tests: a stand-in); null: the device's
-  /// store and Whisper tiny.
-  final RecognitionOffer? recognition;
 
   /// Who gets the course (tests); null: as the backend said with the
   /// start-up call.
@@ -450,12 +442,6 @@ class _AuthGateState extends State<AuthGate> {
   /// are back ([MenuMoment]).
   Map<String, Set<Station>>? _doneBefore;
   MenuMoment? _moment;
-
-  /// Recognition in Probe: offered once, kept on the device, the model
-  /// downloaded on the learner's yes (never bundled).
-  late final RecognitionOffer _recognition =
-      widget.hooks.recognition ??
-      RecognitionOffer(store: DeviceChoiceStore(), model: WhisperTiny());
 
   /// The learner's level, for the mic page's English: their onboarding
   /// answer, or the backend's.
@@ -1605,14 +1591,6 @@ class _AuthGateState extends State<AuthGate> {
             store: _settingsStore!,
             cheatSheet: _cheatSheetFor(_settingsStore!.ownerId),
             cheatSheetSource: const LevelCheatSheet(),
-            // (Where there is a Probe: the course, and a tutor who has
-            // recorded its lines.)
-            recognition:
-                _course &&
-                    _deskFor(_settingsStore!.ownerId).units
-                        .any((unit) => unit.hasProbe)
-                ? _recognition
-                : null,
             onClose: _closeSettings,
             onSwitchTutor: choice == null ? null : _openChoice,
             onSignOut: _signOut,
@@ -1629,9 +1607,6 @@ class _AuthGateState extends State<AuthGate> {
               voice: widget.hooks.voice,
               recorder: widget.hooks.takes,
               player: widget.hooks.takePlayer,
-              recognizer:
-                  widget.hooks.recognizer ?? OfflineRecognizer(_recognition),
-              offer: _recognition,
               onRehearsed: () => unawaited(
                 _topicsStore?.stationDone(script.topicId, Station.probe),
               ),

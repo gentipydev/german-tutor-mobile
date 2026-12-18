@@ -1,9 +1,9 @@
 // The course, phase 3: Probe, a unit's dialogue spoken with the tutor from
 // recordings. Its script (Emma's learners only, until Nico's recordings
-// come), the help by level, the run through it, how what was said is
-// matched, and the page end to end with stand-ins: the tutor's lines, the
-// learner's takes (the way without recognition, and with), a second round,
-// and nothing recorded kept.
+// come), the help by level, the run through it, the takes, and the page end
+// to end with stand-ins: the tutor's lines, the learner's takes (heard
+// beside the model, rated by the learner), a second round, and nothing
+// recorded kept.
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
@@ -13,8 +13,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/course/probe.dart';
 import 'package:german_tutor_mobile/course/probe_audio.dart';
-import 'package:german_tutor_mobile/course/speech_model.dart';
-import 'package:german_tutor_mobile/tutors/tutor_choice.dart';
 import 'package:german_tutor_mobile/live/mic_check.dart';
 import 'package:german_tutor_mobile/live/viseme_track.dart';
 import 'package:german_tutor_mobile/live/voice_clip.dart';
@@ -29,7 +27,6 @@ import 'package:german_tutor_mobile/widgets/tutor_lip_sync.dart';
 import 'package:german_tutor_mobile/widgets/tutor_orb.dart';
 import 'package:german_tutor_mobile/widgets/tutor_presence.dart';
 // ignore: implementation_imports
-import 'package:whisper_ggml/src/whisper_wav.dart' show isWhisperWav;
 
 import '../topics/fake_topics.dart';
 import 'fake_sound.dart';
@@ -85,7 +82,7 @@ class _Takes implements TakeRecorder {
   Future<Take?> stop() async {
     asked.add('stop');
     unawaited(mic?.close());
-    return (play: '/tmp/take.wav', hear: '/tmp/take_16k.wav');
+    return (play: '/tmp/take.wav');
   }
 
   @override
@@ -117,43 +114,6 @@ TopicDetail _detail(String id) => TopicDetail.fromJson(detailJson(id));
 /// The card's round buttons (2026-12-18): their take, and the model.
 Finder _take() => find.byKey(const ValueKey('probe-take'));
 Finder _model() => find.byKey(const ValueKey('probe-model'));
-
-/// The speech model, as a test has it: present or not, what it hears.
-class _Model implements SpeechModel {
-  _Model({this.here = false, this.heard});
-
-  bool here;
-  String? heard;
-  int downloads = 0, released = 0;
-  final prompts = <String>[];
-
-  @override
-  int get bytes => 77691713;
-  @override
-  Future<bool> present() async => here;
-  @override
-  Future<void> download() async {
-    downloads++;
-    here = true;
-  }
-
-  @override
-  Future<String?> transcribe(String wav, {required String prompt}) async {
-    prompts.add(prompt);
-    return heard;
-  }
-
-  @override
-  Future<void> release() async => released++;
-}
-
-class _Store implements ChoiceStore {
-  final values = <String, String>{};
-  @override
-  Future<String?> read(String key) async => values[key];
-  @override
-  Future<void> write(String key, String value) async => values[key] = value;
-}
 
 void main() {
   group('the script', () {
@@ -232,55 +192,13 @@ void main() {
     });
   });
 
-  group('what was said', () {
-    test(
-      'most of the content words: it fits; the small ones don\'t decide',
-      () {
-        final m = LineMatch(
-          'Ich hätte gern vier Brötchen, bitte.',
-          'ich hätte gerne vier brötchen',
-        );
-        expect(m.mostly, isTrue);
-        expect(m.words.where((w) => w.$2).map((w) => w.$1), [
-          'Ich',
-          'hätte',
-          'gern',
-          'vier',
-          'Brötchen',
-        ]);
-        expect(
-          LineMatch('Kann ich mit Karte bezahlen?', 'ich mit').mostly,
-          isFalse,
-        );
-      },
-    );
-
-    test('no recognition is the default, and never leaves the phone', () async {
-      const none = NoRecognizer();
-      expect(await none.available(), isFalse);
-      expect(none.leavesPhone, isFalse);
-    });
-
+  group('the takes', () {
     test('a take is a WAV of what was heard', () {
       final wav = PcmTakeRecorder.wavOf(Uint8List(480), 24000);
       expect(String.fromCharCodes(wav.sublist(0, 4)), 'RIFF');
       expect(String.fromCharCodes(wav.sublist(8, 12)), 'WAVE');
       expect(wav.length, 44 + 480);
       expect(ByteData.sublistView(wav).getUint32(24, Endian.little), 24000);
-    });
-
-    test('a take needs no converting for the recogniser (the app has no '
-        'FFmpeg: packages/no_ffmpeg)', () async {
-      final dir = await Directory.systemTemp.createTemp('probe');
-      addTearDown(() => dir.delete(recursive: true));
-      final hear = File('${dir.path}/take_16k.wav');
-      await hear.writeAsBytes(
-        PcmTakeRecorder.wavOf(
-          PcmTakeRecorder.resample(Uint8List(48000), 24000, 16000),
-          16000,
-        ),
-      );
-      expect(await isWhisperWav(hear), isTrue);
     });
 
     test('discarding deletes every take of the scene', () async {
@@ -302,7 +220,6 @@ void main() {
       WidgetTester tester, {
       String unit = 'baecker',
       bool help = true,
-      RecognitionOffer? offer,
     }) async {
       useSound(clips: FakeUnitClips());
       _SilentVoice.played.clear();
@@ -328,10 +245,6 @@ void main() {
               script: script,
               help: help,
               voice: _voice,
-              offer: offer,
-              recognizer: offer == null
-                  ? const NoRecognizer()
-                  : OfflineRecognizer(offer),
               recorder: () => takes,
               player: () => player,
               onRehearsed: () => rehearsed++,
@@ -499,55 +412,6 @@ void main() {
       expect(left, 1);
       expect(takes.asked.last, 'discard');
     });
-    testWidgets('on the page: the offer before the first line, then the words '
-        'heard light up', (tester) async {
-      final model = _Model(here: true, heard: 'Guten Morgen');
-      final offer = RecognitionOffer(store: _Store(), model: model);
-      await open(tester, offer: offer);
-      await wait(tester, 300);
-      // Asked once, before the scene: nothing plays until it is answered.
-      expect(find.text(ProbeScreen.offerTitle), findsOneWidget);
-      // In English too (A0–A1): what is downloaded, where the voice stays.
-      expect(find.text(ProbeScreen.offerLineEn('78 MB')), findsOneWidget);
-      // As tall as its words, not the whole room under the tutor.
-      expect(
-        tester
-            .getSize(
-              find.ancestor(
-                of: find.text(ProbeScreen.offerTitle),
-                matching: find.byType(NotebookCard),
-              ),
-            )
-            .height,
-        lessThan(330),
-      );
-      expect(_SilentVoice.played, isEmpty);
-      await tester.tap(find.text(ProbeScreen.offerYes));
-      await wait(tester, 3700);
-      expect(find.text(ProbeScreen.offerTitle), findsNothing);
-      expect(_SilentVoice.played, isNotEmpty);
-      await tester.tap(find.byType(TutorOrb));
-      await wait(tester, 100);
-      takes.speak();
-      await wait(tester, 300);
-      // Only two of the line's words: the gentle "Nochmal?", never a "wrong".
-      expect(
-        model.prompts.single,
-        'Guten Morgen! Ich hätte gern vier Brötchen, bitte.',
-      );
-      expect(find.text(ProbeScreen.againAsk), findsOneWidget);
-      expect(find.textContaining('falsch'), findsNothing);
-      model.heard = 'Guten Morgen! Ich hätte gern vier Brötchen, bitte.';
-      // Once more: a tap on the orb.
-      await tester.tap(find.byType(TutorOrb));
-      await wait(tester, 100);
-      takes.speak();
-      await wait(tester, 300);
-      expect(find.text(ProbeScreen.sayAgain), findsOneWidget);
-      expect(find.text(ProbeScreen.againAsk), findsNothing);
-      expect(find.text(ProbeScreen.fits), findsOneWidget);
-    });
-
     group('what is on the page, step by step (2026-12-18)', () {
       /// The texts of the controls that went: none of them is anywhere.
       void expectNoneOfTheOld(WidgetTester tester) {
@@ -692,52 +556,6 @@ void main() {
         expect(orb.top - card.bottom, greaterThanOrEqualTo(Space.lg));
         expect(line.top - orb.bottom, greaterThanOrEqualTo(Space.sm));
       });
-    });
-  });
-
-  group('recognition', () {
-    test('offered once: a yes brings the model, a no is kept', () async {
-      final store = _Store();
-      final model = _Model();
-      final offer = RecognitionOffer(store: store, model: model);
-      await offer.load();
-      expect(offer.asks, isTrue);
-      expect(offer.size, '78 MB');
-      await offer.accept();
-      expect(
-        (model.downloads, offer.ready, store.values[RecognitionOffer.key]),
-        (1, true, 'on'),
-      );
-      final again = RecognitionOffer(store: store, model: model);
-      await again.load();
-      expect(again.asks, isFalse);
-      final no = RecognitionOffer(store: _Store(), model: _Model());
-      await no.load();
-      await no.decline();
-      expect((no.asks, no.ready), (false, false));
-    });
-
-    test('it reads the take on the phone, told the line', () async {
-      final model = _Model(here: true, heard: 'Mit Karte, bitte.');
-      final offer = RecognitionOffer(
-        store: _Store()..values[RecognitionOffer.key] = 'on',
-        model: model,
-      );
-      await offer.load();
-      final r = OfflineRecognizer(offer);
-      expect(r.leavesPhone, isFalse);
-      expect(
-        await r.hear('/tmp/t.wav', expected: 'Mit Karte, bitte.'),
-        'Mit Karte, bitte.',
-      );
-      expect(model.prompts, ['Mit Karte, bitte.']);
-      await r.release();
-      expect(model.released, 1);
-    });
-
-    test('a take\'s second file is 16 kHz', () {
-      final pcm = Uint8List(24000 * 2); // one second at 24 kHz
-      expect(PcmTakeRecorder.resample(pcm, 24000, 16000).length, 16000 * 2);
     });
   });
 }

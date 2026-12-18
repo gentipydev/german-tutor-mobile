@@ -10,9 +10,9 @@ import 'package:record/record.dart';
 import '../live/mic_check.dart';
 import '../live/voice_clip.dart';
 
-/// One take: the file to play back (as recorded, 24 kHz) and the file a
-/// recogniser reads (16 kHz mono WAV). Both on the phone only.
-typedef Take = ({String play, String hear});
+/// One take: the file to play back (as recorded, 24 kHz mono WAV), on the
+/// phone only.
+typedef Take = ({String play});
 
 /// The learner's takes in Probe (the course, phase 3): each line they say,
 /// recorded on the phone so they can hear it beside the model. A take never
@@ -103,14 +103,9 @@ class PcmTakeRecorder implements TakeRecorder {
       final dir = await _folder();
       final n = _n++;
       final play = File('${dir.path}/probe_take_$n.wav');
-      final hear = File('${dir.path}/probe_take_${n}_16k.wav');
-      _files.addAll([play, hear]);
+      _files.add(play);
       await play.writeAsBytes(wavOf(pcm, rate), flush: true);
-      await hear.writeAsBytes(
-        wavOf(resample(pcm, rate, 16000), 16000),
-        flush: true,
-      );
-      return (play: play.path, hear: hear.path);
+      return (play: play.path);
     } catch (e) {
       debugPrint('PcmTakeRecorder: the take could not be kept: $e');
       return null;
@@ -153,23 +148,6 @@ class PcmTakeRecorder implements TakeRecorder {
         debugPrint('PcmTakeRecorder: restoring the clip sound: $e');
       }
     }
-  }
-
-  /// Mono PCM16 little-endian [pcm] from [from] Hz to [to] Hz (linear).
-  static Uint8List resample(Uint8List pcm, int from, int to) {
-    final input = ByteData.sublistView(pcm);
-    final n = pcm.length ~/ 2;
-    final m = n * to ~/ from;
-    final out = ByteData(m * 2);
-    for (var i = 0; i < m; i++) {
-      final x = i * from / to;
-      final a = x.floor().clamp(0, n - 1), b = (a + 1).clamp(0, n - 1);
-      final t = x - a;
-      final va = input.getInt16(a * 2, Endian.little);
-      final vb = input.getInt16(b * 2, Endian.little);
-      out.setInt16(i * 2, (va + (vb - va) * t).round(), Endian.little);
-    }
-    return out.buffer.asUint8List();
   }
 
   /// Mono PCM16 little-endian [pcm] at [rate] as a WAV file's bytes.
@@ -249,122 +227,5 @@ class DeviceTakePlayer implements TakePlayer {
     await stop();
     await _player?.dispose();
     _player = null;
-  }
-}
-
-/// Checking what the learner said (the course, phase 3): one interface,
-/// with "no recognition" ([NoRecognizer]) as its fallback and default. A
-/// recogniser never blocks the scene: it is off when unavailable or
-/// declined, and the learner then hears their own take beside the model
-/// and says themselves whether it fits ("Passt", "Nochmal").
-///
-/// It reads a take already recorded ([Take.hear]), so the mic has one user
-/// only, and it is told the line the learner tried to say ([expected]).
-abstract interface class LineRecognizer {
-  /// Whether it can check a take now: ready on the phone, and wanted.
-  Future<bool> available();
-
-  /// What it heard in [take] (a 16 kHz mono WAV on the phone); null if it
-  /// couldn't say.
-  Future<String?> hear(String take, {required String expected});
-
-  /// Whether what it hears leaves the phone (a platform recogniser that may
-  /// send audio to its maker's servers); false: on the phone only.
-  bool get leavesPhone;
-
-  /// Lets go of what it holds in memory (after a scene).
-  Future<void> release();
-}
-
-/// No recognition: the scene's own way (record, compare, rate).
-class NoRecognizer implements LineRecognizer {
-  const NoRecognizer();
-
-  @override
-  Future<bool> available() async => false;
-
-  @override
-  Future<String?> hear(String take, {required String expected}) async => null;
-
-  @override
-  bool get leavesPhone => false;
-
-  @override
-  Future<void> release() async {}
-}
-
-/// How much of a line a learner said, by its words (no score is ever
-/// shown): which of the line's words were heard, and whether most of its
-/// content words were.
-class LineMatch {
-  LineMatch(this.line, String heard)
-    : heard = {for (final w in _words(heard)) _fold(w)};
-
-  final String line;
-  final Set<String> heard;
-
-  static final _word = RegExp(r"[\p{L}\p{N}]+(?:['’][\p{L}]+)*", unicode: true);
-
-  /// Short function words, which don't decide whether a line was said.
-  static const _small = {
-    'ich',
-    'du',
-    'er',
-    'sie',
-    'es',
-    'wir',
-    'ihr',
-    'der',
-    'die',
-    'das',
-    'den',
-    'dem',
-    'des',
-    'ein',
-    'eine',
-    'einen',
-    'und',
-    'oder',
-    'ja',
-    'nein',
-    'zu',
-    'in',
-    'im',
-    'am',
-    'an',
-    'auf',
-    'mit',
-    'bitte',
-    'danke',
-    'mir',
-    'mich',
-  };
-
-  static List<String> _words(String text) => [
-    for (final m in _word.allMatches(text)) m.group(0)!,
-  ];
-
-  static String _fold(String w) {
-    final s = w.toLowerCase().replaceAll('ß', 'ss');
-    return s.length > 3 && s.endsWith('e') ? s.substring(0, s.length - 1) : s;
-  }
-
-  /// The line's words, each with whether it was heard (for lighting them).
-  List<(String, bool)> get words => [
-    for (final w in _words(line)) (w, heard.contains(_fold(w))),
-  ];
-
-  /// Whether most of its content words were heard (two thirds or more).
-  bool get mostly {
-    final content = [
-      for (final w in _words(line))
-        if (!_small.contains(w.toLowerCase())) _fold(w),
-    ];
-    final wanted = content.isEmpty
-        ? [for (final w in _words(line)) _fold(w)]
-        : content;
-    if (wanted.isEmpty) return false;
-    final got = wanted.where(heard.contains).length;
-    return got * 3 >= wanted.length * 2;
   }
 }

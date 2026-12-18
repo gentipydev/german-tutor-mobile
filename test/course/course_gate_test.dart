@@ -22,10 +22,8 @@ import 'package:german_tutor_mobile/screens/level_check_screen.dart';
 import 'package:german_tutor_mobile/screens/review_screen.dart';
 import 'package:german_tutor_mobile/widgets/course/level_check_card.dart';
 import 'package:german_tutor_mobile/course/probe_audio.dart';
-import 'package:german_tutor_mobile/course/speech_model.dart';
 import 'package:german_tutor_mobile/live/mic_check.dart';
 import 'package:german_tutor_mobile/screens/probe_screen.dart';
-import 'package:german_tutor_mobile/tutors/tutor_choice.dart';
 import 'package:german_tutor_mobile/widgets/tutor_orb.dart';
 import 'package:german_tutor_mobile/widgets/topics/finish_view.dart';
 import 'package:german_tutor_mobile/data/app_data.dart';
@@ -121,7 +119,7 @@ class _Takes implements TakeRecorder {
   @override
   Future<Take?> stop() async {
     unawaited(mic?.close());
-    return (play: '/tmp/take.wav', hear: '/tmp/take_16k.wav');
+    return (play: '/tmp/take.wav');
   }
 
   @override
@@ -144,28 +142,6 @@ class _NoPlayer implements TakePlayer {
   Future<void> stop() async {}
   @override
   Future<void> dispose() async {}
-}
-
-/// Recognition already declined on this phone: the scene starts at once.
-class _Declined implements ChoiceStore {
-  @override
-  Future<String?> read(String key) async => 'off';
-  @override
-  Future<void> write(String key, String value) async {}
-}
-
-class _NoModel implements SpeechModel {
-  @override
-  int get bytes => 1;
-  @override
-  Future<bool> present() async => false;
-  @override
-  Future<void> download() async {}
-  @override
-  Future<String?> transcribe(String wav, {required String prompt}) async =>
-      null;
-  @override
-  Future<void> release() async {}
 }
 
 VoiceClip _voice(String asset, TutorLipSync lipSync, {VisemeTrack? track}) =>
@@ -363,7 +339,6 @@ Future<_Run> _start(
   void Function(FakeTopics source)? topics,
   FakeCourseState? state,
   TakeRecorder Function()? takes,
-  RecognitionOffer? recognition,
 }) async {
   tester.view.physicalSize = const Size(440, 956) * 3;
   tester.view.devicePixelRatio = 3;
@@ -395,7 +370,6 @@ Future<_Run> _start(
           voice: _voice,
           takes: takes,
           takePlayer: takes == null ? null : _NoPlayer.new,
-          recognition: recognition,
           tiltEvents: const Stream.empty(),
           clock: () => DateTime(2026, 12, 17, 14),
           mic: _Mic(),
@@ -1133,7 +1107,6 @@ void main() {
         course: _a0a2,
         topics: (source) => source.stations['baecker'] = steps,
         takes: () => takes,
-        recognition: RecognitionOffer(store: _Declined(), model: _NoModel()),
       );
       await _launch(tester);
       await tester.tap(_card('Heute'));

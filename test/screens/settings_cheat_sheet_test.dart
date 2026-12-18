@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/cheatsheet/cheat_sheet_prefs.dart';
 import 'package:german_tutor_mobile/cheatsheet/level_cheat_sheet.dart';
-import 'package:german_tutor_mobile/course/speech_model.dart';
 import 'package:german_tutor_mobile/screens/settings_screen.dart';
 import 'package:german_tutor_mobile/settings/learner_settings.dart';
 import 'package:german_tutor_mobile/settings/settings_store.dart';
@@ -54,7 +53,6 @@ Future<void> _open(
   WidgetTester tester, {
   String level = 'A1',
   CheatSheetPrefs? prefs,
-  RecognitionOffer? recognition,
   Tutor? tutor,
   Brightness brightness = Brightness.light,
 }) async {
@@ -81,7 +79,6 @@ Future<void> _open(
           onClose: () {},
           cheatSheet: prefs,
           cheatSheetSource: const LevelCheatSheet(),
-          recognition: recognition,
         ),
       ),
     ),
@@ -109,72 +106,11 @@ CheatSheetPrefs _prefs(MemoryStore store) {
   return prefs;
 }
 
-/// The speech model, as a test has it: what was downloaded.
-class _Model implements SpeechModel {
-  bool here = false;
-  int downloads = 0;
-
-  @override
-  int get bytes => 77691713;
-  @override
-  Future<bool> present() async => here;
-  @override
-  Future<void> download() async {
-    downloads++;
-    here = true;
-  }
-
-  @override
-  Future<String?> transcribe(String wav, {required String prompt}) async =>
-      null;
-  @override
-  Future<void> release() async {}
-}
-
-Finder get _listens => find.byWidgetPredicate(
-  (w) => w is SettingRow && w.label == SettingsScreen.recognitionLabel,
-);
-
 // "Spickzettel im Gespräch" on the settings page. Until 2026-12-17 the row
 // was "Aufwärmen vor Gesprächen" (the warm-up before a call, which went):
 // the same place, the same three choices, the same value on the device
 // (`warmup.<id>.on`), so what a learner chose there holds.
 void main() {
-  group('"Mithören in der Probe" (the course, phase 5)', () {
-    testWidgets('not before Probe has asked: Probe explains it first', (
-      tester,
-    ) async {
-      final offer = RecognitionOffer(store: MemoryStore(), model: _Model());
-      addTearDown(offer.dispose);
-      await _open(tester, recognition: offer);
-      expect(_listens, findsNothing);
-    });
-
-    testWidgets('declined there, it can be turned on here: the model comes '
-        'then, and the choice is kept', (tester) async {
-      final store = MemoryStore();
-      await store.write(RecognitionOffer.key, 'off');
-      final model = _Model();
-      final offer = RecognitionOffer(store: store, model: model);
-      addTearDown(offer.dispose);
-      await _open(tester, recognition: offer);
-      expect(tester.widget<SettingRow>(_listens).value, SettingsScreen.off);
-      expect(model.downloads, 0);
-
-      await tester.ensureVisible(_listens);
-      await tester.pump();
-      await tester.tap(find.text(SettingsScreen.recognitionLabel));
-      await _settle(tester, 900);
-      // What it costs is said before it is chosen.
-      await tester.tap(find.text('An · 78 MB'));
-      await _settle(tester);
-      expect(offer.ready, isTrue);
-      expect(model.downloads, 1);
-      expect(await store.read(RecognitionOffer.key), 'on');
-      expect(tester.widget<SettingRow>(_listens).value, SettingsScreen.on);
-    });
-  });
-
   testWidgets('without its prefs, no such row: the page as it was', (
     tester,
   ) async {

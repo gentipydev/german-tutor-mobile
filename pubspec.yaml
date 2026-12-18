@@ -32,13 +32,6 @@ dependencies:
   # Who teaches, remembered on the device (lib/tutors/tutor_choice.dart).
   shared_preferences: ^2.5.6
   supabase_flutter: ^2.18.3
-  whisper_ggml: ^2.14.1
-
-# whisper_ggml (Probe's recogniser) brings FFmpeg to convert audio; Probe's
-# takes need no converting, so a stand-in without it takes its place.
-dependency_overrides:
-  ffmpeg_kit_flutter_new_min:
-    path: packages/no_ffmpeg
 
 dev_dependencies:
   flutter_test:
