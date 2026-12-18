@@ -652,20 +652,24 @@ class _DialogueStepViewState extends State<DialogueStepView>
       duration: _motion(TopicTiming.away),
       child: ExcludeSemantics(
         excluding: !shown,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            GermanText(
-              DialogueStepView.you,
-              style: context.text.labelMedium?.copyWith(
-                color: context.colors.onSurfaceVariant,
+        // Its own node, read once (not merged into the step's heading).
+        child: Semantics(
+          container: true,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              GermanText(
+                DialogueStepView.you,
+                style: context.text.labelMedium?.copyWith(
+                  color: context.colors.onSurfaceVariant,
+                ),
               ),
-            ),
-            if (widget.help) ...[
-              const SizedBox(width: Space.xs),
-              const HelpLine('· ${DialogueStepView.youEn}'),
+              if (widget.help) ...[
+                const SizedBox(width: Space.xs),
+                const HelpLine('· ${DialogueStepView.youEn}'),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     ),
