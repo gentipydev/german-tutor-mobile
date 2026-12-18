@@ -400,17 +400,21 @@ void main() {
       expect(light(), 1);
     });
 
-    // (No "Weiter" on the words step since 2026-12-17: the learner swipes
-    // on, or taps a dot of the pill. This was '"Weiter" goes on at any
-    // time'.)
-    testWidgets('no "Weiter": the step itself never goes on', (tester) async {
+    // ("Weiter" is back since 2026-12-18, when the steps stopped following
+    // a finger; from 2026-12-17 the learner swiped on. This was 'no
+    // "Weiter": the step itself never goes on'.)
+    testWidgets('"Weiter" goes on at any time, there from the start; the '
+        'step never goes on by itself, and not while a plate is open', (
+      tester,
+    ) async {
       final run = await open(tester);
-      expect(find.byType(ContinueButton), findsNothing);
-      expect(find.text('Weiter'), findsNothing);
-      // Opening every word and closing the plate doesn't go on either.
+      expect(find.byType(ContinueButton).hitTestable(), findsOneWidget);
+      // Opening every word and closing the plate doesn't go on by itself.
       await tester.tap(find.text('Kuchen'));
       await tester.pump();
       await frames(tester, 900);
+      // Under the open plate: no way to it.
+      expect(find.byType(ContinueButton).hitTestable(), findsNothing);
       for (var i = 1; i < words.words.length; i++) {
         await tester.tap(find.byIcon(Icons.chevron_right_rounded));
         await tester.pump();
@@ -419,8 +423,10 @@ void main() {
       await tester.tap(find.byIcon(Icons.close_rounded));
       await tester.pump();
       await frames(tester, 2400);
-      expect(find.byType(ContinueButton), findsNothing);
       expect(run.nexts, isEmpty);
+      await tester.tap(find.byType(ContinueButton));
+      await tester.pump();
+      expect(run.nexts, hasLength(1));
     });
   });
 

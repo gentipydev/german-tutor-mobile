@@ -1,12 +1,13 @@
 /// What this phone has already shown the learner, so a small moment plays
-/// once: the check that draws itself on a finished topic's card, and the
-/// one-time peek of the next step. The learner's own, kept on the phone
-/// (wiped with them), never sent.
+/// once: the check that draws itself on a finished topic's card. The
+/// learner's own, kept on the phone (wiped with them), never sent.
 abstract interface class LocalMarks {
   /// The topics whose check has been drawn.
   Set<String> get checksShown;
 
-  /// Whether the next step has peeked in once.
+  /// Whether the next step has peeked in once (a training's one-time peek,
+  /// gone since 2026-12-18 with the swipe between steps: the mark is kept
+  /// as the phone has it, and no longer read).
   bool get peeked;
 
   Future<void> showChecks(Iterable<String> ids);

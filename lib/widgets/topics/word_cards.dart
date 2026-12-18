@@ -10,6 +10,7 @@ import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../../topics/topic_models.dart';
 import '../answer_chip.dart';
+import '../continue_button.dart';
 import '../light.dart';
 import '../notebook/notebook_parts.dart';
 import '../spoken_language.dart';
@@ -91,10 +92,13 @@ class PlateItem {
 ///
 /// An opened word keeps a small finished drawing in its tile's corner, so
 /// the grid fills with drawings as the learner explores; once all are
-/// opened, one ring of light passes over the grid. There is no "Weiter"
-/// here (2026-12-17): the learner moves on by swiping, or by a dot of the
-/// progress pill. With reduce motion nothing grows or draws in: everything
-/// is there at once.
+/// opened, one ring of light passes over the grid. With reduce motion
+/// nothing grows or draws in: everything is there at once.
+///
+/// "Weiter" (back on 2026-12-18, when the steps stopped following a finger;
+/// away from 2026-12-17): the usual way on, where every step has it, there
+/// from the start. The tiles end above it, never under it; while a word's
+/// plate is open it fades with the grid and takes no tap.
 ///
 /// (No "Merken" any more, here or on Fertig: a finished topic's words go
 /// into the notebook by themselves.)
@@ -367,25 +371,48 @@ class _WordsStepViewState extends State<WordsStepView>
                       Opacity(opacity: 1 - 0.78 * _grown.value, child: child),
                   child: ExcludeSemantics(
                     excluding: _at != null,
-                    child: _grid(context, one),
-                  ),
-                ),
-              ),
-              // All opened: one ring of light passes over the grid.
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: RepaintBoundary(
-                    child: CustomPaint(
-                      painter: LightWavePainter(
-                        progress: _wave,
-                        color: context.tutorColors.success,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: Stack(
+                            children: [
+                              Positioned.fill(child: _grid(context, one)),
+                              // All opened: one ring of light passes over the
+                              // grid.
+                              Positioned.fill(
+                                child: IgnorePointer(
+                                  child: RepaintBoundary(
+                                    child: CustomPaint(
+                                      painter: LightWavePainter(
+                                        progress: _wave,
+                                        color: context.tutorColors.success,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.only(
+                            top: Space.sm,
+                            bottom: Space.md,
+                          ),
+                          child: Center(
+                            child: ContinueButton(
+                              onPressed: widget.cues.onNext,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
               ),
               if (_at != null) ...[
-                // A tap outside closes it.
+                // A tap outside closes it ("Weiter" under it too).
                 Positioned.fill(
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
@@ -398,7 +425,6 @@ class _WordsStepViewState extends State<WordsStepView>
             ],
           ),
         ),
-        const SizedBox(height: Space.md),
       ],
     );
   }
@@ -498,8 +524,14 @@ class _WordsStepViewState extends State<WordsStepView>
     );
   }
 
-  /// The plate on its way out of its tile (or back), or there.
-  Widget _plate(BuildContext context) => Positioned.fill(
+  /// The plate on its way out of its tile (or back), or there: in the room
+  /// the grid had before "Weiter" came back under it (the page less its
+  /// bottom margin), so it opens where it always has.
+  Widget _plate(BuildContext context) => Positioned(
+    left: 0,
+    top: 0,
+    right: 0,
+    bottom: Space.md,
     child: LayoutBuilder(
       builder: (context, constraints) {
         final area = Offset.zero & constraints.biggest;

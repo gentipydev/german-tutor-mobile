@@ -157,9 +157,10 @@ void main() {
     await frames(tester, 2000);
     await tester.tap(find.text('Beim Bäcker'));
     await frames(tester, 2000);
-    // On to the dialogue, then "×". (No "Weiter" on the words step since
-    // 2026-12-17: swipe on.)
-    await swipeStep(tester);
+    // On to the dialogue by the words' "Weiter" (back since 2026-12-18),
+    // then "×".
+    await tester.tap(weiter());
+    await tester.pump();
     await frames(tester, 1200);
     expect(find.byType(DialogueStepView), findsOneWidget);
     final dialogue = tester.state(find.byType(DialogueStepView));

@@ -34,12 +34,18 @@ import 'word_cards.dart';
 /// progress pill (the placement check's dots), its drawing and title at the
 /// top.
 ///
-/// Round 2 (2026-12-16): the learner swipes between the steps freely (the
-/// one settling curve, no bounce) or taps a dot of the pill to go there.
+/// Moving between the steps (2026-12-18): the pages never follow a finger.
+/// A step is left by its "Weiter" (the words and the expressions have one
+/// again), by itself after a right answer, by a dot of the pill (any step,
+/// forward too: skipping stays possible, on purpose), by Fertig's "Zurück zu
+/// den Schritten", or by back. Once Fertig has been reached in a go, a small
+/// flag after the dots leads back to it in one tap, so a learner sent back
+/// to a skipped step never has to walk through the later ones again.
+///
 /// Each step keeps its state for the visit: one left halfway shows as it was
 /// left, a dialogue resumes where it stopped, and its entrance plays once.
-/// Skipping is fine (practice, not a test): a skipped step's dot stays open
-/// and its questions count as not answered ([TopicRun]).
+/// A skipped step's dot stays open and its questions count as not answered
+/// ([TopicRun]).
 ///
 /// The go's result is sent to the store once ([TopicStore.finished]): at
 /// once when Fertig shows a go with every step done; else when the go ends
@@ -59,11 +65,9 @@ import 'word_cards.dart';
 /// done, never for half a unit: leaving from Fertig with steps open keeps
 /// the go, to be finished another time. "Nochmal" starts the unit afresh.
 ///
-/// The first step (the words, the expressions) has no "Weiter"
-/// (2026-12-17): the learner swipes on, or taps a dot. On the first topic
-/// a learner ever opens ([peek]) the next step peeks in from the right
-/// edge once, a few points, and settles back, to show there is more: never
-/// again ([onPeeked]), and never with reduce motion.
+/// (From 2026-12-16 to 2026-12-18 the learner swiped between the steps, and
+/// the next step peeked in once on a learner's first topic, to show there
+/// was more; both are gone.)
 class TrainingView extends StatefulWidget {
   const TrainingView({
     super.key,
@@ -76,8 +80,6 @@ class TrainingView extends StatefulWidget {
     this.shown,
     this.firstStep = 0,
     this.course = false,
-    this.peek = false,
-    this.onPeeked,
     this.tutorName,
     this.tutorId,
     this.onDiscuss,
@@ -114,19 +116,6 @@ class TrainingView extends StatefulWidget {
   /// The topic is a unit of the course, for a learner who gets the course:
   /// its go is kept between visits and opens at the next step to do.
   final bool course;
-
-  /// The next step peeks in once, a moment after the first is on the page.
-  final bool peek;
-
-  /// The peek is over, played or not needed (the learner moved on by
-  /// themselves): it isn't offered again.
-  final VoidCallback? onPeeked;
-
-  /// How long after the first step is shown, how far, and how long each way.
-  static const peekAfter = Duration(milliseconds: 1600);
-  static const peekBy = 28.0;
-  static const peekOut = Duration(milliseconds: 380);
-  static const peekBack = Duration(milliseconds: 520);
 
   /// Who "Diskutier es live mit …" names, on a preparation's Fertig.
   final String? tutorName;
@@ -181,10 +170,6 @@ class _TrainingViewState extends State<TrainingView>
 
   /// The learner's results before this go reached Fertig.
   TopicProgress? _before;
-
-  /// The one-time peek: armed once the first step is shown.
-  Timer? _peekTimer;
-  bool _peekArmed = false, _peekWaits = false;
 
   TopicDetail get _detail => widget.detail;
   List<TopicStep> get _steps => _detail.steps;
@@ -345,7 +330,6 @@ class _TrainingViewState extends State<TrainingView>
     scheduleMicrotask(_sendIfReached);
     WidgetsBinding.instance.removeObserver(this);
     widget.shown?.removeListener(_shownChanged);
-    _peekTimer?.cancel();
     _pages.dispose();
     _fade.dispose();
     super.dispose();
@@ -364,11 +348,11 @@ class _TrainingViewState extends State<TrainingView>
         setState(() => _run.show(i));
       }
       _note();
-      if (i == 0) _armPeek();
       return;
     }
     _note();
     if (!_reachedEnd) {
+      // (From now on in this go the flag after the dots leads back here.)
       _reachedEnd = true;
       // (A unit's go sent before Fertig showed it isn't measured against
       // itself.)
@@ -442,59 +426,6 @@ class _TrainingViewState extends State<TrainingView>
     widget.onDiscuss?.call(_detail.topic);
   }
 
-  // ---- The one-time peek -----------------------------------------------------------
-
-  void _armPeek() {
-    if (!widget.peek || _peekArmed || _steps.length < 2) return;
-    _peekArmed = true;
-    // Looked up after this frame: the first visit can come from initState.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (context.reduceMotion) return;
-      _peekTimer = Timer(TrainingView.peekAfter, _peekNow);
-    });
-  }
-
-  /// The next step shows a few points of itself at the right edge, then
-  /// settles back. Not over a word's plate (it waits for it to close); not
-  /// needed once the learner has moved on by themselves.
-  Future<void> _peekNow() async {
-    if (!mounted) return;
-    if (_modal) {
-      _peekWaits = true;
-      return;
-    }
-    widget.onPeeked?.call();
-    if (_page != 0 || _jumping || !_pages.hasClients) return;
-    final position = _pages.position;
-    if (position.pixels != 0 || position.isScrollingNotifier.value) return;
-    await _peekTo(TrainingView.peekBy, TrainingView.peekOut);
-    if (!mounted || !_pages.hasClients || _page != 0 || _modal) return;
-    // (A finger on the page by now has taken it over.)
-    if (_pages.position.pixels != TrainingView.peekBy) return;
-    await _peekTo(0, TrainingView.peekBack);
-  }
-
-  /// The pages slide to [to], and a tap on the step still reaches it (an
-  /// ordinary scroll would let no tap through while it moves).
-  Future<void> _peekTo(double to, Duration duration) async {
-    final position = _pages.position;
-    if (position is! ScrollPositionWithSingleContext) {
-      await _pages.animateTo(to, duration: duration, curve: AppMotion.settle);
-      return;
-    }
-    final peek = _PeekActivity(
-      position,
-      from: position.pixels,
-      to: to,
-      duration: duration,
-      curve: AppMotion.settle,
-      vsync: position.context.vsync,
-    );
-    position.beginActivity(peek);
-    await peek.done;
-  }
-
   // ---- Moving between the steps ---------------------------------------------------
 
   void _changed(int i) {
@@ -509,8 +440,9 @@ class _TrainingViewState extends State<TrainingView>
     unawaited(_goTo(from + 1));
   }
 
-  /// To page [target]: a neighbour slides in; one farther off is reached by
-  /// a quiet cross-fade, so the steps between keep their entrance for later.
+  /// To page [target] (a step, or Fertig): a neighbour slides in; one farther
+  /// off is reached by a quiet cross-fade, so the steps between keep their
+  /// entrance for later.
   Future<void> _goTo(int target) async {
     target = target.clamp(0, _end);
     if (target == _page || _jumping || !_pages.hasClients) return;
@@ -547,17 +479,33 @@ class _TrainingViewState extends State<TrainingView>
           child: Stack(
             children: [
               Center(
-                child: ProgressDots(
-                  marks: [
-                    for (var i = 0; i < _steps.length; i++)
-                      i == _page
-                          ? StepMark.current
-                          : _done(i)
-                          ? StepMark.done
-                          : StepMark.waiting,
-                  ],
-                  onTap: _modal ? null : (i) => unawaited(_goTo(i)),
-                  labelOf: (i) => 'Schritt ${i + 1} von ${_steps.length}',
+                // (Clear of the "×" on both sides, so the pill stays in the
+                // middle and never runs under it.)
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: OrbSize.minTapTarget + Space.sm,
+                  ),
+                  child: ProgressDots(
+                    marks: [
+                      for (var i = 0; i < _steps.length; i++)
+                        i == _page
+                            ? StepMark.current
+                            : _done(i)
+                            ? StepMark.done
+                            : StepMark.waiting,
+                    ],
+                    onTap: (i) => unawaited(_goTo(i)),
+                    // (Not while a word's plate is open over the step.)
+                    enabled: !_modal,
+                    labelOf: (i) => 'Schritt ${i + 1} von ${_steps.length}',
+                    // Fertig, once reached in this go: one tap away.
+                    end: !_reachedEnd
+                        ? null
+                        : _page == _end
+                        ? StepMark.current
+                        : StepMark.done,
+                    onEnd: () => unawaited(_goTo(_end)),
+                  ),
                 ),
               ),
               Align(
@@ -593,9 +541,8 @@ class _TrainingViewState extends State<TrainingView>
             child: PageView.builder(
               key: ValueKey('go-$_go'),
               controller: _pages,
-              physics: _modal
-                  ? const NeverScrollableScrollPhysics()
-                  : const PageScrollPhysics(parent: ClampingScrollPhysics()),
+              // Never by a finger (2026-12-18): "Weiter", the dots, the flag.
+              physics: const NeverScrollableScrollPhysics(),
               onPageChanged: _changed,
               itemCount: _steps.length + 1,
               itemBuilder: (context, i) => _KeepAlive(
@@ -617,17 +564,6 @@ class _TrainingViewState extends State<TrainingView>
       onNext: () => _next(i),
       onModal: (open) {
         if (open != _modal && mounted) setState(() => _modal = open);
-        // A word opened while the next step peeks in: the page settles.
-        if (open &&
-            _page == 0 &&
-            _pages.hasClients &&
-            _pages.position.pixels != 0) {
-          _pages.jumpTo(0);
-        }
-        if (!open && _peekWaits) {
-          _peekWaits = false;
-          _peekTimer = Timer(const Duration(milliseconds: 500), _peekNow);
-        }
       },
       back: _back,
     );
@@ -826,20 +762,4 @@ class _Header extends StatelessWidget {
       ],
     ),
   );
-}
-
-/// The one-time peek's slide: as an animated scroll, but a tap on the step
-/// still reaches it.
-class _PeekActivity extends DrivenScrollActivity {
-  _PeekActivity(
-    super.delegate, {
-    required super.from,
-    required super.to,
-    required super.duration,
-    required super.curve,
-    required super.vsync,
-  });
-
-  @override
-  bool get shouldIgnorePointer => false;
 }

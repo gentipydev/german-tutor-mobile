@@ -39,6 +39,7 @@ import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/topics/topic_store.dart';
 import 'package:german_tutor_mobile/widgets/topics/finish_view.dart';
 import 'package:german_tutor_mobile/widgets/topics/topic_card.dart';
+import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/hub/hub_button.dart';
 import 'package:german_tutor_mobile/widgets/hub/hub_card.dart';
 import 'package:german_tutor_mobile/widgets/settings/settings_parts.dart';
@@ -51,6 +52,7 @@ import 'package:http/testing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
     show AuthChangeEvent, AuthState, Session, User;
 
+import '../course/course_harness.dart' show answer, onFrom, toStep;
 import '../data/fake_backend.dart';
 import '../topics/fake_topics.dart';
 
@@ -503,17 +505,17 @@ void main() {
     final b1 = topicsAt('B1').first;
     await tester.tap(find.text(b1['title_de'] as String));
     await _frames(tester, 1600);
-    for (var i = 0; i < (b1['steps'] as List).length; i++) {
-      final gesture = await tester.startGesture(
-        tester.getCenter(find.byType(PageView)),
-      );
-      for (var m = 0; m < 10; m++) {
-        await gesture.moveBy(const Offset(-30, 0));
-        await tester.pump(const Duration(milliseconds: 16));
-      }
-      await gesture.up();
-      await _frames(tester, 800);
-    }
+    // To its last step by the pill's dot, and through it to Fertig (since
+    // 2026-12-18 the steps follow no finger: this swiped past them all).
+    final detail = TopicDetail.fromJson({
+      ...b1,
+      'help': false,
+      'saved': <String>[],
+    });
+    final last = detail.steps.length - 1;
+    await toStep(tester, last);
+    await answer(tester, detail.steps[last]);
+    await onFrom(tester, last);
     final discuss = find.text(FinishView.discussLabel('Nico'));
     await tester.scrollUntilVisible(
       discuss,
@@ -529,7 +531,7 @@ void main() {
     expect(find.byType(LiveTutorScreen), findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
     expect(run.talks.last.startedWith, [b1['id']]);
-    // The go was sent as it ended (every step skipped: none right).
+    // The go was sent as it ended (every step but the last skipped).
     expect(run.topicSources.single.finished.single.$1, b1['id']);
     await tester.pump(const Duration(seconds: 3));
   });

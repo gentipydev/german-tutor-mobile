@@ -59,6 +59,15 @@ class ProgressDot extends StatelessWidget {
 /// next is asked, its pill draws in while the next one's stretches out, at
 /// the same time and on one curve, so the pill slides on and no other dot
 /// moves. With reduce motion every change is instant.
+///
+/// **Tappable** ([onTap], a training's steps): each dot is a way to its
+/// step, its tap area the dot and half the gap on each side, the row's whole
+/// height, so the areas meet and fill the pill with nothing dead between
+/// them. A long run of steps that wouldn't fit the room it is given (15 steps
+/// beside a page's "×" on a 375 pt phone) draws its dots closer, down to
+/// [leastGap] (2026-12-18). After the dots, [end]: a small flag for where the
+/// run ends (a training's Fertig, once reached), its own tap area a finger
+/// wide.
 class ProgressDots extends StatelessWidget {
   const ProgressDots({
     super.key,
@@ -66,6 +75,10 @@ class ProgressDots extends StatelessWidget {
     this.wrap,
     this.onTap,
     this.labelOf,
+    this.end,
+    this.onEnd,
+    this.endLabel = 'Fertig',
+    this.enabled = true,
   });
 
   final List<StepMark> marks;
@@ -81,13 +94,50 @@ class ProgressDots extends StatelessWidget {
   /// What a tappable dot is called for a screen reader ("Schritt 3 von 9").
   final String Function(int i)? labelOf;
 
+  /// The end mark after the tappable dots (a training's Fertig, 2026-12-18):
+  /// [StepMark.current] while the end is the page shown, else
+  /// [StepMark.done]; null: none (not reached yet).
+  final StepMark? end;
+
+  /// The end mark tapped; null: it only shows.
+  final VoidCallback? onEnd;
+
+  /// What the end mark is called for a screen reader.
+  final String endLabel;
+
+  /// Tappable dots that take no tap for now (something open over the page,
+  /// a word's plate): drawn just as they are, so nothing moves, and out of
+  /// a screen reader's way.
+  final bool enabled;
+
   /// Between two dots, whatever their marks.
   static const gap = 9.0;
+
+  /// The closest tappable dots come, where a long run needs the room.
+  static const leastGap = 4.0;
+
+  /// The end mark's tap area, and its flag.
+  static const endWidth = 44.0;
+  static const flag = 13.0;
 
   /// Where a page's row of dots sits: its centre this far under the top of
   /// the safe area, on every page that has one: the middle of the top row
   /// (the placement check's ×).
   static const centreY = OrbSize.minTapTarget / 2;
+
+  /// The end mark's key (tests, and the training's own use).
+  static const endKey = ValueKey('progress-end');
+
+  /// The gap for [count] tappable dots in [room] (the end mark's included
+  /// when [withEnd]): [gap], or less where they wouldn't fit, never under
+  /// [leastGap]. As wide as their widest moment (one of them the pill), so
+  /// the dots keep their places as the pill moves on.
+  static double gapFor(int count, double room, {bool withEnd = false}) {
+    if (count == 0 || !room.isFinite) return gap;
+    final dots = (count - 1) * ProgressDot.size + ProgressDot.pill;
+    final free = room - dots - (withEnd ? endWidth : 0);
+    return (free / count).clamp(leastGap, gap).toDouble();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -105,39 +155,125 @@ class ProgressDots extends StatelessWidget {
         ),
       );
     }
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final (i, mark) in marks.indexed)
-          Semantics(
-            button: true,
-            selected: mark == StepMark.current,
-            attributedLabel: german(
-              [
-                labelOf?.call(i) ?? '${i + 1}',
-                switch (mark) {
-                  StepMark.done => 'erledigt',
-                  StepMark.current => 'jetzt',
-                  StepMark.waiting => 'offen',
-                },
-              ].join(', '),
-            ),
-            onTap: () => onTap(i),
-            excludeSemantics: true,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              excludeFromSemantics: true,
-              onTap: () => onTap(i),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: gap / 2,
-                  vertical: (OrbSize.minTapTarget - ProgressDot.size) / 2,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final between = gapFor(
+          marks.length,
+          constraints.maxWidth,
+          withEnd: end != null,
+        );
+        final tap = enabled ? onTap : null;
+        final row = Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (i, mark) in marks.indexed)
+              Semantics(
+                button: true,
+                selected: mark == StepMark.current,
+                attributedLabel: german(
+                  [
+                    labelOf?.call(i) ?? '${i + 1}',
+                    switch (mark) {
+                      StepMark.done => 'erledigt',
+                      StepMark.current => 'jetzt',
+                      StepMark.waiting => 'offen',
+                    },
+                  ].join(', '),
                 ),
-                child: dot(i, mark),
+                onTap: tap == null ? null : () => tap(i),
+                excludeSemantics: true,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  excludeFromSemantics: true,
+                  onTap: tap == null ? null : () => tap(i),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: between / 2,
+                      vertical: (OrbSize.minTapTarget - ProgressDot.size) / 2,
+                    ),
+                    child: dot(i, mark),
+                  ),
+                ),
+              ),
+            // (Nothing, and no room, until the end is reached: then it comes
+            // in, the dots making way on the one settling curve.)
+            AnimatedSize(
+              duration: context.motion(ProgressDot._change),
+              curve: AppMotion.settle,
+              child: switch (end) {
+                final mark? => _EndMark(
+                  key: endKey,
+                  mark: mark,
+                  label: endLabel,
+                  onTap: enabled ? onEnd : null,
+                ),
+                null => const SizedBox(height: OrbSize.minTapTarget),
+              },
+            ),
+          ],
+        );
+        return ExcludeSemantics(excluding: !enabled, child: row);
+      },
+    );
+  }
+}
+
+/// Where a training's run of steps ends (Fertig): a small flag after the
+/// dots, as full as a dot of its mark; it fades in as it comes.
+class _EndMark extends StatelessWidget {
+  const _EndMark({
+    super.key,
+    required this.mark,
+    required this.label,
+    this.onTap,
+  });
+
+  final StepMark mark;
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final current = mark == StepMark.current;
+    return Semantics(
+      button: true,
+      selected: current,
+      enabled: onTap != null,
+      attributedLabel: german(current ? '$label, jetzt' : label),
+      onTap: onTap,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onTap: onTap,
+        child: SizedBox(
+          width: ProgressDots.endWidth,
+          height: OrbSize.minTapTarget,
+          child: Center(
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: 1),
+              duration: context.motion(ProgressDot._change),
+              curve: AppMotion.settle,
+              builder: (context, shown, child) =>
+                  Opacity(opacity: shown, child: child),
+              child: TweenAnimationBuilder<Color?>(
+                tween: ColorTween(
+                  end: context.colors.primary.withValues(
+                    alpha: ProgressDot.fullness(mark),
+                  ),
+                ),
+                duration: context.motion(ProgressDot._change),
+                curve: AppMotion.settle,
+                builder: (context, ink, _) => Icon(
+                  Icons.flag_rounded,
+                  size: ProgressDots.flag,
+                  color: ink,
+                ),
               ),
             ),
           ),
-      ],
+        ),
+      ),
     );
   }
 }

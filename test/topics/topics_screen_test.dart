@@ -99,8 +99,8 @@ Future<void> _answer(
   }
 
   return switch (step) {
-    // (No "Weiter" on the words step since 2026-12-17: swipe on.)
-    WordsStep() => swipeStep(tester),
+    // The words' "Weiter" (back since 2026-12-18; away from 2026-12-17).
+    WordsStep() => tap(find.byType(ContinueButton)),
     DialogueStep(:final lines) => () async {
       for (final line in lines.where((l) => l.asks)) {
         final pick = line.choices![wrong ? 1 : 0].de;
@@ -144,8 +144,8 @@ Future<void> _answer(
       await frames(tester, 1400);
       if (wrong) await tap(find.byType(ContinueButton));
     }(),
-    // (Nor on the expressions: swipe on.)
-    ExpressionsStep() => swipeStep(tester),
+    // The expressions' "Weiter" too.
+    ExpressionsStep() => tap(find.byType(ContinueButton)),
     ReadingStep(:final asked) => () async {
       for (final q in asked) {
         await frames(tester, 1500);

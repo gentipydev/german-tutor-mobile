@@ -77,10 +77,12 @@ void main() {
   });
 
   group('Ausdrücke', () {
-    // (2026-12-17: no "Merken" on an expression's plate, and no "Weiter"
-    // under the tiles: the learner swipes on.)
+    // (2026-12-17: no "Merken" on an expression's plate. "Weiter" under the
+    // tiles was away from 2026-12-17 and is back since 2026-12-18.)
     testWidgets('tiles without drawings; a plate with the example first, then '
-        'the meaning; nothing to keep, no "Weiter"', (tester) async {
+        'the meaning; nothing to keep; "Weiter" under the tiles', (
+      tester,
+    ) async {
       final rec = StepRecorder();
       await show(
         tester,
@@ -118,8 +120,15 @@ void main() {
       expect(opacityOf(first.en), 1);
       expect(find.byIcon(Icons.bookmark_border_rounded), findsNothing);
       expect(find.byIcon(Icons.bookmark_rounded), findsNothing);
-      expect(find.byType(ContinueButton), findsNothing);
+      // Under the plate it takes no tap.
+      expect(find.byType(ContinueButton).hitTestable(), findsNothing);
       expect(rec.nexts, isEmpty);
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pump();
+      await frames(tester, 900);
+      await tester.tap(find.byType(ContinueButton));
+      await tester.pump();
+      expect(rec.nexts, hasLength(1));
     });
   });
 

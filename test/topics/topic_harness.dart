@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/ambient_backdrop.dart';
+import 'package:german_tutor_mobile/widgets/continue_button.dart';
 import 'package:german_tutor_mobile/widgets/placement/answer_card.dart';
 import 'package:german_tutor_mobile/widgets/progress_dot.dart';
 import 'package:german_tutor_mobile/widgets/topics/reply_card.dart';
@@ -53,29 +54,22 @@ Future<void> frames(WidgetTester tester, int ms) async {
 TopicDetail detailOf(String id, {bool help = false}) =>
     TopicDetail.fromJson(detailJson(id, help: help));
 
-/// A finger across a training's page, as a learner swipes on to the next
-/// step (or, with [back], to the one before). The words and the expressions
-/// have no "Weiter" since 2026-12-17: this, or a dot of the pill ([dotOf]),
-/// is how the learner moves on from them.
-Future<void> swipeStep(WidgetTester tester, {bool back = false}) async {
-  final gesture = await tester.startGesture(
-    tester.getCenter(find.byType(PageView)),
-  );
-  for (var i = 0; i < 10; i++) {
-    await gesture.moveBy(Offset(back ? 30 : -30, 0));
-    await tester.pump(const Duration(milliseconds: 16));
-  }
-  await gesture.up();
-  await tester.pump();
-}
-
-/// The progress pill's dot of step [i] (from 0), to tap.
+/// The progress pill's dot of step [i] (from 0), to tap. (Since 2026-12-18
+/// the pill's dots, a step's "Weiter" and Fertig's flag ([endMark]) are the
+/// ways between a training's steps: the pages never follow a finger.)
 Finder dotOf(int i) => find
     .descendant(
       of: find.byType(ProgressDots),
       matching: find.byType(GestureDetector),
     )
     .at(i);
+
+/// The flag after the dots that leads to Fertig, once Fertig was reached.
+Finder endMark() => find.byKey(ProgressDots.endKey);
+
+/// A training's "Weiter" as the learner can tap it now (the first, where a
+/// step shows more than one).
+Finder weiter() => find.byType(ContinueButton).hitTestable().first;
 
 /// The haptics asked for, by type ("HapticFeedbackType.lightImpact").
 List<String> recordHaptics(WidgetTester tester) {

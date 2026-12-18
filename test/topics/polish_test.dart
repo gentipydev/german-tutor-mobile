@@ -33,9 +33,9 @@ import 'topic_harness.dart';
 /// - a finished topic's card has a check in its corner, no score; the first
 ///   time the page shows it the check draws itself, then it is simply there;
 /// - the page shows the learner's own level alone;
-/// - no "Merken" anywhere, no "Weiter" on the words (the expressions): the
-///   learner swipes on or taps a dot;
-/// - on the first topic a learner ever opens, the next step peeks in once;
+/// - no "Merken" anywhere (and, until 2026-12-18, no "Weiter" on the words
+///   and the expressions, and a one-time peek of the next step: both went
+///   with the swipe between steps, and the words have their "Weiter" again);
 /// - the notebook says which topic a word came with.
 
 /// Records what a painter draws.
@@ -120,10 +120,6 @@ Animation<double>? _checkOf(WidgetTester tester, String title) =>
     find.text(title).evaluate().isEmpty
     ? null
     : tester.widget<TopicCard>(_cardOf(title)).check;
-
-/// Where the training's pager stands (0: the first step, at rest).
-double _pager(WidgetTester tester) =>
-    tester.widget<PageView>(find.byType(PageView)).controller!.offset;
 
 /// [ms] of 10 ms frames, [each] after every one.
 Future<void> _watch(
@@ -711,229 +707,10 @@ void main() {
     });
   });
 
-  group('the one-time peek', () {
-    final baecker = detailOf('baecker');
-
-    /// A training on its own, shown at once: its first step is on the page
-    /// from the first frame.
-    Future<List<int>> training(
-      WidgetTester tester, {
-      bool peek = true,
-      bool reduceMotion = false,
-      TopicDetail? detail,
-    }) async {
-      final peeked = <int>[];
-      await show(
-        tester,
-        page(
-          TrainingView(
-            detail: detail ?? baecker,
-            store: _store(FakeTopics()),
-            onClose: () {},
-            random: math.Random(1),
-            peek: peek,
-            onPeeked: () => peeked.add(1),
-          ),
-        ),
-        reduceMotion: reduceMotion,
-      );
-      return peeked;
-    }
-
-    final after = TrainingView.peekAfter.inMilliseconds;
-    final out = TrainingView.peekOut.inMilliseconds;
-    final back = TrainingView.peekBack.inMilliseconds;
-
-    testWidgets('a moment after the first step shows, the next one peeks in '
-        'by a few points and settles back; once', (tester) async {
-      final peeked = await training(tester);
-      // Nothing moves before its time.
-      await _watch(tester, after - 20, (t) {
-        expect(_pager(tester), 0, reason: 'at $t ms');
-      });
-      expect(peeked, isEmpty);
-      // Out, to peekBy and no farther …
-      final going = <double>[];
-      await _watch(tester, out + 40, (_) => going.add(_pager(tester)));
-      expect(peeked, [1]);
-      expect(going.reduce(math.max), closeTo(TrainingView.peekBy, 0.01));
-      expect(going.where((v) => v > 0 && v < TrainingView.peekBy), isNotEmpty);
-      // … then back to rest.
-      final coming = <double>[];
-      await _watch(tester, back + 40, (_) => coming.add(_pager(tester)));
-      expect(coming.reduce(math.max), lessThanOrEqualTo(TrainingView.peekBy));
-      expect(coming.last, 0);
-      for (var i = 1; i < coming.length; i++) {
-        expect(coming[i], lessThanOrEqualTo(coming[i - 1] + 1e-9));
-      }
-      // Still the first step, and it doesn't come again.
-      await _watch(tester, 4000, (t) {
-        expect(_pager(tester), 0, reason: 'again at $t ms');
-      });
-      expect(peeked, [1]);
-      expect(
-        tester.widget<ProgressDots>(find.byType(ProgressDots)).marks.first,
-        StepMark.current,
-      );
-      expect(find.byType(WordsStepView), findsOneWidget);
-    });
-
-    testWidgets('not asked for: nothing moves', (tester) async {
-      final peeked = await training(tester, peek: false);
-      await _watch(tester, 4000, (t) {
-        expect(_pager(tester), 0, reason: 'at $t ms');
-      });
-      expect(peeked, isEmpty);
-    });
-
-    testWidgets('never with reduce motion: nothing moves, and it is not '
-        'marked as played', (tester) async {
-      final peeked = await training(tester, reduceMotion: true);
-      await _watch(tester, 4000, (t) {
-        expect(_pager(tester), 0, reason: 'at $t ms');
-      });
-      // (So it is still to come, should the learner turn motion on again.)
-      expect(peeked, isEmpty);
-    });
-
-    testWidgets('it waits while a word\'s plate is open, and comes when the '
-        'plate has closed', (tester) async {
-      final peeked = await training(tester);
-      await frames(tester, 1000);
-      await tester.tap(find.text('Brezel'));
-      await tester.pump();
-      await _watch(tester, 2500, (t) {
-        expect(_pager(tester), 0, reason: 'under the plate at $t ms');
-      });
-      expect(find.byType(FocusPlate), findsOneWidget);
-      expect(peeked, isEmpty);
-      // The plate closes: the peek follows.
-      await tester.tap(find.byIcon(Icons.close_rounded).last);
-      await tester.pump();
-      final seen = <double>[];
-      await _watch(tester, 2400, (_) => seen.add(_pager(tester)));
-      expect(find.byType(FocusPlate), findsNothing);
-      expect(peeked, [1]);
-      expect(seen.reduce(math.max), closeTo(TrainingView.peekBy, 0.01));
-      expect(seen.last, 0);
-    });
-
-    testWidgets('the learner has swiped on already: the page stays where it '
-        'is, and the peek is done with', (tester) async {
-      final peeked = await training(tester);
-      await frames(tester, 400);
-      await swipeStep(tester);
-      await frames(tester, 800);
-      expect(find.byType(DialogueStepView), findsOneWidget);
-      final width = tester.getSize(find.byType(PageView)).width;
-      final at = _pager(tester);
-      expect(at, closeTo(width, 0.5));
-      expect(peeked, isEmpty);
-      await _watch(tester, 3000, (t) {
-        expect(_pager(tester), at, reason: 'at $t ms');
-      });
-      expect(peeked, [1]);
-    });
-
-    // SKIPPED, see the report of 2026-12-17: while `_peekNow`
-    // (lib/widgets/topics/training_view.dart) moves the pager with
-    // `animateTo`, the PageView takes no taps for its children (a scrolling
-    // Scrollable ignores pointers): a tap on a word in those 0.9 s opens
-    // nothing, it only stops the peek, and the page springs back.
-    testWidgets('a tap on a word while the next step peeks in opens the '
-        'word', (tester) async {
-      await training(tester);
-      await _watch(tester, after + out ~/ 2, (_) {});
-      expect(_pager(tester), inExclusiveRange(0, TrainingView.peekBy));
-      await tester.tap(find.text('Brezel'), warnIfMissed: false);
-      await tester.pump();
-      await frames(tester, 900);
-      expect(find.byType(FocusPlate), findsOneWidget);
-    });
-
-    testWidgets('through the page: the first topic a learner ever opens '
-        'peeks, the phone remembers, the second doesn\'t', (tester) async {
-      final store = _store(FakeTopics());
-      await _page(tester, store);
-      await frames(tester, 2000);
-      expect(store.marks.peeked, isFalse);
-
-      await _openTopic(tester, 'Beim Bäcker');
-      final first = <double>[];
-      await _watch(tester, 4000, (_) {
-        if (find.byType(PageView).evaluate().isNotEmpty) {
-          first.add(_pager(tester));
-        }
-      });
-      expect(first.first, 0);
-      expect(first.reduce(math.max), closeTo(TrainingView.peekBy, 0.01));
-      expect(first.last, 0);
-      expect(store.marks.peeked, isTrue);
-      expect(
-        tester.widget<TrainingView>(find.byType(TrainingView)).peek,
-        isTrue,
-      );
-
-      await tester.tap(find.byIcon(Icons.close_rounded));
-      await tester.pump();
-      await frames(tester, 900);
-      await _openTopic(tester, 'Im Supermarkt');
-      await frames(tester, 400);
-      expect(
-        tester.widget<TrainingView>(find.byType(TrainingView)).peek,
-        isFalse,
-      );
-      await _watch(tester, 4000, (t) {
-        expect(_pager(tester), 0, reason: 'the second topic, at $t ms');
-      });
-    });
-
-    testWidgets('through the page with reduce motion: no peek, and it is '
-        'kept for later', (tester) async {
-      final store = _store(FakeTopics());
-      await _page(tester, store, reduceMotion: true);
-      await frames(tester, 600);
-      await _openTopic(tester, 'Beim Bäcker');
-      await _watch(tester, 4000, (t) {
-        expect(_pager(tester), 0, reason: 'at $t ms');
-      });
-      expect(store.marks.peeked, isFalse);
-      await tester.tap(find.byIcon(Icons.close_rounded));
-      await tester.pump();
-      await tester.pump();
-      await tester.pumpWidget(const SizedBox.shrink());
-
-      // Motion on again, the same phone: now it plays, once.
-      await _page(tester, store);
-      await frames(tester, 2000);
-      await _openTopic(tester, 'Beim Bäcker');
-      final seen = <double>[];
-      await _watch(tester, 4000, (_) {
-        if (find.byType(PageView).evaluate().isNotEmpty) {
-          seen.add(_pager(tester));
-        }
-      });
-      expect(seen.reduce(math.max), closeTo(TrainingView.peekBy, 0.01));
-      expect(seen.last, 0);
-      expect(store.marks.peeked, isTrue);
-    });
-
-    testWidgets('a phone that has peeked before (its marks say so): none', (
-      tester,
-    ) async {
-      final store = _store(FakeTopics());
-      await store.marks.markPeeked();
-      await _page(tester, store);
-      await frames(tester, 2000);
-      await _openTopic(tester, 'Beim Bäcker');
-      await frames(tester, 400);
-      await _watch(tester, 4000, (t) {
-        expect(_pager(tester), 0, reason: 'at $t ms');
-      });
-    });
-  });
-
-  group('no "Weiter" on the words, nothing to keep', () {
+  // (Until 2026-12-18 the next step peeked in once on a learner's first
+  // topic, and the words had no "Weiter": the learner swiped on. Both went
+  // with the swipe: test/topics/training_steps_test.dart.)
+  group('"Weiter" on the words and the expressions, nothing to keep', () {
     final baecker = detailOf('baecker');
     final homeoffice = detailOf('homeoffice');
 
@@ -952,15 +729,20 @@ void main() {
     List<StepMark> marks(WidgetTester tester) =>
         tester.widget<ProgressDots>(find.byType(ProgressDots)).marks;
 
-    testWidgets('the words step has no "Weiter": a swipe goes on', (
+    Finder wordsWeiter() => find.descendant(
+      of: find.byType(WordsStepView),
+      matching: find.byType(ContinueButton),
+    );
+
+    testWidgets('the words step has its "Weiter" again: a tap goes on', (
       tester,
     ) async {
       await training(tester, baecker);
       await frames(tester, 1200);
       expect(find.byType(WordsStepView), findsOneWidget);
-      expect(find.byType(ContinueButton), findsNothing);
-      expect(find.text('Weiter'), findsNothing);
-      await swipeStep(tester);
+      expect(wordsWeiter(), findsOneWidget);
+      await tester.tap(wordsWeiter());
+      await tester.pump();
       await frames(tester, 800);
       expect(marks(tester)[1], StepMark.current);
       expect(marks(tester)[0], StepMark.done);
@@ -992,26 +774,22 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('a preparation\'s expressions have none either; every other '
-        'step keeps its own', (tester) async {
+    testWidgets('a preparation\'s expressions have it too; every other step '
+        'keeps its own', (tester) async {
       await training(tester, homeoffice);
       await frames(tester, 1200);
       final at = homeoffice.steps.indexWhere((s) => s is ExpressionsStep);
       expect(at, 1);
-      // Lesen, the first step, goes on with its own "Weiter" once answered:
-      // it isn't there to tap yet, and the learner may swipe past it.
-      await swipeStep(tester);
+      // Lesen, the first step, goes on with its own "Weiter" once answered;
+      // a dot of the pill leads past it, on purpose.
+      await tester.tap(dotOf(at));
+      await tester.pump();
       await frames(tester, 800);
       expect(marks(tester)[at], StepMark.current);
       expect(find.byType(WordsStepView), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byType(WordsStepView),
-          matching: find.byType(ContinueButton),
-        ),
-        findsNothing,
-      );
-      await swipeStep(tester);
+      expect(wordsWeiter(), findsOneWidget);
+      await tester.tap(wordsWeiter());
+      await tester.pump();
       await frames(tester, 800);
       expect(marks(tester)[at + 1], StepMark.current);
     });

@@ -2,8 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-/// What a training tells each of its steps (round 2: the learner swipes
-/// between them freely, and each keeps its state for the visit):
+/// What a training tells each of its steps (each keeps its state for the
+/// visit; since 2026-12-18 the learner moves between them by "Weiter", the
+/// pill's dots and Fertig's flag, never by a swipe):
 ///
 /// - [active]: it's the page shown now. Its entrance plays the first time
 ///   it is; its talk and its timers wait while it isn't.
@@ -13,7 +14,7 @@ import 'package:flutter/widgets.dart';
 /// - [onNext]: go on to the next step ("Weiter", or by itself after a right
 ///   answer).
 /// - [onModal]: something of its own opened over it (a word's plate) or
-///   closed: the pager holds still meanwhile.
+///   closed: the dots and "Weiter" hold still meanwhile.
 /// - [back]: back closes what's open on it first.
 class StepCues {
   const StepCues({

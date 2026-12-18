@@ -49,7 +49,7 @@ import '../widgets/topics/training_view.dart';
 /// level, A0–A2): the level's topics are its units, in course order; each
 /// card shows its stations as small marks (the done ones filled), the unit
 /// to do next says "Als Nächstes", and a tap opens the training where the
-/// learner left it (any station is a swipe or a dot away, as before).
+/// learner left it (any station is a dot of its pill away, 2026-12-18).
 /// Nothing is locked. Without the switch the page is as it was.
 ///
 /// Back (the arrow, Android's back, a swipe from the left edge on iOS)
@@ -249,10 +249,6 @@ class _TopicsScreenState extends State<TopicsScreen>
   Topic? _open;
   int _visit = 0;
 
-  /// The open visit is the first topic this learner ever opened: its next
-  /// step peeks in once.
-  bool _peek = false;
-
   /// The steps this visit opened with: kept for the whole visit, whatever
   /// the store reads behind it (only the kept words follow the store).
   TopicDetail? _visitDetail;
@@ -425,7 +421,6 @@ class _TopicsScreenState extends State<TopicsScreen>
     setState(() {
       _open = topic;
       _visit++;
-      _peek = !_store.marks.peeked;
       _visitDetail = null;
       _visitRandom = seeded == null
           ? null
@@ -857,8 +852,6 @@ class _TopicsScreenState extends State<TopicsScreen>
               shown: _trainingShown,
               firstStep: widget.firstStep,
               course: widget.course && topic.course != null,
-              peek: _peek,
-              onPeeked: () => unawaited(_store.marks.markPeeked()),
               tutorName: widget.tutorName,
               tutorId: widget.tutorId,
               onDiscuss: widget.onDiscuss,

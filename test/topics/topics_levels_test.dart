@@ -32,6 +32,7 @@ void main() {
     Map<String, Json> progress = const {},
     double textScale = 1,
     TopicStore? store,
+    int firstStep = 0,
   }) async {
     if (store == null) {
       source = LevelTopics(help: help)..progress.addAll(progress);
@@ -48,6 +49,7 @@ void main() {
         tutorName: 'Emma',
         onDiscuss: discussed.add,
         random: math.Random(1),
+        firstStep: firstStep,
       ),
       textScale: textScale,
     );
@@ -200,25 +202,14 @@ void main() {
 
   testWidgets('a preparation\'s Fertig: "Diskutier es live mit Emma" takes '
       'the topic to a call, the go sent first', (tester) async {
-    await open(tester, level: CefrLevel.b1);
     final b1 = LevelTopics.all.firstWhere((t) => t['level'] == 'B1');
+    final steps = (b1['steps'] as List).length;
+    // Its Fertig, every step skipped (the test seam: since 2026-12-18 the
+    // learner gets there through the steps, not by swiping past them).
+    await open(tester, level: CefrLevel.b1, firstStep: steps);
     await tester.tap(find.text(b1['title_de'] as String));
     await tester.pump();
     await frames(tester, 1600);
-    // On through every step, skipping, to Fertig.
-    final steps = (b1['steps'] as List).length;
-    for (var i = 0; i < steps; i++) {
-      final gesture = await tester.startGesture(
-        tester.getCenter(find.byType(PageView)),
-      );
-      for (var m = 0; m < 10; m++) {
-        await gesture.moveBy(const Offset(-30, 0));
-        await tester.pump(const Duration(milliseconds: 16));
-      }
-      await gesture.up();
-      await tester.pump();
-      await frames(tester, 800);
-    }
     expect(find.byType(FinishView), findsOneWidget);
     expect(find.text(FinishView.discussLabel('Emma')), findsOneWidget);
     expect(find.text('Ausdrücke aus diesem Thema'), findsOneWidget);

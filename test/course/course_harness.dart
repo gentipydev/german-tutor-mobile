@@ -186,18 +186,39 @@ int pageOf(WidgetTester tester) {
   return at < 0 ? marks(tester).length : at;
 }
 
-/// A finger across the page, as a learner swipes on (or [back]).
+/// On to the next page of a training (or, [back], to the one before), as a
+/// learner gets there since 2026-12-18, when the pages stopped following a
+/// finger: the pill's dot next door; from the last step to Fertig, the flag
+/// after the dots once Fertig was reached in the go, else the step's own way
+/// through ("Weiß nicht" where it has one, then "Weiter"). (It keeps the name
+/// of the swipe it stood for: the tests that use it are unchanged.)
 Future<void> swipe(WidgetTester tester, {bool back = false}) async {
-  final gesture = await tester.startGesture(
-    tester.getCenter(find.byType(PageView)),
-  );
-  for (var i = 0; i < 10; i++) {
-    await gesture.moveBy(Offset(back ? 30 : -30, 0));
-    await tester.pump(const Duration(milliseconds: 16));
+  final at = pageOf(tester);
+  final steps = marks(tester).length;
+  final to = back ? at - 1 : at + 1;
+  if (to < 0 || to > steps) fail('no page ${back ? 'before' : 'after'} $at');
+  if (to < steps) {
+    await toStep(tester, to);
+    return;
   }
-  await gesture.up();
+  if (find.byKey(ProgressDots.endKey).evaluate().isEmpty) {
+    // Fertig not reached yet: through the last step itself.
+    final unsure = cardOf(null).hitTestable();
+    if (unsure.evaluate().isNotEmpty) {
+      await tester.tap(unsure.first);
+      await tester.pump();
+      await frames(tester, 1800);
+    }
+    final go = find.byType(ContinueButton).hitTestable();
+    if (go.evaluate().isEmpty) fail('no way on from the last step');
+    await tester.tap(go.first);
+    await tester.pump();
+    await frames(tester, 900);
+    return;
+  }
+  await tester.tap(find.byKey(ProgressDots.endKey));
   await tester.pump();
-  await frames(tester, 800);
+  await frames(tester, 900);
 }
 
 /// A tap on the pill's dot of step [i].
@@ -345,7 +366,8 @@ Future<void> answer(
 }
 
 /// On from step [i], if the page hasn't gone on by itself (a right answer
-/// does): "Weiter" where the step has one, else a swipe.
+/// does): "Weiter" where the step has one, else the pill's next dot
+/// ([swipe]: the pages follow no finger since 2026-12-18).
 Future<void> onFrom(WidgetTester tester, int i) async {
   // A right answer goes on by itself a moment later.
   await frames(tester, 2000);
