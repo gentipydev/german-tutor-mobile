@@ -476,13 +476,10 @@ class TopicRepository
         'help': mine.help,
         'saved': [...?mine.saved[id]],
       });
-      return TopicDetail(
-        topic: detail.topic
+      return detail.withTopic(
+        detail.topic
             .withProgress(mine.progress[id])
             .withReported(mine.stations[id] ?? const {}),
-        help: detail.help,
-        steps: detail.steps,
-        saved: detail.saved,
       );
     } on FormatException {
       return null;

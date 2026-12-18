@@ -349,12 +349,7 @@ class TopicStore extends ChangeNotifier {
       );
     }
     if (_details[id] case final detail?) {
-      _details[id] = TopicDetail(
-        topic: detail.topic.withReported(reported),
-        help: detail.help,
-        steps: detail.steps,
-        saved: detail.saved,
-      );
+      _details[id] = detail.withTopic(detail.topic.withReported(reported));
     }
     _notify();
   }
@@ -406,12 +401,7 @@ class TopicStore extends ChangeNotifier {
       ],
     );
     if (_details[id] case final detail?) {
-      _details[id] = TopicDetail(
-        topic: detail.topic.withProgress(progress),
-        help: detail.help,
-        steps: detail.steps,
-        saved: detail.saved,
-      );
+      _details[id] = detail.withTopic(detail.topic.withProgress(progress));
     }
     _notify();
   }

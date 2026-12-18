@@ -1,0 +1,177 @@
+/// The widget each registered piece type is drawn with (2026-12-18): the
+/// other half of the registry (`pieces.dart`), kept apart so that the
+/// models never depend on widgets. One builder per type version, under the
+/// name `X-Pieces` writes (`gap@1`); `test/pieces/registry_test.dart` holds
+/// the two lists to the same names.
+///
+/// Today's widgets are version 1 of the fifteen types, unchanged.
+library;
+
+import 'package:flutter/widgets.dart';
+
+import '../grammar/grammar_learner.dart';
+import '../topics/topic_models.dart';
+import '../widgets/grammar/grammar_card_view.dart';
+import '../widgets/topics/argue_view.dart';
+import '../widgets/topics/choice_view.dart';
+import '../widgets/topics/dialogue_view.dart';
+import '../widgets/topics/exercise_view.dart';
+import '../widgets/topics/hear_views.dart';
+import '../widgets/topics/listen_view.dart';
+import '../widgets/topics/match_view.dart';
+import '../widgets/topics/reading_view.dart';
+import '../widgets/topics/step_cues.dart';
+import '../widgets/topics/word_cards.dart';
+import 'pieces.dart';
+
+/// What a step's page is built with: the step, and what its topic and the
+/// learner bring.
+@immutable
+class PieceScene {
+  const PieceScene({
+    required this.step,
+    required this.help,
+    required this.seed,
+    required this.cues,
+    required this.topic,
+    required this.onAnswer,
+    required this.onDone,
+    this.tutor,
+    this.mission,
+    this.grammar,
+  });
+
+  final TopicStep step;
+
+  /// English help lines (A0 and A1).
+  final bool help;
+
+  /// What the page shuffles its options with.
+  final int seed;
+  final StepCues cues;
+
+  /// The topic's id (recordings are named after it).
+  final String topic;
+
+  /// Question [question] of the step was answered, [right] or not.
+  final void Function(int question, bool right) onAnswer;
+
+  /// A step without questions was heard or read to its end.
+  final VoidCallback onDone;
+
+  /// Whose voice its recordings are in.
+  final String? tutor;
+
+  /// The unit's mission (Hören names the partner by it).
+  final TopicMission? mission;
+
+  /// Where a grammar card keeps "geübt".
+  final GrammarLearner? grammar;
+}
+
+typedef PieceBuilder = Widget Function(PieceScene scene);
+
+abstract final class PieceViews {
+  /// The builder of every type version the app draws, by its name.
+  static final Map<String, PieceBuilder> all = Map.unmodifiable({
+    'words@1': (s) => WordsStepView(
+      step: s.step as WordsStep,
+      help: s.help,
+      cues: s.cues,
+      topic: s.topic,
+      tutor: s.tutor,
+    ),
+    'listen@1': (s) => ListenStepView(
+      step: s.step as ListenStep,
+      help: s.help,
+      cues: s.cues,
+      tutor: s.tutor,
+      mission: s.mission,
+      onHeard: s.onDone,
+    ),
+    // (Its card not on the phone: never shown, `Pieces.shows`; built
+    // anyway, it is the plain exercise page, as before the registry.)
+    'grammar@1': (s) => switch (s.step) {
+      GrammarStep(:final card?) => GrammarCardView(
+        card: card,
+        help: s.help,
+        cues: s.cues,
+        seed: s.seed,
+        learner: s.grammar,
+        onDone: s.onDone,
+      ),
+      _ => _exercise(s),
+    },
+    'hear_pick@1': (s) => HearStepView(
+      step: s.step as HearPickStep,
+      help: s.help,
+      seed: s.seed,
+      cues: s.cues,
+      tutor: s.tutor,
+      onAnswer: (right) => s.onAnswer(0, right),
+    ),
+    'hear_word@1': (s) => HearStepView(
+      step: s.step as HearWordStep,
+      help: s.help,
+      seed: s.seed,
+      cues: s.cues,
+      tutor: s.tutor,
+      onAnswer: (right) => s.onAnswer(0, right),
+    ),
+    'hear_build@1': _exercise,
+    'expressions@1': (s) => WordsStepView.expressions(
+      step: s.step as ExpressionsStep,
+      cues: s.cues,
+    ),
+    'dialogue@1': (s) => DialogueStepView(
+      step: s.step as DialogueStep,
+      help: s.help,
+      seed: s.seed,
+      cues: s.cues,
+      onAnswer: s.onAnswer,
+    ),
+    'match@1': (s) => MatchStepView(
+      step: s.step as MatchStep,
+      help: s.help,
+      seed: s.seed,
+      cues: s.cues,
+      onAnswer: s.onAnswer,
+    ),
+    'reading@1': (s) => ReadingStepView(
+      step: s.step as ReadingStep,
+      seed: s.seed,
+      cues: s.cues,
+      onAnswer: s.onAnswer,
+    ),
+    'choice@1': (s) => ChoiceStepView(
+      step: s.step as ChoiceStep,
+      seed: s.seed,
+      cues: s.cues,
+      onAnswer: (right) => s.onAnswer(0, right),
+    ),
+    'argue@1': (s) => ArgueStepView(
+      step: s.step as ArgueStep,
+      seed: s.seed,
+      cues: s.cues,
+      onAnswer: s.onAnswer,
+    ),
+    'gap@1': _exercise,
+    'build@1': _exercise,
+    'article@1': _exercise,
+  });
+
+  /// The page of [scene]'s step: its type's builder.
+  static Widget build(PieceScene scene) =>
+      all[Pieces.ofStep(scene.step).name]!(scene);
+
+  /// One sentence, one answer: a gap, a sentence to build (heard or not),
+  /// an article.
+  static Widget _exercise(PieceScene s) => ExerciseStepView(
+    step: s.step,
+    help: s.help,
+    seed: s.seed,
+    cues: s.cues,
+    tutor: s.tutor,
+    onAnswer: (right) => s.onAnswer(0, right),
+  );
+}

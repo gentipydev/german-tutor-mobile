@@ -7,28 +7,20 @@ import 'package:flutter/material.dart';
 import '../../course/sprechzeit.dart';
 import '../../course/station.dart';
 import '../../grammar/grammar_learner.dart';
+import '../../pieces/piece_source_line.dart';
+import '../../pieces/piece_views.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../../topics/topic_models.dart';
 import '../../topics/topic_run.dart';
 import '../../topics/topic_store.dart';
-import '../grammar/grammar_card_view.dart';
 import '../notebook/notebook_parts.dart';
 import '../progress_dot.dart';
 import '../spoken_language.dart';
-import 'argue_view.dart';
-import 'choice_view.dart';
-import 'dialogue_view.dart';
-import 'exercise_view.dart';
 import 'finish_view.dart';
-import 'hear_views.dart';
-import 'listen_view.dart';
-import 'match_view.dart';
-import 'reading_view.dart';
 import 'step_cues.dart';
 import 'topic_drawing.dart';
 import 'topic_parts.dart';
-import 'word_cards.dart';
 
 /// One training: a topic's steps side by side, then Fertig, under the
 /// progress pill (the placement check's dots), its drawing and title at the
@@ -603,93 +595,30 @@ class _TrainingViewState extends State<TrainingView>
         cues: cues,
       );
     }
-    final seed = _seed + 97 * i;
-    void answer(int q, bool right) => _answer(i, q, right);
-    return switch (_steps[i]) {
-      final WordsStep step => WordsStepView(
-        step: step,
+    // Each step is drawn by its type's builder in the piece registry; a
+    // piece whose licence asks for it names its source under the page.
+    final page = PieceViews.build(
+      PieceScene(
+        step: _steps[i],
         help: help,
+        seed: _seed + 97 * i,
         cues: cues,
         topic: _id,
         tutor: widget.tutorId,
-      ),
-      final ListenStep step => ListenStepView(
-        step: step,
-        help: help,
-        cues: cues,
-        tutor: widget.tutorId,
         mission: _detail.topic.course?.mission,
-        onHeard: () => _heard(i),
-      ),
-      final GrammarStep step when step.card != null => GrammarCardView(
-        card: step.card!,
-        help: help,
-        cues: cues,
-        seed: seed,
-        learner: widget.grammar,
+        grammar: widget.grammar,
+        onAnswer: (q, right) => _answer(i, q, right),
         onDone: () => _heard(i),
       ),
-      final HearPickStep step => HearStepView(
-        step: step,
-        help: help,
-        seed: seed,
-        cues: cues,
-        tutor: widget.tutorId,
-        onAnswer: (right) => answer(0, right),
-      ),
-      final HearWordStep step => HearStepView(
-        step: step,
-        help: help,
-        seed: seed,
-        cues: cues,
-        tutor: widget.tutorId,
-        onAnswer: (right) => answer(0, right),
-      ),
-      final ExpressionsStep step => WordsStepView.expressions(
-        step: step,
-        cues: cues,
-      ),
-      final DialogueStep step => DialogueStepView(
-        step: step,
-        help: help,
-        seed: seed,
-        cues: cues,
-        onAnswer: answer,
-      ),
-      final MatchStep step => MatchStepView(
-        step: step,
-        help: help,
-        seed: seed,
-        cues: cues,
-        onAnswer: answer,
-      ),
-      final ReadingStep step => ReadingStepView(
-        step: step,
-        seed: seed,
-        cues: cues,
-        onAnswer: answer,
-      ),
-      final ChoiceStep step => ChoiceStepView(
-        step: step,
-        seed: seed,
-        cues: cues,
-        onAnswer: (right) => answer(0, right),
-      ),
-      final ArgueStep step => ArgueStepView(
-        step: step,
-        seed: seed,
-        cues: cues,
-        onAnswer: answer,
-      ),
-      final step => ExerciseStepView(
-        step: step,
-        help: help,
-        seed: seed,
-        cues: cues,
-        tutor: widget.tutorId,
-        onAnswer: (right) => answer(0, right),
-      ),
-    };
+    );
+    final source = _detail.pieceOf(i)?.source;
+    if (source == null) return page;
+    return Column(
+      children: [
+        Expanded(child: page),
+        PieceSourceLine(source: source),
+      ],
+    );
   }
 }
 

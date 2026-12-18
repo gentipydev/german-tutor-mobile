@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 import '../auth/auth_service.dart';
 import '../backend/backend_wake.dart';
 import '../config/env.dart';
+import '../pieces/pieces.dart';
 
 /// Why a call to the backend didn't work: no connection (or no answer in
 /// time), the sign-in isn't accepted, the backend failed or refused, or
@@ -292,6 +293,9 @@ class ApiClient {
       ..headers.addAll({
         'Authorization': 'Bearer $token',
         'Accept': 'application/json',
+        // What this app can draw (the piece catalog): the backend sends
+        // only pieces of these type versions.
+        Pieces.headerName: Pieces.header,
         if (body != null) 'Content-Type': 'application/json',
         ...headers,
       });

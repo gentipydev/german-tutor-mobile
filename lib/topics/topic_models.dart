@@ -25,6 +25,7 @@ import '../course/station.dart';
 import '../course/unit_clips.dart';
 import '../grammar/grammar.dart';
 import '../learner/learner_profile.dart';
+import '../pieces/pieces.dart';
 import '../tutors/tutors.dart';
 
 typedef Json = Map<String, dynamic>;
@@ -321,6 +322,7 @@ class Topic {
     List<Station>? classicStations,
     this.reported = const {},
     this.probeVoices = const {},
+    this.rev,
   }) : _classic = classicStations;
 
   /// [FormatException] for a format this app doesn't know.
@@ -349,6 +351,10 @@ class Topic {
       classicStations: _stationsOf(json, format, classic: true),
       reported: _reported(json['stations']),
       probeVoices: json['course'] is Map ? _probeVoices(json) : const {},
+      rev: switch (json['rev']) {
+        final int rev => rev,
+        _ => null,
+      },
     );
   }
 
@@ -443,6 +449,11 @@ class Topic {
   /// course): Probe is a station for their learners ([forTutor]).
   final Set<String> probeVoices;
 
+  /// Its revision in the piece catalog: raised whenever its fields, its
+  /// pieces' order or one of its pieces changes. Null: content that names
+  /// none (kept from before the catalog, or an older backend).
+  final int? rev;
+
   /// Whether Probe is one of its stations (for this learner's tutor).
   bool get hasProbe => stations.contains(Station.probe);
 
@@ -497,6 +508,7 @@ class Topic {
     classicStations: _classic,
     reported: reported ?? this.reported,
     probeVoices: probeVoices,
+    rev: rev,
   );
 
   /// As a unit for a learner whose tutor is [tutor]: Probe joins its
@@ -640,56 +652,22 @@ sealed class TopicStep {
   /// How many of the learner's answers it scores.
   int get questions;
 
-  /// The kinds this app shows. A step of any other kind is left out
-  /// ([maybe]).
-  static const shown = {
-    'words',
-    'dialogue',
-    'gap',
-    'build',
-    'article',
-    'match',
-    'reading',
-    'expressions',
-    'choice',
-    'argue',
-    ...ofCourse,
-  };
+  /// The kinds this app shows: the types of its piece registry
+  /// ([Pieces]). A step of any other kind is left out ([maybe]).
+  static Set<String> get shown => Pieces.types;
 
   /// The kinds only a learner with the course gets (they're left out of
   /// a topic outside it: [TopicDetail.outsideCourse]). Each is shown only
   /// with what it needs on the phone: a heard one with its recordings, the
   /// Grammatik with its card (the set `grammar`, [GrammarSet.current]).
-  static const ofCourse = {
-    'listen',
-    'hear_pick',
-    'hear_build',
-    'hear_word',
-    'grammar',
-  };
+  static Set<String> get ofCourse => Pieces.ofCourse;
 
   static bool shows(Object? kind) => shown.contains(kind);
 
-  /// Whether this app shows [step] of the topic [topic] (its JSON): a kind
-  /// it knows, and for one that is heard, its recordings on the phone.
-  static bool showsStep(Json step, Json topic) {
-    final kind = step['kind'];
-    if (!shows(kind)) return false;
-    if (!ofCourse.contains(kind)) return true;
-    final id = topic['id'];
-    if (id is! String) return false;
-    final clips = UnitClips.current;
-    return switch (kind) {
-      'listen' => clips.hasLines(id, [
-        for (final line in _dialogueOf(topic)?['lines'] ?? const [])
-          if (line is Json) _maybe(line, 'id'),
-      ]),
-      'hear_pick' || 'hear_build' => clips.hasLines(id, [_maybe(step, 'line')]),
-      'hear_word' => clips.hasWord(id, _maybe(step, 'word')),
-      'grammar' => GrammarSet.current.has(_maybe(step, 'pattern')),
-      _ => false,
-    };
-  }
+  /// Whether this app shows [step] of the topic [topic] (its JSON): a type
+  /// version of its registry, and for one that needs something on the
+  /// phone (its recordings, its card), that.
+  static bool showsStep(Json step, Json topic) => Pieces.shows(step, topic);
 
   static Json? _dialogueOf(Json topic) => switch (topic['steps']) {
     final List<dynamic> steps =>
@@ -711,83 +689,129 @@ sealed class TopicStep {
   /// Whether only a learner with the course gets it ([ofCourse]).
   bool get ofTheCourse => false;
 
-  static TopicStep fromJson(
-    Json json, [
-    Json topic = const {},
-  ]) => switch (json['kind']) {
-    'listen' => ListenStep(
-      topic: _need(topic, 'id'),
-      dialogue: DialogueStep.fromJson(
-        _dialogueOf(topic) ??
-            (throw FormatException('a scene without its dialogue', json)),
-      ),
+  /// The step of [json] in [topic], by the registry's parser for its type
+  /// and version ([Pieces.parse]).
+  static TopicStep fromJson(Json json, [Json topic = const {}]) =>
+      Pieces.parse(json, topic);
+}
+
+/// The parsers of version 1 of the fifteen types, and what the heard ones
+/// and the Grammatik need on the phone: what `lib/pieces/pieces.dart`
+/// registers. Each reads what its type's schema requires and ignores keys
+/// it doesn't know.
+abstract final class StepsV1 {
+  static TopicStep listen(Json json, Json topic) => ListenStep(
+    topic: _need(topic, 'id'),
+    dialogue: DialogueStep.fromJson(
+      TopicStep._dialogueOf(topic) ??
+          (throw FormatException('a scene without its dialogue', json)),
     ),
-    'hear_pick' => HearPickStep(
-      topic: _need(topic, 'id'),
-      line: _lineOf(topic, _need(json, 'line')),
-      options: _strings(json, 'options', least: 3),
-      en: _text(json, 'en'),
-    ),
-    'hear_build' => HearBuildStep(
-      topic: _need(topic, 'id'),
-      line: _lineOf(topic, _need(json, 'line')),
-      sentence: _need(json, 'sentence'),
-      tiles: _strings(json, 'tiles'),
-      en: _text(json, 'en'),
-    ),
-    'hear_word' => HearWordStep(
-      topic: _need(topic, 'id'),
-      options: [
-        for (final id in _strings(json, 'options', least: 3))
-          _wordOf(topic, id),
-      ],
-    ),
-    'grammar' => GrammarStep(_need(json, 'pattern')),
-    'words' => WordsStep([
-      for (final w in _list(json, 'words')) TopicWord.fromJson(w),
+  );
+
+  static TopicStep hearPick(Json json, Json topic) => HearPickStep(
+    topic: _need(topic, 'id'),
+    line: _lineOf(topic, _need(json, 'line')),
+    options: _strings(json, 'options', least: 3),
+    en: _text(json, 'en'),
+  );
+
+  static TopicStep hearBuild(Json json, Json topic) => HearBuildStep(
+    topic: _need(topic, 'id'),
+    line: _lineOf(topic, _need(json, 'line')),
+    sentence: _need(json, 'sentence'),
+    tiles: _strings(json, 'tiles'),
+    en: _text(json, 'en'),
+  );
+
+  static TopicStep hearWord(Json json, Json topic) => HearWordStep(
+    topic: _need(topic, 'id'),
+    options: [
+      for (final id in _strings(json, 'options', least: 3)) _wordOf(topic, id),
+    ],
+  );
+
+  static TopicStep grammar(Json json, Json topic) =>
+      GrammarStep(_need(json, 'pattern'));
+
+  static TopicStep words(Json json, Json topic) =>
+      WordsStep([for (final w in _list(json, 'words')) TopicWord.fromJson(w)]);
+
+  static TopicStep dialogue(Json json, Json topic) =>
+      DialogueStep.fromJson(json);
+
+  static TopicStep gap(Json json, Json topic) => GapStep(
+    sentence: _need(json, 'sentence'),
+    options: _strings(json, 'options'),
+    en: _text(json, 'en'),
+    note: _maybe(json, 'note'),
+    skill: TopicSkill.parse(json['skill']),
+  );
+
+  static TopicStep build(Json json, Json topic) => BuildStep(
+    sentence: _need(json, 'sentence'),
+    tiles: _strings(json, 'tiles'),
+    en: _text(json, 'en'),
+    note: _maybe(json, 'note'),
+    skill: TopicSkill.parse(json['skill']),
+  );
+
+  static TopicStep article(Json json, Json topic) => ArticleStep(
+    noun: _need(json, 'noun'),
+    article: switch (json['article']) {
+      final String a when const {'der', 'die', 'das'}.contains(a) => a,
+      _ => throw FormatException('an article step without its article', json),
+    },
+    en: _text(json, 'en'),
+  );
+
+  static TopicStep match(Json json, Json topic) => MatchStep([
+    for (final p in _list(json, 'pairs'))
+      (de: _need(p, 'de'), en: _need(p, 'en'), drawing: _maybe(p, 'drawing')),
+  ], pictures: json['pictures'] == true);
+
+  static TopicStep reading(Json json, Json topic) => ReadingStep.fromJson(json);
+
+  static TopicStep expressions(Json json, Json topic) => ExpressionsStep([
+    for (final e in _list(json, 'items')) TopicExpression.fromJson(e),
+  ]);
+
+  static TopicStep choice(Json json, Json topic) => ChoiceStep(
+    prompt: _need(json, 'prompt'),
+    sentence: _maybe(json, 'sentence'),
+    options: _strings(json, 'options', least: 3),
+    note: _maybe(json, 'note'),
+    en: _text(json, 'en'),
+    skill: TopicSkill.parse(json['skill']),
+  );
+
+  static TopicStep argue(Json json, Json topic) => ArgueStep.fromJson(json);
+
+  // ---- What a heard step, or the Grammatik, needs on the phone ----
+
+  /// Hören: the recording of every line of the topic's dialogue.
+  static bool listenThere(Json step, Json topic) => switch (topic['id']) {
+    final String id => UnitClips.current.hasLines(id, [
+      for (final line in TopicStep._dialogueOf(topic)?['lines'] ?? const [])
+        if (line is Json) _maybe(line, 'id'),
     ]),
-    'dialogue' => DialogueStep.fromJson(json),
-    'gap' => GapStep(
-      sentence: _need(json, 'sentence'),
-      options: _strings(json, 'options'),
-      en: _text(json, 'en'),
-      note: _maybe(json, 'note'),
-      skill: TopicSkill.parse(json['skill']),
-    ),
-    'build' => BuildStep(
-      sentence: _need(json, 'sentence'),
-      tiles: _strings(json, 'tiles'),
-      en: _text(json, 'en'),
-      note: _maybe(json, 'note'),
-      skill: TopicSkill.parse(json['skill']),
-    ),
-    'article' => ArticleStep(
-      noun: _need(json, 'noun'),
-      article: switch (json['article']) {
-        final String a when const {'der', 'die', 'das'}.contains(a) => a,
-        _ => throw FormatException('an article step without its article', json),
-      },
-      en: _text(json, 'en'),
-    ),
-    'match' => MatchStep([
-      for (final p in _list(json, 'pairs'))
-        (de: _need(p, 'de'), en: _need(p, 'en'), drawing: _maybe(p, 'drawing')),
-    ], pictures: json['pictures'] == true),
-    'reading' => ReadingStep.fromJson(json),
-    'expressions' => ExpressionsStep([
-      for (final e in _list(json, 'items')) TopicExpression.fromJson(e),
-    ]),
-    'choice' => ChoiceStep(
-      prompt: _need(json, 'prompt'),
-      sentence: _maybe(json, 'sentence'),
-      options: _strings(json, 'options', least: 3),
-      note: _maybe(json, 'note'),
-      en: _text(json, 'en'),
-      skill: TopicSkill.parse(json['skill']),
-    ),
-    'argue' => ArgueStep.fromJson(json),
-    final kind => throw FormatException('a step the app can\'t show: $kind'),
+    _ => false,
   };
+
+  /// A listening exercise on a line: that line's recording.
+  static bool lineThere(Json step, Json topic) => switch (topic['id']) {
+    final String id => UnitClips.current.hasLines(id, [_maybe(step, 'line')]),
+    _ => false,
+  };
+
+  /// "Welches Wort?": the word's recording.
+  static bool wordThere(Json step, Json topic) => switch (topic['id']) {
+    final String id => UnitClips.current.hasWord(id, _maybe(step, 'word')),
+    _ => false,
+  };
+
+  /// Grammatik: its card, on the phone.
+  static bool cardThere(Json step, Json topic) =>
+      GrammarSet.current.has(_maybe(step, 'pattern'));
 }
 
 /// The line [id] of [topic]'s dialogue.
@@ -1230,17 +1254,24 @@ class TopicDetail {
     required this.help,
     required this.steps,
     this.saved = const {},
+    this.pieces = const [],
   });
 
   factory TopicDetail.fromJson(Json json) {
-    final steps = [
-      for (final s in _list(json, 'steps')) ?TopicStep.maybe(s, json),
-    ];
+    final steps = <TopicStep>[];
+    final pieces = <PieceInfo?>[];
+    for (final s in _list(json, 'steps')) {
+      final step = TopicStep.maybe(s, json);
+      if (step == null) continue;
+      steps.add(step);
+      pieces.add(PieceInfo.maybe(s));
+    }
     final topic = Topic.fromJson(json);
     final detail = TopicDetail(
       topic: topic,
       help: json['help'] == true,
       steps: steps,
+      pieces: pieces,
       saved: {
         for (final w in switch (json['saved']) {
           final List<dynamic> l => l,
@@ -1261,6 +1292,23 @@ class TopicDetail {
   /// says; [helps] decides for this topic.
   final bool help;
   final List<TopicStep> steps;
+
+  /// The piece each step came from, step by step (the piece catalog); empty
+  /// for content that names none. [pieceOf] reads it.
+  final List<PieceInfo?> pieces;
+
+  /// The piece step [step] came from; null when the content names none.
+  PieceInfo? pieceOf(int step) =>
+      step >= 0 && step < pieces.length ? pieces[step] : null;
+
+  /// The same with [topic] in its place (a result, a station reported).
+  TopicDetail withTopic(Topic topic) => TopicDetail(
+    topic: topic,
+    help: help,
+    steps: steps,
+    saved: saved,
+    pieces: pieces,
+  );
 
   /// Its dialogue (a training's); null for a topic without one.
   DialogueStep? get dialogue => steps.whereType<DialogueStep>().firstOrNull;
@@ -1285,43 +1333,27 @@ class TopicDetail {
     return at < 0 ? null : at;
   }
 
-  /// A step's kind, as the backend names it.
-  static String kindOf(TopicStep step) => switch (step) {
-    WordsStep() => 'words',
-    DialogueStep() => 'dialogue',
-    GapStep() => 'gap',
-    BuildStep() => 'build',
-    ArticleStep() => 'article',
-    MatchStep() => 'match',
-    ReadingStep() => 'reading',
-    ExpressionsStep() => 'expressions',
-    ChoiceStep() => 'choice',
-    ArgueStep() => 'argue',
-    ListenStep() => 'listen',
-    HearPickStep() => 'hear_pick',
-    HearBuildStep() => 'hear_build',
-    HearWordStep() => 'hear_word',
-    GrammarStep() => 'grammar',
-  };
+  /// A step's kind, as the backend names it: its type in the piece
+  /// registry.
+  static String kindOf(TopicStep step) => Pieces.ofStep(step).type;
 
   /// As it is for a learner without the course: its classic steps alone,
   /// as the app was before the course.
-  TopicDetail outsideCourse() => steps.any((s) => s.ofTheCourse)
-      ? TopicDetail(
-          topic: topic.outsideCourse(),
-          help: help,
-          steps: [
-            for (final s in steps)
-              if (!s.ofTheCourse) s,
-          ],
-          saved: saved,
-        )
-      : TopicDetail(
-          topic: topic.outsideCourse(),
-          help: help,
-          steps: steps,
-          saved: saved,
-        );
+  TopicDetail outsideCourse() {
+    final kept = [
+      for (var i = 0; i < steps.length; i++)
+        if (!steps[i].ofTheCourse) i,
+    ];
+    return TopicDetail(
+      topic: topic.outsideCourse(),
+      help: help,
+      steps: [for (final i in kept) steps[i]],
+      saved: saved,
+      pieces: pieces.length == steps.length
+          ? [for (final i in kept) pieces[i]]
+          : const [],
+    );
+  }
 
   List<TopicWord> get words => [
     for (final s in steps)
@@ -1333,8 +1365,13 @@ class TopicDetail {
       if (s case ExpressionsStep(:final items)) ...items,
   ];
 
-  TopicDetail withSaved(Set<String> saved) =>
-      TopicDetail(topic: topic, help: help, steps: steps, saved: saved);
+  TopicDetail withSaved(Set<String> saved) => TopicDetail(
+    topic: topic,
+    help: help,
+    steps: steps,
+    saved: saved,
+    pieces: pieces,
+  );
 }
 
 /// What the backend says to a finished training.

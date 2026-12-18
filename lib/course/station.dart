@@ -1,3 +1,5 @@
+import '../pieces/pieces.dart';
+
 /// A topic's stations (the course, 2026-12-17): what a learner has done of
 /// it, apart from their score.
 ///
@@ -37,26 +39,10 @@ enum Station {
     return null;
   }
 
-  /// The station a step of [kind] belongs to; null for a kind that is no
-  /// station's (one this app doesn't know).
-  static Station? ofKind(Object? kind) => switch (kind) {
-    'words' => words,
-    'listen' => listen,
-    'dialogue' => dialogue,
-    'gap' ||
-    'build' ||
-    'article' ||
-    'match' ||
-    'choice' ||
-    'hear_pick' ||
-    'hear_build' ||
-    'hear_word' => exercises,
-    'grammar' => grammar,
-    'reading' => reading,
-    'expressions' => expressions,
-    'argue' => argue,
-    _ => null,
-  };
+  /// The station a step of [kind] belongs to, as the piece registry says
+  /// ([Pieces]); null for a kind that is no station's (one this app doesn't
+  /// know).
+  static Station? ofKind(Object? kind) => Pieces.of(kind)?.station;
 
   /// What a training's result from before the course stands for: a topic
   /// with a result counts these as done.
