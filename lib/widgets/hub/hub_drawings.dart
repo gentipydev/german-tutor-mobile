@@ -18,6 +18,10 @@ enum HubDrawing {
 
   /// The sun coming up over a line, the day's way under it: Heute.
   sunrise,
+
+  /// Three word tiles in a row, the middle one lifted into second place:
+  /// Grammatik (the verb goes second).
+  tiles,
 }
 
 /// The menu's fine line drawings, hand-made strokes in a [box] of 120 × 80
@@ -141,6 +145,38 @@ abstract final class HubDrawings {
         ..moveTo(44, 62)
         ..lineTo(76, 62),
     ],
+    HubDrawing.tiles => () {
+      // A word tile [w] wide with its top left at [at], and the word on it.
+      List<Path> tile(Offset at, double w) => [
+        Path()..addRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(at.dx, at.dy, w, 18),
+            const Radius.circular(5),
+          ),
+        ),
+        Path()
+          ..moveTo(at.dx + 6, at.dy + 9)
+          ..lineTo(at.dx + w - 6, at.dy + 9),
+      ];
+      return [
+        // The first word and the third, in their row; the place between
+        // them, still empty; then the second, lifted, on its way down.
+        ...tile(const Offset(16, 46), 28),
+        ...tile(const Offset(80, 46), 24),
+        Path()
+          ..moveTo(50, 64)
+          ..lineTo(74, 64),
+        ...tile(const Offset(48, 20), 28),
+        // Its way into its place.
+        Path()
+          ..moveTo(62, 42)
+          ..lineTo(62, 56),
+        Path()
+          ..moveTo(57.5, 51.5)
+          ..lineTo(62, 56)
+          ..lineTo(66.5, 51.5),
+      ];
+    }(),
     HubDrawing.sliders => [
       for (final (y, knob) in const [
         (24.0, 70.0),

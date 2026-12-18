@@ -34,19 +34,14 @@ class PracticeSection extends StatefulWidget {
   /// A pattern to open and scroll to ("Als Nächstes" on the overview).
   final String? focus;
 
-  /// The course (A0–A2): the day's review and the grammar cards, above the
-  /// patterns; null: neither.
+  /// The course (A0–A2): the day's review above the patterns, and each
+  /// pattern's link to its grammar card; null: neither.
   final NotebookCourse? course;
 
   static const review = 'Wiederholen';
   static const reviewEn = 'Review';
   static const reviewLine = 'Die Karten von heute.';
   static const reviewLineEn = "Today's cards.";
-  static const rules = 'Grammatik';
-  static const rulesEn = 'Grammar';
-  static const rulesLine = 'Alle Regeln mit Übungen.';
-  static const rulesLineEn = 'All the rules, with exercises.';
-
   static const emptyA0 = 'Für den Anfang sammeln wir Wörter.';
   static const emptyA0En = 'For a start, we collect words.';
 
@@ -55,8 +50,9 @@ class PracticeSection extends StatefulWidget {
 }
 
 class _PracticeSectionState extends State<PracticeSection> {
-  /// The course's two places, above the patterns: today's review while there
-  /// is one, and the rules.
+  /// The course's place above the patterns: today's review, while there is
+  /// one. (Until 2026-12-18 "Grammatik" stood here too; it has its own card
+  /// in the menu now, beside Themen. Each pattern still links to its rule.)
   List<Widget> _course(BuildContext context) {
     final course = widget.course;
     if (course == null) return const [];
@@ -70,16 +66,6 @@ class _PracticeSectionState extends State<PracticeSection> {
           lineEn: PracticeSection.reviewLineEn,
           help: widget.help,
           onTap: () => course.openReview(context),
-        ),
-      if (!course.grammar.isEmpty)
-        _Place(
-          key: const ValueKey('rules'),
-          title: PracticeSection.rules,
-          titleEn: PracticeSection.rulesEn,
-          line: PracticeSection.rulesLine,
-          lineEn: PracticeSection.rulesLineEn,
-          help: widget.help,
-          onTap: () => course.openGrammar(context, null),
         ),
     ];
   }

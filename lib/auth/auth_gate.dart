@@ -1684,6 +1684,12 @@ class _AuthGateState extends State<AuthGate> {
             onNotebook: _openNotebook,
             onSettings: _openSettings,
             onTopics: _openTopics,
+            // Grammatik beside Themen, for who has the course, once the
+            // cards are on the phone (where the notebook's Üben offered it
+            // until 2026-12-18).
+            onGrammar: course && !GrammarSet.current.isEmpty
+                ? () => _openPlace(const GrammarPlace(null))
+                : null,
             today: course ? _todayFor(user) : null,
             onToday: course ? _openToday : null,
             moment: course ? _moment : null,

@@ -78,7 +78,8 @@ import 'topics_screen.dart';
 /// things leave, then the page switches, and he doesn't move. Back from
 /// them, the page opens with the menu open, his portrait where it was
 /// ([TutorPresence.handedOverPlace]). "Themen" ([onTopics]) has no tutor:
-/// its card grows into the page, and the topics take over from it.
+/// its card grows into the page, and the topics take over from it; so does
+/// "Grammatik" ([onGrammar]), right after it, for a learner with the course.
 ///
 /// While a call runs, a learner whose Spickzettel is on ([cheatSheet]; by
 /// default up to B1) has help within reach: a chip under the orb, and a
@@ -98,6 +99,7 @@ class LiveTutorScreen extends StatefulWidget {
     this.onNotebook,
     this.onSettings,
     this.onTopics,
+    this.onGrammar,
     this.onMicNeeded,
     this.micAccess,
     this.startOnOpen = false,
@@ -182,6 +184,12 @@ class LiveTutorScreen extends StatefulWidget {
   /// with no fade (`TopicsArrival.fromCard`). False if it couldn't, and the
   /// menu comes back. Null: not in the menu.
   final bool Function()? onTopics;
+
+  /// Opens Grammatik (the course: every rule with its exercises) from the
+  /// menu, once its card has grown into the page, as "Themen" does. False
+  /// if it couldn't, and the menu comes back. Null: not in the menu (a
+  /// learner without the course, or the cards not on the phone yet).
+  final bool Function()? onGrammar;
 
   /// Opens the mic page, once this page has cleared itself away and handed
   /// Nico over, as for the notebook; false if it couldn't, and the page
@@ -1065,6 +1073,10 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
         () => unawaited(_growInto('topics', widget.onTopics)),
         course: widget.today != null,
       ),
+    if (widget.onGrammar != null)
+      HubEntry.grammar(
+        () => unawaited(_growInto(HubEntry.grammarId, widget.onGrammar)),
+      ),
     if (widget.onNotebook case final open?)
       HubEntry.notebook(() => unawaited(_leaveHubFor(open))),
     if (widget.onSettings case final open?)
@@ -1312,7 +1324,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     }
   }
 
-  /// "Themen" and "Heute": no tutor where they lead. The card ([id]) grows
+  /// "Themen", "Grammatik" and "Heute": no tutor where they lead. The card ([id]) grows
   /// into the page, solid, and the topics take over from that at once
   /// (`TopicsArrival.fromCard`).
   Future<void> _growInto(String id, bool Function()? open) async {

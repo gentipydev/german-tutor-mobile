@@ -678,6 +678,10 @@ void main() {
   group('without the course', () {
     testWidgets('a B1 learner: no Heute, the menu stays shut, the page '
         'exactly as before', (tester) async {
+      // (The grammar cards on the phone make no difference: Grammatik's
+      // card is the course's.)
+      GrammarSet.current = fixtureGrammar();
+      addTearDown(() => GrammarSet.current = GrammarSet.none);
       await _start(
         tester,
         learners: _Learners(level: 'B1'),
@@ -691,6 +695,7 @@ void main() {
       final page = _tutorPage(tester);
       expect(page.today, isNull);
       expect(page.onToday, isNull);
+      expect(page.onGrammar, isNull);
       expect(page.menuOnOpen, isFalse);
       expect(page.help, isFalse);
       // Its menu, opened by hand, is the old one.
@@ -1321,6 +1326,57 @@ void main() {
       state.practisedNow('case.accusative');
       await _frames(tester, 700);
       expect(find.text('Grammatik · Akkusativ'), findsNothing);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    // Grammatik has its own card in the menu, beside Themen (the piece
+    // catalog, 2026-12-18): for who has the course, once the cards are on
+    // the phone. It opens the list and closes back to the menu.
+    testWidgets('Grammatik from the menu: the list of rules, grown from its '
+        'card, and back to the menu', (tester) async {
+      GrammarSet.current = fixtureGrammar();
+      addTearDown(() => GrammarSet.current = GrammarSet.none);
+      await _start(
+        tester,
+        learners: _Learners(level: 'A1'),
+        course: _a0a2,
+        state: FakeCourseState(),
+      );
+      await _launch(tester);
+      expect(_menu(tester), [
+        'Heute',
+        'Themen',
+        'Grammatik',
+        'Notizbuch',
+        'Einstellungen',
+      ]);
+      await tester.tap(_card('Grammatik'));
+      await _frames(tester, 2500);
+      final page = tester.widget<GrammarScreen>(find.byType(GrammarScreen));
+      expect(page.openAt, isNull, reason: 'the list, no card opened');
+      expect(page.fromCard, isTrue, reason: 'it takes over from its card');
+      expect(page.cards.cards, isNotEmpty);
+      expect(find.byType(LiveTutorScreen), findsNothing);
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await _frames(tester, 1800);
+      expect(find.byType(GrammarScreen), findsNothing);
+      expect(find.byType(LiveTutorScreen), findsOneWidget);
+      expect(_menuOpen(tester), isTrue);
+      expect(_card('Grammatik'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('no Grammatik card while the cards aren\'t on the phone', (
+      tester,
+    ) async {
+      await _start(
+        tester,
+        learners: _Learners(level: 'A1'),
+        course: _a0a2,
+        state: FakeCourseState(),
+      );
+      await _launch(tester);
+      expect(_menu(tester), ['Heute', 'Themen', 'Notizbuch', 'Einstellungen']);
       await tester.pump(const Duration(seconds: 3));
     });
 

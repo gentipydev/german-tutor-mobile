@@ -81,6 +81,9 @@ Future<_Page> _show(
   String? day,
   MenuMoment? moment,
   bool withOnToday = true,
+  // Grammatik's card, beside Themen: a learner with the course has it (once
+  // the cards are on the phone); null: with Heute.
+  bool? grammar,
   bool menuOnOpen = false,
   bool startOnOpen = false,
   bool help = false,
@@ -135,6 +138,9 @@ Future<_Page> _show(
         onMenuTaken: () => page.taken++,
         startOnOpen: startOnOpen,
         onTopics: () => open('topics'),
+        onGrammar: grammar ?? (today != null && withOnToday)
+            ? () => open(HubEntry.grammarId)
+            : null,
         onNotebook: () => open('notebook'),
         onSettings: () => open('settings'),
         session: (lipSync, director) {
@@ -215,8 +221,10 @@ void main() {
   });
 
   group('Heute in the menu', () {
-    testWidgets('with today\'s plan: Heute first, then Themen, Notizbuch, '
-        'Einstellungen; its card says the plan\'s line', (tester) async {
+    testWidgets('with today\'s plan: Heute first, then Themen, Grammatik, '
+        'Notizbuch, Einstellungen; its card says the plan\'s line', (
+      tester,
+    ) async {
       final plan = _plan('A0');
       expect(plan.line.de, 'Hallo! · Wörter');
       await _show(tester, today: plan);
@@ -224,13 +232,15 @@ void main() {
       expect(_entries(tester).map((e) => e.title), [
         'Heute',
         'Themen',
+        'Grammatik',
         'Notizbuch',
         'Einstellungen',
       ]);
       expect(_entries(tester).first.id, HubEntry.todayId);
       expect(_entries(tester).first.drawing, HubDrawing.sunrise);
       // On the page in that order too: Heute across the top (since the
-      // course's phase 4), then Themen with Notizbuch beside it.
+      // course's phase 4), then Themen with Grammatik beside it (2026-12-18),
+      // Notizbuch and Einstellungen under them.
       final cards = [
         for (final e in _entries(tester)) tester.getRect(_card(e.id)),
       ];
@@ -239,6 +249,8 @@ void main() {
       expect(cards[0].right, cards[2].right);
       expect(cards[1].left, lessThan(cards[2].left));
       expect(cards[3].left, cards[1].left);
+      expect(cards[4].left, cards[2].left);
+      expect(cards[1].bottom, lessThan(cards[3].top));
       for (final (i, e) in _entries(tester).indexed) {
         final rise = tester.widget<RiseIn>(
           find.ancestor(of: _card(e.id), matching: find.byType(RiseIn)).first,
@@ -1005,5 +1017,130 @@ void main() {
         );
       });
     }
+  });
+
+  // Grammatik beside Themen (the piece catalog, 2026-12-18): every rule with
+  // its exercises has its own card in the menu, for a learner with the
+  // course; before, it was a place in the notebook's Üben.
+  group('Grammatik in the menu', () {
+    testWidgets('its card: right after Themen, its name and line, its own '
+        'drawing; English for A0 and A1', (tester) async {
+      await _show(tester, today: _plan('A0'), help: true);
+      await _openMenu(tester);
+      final entries = _entries(tester);
+      final at = entries.indexWhere((e) => e.id == HubEntry.grammarId);
+      expect(entries[at - 1].title, 'Themen');
+      expect(entries[at + 1].title, 'Notizbuch');
+      final entry = entries[at];
+      expect((entry.title, entry.titleEn), ('Grammatik', 'Grammar'));
+      expect(
+        (entry.line, entry.lineEn),
+        ('Alle Regeln mit Übungen.', 'All the rules, with exercises.'),
+      );
+      expect(entry.drawing, HubDrawing.tiles);
+      final card = _card(HubEntry.grammarId);
+      for (final text in [
+        'Grammatik',
+        'Grammar',
+        'Alle Regeln mit Übungen.',
+        'All the rules, with exercises.',
+      ]) {
+        expect(
+          find.descendant(of: card, matching: find.text(text)),
+          findsOneWidget,
+          reason: text,
+        );
+      }
+      // A card like the others: the same width as Themen beside it.
+      expect(tester.getSize(card).width, tester.getSize(_card('topics')).width);
+      expect(_buttonsIn(tester, card), isNotEmpty);
+    });
+
+    testWidgets('without English help: German alone', (tester) async {
+      await _show(tester, today: _plan('A2'));
+      await _openMenu(tester);
+      final card = _card(HubEntry.grammarId);
+      expect(
+        find.descendant(of: card, matching: find.text('Grammatik')),
+        findsOneWidget,
+      );
+      expect(find.text('Grammar'), findsNothing);
+      expect(find.text('All the rules, with exercises.'), findsNothing);
+    });
+
+    testWidgets('only who has it gets it: not without the course, not while '
+        'the cards aren\'t on the phone', (tester) async {
+      await _show(tester);
+      await _openMenu(tester);
+      expect(_card(HubEntry.grammarId), findsNothing);
+      expect(find.text('Grammatik'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await _show(tester, today: _plan('A1'), grammar: false);
+      await _openMenu(tester);
+      expect(_entries(tester).map((e) => e.title), [
+        'Heute',
+        'Themen',
+        'Notizbuch',
+        'Einstellungen',
+      ]);
+    });
+
+    testWidgets('a tap: its card grows into the page, then Grammatik is '
+        'asked for, once', (tester) async {
+      final page = await _show(tester, today: _plan('A1'));
+      await _openMenu(tester);
+      await tester.tap(_card(HubEntry.grammarId));
+      await tester.pump();
+      expect(page.opened, isEmpty, reason: 'the card grows first');
+      await frames(tester, 1500);
+      expect(page.opened, [HubEntry.grammarId]);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('if it can\'t open (signing out), the menu comes back', (
+      tester,
+    ) async {
+      final page = await _show(tester, today: _plan('A1'))
+        ..opens = false;
+      await _openMenu(tester);
+      await tester.tap(_card(HubEntry.grammarId));
+      await frames(tester, 2500);
+      expect(page.opened, [HubEntry.grammarId]);
+      expect(_menuOpen(tester), isTrue);
+      expect(_card(HubEntry.grammarId), findsOneWidget);
+    });
+
+    testWidgets('reduce motion: it opens at once', (tester) async {
+      final page = await _show(tester, today: _plan('A1'), reduceMotion: true);
+      await _openMenu(tester);
+      await tester.tap(_card(HubEntry.grammarId));
+      await tester.pump();
+      await tester.pump();
+      expect(page.opened, [HubEntry.grammarId]);
+    });
+
+    test('its drawing: three tiles, one of them lifted over its place', () {
+      final strokes = HubDrawings.strokes(HubDrawing.tiles);
+      expect(strokes.length, greaterThanOrEqualTo(7));
+      final all = strokes
+          .map((s) => s.getBounds())
+          .reduce((a, b) => a.expandToInclude(b));
+      // Inside the drawings' box, with room around it, as the others.
+      expect(all.left, greaterThanOrEqualTo(12));
+      expect(all.right, lessThanOrEqualTo(HubDrawings.box.width - 12));
+      expect(all.top, greaterThanOrEqualTo(12));
+      expect(all.bottom, lessThanOrEqualTo(HubDrawings.box.height - 12));
+      // Two tiles in the row, one above the gap between them.
+      final tiles = [
+        strokes[0],
+        strokes[2],
+        strokes[5],
+      ].map((s) => s.getBounds());
+      expect(tiles.elementAt(0).top, tiles.elementAt(1).top);
+      expect(tiles.elementAt(2).bottom, lessThan(tiles.elementAt(0).top));
+      expect(tiles.elementAt(2).left, greaterThan(tiles.elementAt(0).right));
+      expect(tiles.elementAt(2).right, lessThan(tiles.elementAt(1).left));
+      expect(HubDrawings.lengths(HubDrawing.tiles).total, greaterThan(200));
+    });
   });
 }

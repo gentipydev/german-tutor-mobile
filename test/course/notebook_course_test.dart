@@ -1,6 +1,8 @@
-// The course in the notebook's Üben (phase 4): the day's review and the
-// rules above the patterns, a way from each pattern to its grammar card;
-// for a learner without the course Üben is as it was.
+// The course in the notebook's Üben (phase 4): the day's review above the
+// patterns, a way from each pattern to its grammar card; for a learner
+// without the course Üben is as it was. (Since 2026-12-18 "Grammatik", all
+// the rules, isn't a place here any more: it has its own card in the menu,
+// beside Themen.)
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/course/course_place.dart';
@@ -85,17 +87,19 @@ void main() {
     return log;
   }
 
-  testWidgets('today\'s review and the rules, above the patterns', (
+  testWidgets('today\'s review above the patterns; no "Grammatik" place', (
     tester,
   ) async {
     final log = await open(tester);
     await tester.tap(find.text(PracticeSection.review));
-    await tester.tap(find.text(PracticeSection.rules));
-    expect(log, ['review', 'grammar null']);
+    expect(log, ['review']);
     expect(
-      tester.getTopLeft(find.text(PracticeSection.rules)).dy,
+      tester.getTopLeft(find.text(PracticeSection.review)).dy,
       lessThan(tester.getTopLeft(find.byType(PracticeCard).first).dy),
     );
+    // The rules are in the menu now, not here.
+    expect(find.text('Grammatik'), findsNothing);
+    expect(find.text('Alle Regeln mit Übungen.'), findsNothing);
     await expectLater(
       find.byType(NotebookScreen),
       matchesGoldenFile('goldens/notebook_practice_light.png'),
@@ -119,18 +123,19 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
   });
 
-  testWidgets('nothing to review: the rules alone; an A0 learner sees them '
-      'too', (tester) async {
+  testWidgets('nothing to review: no place above the patterns, at A0 too', (
+    tester,
+  ) async {
     await open(tester, level: 'A0', review: ReviewPlan.empty);
     expect(find.text(PracticeSection.review), findsNothing);
-    expect(find.text(PracticeSection.rules), findsOneWidget);
+    expect(find.text('Grammatik'), findsNothing);
     await tester.pump(const Duration(seconds: 4));
   });
 
   testWidgets('without the course, Üben is as it was', (tester) async {
     await open(tester, course: false);
     expect(find.text(PracticeSection.review), findsNothing);
-    expect(find.text(PracticeSection.rules), findsNothing);
+    expect(find.text('Grammatik'), findsNothing);
     await tester.tap(find.byType(PracticeCard).first);
     await frames(tester, 500);
     expect(find.text(PracticeCard.rule), findsNothing);

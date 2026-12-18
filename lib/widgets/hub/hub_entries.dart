@@ -57,6 +57,20 @@ class HubEntry {
         onOpen: onOpen,
       );
 
+  /// Grammatik (the course, A0–A2): every rule with its exercises, beside
+  /// Themen (2026-12-18; before, a place in the notebook's Üben).
+  factory HubEntry.grammar(VoidCallback onOpen) => HubEntry(
+    id: grammarId,
+    title: 'Grammatik',
+    titleEn: 'Grammar',
+    line: 'Alle Regeln mit Übungen.',
+    lineEn: 'All the rules, with exercises.',
+    drawing: HubDrawing.tiles,
+    onOpen: onOpen,
+  );
+
+  static const grammarId = 'grammar';
+
   /// The notebook.
   factory HubEntry.notebook(VoidCallback onOpen) => HubEntry(
     id: 'notebook',
