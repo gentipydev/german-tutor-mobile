@@ -15,6 +15,12 @@ enum CardLook {
   /// Waiting to be picked.
   idle,
 
+  /// Waiting to be picked on the learner's side of a dialogue (2026-12-18):
+  /// the page's own colour with a hairline in the primary, so it reads as a
+  /// button to pick and never as a line already said. Only the dialogue's
+  /// replies look so; once one is picked, the looks below take over.
+  offered,
+
   /// Picked, before Nico says how it went.
   chosen,
 
@@ -97,6 +103,10 @@ class PlacementCard extends StatefulWidget {
   static const _sageDark = 0.22;
   static const _sageEdge = 0.80;
 
+  /// An offered reply's hairline: the primary, a little soft (3:1 on the
+  /// page all the same: contrast_test.dart).
+  static const _offeredEdge = 0.8;
+
   /// The fill, edge and ink of a card that looks like [look]. Public so the
   /// contrast test checks exactly these.
   static ({Color fill, Color edge, double edgeWidth, Color ink}) colorsFor(
@@ -108,6 +118,15 @@ class PlacementCard extends StatefulWidget {
     switch (look) {
       case CardLook.idle || CardLook.dimmed:
         return glass;
+      case CardLook.offered:
+        return (
+          // The page's colour (fully clear: it shows through, and fills
+          // turn into others without passing through black).
+          fill: scheme.surface.withValues(alpha: 0),
+          edge: scheme.primary.withValues(alpha: _offeredEdge),
+          edgeWidth: Hairline.state,
+          ink: scheme.onSurface,
+        );
       case CardLook.struck:
         return (
           fill: glass.fill,

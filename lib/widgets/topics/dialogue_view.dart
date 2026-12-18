@@ -19,8 +19,18 @@ import 'topic_card_layout.dart';
 import 'topic_parts.dart';
 
 /// The dialogue of a topic: the partner's lines come one after another into
-/// a chat that grows from the bottom; where the learner answers, three
+/// a chat that grows from the bottom (theirs on the left under their name,
+/// the learner's own on the right); where the learner answers, three
 /// replies and "Weiß nicht" rise below it.
+///
+/// The replies stand on the learner's side (2026-12-18): one under the
+/// other, each as wide as its words, their right edges where the learner's
+/// lines in the chat end, under a small "Du" ("· You" for A0–A1) that comes
+/// and goes with them, a clear gap under the chat's last line. They look
+/// like choices, not like lines already said: the page's own colour with a
+/// hairline in the primary ([CardLook.offered]). "Weiß nicht" comes last and
+/// quietest, on the same side. The newest of the partner's lines stays whole
+/// above them, however large the text (the replies shrink alike first).
 ///
 /// It starts the first time its step is shown ([StepCues.active]) and waits
 /// while the learner is on another step, then resumes where it stopped;
@@ -70,6 +80,24 @@ class DialogueStepView extends StatefulWidget {
   static Duration readingTime(String line) =>
       Duration(milliseconds: (500 + 30 * line.length).clamp(900, 2400));
 
+  /// Over the replies, as the partner's name is over their lines.
+  static const you = 'Du';
+  static const youEn = 'You';
+
+  /// Under the chat's last line, before the replies' label (the chat's own
+  /// bottom margin, [Space.sm], makes it a large space), and under the label.
+  static const gap = Space.md;
+  static const labelGap = 4.0;
+
+  /// The top of the chat that its oldest lines fade out in.
+  static const fade = 0.08;
+
+  /// How wide a line of the learner's may be, in the chat or offered: as a
+  /// reply card may be, within the chat's margins (so a reply lands in the
+  /// chat at exactly its size).
+  static double lineMax(double width) =>
+      math.min(PlacementMetrics.replyMaxWidth(width), width - 2 * Space.lg);
+
   @override
   State<DialogueStepView> createState() => _DialogueStepViewState();
 }
@@ -107,7 +135,7 @@ class _Reply {
   Size natural = Size.zero;
   Rect? to;
   Duration move = Duration.zero;
-  CardLook look = CardLook.idle;
+  CardLook look = CardLook.offered;
   double opacity = 1;
   bool gone = false;
 
@@ -133,6 +161,9 @@ class _DialogueStepViewState extends State<DialogueStepView>
   Size? _laidFor;
   TextScaler? _scaledFor;
   double _area = 0;
+
+  /// The height of the replies' label ("Du").
+  double _label = 0;
 
   DialogueStep get _step => widget.step;
 
@@ -339,8 +370,14 @@ class _DialogueStepViewState extends State<DialogueStepView>
 
   // ---- Layout -------------------------------------------------------------------
 
-  /// The room under the chat: as tall as the tallest set of replies needs, so
-  /// nothing moves as they come and go.
+  /// The room under the chat: as tall as the tallest set of replies needs,
+  /// with the gap over them and their label, so nothing moves as they come
+  /// and go. The chat keeps room for the newest of the partner's lines (and
+  /// what follows it) at any question, so it stays whole above the replies
+  /// however large the text: the replies shrink first ([_layReplies]). Only
+  /// where even shrunk as far as they go they wouldn't fit (the largest text
+  /// with English help on the smallest phones) does the chat give way: the
+  /// replies are what the learner taps, and the chat scrolls.
   void _measure(BuildContext context, Size size) {
     final scaler = MediaQuery.textScalerOf(context);
     if (_laidFor == size && _scaledFor == scaler) return;
@@ -359,18 +396,153 @@ class _DialogueStepViewState extends State<DialogueStepView>
       }
       tallest = math.max(tallest, height);
     }
-    // Room for the chat above, however large the text.
-    _area = math.min(tallest + Space.md, math.max(0.0, size.height - 140));
+    _label = _labelHeight(text, scaler);
+    final wanted =
+        DialogueStepView.gap +
+        _label +
+        DialogueStepView.labelGap +
+        tallest +
+        Space.md;
+    // The replies at the least they shrink to: the chat never takes that.
+    final least =
+        DialogueStepView.gap +
+        _label +
+        DialogueStepView.labelGap +
+        TopicCardLayout.leastScale * tallest +
+        Space.md;
+    final chat = math.min(
+      math.max(140.0, _newestRoom(size.width, text, scaler)),
+      math.max(140.0, size.height - least),
+    );
+    _area = math.min(wanted, math.max(0.0, size.height - chat));
     _layReplies();
   }
 
   Size _measureReply(String text, double width) => ReplyCard.measure(
     text,
-    maxWidth: PlacementMetrics.replyMaxWidth(width),
+    maxWidth: DialogueStepView.lineMax(width),
     theme: context.text,
     scaler: MediaQuery.textScalerOf(context),
   );
 
+  double _textHeight(
+    String text,
+    TextStyle? style,
+    TextScaler scaler, {
+    double maxWidth = double.infinity,
+  }) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+    )..layout(maxWidth: maxWidth);
+    final height = painter.height;
+    painter.dispose();
+    return height;
+  }
+
+  /// The partner's name over their first line, and their English beside it
+  /// with help: one line, or two where large text needs the room.
+  double _partnerLabelHeight(double width, TextTheme text, TextScaler scaler) {
+    final name = TextPainter(
+      text: TextSpan(text: _step.partnerDe, style: text.labelMedium),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+    )..layout();
+    final help = _step.partnerHelp;
+    if (!widget.help || help == null) {
+      final h = name.height;
+      name.dispose();
+      return h;
+    }
+    final english = TextPainter(
+      text: TextSpan(text: '· $help', style: text.bodySmall),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+    )..layout();
+    final room = width - 2 * Space.lg - Space.xs;
+    final h = name.width + Space.xs + english.width > room
+        ? name.height + english.height
+        : math.max(name.height, english.height);
+    name.dispose();
+    english.dispose();
+    return h;
+  }
+
+  /// "Du", and "· You" beside it with help: as tall as the taller.
+  double _labelHeight(TextTheme text, TextScaler scaler) => math.max(
+    _textHeight(DialogueStepView.you, text.labelMedium, scaler),
+    widget.help
+        ? _textHeight('· ${DialogueStepView.youEn}', text.bodySmall, scaler)
+        : 0,
+  );
+
+  /// The chat's height that keeps the newest of the partner's lines whole
+  /// at every question, with the learner's lines said after it, clear of the
+  /// fade at the top of the chat.
+  double _newestRoom(double width, TextTheme text, TextScaler scaler) {
+    final lines = _step.lines;
+    final bubbleText = width * 0.8 - PlacementMetrics.replyPadding.horizontal;
+    double partner(DialogueLine line, {required bool first}) {
+      var h =
+          Space.sm +
+          _textHeight(
+            line.de!,
+            PlacementMetrics.replyStyle(text),
+            scaler,
+            maxWidth: bubbleText,
+          ) +
+          PlacementMetrics.replyPadding.vertical;
+      if (widget.help && line.en != null) {
+        h +=
+            2 +
+            _textHeight(line.en!, text.bodySmall, scaler, maxWidth: bubbleText);
+      }
+      if (first) {
+        h += 4 + _partnerLabelHeight(width, text, scaler);
+      }
+      return h;
+    }
+
+    double learner(DialogueLine line) {
+      var h = Space.sm + _measureReply(line.de!, width).height;
+      if (widget.help && line.en != null) {
+        h +=
+            2 +
+            _textHeight(
+              line.en!,
+              text.bodySmall,
+              scaler,
+              maxWidth: DialogueStepView.lineMax(width),
+            );
+      }
+      return h;
+    }
+
+    var most = 0.0;
+    for (var i = 0; i < lines.length; i++) {
+      if (!lines[i].asks) continue;
+      // Back to the newest of the partner's lines before this question.
+      var from = i - 1;
+      while (from >= 0 && !lines[from].partner) {
+        from--;
+      }
+      if (from < 0) continue;
+      final firstPartner = !lines.take(from).any((l) => l.partner);
+      var height = Space.sm; // the chat's own bottom margin
+      for (var j = from; j < i; j++) {
+        final line = lines[j];
+        if (line.asks || line.de == null) continue;
+        height += line.partner
+            ? partner(line, first: firstPartner && j == from)
+            : learner(line);
+      }
+      most = math.max(most, height / (1 - DialogueStepView.fade));
+    }
+    return most;
+  }
+
+  /// The replies on the learner's side, under the gap and their label.
   void _layReplies() {
     final replies = _replies;
     final size = _laidFor;
@@ -380,24 +552,24 @@ class _DialogueStepViewState extends State<DialogueStepView>
     for (final r in replies) {
       if (!r.unsure) r.natural = _measureReply(r.reply!.de, size.width);
     }
-    final layout = TopicCardLayout.layout(
-      width: size.width,
-      top: size.height - _area,
-      bottom: size.height,
-      replies: true,
+    final layout = TopicCardLayout.learnerReplies(
+      right: size.width - Space.lg,
+      top: _labelTop(size) + _label + DialogueStepView.labelGap,
+      bottom: size.height - Space.md,
       cards: [
         for (final r in replies)
           if (!r.unsure) r.natural,
       ],
       unsure: PlacementMetrics.unsure(text: text, scaler: scaler),
     );
-    // Up against the chat's foot: replies stay near what they answer.
-    final lift = layout.cards.first.top - (size.height - _area);
     for (final (i, r) in replies.where((r) => !r.unsure).indexed) {
-      r.rect = layout.cards[i].shift(Offset(0, -lift));
+      r.rect = layout.cards[i];
     }
-    replies.last.rect = layout.unsure.shift(Offset(0, -lift));
+    replies.last.rect = layout.unsure;
   }
+
+  /// Where the replies' label stands: the gap under the chat.
+  double _labelTop(Size size) => size.height - _area + DialogueStepView.gap;
 
   // ---- The page ---------------------------------------------------------------
 
@@ -428,8 +600,14 @@ class _DialogueStepViewState extends State<DialogueStepView>
                     bottom: _area,
                     child: _chat(context),
                   ),
-                  if (replies != null)
+                  if (replies != null) ...[
+                    Positioned(
+                      top: _labelTop(constraints.biggest),
+                      right: Space.lg + Space.xs,
+                      child: _youLabel(context, replies, shown: asking),
+                    ),
                     for (final r in replies) _replyView(context, r, replies),
+                  ],
                   Positioned(
                     left: 0,
                     right: 0,
@@ -458,6 +636,40 @@ class _DialogueStepViewState extends State<DialogueStepView>
   }
 
   void _done() => widget.cues.onNext();
+
+  /// "Du" over the replies (with "· You" for A0–A1), in the partner's
+  /// label's style: it rises with them and leaves as one is picked.
+  Widget _youLabel(
+    BuildContext context,
+    List<_Reply> replies, {
+    required bool shown,
+  }) => RiseIn(
+    progress: _repliesIn ?? kAlwaysCompleteAnimation,
+    index: 0,
+    count: replies.length,
+    child: AnimatedOpacity(
+      opacity: shown ? 1 : 0,
+      duration: _motion(TopicTiming.away),
+      child: ExcludeSemantics(
+        excluding: !shown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            GermanText(
+              DialogueStepView.you,
+              style: context.text.labelMedium?.copyWith(
+                color: context.colors.onSurfaceVariant,
+              ),
+            ),
+            if (widget.help) ...[
+              const SizedBox(width: Space.xs),
+              const HelpLine('· ${DialogueStepView.youEn}'),
+            ],
+          ],
+        ),
+      ),
+    ),
+  );
 
   Widget _chat(BuildContext context) => ShaderMask(
     // The oldest lines fade out at the top as the talk goes on.
@@ -531,8 +743,10 @@ class _DialogueStepViewState extends State<DialogueStepView>
           if (line.label)
             Padding(
               padding: const EdgeInsets.only(left: Space.xs, bottom: 4),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
+              // (Its English under it where large text needs the room.)
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: Space.xs,
                 children: [
                   GermanText(
                     _step.partnerDe,
@@ -540,10 +754,8 @@ class _DialogueStepViewState extends State<DialogueStepView>
                       color: context.colors.onSurfaceVariant,
                     ),
                   ),
-                  if (_step.partnerHelp case final en? when widget.help) ...[
-                    const SizedBox(width: Space.xs),
+                  if (_step.partnerHelp case final en? when widget.help)
                     HelpLine('· $en'),
-                  ],
                 ],
               ),
             ),

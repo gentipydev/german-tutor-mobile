@@ -235,9 +235,12 @@ void main() {
             final painted = Color.alphaBlend(c.fill, wash);
             expect(contrast(c.ink, painted), greaterThanOrEqualTo(4.5));
           });
+          // (An offered reply, the dialogue's, 2026-12-18: its primary
+          // hairline is what marks it a button to pick.)
           if (look == CardLook.right ||
               look == CardLook.reveal ||
-              look == CardLook.chosen) {
+              look == CardLook.chosen ||
+              look == CardLook.offered) {
             test('${look.name} card edge / $name >= 3.0', () {
               expect(
                 contrast(Color.alphaBlend(c.edge, wash), wash),

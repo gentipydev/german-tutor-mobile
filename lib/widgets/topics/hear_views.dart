@@ -144,9 +144,17 @@ mixin HearsClips<T extends StatefulWidget> on State<T>, TickerProvider {
     return sound.play(clip, cues: cues);
   }
 
-  /// Stops this step's sound (only its own).
+  /// Stops this step's sound (only its own), a moment later: the step is
+  /// left from within a build (the training's next page), and stopping tells
+  /// every other heard step, which can't be built again then (2026-12-18:
+  /// found as a whole unit with three of them was played through). Not if
+  /// something else plays by then.
   void hush() {
-    if (hearing) unawaited(sound.stop());
+    if (!hearing) return;
+    final mine = sound.playing.value;
+    scheduleMicrotask(() {
+      if (identical(sound.playing.value, mine)) unawaited(sound.stop());
+    });
   }
 
   @override

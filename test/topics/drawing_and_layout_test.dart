@@ -117,19 +117,48 @@ void main() {
       expect(layout.cards[2].top, greaterThan(layout.cards[0].bottom));
     });
 
-    test('replies one under the other', () {
-      final layout = TopicCardLayout.layout(
-        width: 390,
+    // (A dialogue's replies were a centred stack until 2026-12-18: now
+    // they stand on the learner's side.)
+    test('a dialogue\'s replies: one under the other on the learner\'s '
+        'side, their right edges on one line, "Weiß nicht" last', () {
+      final layout = TopicCardLayout.learnerReplies(
+        right: 366,
         top: 100,
         bottom: 700,
-        replies: true,
         cards: const [Size(300, 48), Size(200, 72), Size(250, 48)],
         unsure: unsure,
       );
-      expect(layout.template, 'stack');
+      expect(layout.template, 'learner');
+      expect(layout.scale, 1);
+      expect(layout.cards.first.top, 100);
       for (var i = 1; i < 3; i++) {
-        expect(layout.cards[i].top, greaterThan(layout.cards[i - 1].bottom));
+        expect(
+          layout.cards[i].top,
+          layout.cards[i - 1].bottom + TopicCardLayout.replyGap,
+        );
       }
+      for (final c in [...layout.cards, layout.unsure]) {
+        expect(c.right, 366);
+      }
+      expect(layout.cards.map((c) => c.width), [300, 200, 250]);
+      expect(layout.unsure.top, greaterThan(layout.cards.last.bottom));
+    });
+
+    test('a dialogue\'s replies with no room: shrunk alike, never past the '
+        'bottom, still on their line', () {
+      final layout = TopicCardLayout.learnerReplies(
+        right: 366,
+        top: 0,
+        bottom: 250,
+        cards: const [Size(300, 96), Size(200, 96), Size(250, 96)],
+        unsure: unsure,
+      );
+      expect(layout.scale, lessThan(1));
+      expect(layout.unsure.bottom, lessThanOrEqualTo(250.01));
+      for (final c in [...layout.cards, layout.unsure]) {
+        expect(c.right, closeTo(366, 0.001));
+      }
+      expect(layout.cards.first.width, closeTo(300 * layout.scale, 0.01));
     });
 
     test('no room: shrunk alike, never past the bottom', () {

@@ -633,6 +633,25 @@ void main() {
       });
     }
 
+    // (New with the course polish of 2026-12-18: the dialogue's replies on
+    // the learner's side, at large text, with English.)
+    testWidgets('dialogue, large text', (tester) async {
+      await _open(
+        tester,
+        firstStep: 1,
+        textScale: 1.6,
+        source: FakeTopics(help: true),
+      );
+      await _openTopic(tester, 'Beim Bäcker');
+      await frames(tester, 2500); // its first question
+      expect(find.byType(DialogueStepView), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await expectLater(
+        find.byType(AmbientWash),
+        matchesGoldenFile('goldens/topics_dialogue_large.png'),
+      );
+    });
+
     // SKIPPED, see the report of 2026-12-17: at large text the cards no
     // longer fill their column, each is only as wide as its words (see
     // polish_test.dart, "every card fills its column"). The picture kept is

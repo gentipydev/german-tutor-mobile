@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:german_tutor_mobile/theme/app_tokens.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/continue_button.dart';
 import 'package:german_tutor_mobile/widgets/placement/answer_card.dart';
@@ -7,8 +8,9 @@ import 'package:german_tutor_mobile/widgets/topics/dialogue_view.dart';
 
 import 'topic_harness.dart';
 
-/// The dialogue: lines one after the other, replies rising below, the picked
-/// (or the right) one flying into the chat.
+/// The dialogue: lines one after the other, replies rising below on the
+/// learner's side (2026-12-18), the picked (or the right) one flying into
+/// the chat.
 void main() {
   final dialogue = detailOf('baecker').steps[1] as DialogueStep;
   final asks = dialogue.lines.where((l) => l.asks).toList();
@@ -20,6 +22,7 @@ void main() {
     bool help = false,
     bool reduceMotion = false,
     double textScale = 1,
+    Size size = const Size(390, 844),
   }) async {
     final done = StepRecorder();
     await show(
@@ -35,9 +38,17 @@ void main() {
       ),
       reduceMotion: reduceMotion,
       textScale: textScale,
+      size: size,
     );
     return done.nexts;
   }
+
+  /// The partner's bubble holding [line].
+  Rect bubbleOf(WidgetTester tester, String line) => tester.getRect(
+    find
+        .ancestor(of: find.text(line), matching: find.byType(DecoratedBox))
+        .first,
+  );
 
   /// Until [text]'s reply card takes taps (its question has risen).
   Future<void> untilAsked(WidgetTester tester, String text) async {
@@ -188,5 +199,173 @@ void main() {
     await open(tester, textScale: 2);
     await untilAsked(tester, right(0));
     expect(tester.takeException(), isNull);
+  });
+
+  group('the replies on the learner\'s side (2026-12-18)', () {
+    testWidgets('one under the other, each as wide as its words, their right '
+        'edges where the learner\'s lines in the chat end; "Weiß nicht" last, '
+        'on the same side', (tester) async {
+      await open(tester);
+      await untilAsked(tester, right(0));
+      const edge = 390 - Space.lg;
+      final offered = [for (final c in asks[0].choices!) c.de];
+      final rects = [for (final text in offered) tester.getRect(replyOf(text))];
+      for (final (i, r) in rects.indexed) {
+        expect(r.right, closeTo(edge, 0.01), reason: offered[i]);
+        expect(replyLook(tester, offered[i]), CardLook.offered);
+      }
+      // Not all alike wide: each its own words.
+      expect(rects.map((r) => r.width).toSet().length, greaterThan(1));
+      final unsure = tester.getRect(cardOf(null));
+      expect(unsure.right, closeTo(edge, 0.01));
+      for (final r in rects) {
+        expect(unsure.top, greaterThan(r.bottom));
+      }
+      // The right one goes into the chat and ends where it stood.
+      final before = tester.getRect(replyOf(right(0)));
+      await tester.tap(replyOf(right(0)));
+      await tester.pump();
+      await frames(tester, 2400);
+      final said = tester.getRect(replyOf(right(0)));
+      expect(said.right, closeTo(edge, 0.01));
+      expect(said.size, before.size);
+    });
+
+    testWidgets('"Du" over them only while asking, as the partner\'s name is '
+        'over their lines', (tester) async {
+      await open(tester);
+      await frames(tester, 450);
+      expect(find.text('Du'), findsNothing);
+      await untilAsked(tester, right(0));
+      final label = tester.getRect(find.text('Du'));
+      expect(
+        tester
+            .widget<AnimatedOpacity>(
+              find
+                  .ancestor(
+                    of: find.text('Du'),
+                    matching: find.byType(AnimatedOpacity),
+                  )
+                  .first,
+            )
+            .opacity,
+        1,
+      );
+      expect(label.right, lessThanOrEqualTo(390 - Space.lg));
+      for (final c in asks[0].choices!) {
+        expect(label.bottom, lessThan(tester.getRect(replyOf(c.de)).top));
+      }
+      await tester.tap(replyOf(right(0)));
+      await tester.pump();
+      await frames(tester, 400);
+      expect(
+        tester
+            .widget<AnimatedOpacity>(
+              find
+                  .ancestor(
+                    of: find.text('Du'),
+                    matching: find.byType(AnimatedOpacity),
+                  )
+                  .first,
+            )
+            .opacity,
+        0,
+      );
+      await frames(tester, 2400);
+      // Gone with the replies; back with the next question's.
+      await untilAsked(tester, right(1));
+      expect(find.text('Du'), findsOneWidget);
+    });
+
+    testWidgets('"· You" beside it for A0–A1', (tester) async {
+      await open(tester, help: true);
+      await untilAsked(tester, right(0));
+      expect(find.text('Du'), findsOneWidget);
+      expect(find.text('· You'), findsOneWidget);
+    });
+
+    testWidgets('a clear gap between the chat\'s last line and the replies', (
+      tester,
+    ) async {
+      await open(tester, help: true);
+      await untilAsked(tester, right(0));
+      final newest = bubbleOf(tester, dialogue.lines.first.de!);
+      final label = tester.getRect(
+        find.ancestor(of: find.text('Du'), matching: find.byType(Row)).first,
+      );
+      expect(label.top - newest.bottom, greaterThanOrEqualTo(Space.lg - 0.01));
+    });
+
+    testWidgets('a screen reader: each reply a button, said in German; the '
+        'label once', (tester) async {
+      final handle = tester.ensureSemantics();
+      await open(tester);
+      await untilAsked(tester, right(0));
+      for (final c in asks[0].choices!) {
+        final node = tester.getSemantics(replyOf(c.de));
+        expect(node.flagsCollection.isButton, isTrue, reason: c.de);
+        expect(node.label, c.de);
+        expect(
+          node.getSemanticsData().attributedLabel.attributes,
+          isNotEmpty,
+          reason: 'said in German',
+        );
+      }
+      expect(find.semantics.byLabel('Du'), findsOne);
+      handle.dispose();
+    });
+
+    // At the smallest width the goldens use: large text (2×) for A2 and up,
+    // 1.5× with the English of A0–A1 under every line.
+    for (final (help, scale) in [(false, 2.0), (true, 1.5)]) {
+      testWidgets('large text on the narrowest phone ($scale×, '
+          '${help ? 'with' : 'no'} English): the newest partner line stays '
+          'whole above the replies, nothing overflows', (tester) async {
+        await open(
+          tester,
+          textScale: scale,
+          size: const Size(375, 667),
+          help: help,
+        );
+        await untilAsked(tester, right(0));
+        expect(tester.takeException(), isNull);
+        final chat = tester.getRect(find.byType(AnimatedList));
+        final newest = bubbleOf(tester, dialogue.lines.first.de!);
+        expect(
+          newest.top,
+          greaterThanOrEqualTo(chat.top + chat.height * DialogueStepView.fade),
+        );
+        expect(newest.bottom, lessThanOrEqualTo(chat.bottom));
+        final page = tester.getRect(find.byType(DialogueStepView));
+        for (final c in asks[0].choices!) {
+          final r = tester.getRect(replyOf(c.de));
+          expect(r.top, greaterThanOrEqualTo(chat.bottom));
+          expect(r.bottom, lessThanOrEqualTo(page.bottom));
+          expect(r.right, closeTo(375 - Space.lg, 0.5));
+        }
+        expect(
+          tester.getRect(cardOf(null)).bottom,
+          lessThanOrEqualTo(page.bottom),
+        );
+      });
+    }
+
+    testWidgets('the largest text with English on the narrowest phone: the '
+        'replies stay whole and tappable (the chat gives way, and scrolls)', (
+      tester,
+    ) async {
+      await open(tester, textScale: 2, size: const Size(375, 667), help: true);
+      await untilAsked(tester, right(0));
+      expect(tester.takeException(), isNull);
+      final page = tester.getRect(find.byType(DialogueStepView));
+      for (final c in asks[0].choices!) {
+        expect(replyOf(c.de).hitTestable(), findsOneWidget);
+        expect(
+          tester.getRect(replyOf(c.de)).bottom,
+          lessThanOrEqualTo(page.bottom),
+        );
+      }
+      expect(cardOf(null).hitTestable(), findsOneWidget);
+    });
   });
 }
