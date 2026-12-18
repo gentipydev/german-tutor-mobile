@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
@@ -437,11 +438,14 @@ void main() {
       expect(_scale(tester), 1);
     });
 
-    testWidgets('the voice moves it only while it listens', (tester) async {
+    testWidgets('the voice moves it only while it listens (or records a '
+        'take)', (tester) async {
       final level = ValueNotifier(1.0);
       addTearDown(level.dispose);
       for (final state in OrbState.values) {
-        if (state == OrbState.listening || state == OrbState.inviting) {
+        if (state == OrbState.listening ||
+            state == OrbState.inviting ||
+            state == OrbState.recording) {
           continue;
         }
         await tester.pumpWidget(_app(state, level: level));
@@ -470,6 +474,117 @@ void main() {
       );
       expect(_scale(tester), 1);
       expect(_light(tester).haloReach, OrbSize.haloReach);
+    });
+  });
+
+  // Probe's takes (2026-12-18): an orb that plainly records.
+  group('recording', () {
+    testWidgets('its own fill and a stop sign, in both themes; inviting and '
+        'listening as they were', (tester) async {
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        final scheme = theme.colorScheme;
+        final tutor = theme.extension<TutorColors>()!;
+        final recording = TutorOrb.colorsFor(OrbState.recording, scheme, tutor);
+        final listening = TutorOrb.colorsFor(OrbState.listening, scheme, tutor);
+        expect(recording.fill, isNot(listening.fill));
+        expect(recording.fill, tutor.orbRecording);
+        expect(recording.icon, tutor.onOrbRecording);
+        // Neither the correction's amber nor the sage.
+        expect(recording.fill, isNot(tutor.correction));
+        expect(recording.fill, isNot(tutor.success));
+        // Inviting and listening: unchanged, the sage with the mic.
+        expect(listening, (fill: tutor.orbListening, icon: tutor.onSuccess));
+        expect(TutorOrb.colorsFor(OrbState.inviting, scheme, tutor), listening);
+      }
+      expect(OrbState.recording.icon, Icons.stop_rounded);
+      expect(OrbState.recording.icon, isNot(OrbState.listening.icon));
+      expect(OrbState.listening.icon, Icons.mic_rounded);
+      await tester.pumpWidget(_app(OrbState.recording));
+      expect(find.byIcon(Icons.stop_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.mic_rounded), findsNothing);
+    });
+
+    testWidgets('it moves with the voice exactly as listening does, its light '
+        'in its own colour', (tester) async {
+      final level = ValueNotifier(0.0);
+      addTearDown(level.dispose);
+      final seen = <OrbState, List<(double, double)>>{};
+      for (final state in [OrbState.listening, OrbState.recording]) {
+        level.value = 0;
+        await tester.pumpWidget(_app(state, level: level));
+        await tester.pump(const Duration(seconds: 1));
+        final out = seen[state] = [];
+        for (final v in [0.0, 0.5, 1.0, 0.0]) {
+          level.value = v;
+          await tester.pump();
+          out.add((_scale(tester), _light(tester).haloStrength));
+        }
+        expect(
+          _painter(tester).color,
+          state == OrbState.recording
+              ? AppTheme.light.extension<TutorColors>()!.orbRecording
+              : AppTheme.light.extension<TutorColors>()!.orbListening,
+        );
+        await tester.pumpWidget(const SizedBox());
+      }
+      expect(seen[OrbState.recording], seen[OrbState.listening]);
+      expect(seen[OrbState.recording]![2].$1, greaterThan(1));
+    });
+
+    testWidgets('with reduce motion: its colour at once, and still', (
+      tester,
+    ) async {
+      final level = ValueNotifier(1.0);
+      addTearDown(level.dispose);
+      await tester.pumpWidget(_app(OrbState.inviting, reduceMotion: true));
+      await tester.pumpWidget(
+        _app(OrbState.recording, level: level, reduceMotion: true),
+      );
+      await tester.pump();
+      expect(_scale(tester), 1);
+      final fill =
+          tester
+                  .widget<AnimatedContainer>(find.byType(AnimatedContainer))
+                  .decoration!
+              as ShapeDecoration;
+      expect(fill.color, AppTheme.light.extension<TutorColors>()!.orbRecording);
+      expect(
+        tester
+            .widget<AnimatedContainer>(find.byType(AnimatedContainer))
+            .duration,
+        Duration.zero,
+      );
+      expect(tester.hasRunningAnimations, isFalse);
+    });
+
+    testWidgets('a screen reader hears what it is given, in its language', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Center(
+            child: TutorOrb(
+              state: OrbState.recording,
+              attributedLabel: AttributedString(
+                'Aufnahme läuft. Tippen zum Beenden',
+                attributes: [
+                  LocaleStringAttribute(
+                    range: const TextRange(start: 0, end: 34),
+                    locale: const Locale('de'),
+                  ),
+                ],
+              ),
+              onTap: () {},
+            ),
+          ),
+        ),
+      );
+      final node = tester.getSemantics(find.byType(TutorOrb));
+      expect(node.label, 'Aufnahme läuft. Tippen zum Beenden');
+      expect(node.getSemanticsData().attributedLabel.attributes, isNotEmpty);
+      handle.dispose();
     });
   });
 

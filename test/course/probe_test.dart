@@ -7,6 +7,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,8 +20,10 @@ import 'package:german_tutor_mobile/live/viseme_track.dart';
 import 'package:german_tutor_mobile/live/voice_clip.dart';
 import 'package:german_tutor_mobile/screens/probe_screen.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
+import 'package:german_tutor_mobile/theme/app_tokens.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/tutors/tutors.dart';
+import 'package:german_tutor_mobile/widgets/continue_button.dart';
 import 'package:german_tutor_mobile/widgets/notebook/notebook_parts.dart';
 import 'package:german_tutor_mobile/widgets/tutor_lip_sync.dart';
 import 'package:german_tutor_mobile/widgets/tutor_orb.dart';
@@ -110,6 +113,10 @@ class _Player implements TakePlayer {
 }
 
 TopicDetail _detail(String id) => TopicDetail.fromJson(detailJson(id));
+
+/// The card's round buttons (2026-12-18): their take, and the model.
+Finder _take() => find.byKey(const ValueKey('probe-take'));
+Finder _model() => find.byKey(const ValueKey('probe-model'));
 
 /// The speech model, as a test has it: present or not, what it hears.
 class _Model implements SpeechModel {
@@ -366,11 +373,10 @@ void main() {
       expect(_SilentVoice.played.last, contains('baecker/l_l1'));
       await wait(tester, 3000);
       expect(find.text(ProbeScreen.tapToSpeak), findsWidgets);
-      // Not while the mic is open.
+      // Not while the mic is open: then it isn't there at all (2026-12-18).
       await tester.tap(find.byType(TutorOrb));
       await wait(tester, 100);
-      await tester.tap(find.text('Guten Morgen! Was darf es sein?'));
-      await wait(tester, 100);
+      expect(find.text('Guten Morgen! Was darf es sein?'), findsNothing);
       expect(_SilentVoice.played, hasLength(2));
     });
 
@@ -391,7 +397,7 @@ void main() {
         await wait(tester, 400);
         if (scale == 1) expect(tester.getTopLeft(card), before);
         expect(find.text(ProbeScreen.fits).hitTestable(), findsOneWidget);
-        expect(find.text(ProbeScreen.mine).hitTestable(), findsOneWidget);
+        expect(_take().hitTestable(), findsOneWidget);
         await tester.pumpWidget(const SizedBox());
       }
     });
@@ -412,9 +418,9 @@ void main() {
       await wait(tester, 300);
       expect(find.text(ProbeScreen.fits), findsOneWidget);
       expect(find.textContaining('___'), findsNothing);
-      expect(find.text(ProbeScreen.compareEn), findsNothing);
-      // Once more: the gaps are back.
-      await tester.tap(find.text(ProbeScreen.again));
+      expect(find.text(ProbeScreen.sayAgainEn), findsNothing);
+      // Once more (a tap on the orb): the gaps are back as they say it.
+      await tester.tap(find.byType(TutorOrb));
       await wait(tester, 300);
       expect(find.textContaining('___'), findsWidgets);
     });
@@ -431,7 +437,7 @@ void main() {
       await wait(tester, 200);
       expect(takes.asked, ['start', 'stop']);
       expect(find.text(ProbeScreen.fits), findsOneWidget);
-      await tester.tap(find.text(ProbeScreen.mine));
+      await tester.tap(_take());
       await wait(tester, 100);
       expect(player.played, ['/tmp/take.wav']);
       await tester.tap(find.text(ProbeScreen.fits));
@@ -457,7 +463,8 @@ void main() {
       await tester.tap(find.byType(TutorOrb));
       await wait(tester, 200);
       expect(find.text(ProbeScreen.micOff), findsOneWidget);
-      expect(find.text(ProbeScreen.mine), findsNothing);
+      expect(_take(), findsNothing);
+      expect(_model().hitTestable(), findsOneWidget);
       expect(find.text(ProbeScreen.fits), findsOneWidget);
     });
 
@@ -531,14 +538,160 @@ void main() {
       expect(find.text(ProbeScreen.againAsk), findsOneWidget);
       expect(find.textContaining('falsch'), findsNothing);
       model.heard = 'Guten Morgen! Ich hätte gern vier Brötchen, bitte.';
-      await tester.tap(find.text(ProbeScreen.againAsk));
-      await wait(tester, 100);
+      // Once more: a tap on the orb.
       await tester.tap(find.byType(TutorOrb));
       await wait(tester, 100);
       takes.speak();
       await wait(tester, 300);
-      expect(find.text(ProbeScreen.again), findsOneWidget);
+      expect(find.text(ProbeScreen.sayAgain), findsOneWidget);
+      expect(find.text(ProbeScreen.againAsk), findsNothing);
       expect(find.text(ProbeScreen.fits), findsOneWidget);
+    });
+
+    group('what is on the page, step by step (2026-12-18)', () {
+      /// The texts of the controls that went: none of them is anywhere.
+      void expectNoneOfTheOld(WidgetTester tester) {
+        for (final gone in ['Vorbild', 'Mein Satz', 'Nochmal']) {
+          expect(find.text(gone), findsNothing, reason: gone);
+        }
+        expect(find.byType(OutlinedButton), findsNothing);
+        expect(find.byType(TextButton), findsNothing);
+      }
+
+      /// The quiet lines under the orb that show now.
+      List<String> quiet(WidgetTester tester) => [
+        for (final (de, _) in [
+          ...ProbeScreen.quietLines,
+          (ProbeScreen.micOff, ''),
+        ])
+          if (find.text(de).evaluate().isNotEmpty) de,
+      ];
+
+      OrbState orb(WidgetTester tester) =>
+          tester.widget<TutorOrb>(find.byType(TutorOrb)).state;
+
+      testWidgets('their turn: the partner\'s line with its replay, the card '
+          'with its speaker, the orb inviting, one quiet line; no "Passt"', (
+        tester,
+      ) async {
+        await open(tester);
+        await wait(tester, 3700);
+        expect(find.text('Guten Morgen! Was darf es sein?'), findsOneWidget);
+        expect(_model().hitTestable(), findsOneWidget);
+        expect(_take(), findsNothing);
+        expect(orb(tester), OrbState.inviting);
+        expect(quiet(tester), [ProbeScreen.tapToSpeak]);
+        expect(find.text(ProbeScreen.tapToSpeakEn), findsOneWidget);
+        expect(find.text(ProbeScreen.fits), findsNothing);
+        expectNoneOfTheOld(tester);
+      });
+
+      testWidgets('recording: the card, the orb recording (its stop sign), '
+          '"Tippen zum Beenden"; the partner\'s line gone, the speaker '
+          'resting; a screen reader hears "Aufnahme läuft"', (tester) async {
+        final handle = tester.ensureSemantics();
+        await open(tester);
+        await wait(tester, 3700);
+        await tester.tap(find.byType(TutorOrb));
+        await wait(tester, 100);
+        expect(orb(tester), OrbState.recording);
+        expect(find.byIcon(Icons.stop_rounded), findsOneWidget);
+        expect(quiet(tester), [ProbeScreen.tapToStop]);
+        expect(find.text('Guten Morgen! Was darf es sein?'), findsNothing);
+        expect(_take(), findsNothing);
+        expect(
+          tester.getSemantics(_model()).flagsCollection.isEnabled,
+          Tristate.isFalse,
+        );
+        expect(find.text(ProbeScreen.fits), findsNothing);
+        expect(
+          tester.getSemantics(find.byType(TutorOrb)).label,
+          ProbeScreen.recordingLabel,
+        );
+        expectNoneOfTheOld(tester);
+        handle.dispose();
+      });
+
+      testWidgets('a take in: the whole line, their take and the model as two '
+          'round buttons on the card, the orb inviting again, "Nochmal '
+          'sprechen", "Passt" alone', (tester) async {
+        final handle = tester.ensureSemantics();
+        await open(tester);
+        await wait(tester, 3700);
+        await tester.tap(find.byType(TutorOrb));
+        await wait(tester, 100);
+        takes.speak();
+        await wait(tester, 300);
+        expect(orb(tester), OrbState.inviting);
+        expect(quiet(tester), [ProbeScreen.sayAgain]);
+        expect(find.text(ProbeScreen.sayAgainEn), findsOneWidget);
+        expect(find.text(ProbeScreen.fits).hitTestable(), findsOneWidget);
+        expect(find.byType(ContinueButton), findsOneWidget);
+        // The two round buttons, on the card, the take before the model.
+        final card = tester.getRect(find.byType(NotebookCard));
+        final take = tester.getRect(_take());
+        final model = tester.getRect(_model());
+        expect(card.contains(take.center), isTrue);
+        expect(card.contains(model.center), isTrue);
+        expect(take.right, lessThanOrEqualTo(model.left));
+        expect(take.width, greaterThanOrEqualTo(44));
+        expect(model.width, greaterThanOrEqualTo(44));
+        expect(tester.getSemantics(_take()).label, ProbeScreen.hearMine);
+        expect(tester.getSemantics(_model()).label, ProbeScreen.hearModel);
+        expect(
+          tester.getSemantics(find.byType(TutorOrb)).label,
+          ProbeScreen.sayAgain,
+        );
+        expectNoneOfTheOld(tester);
+        // The model plays from its button; the orb records again.
+        await tester.tap(_model());
+        await wait(tester, 100);
+        expect(_SilentVoice.played.last, contains('baecker/l_l2'));
+        await tester.tap(find.byType(TutorOrb));
+        await wait(tester, 100);
+        expect(orb(tester), OrbState.recording);
+        expect(takes.asked, ['start', 'stop', 'start']);
+        handle.dispose();
+      });
+
+      testWidgets('the card, the orb and "Passt" keep their places from step '
+          'to step', (tester) async {
+        await open(tester);
+        await wait(tester, 3700);
+        final orbAt = tester.getRect(find.byType(TutorOrb));
+        final cardEnd = tester.getRect(find.byType(NotebookCard)).bottom;
+        final page = tester.getRect(find.byType(ProbeScreen));
+        await tester.tap(find.byType(TutorOrb));
+        await wait(tester, 100);
+        expect(tester.getRect(find.byType(TutorOrb)), orbAt);
+        expect(tester.getRect(find.byType(NotebookCard)).bottom, cardEnd);
+        takes.speak();
+        await wait(tester, 300);
+        expect(tester.getRect(find.byType(TutorOrb)), orbAt);
+        expect(tester.getRect(find.byType(NotebookCard)).bottom, cardEnd);
+        final fits = tester.getRect(find.byType(ContinueButton));
+        expect(fits.top, greaterThan(orbAt.bottom));
+        expect(fits.bottom, lessThanOrEqualTo(page.bottom));
+        // Again, and a second take: "Passt" where it was.
+        await tester.tap(find.byType(TutorOrb));
+        await wait(tester, 100);
+        expect(tester.getRect(find.byType(TutorOrb)), orbAt);
+        takes.speak();
+        await wait(tester, 300);
+        expect(tester.getRect(find.byType(ContinueButton)), fits);
+      });
+
+      testWidgets('more air than before: card, orb and the line apart', (
+        tester,
+      ) async {
+        await open(tester);
+        await wait(tester, 3700);
+        final card = tester.getRect(find.byType(NotebookCard));
+        final orb = tester.getRect(find.byType(TutorOrb));
+        final line = tester.getRect(find.text(ProbeScreen.tapToSpeak));
+        expect(orb.top - card.bottom, greaterThanOrEqualTo(Space.lg));
+        expect(line.top - orb.bottom, greaterThanOrEqualTo(Space.sm));
+      });
     });
   });
 

@@ -1,7 +1,8 @@
 // The course's pages as they look (the course, phase 5, 2026-12-17), beside
 // the goldens each phase brought (the Themen page, Heute, the Stufen-Check,
 // the grammar cards, the recall card): Hören, the listening exercises, a
-// grammar card's exercise, Fertig as the bridge, Probe, the Sprechzeit's
+// grammar card's exercise, Fertig as the bridge, Probe (its recording orb
+// since 2026-12-18), the Sprechzeit's
 // states, the review's exercise cards and the Themen page with the check.
 // Light and dark, small and large text, Emma and Nico (whose Probe is here
 // with his recordings, as it will be).
@@ -419,6 +420,22 @@ void main() {
         await open(tester, look, tutor, id: id);
         await theirTurn(tester);
         await _golden(tester, 'probe_turn_${tutor.id}', look);
+      });
+
+      // (New with the course polish of 2026-12-18: the orb recording, in its
+      // coral with a stop sign, and only the card and one line with it.)
+      testWidgets('recording a take, ${tutor.name}, ${look.name}', (
+        tester,
+      ) async {
+        await open(tester, look, tutor, id: id);
+        await theirTurn(tester);
+        await tester.tap(find.byType(TutorOrb));
+        await frames(tester, 600);
+        expect(
+          tester.widget<TutorOrb>(find.byType(TutorOrb)).state,
+          OrbState.recording,
+        );
+        await _golden(tester, 'probe_recording_${tutor.id}', look);
       });
 
       testWidgets('a take, checked, ${tutor.name}, ${look.name}', (

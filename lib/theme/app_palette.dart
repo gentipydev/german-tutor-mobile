@@ -35,6 +35,12 @@ abstract final class AppPalette {
   static const lightSuccessContainer = Color(0xFFCDEEDC);
   static const lightOnSuccessContainer = Color(0xFF062616);
 
+  // The orb recording a take (Probe, 2026-12-18): a warm, muted coral, far
+  // from the correction's amber and from the sage, and no alarm red; its
+  // stop sign white.
+  static const lightOrbRecording = Color(0xFFD06B57);
+  static const lightOnOrbRecording = Color(0xFFFFFFFF);
+
   // Lesson backdrop: a warm studio glow behind the tutor, on a paper wash
   // that's a touch brighter at the top, as if lit from above.
   static const lightAmbientGlow = Color(0xFFF3D7AE); // cream-amber
@@ -84,6 +90,9 @@ abstract final class AppPalette {
   static const darkOnSuccess = Color(0xFF00391F);
   static const darkSuccessContainer = Color(0xFF0F4D33);
   static const darkOnSuccessContainer = Color(0xFFCDEEDC);
+
+  static const darkOrbRecording = Color(0xFFF0A08A);
+  static const darkOnOrbRecording = Color(0xFF3D1409);
 
   static const darkAmbientGlow = Color(0xFF2C346B); // soft indigo
   static const darkAmbientWashTop = Color(0xFF171A27);

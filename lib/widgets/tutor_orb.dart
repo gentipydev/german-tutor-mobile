@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/app_tokens.dart';
@@ -16,6 +17,11 @@ enum OrbState {
   /// Asking for a tap on its own, with no words beside it.
   inviting('Tap to start talking with Nico', Icons.mic_rounded),
   listening('Listening', Icons.mic_rounded),
+
+  /// Recording a take of the learner's own (Probe, 2026-12-18): a coral of
+  /// its own and a stop sign, so it plainly shows it records and that a tap
+  /// ends it. It moves with the voice as [listening] does. Only Probe has it.
+  recording('Recording', Icons.stop_rounded),
   thinking('Tutor is thinking', Icons.more_horiz_rounded),
   speaking('Tutor is speaking', Icons.graphic_eq_rounded);
 
@@ -26,7 +32,7 @@ enum OrbState {
 
   /// The state never relies on color alone: each has its own icon, except
   /// that [inviting] and [listening] share the mic. Those two differ in how
-  /// they move (see [TutorOrb]).
+  /// they move (see [TutorOrb]); [recording] has its stop sign.
   final IconData icon;
 }
 
@@ -40,6 +46,8 @@ enum OrbState {
 /// - **listening**, it moves with the learner's voice ([level]) and is still
 ///   while they're quiet: what moves by itself wants a tap, what moves with
 ///   you hears you. Without a [level] it pulses gently instead.
+/// - **recording** (Probe's takes), it moves just as listening does, in its
+///   own coral, its light too, with a stop sign.
 ///
 /// The light is painted past its own box, behind it, and takes no taps. Every
 /// change eases. With the system "reduce motion" setting on, it changes color
@@ -53,12 +61,17 @@ class TutorOrb extends StatefulWidget {
     this.level,
     this.ripples,
     this.glow = 1,
+    this.attributedLabel,
   });
 
   final OrbState state;
 
   /// What screen readers say for it; null for [state]'s own words.
   final String? label;
+
+  /// The same in a language of its own (Probe's German, 2026-12-18); over
+  /// [label] where given.
+  final AttributedString? attributedLabel;
   final VoidCallback? onTap;
 
   /// The learner's voice, 0–1, while listening.
@@ -83,6 +96,10 @@ class TutorOrb extends StatefulWidget {
       OrbState.idle => (fill: tutor.orbIdle, icon: scheme.onPrimaryContainer),
       OrbState.inviting ||
       OrbState.listening => (fill: tutor.orbListening, icon: tutor.onSuccess),
+      OrbState.recording => (
+        fill: tutor.orbRecording,
+        icon: tutor.onOrbRecording,
+      ),
       // White on primary at 60 % is too faint in light mode, so the icon
       // uses the dark ink of the primary container instead.
       OrbState.thinking => (
@@ -180,7 +197,10 @@ class _TutorOrbState extends State<TutorOrb> with TickerProviderStateMixin {
 
   void _syncMotion() {
     final inviting = widget.state == OrbState.inviting;
-    final listening = widget.state == OrbState.listening;
+    // (Recording a take moves just as listening does.)
+    final listening =
+        widget.state == OrbState.listening ||
+        widget.state == OrbState.recording;
     final hearing = listening && widget.level != null;
     final still = context.reduceMotion;
 
@@ -296,7 +316,10 @@ class _TutorOrbState extends State<TutorOrb> with TickerProviderStateMixin {
 
     return Semantics(
       container: true,
-      label: widget.label ?? widget.state.label,
+      label: widget.attributedLabel == null
+          ? widget.label ?? widget.state.label
+          : null,
+      attributedLabel: widget.attributedLabel,
       button: true,
       liveRegion: true,
       child: RepaintBoundary(
@@ -304,7 +327,9 @@ class _TutorOrbState extends State<TutorOrb> with TickerProviderStateMixin {
           painter: OrbWavesPainter(
             light: () => _light,
             orbScale: () => _scale,
-            color: context.tutorColors.orbListening,
+            color: widget.state == OrbState.recording
+                ? context.tutorColors.orbRecording
+                : context.tutorColors.orbListening,
             repaint: Listenable.merge([moving, _glow, _answer]),
           ),
           child: AnimatedBuilder(

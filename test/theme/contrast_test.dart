@@ -149,31 +149,44 @@ void main() {
           OrbLight.at(hearing: 1, level: level, glow: glow),
       ];
 
-      for (final (name, lights, inks) in [
+      for (final (name, lights, inks, glow) in [
         (
           'inviting beside the last captions',
           inviting(OrbLight.besideWords),
           {'onSurface': s.onSurface, 'onSurfaceVariant': s.onSurfaceVariant},
+          t.orbListening,
         ),
         (
           'inviting beside an error',
           inviting(OrbLight.besideError),
           {'error': s.error},
+          t.orbListening,
         ),
         (
           'answering a tap, over "Connecting…"',
           [for (var a = 0.0; a <= 1; a += 0.02) OrbLight.at(answer: a)],
           {'onSurfaceVariant': s.onSurfaceVariant},
+          t.orbListening,
         ),
         (
           'hearing the learner, beside the captions and the hint',
           hearing(1),
           {'onSurface': s.onSurface, 'onSurfaceVariant': s.onSurfaceVariant},
+          t.orbListening,
         ),
         (
           'hearing the learner, beside an error',
           hearing(OrbLight.besideError),
           {'error': s.error},
+          t.orbListening,
+        ),
+        // Probe's takes (2026-12-18): the recording orb's own light, beside
+        // its quiet line under it and the learner's card over it.
+        (
+          'recording a take, beside its line and the card',
+          hearing(1),
+          {'onSurface': s.onSurface, 'onSurfaceVariant': s.onSurfaceVariant},
+          t.orbRecording,
         ),
       ]) {
         inks.forEach((ink, color) {
@@ -183,10 +196,7 @@ void main() {
               Color.lerp(t.ambientWashTop, t.ambientWashBottom, 0.6)!,
               t.ambientWashBottom,
             ]) {
-              final lit = Color.alphaBlend(
-                t.orbListening.withValues(alpha: alpha),
-                wash,
-              );
+              final lit = Color.alphaBlend(glow.withValues(alpha: alpha), wash);
               expect(
                 contrast(color, lit),
                 greaterThanOrEqualTo(4.5),

@@ -19,6 +19,8 @@ class TutorColors extends ThemeExtension<TutorColors> {
     required this.orbListening,
     required this.orbThinking,
     required this.orbSpeaking,
+    required this.orbRecording,
+    required this.onOrbRecording,
     required this.ambientGlow,
     required this.ambientWashTop,
     required this.ambientWashBottom,
@@ -48,6 +50,9 @@ class TutorColors extends ThemeExtension<TutorColors> {
   final Color orbListening;
   final Color orbThinking;
   final Color orbSpeaking;
+
+  /// The orb recording a take (Probe, 2026-12-18), and its stop sign.
+  final Color orbRecording, onOrbRecording;
 
   /// Lesson backdrop: the soft glow behind the tutor, and the vertical wash
   /// behind the whole screen (see widgets/ambient_backdrop.dart).
@@ -93,6 +98,12 @@ class TutorColors extends ThemeExtension<TutorColors> {
       orbListening: success,
       orbThinking: scheme.primary.withValues(alpha: 0.6),
       orbSpeaking: scheme.primary,
+      orbRecording: light
+          ? AppPalette.lightOrbRecording
+          : AppPalette.darkOrbRecording,
+      onOrbRecording: light
+          ? AppPalette.lightOnOrbRecording
+          : AppPalette.darkOnOrbRecording,
       ambientGlow: light
           ? AppPalette.lightAmbientGlow
           : AppPalette.darkAmbientGlow,
@@ -153,6 +164,8 @@ class TutorColors extends ThemeExtension<TutorColors> {
     Color? orbListening,
     Color? orbThinking,
     Color? orbSpeaking,
+    Color? orbRecording,
+    Color? onOrbRecording,
     Color? ambientGlow,
     Color? ambientWashTop,
     Color? ambientWashBottom,
@@ -183,6 +196,8 @@ class TutorColors extends ThemeExtension<TutorColors> {
       orbListening: orbListening ?? this.orbListening,
       orbThinking: orbThinking ?? this.orbThinking,
       orbSpeaking: orbSpeaking ?? this.orbSpeaking,
+      orbRecording: orbRecording ?? this.orbRecording,
+      onOrbRecording: onOrbRecording ?? this.onOrbRecording,
       ambientGlow: ambientGlow ?? this.ambientGlow,
       ambientWashTop: ambientWashTop ?? this.ambientWashTop,
       ambientWashBottom: ambientWashBottom ?? this.ambientWashBottom,
@@ -222,6 +237,8 @@ class TutorColors extends ThemeExtension<TutorColors> {
       orbListening: l(orbListening, other.orbListening),
       orbThinking: l(orbThinking, other.orbThinking),
       orbSpeaking: l(orbSpeaking, other.orbSpeaking),
+      orbRecording: l(orbRecording, other.orbRecording),
+      onOrbRecording: l(onOrbRecording, other.onOrbRecording),
       ambientGlow: l(ambientGlow, other.ambientGlow),
       ambientWashTop: l(ambientWashTop, other.ambientWashTop),
       ambientWashBottom: l(ambientWashBottom, other.ambientWashBottom),
