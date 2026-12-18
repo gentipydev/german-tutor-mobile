@@ -36,9 +36,28 @@ void main() {
   test('every type version drawn has its parser and its widget', () {
     final names = [for (final piece in Pieces.all) piece.name];
     expect(names.toSet().length, names.length, reason: 'each once');
-    expect(PieceViews.all.keys.toSet(), names.toSet());
-    expect(Pieces.all, hasLength(15));
+    // A step of a topic has a page; a part of a grammar card its own widget.
+    expect(PieceViews.all.keys.toSet(), {
+      for (final p in Pieces.all)
+        if (p.isStep) p.name,
+    });
+    expect(PieceViews.parts.keys.toSet(), {
+      for (final p in Pieces.all)
+        if (!p.isStep) p.name,
+    });
+    expect(PieceViews.parts.keys, ['grammar.example@1']);
+    expect(Pieces.all, hasLength(16));
     expect(Pieces.all.every((p) => p.v == 1), isTrue);
+    // What can be asked on a page of its own (a grammar card, the review).
+    expect(PieceViews.single.keys.toSet(), {
+      'gap@1',
+      'build@1',
+      'article@1',
+      'choice@1',
+      'hear_pick@1',
+      'hear_build@1',
+      'hear_word@1',
+    });
   });
 
   test('X-Pieces lists them, sorted, as type@v', () {
@@ -46,8 +65,8 @@ void main() {
     expect(
       Pieces.header,
       'argue@1,article@1,build@1,choice@1,dialogue@1,expressions@1,gap@1,'
-      'grammar@1,hear_build@1,hear_pick@1,hear_word@1,listen@1,match@1,'
-      'reading@1,words@1',
+      'grammar.example@1,grammar@1,hear_build@1,hear_pick@1,hear_word@1,'
+      'listen@1,match@1,reading@1,words@1',
     );
   });
 
@@ -60,6 +79,9 @@ void main() {
       'hear_word',
       'grammar',
     });
+    // (A card's example is no step: it is no kind a topic shows.)
+    expect(TopicStep.shown, hasLength(15));
+    expect(TopicStep.shows('grammar.example'), isFalse);
     for (final piece in Pieces.all) {
       expect(Station.ofKind(piece.type), piece.station, reason: piece.name);
       expect(piece.scored, piece.count != PieceCount.none);

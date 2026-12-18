@@ -64,7 +64,7 @@ Future<void> showSmall(
 
 void main() {
   final schemas = {
-    for (final type in [...catalogTypes, topicComposition])
+    for (final type in [...catalogTypes, topicComposition, cardComposition])
       type.name: JsonSchema.create(type.schema),
   };
 
@@ -82,6 +82,14 @@ void main() {
       for (final (name, example) in type.examples('valid')) {
         test('valid/$name matches its schema and parses', () {
           expect(schemas[type.name]!.validate(example['data']).isValid, isTrue);
+          if (!piece.isStep) {
+            // A part of a grammar card: read by its entry's own parser.
+            expect(
+              Pieces.part<Object>(stepOf(type, example), type: type.type),
+              isNotNull,
+            );
+            return;
+          }
           final topic = topicOf(type, example);
           expect(Pieces.shows(stepOf(type, example), topic), isTrue);
           final step = Pieces.parse(stepOf(type, example), topic);
@@ -94,27 +102,43 @@ void main() {
           ('dark', AppTheme.dark),
         ]) {
           testWidgets('valid/$name is drawn, $look', (tester) async {
-            final topic = topicOf(type, example);
-            final step = Pieces.parse(stepOf(type, example), topic);
             final level = example['level'];
-            await showSmall(
-              tester,
-              page(
-                PieceViews.build(
-                  PieceScene(
-                    step: step,
-                    help: level == 'A0' || level == 'A1',
-                    seed: 7,
-                    cues: StepRecorder().cues,
-                    topic: topic['id'] as String,
-                    tutor: 'emma',
-                    onAnswer: (_, _) {},
-                    onDone: () {},
-                  ),
+            final help = level == 'A0' || level == 'A1';
+            final Widget drawn;
+            if (piece.isStep) {
+              final topic = topicOf(type, example);
+              drawn = PieceViews.build(
+                PieceScene(
+                  step: Pieces.parse(stepOf(type, example), topic),
+                  help: help,
+                  seed: 7,
+                  cues: StepRecorder().cues,
+                  topic: topic['id'] as String,
+                  tutor: 'emma',
+                  onAnswer: (_, _) {},
+                  onDone: () {},
                 ),
-              ),
-              theme,
-            );
+              );
+            } else {
+              drawn = Padding(
+                padding: const EdgeInsets.all(24),
+                // (In a column, as its card holds it: at its own height.)
+                child: Column(
+                  children: [
+                    PieceViews.part(
+                      type.type,
+                      Pieces.part<Object>(
+                        stepOf(type, example),
+                        type: type.type,
+                      ),
+                      PartScene(help: help),
+                      v: type.v,
+                    ),
+                  ],
+                ),
+              );
+            }
+            await showSmall(tester, page(drawn), theme);
             await frames(tester, 2500);
             expect(tester.takeException(), isNull);
             await expectLater(
@@ -144,7 +168,11 @@ void main() {
           // nothing else is thrown.
           final topic = topicOf(type, example);
           try {
-            TopicStep.maybe(stepOf(type, example), topic);
+            if (piece.isStep) {
+              TopicStep.maybe(stepOf(type, example), topic);
+            } else {
+              Pieces.part<Object>(stepOf(type, example), type: type.type);
+            }
           } on FormatException {
             // Left out, as an incomplete step always was.
           }
@@ -181,6 +209,58 @@ void main() {
             isFalse,
           );
         }
+      });
+    }
+  });
+
+  group('grammar_card@1', () {
+    Json served(Json example) => {
+      'key': (example['data'] as Json)['pattern_key'],
+      'level': example['level'],
+      'title_de': 'Karte',
+      'rule_de': (example['data'] as Json)['rule_de'],
+      'rule_en': (example['data'] as Json)['rule_en'],
+      'examples': [
+        for (final piece in (example['pieces'] as List).cast<Json>())
+          if (piece['role'] == 'example')
+            {...piece['data'] as Json, 'type': piece['type'], 'v': 1},
+      ],
+      'exercises': [
+        for (final piece in (example['pieces'] as List).cast<Json>())
+          if (piece['role'] == 'exercise')
+            {
+              ...piece['data'] as Json,
+              'kind': piece['type'],
+              'type': piece['type'],
+              'v': 1,
+            },
+      ],
+    };
+
+    for (final (name, example) in cardComposition.examples('valid')) {
+      test('valid/$name: its fields match the schema and it parses whole', () {
+        expect(
+          schemas['grammar_card@1']!.validate(example['data']).isValid,
+          isTrue,
+        );
+        final card = GrammarCard.maybe(served(example));
+        expect(card, isNotNull);
+        expect(card!.examples, hasLength(2));
+        expect(card.exercises.length, inInclusiveRange(3, 4));
+      });
+    }
+
+    for (final (name, example) in cardComposition.examples('invalid')) {
+      test('invalid/$name: a schema error is one for the app too', () {
+        final error = example['error'] as Json;
+        if (error['by'] == 'schema') {
+          expect(
+            schemas['grammar_card@1']!.validate(example['data']).isValid,
+            isFalse,
+          );
+        }
+        // Whatever it is: a card, or none; never an exception.
+        GrammarCard.maybe(served(example));
       });
     }
   });

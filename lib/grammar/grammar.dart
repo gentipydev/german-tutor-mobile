@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../pieces/pieces.dart';
 import '../topics/topic_models.dart';
 
 /// How a grammar card's example shows its rule (the placement check's
@@ -36,7 +37,14 @@ class GrammarExample {
   factory GrammarExample.fromJson(Map<String, dynamic> json) {
     final motion = GrammarMotion.fromWire(json['motion']);
     final focus = json['focus'];
-    if (motion == null || focus is! List || json['de'] is! String) {
+    // (What the type `grammar.example` requires: a sentence, a motion, at
+    // least one focus word; a move, where it starts.)
+    if (motion == null ||
+        focus is! List ||
+        focus.isEmpty ||
+        json['de'] is! String ||
+        (json['de'] as String).trim().isEmpty ||
+        (motion == GrammarMotion.move && json['from'] is! num)) {
       throw FormatException('a grammar example the app can\'t show', json);
     }
     return GrammarExample(
@@ -160,23 +168,36 @@ class GrammarCard {
     required this.ruleEn,
     required this.examples,
     required this.exercises,
+    this.rev,
+    this.pieces = const [],
   });
 
+  /// The types a card's exercises are of.
+  static const exerciseTypes = {'gap', 'build', 'choice'};
+
   /// The card as the set `grammar` holds it; null for one this app can't
-  /// show whole (an example or exercise it doesn't know).
+  /// show whole (an example or exercise it doesn't know). Its examples and
+  /// exercises are pieces: each is read by its type's entry in the piece
+  /// registry ([Pieces]).
   static GrammarCard? maybe(Map<String, dynamic> json) {
     try {
       final level = TopicLevel.fromWire(json['level']);
       if (level == null) return null;
-      final examples = [
-        for (final e in json['examples'] as List)
-          GrammarExample.fromJson(e as Map<String, dynamic>),
-      ];
+      final pieces = <PieceInfo>[];
+      final examples = <GrammarExample>[];
+      for (final e in json['examples'] as List) {
+        final example = e as Map<String, dynamic>;
+        examples.add(
+          Pieces.part<GrammarExample>(example, type: 'grammar.example'),
+        );
+        if (PieceInfo.maybe(example) case final info?) pieces.add(info);
+      }
       final exercises = <TopicStep>[];
       for (final x in json['exercises'] as List) {
         final step = x as Map<String, dynamic>;
-        if (!const {'gap', 'build', 'choice'}.contains(step['kind'])) continue;
-        exercises.add(TopicStep.fromJson(step));
+        if (!exerciseTypes.contains(step['type'] ?? step['kind'])) continue;
+        exercises.add(Pieces.parse(step));
+        if (PieceInfo.maybe(step) case final info?) pieces.add(info);
       }
       if (examples.isEmpty || exercises.isEmpty) return null;
       return GrammarCard(
@@ -187,6 +208,11 @@ class GrammarCard {
         ruleEn: '${json['rule_en'] ?? ''}',
         examples: examples,
         exercises: exercises,
+        rev: switch (json['rev']) {
+          final int rev => rev,
+          _ => null,
+        },
+        pieces: pieces,
       );
     } catch (e) {
       debugPrint('GrammarCard: left out (${json['key']}): $e');
@@ -204,6 +230,14 @@ class GrammarCard {
 
   /// [GapStep], [BuildStep] or [ChoiceStep], the right answer first.
   final List<TopicStep> exercises;
+
+  /// Its revision in the piece catalog (raised when its rule, its pieces'
+  /// order or one of its pieces changes); null for a card that names none.
+  final int? rev;
+
+  /// The pieces its examples and exercises came from, in order; empty for
+  /// content that names none.
+  final List<PieceInfo> pieces;
 }
 
 /// The grammar cards the phone has (the content set `grammar`).

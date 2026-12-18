@@ -24,6 +24,7 @@ library;
 import 'package:flutter/foundation.dart';
 
 import '../course/station.dart';
+import '../grammar/grammar.dart';
 import '../topics/topic_models.dart';
 
 /// How a type's questions are counted for the score, as the catalog's
@@ -64,15 +65,21 @@ class PieceType {
   const PieceType({
     required this.type,
     this.v = 1,
-    required this.parse,
-    required this.holds,
+    this.parse,
+    this.holds = _never,
+    this.part,
     required this.station,
     required this.count,
     required this.says,
     this.needs = _nothing,
     this.ofCourse = false,
     this.available,
-  });
+  }) : assert(
+         (parse == null) != (part == null),
+         'a step of a topic, or a part of another composition',
+       );
+
+  static bool _never(TopicStep step) => false;
 
   /// The catalog's name of the type (`gap`, `hear_pick`, `grammar.example`).
   final String type;
@@ -84,10 +91,19 @@ class PieceType {
   /// `kind`) in its topic (its JSON: a bound piece reads the topic's id, its
   /// dialogue or its words there). [FormatException] for data that doesn't
   /// have what the type's schema requires; keys it doesn't know are ignored.
-  final TopicStep Function(Json data, Json topic) parse;
+  /// Null for a type that is no step of a topic ([part] reads it).
+  final TopicStep Function(Json data, Json topic)? parse;
 
   /// Whether [step] is one of this type.
   final bool Function(TopicStep step) holds;
+
+  /// For a type that is no step of a topic but a part of another
+  /// composition (a grammar card's example): what its data is, parsed.
+  /// [FormatException] for data that is incomplete.
+  final Object Function(Json data)? part;
+
+  /// Whether it is a step of a topic.
+  bool get isStep => parse != null;
 
   /// The station of a topic its steps belong to.
   final Station station;
@@ -186,9 +202,13 @@ abstract final class Pieces {
   /// The request header that tells the backend what this app draws.
   static const headerName = 'X-Pieces';
 
-  /// Every type version this app draws. Today's fifteen step kinds are
-  /// version 1 of fifteen types, drawn by the widgets they always had.
-  static final List<PieceType> all = List.unmodifiable([
+  /// Every type version this app draws: the steps of a topic ([_steps])
+  /// and the parts of a grammar card ([_parts]).
+  static final List<PieceType> all = List.unmodifiable([..._steps, ..._parts]);
+
+  /// Today's fifteen step kinds are version 1 of fifteen types, drawn by
+  /// the widgets they always had.
+  static final List<PieceType> _steps = [
     PieceType(
       type: 'words',
       parse: StepsV1.words,
@@ -326,7 +346,18 @@ abstract final class Pieces {
       available: StepsV1.cardThere,
       says: "The rule is read in German (with its English for A0 and A1), then each example's sentence; the exercises follow as their own types.",
     ),
-  ]);
+  ];
+
+  /// The types that are parts of a grammar card, not steps of a topic.
+  static final List<PieceType> _parts = [
+    PieceType(
+      type: 'grammar.example',
+      part: GrammarExample.fromJson,
+      station: Station.grammar,
+      count: PieceCount.none,
+      says: 'The sentence is read in German, then its English for A0 and A1.',
+    ),
+  ];
 
   /// Active type versions of the catalog this app doesn't draw, each with
   /// the reason (`test/pieces/catalog_test.dart` holds the registry and
@@ -338,10 +369,11 @@ abstract final class Pieces {
     for (final piece in all) piece.name: piece,
   };
 
-  /// The names of the types drawn (any version): the step kinds the app
-  /// shows.
+  /// The names of the step types drawn (any version): the step kinds the
+  /// app shows in a topic.
   static final Set<String> types = Set.unmodifiable({
-    for (final piece in all) piece.type,
+    for (final piece in all)
+      if (piece.isStep) piece.type,
   });
 
   /// The types only a learner with the course gets.
@@ -372,13 +404,13 @@ abstract final class Pieces {
 
   /// The entry a parsed [step] came from.
   static PieceType ofStep(TopicStep step) =>
-      all.firstWhere((piece) => piece.holds(step));
+      _steps.firstWhere((piece) => piece.holds(step));
 
   /// Whether this app shows [step] of [topic] (their JSON): a type version
   /// it draws, with what that needs on the phone.
   static bool shows(Json step, Json topic) {
     final piece = ofJson(step);
-    if (piece == null) return false;
+    if (piece == null || !piece.isStep) return false;
     return piece.available?.call(step, topic) ?? true;
   }
 
@@ -386,13 +418,30 @@ abstract final class Pieces {
   /// the app doesn't draw, or data that is incomplete.
   static TopicStep parse(Json json, [Json topic = const {}]) {
     final piece = ofJson(json);
-    if (piece == null) {
+    final parse = piece?.parse;
+    if (parse == null) {
       final v = json['v'];
       throw FormatException(
         'a step the app can\'t show: ${json['type'] ?? json['kind']}'
         '${v == null ? '' : '@$v'}',
       );
     }
-    return piece.parse(json, topic);
+    return parse(json, topic);
+  }
+
+  /// A part of a composition that is no step ([type]: what it is when the
+  /// data names no type: content from before the catalog), parsed by its
+  /// entry. [FormatException] for a type version the app doesn't draw, or
+  /// data that is incomplete.
+  static T part<T extends Object>(Json json, {required String type}) {
+    final piece = of(json['type'] ?? type, json['v']);
+    final parsed = piece?.part?.call(json);
+    if (parsed is! T) {
+      throw FormatException(
+        'a part the app can\'t show: ${json['type'] ?? type}'
+        '${json['v'] == null ? '' : '@${json['v']}'}',
+      );
+    }
+    return parsed;
   }
 }

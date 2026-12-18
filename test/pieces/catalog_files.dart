@@ -65,6 +65,13 @@ final CatalogType topicComposition = CatalogType(
   composition: true,
 );
 
+final CatalogType cardComposition = CatalogType(
+  'grammar_card',
+  1,
+  'active',
+  composition: true,
+);
+
 /// The hash of the copy's files, taken as the backend takes it
 /// (`app/pieces/catalog.py` `files_hash`): sha256 over the compact JSON of
 /// every file's (path, sha256) under types/ and the compositions, and

@@ -1,17 +1,20 @@
 /// The widget each registered piece type is drawn with (2026-12-18): the
 /// other half of the registry (`pieces.dart`), kept apart so that the
 /// models never depend on widgets. One builder per type version, under the
-/// name `X-Pieces` writes (`gap@1`); `test/pieces/registry_test.dart` holds
-/// the two lists to the same names.
+/// name `X-Pieces` writes (`gap@1`): a step of a topic in [PieceViews.all],
+/// a part of a grammar card in [PieceViews.parts];
+/// `test/pieces/registry_test.dart` holds the lists to the same names.
 ///
 /// Today's widgets are version 1 of the fifteen types, unchanged.
 library;
 
 import 'package:flutter/widgets.dart';
 
+import '../grammar/grammar.dart';
 import '../grammar/grammar_learner.dart';
 import '../topics/topic_models.dart';
 import '../widgets/grammar/grammar_card_view.dart';
+import '../widgets/grammar/grammar_example_view.dart';
 import '../widgets/topics/argue_view.dart';
 import '../widgets/topics/choice_view.dart';
 import '../widgets/topics/dialogue_view.dart';
@@ -70,6 +73,27 @@ class PieceScene {
 }
 
 typedef PieceBuilder = Widget Function(PieceScene scene);
+
+/// What a part of a grammar card (its example) is built with.
+@immutable
+class PartScene {
+  const PartScene({
+    required this.help,
+    this.play = true,
+    this.delay = Duration.zero,
+  });
+
+  /// English help lines (A0 and A1).
+  final bool help;
+
+  /// Whether its motion runs (the card has begun).
+  final bool play;
+
+  /// How long after [play] it starts (an example waits for the one before).
+  final Duration delay;
+}
+
+typedef PartBuilder = Widget Function(Object part, PartScene scene);
 
 abstract final class PieceViews {
   /// The builder of every type version the app draws, by its name.
@@ -163,6 +187,41 @@ abstract final class PieceViews {
   /// The page of [scene]'s step: its type's builder.
   static Widget build(PieceScene scene) =>
       all[Pieces.ofStep(scene.step).name]!(scene);
+
+  /// The builders of the types that are parts of a grammar card, not steps
+  /// of a topic.
+  static final Map<String, PartBuilder> parts = Map.unmodifiable({
+    'grammar.example@1': (part, s) => GrammarExampleView(
+      example: part as GrammarExample,
+      help: s.help,
+      play: s.play,
+      delay: s.delay,
+    ),
+  });
+
+  /// The widget of a [part] of type [type] at version [v].
+  static Widget part(String type, Object part, PartScene scene, {int v = 1}) =>
+      parts['$type@$v']!(part, scene);
+
+  /// One exercise with one answer on a page of its own: how the types that
+  /// can be asked outside a training are drawn there (a grammar card, the
+  /// review, the level check). `SingleStepView` shows these.
+  static final Map<String, PieceBuilder> single = Map.unmodifiable({
+    'choice@1': (s) => ChoiceStepView(
+      step: s.step as ChoiceStep,
+      seed: s.seed,
+      cues: s.cues,
+      help: s.help,
+      promptAsHeading: true,
+      onAnswer: (right) => s.onAnswer(0, right),
+    ),
+    'hear_pick@1': all['hear_pick@1']!,
+    'hear_word@1': all['hear_word@1']!,
+    'gap@1': _exercise,
+    'build@1': _exercise,
+    'article@1': _exercise,
+    'hear_build@1': _exercise,
+  });
 
   /// One sentence, one answer: a gap, a sentence to build (heard or not),
   /// an article.

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../grammar/grammar.dart';
 import '../../grammar/grammar_learner.dart';
+import '../../pieces/piece_views.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../continue_button.dart';
@@ -242,17 +243,21 @@ class _GrammarCardViewState extends State<GrammarCardView>
                     i + 1,
                     Padding(
                       padding: const EdgeInsets.only(bottom: Space.sm + 2),
-                      child: GrammarExampleView(
-                        example: e,
-                        help: widget.help,
-                        play: _begun,
-                        // Each once the one before it is through.
-                        delay:
-                            firstIn +
-                            [
-                              for (final before in card.examples.take(i))
-                                GrammarExampleView.lengthOf(before),
-                            ].fold(Duration.zero, (a, b) => a + b),
+                      // (Drawn by its type's builder in the piece registry.)
+                      child: PieceViews.part(
+                        'grammar.example',
+                        e,
+                        PartScene(
+                          help: widget.help,
+                          play: _begun,
+                          // Each once the one before it is through.
+                          delay:
+                              firstIn +
+                              [
+                                for (final before in card.examples.take(i))
+                                  GrammarExampleView.lengthOf(before),
+                              ].fold(Duration.zero, (a, b) => a + b),
+                        ),
                       ),
                     ),
                   ),

@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../pieces/piece_views.dart';
+import '../../pieces/pieces.dart';
 import '../../topics/topic_models.dart';
-import 'choice_view.dart';
-import 'exercise_view.dart';
-import 'hear_views.dart';
 import 'step_cues.dart';
 
 /// One exercise with one answer, on a page of its own: the training's own
@@ -30,43 +29,23 @@ class SingleStepView extends StatelessWidget {
   /// Right at the first try or not.
   final ValueChanged<bool> onAnswer;
 
-  /// Whether this shows [step].
-  static bool shows(TopicStep step) => switch (step) {
-    GapStep() ||
-    BuildStep() ||
-    ArticleStep() ||
-    HearBuildStep() ||
-    HearPickStep() ||
-    HearWordStep() ||
-    ChoiceStep() => true,
-    _ => false,
-  };
+  /// Whether this shows [step]: its type has a page of its own in the
+  /// piece registry ([PieceViews.single]).
+  static bool shows(TopicStep step) =>
+      PieceViews.single.containsKey(Pieces.ofStep(step).name);
 
   @override
-  Widget build(BuildContext context) => switch (step) {
-    final ChoiceStep step => ChoiceStepView(
-      step: step,
-      seed: seed,
-      cues: cues,
-      help: help,
-      promptAsHeading: true,
-      onAnswer: onAnswer,
-    ),
-    HearPickStep() || HearWordStep() => HearStepView(
-      step: step,
-      help: help,
-      seed: seed,
-      cues: cues,
-      tutor: tutor,
-      onAnswer: onAnswer,
-    ),
-    _ => ExerciseStepView(
-      step: step,
-      help: help,
-      seed: seed,
-      cues: cues,
-      tutor: tutor,
-      onAnswer: onAnswer,
-    ),
-  };
+  Widget build(BuildContext context) =>
+      PieceViews.single[Pieces.ofStep(step).name]!(
+        PieceScene(
+          step: step,
+          help: help,
+          seed: seed,
+          cues: cues,
+          topic: '',
+          tutor: tutor,
+          onAnswer: (_, right) => onAnswer(right),
+          onDone: () {},
+        ),
+      );
 }

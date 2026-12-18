@@ -115,7 +115,25 @@ class PieceStage extends StatelessWidget {
       final topic = exampleTopic(type, v, example);
       final json = exampleStep(type, v, example);
       try {
-        if (!Pieces.shows(json, topic)) {
+        if (!piece.isStep) {
+          // A part of a grammar card: at its own height, as its card
+          // holds it.
+          child = SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(Space.lg),
+              child: Column(
+                children: [
+                  PieceViews.part(
+                    type,
+                    Pieces.part<Object>(json, type: type),
+                    PartScene(help: look.help),
+                    v: v,
+                  ),
+                ],
+              ),
+            ),
+          );
+        } else if (!Pieces.shows(json, topic)) {
           child = const _Note(
             'Left out on this phone',
             'It needs something that isn\'t here: its recording (the topic\'s '
