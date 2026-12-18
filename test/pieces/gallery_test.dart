@@ -352,6 +352,24 @@ void main() {
       },
     );
 
+    testWidgets('the real backend\'s answer for a draft (taken from a run of '
+        'POST /v1/admin/pieces/validate on 2026-12-18) is drawn and reported', (
+      tester,
+    ) async {
+      const answer =
+          r'''{"id":"m.gap.b385c6d98f","type":"gap","v":1,"data":{"en":"We are going to the cinema today.","options":["gehen","geht","gehst"],"sentence":"Wir ___ heute ins Kino."},"level":"A1","topic_id":null,"status":"draft","report":{"ok":true,"errors":[],"warnings":[],"checked":true,"by":"backend","catalog":"fc490f26edb33630","checks":"37244c51"}}''';
+      await open(tester, validate: (_) async => jsonDecode(answer) as Json);
+      await tester.enterText(
+        find.byKey(const Key('preview-text')),
+        'm.gap.b385c6d98f',
+      );
+      await tester.tap(find.text('Show'));
+      await frames(tester, 800);
+      expect(find.byType(ExerciseStepView), findsOneWidget);
+      expect(find.text('The check passes.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets(
       'what isn\'t JSON, and a backend that can\'t be asked, are said',
       (tester) async {
