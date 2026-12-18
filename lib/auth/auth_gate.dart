@@ -400,6 +400,10 @@ class _AuthGateState extends State<AuthGate> {
   /// visit that Heute started.
   String? _topicsAt;
 
+  /// The topic whose card the topics page brings into view, nothing opened
+  /// (the unit Probe was left from, 2026-12-18).
+  String? _topicsShow;
+
   /// The course's page for this learner has opened with its menu once
   /// (after the entrance): from then on it opens as the learner left it.
   /// Set when a tutor page has taken the wish on
@@ -1180,8 +1184,9 @@ class _AuthGateState extends State<AuthGate> {
   /// "Themen": the topics page comes. No tutor there: the menu's card has
   /// grown to fill the screen, and the topics take over from it at once,
   /// under its cover (`TopicsArrival.fromCard`). Not while signing out, and
-  /// only with a session; false then. [at]: the topic it opens by itself.
-  bool _openTopics({String? at}) {
+  /// only with a session; false then. [at]: the topic it opens by itself;
+  /// [show]: the topic whose card it brings into view, opening nothing.
+  bool _openTopics({String? at, String? show}) {
     final user = _auth.session?.user.id;
     if (_leaving || user == null || !mounted) return false;
     _topicsFor(user);
@@ -1189,6 +1194,7 @@ class _AuthGateState extends State<AuthGate> {
     setState(() {
       _topics = true;
       _topicsAt = at;
+      _topicsShow = show;
       _handOver = true;
     });
     _endHandOver();
@@ -1252,12 +1258,15 @@ class _AuthGateState extends State<AuthGate> {
     _endHandOver();
   }
 
-  /// The scene is left: back to Themen, at the unit.
+  /// The scene is left ("×", back, its "Fertig"): back to the Themen list,
+  /// its unit's card in view and nothing opened (2026-12-18; until then the
+  /// unit opened by itself, at Fertig). Its marks, and its check if the
+  /// scene finished it, come as the page always brings them.
   void _closeProbe() {
     final topic = _probe?.topicId;
     if (!mounted || topic == null) return;
     setState(() => _probe = null);
-    _openTopics(at: topic);
+    _openTopics(show: topic);
   }
 
   /// A call with limits ended: what is left today, and the unit's
@@ -1311,6 +1320,7 @@ class _AuthGateState extends State<AuthGate> {
   void _dropTopics() {
     _topics = false;
     _topicsAt = null;
+    _topicsShow = null;
     _callTopic = null;
     _callMission = false;
     _probe = null;
@@ -1641,6 +1651,7 @@ class _AuthGateState extends State<AuthGate> {
             level: _level,
             course: _course,
             openTopic: _topicsAt,
+            showTopic: _topicsShow,
             tutorName: _tutor.name,
             tutorId: _tutor.id,
             onDiscuss: _discuss,

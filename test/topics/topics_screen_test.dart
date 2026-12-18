@@ -529,6 +529,68 @@ void main() {
     expect(find.text('At the bakery'), findsOneWidget);
   });
 
+  // Back from Probe (2026-12-18): the list, the unit's card in view,
+  // nothing opened.
+  group('a card to show', () {
+    Future<void> showing(
+      WidgetTester tester, {
+      String? showTopic,
+      bool reduceMotion = false,
+    }) async {
+      final store = TopicStore(FakeTopics(), ownerId: 'mia');
+      addTearDown(store.dispose);
+      await show(
+        tester,
+        TopicsScreen(
+          store: store,
+          onClose: () {},
+          level: CefrLevel.a1,
+          showTopic: showTopic,
+          random: math.Random(1),
+        ),
+        textScale: 2,
+        reduceMotion: reduceMotion,
+      );
+    }
+
+    Rect cardOf(WidgetTester tester, String title) => tester.getRect(
+      find.ancestor(of: find.text(title), matching: find.byType(TopicCard)),
+    );
+
+    Rect list(WidgetTester tester) =>
+        tester.getRect(find.byType(SingleChildScrollView).first);
+
+    testWidgets('without one the list starts at its top: the last card is '
+        'out of view at large text', (tester) async {
+      await showing(tester);
+      await frames(tester, 2400);
+      expect(
+        cardOf(tester, 'Meine Familie').top,
+        greaterThan(list(tester).bottom),
+      );
+    });
+
+    testWidgets('with one, its card comes into view once the cards are in; '
+        'nothing opens', (tester) async {
+      await showing(tester, showTopic: 'familie');
+      await frames(tester, 2400);
+      final card = cardOf(tester, 'Meine Familie');
+      expect(card.bottom, lessThanOrEqualTo(list(tester).bottom + 0.5));
+      expect(card.top, greaterThanOrEqualTo(list(tester).top));
+      expect(find.byType(TrainingView), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('with reduce motion, at once', (tester) async {
+      await showing(tester, showTopic: 'familie', reduceMotion: true);
+      await tester.pump();
+      await tester.pump();
+      final card = cardOf(tester, 'Meine Familie');
+      expect(card.bottom, lessThanOrEqualTo(list(tester).bottom + 0.5));
+      expect(find.byType(TrainingView), findsNothing);
+    });
+  });
+
   group('large text', () {
     testWidgets('the list in one column', (tester) async {
       await _open(tester, textScale: 2);

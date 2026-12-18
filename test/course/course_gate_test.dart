@@ -21,7 +21,12 @@ import 'package:german_tutor_mobile/screens/grammar_screen.dart';
 import 'package:german_tutor_mobile/screens/level_check_screen.dart';
 import 'package:german_tutor_mobile/screens/review_screen.dart';
 import 'package:german_tutor_mobile/widgets/course/level_check_card.dart';
+import 'package:german_tutor_mobile/course/probe_audio.dart';
+import 'package:german_tutor_mobile/course/speech_model.dart';
+import 'package:german_tutor_mobile/live/mic_check.dart';
 import 'package:german_tutor_mobile/screens/probe_screen.dart';
+import 'package:german_tutor_mobile/tutors/tutor_choice.dart';
+import 'package:german_tutor_mobile/widgets/tutor_orb.dart';
 import 'package:german_tutor_mobile/widgets/topics/finish_view.dart';
 import 'package:german_tutor_mobile/data/app_data.dart';
 import 'package:german_tutor_mobile/data/db/app_database.dart';
@@ -102,6 +107,65 @@ class _SilentVoice extends VoiceClip {
       timer.cancel();
     }
   }
+}
+
+/// Probe's microphone as a test speaks into it (2026-12-18: the scene
+/// played through the gate to its "Fertig").
+class _Takes implements TakeRecorder {
+  StreamController<MicChunk>? mic;
+
+  @override
+  Future<Stream<MicChunk>> start() async =>
+      (mic = StreamController<MicChunk>()).stream;
+
+  @override
+  Future<Take?> stop() async {
+    unawaited(mic?.close());
+    return (play: '/tmp/take.wav', hear: '/tmp/take_16k.wav');
+  }
+
+  @override
+  Future<void> discard() async {}
+
+  void speak() {
+    for (var t = 0; t < 2100; t += 100) {
+      mic!.add((
+        rms: t < 800 ? 0.2 : 0.001,
+        length: const Duration(milliseconds: 100),
+      ));
+    }
+  }
+}
+
+class _NoPlayer implements TakePlayer {
+  @override
+  Future<void> play(String path) async {}
+  @override
+  Future<void> stop() async {}
+  @override
+  Future<void> dispose() async {}
+}
+
+/// Recognition already declined on this phone: the scene starts at once.
+class _Declined implements ChoiceStore {
+  @override
+  Future<String?> read(String key) async => 'off';
+  @override
+  Future<void> write(String key, String value) async {}
+}
+
+class _NoModel implements SpeechModel {
+  @override
+  int get bytes => 1;
+  @override
+  Future<bool> present() async => false;
+  @override
+  Future<void> download() async {}
+  @override
+  Future<String?> transcribe(String wav, {required String prompt}) async =>
+      null;
+  @override
+  Future<void> release() async {}
 }
 
 VoiceClip _voice(String asset, TutorLipSync lipSync, {VisemeTrack? track}) =>
@@ -298,6 +362,8 @@ Future<_Run> _start(
   AppData Function(_Auth auth)? data,
   void Function(FakeTopics source)? topics,
   FakeCourseState? state,
+  TakeRecorder Function()? takes,
+  RecognitionOffer? recognition,
 }) async {
   tester.view.physicalSize = const Size(440, 956) * 3;
   tester.view.devicePixelRatio = 3;
@@ -327,6 +393,9 @@ Future<_Run> _start(
           topicsRandom: () => math.Random(1),
           courseStateFor: state == null ? null : (_) => state,
           voice: _voice,
+          takes: takes,
+          takePlayer: takes == null ? null : _NoPlayer.new,
+          recognition: recognition,
           tiltEvents: const Stream.empty(),
           clock: () => DateTime(2026, 12, 17, 14),
           mic: _Mic(),
@@ -988,9 +1057,8 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
     });
 
-    testWidgets('its Probe: the scene with the tutor, and back to Themen at '
-        'the unit', (tester) async {
-      await atFertig(tester);
+    /// From Fertig into the unit's Probe.
+    Future<void> intoProbe(WidgetTester tester) async {
       final card = find.byKey(const ValueKey('probe-card'));
       await tester.ensureVisible(card);
       await tester.pump();
@@ -1000,11 +1068,94 @@ void main() {
       expect(find.byType(ProbeScreen), findsOneWidget);
       expect(find.text('Nico als Verkäufer'), findsOneWidget);
       expect(find.byType(TopicsScreen), findsNothing);
-      await tester.tap(find.byTooltip('Schließen'));
-      await _frames(tester, 1500);
+    }
+
+    /// Back on the Themen list (2026-12-18): no training opens by itself,
+    /// the unit's card is on the page.
+    Future<void> expectTheList(WidgetTester tester) async {
       expect(find.byType(ProbeScreen), findsNothing);
       expect(find.byType(TopicsScreen), findsOneWidget);
-      expect(_topicsPage(tester).openTopic, 'baecker');
+      expect(_topicsPage(tester).openTopic, isNull);
+      expect(_topicsPage(tester).showTopic, 'baecker');
+      await _frames(tester, 2500);
+      expect(find.byType(TrainingView), findsNothing);
+      expect(find.byType(FinishView), findsNothing);
+      final unit = find.ancestor(
+        of: find.text('Beim Bäcker'),
+        matching: find.byType(TopicCard),
+      );
+      expect(unit.hitTestable(), findsOneWidget);
+    }
+
+    testWidgets('its Probe: the scene with the tutor; "×" lands on the '
+        'Themen list, the unit\'s card on the page, nothing opened', (
+      tester,
+    ) async {
+      await atFertig(tester);
+      await intoProbe(tester);
+      await tester.tap(find.byTooltip('Schließen'));
+      await _frames(tester, 1500);
+      await expectTheList(tester);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('back leaves it the same way', (tester) async {
+      await atFertig(tester);
+      await intoProbe(tester);
+      await tester.binding.handlePopRoute();
+      await _frames(tester, 1500);
+      await expectTheList(tester);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('and so does its "Fertig" at the end: the rehearsal is done, '
+        'its mark on the card', (tester) async {
+      final takes = _Takes();
+      useSound(clips: FakeUnitClips(tutors: {'nico', 'emma'}));
+      final steps = TopicList.fromJson(listJson()).topics
+          .firstWhere((t) => t.id == 'baecker')
+          .stations
+          .toSet();
+      final run = await _start(
+        tester,
+        learners: _Learners(level: 'A1'),
+        course: _a0a2,
+        topics: (source) => source.stations['baecker'] = steps,
+        takes: () => takes,
+        recognition: RecognitionOffer(store: _Declined(), model: _NoModel()),
+      );
+      await _launch(tester);
+      await tester.tap(_card('Heute'));
+      await _frames(tester, 2200);
+      await intoProbe(tester);
+      for (
+        var i = 0;
+        i < 30 && find.text(ProbeScreen.done).evaluate().isEmpty;
+        i++
+      ) {
+        await _frames(tester, 3000);
+        if (find.text(ProbeScreen.done).evaluate().isNotEmpty) break;
+        if (find.byType(TutorOrb).evaluate().isEmpty) continue;
+        await tester.tap(find.byType(TutorOrb));
+        await _frames(tester, 100);
+        takes.speak();
+        await _frames(tester, 300);
+        await tester.tap(find.text(ProbeScreen.fits));
+        await tester.pump();
+      }
+      expect(find.text(ProbeScreen.done), findsOneWidget);
+      await tester.tap(find.text(ProbeScreen.finish));
+      await _frames(tester, 1500);
+      await expectTheList(tester);
+      final unit = run.topicStores.single.topicOf('baecker')!;
+      expect(unit.done, contains(Station.probe));
+      final card = tester.widget<TopicCard>(
+        find.ancestor(
+          of: find.text('Beim Bäcker'),
+          matching: find.byType(TopicCard),
+        ),
+      );
+      expect(card.topic.done, contains(Station.probe));
       await tester.pump(const Duration(seconds: 3));
     });
   });

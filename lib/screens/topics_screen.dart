@@ -66,6 +66,7 @@ class TopicsScreen extends StatefulWidget {
     this.level,
     this.course = false,
     this.openTopic,
+    this.showTopic,
     this.tutorName,
     this.tutorId,
     this.onDiscuss,
@@ -90,6 +91,11 @@ class TopicsScreen extends StatefulWidget {
   /// unit): its card grows into its training as a tap would. Null, or a
   /// topic that isn't among the learner's: the list alone.
   final String? openTopic;
+
+  /// The topic whose card the page brings into view once its cards are in,
+  /// opening nothing (the unit Probe was left from, 2026-12-18): at once
+  /// with reduce motion. Null, or a topic not on the page: nothing moves.
+  final String? showTopic;
 
   /// Who "Diskutier es live mit …" names.
   final String? tutorName;
@@ -295,12 +301,45 @@ class _TopicsScreenState extends State<TopicsScreen>
     if (topic != null) _openTopic(topic);
   }
 
+  /// The card the page was asked to show ([TopicsScreen.showTopic]) comes
+  /// into view now, once: when the list is on the page and its cards are in.
+  bool _askedShown = false;
+
+  void _showAsked() {
+    final id = widget.showTopic;
+    if (id == null || _askedShown || !mounted || _open != null || _leaving) {
+      return;
+    }
+    final list = _store.list;
+    if (!_begun || _cardsIn.value < 1 || list == null) return;
+    if (!list.at(_own).any((t) => t.id == id)) {
+      _askedShown = true; // not on this page: nothing to show
+      return;
+    }
+    final card = _cards[id]?.currentContext;
+    if (card == null) {
+      // The list has only just come: its cards are built in the next frame.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _showAsked());
+      return;
+    }
+    _askedShown = true;
+    unawaited(
+      Scrollable.ensureVisible(
+        card,
+        duration: context.motion(AppMotion.standard),
+        curve: AppMotion.settle,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      ),
+    );
+  }
+
   /// The finished topics of the learner's level whose check this phone
   /// hasn't shown yet draw it now, once the list is on the page (not behind
   /// an open training, not while the page comes in); from then on it is
   /// simply there.
   void _drawNewChecks() {
     _openAsked();
+    _showAsked();
     if (!mounted || _open != null || _leaving) return;
     if (!_begun || _cardsIn.value < 1) return;
     final list = _store.list;
