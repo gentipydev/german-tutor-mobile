@@ -106,7 +106,9 @@ String _english(Topic topic) =>
     topic.titleEn.isEmpty ? topic.titleDe : topic.titleEn;
 
 /// Today's plan: what comes first, then what else there is ([items], at most
-/// [TodayPlan.most]); empty while nothing is known yet.
+/// [TodayPlan.most]); empty while nothing is known yet. The Heute card shows
+/// one of them, its [suggestion] (2026-12-18); the rest have homes of their
+/// own (Themen, the notebook's Üben, the tutor's page for a Sprechzeit).
 @immutable
 class TodayPlan {
   const TodayPlan(this.items);
