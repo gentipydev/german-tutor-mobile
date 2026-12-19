@@ -4,6 +4,7 @@ import '../tutor_figure.dart';
 import '../tutor_lines.dart';
 import 'emma_greetings.dart';
 import 'emma_mic.dart';
+import 'emma_minutes.dart';
 import 'emma_onboarding.dart';
 import 'emma_outline.dart';
 import 'emma_placement.dart';
@@ -33,6 +34,7 @@ final emma = Tutor(
     onboarding: emmaOnboarding,
     mic: emmaMic,
     placement: emmaPlacement,
-    words: emmaWordStarts,
+    minutes: emmaMinutes,
+    words: {...emmaWordStarts, ...emmaMinutesWordStarts},
   ),
 );

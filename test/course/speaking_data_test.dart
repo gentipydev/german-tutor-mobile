@@ -41,7 +41,11 @@ void main() {
       expect(a.leftAt(noon), 360);
       expect(a.canStartAt(noon), isTrue);
       expect(a.missionMinutesAt(noon), 4);
-      expect(a.leftLineAt(noon), 'Heute noch 6 Min. Sprechzeit');
+      // The tutor page's offer counts it in whole minutes (2026-12-18).
+      expect(a.minutesLeftAt(noon), 6);
+      expect(a.dailyMinutes, 10);
+      expect(a.freshAt(noon), isFalse);
+      expect(a.usedUpAt(noon), isFalse);
       expect(LiveAllowance.fromJson(a.toJson())!.leftSeconds, 360);
       expect(LiveAllowance.fromJson(null), isNull);
       expect(LiveAllowance.fromJson({'limited': true}), isNull);
@@ -50,10 +54,19 @@ void main() {
     test('a day used up says so; the next day it is whole again', () {
       final a = LiveAllowance.fromJson(allowanceJson(used: 570, left: 30))!;
       expect(a.canStartAt(noon), isFalse);
-      expect(a.leftLineAt(noon), LiveAllowance.usedUp);
+      expect(a.usedUpAt(noon), isTrue);
+      expect(a.minutesLeftAt(noon), 0);
       final tomorrow = DateTime.utc(2026, 12, 18, 7);
       expect(a.leftAt(tomorrow), 600);
       expect(a.canStartAt(tomorrow), isTrue);
+      expect(a.freshAt(tomorrow), isTrue);
+      expect(a.minutesLeftAt(tomorrow), 10);
+    });
+
+    test('under a minute, but enough to start, still counts as one', () {
+      final a = LiveAllowance.fromJson(allowanceJson(used: 550, left: 50))!;
+      expect(a.canStartAt(noon), isTrue);
+      expect(a.minutesLeftAt(noon), 1);
     });
 
     test('a Sprechzeit is as long as what is left, when that is less', () {

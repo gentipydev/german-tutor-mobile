@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../course/allowance.dart';
 import '../course/course_switches.dart';
+import '../course/minutes_marks.dart';
 import '../learner/learner_patch.dart';
 import 'api_client.dart';
 import 'app_data.dart';
@@ -34,6 +35,7 @@ class LearnerRepository {
   static const meKey = 'me';
   static const bootstrapKey = 'bootstrap';
   static const allowanceKey = 'allowance';
+  static const minutesKey = 'minutes.local';
   static const mePath = '/v1/me';
   static const bootstrapPath = '/v1/bootstrap';
   static const allowancePath = '/v1/me/allowance';
@@ -112,6 +114,11 @@ class LearnerRepository {
   /// older backend never does: no limits are known, and none shown).
   LiveAllowance? allowance(String user) =>
       LiveAllowance.fromJson(_data.docsFor(user)?.peek(allowanceKey)?.json);
+
+  /// What this phone remembers of [user]'s daily minutes ([MinutesMarks]):
+  /// kept with their other documents, never sent.
+  MinutesMarks minutesMarks(String user) =>
+      _KeptMinutes(() => _data.docsFor(user));
 
   /// Asks the backend what is left of today (after a call); the allowance
   /// as the phone then has it. Never throws: the phone's copy stays.
@@ -260,4 +267,48 @@ class LearnerRepository {
   void _changed() {
     if (!_changes.isClosed) _changes.add(null);
   }
+}
+
+/// [MinutesMarks] in the learner's own documents ([LearnerRepository.minutesKey]).
+class _KeptMinutes implements MinutesMarks {
+  _KeptMinutes(this._docs);
+
+  final DocStore? Function() _docs;
+
+  Map<String, dynamic> get _kept =>
+      _docs()?.peek(LearnerRepository.minutesKey)?.json ?? const {};
+
+  Future<void> _put(String key, Object? value) async {
+    final docs = _docs();
+    if (docs == null || _kept[key] == value) return;
+    await docs.write(LearnerRepository.minutesKey, {..._kept, key: value});
+  }
+
+  @override
+  bool get giftHeard => _kept['gift'] == true;
+
+  @override
+  String? get filledDay => switch (_kept['filled']) {
+    final String day => day,
+    _ => null,
+  };
+
+  @override
+  bool get reminderOn => _kept['reminder'] == true;
+
+  @override
+  DateTime? get reminderAt => DateTime.tryParse('${_kept['reminder_at']}');
+
+  @override
+  Future<void> markGiftHeard() => _put('gift', true);
+
+  @override
+  Future<void> markFilled(String day) => _put('filled', day);
+
+  @override
+  Future<void> setReminderOn(bool on) => _put('reminder', on);
+
+  @override
+  Future<void> setReminderAt(DateTime? at) =>
+      _put('reminder_at', at?.toUtc().toIso8601String());
 }

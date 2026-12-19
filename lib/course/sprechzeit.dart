@@ -113,10 +113,11 @@ abstract final class CallEndings {
   static const idle = 'Das Gespräch ist zu Ende.';
   static const idleEn = 'The conversation has ended.';
 
-  /// What the page says for [reason] ("limit", "idle", "allowance").
+  /// What the page says for [reason] ("limit", "idle", "allowance"). The
+  /// day's minutes running out ends a call as its own time does: warmly;
+  /// the minutes' offer says they're back tomorrow (2026-12-18).
   static (String, String) of(String reason) => switch (reason) {
     'idle' => (idle, idleEn),
-    'allowance' => (LiveAllowance.usedUp, LiveAllowance.usedUpEn),
     _ => (limit, limitEn),
   };
 }

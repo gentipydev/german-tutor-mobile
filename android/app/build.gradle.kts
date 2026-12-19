@@ -6,10 +6,15 @@ plugins {
 
 android {
     namespace = "app.germantutor.mobile"
-    compileSdk = flutter.compileSdkVersion
+    // 37: flutter_local_notifications (the minutes' reminder, 2026-12-18)
+    // and its androidx.core compile against it. Compile-time only: targetSdk
+    // and minSdk stay Flutter's.
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
+        // flutter_local_notifications (the minutes' reminder) uses java.time.
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -46,4 +51,8 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

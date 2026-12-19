@@ -76,18 +76,22 @@ class LiveAllowance {
     return (seconds / 60).round().clamp(1, 60);
   }
 
-  /// "Heute noch 6 Min. Sprechzeit" (what is left today, a quiet line on
-  /// the tutor page while no call runs); never during a call.
-  String leftLineAt(DateTime now) {
-    final minutes = (leftAt(now) / 60).floor();
-    return minutes < 1 ? usedUp : 'Heute noch $minutes Min. Sprechzeit';
+  /// The day's minutes in whole minutes (10): the arcs around the orb.
+  int get dailyMinutes => (dailySeconds / 60).round();
+
+  /// What is left at [now] in whole minutes, as the headline counts them
+  /// (6 while 6 min 40 s are left; 1 while less than a minute is, but
+  /// enough to start a call; 0 once none can start).
+  int minutesLeftAt(DateTime now) {
+    if (!canStartAt(now)) return 0;
+    return (leftAt(now) ~/ 60).clamp(1, dailyMinutes < 1 ? 1 : dailyMinutes);
   }
 
-  /// The same in English, for A0–A1.
-  String leftLineEnAt(DateTime now) {
-    final minutes = (leftAt(now) / 60).floor();
-    return minutes < 1 ? usedUpEn : '$minutes min of speaking time left today';
-  }
+  /// Whether the day's minutes are used up at [now]: a call can't start.
+  bool usedUpAt(DateTime now) => limited && !canStartAt(now);
+
+  /// Whether none of today's minutes is used yet at [now].
+  bool freshAt(DateTime now) => leftAt(now) >= dailySeconds;
 
   Map<String, Object?> toJson() => {
     'limited': limited,
@@ -100,11 +104,61 @@ class LiveAllowance {
     'resets_at': resetsAt.toIso8601String(),
   };
 
-  /// The line a Sprechzeit card says when the day is used up.
+  /// The line a Sprechzeit card says when the day is used up, and the
+  /// orb's answer to a tap then: the minutes are a gift that comes back.
   static const usedUp =
-      'Für heute ist die Sprechzeit aufgebraucht. '
-      "Morgen geht's weiter.";
-  static const usedUpEn = "Today's speaking time is used up. More tomorrow.";
+      'Für heute sind deine Minuten verbraucht. Morgen sind sie wieder da.';
+  static const usedUpEn = "Today's minutes are used. They're back tomorrow.";
+}
+
+/// The words of the day's minutes as the tutor page offers them
+/// (2026-12-18, "deine 10 Minuten"): a gift of the tutor's, owned by the
+/// learner and new every day; never a quota, never a price.
+abstract final class MinutesWords {
+  /// "deine Minuten mit Emma", under the number.
+  static String title(int minutes, String tutor) =>
+      minutes == 1 ? 'deine Minute mit $tutor' : 'deine Minuten mit $tutor';
+  static String titleEn(int minutes, String tutor) =>
+      minutes == 1 ? 'your minute with $tutor' : 'your minutes with $tutor';
+
+  /// Under it while none is used today.
+  static const fresh = 'jeden Tag neu';
+  static const freshEn = 'new every day';
+
+  /// Under it once some are used: they come back whole tomorrow.
+  static String forToday(int daily) => 'für heute · morgen wieder $daily';
+  static String forTodayEn(int daily) => 'for today · $daily again tomorrow';
+
+  /// Under it once they're used up.
+  static const back = 'morgen wieder da';
+  static const backEn = 'back tomorrow';
+
+  /// The used-up headline's chip, and what it says once it's on.
+  static const remind = 'Erinnere mich';
+  static const remindEn = 'Remind me';
+  static String reminding(String tutor, String time) =>
+      '$tutor erinnert dich morgen um $time';
+  static String remindingEn(String tutor, String time) =>
+      '$tutor will remind you tomorrow at $time';
+
+  /// "Erinnere mich" tapped, but the phone may not notify.
+  static const remindOff = 'Mitteilungen sind aus';
+  static const remindOffHow =
+      'Du kannst sie in den Einstellungen deines Telefons erlauben.';
+  static const remindOffHowEn = 'You can allow them in your phone settings.';
+
+  /// The reminder itself: from the tutor, when the minutes are back.
+  static String backBody(int daily) =>
+      'Deine $daily Minuten sind wieder da. Lass uns sprechen!';
+  static String backBodyEn(int daily) =>
+      "Your $daily minutes are back. Let's talk!";
+
+  /// "19:00", as the reminder's time is said.
+  static String clock(DateTime at) {
+    final local = at.toLocal();
+    return '${local.hour.toString().padLeft(2, '0')}:'
+        '${local.minute.toString().padLeft(2, '0')}';
+  }
 }
 
 /// What one of the learner's calls was and how it went

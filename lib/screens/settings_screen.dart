@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
+import '../course/allowance.dart';
+import '../course/minutes_reminder.dart';
 import '../cheatsheet/cheat_sheet_setup.dart';
 import '../learner/learner_profile.dart';
 import '../settings/learner_settings.dart';
@@ -15,6 +17,7 @@ import '../theme/theme_mode_scope.dart';
 import '../tutors/tutor.dart';
 import '../widgets/ambient_backdrop.dart';
 import '../widgets/answer_chip.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/notebook/notebook_parts.dart';
 import '../widgets/rise.dart';
 import '../widgets/settings/settings_parts.dart';
@@ -69,6 +72,7 @@ class SettingsScreen extends StatefulWidget {
     this.onSignOut,
     this.cheatSheet,
     this.cheatSheetSource,
+    this.reminder,
   });
 
   final TutorPresence presence;
@@ -84,6 +88,11 @@ class SettingsScreen extends StatefulWidget {
   /// the same one, so what a learner chose there holds here.)
   final CheatSheetPrefs? cheatSheet;
   final CheatSheetSource? cheatSheetSource;
+
+  /// The reminder that the day's minutes are back (2026-12-18): on or off
+  /// ("Erinnerung"); on asks the phone first. On the device. Null: no row
+  /// (calls without limits).
+  final ReminderDesk? reminder;
 
   /// The page has cleared itself away and handed the tutor over
   /// ([TutorPresence.handedOverMood]): back to the tutor page.
@@ -126,6 +135,10 @@ class SettingsScreen extends StatefulWidget {
     CefrLevel.c1 => 'Advanced',
   };
   static const cheatSheetEn = 'Cheat sheet in a conversation';
+  static const reminderLabel = 'Erinnerung an deine Minuten';
+  static const reminderEn = 'A reminder when your minutes are back';
+  static const reminderOnHint = 'Am nächsten Tag, wenn sie wieder da sind';
+  static const reminderOnEn = 'The next day, when they are back';
   static const on = 'An';
   static const onEn = 'On';
   static const off = 'Aus';
@@ -934,7 +947,13 @@ class _SettingsScreenState extends State<SettingsScreen>
           title: 'Ziele',
           help: help ? 'Goals' : null,
           children: [
-            SettingsCard(children: [_level(settings), _dailyGoal(settings)]),
+            SettingsCard(
+              children: [
+                _level(settings),
+                _dailyGoal(settings),
+                if (widget.reminder case final desk?) _reminder(desk, help),
+              ],
+            ),
           ],
         ),
         SettingsSection(
@@ -1004,6 +1023,62 @@ class _SettingsScreenState extends State<SettingsScreen>
     if (prefs.choice == on) return;
     unawaited(prefs.choose(on));
     _lookAt(_key('cheatsheet'));
+    _nod();
+  }
+
+  /// "Erinnerung an deine Minuten": on or off. On asks the phone whether
+  /// the app may notify; if it may not, a toast says where to allow it.
+  SettingRow _reminder(ReminderDesk desk, bool help) {
+    final now = desk.on;
+    return _row(
+      'reminder',
+      label: SettingsScreen.reminderLabel,
+      help: help ? SettingsScreen.reminderEn : null,
+      value: now ? SettingsScreen.on : SettingsScreen.off,
+      valueHelp: !help
+          ? null
+          : now
+          ? SettingsScreen.onEn
+          : SettingsScreen.offEn,
+      choices: _options([
+        SettingOption(
+          text: SettingsScreen.on,
+          hint: help
+              ? SettingsScreen.reminderOnEn
+              : SettingsScreen.reminderOnHint,
+          selected: now,
+          onPressed: () => unawaited(_setReminder(desk, true, help)),
+        ),
+        SettingOption(
+          text: SettingsScreen.off,
+          hint: help ? SettingsScreen.offEn : null,
+          selected: !now,
+          onPressed: () => unawaited(_setReminder(desk, false, help)),
+        ),
+      ]),
+    );
+  }
+
+  Future<void> _setReminder(ReminderDesk desk, bool on, bool help) async {
+    if (_leaving || _signingOut) return;
+    _closeSoon('reminder');
+    if (desk.on == on) return;
+    if (on && !await desk.turnOn()) {
+      if (!mounted) return;
+      showToast(
+        context,
+        tone: ToastTone.info,
+        title: MinutesWords.remindOff,
+        message: help
+            ? '${MinutesWords.remindOffHow}\n${MinutesWords.remindOffHowEn}'
+            : MinutesWords.remindOffHow,
+      );
+      return;
+    }
+    if (!on) await desk.turnOff();
+    if (!mounted) return;
+    setState(() {});
+    _lookAt(_key('reminder'));
     _nod();
   }
 

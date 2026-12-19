@@ -3,17 +3,22 @@
 // sets it, and the device's store in memory. (Until 2026-12-17 this was the
 // warm-up's harness: its silent voice for the warm-up's lines and what the
 // call's sound waited for went with the warm-up.)
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/cheatsheet/cheat_sheet_setup.dart';
 import 'package:german_tutor_mobile/cheatsheet/level_cheat_sheet.dart';
 import 'package:german_tutor_mobile/course/allowance.dart';
+import 'package:german_tutor_mobile/course/minutes_marks.dart';
+import 'package:german_tutor_mobile/course/minutes_reminder.dart';
 import 'package:german_tutor_mobile/course/sprechzeit.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/live/expression_director.dart';
 import 'package:german_tutor_mobile/live/live_tutor_session.dart';
 import 'package:german_tutor_mobile/live/mic_access.dart';
+import 'package:german_tutor_mobile/live/voice_clip.dart';
 import 'package:german_tutor_mobile/screens/live_tutor_screen.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/tutors/tutor.dart';
@@ -154,6 +159,9 @@ class TutorPage {
   final FakeMic mic;
   final sessions = <FakeSession>[];
   final haptics = <String>[];
+
+  /// The recorded lines the page made a voice for (the gift).
+  final lines = <String>[];
   int micPages = 0;
 
   FakeSession get session => sessions.single;
@@ -185,6 +193,9 @@ Future<TutorPage> openTutorPage(
   Future<CallRecord?> Function(String id)? onCallRecord,
   VoidCallback? onCallEnded,
   bool Function()? onBackToTopics,
+  MinutesMemory? minutes,
+  ReminderDesk? reminder,
+  bool menuOnOpen = false,
 }) async {
   final who = tutor ?? Tutors.nico;
   final prefs = CheatSheetPrefs(ownerId: 'mia', store: store ?? MemoryStore());
@@ -251,6 +262,13 @@ Future<TutorPage> openTutorPage(
         onCallRecord: onCallRecord,
         onCallEnded: onCallEnded,
         onBackToTopics: onBackToTopics,
+        minutes: minutes,
+        reminder: reminder,
+        menuOnOpen: menuOnOpen,
+        lineVoice: (asset, lipSync, {track}) {
+          page.lines.add(asset);
+          return SilentVoice(asset, lipSync, track: track);
+        },
         titleOf: (id) => id == 'baecker' ? 'Beim Bäcker' : id,
         cheatSheet: withCheatSheet
             ? CheatSheetSetup(
@@ -341,4 +359,33 @@ Finder tileOf<T extends CheatSheetItem>() =>
 Future<void> openSheet(WidgetTester tester) async {
   await tester.tap(chip);
   await frames(tester, 700);
+}
+
+/// A recorded line's voice, silent: its cues run on the test's clock.
+class SilentVoice extends VoiceClip {
+  SilentVoice(super.asset, super.lipSync, {super.track});
+
+  final _timers = <Timer>[];
+  bool played = false;
+
+  @override
+  Future<bool> load() async => true;
+
+  @override
+  Future<void> play({List<ClipCue> cues = const []}) async {
+    played = true;
+    for (final cue in cues) {
+      _timers.add(Timer(cue.at, cue.run));
+    }
+  }
+
+  @override
+  Future<void> stop() async {
+    for (final t in _timers) {
+      t.cancel();
+    }
+  }
+
+  @override
+  Future<void> dispose() => stop();
 }

@@ -42,6 +42,7 @@ final _played = <String>{
     for (final l in tutor.lines.onboarding.all) l.clip,
     for (final l in tutor.lines.mic.all) l.clip,
     for (final l in tutor.lines.placement.all) l.clip,
+    for (final l in tutor.lines.minutes.all) l.clip,
   ],
   ...AudioLipSyncPlayer.defaultClips,
   for (final tutor in _unitVoices)

@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import '../auth/auth_service.dart';
 import '../course/allowance.dart';
+import '../course/minutes_marks.dart';
 import '../course/course_switches.dart';
 import '../data/api_client.dart';
 import '../data/learner_repository.dart';
@@ -187,6 +188,18 @@ class LearnerApi implements SettingsSource, KeptSettings {
     final user = _user;
     return user == null ? null : data!.allowance(user);
   }
+
+  /// What the phone remembers of the learner's daily minutes (the gift
+  /// said, the day they lit up, the reminder); null while no one is signed
+  /// in. Without the phone's store, this run's alone.
+  MinutesMarks? get minutesMarks {
+    final user = _user;
+    if (user == null) return null;
+    return data?.minutesMarks(user) ??
+        (_memoryMarks[user] ??= MemoryMinutesMarks());
+  }
+
+  final _memoryMarks = <String, MinutesMarks>{};
 
   /// Asks the backend what is left of today (after each call); never throws.
   Future<LiveAllowance?> refreshAllowance() async {

@@ -22,6 +22,12 @@ enum OrbState {
   /// its own and a stop sign, so it plainly shows it records and that a tap
   /// ends it. It moves with the voice as [listening] does. Only Probe has it.
   recording('Recording', Icons.stop_rounded),
+
+  /// Resting until tomorrow (2026-12-18): the day's minutes are used up. The
+  /// inviting green, pale and still: it asks for nothing, and stays the
+  /// tutor page's own colour.
+  resting("Today's minutes are used. They're back tomorrow.",
+      Icons.mic_none_rounded),
   thinking('Tutor is thinking', Icons.more_horiz_rounded),
   speaking('Tutor is speaking', Icons.graphic_eq_rounded);
 
@@ -94,6 +100,10 @@ class TutorOrb extends StatefulWidget {
   ) {
     return switch (state) {
       OrbState.idle => (fill: tutor.orbIdle, icon: scheme.onPrimaryContainer),
+      OrbState.resting => (
+        fill: tutor.successContainer,
+        icon: tutor.onSuccessContainer,
+      ),
       OrbState.inviting ||
       OrbState.listening => (fill: tutor.orbListening, icon: tutor.onSuccess),
       OrbState.recording => (

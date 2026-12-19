@@ -124,12 +124,17 @@ class TutorStage extends StatelessWidget {
     this.place,
     this.collapse,
     this.portraitContent,
+    this.underFigure,
   }) : assert(overlay == null || bandRises, 'an overlay needs bandRises'),
        assert(
          place == null || (!bandRises && overlay == null),
          'a page with a portrait lays its own things out (portraitContent)',
        ),
-       assert(collapse == null || place != null, 'collapse needs a place');
+       assert(collapse == null || place != null, 'collapse needs a place'),
+       assert(
+         underFigure == null || place != null,
+         'underFigure is laid out with a place',
+       );
 
   /// Nico (his glow and face), sized and placed by the stage.
   final Widget nico;
@@ -178,6 +183,14 @@ class TutorStage extends StatelessWidget {
   /// whole safe area, under the tutor and the [top] row.
   final Widget Function(BuildContext context, PortraitGeometry geometry)?
   portraitContent;
+
+  /// With a [place]: words in the free space under the tutor's figure, down
+  /// to the band ([figureGap] under the figure, as a rising band starts),
+  /// in a box exactly that size. It takes no room: the band and the tutor
+  /// are laid out as without it, so neither moves for it (the tutor page's
+  /// minutes, 2026-12-18). Drawn last, so its one button takes taps, but it
+  /// never covers the figure.
+  final Widget? underFigure;
 
   /// Where [key]'s widget is on the screen, as drawn: also when the tutor
   /// it is part of is drawn smaller ([TutorPlacement]). Null if it isn't
@@ -440,6 +453,10 @@ extension on TutorStage {
                             },
                           ),
                         ),
+                        // Over him for taps (its one button), though it
+                        // never covers him: it starts under his figure.
+                        if (underFigure case final under?)
+                          LayoutId(id: _Slot.under, child: under),
                       ],
                     ),
                     if (top case final top?)
@@ -455,7 +472,7 @@ extension on TutorStage {
   }
 }
 
-enum _Slot { band, content, him }
+enum _Slot { band, under, content, him }
 
 /// The stage with a place: the band at the bottom, at least [least] high
 /// (as the plain stage's column has it); the page's own things over all of
@@ -477,6 +494,19 @@ class _PlacedLayout extends MultiChildLayoutDelegate {
       positionChild(_Slot.content, Offset.zero);
     }
     final above = math.max(0.0, size.height - band.height);
+    if (hasChild(_Slot.under)) {
+      // From under the figure (as it stands at its place on the stage) to
+      // the band's top.
+      final top = math.min(
+        above,
+        TutorStage.figureBottom(Size(size.width, above)) + TutorStage.figureGap,
+      );
+      layoutChild(
+        _Slot.under,
+        BoxConstraints.tight(Size(size.width, math.max(0.0, above - top))),
+      );
+      positionChild(_Slot.under, Offset(0, top));
+    }
     layoutChild(_Slot.him, BoxConstraints.tight(Size(size.width, above)));
     positionChild(_Slot.him, Offset.zero);
   }

@@ -1,5 +1,6 @@
 import '../../screens/greetings.dart';
 import '../../screens/mic_lines.dart';
+import '../../screens/minutes_lines.dart';
 import '../../screens/onboarding_lines.dart';
 import '../../screens/placement_lines.dart';
 import '../../screens/spoken_words.dart';
@@ -79,7 +80,8 @@ final nico = Tutor(
       last: PlacementLines.mLetzte,
       done: PlacementLines.mFertig,
     ),
-    words: {...spokenWordStarts, ..._greetingWords},
+    minutes: MinutesLines.script,
+    words: {...spokenWordStarts, ..._greetingWords, ...minutesWordStarts},
   ),
 );
 

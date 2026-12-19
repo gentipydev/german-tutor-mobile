@@ -229,22 +229,29 @@ void main() {
       expect(page.session.missions, [false]);
     });
 
-    testWidgets('what is left today, and a day used up, said quietly', (
-      tester,
-    ) async {
+    testWidgets('what is left today is the offer under the tutor, not a '
+        'line under the orb', (tester) async {
       final left = LiveAllowance.fromJson(
         allowanceJson(resets: '2999-01-01T00:00:00Z'),
       )!;
       await openTutorPage(tester, allowance: left);
-      expect(find.text('Heute noch 6 Min. Sprechzeit'), findsOneWidget);
+      expect(find.text('6'), findsOneWidget);
+      expect(find.text('deine Minuten mit Nico'), findsOneWidget);
+      expect(find.text('für heute · morgen wieder 10'), findsOneWidget);
+      expect(find.textContaining('Heute noch'), findsNothing);
     });
 
-    testWidgets('a day used up: no offer, the calm line', (tester) async {
+    testWidgets('a day used up: no Sprechzeit, a quiet orb, back tomorrow', (
+      tester,
+    ) async {
       final none = LiveAllowance.fromJson(
         allowanceJson(used: 600, left: 0, resets: '2999-01-01T00:00:00Z'),
       )!;
       await openTutorPage(tester, allowance: none, offer: offer());
-      expect(find.text(LiveAllowance.usedUp), findsOneWidget);
+      expect(find.text('Sprechzeit: Beim Bäcker · 4 Min.'), findsNothing);
+      expect(find.text('Frei sprechen'), findsNothing);
+      expect(find.text('morgen wieder da'), findsOneWidget);
+      expect(tester.widget<TutorOrb>(orb).state, OrbState.resting);
     });
 
     testWidgets('the ring shows only while a call with a limit runs', (

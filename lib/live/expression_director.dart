@@ -353,6 +353,10 @@ class ExpressionDirector extends ChangeNotifier {
   /// without a word.
   void acknowledge() => _requestGesture(TutorGesture.nod, 'station done');
 
+  /// A gesture a recorded line asks for on one of its words (the tutor
+  /// page's gift, 2026-12-18), by the same rules as the conversation's own.
+  void cue(TutorGesture gesture) => _requestGesture(gesture, 'line cue');
+
   /// His nostrils widen a touch as he starts to speak and on a word he
   /// stresses; it plays under the other gestures and doesn't count as one
   /// of them, with a gap of its own ([TutorFlares.gap]).

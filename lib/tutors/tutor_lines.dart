@@ -22,6 +22,7 @@ class TutorLines {
     required this.onboarding,
     required this.mic,
     required this.placement,
+    required this.minutes,
     required this.words,
   });
 
@@ -31,6 +32,9 @@ class TutorLines {
   final OnboardingScript onboarding;
   final MicScript mic;
   final PlacementScript placement;
+
+  /// What the tutor says of the day's minutes on the tutor page.
+  final MinutesScript minutes;
 
   /// When each word of a line is heard, in ms into its clip, by the clip's
   /// path: one per word as shown (`SpokenText.words`), for the captions that
@@ -171,6 +175,17 @@ class MicScript {
 
   /// Every line, the likeliest first: the order they're loaded in.
   List<OnboardingLine> get all => [ask, say, heard, quiet, denied, off];
+}
+
+/// What a tutor says of the day's minutes on the tutor page (2026-12-18,
+/// "deine 10 Minuten"): the gift, once, in words.
+@immutable
+class MinutesScript {
+  const MinutesScript({required this.gift});
+
+  final OnboardingLine gift;
+
+  List<OnboardingLine> get all => [gift];
 }
 
 /// What a tutor says in the placement check (`PlacementScreen`).

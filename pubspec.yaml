@@ -14,6 +14,7 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_dotenv: ^6.0.2
+  flutter_local_notifications: ^23.2.0
   flutter_pcm_sound: ^3.3.3
   # Keychain (iOS) and Keystore (Android): the database's key and the
   # Supabase session (lib/data/db/database_key.dart, lib/auth/).
@@ -32,6 +33,7 @@ dependencies:
   # Who teaches, remembered on the device (lib/tutors/tutor_choice.dart).
   shared_preferences: ^2.5.6
   supabase_flutter: ^2.18.3
+  timezone: ^0.11.2
 
 dev_dependencies:
   flutter_test:
@@ -87,12 +89,14 @@ flutter:
     # The mic page's lines (MicLines), recorded the same way.
     - assets/audio/mic/
     - assets/audio/placement/
+    - assets/audio/minutes/
     # The same lines in Emma's voice (record_greetings.py --tutor emma).
     - assets/audio/emma/greetings/
     - assets/audio/emma/greetings/alone/
     - assets/audio/emma/onboarding/
     - assets/audio/emma/mic/
     - assets/audio/emma/placement/
+    - assets/audio/emma/minutes/
     # The course's units (2026-12-17): every word and dialogue line of
     # A0–A2 in a tutor's voice (german-tutor-backend/scripts/record_units.py),
     # and their index (index.json: which clips there are, how long, and a

@@ -8,6 +8,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:sensors_plus/sensors_plus.dart' show AccelerometerEvent;
 
 import '../course/allowance.dart';
+import '../course/minutes_marks.dart';
+import '../course/minutes_reminder.dart';
 import '../course/probe.dart';
 import '../course/probe_audio.dart';
 import '../course/station.dart';
@@ -243,6 +245,7 @@ class GateHooks {
     this.course,
     this.today = const RulesToday(),
     this.courseStateFor,
+    this.reminders,
   });
 
   final GateAuth? auth;
@@ -289,6 +292,10 @@ class GateHooks {
 
   /// Today's plan, by rules on the phone.
   final TodaySource today;
+
+  /// Where the reminder that the day's minutes are back is set (tests: a
+  /// stand-in); null: the phone's notifications.
+  final Reminders? reminders;
 }
 
 class _AuthGateState extends State<AuthGate> {
@@ -858,6 +865,25 @@ class _AuthGateState extends State<AuthGate> {
 
   /// The learner's live minutes, when their calls are limited.
   LiveAllowance? get _allowance => _limits ? _learners.allowance : null;
+
+  /// What the tutor page remembers of each learner's minutes in this run
+  /// (with the marks the phone keeps).
+  final _minutes = <String, MinutesMemory>{};
+  MinutesMemory? _minutesFor(String user) => switch (_learners.minutesMarks) {
+    final marks? => _minutes[user] ??= MinutesMemory(marks),
+    null => null,
+  };
+
+  /// The reminder that the minutes are back: only for a learner whose
+  /// calls are limited.
+  late final Reminders _reminders = widget.hooks.reminders ?? PhoneReminders();
+  ReminderDesk? get _reminder => switch (_learners.minutesMarks) {
+    final marks? when _limits => ReminderDesk(
+      reminders: _reminders,
+      marks: marks,
+    ),
+    _ => null,
+  };
 
   /// The profile on the phone changed: a level set in the settings is the
   /// learner's level from now (not while onboarding's answers are still to
@@ -1591,6 +1617,7 @@ class _AuthGateState extends State<AuthGate> {
             store: _settingsStore!,
             cheatSheet: _cheatSheetFor(_settingsStore!.ownerId),
             cheatSheetSource: const LevelCheatSheet(),
+            reminder: _reminder,
             onClose: _closeSettings,
             onSwitchTutor: choice == null ? null : _openChoice,
             onSignOut: _signOut,
@@ -1684,6 +1711,8 @@ class _AuthGateState extends State<AuthGate> {
                 ? _offerFor(user)
                 : null,
             allowance: _allowance,
+            minutes: user == null ? null : _minutesFor(user),
+            reminder: _reminder,
             missionSheet: (topic) => switch (_topicsStore?.topicOf(topic)) {
               final unit? => SprechzeitOffer.sheetItems(
                 unit,

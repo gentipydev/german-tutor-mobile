@@ -224,10 +224,10 @@ void main() {
           (least, f) => f.opacity.value < least ? f.opacity.value : least,
         );
 
-    testWidgets('its line goes with the orb as the menu opens, and is back '
-        'with it', (tester) async {
+    testWidgets('the day\'s minutes go with the orb as the menu opens, and '
+        'are back with it', (tester) async {
       await tutor.openTutorPage(tester, allowance: left());
-      final line = find.text('Heute noch 6 Min. Sprechzeit');
+      final line = find.text('deine Minuten mit Nico');
       expect(shown(tester, line), 1);
       await tester.tap(tutor.menuButton);
       await tutor.frames(tester, 1600);
@@ -240,12 +240,13 @@ void main() {
     testWidgets('its English for A0 and A1, German alone from A2', (
       tester,
     ) async {
+      const english = 'your minutes with Nico · for today · 10 again tomorrow';
       await tutor.openTutorPage(tester, level: CefrLevel.a0, allowance: left());
-      expect(find.text('6 min of speaking time left today'), findsOneWidget);
+      expect(find.text(english), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       await tutor.openTutorPage(tester, level: CefrLevel.a2, allowance: left());
-      expect(find.text('Heute noch 6 Min. Sprechzeit'), findsOneWidget);
-      expect(find.text('6 min of speaking time left today'), findsNothing);
+      expect(find.text('deine Minuten mit Nico'), findsOneWidget);
+      expect(find.text(english), findsNothing);
     });
 
     testWidgets('a call of the course has none of the lesson engine\'s '
