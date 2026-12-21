@@ -21,8 +21,8 @@ enum MinutesState {
 /// The day's minutes as the tutor page's offer (2026-12-18, "deine 10
 /// Minuten"): a big number, "deine Minuten mit Emma" under it, and that they
 /// come back every day. It stands in the free space under the tutor's
-/// figure while no call runs, over the orb in its ring of minutes
-/// (`MinuteWreath`): the two are one offer, and the orb is its one button.
+/// figure while no call runs, over the orb: the two are one offer, in one
+/// green, and the orb is its one button.
 ///
 /// The number rolls like an odometer when it changes (down after a call,
 /// up as a new day's minutes come in); with reduce motion it's simply there.
@@ -56,7 +56,7 @@ class MinutesOffer extends StatefulWidget {
   final bool help;
 
   /// How long a roll of the number takes; null: [roll]. (Shorter while the
-  /// number counts up with the arcs.)
+  /// number counts up.)
   final Duration? rollTime;
 
   /// The number's size, and the room the whole headline's lines take.
@@ -133,7 +133,7 @@ class _MinutesOfferState extends State<MinutesOffer> {
   Color _numeralColor(BuildContext context) =>
       widget.state == MinutesState.usedUp
       ? context.colors.onSurfaceVariant.withValues(alpha: 0.38)
-      // The orb's green: the number and the arcs around it are one offer.
+      // The orb's green: the number and the orb are one offer.
       : context.tutorColors.success;
 
   Widget _numeral(BuildContext context, double size) {

@@ -76,7 +76,7 @@ class LiveAllowance {
     return (seconds / 60).round().clamp(1, 60);
   }
 
-  /// The day's minutes in whole minutes (10): the arcs around the orb.
+  /// The day's minutes in whole minutes (10).
   int get dailyMinutes => (dailySeconds / 60).round();
 
   /// What is left at [now] in whole minutes, as the headline counts them

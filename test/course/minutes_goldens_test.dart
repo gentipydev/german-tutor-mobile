@@ -1,5 +1,5 @@
 // The day's minutes on the tutor page as they look (2026-12-18, "deine 10
-// Minuten"): the offer under the tutor and the orb in its arcs, fresh,
+// Minuten"): the offer under the tutor and the plain orb, fresh,
 // partly used with a Sprechzeit offered, used up with the reminder off and
 // on; with English for A0–A1, light and dark, on a small phone with large
 // text. (Rive doesn't draw in tests: the tutor is their light alone.)

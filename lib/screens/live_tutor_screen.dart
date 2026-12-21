@@ -101,11 +101,11 @@ import 'topics_screen.dart';
 /// The day's minutes (2026-12-18, "deine 10 Minuten"), for a learner whose
 /// calls are limited ([allowance]): the offer stands in the free space under
 /// the tutor while no call runs, a big number with "deine Minuten mit Emma"
-/// and that they come back every day ([MinutesOffer]), and the orb wears
-/// them as fine arcs, one a minute ([MinuteWreath]), which empty as a call
-/// spends them. The first time, the tutor gives them in words, the arcs
-/// lighting on "zehn Minuten"; each new day they light up once; after a call
-/// the last words rest a while, then the number rolls on to what is left.
+/// and that they come back every day ([MinutesOffer]). The orb wears nothing
+/// until a call runs: then the minutes are fine arcs around it, one a minute
+/// ([MinuteWreath]), which empty as the call spends them. The first time, the
+/// tutor gives them in words; each new day the number counts up once; after a
+/// call the last words rest a while, then it rolls on to what is left.
 /// Used up, the orb is quiet and the offer says they're back tomorrow, with
 /// the reminder ([reminder]) one tap away.
 ///
@@ -176,7 +176,8 @@ class LiveTutorScreen extends StatefulWidget {
   final SprechzeitOffer? offer;
 
   /// The learner's live minutes, when their calls are limited: the offer
-  /// under the tutor and the arcs around the orb say what is left today.
+  /// under the tutor (in a call, the arcs around the orb) says what is left
+  /// today.
   final LiveAllowance? allowance;
 
   /// A unit's three phrases, first on the Spickzettel in its Sprechzeit.
@@ -542,8 +543,8 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
 
   // ---- The day's minutes (2026-12-18) ------------------------------------------
 
-  /// The day's minutes lighting up, one after another (0 → 1): as the tutor
-  /// gives them, and on the first visit of a new day. Complete otherwise.
+  /// The day's minutes counting up in the headline (0 → 1), on the first
+  /// visit of a new day. Complete otherwise.
   late final _lit = AnimationController(
     vsync: this,
     duration: MinutesMoments.light,
@@ -876,7 +877,6 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       // Not when the page is already in the menu (back from its pages).
       if (inPortrait) return;
       _giftDue = true;
-      _lit.value = 0;
       // Its clip loads while the page comes in.
       final line = _tutor.lines.minutes.gift;
       unawaited(_giftPlayerFor(line).load(line));
@@ -887,7 +887,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     }
     if (memory.fillDueOn(now) && day.freshAt(now)) {
       _fillDue = true;
-      // The orb comes in with its arcs dark; they light once it's in.
+      // The number waits for the page to be in, then counts up.
       if (!inPortrait && !widget.menuOnOpen) {
         _lit.value = 0;
         _fillTimer = Timer(MinutesMoments.fillAfter, () {
@@ -913,7 +913,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     _lightMinutes();
   }
 
-  /// The arcs light one after another, the number counting up with them.
+  /// The number counts up to the day's minutes.
   void _lightMinutes() {
     if (context.reduceMotion) {
       _lit.value = 1;
@@ -935,9 +935,9 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     });
   }
 
-  /// The tutor gives the day's minutes in words, once: the arcs light on
-  /// "zehn", and they glance at the orb on "Mikro". Their words show where
-  /// the offer will be; it rises in after them.
+  /// The tutor gives the day's minutes in words, once, and glances at the
+  /// orb on "Mikro". Their words show where the offer will be; it rises in
+  /// after them.
   Future<void> _playGift() async {
     if (!mounted || !_giftDue) return;
     if (!_giftMayPlay) return _giftNotNow();
@@ -969,10 +969,8 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       into: _giftGlowLevel,
     );
     setState(() => _giftWords = line);
-    final ten = SpokenProgress.wordAt(line, 'zehn') ?? line.end ~/ 3;
     final mic = SpokenProgress.wordAt(line, 'Mikro') ?? line.end * 9 ~/ 10;
     player.say(line, voiced, [
-      (at: ten, run: _lightMinutes, sure: true),
       (at: mic, run: _giftGlance, sure: false),
       (
         at: line.end + MinutesMoments.wordsAfterGift.inMilliseconds,
@@ -989,7 +987,6 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// waited for it opens as it would have.
   void _giftNotNow() {
     _giftDue = false;
-    _lit.value = 1;
     if (_menuAfterGift) {
       _menuAfterGift = false;
       if (_inviting && !_inHub && !_exiting) unawaited(_openHub());
@@ -1032,14 +1029,12 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     if (_giftDue) {
       // Cut before it began: it's for another visit.
       _giftDue = false;
-      _lit.value = 1;
     }
     final line = _giftWords;
     if (line == null) return;
     if (cut) {
       _giftPlayer?.next();
       _giftPlayer?.stopVoice();
-      if (_lit.value < 1 && !_lit.isAnimating) _lit.value = 1;
     }
     setState(() {
       _giftWords = null;
@@ -1122,33 +1117,20 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     if (mounted) setState(() {});
   }
 
-  /// The orb in its arcs: the day's minutes, when the learner has them;
-  /// else a call's time as a fine ring, as before.
+  /// The orb, plain while no call runs (the user's word, 2026-12-21); in a
+  /// call with a limit, its time around it: the day's minutes as arcs, when
+  /// the learner has them, else one fine ring.
   Widget _ringed(Widget orb) {
-    final live = _session.status == LiveStatus.live;
     final limits = _session.limits;
+    final callSeconds = limits?.limitSeconds;
+    if (_session.status != LiveStatus.live || callSeconds == null) return orb;
     final day = _day;
-    if (day == null) {
-      return TimeRing(
-        left: live && limits?.limitSeconds != null ? _session.timeLeft : null,
-        child: orb,
-      );
-    }
-    final now = DateTime.now();
-    final calling = live && limits?.limitSeconds != null;
-    final offer = widget.offer;
+    if (day == null) return TimeRing(left: _session.timeLeft, child: orb);
     return MinuteWreath(
       daySeconds: day.dailySeconds,
-      leftSeconds: calling
-          ? (limits!.allowance?.leftSeconds ?? day.leftAt(now))
-          : (day.usedUpAt(now) ? 0 : day.leftAt(now)),
-      // An offered Sprechzeit uses only some of them.
-      reservedSeconds: !calling && offer != null && !_freeNext
-          ? offer.minutes * 60
-          : null,
-      call: calling ? _session.timeLeft : null,
-      callSeconds: calling ? limits!.limitSeconds : null,
-      lit: _lit,
+      leftSeconds: limits!.allowance?.leftSeconds ?? day.leftAt(DateTime.now()),
+      call: _session.timeLeft,
+      callSeconds: callSeconds,
       child: orb,
     );
   }
@@ -1181,7 +1163,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
         key: ValueKey(usedUp),
         animation: _lit,
         builder: (context, _) {
-          // Lighting up, the number counts with the arcs.
+          // A new day: the number counts up.
           final lighting = _lit.value < 1;
           final counted = (_lit.value * day.dailyMinutes).ceil().clamp(
             1,
@@ -2096,8 +2078,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
                           progress: _orbShown,
                           rise: 12,
                           fromScale: 0.85,
-                          // The day's minutes as arcs, or a call's time as a
-                          // fine ring.
+                          // In a call, its time around it.
                           child: _ringed(
                             TutorOrb(
                               key: _orbKey,
@@ -2240,14 +2221,13 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
 
 /// The timing of the day's minutes on the tutor page (2026-12-18).
 abstract final class MinutesMoments {
-  /// The arcs light one after another over this long.
+  /// A new day's number counts up over this long.
   static const light = Duration(milliseconds: 900);
 
-  /// While they light, each step of the number rolls this fast.
+  /// While it counts, each step of the number rolls this fast.
   static const countStep = Duration(milliseconds: 110);
 
-  /// A new day's minutes light this long after the page opens (the orb is
-  /// in by then).
+  /// It starts this long after the page opens (the page is in by then).
   static const fillAfter = Duration(milliseconds: 650);
 
   /// The gift starts this long after the minutes became known, when they

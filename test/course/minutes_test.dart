@@ -145,22 +145,7 @@ void main() {
   });
 
   group('the arcs', () {
-    test('before a call: what is left, a Sprechzeit\'s part brighter', () {
-      expect(MinuteWreath.valuesFor(leftSeconds: 600), (
-        left: 600.0,
-        bright: 600.0,
-      ));
-      expect(MinuteWreath.valuesFor(leftSeconds: 360, reservedSeconds: 240), (
-        left: 360.0,
-        bright: 240.0,
-      ));
-      expect(MinuteWreath.valuesFor(leftSeconds: 100, reservedSeconds: 240), (
-        left: 100.0,
-        bright: 100.0,
-      ));
-    });
-
-    test('during one: the call spends the day\'s minutes', () {
+    test('a call spends the day\'s minutes', () {
       // Half of a 4-minute Sprechzeit gone, of a full day.
       expect(
         MinuteWreath.valuesFor(leftSeconds: 600, share: 0.5, callSeconds: 240),
@@ -251,13 +236,13 @@ void main() {
   });
 
   group('the tutor page', () {
-    testWidgets('the day\'s minutes stand under the tutor, the orb in its '
-        'arcs; no line under the orb', (tester) async {
+    testWidgets('the day\'s minutes stand under the tutor; the orb plain, no '
+        'arcs around it, no line under it', (tester) async {
       await _open(tester, allowance: day(), memory: _heard());
       expect(find.text('10'), findsOneWidget);
       expect(find.text('deine Minuten mit Nico'), findsOneWidget);
       expect(find.text('jeden Tag neu'), findsOneWidget);
-      expect(find.byType(MinuteWreath), findsOneWidget);
+      expect(find.byType(MinuteWreath), findsNothing);
       expect(find.byType(TimeRing), findsNothing);
       expect(
         tester.widget<TutorOrb>(find.byType(TutorOrb)).state,
@@ -276,13 +261,11 @@ void main() {
       expect(number.top, greaterThan(face.top + face.height / 2));
     });
 
-    testWidgets('without limits: no offer, a call\'s ring as before', (
-      tester,
-    ) async {
+    testWidgets('without limits: no offer, the orb plain', (tester) async {
       await _open(tester, memory: _heard());
       expect(find.byType(MinutesOffer), findsNothing);
       expect(find.byType(MinuteWreath), findsNothing);
-      expect(find.byType(TimeRing), findsOneWidget);
+      expect(find.byType(TimeRing), findsNothing);
     });
 
     testWidgets('English under it for A0–A1', (tester) async {
@@ -386,11 +369,11 @@ void main() {
       page.session.show(status: LiveStatus.live, tutor: 'Hallo Ana!');
       await frames(tester, 300);
       expect(find.byType(MinutesOffer), findsNothing);
-      expect(
-        tester.widget<MinuteWreath>(find.byType(MinuteWreath)).call,
-        isNotNull,
-      );
+      // Its time runs around the orb, and goes with it.
+      expect(find.byType(MinuteWreath), findsOneWidget);
       page.session.show(status: LiveStatus.offline);
+      await frames(tester, 300);
+      expect(find.byType(MinuteWreath), findsNothing);
       // The backend says what is left.
       page.minutes.value = day(left: 360);
       await frames(tester, 3000);
@@ -418,6 +401,7 @@ void main() {
         tester.widget<TutorOrb>(find.byType(TutorOrb)).state,
         OrbState.resting,
       );
+      expect(find.byType(MinuteWreath), findsNothing);
       expect(find.text('morgen wieder da'), findsOneWidget);
       expect(find.text('10'), findsOneWidget);
       await tester.tap(find.text('Erinnere mich'));
