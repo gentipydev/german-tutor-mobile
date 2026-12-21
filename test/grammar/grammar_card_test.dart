@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/grammar/grammar.dart';
 import 'package:german_tutor_mobile/grammar/practice.dart';
 import 'package:german_tutor_mobile/pieces/piece_source_line.dart';
+import 'package:german_tutor_mobile/review/review_scheduler.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/ambient_backdrop.dart';
@@ -254,6 +255,30 @@ void main() {
     expect(log, ['done', 'done', 'next']);
     await frames(tester, 1000);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('how a round went goes to the review, for A0 to A2 alone', (
+    tester,
+  ) async {
+    for (final (level, wrong, how) in [
+      (TopicLevel.a1, <int>{}, Recall.knew),
+      (TopicLevel.a2, {0, 1, 2}, Recall.nearly),
+      (TopicLevel.b1, <int>{}, null),
+    ]) {
+      final (who, _) = await open(
+        tester,
+        'case.accusative',
+        from: withGaps(6),
+        level: level,
+      );
+      await frames(tester, 1500);
+      await tester.tap(find.text('Üben'));
+      await tester.pump();
+      await playRound(tester, wrong: wrong);
+      expect(who.outcomes, [how], reason: level.code);
+      await tester.pumpWidget(const SizedBox());
+      await frames(tester, 500);
+    }
   });
 
   testWidgets('its page: the sentence to play with first, then the rule; whose '

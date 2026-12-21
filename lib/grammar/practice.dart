@@ -12,6 +12,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 
 import '../pieces/pieces.dart';
+import '../review/review_scheduler.dart' show Recall;
 import '../topics/topic_models.dart';
 
 /// One exercise of a card's practice.
@@ -62,6 +63,9 @@ class PracticeItem {
 
   /// What the learner's marks know it by: six letters of its id.
   late final String mark = markOf(info.id);
+
+  /// Whether it is a whole table to fill, not one sentence.
+  bool get table => const {'grammar.sort', 'grammar.endings'}.contains(kind);
 
   /// What it asks for, where that is one word: a round doesn't ask for the
   /// same one twice.
@@ -189,9 +193,6 @@ abstract final class PracticeRound {
   /// The kinds answered with one word.
   static const _short = {'gap', 'article'};
 
-  /// Whole tables: never the first of a round.
-  static const _tables = {'grammar.sort', 'grammar.endings'};
-
   /// The level whose exercises a learner at [level] gets: their own; where a
   /// rule has none there, the nearest below, else the nearest above. Null:
   /// it has none at all.
@@ -307,7 +308,7 @@ abstract final class PracticeRound {
     while (chosen.length < size) {
       final tables = {
         for (final c in chosen)
-          if (_tables.contains(c.kind)) c.kind,
+          if (c.table) c.kind,
       };
       if (gaps && take((i) => _short.contains(i.kind) && fresh(i))) continue;
       if (take((i) => !tables.contains(i.kind) && fresh(i))) continue;
@@ -315,6 +316,36 @@ abstract final class PracticeRound {
       if (!take((_) => true)) break;
     }
     return _mixed(chosen, random);
+  }
+
+  /// How a round went, with [right] of its [of] exercises right at the first
+  /// try: known with at most one of six missed, nearly with at least half.
+  static Recall outcome({required int right, required int of}) =>
+      right * 6 >= of * 5
+      ? Recall.knew
+      : right * 2 >= of
+      ? Recall.nearly
+      : Recall.notYet;
+
+  /// One exercise of [pool] (not empty), to recall the rule with: one never
+  /// met, else the one that was right longest ago; what was missed comes back
+  /// in a round. None of [without] while there is another.
+  static PracticeItem one(
+    List<PracticeItem> pool, {
+    required PracticeMarks marks,
+    required int seed,
+    Iterable<PracticeItem> without = const [],
+  }) {
+    final met = {
+      for (final (i, m) in marks.right.followedBy(marks.missed).indexed) m: i,
+    };
+    int turn(PracticeItem item) => met[item.mark] ?? -1;
+    final left = [
+      for (final item in pool)
+        if (!without.contains(item)) item,
+    ];
+    return ((left.isEmpty ? [...pool] : left)..shuffle(math.Random(seed)))
+        .reduce((a, b) => turn(b) < turn(a) ? b : a);
   }
 
   /// [chosen] in an order that goes from kind to kind: never a table first,
@@ -326,7 +357,7 @@ abstract final class PracticeRound {
     while (left.isNotEmpty) {
       PracticeItem? next;
       for (final item in left) {
-        if (out.isEmpty && _tables.contains(item.kind)) continue;
+        if (out.isEmpty && item.table) continue;
         if (out.isNotEmpty && out.last.kind == item.kind) continue;
         if (next == null || count(item.kind) > count(next.kind)) next = item;
       }

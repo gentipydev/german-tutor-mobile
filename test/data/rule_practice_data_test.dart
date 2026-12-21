@@ -10,6 +10,7 @@ import 'package:german_tutor_mobile/grammar/grammar.dart';
 import 'package:german_tutor_mobile/grammar/path.dart';
 import 'package:german_tutor_mobile/grammar/practice.dart';
 import 'package:german_tutor_mobile/grammar/rule_practice.dart';
+import 'package:german_tutor_mobile/review/review_scheduler.dart';
 import 'package:german_tutor_mobile/topics/topic_store.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
@@ -101,6 +102,40 @@ void main() {
     expect(second.practiceOf('conjugation.ending').days, 2);
     await idle();
   });
+
+  test(
+    'a round puts its rule into the review, in the one card with its '
+    'practice; a review\'s answer moves it on; another phone knows',
+    () async {
+      final mine = phone().courseStateFor('mia');
+      await mine.warm();
+      const rule = 'case.accusative';
+      mine
+        ..answered(rule, 'aaaaaa', right: true)
+        ..practisedNow(rule, how: Recall.knew);
+      await idle();
+      expect(backend.writes, ['POST /v1/me/course/cards']);
+      expect(backend.courseCards['mia']!.keys, {'g:$rule', 'rule:$rule'});
+      final first = mine.memoryOf(rule);
+      expect(first.practice.right, 1);
+      expect(first.schedule!.reps, 1);
+      now = first.schedule!.due.toLocal();
+      mine.recalled(rule, 'bbbbbb', Recall.knew);
+      await mine.sendKept();
+      await idle();
+      final second = phone().courseStateFor('mia');
+      await second.refresh();
+      final there = second.memoryOf(rule);
+      expect(there.practice.right, 2);
+      expect(there.schedule!.reps, 2);
+      expect(there.schedule!.due.isAfter(first.schedule!.due), isTrue);
+      expect(second.marksOf(rule).right, {'aaaaaa', 'bbbbbb'});
+      // A round that says nothing of how it went leaves the review alone.
+      second.practisedNow('gender.noun');
+      await idle();
+      expect(second.memoryOf('gender.noun').schedule, isNull);
+    },
+  );
 
   test('the path comes when the manifest names it, is kept, and is fetched '
       'again only for a new version', () async {

@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import '../cheatsheet/cheat_sheet_items.dart';
 import '../data/course_state_repository.dart';
 import '../grammar/grammar.dart';
+import '../grammar/practice.dart';
+import '../grammar/rule_memory.dart';
 import '../learner/learner_profile.dart';
 import '../notebook/notebook_models.dart';
 import '../review/review_cards.dart';
@@ -86,11 +88,48 @@ class CourseDesk {
       units: _met,
       words: state?.words ?? const [],
       patterns: state?.patterns ?? const [],
+      rules: _rules,
     ),
     cards: _cards,
     order: order,
     now: now,
   );
+
+  /// The rules to recall in the review (A0 to A2): those whose grammar card
+  /// they have been through. One practised before rules came back at all has
+  /// no schedule yet: at most two of these join a day.
+  List<RuleCard> get _rules {
+    final level = this.level;
+    if (level == null || level.index > CefrLevel.a2.index) return const [];
+    final cards = _cards;
+    final scheduled = <RuleCard>[], practised = <RuleCard>[];
+    for (final card in GrammarSet.current.cards) {
+      if (card.practice.isEmpty) continue;
+      final marks = PracticeMarks.fromState(
+        cards[CourseStateRepository.grammarKey(card.key)]?.state,
+      );
+      final due = RuleMemory.fromState(
+        cards[CourseStateRepository.ruleKey(card.key)]?.state,
+      ).schedule;
+      if (due == null && !marks.practised) continue;
+      (due == null ? practised : scheduled).add(
+        RuleCard(
+          card: card,
+          level: TopicLevel.ofLearner(level),
+          marks: marks,
+          slipped: _slippedAt(card.key),
+        ),
+      );
+    }
+    return [...scheduled, ...practised.take(2)];
+  }
+
+  /// When a conversation last brought [pattern] up as a mistake; null: none
+  /// that still counts.
+  DateTime? _slippedAt(String pattern) => (state?.patterns ?? const [])
+      .where((p) => p.key == pattern && p.status == PatternStatus.active)
+      .firstOrNull
+      ?.lastSeenAt;
 
   TodayFacts get _facts => TodayFacts(
     units: units,

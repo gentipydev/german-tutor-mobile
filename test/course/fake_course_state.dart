@@ -2,8 +2,10 @@ import 'package:flutter/foundation.dart';
 import 'package:german_tutor_mobile/data/course_state_repository.dart';
 import 'package:german_tutor_mobile/grammar/grammar_learner.dart';
 import 'package:german_tutor_mobile/grammar/practice.dart';
+import 'package:german_tutor_mobile/grammar/rule_memory.dart';
 import 'package:german_tutor_mobile/grammar/rule_practice.dart';
 import 'package:german_tutor_mobile/notebook/notebook_models.dart';
+import 'package:german_tutor_mobile/review/review_scheduler.dart';
 
 /// The learner's review cards, marks and days in memory, for the pages'
 /// tests (the real one over a database: test/data/course_state_test.dart).
@@ -102,35 +104,50 @@ class FakeCourseState extends ChangeNotifier implements CourseStateRepository {
       });
 
   @override
-  RulePractice practiceOf(String pattern) => RulePractice.fromState(
+  RuleMemory memoryOf(String pattern) => RuleMemory.fromState(
     cards[CourseStateRepository.ruleKey(pattern)]?.state,
   );
+
+  @override
+  RulePractice practiceOf(String pattern) => memoryOf(pattern).practice;
 
   @override
   void practisedRule(String pattern, {required bool right}) =>
       keepCards(_rule(pattern, right: right));
 
+  DateTime get _now => now?.call() ?? DateTime(2026, 12, 17, 14);
+
   Map<String, Map<String, dynamic>> _rule(
     String pattern, {
-    required bool right,
+    bool? right,
+    Recall? how,
   }) {
     final key = CourseStateRepository.ruleKey(pattern);
-    return {
-      key: practiceOf(pattern)
-          .answered(
-            right: right,
-            today: PracticeDay.nameOf(
-              now?.call() ?? DateTime(2026, 12, 17, 14),
-            ),
-          )
-          .into(cards[key]?.state),
-    };
+    var memory = memoryOf(pattern);
+    if (right != null) {
+      memory = memory.answered(
+        right: right,
+        at: _now,
+        today: PracticeDay.nameOf(_now),
+      );
+    }
+    if (how != null) memory = memory.recalled(how, at: _now);
+    return {key: memory.into(cards[key]?.state)};
   }
 
   @override
-  void practisedNow(String pattern) => saveCards({
+  void practisedNow(String pattern, {Recall? how}) => saveCards({
     CourseStateRepository.grammarKey(pattern): marksOf(pattern)
         .finished()
         .toState(),
+    if (how != null) ..._rule(pattern, how: how),
+  });
+
+  @override
+  void recalled(String pattern, String mark, Recall recall) => keepCards({
+    CourseStateRepository.grammarKey(pattern): marksOf(pattern)
+        .answered(mark, right: recall == Recall.knew)
+        .toState(),
+    ..._rule(pattern, right: recall == Recall.knew, how: recall),
   });
 }

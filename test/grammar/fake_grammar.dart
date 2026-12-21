@@ -6,6 +6,7 @@ import 'package:german_tutor_mobile/grammar/grammar_learner.dart';
 import 'package:german_tutor_mobile/grammar/path.dart';
 import 'package:german_tutor_mobile/grammar/practice.dart';
 import 'package:german_tutor_mobile/grammar/rule_practice.dart';
+import 'package:german_tutor_mobile/review/review_scheduler.dart';
 
 /// The set `grammar` as the backend serves it (written by the backend's
 /// scripts/grammar_app_data.py).
@@ -94,9 +95,24 @@ class FakeGrammarLearner implements GrammarLearner {
         .answered(right: right, today: '2026-12-17');
   }
 
+  /// How each round went, as the card said it.
+  final outcomes = <Recall?>[];
+
   @override
-  void practisedNow(String pattern) {
+  void practisedNow(String pattern, {Recall? how}) {
     practisedCards.add(pattern);
+    outcomes.add(how);
     marks[pattern] = marksOf(pattern).finished();
+  }
+
+  /// Every time the review asked a rule: with which exercise, and how it went.
+  final recalls = <(String, String, Recall)>[];
+
+  @override
+  void recalled(String pattern, String mark, Recall recall) {
+    recalls.add((pattern, mark, recall));
+    final right = recall == Recall.knew;
+    marks[pattern] = marksOf(pattern).answered(mark, right: right);
+    practisedRule(pattern, right: right);
   }
 }

@@ -5,7 +5,9 @@ import 'package:flutter/foundation.dart';
 import '../course/station.dart';
 import '../course/unit_clips.dart';
 import '../data/course_state_repository.dart';
+import '../grammar/grammar.dart';
 import '../grammar/path.dart';
+import '../grammar/practice.dart';
 import '../notebook/notebook_models.dart';
 import '../topics/topic_models.dart';
 
@@ -33,7 +35,7 @@ enum ReviewKind {
 }
 
 /// Where a card comes from.
-enum ReviewSource { unit, notebook, mistake }
+enum ReviewSource { unit, notebook, mistake, rule }
 
 /// The front and back of a recall card: a word's drawing or its meaning,
 /// then the word.
@@ -79,6 +81,10 @@ sealed class ReviewItem {
   /// exercise that tests one. Its answer counts for the rule, whose card can
   /// be opened from it.
   String? get pattern => null;
+
+  /// When it last went wrong outside the review: it is due then, however far
+  /// off its next time was. Null: not known to have.
+  DateTime? get slipped => null;
 
   /// The ways it can be asked, in turn.
   List<ReviewKind> get kinds;
@@ -346,6 +352,60 @@ class MistakeCard extends ReviewItem {
   );
 }
 
+/// A rule the learner has been through on its grammar card (A0 to A2,
+/// 2026-12-21): recalled days later, each time with another of its
+/// exercises at their level ([PracticeRound.one]).
+class RuleCard extends ReviewItem {
+  RuleCard({
+    required this.card,
+    required this.level,
+    this.marks = PracticeMarks.none,
+    this.slipped,
+  });
+
+  final GrammarCard card;
+  final TopicLevel level;
+
+  /// What they have done of its exercises, as the session began.
+  final PracticeMarks marks;
+
+  /// When it last went wrong in a conversation.
+  @override
+  final DateTime? slipped;
+
+  @override
+  String get key => CourseStateRepository.ruleKey(card.key);
+
+  @override
+  ReviewSource get source => ReviewSource.rule;
+
+  @override
+  String get pattern => card.key;
+
+  /// The exercises it can ask: at their level, and not a whole table.
+  late final List<PracticeItem> _pool = [
+    for (final item in PracticeRound.poolOf(card.practice, level))
+      if (!item.table && item.step != null) item,
+  ];
+
+  /// What it asked in this session, by its turn's seed: never one twice.
+  final _asked = <int, PracticeItem>{};
+
+  @override
+  late final List<ReviewKind> kinds = [if (_pool.isNotEmpty) ReviewKind.choose];
+
+  /// The exercise asked with [seed].
+  PracticeItem askedWith(int seed) => _asked[seed] ??= PracticeRound.one(
+    _pool,
+    marks: marks,
+    seed: seed,
+    without: _asked.values,
+  );
+
+  @override
+  Object stepFor(ReviewKind kind, int seed) => askedWith(seed).step!;
+}
+
 /// The units the learner's level has, with their steps (course order).
 typedef ReviewUnit = ({Topic topic, TopicDetail detail});
 
@@ -353,10 +413,12 @@ typedef ReviewUnit = ({Topic topic, TopicDetail detail});
 /// words (once Wörter is done), lines (once Dialog is done) and gaps and
 /// builds (once the Übungen are done), then the
 /// notebook's words, then their own patterns' examples (two newest each).
+/// Before them all the [rules] they have practised.
 List<ReviewItem> reviewItems({
   required List<ReviewUnit> units,
   List<NotebookReviewWord> words = const [],
   List<PracticePattern> patterns = const [],
+  List<RuleCard> rules = const [],
 }) {
   final out = <ReviewItem>[];
   final seen = <String>{};
@@ -364,6 +426,7 @@ List<ReviewItem> reviewItems({
     if (seen.add(item.key) && item.kinds.isNotEmpty) out.add(item);
   }
 
+  rules.forEach(add);
   final unitWords = <String>{};
   for (final (:topic, :detail) in units) {
     final done = topic.done;

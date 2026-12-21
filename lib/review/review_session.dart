@@ -43,7 +43,8 @@ class ReviewPlan {
   int get minutes => (turns.length / 6).ceil().clamp(1, 10);
 
   /// Today's session from [items] (course order) and the learner's [cards]:
-  /// - the cards due by the end of today, the longest due first, the
+  /// - the cards due by the end of today, and those that slipped since they
+  ///   were last reviewed ([ReviewItem.slipped]), the longest due first, the
   ///   learner's own order ([PersonalOrder.reviewRank]) before that;
   /// - then new ones in course order, at most [PersonalOrder.newPerSession]
   ///   a day: those already met today ([metToday]) count.
@@ -54,7 +55,7 @@ class ReviewPlan {
     required PersonalOrder order,
     required DateTime now,
   }) {
-    final due = <(ReviewItem, ReviewState)>[];
+    final due = <(ReviewItem, ReviewState, DateTime)>[];
     final fresh = <ReviewItem>[];
     var metToday = 0;
     for (final item in items) {
@@ -65,19 +66,27 @@ class ReviewPlan {
         continue;
       }
       if (state.reps == 1 && _sameDay(state.card.lastReview, now)) metToday++;
-      if (ReviewScheduler.isDue(state, now)) due.add((item, state));
+      if (_slippedSince(item, state) case final slipped?) {
+        due.add((
+          item,
+          state,
+          slipped.isBefore(state.due) ? slipped : state.due,
+        ));
+      } else if (ReviewScheduler.isDue(state, now)) {
+        due.add((item, state, state.due));
+      }
     }
     final place = {for (final (i, item) in items.indexed) item.key: i};
     due.sort((a, b) {
       final byRank = order.reviewRank(a.$1).compareTo(order.reviewRank(b.$1));
       if (byRank != 0) return byRank;
-      final byDue = a.$2.due.compareTo(b.$2.due);
+      final byDue = a.$3.compareTo(b.$3);
       if (byDue != 0) return byDue;
       return place[a.$1.key]!.compareTo(place[b.$1.key]!);
     });
     final size = order.sessionSize;
     final old = [
-      for (final (item, state) in due.take(size))
+      for (final (item, state, _) in due.take(size))
         ReviewTurn(item, item.kindAt(state.reps)),
     ];
     final room = [
@@ -94,6 +103,15 @@ class ReviewPlan {
       due: old.length,
       fresh: young.length,
     );
+  }
+
+  /// When [item] went wrong elsewhere after its last review; null: it didn't.
+  static DateTime? _slippedSince(ReviewItem item, ReviewState state) {
+    final slipped = item.slipped?.toUtc();
+    final last = state.card.lastReview;
+    return slipped != null && last != null && slipped.isAfter(last)
+        ? slipped
+        : null;
   }
 
   static bool _sameDay(DateTime? a, DateTime b) {

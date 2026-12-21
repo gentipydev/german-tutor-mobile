@@ -5,8 +5,10 @@ import 'package:flutter/foundation.dart';
 
 import '../grammar/grammar_learner.dart';
 import '../grammar/practice.dart';
+import '../grammar/rule_memory.dart';
 import '../grammar/rule_practice.dart';
 import '../notebook/notebook_models.dart';
+import '../review/review_scheduler.dart' show Recall;
 import 'app_data.dart';
 import 'doc_store.dart';
 import 'outbox.dart';
@@ -197,9 +199,12 @@ class CourseStateRepository extends ChangeNotifier implements GrammarLearner {
         }),
       );
 
+  /// All that is kept of a rule: its practice, and when it is due again.
+  RuleMemory memoryOf(String pattern) =>
+      RuleMemory.fromState(_cards[ruleKey(pattern)]?.state);
+
   @override
-  RulePractice practiceOf(String pattern) =>
-      RulePractice.fromState(_cards[ruleKey(pattern)]?.state);
+  RulePractice practiceOf(String pattern) => memoryOf(pattern).practice;
 
   @override
   void practisedRule(String pattern, {required bool right}) =>
@@ -209,16 +214,41 @@ class CourseStateRepository extends ChangeNotifier implements GrammarLearner {
   Map<String, Map<String, dynamic>> _ruleAnswered(
     String pattern, {
     required bool right,
-  }) => {
-    ruleKey(pattern): practiceOf(pattern)
-        .answered(right: right, today: PracticeDay.nameOf(_clock()))
-        .into(_cards[ruleKey(pattern)]?.state),
-  };
+  }) => _rule(pattern, _answeredNow(pattern, right: right));
+
+  RuleMemory _answeredNow(String pattern, {required bool right}) {
+    final now = _clock();
+    return memoryOf(pattern)
+        .answered(right: right, at: now, today: PracticeDay.nameOf(now));
+  }
+
+  Map<String, Map<String, dynamic>> _rule(String pattern, RuleMemory memory) =>
+      {ruleKey(pattern): memory.into(_cards[ruleKey(pattern)]?.state)};
 
   @override
-  void practisedNow(String pattern) => unawaited(
-    saveCards({grammarKey(pattern): marksOf(pattern).finished().toState()}),
+  void practisedNow(String pattern, {Recall? how}) => unawaited(
+    saveCards({
+      grammarKey(pattern): marksOf(pattern).finished().toState(),
+      if (how != null)
+        ..._rule(pattern, memoryOf(pattern).recalled(how, at: _clock())),
+    }),
   );
+
+  @override
+  void recalled(String pattern, String mark, Recall recall) {
+    final right = recall == Recall.knew;
+    unawaited(
+      keepCards({
+        grammarKey(pattern): marksOf(pattern)
+            .answered(mark, right: right)
+            .toState(),
+        ..._rule(
+          pattern,
+          _answeredNow(pattern, right: right).recalled(recall, at: _clock()),
+        ),
+      }),
+    );
+  }
 
   /// Reads what's kept (once): the page shows it in its first frame.
   Future<void> warm() => _warming ??= () async {

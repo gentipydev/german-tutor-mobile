@@ -109,13 +109,23 @@ class _ReviewScreenState extends State<ReviewScreen>
     super.dispose();
   }
 
+  /// What the card at [at] is asked with (its other options, a rule's
+  /// exercise).
+  int _seedOf(int at) => widget.seed + 53 * at;
+
   void _answered(Recall recall) {
-    final rule = _run.now?.item.pattern;
+    final item = _run.now?.item;
+    // (Once: not when the card comes again at the end.)
     if (_run.answer(recall, _now) case (:final key, :final state)?) {
-      widget.onAnswered(key, state);
-      // (Once: not when the card comes again at the end.)
-      if (rule != null) {
-        widget.learner?.practisedRule(rule, right: recall == Recall.knew);
+      if (item is RuleCard) {
+        // (All of a rule is kept in one card: its practice, its next time.)
+        final asked = item.askedWith(_seedOf(_run.index));
+        widget.learner?.recalled(item.pattern, asked.mark, recall);
+      } else {
+        widget.onAnswered(key, state);
+        if (item?.pattern case final rule?) {
+          widget.learner?.practisedRule(rule, right: recall == Recall.knew);
+        }
       }
     }
     setState(() => _answeredAt = _run.index);
@@ -204,7 +214,7 @@ class _ReviewScreenState extends State<ReviewScreen>
   );
 
   Widget _card(ReviewTurn turn, int at) {
-    final seed = widget.seed + 53 * at;
+    final seed = _seedOf(at);
     final cues = StepCues(
       active: at == _run.index && _rule == null,
       entered: _entered.contains(at),
@@ -234,6 +244,21 @@ class _ReviewScreenState extends State<ReviewScreen>
     final shown = _answeredAt == at;
     return Column(
       children: [
+        // (Which rule its own card is about, as on the grammar card.)
+        if (turn.item case RuleCard(:final card))
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: GermanText(
+                card.titleDe,
+                maxLines: 1,
+                style: context.text.labelMedium?.copyWith(
+                  color: context.colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
         Expanded(child: view),
         // (Its room is kept; not there for anyone before the answer.)
         Visibility(

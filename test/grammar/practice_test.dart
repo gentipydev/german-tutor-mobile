@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/grammar/practice.dart';
+import 'package:german_tutor_mobile/review/review_scheduler.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 
 /// Data every type takes, its answer [n].
@@ -396,5 +397,25 @@ void main() {
         1,
       );
     });
+  });
+
+  test('how a round went: at most one of six missed is known, half of it '
+      'nearly', () {
+    Recall how(int right, int of) =>
+        PracticeRound.outcome(right: right, of: of);
+    expect(
+      [for (var r = 0; r <= 6; r++) how(r, 6)],
+      [
+        Recall.notYet,
+        Recall.notYet,
+        Recall.notYet,
+        Recall.nearly,
+        Recall.nearly,
+        Recall.knew,
+        Recall.knew,
+      ],
+    );
+    expect(how(3, 4), Recall.nearly);
+    expect(how(4, 4), Recall.knew);
   });
 }

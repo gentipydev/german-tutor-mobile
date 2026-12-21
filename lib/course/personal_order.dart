@@ -96,13 +96,13 @@ class PersonalOrder {
   }
 
   /// A review card's place among those due the same day (lower first): with
-  /// an exam close, the learner's own patterns and the articles first
+  /// an exam close, the learner's own patterns and the rules first
   /// (accuracy); otherwise the units they care about most first.
   int reviewRank(ReviewItem item) {
     var rank = 0;
     if (examSoon) {
       rank += switch (item.source) {
-        ReviewSource.mistake => 0,
+        ReviewSource.mistake || ReviewSource.rule => 0,
         ReviewSource.unit || ReviewSource.notebook => 20,
       };
     }

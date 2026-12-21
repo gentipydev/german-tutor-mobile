@@ -1,3 +1,4 @@
+import '../review/review_scheduler.dart' show Recall;
 import 'practice.dart';
 import 'rule_practice.dart';
 
@@ -30,6 +31,11 @@ abstract interface class GrammarLearner {
   /// unit, in the review.
   void practisedRule(String pattern, {required bool right});
 
-  /// They finished a round.
-  void practisedNow(String pattern);
+  /// They finished a round. [how] it went puts the rule into the review, to be
+  /// recalled days later (A0 to A2); null: it stays out of it.
+  void practisedNow(String pattern, {Recall? how});
+
+  /// The review asked the rule itself, with the exercise [mark]: it counts for
+  /// the rule and its card, and says when the rule is due again.
+  void recalled(String pattern, String mark, Recall recall);
 }

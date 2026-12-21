@@ -8,6 +8,7 @@ import '../../grammar/practice.dart';
 import '../../pieces/piece_source_line.dart';
 import '../../pieces/piece_views.dart';
 import '../../pieces/pieces.dart';
+import '../../review/review_scheduler.dart' show Recall;
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../../topics/topic_models.dart';
@@ -104,9 +105,9 @@ class _GrammarCardViewState extends State<GrammarCardView>
   int _at = 0, _go = 0;
   final _entered = <int>{};
 
-  /// The round being asked.
+  /// The round being asked, and how many of it were missed.
   var _round = const <_Asked>[];
-  bool _missed = false;
+  int _missed = 0;
 
   /// What the learner has done of the card, this visit's answers with it (the
   /// learner's own may be a moment behind, or there is none).
@@ -179,7 +180,7 @@ class _GrammarCardViewState extends State<GrammarCardView>
     _go++;
     _entered.clear();
     _check.value = 0;
-    _missed = false;
+    _missed = 0;
     _before = _share;
     final drawn = PracticeRound.draw(
       widget.card.practice,
@@ -199,7 +200,7 @@ class _GrammarCardViewState extends State<GrammarCardView>
   });
 
   void _answered(_Asked asked, bool right) {
-    if (!right) _missed = true;
+    if (!right) _missed++;
     if (asked.mark case final mark?) {
       _marks = _marks.answered(mark, right: right);
       widget.learner?.answered(widget.card.key, mark, right: right);
@@ -216,7 +217,7 @@ class _GrammarCardViewState extends State<GrammarCardView>
       _phase = _Phase.done;
       _marks = _marks.finished();
     });
-    widget.learner?.practisedNow(widget.card.key);
+    widget.learner?.practisedNow(widget.card.key, how: _outcome);
     widget.onDone();
     if (context.reduceMotion) {
       _check.value = 1;
@@ -224,6 +225,16 @@ class _GrammarCardViewState extends State<GrammarCardView>
       unawaited(_check.forward(from: 0));
     }
   }
+
+  /// How the round went, for the review: at A0 to A2, of a round of the
+  /// card's practice.
+  Recall? get _outcome =>
+      widget.card.practice.isEmpty || _level.index > TopicLevel.a2.index
+      ? null
+      : PracticeRound.outcome(
+          right: _round.length - _missed,
+          of: _round.length,
+        );
 
   @override
   Widget build(BuildContext context) => OneThenNext(
@@ -523,7 +534,7 @@ class _GrammarCardViewState extends State<GrammarCardView>
                 color: context.colors.onSurfaceVariant,
               ),
             ),
-            if (rounds && _missed) ...[
+            if (rounds && _missed > 0) ...[
               const SizedBox(height: Space.md),
               GermanText(
                 GrammarCardView.comesBack,
