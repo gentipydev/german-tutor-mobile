@@ -114,10 +114,9 @@ class _LevelCheckScreenState extends State<LevelCheckScreen>
   /// The rules missed, as they came.
   final _rules = <String>[];
 
-  /// Whether it asks the level's rules: then each area needs its half.
-  late final bool _withRules = widget.items.any(
-    (i) => i.area == CheckArea.grammar && i.rule != null,
-  );
+  /// Whether it asks the level's core rules: then each area needs its half.
+  /// Without them it is the check it was.
+  late final bool _withRules = widget.items.any((i) => i.core);
   final _entered = <int>{};
   final _answered = <int>{};
   final _missed = <String, int>{};

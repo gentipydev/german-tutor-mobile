@@ -22,12 +22,17 @@ class CheckItem {
     required this.step,
     required this.area,
     this.rule,
+    this.core = false,
   });
 
   final String topicId;
   final TopicStep step;
   final CheckArea area;
   final String? rule;
+
+  /// Asked because its rule is one of the level's core rules. (A unit's own
+  /// exercise may test a rule, too.)
+  final bool core;
 }
 
 /// A core rule of the level with its grammar card, and the unit it goes with.
@@ -102,6 +107,7 @@ abstract final class LevelCheck {
             step: step,
             area: CheckArea.grammar,
             rule: card.key,
+            core: true,
           );
   }
 

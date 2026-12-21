@@ -2,6 +2,8 @@
 // once, beside words and listening, and one area can't make up for another.
 // What is missed is named, and counts for its rule. (Without the path it is the
 // check it was: today_rules_test.dart, course_places_test.dart.)
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -224,6 +226,49 @@ void main() {
         for (final i in items)
           if (i.rule != null) (i.rule!, true),
       });
+      await tester.pumpWidget(const SizedBox());
+      await frames(tester, 300);
+    });
+
+    testWidgets('without core rules nothing is asked of each area, though the '
+        'units\' own exercises test rules', (tester) async {
+      useSound();
+      // (As the backend serves them now, each exercise with its id.)
+      final topics =
+          (jsonDecode(
+                    File('test/pieces/topics.json').readAsStringSync(),
+                  )['topics']
+                  as List)
+              .cast<Map<String, dynamic>>();
+      final own = LevelCheck.draw([
+        for (final topic in topics)
+          if (unitsOf('A1').contains(topic['id']))
+            if (TopicDetail.fromJson(topic) case final detail)
+              (topic: detail.topic, detail: detail),
+      ], math.Random(4));
+      expect(own, hasLength(LevelCheck.size));
+      expect(own.where((i) => i.rule != null), isNotEmpty);
+      expect(own.where((i) => i.core), isEmpty);
+      log = [];
+      await show(
+        tester,
+        LevelCheckScreen(
+          level: CefrLevel.a1,
+          items: items = own,
+          titleOf: titleOf,
+          help: true,
+          onResult: log.add,
+          onNextLevel: log.add,
+          onTopic: log.add,
+          onClose: () {},
+        ),
+      );
+      await frames(tester, 1200);
+      expect(find.text(LevelCheckScreen.intro(own.length)), findsOneWidget);
+      // The one thing heard is missed: eleven of twelve are enough, as before.
+      final heard = own.where((i) => i.area == CheckArea.listening).toList();
+      await go(tester, wrong: (i) => heard.isNotEmpty && i == heard.first);
+      expect(log, [true]);
       await tester.pumpWidget(const SizedBox());
       await frames(tester, 300);
     });
