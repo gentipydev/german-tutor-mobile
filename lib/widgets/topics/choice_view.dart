@@ -4,15 +4,23 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../grammar/scene.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../../topics/topic_models.dart';
 import '../continue_button.dart';
+import '../grammar/answer_parts.dart';
+import '../grammar/rule_words.dart';
+import '../grammar/stage/stage_layout.dart';
+import '../grammar/stage/stage_painter.dart';
+import '../grammar/stage/stage_pose.dart';
 import '../notebook/notebook_parts.dart';
 import '../placement/answer_card.dart';
+import '../placement/placement_metrics.dart';
 import '../speech_bubble.dart';
 import '../spoken_language.dart';
 import 'reading_view.dart';
+import 'reply_card.dart';
 import 'step_cues.dart';
 import 'topic_parts.dart';
 
@@ -23,6 +31,10 @@ import 'topic_parts.dart';
 /// and one ring of light, and the page goes on by itself; wrong: it fades
 /// where it is and the right one lights up; then why ([ChoiceStep.note])
 /// and "Weiter".
+///
+/// On a grammar card (2026-12-21) the rule then shows itself in the right
+/// sentence ([ChoiceStep.show]): the verb is marked and "2" stands under it,
+/// and a few words under the answers say why.
 class ChoiceStepView extends StatefulWidget {
   const ChoiceStepView({
     super.key,
@@ -66,9 +78,15 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
   );
   late final _ring = AnimationController(vsync: this, duration: AppMotion.ring);
 
+  /// The rule's sign in the right sentence.
+  late final _sign = AnimationController(
+    vsync: this,
+    duration: StageTiming.sign,
+  );
+
   /// The pick (-1 "Weiß nicht"); null while open.
   int? _picked;
-  bool _begun = false, _waiting = false;
+  bool _begun = false, _waiting = false, _ruled = false;
 
   @override
   bool get stepActive => widget.cues.active;
@@ -103,7 +121,29 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
   void dispose() {
     _in.dispose();
     _ring.dispose();
+    _sign.dispose();
     super.dispose();
+  }
+
+  /// The rule shows itself; after a right answer the page then goes on by
+  /// itself, once what it says can have been read.
+  void _rule(RuleShow show, {required bool right}) {
+    final reduce = context.reduceMotion;
+    final at = reduce ? Duration.zero : TopicTiming.ruleAfter;
+    after(at, () {
+      setState(() => _waiting = _ruled = true);
+      if (reduce) {
+        _sign.value = 1;
+      } else {
+        unawaited(_sign.forward());
+      }
+    });
+    if (right) {
+      afterIfStill(
+        at + TopicTiming.reading(show.de, widget.help ? show.en : ''),
+        widget.cues.onNext,
+      );
+    }
   }
 
   void _pick(int option) {
@@ -111,6 +151,15 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
     final right = option == 0;
     setState(() => _picked = option);
     widget.onAnswer(right);
+    if (widget.step.show case final show?) {
+      if (right) {
+        unawaited(HapticFeedback.lightImpact());
+        if (!context.reduceMotion) {
+          after(TopicTiming.ringAfter, () => unawaited(_ring.forward(from: 0)));
+        }
+      }
+      return _rule(show, right: right);
+    }
     if (right) {
       unawaited(HapticFeedback.lightImpact());
       if (!context.reduceMotion) {
@@ -128,6 +177,12 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
       setState(() => _waiting = true);
     }
   }
+
+  /// Whether [sign] draws something under its words.
+  static bool _hangs(RuleSign sign) => switch (sign) {
+    RuleSign.light || RuleSign.article => false,
+    _ => true,
+  };
 
   CardLook _lookOf(int option) {
     final picked = _picked;
@@ -218,15 +273,48 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
                     count: count,
                     child: Padding(
                       padding: const EdgeInsets.only(bottom: Space.sm),
-                      child: WideReplyCard(
-                        text: step.options[o],
-                        look: _lookOf(o),
-                        ring: o == 0 && _picked == 0 ? _ring : null,
-                        onTap: _picked == null ? () => _pick(o) : null,
-                      ),
+                      child: step.show == null
+                          ? WideReplyCard(
+                              text: step.options[o],
+                              look: _lookOf(o),
+                              ring: o == 0 && _picked == 0 ? _ring : null,
+                              onTap: _picked == null ? () => _pick(o) : null,
+                            )
+                          : _SignedReply(
+                              text: step.options[o],
+                              show: o == 0 ? step.show : null,
+                              hangs: _hangs(step.show!.sign),
+                              sign: _sign,
+                              look: _lookOf(o),
+                              ring: o == 0 && _picked == 0 ? _ring : null,
+                              onTap: _picked == null ? () => _pick(o) : null,
+                            ),
                     ),
                   ),
-                if (_picked == null)
+                if (step.show case final show?)
+                  // (The words that say why stand where "Weiß nicht" was.)
+                  Stack(
+                    alignment: Alignment.topCenter,
+                    children: [
+                      UnsureButton(
+                        shown: _picked == null,
+                        onPressed: () => _pick(-1),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(top: Space.sm),
+                        child: AnswerWords(
+                          shown: _ruled,
+                          child: RuleWords(
+                            de: show.de,
+                            en: show.en,
+                            help: widget.help,
+                            large: true,
+                          ),
+                        ),
+                      ),
+                    ],
+                  )
+                else if (_picked == null)
                   Center(
                     child: TextButton(
                       onPressed: () => _pick(-1),
@@ -286,4 +374,93 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
       ],
     );
   }
+}
+
+/// An answer in which a rule can show itself: a [ReplyCard] as wide as its
+/// place, its sentence set by the stage, with room under its lines for a line
+/// or a tag from the start ([hangs]; the same for every answer, so none gives
+/// itself away).
+class _SignedReply extends StatelessWidget {
+  const _SignedReply({
+    required this.text,
+    required this.show,
+    required this.hangs,
+    required this.sign,
+    required this.look,
+    required this.ring,
+    required this.onTap,
+  });
+
+  final String text;
+
+  /// What the rule shows in it, as [sign] runs; null: nothing.
+  final RuleShow? show;
+  final bool hangs;
+  final Animation<double> sign;
+  final CardLook look;
+  final Animation<double>? ring;
+  final VoidCallback? onTap;
+
+  /// Above and below its sentence, and between two lines of it (what hangs
+  /// there grows with the text).
+  static const _around = (hangs: 21.0, plain: 12.0);
+  static const _between = (hangs: 15.0, plain: 2.0);
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final width = constraints.maxWidth;
+      final scaler = MediaQuery.textScalerOf(context);
+      final measure = StageMeasure(
+        style: PlacementMetrics.replyStyle(context.text),
+        scaler: scaler,
+      );
+      final below = hangs ? _between.hangs : _between.plain;
+      final layout = StageLayout.of(
+        [SceneFrame.of(text, show: show)],
+        measure: measure,
+        maxWidth: width - PlacementMetrics.replyPadding.horizontal,
+        below: below,
+      );
+      // (The last line's room is the card's own.)
+      final height = layout.size.height - below * scaler.scale(1);
+      final colors = StageColors.of(context);
+      return ReplyCard(
+        text: text,
+        size: Size(
+          width,
+          math
+              .max(
+                PlacementMetrics.tapHeight,
+                height +
+                    2 *
+                        (hangs
+                            ? _around.hangs * scaler.scale(1)
+                            : _around.plain),
+              )
+              .ceilToDouble(),
+        ),
+        look: look,
+        ring: ring,
+        onTap: onTap,
+        words: (ink) => AnimatedBuilder(
+          animation: sign,
+          builder: (context, _) => CustomPaint(
+            size: Size(layout.size.width, height),
+            painter: StagePainter(
+              pose: StagePose.between(
+                null,
+                layout.frames.single,
+                sign.value,
+                measure,
+              ),
+              measure: measure,
+              colors: colors.withInk(ink),
+              tag: context.text.labelMedium!.copyWith(height: 1.2),
+            ),
+          ),
+        ),
+      );
+    },
+  );
 }

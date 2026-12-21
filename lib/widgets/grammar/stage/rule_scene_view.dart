@@ -9,6 +9,7 @@ import '../../answer_chip.dart';
 import '../../notebook/notebook_parts.dart';
 import '../../speech_bubble.dart';
 import '../../spoken_language.dart';
+import '../rule_words.dart';
 import 'stage_layout.dart';
 import 'stage_painter.dart';
 import 'stage_pose.dart';
@@ -299,28 +300,23 @@ class _RuleSceneViewState extends State<RuleSceneView>
 /// A state's few words: why it is so, and for A0–A1 the same in English and
 /// what the sentence means.
 class SceneWords extends StatelessWidget {
-  const SceneWords({super.key, required this.frame, required this.help});
+  const SceneWords({
+    super.key,
+    required this.frame,
+    required this.help,
+    this.large = false,
+  });
 
   final SceneFrame frame;
-  final bool help;
+  final bool help, large;
 
   @override
   Widget build(BuildContext context) {
     final show = frame.show;
     return Column(
       children: [
-        if (show != null) ...[
-          GermanText(
-            show.de,
-            textAlign: TextAlign.center,
-            style: context.text.labelMedium?.copyWith(
-              color: context.colors.primary,
-              height: 1.4,
-            ),
-          ),
-          if (help && show.en.isNotEmpty)
-            HelpLine(show.en, textAlign: TextAlign.center),
-        ],
+        if (show != null)
+          RuleWords(de: show.de, en: show.en, help: help, large: large),
         if (help && frame.en.isNotEmpty) ...[
           const SizedBox(height: Space.xs),
           HelpLine('“${frame.en}”', textAlign: TextAlign.center),

@@ -1,14 +1,19 @@
-// The grammar cards (the course, phase 4): what the phone reads of the set,
-// how an example shows its rule, and a card from its rule through its
-// exercises to "Geübt"; how it looks, light and dark.
+// The grammar cards (the course, phase 4; the stage and the rounds since
+// 2026-12-21): what the phone reads of the set, and a card from its rule
+// through a round to "Geübt"; the same from an older backend's set; how it
+// looks, light and dark.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/grammar/grammar.dart';
+import 'package:german_tutor_mobile/grammar/practice.dart';
+import 'package:german_tutor_mobile/pieces/piece_source_line.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/ambient_backdrop.dart';
 import 'package:german_tutor_mobile/widgets/grammar/grammar_card_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/grammar_example_view.dart';
+import 'package:german_tutor_mobile/widgets/grammar/practice_ring.dart';
+import 'package:german_tutor_mobile/widgets/grammar/stage/rule_scene_view.dart';
 import 'package:german_tutor_mobile/widgets/topics/single_step.dart';
 import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
 
@@ -17,11 +22,12 @@ import '../topics/topic_harness.dart';
 import 'fake_grammar.dart';
 
 void main() {
-  final set = fixtureGrammar();
+  /// The set of an older backend, and today's.
+  final set = fixtureGrammar(), stages = fixtureStages();
 
   group('the set', () {
     test('every card is read whole, and can be shown', () {
-      expect(set.cards, hasLength(26));
+      expect(set.cards, hasLength(36));
       expect(set.cards, hasLength((grammarJson()['cards'] as List).length));
       for (final card in set.cards) {
         expect(card.examples, hasLength(2), reason: card.key);
@@ -79,10 +85,60 @@ void main() {
       expect(GrammarSet.fromItems('1', items).cards, hasLength(1));
     });
 
-    test('the list by level: A1\'s for a beginner, then A2\'s too', () {
-      expect(set.upTo(TopicLevel.a0), hasLength(18));
-      expect(set.upTo(TopicLevel.a1), hasLength(18));
-      expect(set.upTo(TopicLevel.a2), hasLength(26));
+    test('with a scene each, and their practice', () {
+      expect(stages.cards, hasLength(36));
+      expect(stages.plays, isTrue);
+      expect(set.plays, isFalse);
+      for (final card in stages.cards) {
+        expect(card.scene, isNotNull, reason: card.key);
+        // Every state of it shows its rule, or stands plain on purpose.
+        expect(card.scene!.frames.any((f) => f.show != null), isTrue);
+        expect(card.pieces.first.type, 'grammar.scene');
+      }
+      expect(stages.cards.expand((c) => c.practice), hasLength(12));
+      expect(
+        stages.cards.expand((c) => c.practice).every((i) => i.step != null),
+        isTrue,
+      );
+    });
+
+    test('a scene the app can\'t play leaves the card its examples', () {
+      final card = {
+        ...(grammarJson()['cards'] as List).first as Map<String, dynamic>,
+        'scene': {'type': 'grammar.scene', 'v': 1, 'frames': <Object>[]},
+        'practice': 'later',
+      };
+      expect(GrammarCard.maybe({...card, 'practice': null})!.scene, isNull);
+      // (And one whose practice is no list is no card of this app's.)
+      expect(GrammarCard.maybe(card), isNull);
+    });
+
+    List<(String, int)> list(GrammarSet cards, TopicLevel level) => [
+      for (final g in cards.listFor(level)) (g.level.code, g.cards.length),
+    ];
+
+    test('the list by level, the learner\'s own first', () {
+      expect(list(set, TopicLevel.a0), [('A0', 2), ('A1', 22)]);
+      expect(list(set, TopicLevel.a1), [('A1', 22), ('A0', 2)]);
+      expect(list(set, TopicLevel.a2), [('A2', 12), ('A1', 22), ('A0', 2)]);
+      expect(list(set, TopicLevel.c1), list(set, TopicLevel.a2));
+    });
+
+    test('a beginner finds under A0 what can be practised there', () {
+      final a0 = stages.listFor(TopicLevel.a0).first.cards;
+      expect(
+        [for (final c in a0) c.key],
+        [
+          'conjugation.sein_haben',
+          'question.word',
+          // (An A1 card with exercises for A0 in the sample delivery.)
+          'gender.noun',
+        ],
+      );
+      expect(
+        stages.listFor(TopicLevel.a1).first.cards,
+        contains(stages['gender.noun']),
+      );
     });
   });
 
@@ -90,6 +146,9 @@ void main() {
     WidgetTester tester,
     String key, {
     FakeGrammarLearner? learner,
+    GrammarSet? from,
+    TopicLevel? level,
+    int seed = 1,
     bool help = true,
     ThemeData? theme,
     double textScale = 1,
@@ -101,8 +160,10 @@ void main() {
       tester,
       page(
         GrammarCardView(
-          card: set[key]!,
+          card: (from ?? set)[key]!,
           help: help,
+          level: level,
+          seed: seed,
           learner: who,
           cues: StepCues.alone(onNext: () => log.add('next')),
           onDone: () => log.add('done'),
@@ -115,9 +176,163 @@ void main() {
     return (who, log);
   }
 
-  testWidgets('a card: the rule, its exercises one by one, then Geübt', (
+  /// A card with [count] gaps to practise at A1, besides its own exercises.
+  GrammarSet withGaps(int count) => GrammarSet.fromItems('gaps', [
+    {
+      ...(grammarJson()['cards'] as List)
+          .cast<Map<String, dynamic>>()
+          .firstWhere((c) => c['key'] == 'case.accusative'),
+      'practice': [
+        for (var i = 0; i < count; i++)
+          {
+            'sentence':
+                'Ich sehe ___ Hund Nummer ${'ein zwei drei vier fünf sechs sieben acht neun zehn elf zwölf'.split(' ')[i]}.',
+            'options': ['den', 'der', 'dem'],
+            'en': '',
+            'show': {
+              'sign': 'light',
+              'words': [
+                {'at': 2, 'word': 'd[en]'},
+              ],
+              'de': 'Akkusativ: der, den',
+              'en': 'Accusative: der, den',
+            },
+            'id': 'x.gap.$i',
+            'type': 'gap',
+            'v': 1,
+            'rev': 1,
+            'level': 'A1',
+            'source': {
+              'attribution': 'Tatoeba (tatoeba.org): CK',
+              'licence': 'CC-BY-2.0-FR',
+            },
+          },
+      ],
+    },
+  ]);
+
+  testWidgets('a card with a stage: it plays, then six exercises, each kept '
+      'as it is answered, and the ring at the end', (tester) async {
+    final cards = withGaps(12);
+    final (who, log) = await open(tester, 'case.accusative', from: cards);
+    await frames(tester, 1500);
+    expect(find.byType(PracticeRing), findsNothing); // nothing practised yet
+    await until(tester, find.text('Üben'));
+    await tester.tap(find.text('Üben'));
+    await tester.pump();
+    final first = await playRound(tester, wrong: {2});
+    expect(first, hasLength(6));
+    expect(who.answers, hasLength(6));
+    expect([for (final (_, right) in who.answers) right].where((r) => !r), [
+      false,
+    ]);
+    expect(who.practisedCards, ['case.accusative']);
+    expect(log, ['done']);
+    expect(find.text(GrammarCardView.practised), findsOneWidget);
+    expect(find.text(GrammarCardView.comesBack), findsOneWidget);
+    // Five of twelve: where the ring stands once it has grown there.
+    await frames(tester, 1200);
+    double share() =>
+        tester.widget<PracticeRing>(find.byType(PracticeRing)).share;
+    expect(share(), closeTo(5 / 12, 0.001));
+    // No score: no number anywhere.
+    expect(find.textContaining(RegExp(r'\d')), findsNothing);
+
+    // Another round: the one that was missed, and five not met yet.
+    await tester.tap(find.text(GrammarCardView.anotherRound));
+    await tester.pump();
+    final second = await playRound(tester);
+    expect(second, hasLength(6));
+    final missed = first[2];
+    expect(second.where(first.contains), [missed]);
+    await frames(tester, 1200);
+    expect(share(), closeTo(11 / 12, 0.001));
+    expect(find.text(GrammarCardView.comesBack), findsNothing);
+    expect(who.marksOf('case.accusative').missed, isEmpty);
+    expect(who.marksOf('case.accusative').times, 2);
+    await tester.tap(find.text('Weiter'));
+    expect(log, ['done', 'done', 'next']);
+    await frames(tester, 1000);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('its page: the sentence to play with first, then the rule; whose '
+      'sentence it is under each exercise', (tester) async {
+    await open(tester, 'case.accusative', from: stages);
+    await frames(tester, 2500);
+    expect(find.byType(RuleSceneView), findsOneWidget);
+    expect(find.byType(GrammarExampleView), findsNothing);
+    expect(
+      tester.getBottomLeft(find.byType(RuleSceneView)).dy,
+      lessThan(tester.getTopLeft(find.textContaining('Das Objekt nach')).dy),
+    );
+    await tester.pumpWidget(const SizedBox());
+    await open(tester, 'case.accusative', from: withGaps(8));
+    await frames(tester, 1500);
+    expect(find.byType(PieceSourceLine), findsNothing);
+    await tester.tap(find.text('Üben'));
+    await frames(tester, 1500);
+    expect(find.text('Quelle: tatoeba.org: CK · CC BY 2.0 FR'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await frames(tester, 500);
+  });
+
+  testWidgets('left in the middle of a round, its answers are kept, and it '
+      'doesn\'t count as practised', (tester) async {
+    final who = FakeGrammarLearner();
+    await open(tester, 'case.accusative', from: withGaps(12), learner: who);
+    await frames(tester, 1500);
+    await tester.tap(find.text('Üben'));
+    await frames(tester, 1500);
+    await answer(
+      tester,
+      tester.widget<SingleStepView>(find.byType(SingleStepView)).step,
+      wrong: true,
+    );
+    await tester.pumpWidget(const SizedBox());
+    expect(who.marksOf('case.accusative').missed, hasLength(1));
+    expect(who.practised('case.accusative'), isFalse);
+    // Opened again: what was missed is in the round.
+    await open(
+      tester,
+      'case.accusative',
+      from: withGaps(12),
+      learner: who,
+      seed: 9,
+    );
+    await frames(tester, 1500);
+    await tester.tap(find.text('Üben'));
+    await tester.pump();
+    final round = await playRound(tester);
+    expect(round, hasLength(6));
+    expect(who.marksOf('case.accusative').missed, isEmpty);
+    expect(who.marksOf('case.accusative').right, hasLength(6));
+  });
+
+  testWidgets('the ring on a card opened again: how much was practised', (
     tester,
   ) async {
+    await open(
+      tester,
+      'case.accusative',
+      from: withGaps(12),
+      learner: FakeGrammarLearner(
+        marks: {
+          'case.accusative': PracticeMarks(
+            times: 1,
+            right: {
+              for (var i = 0; i < 6; i++) PracticeItem.markOf('x.gap.$i'),
+            },
+          ),
+        },
+      ),
+    );
+    await frames(tester, 1500);
+    expect(tester.widget<PracticeRing>(find.byType(PracticeRing)).share, 0.5);
+  });
+
+  testWidgets('an older backend\'s card: the rule, its exercises one by one, '
+      'then Geübt', (tester) async {
     final (who, log) = await open(tester, 'case.accusative');
     await frames(tester, 2500);
     expect(find.text('Akkusativ'), findsOneWidget);
@@ -216,25 +431,38 @@ void main() {
   });
 
   testWidgets('every card fits a small phone at large text', (tester) async {
-    for (final card in set.cards) {
-      await open(tester, card.key, textScale: 1.6, reduceMotion: true);
-      await frames(tester, 200);
-      expect(tester.takeException(), isNull, reason: card.key);
-      await tester.pumpWidget(const SizedBox());
+    for (final from in [set, stages]) {
+      for (final card in from.cards) {
+        await open(
+          tester,
+          card.key,
+          from: from,
+          textScale: 1.6,
+          reduceMotion: true,
+        );
+        await frames(tester, 200);
+        expect(tester.takeException(), isNull, reason: card.key);
+        await tester.pumpWidget(const SizedBox());
+      }
     }
   });
 
-  for (final (name, key, theme, scale) in [
-    ('move_light', 'word_order.verb_second', AppTheme.light, 1.0),
-    ('light_dark', 'conjugation.ending', AppTheme.dark, 1.0),
-    ('article_light', 'gender.noun', AppTheme.light, 1.0),
-    ('article_dark_large', 'gender.noun', AppTheme.dark, 1.5),
-    ('own_light', 'case.accusative', AppTheme.light, 1.0),
+  for (final (name, key, from, theme, scale) in [
+    ('stage_light', 'word_order.verb_second', stages, AppTheme.light, 1.0),
+    ('stage_dark', 'separable.prefix', stages, AppTheme.dark, 1.0),
+    ('stage_light_large', 'gender.noun', stages, AppTheme.light, 1.5),
+    ('own_light', 'case.accusative', stages, AppTheme.light, 1.0),
+    // From an older backend's set, as they were.
+    ('move_light', 'word_order.verb_second', set, AppTheme.light, 1.0),
+    ('light_dark', 'conjugation.ending', set, AppTheme.dark, 1.0),
+    ('article_light', 'gender.noun', set, AppTheme.light, 1.0),
+    ('article_dark_large', 'gender.noun', set, AppTheme.dark, 1.5),
   ]) {
     testWidgets('looks: $name', (tester) async {
       await open(
         tester,
         key,
+        from: from,
         theme: theme,
         textScale: scale,
         learner: name.startsWith('own')
@@ -249,13 +477,27 @@ void main() {
               )
             : null,
       );
-      await frames(tester, 6500);
+      // (Played through, and at rest.)
+      await frames(tester, 13000);
       await expectLater(
         find.byType(AmbientWash),
         matchesGoldenFile('goldens/card_$name.png'),
       );
     });
   }
+
+  testWidgets('looks: the end of a round', (tester) async {
+    await open(tester, 'case.accusative', from: withGaps(12));
+    await frames(tester, 1500);
+    await tester.tap(find.text('Üben'));
+    await tester.pump();
+    await playRound(tester, wrong: {0});
+    await frames(tester, 1500);
+    await expectLater(
+      find.byType(AmbientWash),
+      matchesGoldenFile('goldens/card_done_light.png'),
+    );
+  });
 }
 
 extension on GrammarStep {

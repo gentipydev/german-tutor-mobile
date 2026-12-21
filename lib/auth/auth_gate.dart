@@ -1107,6 +1107,7 @@ class _AuthGateState extends State<AuthGate> {
         tutor: _tutor.id,
         grammar: GrammarSet.current,
         learner: state,
+        level: _level,
         seed: _now.day,
         clock: widget.hooks.clock,
         fromCard: fromCard,

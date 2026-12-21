@@ -23,6 +23,9 @@ import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/topics/topic_store.dart';
 import 'package:german_tutor_mobile/widgets/ambient_backdrop.dart';
 import 'package:german_tutor_mobile/widgets/grammar/grammar_card_view.dart';
+import 'package:german_tutor_mobile/widgets/grammar/motion_glyph.dart';
+import 'package:german_tutor_mobile/widgets/grammar/practice_ring.dart';
+import 'package:german_tutor_mobile/widgets/notebook/notebook_parts.dart';
 
 import '../grammar/fake_grammar.dart';
 import '../review/review_engine_test.dart' show pattern, unit;
@@ -146,12 +149,13 @@ void main() {
       String? openAt,
       FakeCourseState? state,
       ThemeData? theme,
+      GrammarSet? cards,
     }) async {
       final log = <String>[];
       await show(
         tester,
         GrammarScreen(
-          cards: fixtureGrammar(),
+          cards: cards ?? fixtureStages(),
           level: level,
           learner: state ?? FakeCourseState(),
           openAt: openAt,
@@ -166,17 +170,31 @@ void main() {
     testWidgets('the list by level, what is practised and what came up; a '
         'card opens in place and back leads to the list', (tester) async {
       final state = FakeCourseState(
-        cards: {'g:word_order.verb_second': KeptCard(const {}, testNow)},
+        cards: {
+          'g:word_order.verb_second': KeptCard(const {'n': 2}, testNow),
+        },
         patterns: [
           pattern('word_order.question', 'Wortstellung in Fragen', [
             ('Du kommst?', 'Kommst du?'),
           ]),
         ],
       );
-      final log = await open(tester, state: state);
-      expect(find.text('A1'), findsOneWidget);
-      expect(find.text('geübt'), findsOneWidget);
+      final log = await open(tester, state: state, level: CefrLevel.a1);
+      expect(find.text('Deine Stufe: A1'), findsOneWidget);
+      expect(find.text(GrammarScreen.subtitle), findsOneWidget);
       expect(find.text(GrammarScreen.cameUp), findsOneWidget);
+      // How much is practised: a third a round from before the marks named
+      // the exercises; nothing yet for the others.
+      double shareOf(String key) => tester
+          .widget<PracticeRing>(
+            find.descendant(
+              of: find.byKey(ValueKey('grammar-$key')),
+              matching: find.byType(PracticeRing),
+            ),
+          )
+          .share;
+      expect(shareOf('word_order.verb_second'), closeTo(2 / 3, 0.001));
+      expect(shareOf('conjugation.ending'), 0);
       await expectLater(
         find.byType(AmbientWash),
         matchesGoldenFile('goldens/grammar_list_light.png'),
@@ -211,10 +229,63 @@ void main() {
       await frames(tester, 1000);
     });
 
-    testWidgets('a beginner sees A1\'s alone, with English', (tester) async {
+    /// The headings and the first cards under them, in the list's order.
+    Future<List<String>> headings(WidgetTester tester) async {
+      final seen = <String>[];
+      final list = find.byType(Scrollable).first;
+      for (var i = 0; i < 40; i++) {
+        for (final w in tester.widgetList<SectionHeading>(
+          find.byType(SectionHeading),
+        )) {
+          if (!seen.contains(w.german)) seen.add(w.german);
+        }
+        await tester.drag(list, const Offset(0, -300));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      return seen;
+    }
+
+    testWidgets('own level first: a beginner has what is practised at A0, '
+        'then A1; with English', (tester) async {
       await open(tester, level: CefrLevel.a0);
-      expect(find.text('A1'), findsNothing); // one level: no heading
       expect(find.text(GrammarScreen.subtitleEn), findsOneWidget);
+      expect(find.text('Your level: A0'), findsOneWidget);
+      expect(await headings(tester), ['Deine Stufe: A0', 'Danach: A1']);
+      await tester.pumpWidget(const SizedBox());
+      await open(tester);
+      expect(find.text(GrammarScreen.subtitleEn), findsNothing);
+      expect(await headings(tester), [
+        'Deine Stufe: A2',
+        'Davor: A1',
+        'Davor: A0',
+      ]);
+    });
+
+    testWidgets('from an older backend\'s set: the page as it was', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        cards: fixtureGrammar(),
+        state: FakeCourseState(
+          cards: {
+            'g:conjugation.sein_haben': KeptCard(const {'n': 1}, testNow),
+          },
+        ),
+        level: CefrLevel.a0,
+      );
+      expect(find.text(GrammarScreen.subtitlePlain), findsOneWidget);
+      expect(find.byType(MotionGlyph), findsNothing);
+      expect(find.byType(PracticeRing), findsNothing);
+      expect(find.text('geübt'), findsOneWidget);
+    });
+
+    testWidgets('looks: dark, at A2', (tester) async {
+      await open(tester, theme: AppTheme.dark);
+      await expectLater(
+        find.byType(AmbientWash),
+        matchesGoldenFile('goldens/grammar_list_dark.png'),
+      );
     });
   });
 

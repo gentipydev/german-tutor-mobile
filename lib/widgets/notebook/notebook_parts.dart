@@ -168,12 +168,7 @@ class ArticleChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.tutorColors;
-    final (fill, ink, edge) = switch (article) {
-      'der' => (c.articleDer, c.onArticleDer, c.articleDerEdge),
-      'die' => (c.articleDie, c.onArticleDie, c.articleDieEdge),
-      _ => (c.articleDas, c.onArticleDas, c.articleDasEdge),
-    };
+    final (:fill, :ink, :edge) = context.tutorColors.ofArticle(article);
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: Space.sm + 1,

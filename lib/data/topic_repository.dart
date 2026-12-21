@@ -71,9 +71,15 @@ class TopicRepository
   /// The grammar cards (the course's phase 4), kept like the topics: read
   /// into [GrammarSet.current] as the topics are warmed (a unit's Grammatik
   /// is a station only with its card on the phone), fetched again when the
-  /// manifest names a new version.
-  static const grammarSet = 'grammar';
+  /// manifest names a new version. Since 2026-12-21 with each rule's scene
+  /// and practice ([grammarQuery]).
+  static const grammarSet = 'grammar.v2';
   static const grammarPath = '/v1/content/grammar';
+  static const grammarQuery = {'v': '2'};
+
+  /// The set before it: shown until [grammarSet] is here, and all there is
+  /// from a backend that doesn't name that yet.
+  static const grammarSetBefore = 'grammar';
   static const mineKey = 'topics.mine';
 
   /// What this phone has shown the learner ([LocalMarks]): theirs, never
@@ -101,7 +107,7 @@ class TopicRepository
       if (await _data.content.read(set) == null) {
         await _data.content.read(setBefore);
       }
-      _useGrammar(await _data.content.read(grammarSet));
+      _useGrammar(await _keptGrammar());
       await _loadPending();
       _subscriptions.add(
         _data.outbox.changes.listen((_) async {
@@ -269,24 +275,30 @@ class TopicRepository
 
   Future<void> _readGrammar() async {
     try {
-      final kept =
-          _data.content.peek(grammarSet) ??
-          await _data.content.read(grammarSet);
-      final wanted = _data.manifest[grammarSet];
+      final kept = await _keptGrammar();
       if (kept != null && _useGrammar(kept)) _changed();
-      // (A manifest that doesn't name it: an older backend, or not asked
-      // yet; its coming brings us back here.)
-      if (wanted == null || wanted == kept?.version) return;
+      // (A manifest that names neither: an older backend, or not asked yet;
+      // its coming brings us back here. One without the newer set, when the
+      // phone has it already: that stays.)
+      final manifest = _data.manifest;
+      final set = manifest.containsKey(grammarSet)
+          ? grammarSet
+          : grammarSetBefore;
+      if (set != grammarSet && _data.content.peek(grammarSet) != null) return;
+      final wanted = manifest[set];
+      final had = _data.content.peek(set);
+      if (wanted == null || wanted == had?.version) return;
       final answer = await _data.api.get(
         grammarPath,
-        etag: kept == null ? null : '"${kept.version}"',
+        query: set == grammarSet ? grammarQuery : null,
+        etag: had == null ? null : '"${had.version}"',
         guard: _guard,
       );
-      if (answer.notModified && kept != null) {
-        return await _data.content.checked(grammarSet);
+      if (answer.notModified && had != null) {
+        return await _data.content.checked(set);
       }
       final json = answer.json!;
-      final put = await _data.content.put(grammarSet, '${json['version']}', [
+      final put = await _data.content.put(set, '${json['version']}', [
         for (final c in json['cards'] as List) c as Json,
       ], idOf: (c) => '${c['key']}');
       if (_useGrammar(put)) _changed();
@@ -294,6 +306,11 @@ class TopicRepository
       debugPrint('TopicRepository: the grammar cards as kept ($e)');
     }
   }
+
+  /// The grammar cards the phone has: with their scenes, else as before.
+  Future<ContentSnapshot?> _keptGrammar() async =>
+      await _data.content.read(grammarSet) ??
+      await _data.content.read(grammarSetBefore);
 
   /// Makes [kept] the app's grammar cards; true if they changed.
   static bool _useGrammar(ContentSnapshot? kept) {

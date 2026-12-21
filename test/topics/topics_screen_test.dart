@@ -127,6 +127,10 @@ Future<void> _answer(
       await frames(tester, 1800);
       if (wrong) await tap(find.byType(ContinueButton));
     }(),
+    // (A grammar card asks these; no topic has them.)
+    SortStep() ||
+    EndingsStep() ||
+    ChangeStep() => throw StateError('no step of a topic: $step'),
     BuildStep(:final tiles, :final note) => () async {
       for (final tile in wrong ? tiles.reversed : tiles) {
         await tap(cardOf(tile));

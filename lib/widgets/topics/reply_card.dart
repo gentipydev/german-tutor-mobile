@@ -24,6 +24,7 @@ class ReplyCard extends StatefulWidget {
     this.ring,
     this.english = false,
     this.picture,
+    this.words,
   });
 
   /// What it says; with a [picture], what the picture means (read out).
@@ -32,6 +33,11 @@ class ReplyCard extends StatefulWidget {
   /// A0's picture match: a word's drawing in place of the words (in the
   /// card's ink, so it turns sage and fades with it).
   final String? picture;
+
+  /// Draws the words in place of the card's own text, in the ink the card
+  /// has by then (a grammar card's answers, whose rule shows itself in them);
+  /// null: the plain [text].
+  final Widget Function(Color ink)? words;
 
   /// A picture card's size.
   static const pictureSize = Size(76, 60);
@@ -120,12 +126,13 @@ class _ReplyCardState extends State<ReplyCard> {
         duration: change,
         curve: AppMotion.settle,
         builder: (context, ink, _) => widget.picture == null
-            ? Text(
-                widget.text,
-                textWidthBasis: TextWidthBasis.longestLine,
-                style: PlacementMetrics.replyStyle(context.text)
-                    .copyWith(color: ink),
-              )
+            ? widget.words?.call(ink!) ??
+                  Text(
+                    widget.text,
+                    textWidthBasis: TextWidthBasis.longestLine,
+                    style: PlacementMetrics.replyStyle(context.text)
+                        .copyWith(color: ink),
+                  )
             : Center(
                 child: SizedBox.square(
                   // (A match card is [pictureSize]; a listening card is

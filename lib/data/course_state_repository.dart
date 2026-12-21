@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 
 import '../grammar/grammar_learner.dart';
+import '../grammar/practice.dart';
 import '../notebook/notebook_models.dart';
 import 'app_data.dart';
 import 'doc_store.dart';
@@ -128,7 +129,7 @@ class CourseStateRepository extends ChangeNotifier implements GrammarLearner {
   var _words = const <NotebookReviewWord>[];
   var _patterns = const <PracticePattern>[];
   Future<void>? _warming;
-  bool _disposed = false, _read = false;
+  bool _disposed = false, _read = false, _warmed = false;
 
   DocStore? get _docs => _data.docsFor(owner);
   bool _guard() => _data.currentUser() == owner && _data.owner == owner;
@@ -165,20 +166,29 @@ class CourseStateRepository extends ChangeNotifier implements GrammarLearner {
   }
 
   @override
-  bool practised(String pattern) => _cards.containsKey(grammarKey(pattern));
+  bool practised(String pattern) => marksOf(pattern).practised;
+
+  @override
+  PracticeMarks marksOf(String pattern) =>
+      PracticeMarks.fromState(_cards[grammarKey(pattern)]?.state);
 
   /// When the learner last practised [pattern]'s card; null: never.
   DateTime? practisedAt(String pattern) => _cards[grammarKey(pattern)]?.at;
 
   @override
-  void practisedNow(String pattern) {
-    final times = (_cards[grammarKey(pattern)]?.state['n'] as num?) ?? 0;
-    unawaited(
-      saveCards({
-        grammarKey(pattern): {'n': times + 1},
-      }),
-    );
-  }
+  void answered(String pattern, String mark, {required bool right}) =>
+      unawaited(
+        keepCards({
+          grammarKey(pattern): marksOf(pattern)
+              .answered(mark, right: right)
+              .toState(),
+        }),
+      );
+
+  @override
+  void practisedNow(String pattern) => unawaited(
+    saveCards({grammarKey(pattern): marksOf(pattern).finished().toState()}),
+  );
 
   /// Reads what's kept (once): the page shows it in its first frame.
   Future<void> warm() => _warming ??= () async {
@@ -200,6 +210,8 @@ class CourseStateRepository extends ChangeNotifier implements GrammarLearner {
       _changed();
     } catch (e) {
       debugPrint('CourseState: nothing kept on the phone ($e)');
+    } finally {
+      _warmed = true;
     }
   }();
 
@@ -281,7 +293,9 @@ class CourseStateRepository extends ChangeNotifier implements GrammarLearner {
   /// it ends.
   Future<void> keepCards(Map<String, Map<String, dynamic>> changed) async {
     if (changed.isEmpty) return;
-    await warm();
+    // (Kept in the same moment once the phone's own have been read: what is
+    // asked for right after an answer knows of it.)
+    if (!_warmed) await warm();
     final at = _clock().toUtc();
     for (final MapEntry(:key, :value) in changed.entries) {
       _cards[key] = KeptCard(value, at);

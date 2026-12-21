@@ -24,6 +24,7 @@ class FakeBackend {
     this.legacy = false,
     this.course = true,
     this.grammar = false,
+    this.grammarStages = false,
     this.courseLevels = const ['A0', 'A1', 'A2'],
     this.limitLevels = const ['A0', 'A1', 'A2'],
   }) {
@@ -46,9 +47,16 @@ class FakeBackend {
   /// phase 4: test/grammar/grammar.json).
   final bool grammar;
 
+  /// Whether it has them with their scenes and practice too (the set
+  /// `grammar.v2`, 2026-12-21: test/pieces/grammar_v2.json).
+  bool grammarStages;
+
   /// The grammar cards as served.
   late Map<String, dynamic> grammarSet = jsonDecode(
     File('test/grammar/grammar.json').readAsStringSync(),
+  ) as Map<String, dynamic>;
+  late Map<String, dynamic> grammarSetV2 = jsonDecode(
+    File('test/pieces/grammar_v2.json').readAsStringSync(),
   ) as Map<String, dynamic>;
 
   /// The learners' course state (phase 4): cards by key (the latest edit
@@ -242,7 +250,11 @@ class FakeBackend {
             ? {'version': contentVersion, 'topics': content}
             : {'version': classicVersion, 'topics': classicContent};
       case '/v1/content/grammar':
-        return grammar ? grammarSet : null;
+        return grammarStages && query['v'] == '2'
+            ? grammarSetV2
+            : grammar
+            ? grammarSet
+            : null;
       case '/v1/me/course':
         if (legacy || !course) return null;
         final days = courseDays[user]?.values.toList() ?? [];
@@ -429,6 +441,7 @@ class FakeBackend {
     'topics.v2': classicVersion,
     if (course) 'topics.v3': contentVersion,
     if (grammar) 'grammar': grammarSet['version'] as String,
+    if (grammarStages) 'grammar.v2': grammarSetV2['version'] as String,
   };
 
   static const _stationOf = {

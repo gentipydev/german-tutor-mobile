@@ -5,11 +5,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../course/unit_clips.dart';
+import '../../grammar/scene.dart';
 import '../../placement/placement_items.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../../topics/topic_models.dart';
 import '../continue_button.dart';
+import '../grammar/rule_words.dart';
+import '../grammar/stage/answered_sentence.dart';
+import '../grammar/stage/stage_painter.dart';
+import '../grammar/stage/stage_pose.dart';
 import '../placement/answer_card.dart';
 import '../placement/placement_metrics.dart';
 import '../placement/sentence_card.dart';
@@ -36,6 +41,11 @@ import 'topic_parts.dart';
 /// Its cards come in the first time its step is shown; its answer counts as
 /// it's given ([onAnswer]); a step of a preparation (B1–C2) says what it
 /// practises above it and, once answered, why ([GapStep.note]).
+///
+/// On a grammar card (2026-12-21) the rule then shows itself in the answered
+/// sentence ([showOf]): a thin line runs from "mit" to "dem", an ending
+/// lights, and a few words under it say why. The page goes on by itself once
+/// they can have been read; "Weiter" is there at once.
 ///
 /// Hör und bau ([HearBuildStep], the course, 2026-12-17) is a build whose
 /// sentence is heard: its line plays by itself as the step is first shown,
@@ -138,6 +148,22 @@ class ExerciseStepView extends StatefulWidget {
     _ => null,
   };
 
+  /// What its rule shows in the answered sentence (a grammar card's
+  /// exercises); null: nothing.
+  static RuleShow? showOf(TopicStep step) => switch (step) {
+    GapStep(:final show) || BuildStep(:final show) => show,
+    ArticleStep(coloured: true, :final noun, :final article) => RuleShow(
+      sign: RuleSign.article,
+      words: [
+        for (final (i, word) in sentenceWords('$article $noun').indexed)
+          ShownWord(at: i, word: bareWord(word), article: article),
+      ],
+      de: '',
+      en: '',
+    ),
+    _ => null,
+  };
+
   @override
   State<ExerciseStepView> createState() => _ExerciseStepViewState();
 }
@@ -192,6 +218,9 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
   /// Between the sentence and a wrong word parked under it.
   static const _parkGap = 4.0;
 
+  /// Under each line of a sentence whose rule draws a line or a tag there.
+  static const _signRoom = 14.0;
+
   /// Room kept at the bottom for "Weiter", and for the note if there is one.
   double _footer = ContinueButton.height + Space.md;
 
@@ -220,6 +249,16 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
   bool _open = false, _answered = false, _waiting = false, _begun = false;
   _Outcome? _outcome;
   _Card? _chosen;
+
+  /// What the rule shows in the answered sentence, and how far it is; null
+  /// (or [_ruled] not yet): nothing.
+  late final RuleShow? _show = ExerciseStepView.showOf(widget.step);
+  late final _sign = AnimationController(
+    vsync: this,
+    duration: StageTiming.sign,
+  );
+  bool _ruled = false;
+  AnsweredSentence? _signed;
 
   List<_Card> _deal() {
     final random = math.Random(widget.seed);
@@ -308,6 +347,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
   void dispose() {
     _dealt.dispose();
     _ring.dispose();
+    _sign.dispose();
     _wordDown.dispose();
     super.dispose();
   }
@@ -330,7 +370,12 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       text: text,
       scaler: scaler,
       screenWidth: size.width,
+      under: switch (_show?.sign) {
+        null || RuleSign.light || RuleSign.article => 0,
+        _ => _signRoom * scaler.scale(1),
+      },
     );
+    _signed = null;
     final unsure = PlacementMetrics.unsure(text: text, scaler: scaler);
     final options = _cards.where((c) => !c.unsure).toList();
     final sizes = [
@@ -578,7 +623,21 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       if (!reduce) {
         _after(TopicTiming.ringAfter, () => unawaited(_ring.forward(from: 0)));
       }
-      if (ExerciseStepView.noteOf(widget.step) != null) {
+      if (_show case final show?) {
+        // The rule shows itself; on by itself once it can have been read.
+        final at = reduce
+            ? Duration.zero
+            : TopicTiming.ruleAfter +
+                  TopicTiming.ripple * (_build ? _slots - 1 : 0);
+        _rule(at);
+        _after(at, () => setState(() => _waiting = true));
+        if (ExerciseStepView.noteOf(widget.step) == null) {
+          afterIfStill(
+            at + TopicTiming.reading(show.de, widget.help ? show.en : ''),
+            widget.cues.onNext,
+          );
+        }
+      } else if (ExerciseStepView.noteOf(widget.step) != null) {
         // A note to read: "Weiter" waits for the learner.
         _after(TopicTiming.takeIn, () => setState(() => _waiting = true));
       } else {
@@ -588,8 +647,56 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
         _after(TopicTiming.onAfterRight, () => setState(() => _waiting = true));
       }
     } else {
+      if (_show != null) {
+        _rule(reduce ? Duration.zero : TopicTiming.ruleAfterWrong);
+      }
       setState(() => _waiting = true);
     }
+  }
+
+  /// In a while the rule shows itself in the sentence as it stands then.
+  void _rule(Duration at) => _after(at, () {
+    setState(() => _ruled = true);
+    if (context.reduceMotion) {
+      _sign.value = 1;
+    } else {
+      unawaited(_sign.forward());
+    }
+  });
+
+  /// The answered sentence for the rule's sign, as it is laid out now.
+  AnsweredSentence? _signedNow(BuildContext context) => !_ruled
+      ? null
+      : _signed ??= AnsweredSentence.maybe(
+          show: _show!,
+          flow: _flow,
+          laid: _flow.layout(_fills),
+          fills: [for (final card in _fill) card!.option!.text],
+          text: context.text,
+        );
+
+  /// The colour a seated card takes from its rule: its article's.
+  String? _articleOf(_Card card) => !_ruled || !_fill.contains(card)
+      ? null
+      : _show!.words
+            .where(
+              (w) =>
+                  w.article != null &&
+                  sentenceWords(card.option!.text).contains(w.bare),
+            )
+            .firstOrNull
+            ?.article;
+
+  /// Where the words that say why begin: under the sentence, and under a
+  /// wrong word parked there.
+  double get _reasonTop {
+    final struck = _cards.where((c) => c.look == CardLook.struck).firstOrNull;
+    return struck == null
+        ? _sentence.bottom + Space.md
+        : struck.to!.center.dy +
+              struck.size.height * PlacementCard.struckScale / 2 +
+              Space.sm +
+              2;
   }
 
   void _leave() => widget.cues.onNext();
@@ -650,6 +757,8 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
           child: LayoutBuilder(
             builder: (context, constraints) {
               _lay(context, constraints.biggest);
+              final signed = _signedNow(context);
+              final colors = signed == null ? null : StageColors.of(context);
               return Stack(
                 clipBehavior: Clip.none,
                 children: [
@@ -665,6 +774,22 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
                         scale: _layout.scale,
                         expecting: _wordDown,
                         ring: _shines() ? _ring : null,
+                        sign: signed == null
+                            ? null
+                            : AnimatedBuilder(
+                                animation: _sign,
+                                builder: (context, _) => CustomPaint(
+                                  painter: StagePainter(
+                                    pose: signed.poseAt(_sign.value),
+                                    measure: signed.plain,
+                                    colors: colors!,
+                                    tag: context.text.labelMedium!.copyWith(
+                                      height: 1.2,
+                                    ),
+                                    words: false,
+                                  ),
+                                ),
+                              ),
                       ),
                     ),
                   ),
@@ -672,6 +797,25 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
                     if (_under(card)) _cardView(card),
                   for (final card in _cards)
                     if (!_under(card)) _cardView(card),
+                  if (signed != null && signed.underlined.isNotEmpty)
+                    Positioned.fromRect(
+                      rect: _sentence,
+                      child: IgnorePointer(
+                        child: FittedBox(
+                          fit: BoxFit.fill,
+                          child: CustomPaint(
+                            size: _sentence.size / _layout.scale,
+                            painter: CardUnderlinePainter(
+                              sentence: signed,
+                              t: _sign,
+                              color: colors!.line,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (_show case final show? when show.de.isNotEmpty)
+                    _reason(context, show, constraints.biggest),
                   if (ExerciseStepView.noteOf(widget.step) case final note?)
                     Positioned(
                       left: Space.lg,
@@ -718,6 +862,47 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
     );
   }
 
+  /// Why, in a few words, under the sentence: in the room the words to pick
+  /// from had, smaller where that isn't enough.
+  Widget _reason(BuildContext context, RuleShow show, Size size) {
+    final top = _answered && _outcome != null ? _reasonTop : 0.0;
+    return Positioned(
+      top: top,
+      left: Space.lg,
+      right: Space.lg,
+      height: math.max(0, size.height - _footer - top),
+      child: IgnorePointer(
+        child: ExcludeSemantics(
+          excluding: !_ruled,
+          child: AnimatedOpacity(
+            opacity: _ruled ? 1 : 0,
+            duration: _motion(AppMotion.enter),
+            curve: AppMotion.settle,
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.topCenter,
+                child: SizedBox(
+                  width: size.width - 2 * Space.lg,
+                  child: Semantics(
+                    liveRegion: _ruled,
+                    child: RuleWords(
+                      de: show.de,
+                      en: show.en,
+                      help: widget.help,
+                      large: true,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _cardView(_Card card) {
     final seated = _fill.contains(card);
     final tappable = _open && !_answered && !card.gone;
@@ -744,6 +929,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
                 scale: _layout.scale,
                 seated: seated,
                 ring: _shines(card) ? _ring : null,
+                article: _articleOf(card),
                 onTap: tappable ? () => _tap(card) : null,
                 onPress: card.unsure
                     ? null

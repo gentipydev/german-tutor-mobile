@@ -9,7 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/grammar/scene.dart';
 import 'package:german_tutor_mobile/widgets/grammar/stage/stage_layout.dart';
 import 'package:german_tutor_mobile/widgets/grammar/stage/stage_pose.dart';
-import 'package:german_tutor_mobile/widgets/grammar/stage/word_change.dart';
+import 'package:german_tutor_mobile/grammar/word_change.dart';
 
 const _root = 'catalog/types/grammar.scene/v1/examples';
 

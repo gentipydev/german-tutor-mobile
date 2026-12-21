@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 
 import '../pieces/pieces.dart';
 import '../topics/topic_models.dart';
+import 'practice.dart';
+import 'scene.dart';
 
 /// How a grammar card's example shows its rule (the placement check's
 /// style): a word travels into its place ([move]), words or parts of them
@@ -18,9 +20,6 @@ enum GrammarMotion {
     _ => null,
   };
 }
-
-/// One part of an example's word: lit or not ("geh[st]" → "geh", "st").
-typedef WordPart = ({String text, bool lit});
 
 /// An example of a grammar card: a German sentence, what it means, and how
 /// its rule is shown.
@@ -155,9 +154,11 @@ class GrammarExample {
   }
 }
 
-/// A grammar card (the course, 2026-12-17): one of the brain's patterns
-/// that counts from A1 or A2, its rule, two examples, and three or four
-/// exercises in the topics' own kinds.
+/// A grammar card (the course, 2026-12-17): a rule of A0 to A2 in a few
+/// words, as a sentence to play with ([scene]) and with its practice (both
+/// since 2026-12-21, in the set `grammar.v2`). Two examples and three or
+/// four exercises of its own are what it always had: the examples serve the
+/// Spickzettel, and both stand in where the set has no more than that.
 @immutable
 class GrammarCard {
   const GrammarCard({
@@ -168,6 +169,8 @@ class GrammarCard {
     required this.ruleEn,
     required this.examples,
     required this.exercises,
+    this.scene,
+    this.practice = const [],
     this.rev,
     this.pieces = const [],
   });
@@ -200,6 +203,8 @@ class GrammarCard {
         if (PieceInfo.maybe(step) case final info?) pieces.add(info);
       }
       if (examples.isEmpty || exercises.isEmpty) return null;
+      final (scene, sceneInfo) = _sceneOf(json['scene']);
+      if (sceneInfo != null) pieces.insert(0, sceneInfo);
       return GrammarCard(
         key: json['key'] as String,
         level: level,
@@ -208,6 +213,11 @@ class GrammarCard {
         ruleEn: '${json['rule_en'] ?? ''}',
         examples: examples,
         exercises: exercises,
+        scene: scene,
+        practice: [
+          for (final p in (json['practice'] as List?) ?? const [])
+            if (p is Map<String, dynamic>) ?PracticeItem.maybe(p),
+        ],
         rev: switch (json['rev']) {
           final int rev => rev,
           _ => null,
@@ -217,6 +227,21 @@ class GrammarCard {
     } catch (e) {
       debugPrint('GrammarCard: left out (${json['key']}): $e');
       return null;
+    }
+  }
+
+  /// The card's scene, if it has one this app can play: without it the card
+  /// shows its examples.
+  static (RuleScene?, PieceInfo?) _sceneOf(Object? json) {
+    if (json is! Map<String, dynamic>) return (null, null);
+    try {
+      return (
+        Pieces.part<RuleScene>(json, type: 'grammar.scene'),
+        PieceInfo.maybe(json),
+      );
+    } catch (e) {
+      debugPrint('GrammarCard: a scene left out: $e');
+      return (null, null);
     }
   }
 
@@ -231,16 +256,47 @@ class GrammarCard {
   /// [GapStep], [BuildStep] or [ChoiceStep], the right answer first.
   final List<TopicStep> exercises;
 
+  /// The rule as a sentence to play with; null: not in this set.
+  final RuleScene? scene;
+
+  /// The exercises a round is drawn from, of every level the rule is
+  /// practised at; empty: not in this set, [exercises] are asked.
+  final List<PracticeItem> practice;
+
+  /// The same card with [practice] to draw its rounds from.
+  @visibleForTesting
+  GrammarCard practising(List<PracticeItem> practice) => GrammarCard(
+    key: key,
+    level: level,
+    titleDe: titleDe,
+    ruleDe: ruleDe,
+    ruleEn: ruleEn,
+    examples: examples,
+    exercises: exercises,
+    scene: scene,
+    practice: practice,
+    rev: rev,
+    pieces: pieces,
+  );
+
+  /// The level a learner at [learner] finds it under: its own, or A0 where
+  /// a beginner can practise it already.
+  TopicLevel levelFor(TopicLevel learner) =>
+      learner == TopicLevel.a0 && practice.any((i) => i.level == learner)
+      ? learner
+      : level;
+
   /// Its revision in the piece catalog (raised when its rule, its pieces'
   /// order or one of its pieces changes); null for a card that names none.
   final int? rev;
 
-  /// The pieces its examples and exercises came from, in order; empty for
-  /// content that names none.
+  /// The pieces its scene, its examples and its exercises came from, in
+  /// order; empty for content that names none.
   final List<PieceInfo> pieces;
 }
 
-/// The grammar cards the phone has (the content set `grammar`).
+/// The grammar cards the phone has (the content set `grammar.v2`; `grammar`
+/// from a backend before it).
 @immutable
 class GrammarSet {
   GrammarSet(this.version, List<GrammarCard> cards)
@@ -271,13 +327,24 @@ class GrammarSet {
 
   bool get isEmpty => cards.isEmpty;
 
-  /// The cards a learner at [level] sees in the list, by level, in their
-  /// order: from A1 up to their level (A0: A1's; B1 and above: all).
-  List<GrammarCard> upTo(TopicLevel level) {
+  /// The cards a learner at [level] sees in the list, under the level each
+  /// is found at ([GrammarCard.levelFor]), in their order: their own level
+  /// first, then what came before it, the nearest first. For a beginner (A0)
+  /// A1's follow, for B1 and above A2's lead.
+  List<({TopicLevel level, List<GrammarCard> cards})> listFor(
+    TopicLevel level,
+  ) {
     final top = level.index < TopicLevel.a1.index ? TopicLevel.a1 : level;
-    return [
-      for (final c in cards)
-        if (c.level.index <= top.index) c,
-    ];
+    final by = <TopicLevel, List<GrammarCard>>{};
+    for (final c in cards) {
+      final at = c.levelFor(level);
+      if (at.index <= top.index) (by[at] ??= []).add(c);
+    }
+    final levels = by.keys.toList()..sort((a, b) => b.index.compareTo(a.index));
+    if (level == TopicLevel.a0 && levels.remove(level)) levels.insert(0, level);
+    return [for (final l in levels) (level: l, cards: by[l]!)];
   }
+
+  /// Whether its cards are sentences to play with.
+  bool get plays => cards.any((c) => c.scene != null);
 }

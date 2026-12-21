@@ -4,20 +4,26 @@ import 'package:flutter/material.dart';
 
 import '../grammar/grammar.dart';
 import '../grammar/grammar_learner.dart';
+import '../grammar/practice.dart';
+import '../grammar/rule_motion.dart';
 import '../learner/learner_profile.dart';
 import '../theme/app_tokens.dart';
 import '../theme/theme_context.dart';
 import '../topics/topic_models.dart';
 import '../widgets/course/course_page.dart';
 import '../widgets/grammar/grammar_card_view.dart';
+import '../widgets/grammar/motion_glyph.dart';
+import '../widgets/grammar/practice_ring.dart';
 import '../widgets/notebook/notebook_parts.dart';
 import '../widgets/topics/step_cues.dart';
 import '../widgets/topics/topic_parts.dart';
 
-/// Grammatik (the course, phase 4): the grammar cards as a list, by level
-/// (A1's for a beginner, A2's after them), each with its quiet "geübt";
-/// one opens in place. Opened at a card ([openAt]: from the notebook's Üben,
-/// a review card, Heute), it shows that card alone, and leaves from there.
+/// Grammatik (the course, phase 4): the rules as a list, the learner's own
+/// level first ([GrammarSet.listFor]), each with a small drawing of how it
+/// moves, a sentence of it, and a fine ring of how much of it is practised
+/// (since 2026-12-21). One opens in place. Opened at a card ([openAt]: from
+/// the notebook's Üben, a review card, Heute), it shows that card alone, and
+/// leaves from there.
 class GrammarScreen extends StatefulWidget {
   const GrammarScreen({
     super.key,
@@ -42,8 +48,23 @@ class GrammarScreen extends StatefulWidget {
 
   static const heading = 'Grammatik';
   static const headingEn = 'Grammar';
-  static const subtitle = 'Eine Regel, zwei Beispiele, ein paar Übungen';
-  static const subtitleEn = 'One rule, two examples, a few exercises';
+  static const subtitle = 'Regeln zum Ausprobieren und Üben';
+  static const subtitleEn = 'Rules to try out and practise';
+
+  /// The same for cards that are no sentences to play with (an older
+  /// backend's set).
+  static const subtitlePlain = 'Eine Regel, zwei Beispiele, ein paar Übungen';
+  static const subtitlePlainEn = 'One rule, two examples, a few exercises';
+
+  /// Over the rules of each level: the learner's own, what came before it,
+  /// what comes after.
+  static ({String de, String en}) headingOf(TopicLevel at, TopicLevel own) {
+    final code = at.code;
+    if (at == own) return (de: 'Deine Stufe: $code', en: 'Your level: $code');
+    return at.index < own.index
+        ? (de: 'Davor: $code', en: 'Before that: $code')
+        : (de: 'Danach: $code', en: 'After that: $code');
+  }
 
   /// On a card that came up in the learner's own conversations.
   static const cameUp = 'Kam in deinen Gesprächen vor';
@@ -64,9 +85,14 @@ class _GrammarScreenState extends State<GrammarScreen>
   int _visit = 0;
   bool _entered = false;
 
-  late final List<GrammarCard> _cards = widget.cards.upTo(
-    TopicLevel.ofLearner(widget.level),
-  );
+  late final TopicLevel _level = TopicLevel.ofLearner(widget.level);
+  late final _groups = widget.cards.listFor(_level);
+
+  /// How each rule moves; null: no scene to read it from.
+  late final _motions = {
+    for (final card in widget.cards.cards)
+      if (card.scene case final scene?) card.key: RuleMotion.of(scene),
+  };
   late final _in = AnimationController(vsync: this, duration: RiseIn.total(8));
 
   bool get _help =>
@@ -142,6 +168,7 @@ class _GrammarScreenState extends State<GrammarScreen>
                 key: ValueKey('card-$_visit-${card.key}'),
                 card: card,
                 help: _help,
+                level: _level,
                 learner: widget.learner,
                 seed: card.key.length + 13 * _visit,
                 doneText: 'Fertig',
@@ -159,7 +186,7 @@ class _GrammarScreenState extends State<GrammarScreen>
   }
 
   Widget _list(BuildContext context) {
-    final levels = {for (final c in _cards) c.level};
+    final plays = widget.cards.plays;
     var place = 0;
     Widget rise(Widget child) => RiseIn(
       progress: _in,
@@ -189,66 +216,92 @@ class _GrammarScreenState extends State<GrammarScreen>
         if (_help) const HelpLine(GrammarScreen.headingEn),
         const SizedBox(height: 2),
         GermanText(
-          GrammarScreen.subtitle,
+          plays ? GrammarScreen.subtitle : GrammarScreen.subtitlePlain,
           style: context.text.bodyMedium?.copyWith(
             color: context.colors.onSurfaceVariant,
           ),
         ),
-        if (_help) const HelpLine(GrammarScreen.subtitleEn),
+        if (_help)
+          HelpLine(
+            plays ? GrammarScreen.subtitleEn : GrammarScreen.subtitlePlainEn,
+          ),
         const SizedBox(height: Space.sm),
-        for (final level in levels) ...[
-          if (levels.length > 1) SectionHeading(level.code),
-          for (final card in _cards)
-            if (card.level == level)
-              Padding(
-                padding: const EdgeInsets.only(bottom: Space.sm),
-                child: rise(_row(context, card)),
-              ),
+        for (final (i, group) in _groups.indexed) ...[
+          if (_groups.length > 1) ...[
+            if (i > 0) const SizedBox(height: Space.sm),
+            _levelHeading(group.level),
+          ],
+          for (final card in group.cards)
+            Padding(
+              padding: const EdgeInsets.only(bottom: Space.sm),
+              child: rise(_row(context, card)),
+            ),
         ],
       ],
     );
   }
 
+  Widget _levelHeading(TopicLevel level) {
+    final (:de, :en) = GrammarScreen.headingOf(level, _level);
+    return Semantics(
+      header: true,
+      child: SectionHeading(de, help: _help ? en : null),
+    );
+  }
+
   Widget _row(BuildContext context, GrammarCard card) {
-    final mine = widget.learner?.ownExample(card.key) != null;
-    final done = widget.learner?.practised(card.key) ?? false;
+    final learner = widget.learner;
+    final mine = learner?.ownExample(card.key) != null;
+    final marks = learner?.marksOf(card.key) ?? PracticeMarks.none;
+    final share = PracticeRound.share(
+      card.practice,
+      level: _level,
+      marks: marks,
+    );
     final muted = context.colors.onSurfaceVariant;
     return NotebookCard(
       key: ValueKey('grammar-${card.key}'),
       onTap: () => _show(card.key),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: GermanText(
+          if (_motions[card.key] case final motion?) ...[
+            MotionGlyph(motion),
+            const SizedBox(width: Space.md),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                GermanText(
                   card.titleDe,
                   style: context.text.titleMedium?.copyWith(
                     color: context.colors.onSurface,
                   ),
                 ),
-              ),
-              if (done) ...[
-                const SizedBox(width: Space.sm),
-                PractisedMark(help: _help),
+                const SizedBox(height: 2),
+                GermanText(
+                  card.scene?.frames.first.text ?? card.examples.first.de,
+                  style: context.text.bodyMedium?.copyWith(color: muted),
+                ),
+                if (mine) ...[
+                  const SizedBox(height: Space.xs),
+                  GermanText(
+                    GrammarScreen.cameUp,
+                    style: context.text.labelMedium?.copyWith(
+                      color: context.colors.primary,
+                    ),
+                  ),
+                  if (_help) const HelpLine(GrammarScreen.cameUpEn),
+                ],
               ],
-            ],
-          ),
-          const SizedBox(height: 2),
-          GermanText(
-            card.examples.first.de,
-            style: context.text.bodyMedium?.copyWith(color: muted),
-          ),
-          if (mine) ...[
-            const SizedBox(height: Space.xs),
-            GermanText(
-              GrammarScreen.cameUp,
-              style: context.text.labelMedium?.copyWith(
-                color: context.colors.primary,
-              ),
             ),
-            if (_help) const HelpLine(GrammarScreen.cameUpEn),
+          ),
+          if (card.practice.isNotEmpty) ...[
+            const SizedBox(width: Space.sm),
+            PracticeRing(share: share),
+          ] else if (marks.practised) ...[
+            const SizedBox(width: Space.sm),
+            PractisedMark(help: _help),
           ],
         ],
       ),

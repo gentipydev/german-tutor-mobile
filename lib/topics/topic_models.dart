@@ -24,6 +24,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import '../course/station.dart';
 import '../course/unit_clips.dart';
 import '../grammar/grammar.dart';
+import '../grammar/scene.dart';
 import '../learner/learner_profile.dart';
 import '../pieces/pieces.dart';
 import '../tutors/tutors.dart';
@@ -748,21 +749,36 @@ abstract final class StepsV1 {
   static TopicStep dialogue(Json json, Json topic) =>
       DialogueStep.fromJson(json);
 
-  static TopicStep gap(Json json, Json topic) => GapStep(
-    sentence: _need(json, 'sentence'),
-    options: _strings(json, 'options'),
-    en: _text(json, 'en'),
-    note: _maybe(json, 'note'),
-    skill: TopicSkill.parse(json['skill']),
-  );
+  static TopicStep gap(Json json, Json topic) {
+    final sentence = _need(json, 'sentence');
+    final options = _strings(json, 'options');
+    return GapStep(
+      sentence: sentence,
+      options: options,
+      en: _text(json, 'en'),
+      note: _maybe(json, 'note'),
+      skill: TopicSkill.parse(json['skill']),
+      show: RuleShow.maybe(json['show'], filled(sentence, options.take(1))),
+    );
+  }
 
-  static TopicStep build(Json json, Json topic) => BuildStep(
-    sentence: _need(json, 'sentence'),
-    tiles: _strings(json, 'tiles'),
-    en: _text(json, 'en'),
-    note: _maybe(json, 'note'),
-    skill: TopicSkill.parse(json['skill']),
-  );
+  static TopicStep build(Json json, Json topic) {
+    final sentence = _need(json, 'sentence');
+    final tiles = _strings(json, 'tiles');
+    return BuildStep(
+      sentence: sentence,
+      tiles: tiles,
+      en: _text(json, 'en'),
+      note: _maybe(json, 'note'),
+      skill: TopicSkill.parse(json['skill']),
+      show: RuleShow.maybe(json['show'], filled(sentence, tiles)),
+    );
+  }
+
+  /// [sentence] with [words] in its slots (`___`), one after the other: the
+  /// finished sentence a sign counts its words in.
+  static String filled(String sentence, Iterable<String> words) =>
+      words.fold(sentence, (s, word) => s.replaceFirst('___', word));
 
   static TopicStep article(Json json, Json topic) => ArticleStep(
     noun: _need(json, 'noun'),
@@ -784,16 +800,25 @@ abstract final class StepsV1 {
     for (final e in _list(json, 'items')) TopicExpression.fromJson(e),
   ]);
 
-  static TopicStep choice(Json json, Json topic) => ChoiceStep(
-    prompt: _need(json, 'prompt'),
-    sentence: _maybe(json, 'sentence'),
-    options: _strings(json, 'options', least: 3),
-    note: _maybe(json, 'note'),
-    en: _text(json, 'en'),
-    skill: TopicSkill.parse(json['skill']),
-  );
+  static TopicStep choice(Json json, Json topic) {
+    final options = _strings(json, 'options', least: 3);
+    return ChoiceStep(
+      prompt: _need(json, 'prompt'),
+      sentence: _maybe(json, 'sentence'),
+      options: options,
+      note: _maybe(json, 'note'),
+      en: _text(json, 'en'),
+      skill: TopicSkill.parse(json['skill']),
+      show: RuleShow.maybe(json['show'], options.first),
+    );
+  }
 
   static TopicStep argue(Json json, Json topic) => ArgueStep.fromJson(json);
+
+  // (The grammar cards' own kinds, 2026-12-21.)
+  static TopicStep sort(Json json, Json topic) => SortStep.fromJson(json);
+  static TopicStep endings(Json json, Json topic) => EndingsStep.fromJson(json);
+  static TopicStep change(Json json, Json topic) => ChangeStep.fromJson(json);
 
   // ---- What a heard step, or the Grammatik, needs on the phone ----
 
@@ -944,6 +969,7 @@ class GapStep extends TopicStep {
     this.en = '',
     this.note,
     this.skill,
+    this.show,
   });
 
   final String sentence;
@@ -953,6 +979,10 @@ class GapStep extends TopicStep {
   /// Why, after the answer (B1–C2).
   final String? note;
   final TopicSkill? skill;
+
+  /// What the rule does in the finished sentence, shown in it after the
+  /// answer (a grammar card's exercises, 2026-12-21).
+  final RuleShow? show;
 
   @override
   int get questions => 1;
@@ -966,6 +996,7 @@ class BuildStep extends TopicStep {
     this.en = '',
     this.note,
     this.skill,
+    this.show,
   });
 
   final String sentence;
@@ -974,16 +1005,28 @@ class BuildStep extends TopicStep {
   final String? note;
   final TopicSkill? skill;
 
+  /// As a gap's ([GapStep.show]).
+  final RuleShow? show;
+
   @override
   int get questions => 1;
 }
 
 /// der, die or das for a noun.
 class ArticleStep extends TopicStep {
-  const ArticleStep({required this.noun, required this.article, this.en = ''});
+  const ArticleStep({
+    required this.noun,
+    required this.article,
+    this.en = '',
+    this.coloured = false,
+  });
 
   final String noun, article;
   final String en;
+
+  /// Answered, the noun and its article take the article's colour (on a
+  /// grammar card, where the colours are what the rule is about).
+  final bool coloured;
 
   @override
   int get questions => 1;
@@ -1064,6 +1107,7 @@ class ChoiceStep extends TopicStep {
     this.note,
     this.en = '',
     this.skill,
+    this.show,
   });
 
   final String prompt;
@@ -1071,6 +1115,9 @@ class ChoiceStep extends TopicStep {
   final List<String> options;
   final String en;
   final TopicSkill? skill;
+
+  /// As a gap's ([GapStep.show]), in the right one of the [options].
+  final RuleShow? show;
 
   @override
   int get questions => 1;
@@ -1254,6 +1301,178 @@ class GrammarStep extends TopicStep {
 
   @override
   int get questions => 0;
+}
+
+/// Why it is so, in a few words: German, and English for A0–A1.
+typedef RuleReason = ({String de, String en});
+
+RuleReason? _why(Json json) => switch (json['why']) {
+  {'de': final String de, 'en': final String en} when de.trim().isNotEmpty => (
+    de: de,
+    en: en,
+  ),
+  _ => null,
+};
+
+/// A column of a [SortStep]: what stands above it, and for der, die and das
+/// whose colour it has.
+typedef SortColumn = ({String de, String? article});
+
+/// A word to sort: what it means, what it turns into once it stands in its
+/// column ("Kind": "Kinder"), and which column that is.
+typedef SortItem = ({String de, String en, String? then, int column});
+
+/// Sortieren (a grammar card's own, 2026-12-21): words to put into two or
+/// three columns, one at a time.
+class SortStep extends TopicStep {
+  const SortStep({
+    required this.prompt,
+    required this.en,
+    required this.columns,
+    required this.items,
+    this.why,
+  });
+
+  factory SortStep.fromJson(Json json) {
+    final columns = <SortColumn>[
+      for (final c in _list(json, 'columns'))
+        (
+          de: _need(c, 'de'),
+          article: switch (c['article']) {
+            final String a when const {'der', 'die', 'das'}.contains(a) => a,
+            _ => null,
+          },
+        ),
+    ];
+    final items = <SortItem>[
+      for (final i in _list(json, 'items'))
+        (
+          de: _need(i, 'de'),
+          en: _text(i, 'en'),
+          then: _maybe(i, 'then'),
+          column: switch (i['column']) {
+            final int c when c >= 0 && c < columns.length => c,
+            _ => throw FormatException('a word without its column', json),
+          },
+        ),
+    ];
+    if (columns.length < 2 || columns.length > 3 || items.length < 4) {
+      throw FormatException('a sort needs its columns and words', json);
+    }
+    return SortStep(
+      prompt: _need(json, 'prompt'),
+      en: _text(json, 'en'),
+      columns: columns,
+      items: items,
+      why: _why(json),
+    );
+  }
+
+  final String prompt, en;
+  final List<SortColumn> columns;
+  final List<SortItem> items;
+
+  /// What decides, shown at the end.
+  final RuleReason? why;
+
+  /// Right when every word was right at the first try.
+  @override
+  int get questions => 1;
+}
+
+/// A row of an [EndingsStep]: "du", then "lern", "st" and "".
+typedef EndingRow = ({String who, String before, String ending, String after});
+
+/// Endungen (a grammar card's own, 2026-12-21): one word in three to six
+/// rows, its ending to choose in each ("ich lern-e, du lern-st").
+class EndingsStep extends TopicStep {
+  const EndingsStep({
+    required this.word,
+    required this.en,
+    required this.rows,
+    required this.offer,
+    this.why,
+  });
+
+  factory EndingsStep.fromJson(Json json) {
+    final offer = _strings(json, 'offer');
+    final rows = <EndingRow>[
+      for (final r in _list(json, 'rows'))
+        switch (_form.firstMatch(_need(r, 'form'))) {
+          final m? when offer.contains(m.group(2)) => (
+            who: _need(r, 'who'),
+            before: m.group(1)!,
+            ending: m.group(2)!,
+            after: m.group(3)!,
+          ),
+          _ => throw FormatException('a row without its ending', json),
+        },
+    ];
+    if (rows.length < 3) throw FormatException('too few rows', json);
+    return EndingsStep(
+      word: _need(json, 'word'),
+      en: _text(json, 'en'),
+      rows: rows,
+      offer: offer,
+      why: _why(json),
+    );
+  }
+
+  static final _form = RegExp(r'^([^\[\]]*)\[([^\[\]]+)\]([^\[\]]*)$');
+
+  /// The word the table is about ("lernen"), and what it means.
+  final String word, en;
+  final List<EndingRow> rows;
+
+  /// What there is to choose from in every row, in the order shown.
+  final List<String> offer;
+  final RuleReason? why;
+
+  @override
+  int get questions => 1;
+}
+
+/// Satz umbauen (a grammar card's own, 2026-12-21): a sentence to change
+/// into another ([from], [to]). The learner taps the word that moves
+/// ([tap], its id in both), and the sentence rearranges itself.
+class ChangeStep extends TopicStep {
+  const ChangeStep({
+    required this.prompt,
+    required this.promptEn,
+    required this.from,
+    required this.to,
+    required this.tap,
+  });
+
+  factory ChangeStep.fromJson(Json json) {
+    final from = SceneFrame.fromJson({'words': json['from']});
+    final to = SceneFrame.fromJson({
+      'words': json['to'],
+      'en': json['en'],
+      'show': json['show'],
+    });
+    final tap = _need(json, 'tap');
+    if (from.indexOf(tap) < 0 || to.indexOf(tap) < 0) {
+      throw FormatException('the word to tap isn\'t there', json);
+    }
+    return ChangeStep(
+      prompt: _need(json, 'prompt'),
+      promptEn: _text(json, 'prompt_en'),
+      from: from,
+      to: to,
+      tap: tap,
+    );
+  }
+
+  final String prompt, promptEn;
+
+  /// The sentence as it stands, and as it becomes: with what it means and
+  /// what the rule does in it.
+  final SceneFrame from, to;
+  final String tap;
+
+  @override
+  int get questions => 1;
 }
 
 /// One topic with its steps, as the training needs it.

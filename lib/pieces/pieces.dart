@@ -74,6 +74,7 @@ class PieceType {
     required this.says,
     this.needs = _nothing,
     this.ofCourse = false,
+    this.onCards = false,
     this.available,
   }) : assert(
          (parse == null) != (part == null),
@@ -103,7 +104,8 @@ class PieceType {
   /// [FormatException] for data that is incomplete.
   final Object Function(Json data)? part;
 
-  /// Whether it is a step of a topic.
+  /// Whether it is a page of its own: a step of a topic, or an exercise of
+  /// a grammar card.
   bool get isStep => parse != null;
 
   /// The station of a topic its steps belong to.
@@ -122,6 +124,9 @@ class PieceType {
 
   /// Whether only a learner with the course gets it.
   final bool ofCourse;
+
+  /// Whether only a grammar card asks it: no topic has it as a step.
+  final bool onCards;
 
   /// For a type that needs something on the phone (a recording, a grammar
   /// card): whether it is there for this step of this topic. Null: always.
@@ -203,8 +208,9 @@ abstract final class Pieces {
   /// The request header that tells the backend what this app draws.
   static const headerName = 'X-Pieces';
 
-  /// Every type version this app draws: the steps of a topic ([_steps])
-  /// and the parts of a grammar card ([_parts]).
+  /// Every type version this app draws: the steps of a topic and the
+  /// exercises of a grammar card ([_steps]), and what else a grammar card is
+  /// made of ([_parts]).
   static final List<PieceType> all = List.unmodifiable([..._steps, ..._parts]);
 
   /// Today's fifteen step kinds are version 1 of fifteen types, drawn by
@@ -347,6 +353,34 @@ abstract final class Pieces {
       available: StepsV1.cardThere,
       says: "The rule is read in German (with its English for A0 and A1), then each example's sentence; the exercises follow as their own types.",
     ),
+    // The grammar cards' own exercises (2026-12-21).
+    PieceType(
+      type: 'grammar.sort',
+      parse: StepsV1.sort,
+      holds: (s) => s is SortStep,
+      station: Station.grammar,
+      count: PieceCount.one,
+      onCards: true,
+      says: 'The word is read in German; the columns are buttons.',
+    ),
+    PieceType(
+      type: 'grammar.endings',
+      parse: StepsV1.endings,
+      holds: (s) => s is EndingsStep,
+      station: Station.grammar,
+      count: PieceCount.one,
+      onCards: true,
+      says: 'Each row is read in German with its gap; the endings are buttons.',
+    ),
+    PieceType(
+      type: 'grammar.change',
+      parse: StepsV1.change,
+      holds: (s) => s is ChangeStep,
+      station: Station.grammar,
+      count: PieceCount.one,
+      onCards: true,
+      says: 'The sentence is read in German; its words are buttons.',
+    ),
   ];
 
   /// The types that are parts of a grammar card, not steps of a topic.
@@ -381,7 +415,14 @@ abstract final class Pieces {
   /// app shows in a topic.
   static final Set<String> types = Set.unmodifiable({
     for (final piece in all)
-      if (piece.isStep) piece.type,
+      if (piece.isStep && !piece.onCards) piece.type,
+  });
+
+  /// The names of the types a grammar card can ask as an exercise: what has
+  /// one answer and needs nothing on the phone.
+  static final Set<String> exercises = Set.unmodifiable({
+    for (final piece in _steps)
+      if (piece.count == PieceCount.one && piece.available == null) piece.type,
   });
 
   /// The types only a learner with the course gets.
@@ -415,10 +456,10 @@ abstract final class Pieces {
       _steps.firstWhere((piece) => piece.holds(step));
 
   /// Whether this app shows [step] of [topic] (their JSON): a type version
-  /// it draws, with what that needs on the phone.
+  /// it draws as a topic's step, with what that needs on the phone.
   static bool shows(Json step, Json topic) {
     final piece = ofJson(step);
-    if (piece == null || !piece.isStep) return false;
+    if (piece == null || !piece.isStep || piece.onCards) return false;
     return piece.available?.call(step, topic) ?? true;
   }
 

@@ -11,8 +11,10 @@ import 'package:german_tutor_mobile/screens/topics_screen.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/topics/topic_store.dart';
 import 'package:german_tutor_mobile/widgets/continue_button.dart';
+import 'package:german_tutor_mobile/widgets/grammar/sort_view.dart';
 import 'package:german_tutor_mobile/widgets/progress_dot.dart';
 import 'package:german_tutor_mobile/widgets/topics/finish_view.dart';
+import 'package:german_tutor_mobile/widgets/topics/single_step.dart';
 import 'package:german_tutor_mobile/widgets/topics/topic_card.dart';
 import 'package:german_tutor_mobile/widgets/topics/topic_parts.dart';
 import 'package:german_tutor_mobile/widgets/topics/training_view.dart';
@@ -266,6 +268,55 @@ Future<void> _reach(WidgetTester tester, Finder finder) async {
   await _tap(tester, finder);
 }
 
+/// A grammar card's round, from its first exercise to "Geübt", every one
+/// right (or, those of [wrong], not); the exercises, as they came.
+Future<List<TopicStep>> playRound(
+  WidgetTester tester, {
+  Set<int> wrong = const {},
+}) async {
+  // (The one that comes is over the one that leaves.)
+  TopicStep? shown() => tester
+      .widgetList<SingleStepView>(find.byType(SingleStepView))
+      .lastOrNull
+      ?.step;
+  final asked = <TopicStep>[];
+  await frames(tester, 1200);
+  while (shown() != null) {
+    final step = shown()!;
+    expect(asked, isNot(contains(same(step))), reason: 'each once');
+    await answer(tester, step, wrong: wrong.contains(asked.length));
+    asked.add(step);
+    // On by itself after a right answer, or by "Weiter".
+    for (var t = 0; t < 9000 && identical(shown(), step); t += 300) {
+      final go = find.text('Weiter').hitTestable();
+      if (t > 1200 && go.evaluate().isNotEmpty) await tester.tap(go.first);
+      await frames(tester, 300);
+    }
+    expect(identical(shown(), step), isFalse, reason: 'on from $step');
+    await frames(tester, 1200);
+  }
+  return asked;
+}
+
+/// The word on a sort's paper, as a screen reader is given it.
+String sortedNow(WidgetTester tester) {
+  final view = find.ancestor(
+    of: find.byKey(const ValueKey('column-0')).hitTestable(),
+    matching: find.byType(SortStepView),
+  );
+  final step = tester.widget<SortStepView>(view).step;
+  for (final s in tester.widgetList<Semantics>(
+    find.descendant(of: view, matching: find.byType(Semantics)),
+  )) {
+    final said = s.properties.attributedLabel?.string;
+    if (s.properties.liveRegion != true || said == null) continue;
+    for (final item in step.items) {
+      if (said == item.de || said == '${item.de}, ${item.en}') return item.de;
+    }
+  }
+  fail('no word to sort');
+}
+
 /// Answers the step shown ([step]) as the learner would, every question of
 /// it, all right (or, [wrong], its first one not); a step that asks nothing
 /// is only looked at. The page stays where the step leaves it.
@@ -335,15 +386,36 @@ Future<void> answer(
         await frames(tester, 300);
       }
       await frames(tester, 1000);
-    // (Grammatik, since phase 4: only with its card on the phone.)
-    case GrammarStep(:final card):
+    // (Grammatik, since phase 4: only with its card on the phone. Its
+    // exercises are a round drawn for the learner since 2026-12-21: what is
+    // shown is what is answered.)
+    case GrammarStep():
       await until(tester, find.text('Üben'));
       await _reach(tester, find.text('Üben'));
-      for (final exercise in card!.exercises) {
-        await frames(tester, 1200);
-        await answer(tester, exercise);
-        await frames(tester, 1500);
+      await playRound(tester);
+    // (The grammar cards' own kinds, 2026-12-21.)
+    case SortStep(:final items, :final columns):
+      for (var n = 0; n < items.length; n++) {
+        await until(tester, find.byKey(const ValueKey('column-0')));
+        final now = sortedNow(tester);
+        final item = items.firstWhere((i) => i.de == now);
+        final to = wrong && n == 0
+            ? (item.column + 1) % columns.length
+            : item.column;
+        await _tap(tester, find.byKey(ValueKey('column-$to')));
+        await frames(tester, wrong && n == 0 ? 2200 : 1500);
       }
+    case EndingsStep(:final rows, :final offer):
+      for (final (n, row) in rows.indexed) {
+        final right = offer.indexOf(row.ending);
+        final pick = wrong && n == 0 ? (right + 1) % offer.length : right;
+        await _tap(tester, find.byKey(ValueKey('ending-$pick')));
+        await frames(tester, wrong && n == 0 ? 1900 : 900);
+      }
+    case ChangeStep(:final tap, :final from):
+      final id = wrong ? from.words.firstWhere((w) => w.id != tap).id : tap;
+      await _tap(tester, find.byKey(ValueKey('change-$id')));
+      await frames(tester, 900);
     case ArgueStep(:final sides, :final points):
       String de(String id) => points.firstWhere((p) => p.id == id).de;
       if (wrong) await _reach(tester, replyOf(de(sides.last.points.first)));

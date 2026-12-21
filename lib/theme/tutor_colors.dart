@@ -66,6 +66,14 @@ class TutorColors extends ThemeExtension<TutorColors> {
   final Color articleDie, onArticleDie, articleDieEdge;
   final Color articleDas, onArticleDas, articleDasEdge;
 
+  /// Those of [article] (der, die or das).
+  ({Color fill, Color ink, Color edge}) ofArticle(String article) =>
+      switch (article) {
+        'der' => (fill: articleDer, ink: onArticleDer, edge: articleDerEdge),
+        'die' => (fill: articleDie, ink: onArticleDie, edge: articleDieEdge),
+        _ => (fill: articleDas, ink: onArticleDas, edge: articleDasEdge),
+      };
+
   /// The notebook's "Wird besser" (getting better): its dots, and its card.
   final Color improving, improvingContainer, onImprovingContainer;
 

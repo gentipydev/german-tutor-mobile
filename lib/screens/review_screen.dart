@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../data/course_state_repository.dart';
 import '../grammar/grammar.dart';
 import '../grammar/grammar_learner.dart';
+import '../learner/learner_profile.dart';
 import '../review/review_cards.dart';
 import '../review/review_scheduler.dart';
 import '../review/review_session.dart';
@@ -38,6 +39,7 @@ class ReviewScreen extends StatefulWidget {
     this.onFinished,
     this.grammar,
     this.learner,
+    this.level,
     this.tutor,
     this.fromCard = false,
     this.seed = 1,
@@ -62,6 +64,9 @@ class ReviewScreen extends StatefulWidget {
   /// no card for a pattern: no such way.
   final GrammarSet? grammar;
   final GrammarLearner? learner;
+
+  /// The learner's level: a rule practised from here asks at it.
+  final CefrLevel? level;
   final VoidCallback onClose;
 
   /// Whose voice comes first where both tutors recorded something.
@@ -163,6 +168,10 @@ class _ReviewScreenState extends State<ReviewScreen>
               child: GrammarCardView(
                 card: rule,
                 help: widget.help,
+                level: switch (widget.level) {
+                  final level? => TopicLevel.ofLearner(level),
+                  null => null,
+                },
                 learner: widget.learner,
                 doneText: 'Zurück',
                 cues: StepCues(

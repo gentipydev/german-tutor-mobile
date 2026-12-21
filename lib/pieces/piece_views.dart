@@ -14,8 +14,11 @@ import '../grammar/grammar.dart';
 import '../grammar/grammar_learner.dart';
 import '../grammar/scene.dart';
 import '../topics/topic_models.dart';
+import '../widgets/grammar/change_view.dart';
+import '../widgets/grammar/endings_view.dart';
 import '../widgets/grammar/grammar_card_view.dart';
 import '../widgets/grammar/grammar_example_view.dart';
+import '../widgets/grammar/sort_view.dart';
 import '../widgets/grammar/stage/rule_scene_view.dart';
 import '../widgets/topics/argue_view.dart';
 import '../widgets/topics/choice_view.dart';
@@ -44,6 +47,7 @@ class PieceScene {
     this.tutor,
     this.mission,
     this.grammar,
+    this.level,
   });
 
   final TopicStep step;
@@ -70,8 +74,11 @@ class PieceScene {
   /// The unit's mission (Hören names the partner by it).
   final TopicMission? mission;
 
-  /// Where a grammar card keeps "geübt".
+  /// Where a grammar card keeps what was practised.
   final GrammarLearner? grammar;
+
+  /// The level a grammar card practises at (the topic's); null: by [help].
+  final TopicLevel? level;
 }
 
 typedef PieceBuilder = Widget Function(PieceScene scene);
@@ -121,6 +128,7 @@ abstract final class PieceViews {
       GrammarStep(:final card?) => GrammarCardView(
         card: card,
         help: s.help,
+        level: s.level,
         cues: s.cues,
         seed: s.seed,
         learner: s.grammar,
@@ -184,6 +192,25 @@ abstract final class PieceViews {
     'gap@1': _exercise,
     'build@1': _exercise,
     'article@1': _exercise,
+    'grammar.sort@1': (s) => SortStepView(
+      step: s.step as SortStep,
+      help: s.help,
+      seed: s.seed,
+      cues: s.cues,
+      onAnswer: (right) => s.onAnswer(0, right),
+    ),
+    'grammar.endings@1': (s) => EndingsStepView(
+      step: s.step as EndingsStep,
+      help: s.help,
+      cues: s.cues,
+      onAnswer: (right) => s.onAnswer(0, right),
+    ),
+    'grammar.change@1': (s) => ChangeStepView(
+      step: s.step as ChangeStep,
+      help: s.help,
+      cues: s.cues,
+      onAnswer: (right) => s.onAnswer(0, right),
+    ),
   });
 
   /// The page of [scene]'s step: its type's builder.
@@ -229,6 +256,12 @@ abstract final class PieceViews {
     'build@1': _exercise,
     'article@1': _exercise,
     'hear_build@1': _exercise,
+    for (final name in const [
+      'grammar.sort@1',
+      'grammar.endings@1',
+      'grammar.change@1',
+    ])
+      name: all[name]!,
   });
 
   /// One sentence, one answer: a gap, a sentence to build (heard or not),

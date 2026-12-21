@@ -91,7 +91,8 @@ void main() {
             return;
           }
           final topic = topicOf(type, example);
-          expect(Pieces.shows(stepOf(type, example), topic), isTrue);
+          // (A topic shows its own kinds, never a grammar card's.)
+          expect(Pieces.shows(stepOf(type, example), topic), !piece.onCards);
           final step = Pieces.parse(stepOf(type, example), topic);
           expect(piece.holds(step), isTrue);
           expect(step.questions > 0, piece.scored);
@@ -168,7 +169,9 @@ void main() {
           // nothing else is thrown.
           final topic = topicOf(type, example);
           try {
-            if (piece.isStep) {
+            if (piece.onCards) {
+              Pieces.parse(stepOf(type, example));
+            } else if (piece.isStep) {
               TopicStep.maybe(stepOf(type, example), topic);
             } else {
               Pieces.part<Object>(stepOf(type, example), type: type.type);

@@ -133,7 +133,7 @@ class PieceStage extends StatelessWidget {
               ),
             ),
           );
-        } else if (!Pieces.shows(json, topic)) {
+        } else if (!piece.onCards && !Pieces.shows(json, topic)) {
           child = const _Note(
             'Left out on this phone',
             'It needs something that isn\'t here: its recording (the topic\'s '

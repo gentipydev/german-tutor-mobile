@@ -4,9 +4,13 @@ import 'package:flutter/material.dart';
 
 import '../../grammar/grammar.dart';
 import '../../grammar/grammar_learner.dart';
+import '../../grammar/practice.dart';
+import '../../pieces/piece_source_line.dart';
 import '../../pieces/piece_views.dart';
+import '../../pieces/pieces.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
+import '../../topics/topic_models.dart';
 import '../continue_button.dart';
 import '../light.dart';
 import '../notebook/notebook_parts.dart';
@@ -18,14 +22,25 @@ import '../topics/step_cues.dart';
 import '../topics/topic_card.dart';
 import '../topics/topic_parts.dart';
 import 'grammar_example_view.dart';
+import 'practice_ring.dart';
 
 enum _Phase { rule, exercises, done }
 
-/// A grammar card (the course, phase 4): its rule, two examples that show
-/// it by motion, one from the learner's own conversations when they have
-/// one ("Aus deinen Gesprächen"), then "Üben": its three or four exercises,
-/// one at a time in the training's own views, and a quiet "Geübt" at the
-/// end. No score: the exercises count for the card alone.
+/// One exercise of a round, and what the learner's marks know it by (null:
+/// one of the card's own, from a set without practice).
+typedef _Asked = ({TopicStep step, String? mark, PieceSource? source});
+
+/// A grammar card (the course, phase 4; the stage and the rounds since
+/// 2026-12-21): the rule as a sentence to play with, the rule in words, and
+/// something from the learner's own conversations when they have it ("Aus
+/// deinen Gesprächen"). Then "Üben": a round of six exercises at their level,
+/// drawn anew each time ([PracticeRound]), one at a time in the training's
+/// own views, each showing its rule once it's answered. At the end a quiet
+/// "Geübt" in the ring of how much of the rule is practised. No score: the
+/// exercises count for the card alone.
+///
+/// A card from a set without scene or practice (an older backend's) shows its
+/// two examples, and asks its three or four exercises.
 ///
 /// Fill the page with it: a unit's Grammatik station, or the Grammatik
 /// page. [cues] says when it is shown and how to go on from it.
@@ -36,6 +51,7 @@ class GrammarCardView extends StatefulWidget {
     required this.help,
     required this.cues,
     required this.onDone,
+    this.level,
     this.learner,
     this.seed = 1,
     this.doneText = 'Weiter',
@@ -45,6 +61,9 @@ class GrammarCardView extends StatefulWidget {
 
   /// English under the German (A0–A1).
   final bool help;
+
+  /// The level its rounds are drawn at; null: A1 with [help], else A2.
+  final TopicLevel? level;
   final StepCues cues;
 
   /// The learner has answered its exercises (each time they finish).
@@ -62,6 +81,11 @@ class GrammarCardView extends StatefulWidget {
   static const own = 'Aus deinen Gesprächen';
   static const ownEn = 'From your conversations';
   static const again = 'Noch einmal';
+  static const anotherRound = 'Noch eine Runde';
+
+  /// After a round in which something was missed.
+  static const comesBack = 'Was noch schwer war, kommt bald wieder.';
+  static const comesBackEn = 'What was hard comes back soon.';
 
   @override
   State<GrammarCardView> createState() => _GrammarCardViewState();
@@ -79,10 +103,26 @@ class _GrammarCardViewState extends State<GrammarCardView>
   int _at = 0, _go = 0;
   final _entered = <int>{};
 
-  /// As the card was opened: the mark doesn't appear under the learner's
-  /// eyes before the end says it.
-  late final bool _wasPractised =
-      widget.learner?.practised(widget.card.key) ?? false;
+  /// The round being asked.
+  var _round = const <_Asked>[];
+  bool _missed = false;
+
+  /// What the learner has done of the card, this visit's answers with it (the
+  /// learner's own may be a moment behind, or there is none).
+  late PracticeMarks _marks =
+      widget.learner?.marksOf(widget.card.key) ?? PracticeMarks.none;
+
+  TopicLevel get _level =>
+      widget.level ?? (widget.help ? TopicLevel.a1 : TopicLevel.a2);
+
+  double get _share =>
+      PracticeRound.share(widget.card.practice, level: _level, marks: _marks);
+
+  /// How much was practised as the card was opened, and before the round
+  /// being asked: the ring never grows under the learner's eyes before the
+  /// end says it.
+  late final double _opened = _share;
+  double _before = 0;
 
   @override
   void initState() {
@@ -138,15 +178,43 @@ class _GrammarCardViewState extends State<GrammarCardView>
     _go++;
     _entered.clear();
     _check.value = 0;
+    _missed = false;
+    _before = _share;
+    final drawn = PracticeRound.draw(
+      widget.card.practice,
+      level: _level,
+      marks: _marks,
+      seed: widget.seed + 7 * _go + 101 * _marks.times,
+    );
+    _round = drawn.isEmpty
+        ? [
+            for (final step in widget.card.exercises)
+              (step: step, mark: null, source: null),
+          ]
+        : [
+            for (final item in drawn)
+              (step: item.step!, mark: item.mark, source: item.info.source),
+          ];
   });
+
+  void _answered(_Asked asked, bool right) {
+    if (!right) _missed = true;
+    if (asked.mark case final mark?) {
+      _marks = _marks.answered(mark, right: right);
+      widget.learner?.answered(widget.card.key, mark, right: right);
+    }
+  }
 
   void _next() {
     if (!mounted || _phase != _Phase.exercises) return;
-    if (_at + 1 < widget.card.exercises.length) {
+    if (_at + 1 < _round.length) {
       setState(() => _at++);
       return;
     }
-    setState(() => _phase = _Phase.done);
+    setState(() {
+      _phase = _Phase.done;
+      _marks = _marks.finished();
+    });
     widget.learner?.practisedNow(widget.card.key);
     widget.onDone();
     if (context.reduceMotion) {
@@ -184,7 +252,6 @@ class _GrammarCardViewState extends State<GrammarCardView>
   Widget _rule(BuildContext context) {
     final card = widget.card;
     final own = widget.learner?.ownExample(card.key);
-    final firstIn = RiseIn.total(3);
     Widget rise(int i, Widget child) =>
         RiseIn(progress: _in, index: i, count: 5, child: child);
     return Column(
@@ -200,10 +267,12 @@ class _GrammarCardViewState extends State<GrammarCardView>
                 help: widget.help,
               ),
             ),
-            if (_wasPractised)
+            if (_opened > 0)
               Padding(
                 padding: const EdgeInsets.only(right: Space.lg),
-                child: PractisedMark(help: widget.help),
+                child: card.practice.isEmpty
+                    ? PractisedMark(help: widget.help)
+                    : PracticeRing(share: _opened),
               ),
           ],
         ),
@@ -218,54 +287,34 @@ class _GrammarCardViewState extends State<GrammarCardView>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                rise(
-                  0,
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      GermanText(
-                        card.ruleDe,
-                        style: context.text.bodyLarge?.copyWith(
-                          color: context.colors.onSurface,
-                          height: 1.4,
-                        ),
-                      ),
-                      if (widget.help && card.ruleEn.isNotEmpty) ...[
-                        const SizedBox(height: Space.xs),
-                        HelpLine(card.ruleEn),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: Space.md),
-                for (final (i, e) in card.examples.indexed)
+                // The sentence first: it shows what the words then say.
+                if (card.scene case final scene?) ...[
                   rise(
-                    i + 1,
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: Space.sm + 2),
-                      // (Drawn by its type's builder in the piece registry.)
-                      child: PieceViews.part(
-                        'grammar.example',
-                        e,
-                        PartScene(
-                          help: widget.help,
-                          play: _begun,
-                          // Each once the one before it is through.
-                          delay:
-                              firstIn +
-                              [
-                                for (final before in card.examples.take(i))
-                                  GrammarExampleView.lengthOf(before),
-                              ].fold(Duration.zero, (a, b) => a + b),
-                        ),
+                    0,
+                    PieceViews.part(
+                      'grammar.scene',
+                      scene,
+                      PartScene(
+                        help: widget.help,
+                        play: _begun,
+                        delay: RiseIn.total(3),
                       ),
                     ),
                   ),
+                  const SizedBox(height: Space.md),
+                  rise(1, _words(context)),
+                ] else ...[
+                  rise(0, _words(context)),
+                  const SizedBox(height: Space.md),
+                  ..._examples(rise),
+                ],
                 if (own != null)
                   rise(
                     3,
                     Padding(
-                      padding: const EdgeInsets.only(top: Space.xs),
+                      padding: EdgeInsets.only(
+                        top: card.scene == null ? Space.xs : Space.md,
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -302,11 +351,59 @@ class _GrammarCardViewState extends State<GrammarCardView>
     );
   }
 
+  /// The rule in words.
+  Widget _words(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      GermanText(
+        widget.card.ruleDe,
+        style: context.text.bodyLarge?.copyWith(
+          color: context.colors.onSurface,
+          height: 1.4,
+        ),
+      ),
+      if (widget.help && widget.card.ruleEn.isNotEmpty) ...[
+        const SizedBox(height: Space.xs),
+        HelpLine(widget.card.ruleEn),
+      ],
+    ],
+  );
+
+  /// A card without a scene: its two examples, each once the one before it
+  /// is through.
+  List<Widget> _examples(Widget Function(int, Widget) rise) {
+    final examples = widget.card.examples;
+    return [
+      for (final (i, e) in examples.indexed)
+        rise(
+          i + 1,
+          Padding(
+            padding: const EdgeInsets.only(bottom: Space.sm + 2),
+            // (Drawn by its type's builder in the piece registry.)
+            child: PieceViews.part(
+              'grammar.example',
+              e,
+              PartScene(
+                help: widget.help,
+                play: _begun,
+                delay:
+                    RiseIn.total(3) +
+                    [
+                      for (final before in examples.take(i))
+                        GrammarExampleView.lengthOf(before),
+                    ].fold(Duration.zero, (a, b) => a + b),
+              ),
+            ),
+          ),
+        ),
+    ];
+  }
+
   // ---- The exercises ---------------------------------------------------------------
 
   Widget _exercise(BuildContext context) {
-    final exercises = widget.card.exercises;
     final at = _at;
+    final asked = _round[at];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -324,12 +421,10 @@ class _GrammarCardViewState extends State<GrammarCardView>
                 ),
               ),
               Semantics(
-                attributedLabel: german(
-                  'Übung ${at + 1} von ${exercises.length}',
-                ),
+                attributedLabel: german('Übung ${at + 1} von ${_round.length}'),
                 child: ProgressDots(
                   marks: [
-                    for (var i = 0; i < exercises.length; i++)
+                    for (var i = 0; i < _round.length; i++)
                       i < at
                           ? StepMark.done
                           : i == at
@@ -343,7 +438,7 @@ class _GrammarCardViewState extends State<GrammarCardView>
         ),
         Expanded(
           child: SingleStepView(
-            step: exercises[at],
+            step: asked.step,
             help: widget.help,
             seed: widget.seed + 31 * at + 7 * _go,
             cues: StepCues(
@@ -354,63 +449,104 @@ class _GrammarCardViewState extends State<GrammarCardView>
                 if (at == _at) _next();
               },
             ),
-            onAnswer: (_) {},
+            onAnswer: (right) => _answered(asked, right),
           ),
         ),
+        // (Its sentence is somebody's: the licence asks for their name.)
+        if (asked.source case final source?)
+          PieceSourceLine(source: source, short: true),
       ],
     );
   }
 
   // ---- Geübt -------------------------------------------------------------------------
 
-  Widget _done(BuildContext context) => Center(
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.all(Space.lg),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          LightRing(
-            progress: _check,
-            color: context.tutorColors.success,
-            reach: 26,
-            child: SizedBox.square(
-              dimension: 72,
-              child: Center(child: TopicCheck(progress: _check, size: 44)),
-            ),
-          ),
-          const SizedBox(height: Space.md),
-          Semantics(
-            liveRegion: true,
-            child: GermanText(
-              GrammarCardView.practised,
-              style: context.text.titleLarge?.copyWith(
-                color: context.colors.onSurface,
+  Widget _done(BuildContext context) {
+    final rounds = widget.card.practice.isNotEmpty;
+    final after = _share;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(Space.lg),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // The ring goes on from where it stood; closed, light leaves it.
+            LightRing(
+              progress: after >= 1 ? _check : kAlwaysDismissedAnimation,
+              color: context.tutorColors.success,
+              reach: 26,
+              child: AnimatedBuilder(
+                animation: _check,
+                builder: (context, child) => rounds
+                    ? PracticeRing(
+                        share:
+                            _before +
+                            (after - _before) *
+                                AppMotion.settle.transform(_check.value),
+                        size: 84,
+                        stroke: 3,
+                        child: child,
+                      )
+                    : SizedBox.square(dimension: 84, child: child),
+                child: Center(child: TopicCheck(progress: _check, size: 40)),
               ),
             ),
-          ),
-          if (widget.help) const HelpLine('Practised'),
-          const SizedBox(height: Space.xs),
-          GermanText(
-            widget.card.titleDe,
-            textAlign: TextAlign.center,
-            style: context.text.bodyMedium?.copyWith(
-              color: context.colors.onSurfaceVariant,
+            const SizedBox(height: Space.md),
+            Semantics(
+              liveRegion: true,
+              child: GermanText(
+                GrammarCardView.practised,
+                style: context.text.titleLarge?.copyWith(
+                  color: context.colors.onSurface,
+                ),
+              ),
             ),
-          ),
-          const SizedBox(height: Space.lg),
-          ContinueButton(onPressed: widget.cues.onNext, text: widget.doneText),
-          TextButton(
-            onPressed: _practise,
-            child: Semantics(
-              attributedLabel: german(GrammarCardView.again),
-              excludeSemantics: true,
-              child: const Text(GrammarCardView.again),
+            if (widget.help) const HelpLine('Practised'),
+            const SizedBox(height: Space.xs),
+            GermanText(
+              widget.card.titleDe,
+              textAlign: TextAlign.center,
+              style: context.text.bodyMedium?.copyWith(
+                color: context.colors.onSurfaceVariant,
+              ),
             ),
-          ),
-        ],
+            if (rounds && _missed) ...[
+              const SizedBox(height: Space.md),
+              GermanText(
+                GrammarCardView.comesBack,
+                textAlign: TextAlign.center,
+                style: context.text.bodyMedium?.copyWith(
+                  color: context.colors.onSurface,
+                ),
+              ),
+              if (widget.help)
+                const HelpLine(
+                  GrammarCardView.comesBackEn,
+                  textAlign: TextAlign.center,
+                ),
+            ],
+            const SizedBox(height: Space.lg),
+            ContinueButton(
+              onPressed: widget.cues.onNext,
+              text: widget.doneText,
+            ),
+            TextButton(
+              onPressed: _practise,
+              child: Semantics(
+                attributedLabel: german(_againText),
+                excludeSemantics: true,
+                child: Text(_againText),
+              ),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
+
+  String get _againText => widget.card.practice.isEmpty
+      ? GrammarCardView.again
+      : GrammarCardView.anotherRound;
 }
 
 /// "geübt": the quiet mark of a grammar card the learner has practised.

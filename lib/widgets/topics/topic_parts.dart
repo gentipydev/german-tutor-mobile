@@ -41,6 +41,17 @@ abstract final class TopicTiming {
   /// wrong one it waits for "Weiter", so the right one can be read.
   static const onAfterRight = Duration(milliseconds: 1100);
 
+  /// A rule shows itself in the answered sentence this long after a right
+  /// answer has turned sage, or (wrong) once the right word is in its place.
+  static const ruleAfter = Duration(milliseconds: 450);
+  static const ruleAfterWrong = Duration(milliseconds: 700);
+
+  /// How long the few words that say why stay before the page goes on by
+  /// itself: as long as it takes to read them. "Weiter" is there meanwhile.
+  static Duration reading(String de, [String en = '']) => Duration(
+    milliseconds: (1300 + 45 * (de.length + en.length)).clamp(1800, 4500),
+  );
+
   /// One step leaves as the next comes.
   static const stepChange = Duration(milliseconds: 300);
 

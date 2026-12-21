@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../data/course_state_repository.dart';
 import '../grammar/grammar.dart';
+import '../grammar/practice.dart';
 import '../learner/learner_profile.dart';
 import '../notebook/notebook_models.dart';
 import '../review/review_session.dart';
@@ -266,13 +267,19 @@ class RulesToday implements TodaySource {
         if (p.status == PatternStatus.active &&
             grammar.has(p.key) &&
             facts.now.difference(p.lastSeenAt) <= recent &&
-            !(facts.cards[CourseStateRepository.grammarKey(p.key)]?.at.isAfter(
-                  p.lastSeenAt,
-                ) ??
-                false))
+            !_practisedSince(facts, p))
           (key: p.key, lastSeen: p.lastSeenAt, occurrences: p.occurrences),
     ]);
     return key == null ? null : TodayGrammar(grammar[key]!);
+  }
+
+  /// Whether the learner has been through a round of [pattern]'s card since
+  /// it last came up.
+  static bool _practisedSince(TodayFacts facts, PracticePattern pattern) {
+    final mark = facts.cards[CourseStateRepository.grammarKey(pattern.key)];
+    return mark != null &&
+        mark.at.isAfter(pattern.lastSeenAt) &&
+        PracticeMarks.fromState(mark.state).practised;
   }
 }
 

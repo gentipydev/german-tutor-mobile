@@ -1,0 +1,228 @@
+// The real delivery (the content repo's `delivery/grammar/`), as a learner
+// meets it: every exercise opens and is answered on a small phone at large
+// text, and every rule is played for a whole round at every level it has.
+//
+// It reads the content repo's checkout beside this one (or DELIVERY, a
+// folder), and is skipped where there is none. A test file per level, so they
+// can run side by side: delivery_a0_test.dart, delivery_a1_test.dart,
+// delivery_a2_test.dart.
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:german_tutor_mobile/grammar/practice.dart';
+import 'package:german_tutor_mobile/pieces/pieces.dart';
+import 'package:german_tutor_mobile/topics/topic_models.dart';
+import 'package:german_tutor_mobile/widgets/grammar/grammar_card_view.dart';
+import 'package:german_tutor_mobile/widgets/topics/single_step.dart';
+import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
+
+import '../course/course_harness.dart';
+import '../topics/topic_harness.dart';
+import 'fake_grammar.dart';
+
+final Directory _folder = Directory(
+  Platform.environment['DELIVERY'] ??
+      '../german-tutor-content/delivery/grammar',
+);
+final Object skipped = _folder.existsSync()
+    ? false
+    : 'the content repo\'s checkout isn\'t beside this one';
+
+/// The delivery's exercises for [level], by their rule: as the backend
+/// serves them in the set `grammar.v2`.
+Map<String, List<PracticeItem>> practiceAt(TopicLevel level) {
+  final out = <String, List<PracticeItem>>{};
+  final file = File('${_folder.path}/grammar-${level.code}.jsonl');
+  for (final line in file.readAsLinesSync()) {
+    final json = jsonDecode(line) as Json;
+    final item = PracticeItem.maybe({
+      ...json['data'] as Json,
+      'id': json['external_id'],
+      'type': json['type'],
+      'v': json['v'],
+      'rev': 1,
+      'level': json['level'],
+      'source': {
+        'attribution': json['attribution'] ?? 'Sprechi',
+        'licence': json['licence'],
+      },
+    });
+    expect(item, isNotNull, reason: line);
+    final rule = (json['tags'] as List)
+        .cast<String>()
+        .firstWhere((t) => t.startsWith('grammar:'))
+        .substring('grammar:'.length);
+    (out[rule] ??= []).add(item!);
+  }
+  return out;
+}
+
+void deliveryTests(TopicLevel level) {
+  final cards = fixtureStages();
+  final help = level != TopicLevel.a2;
+
+  test('every exercise parses, with its sign, for a rule that has a card', () {
+    final all = practiceAt(level);
+    for (final MapEntry(key: rule, value: items) in all.entries) {
+      expect(cards.has(rule), isTrue, reason: rule);
+      expect(items.length, greaterThanOrEqualTo(12), reason: rule);
+      expect({for (final i in items) i.mark}, hasLength(items.length));
+      for (final item in items) {
+        final step = item.step;
+        expect(step, isNotNull, reason: item.info.id);
+        expect(Pieces.ofStep(step!).type, item.kind);
+        // (A sign that didn't fit its sentence would have been left out.)
+        final show = switch (step) {
+          GapStep(:final show) ||
+          BuildStep(:final show) ||
+          ChoiceStep(:final show) => show,
+          ChangeStep(:final to) => to.show,
+          _ => null,
+        };
+        expect(
+          show != null,
+          const {
+            'gap',
+            'build',
+            'choice',
+            'grammar.change',
+          }.contains(item.kind),
+          reason: item.info.id,
+        );
+      }
+    }
+  }, skip: skipped);
+
+  testWidgets('every exercise fits a small phone at large text, open and '
+      'answered', (tester) async {
+    var n = 0;
+    for (final items in practiceAt(level).values) {
+      for (final item in items) {
+        final step = item.step!;
+        final log = StepRecorder();
+        await show(
+          tester,
+          page(
+            SingleStepView(
+              key: ValueKey(item.info.id),
+              step: step,
+              help: help,
+              seed: n,
+              cues: log.cues,
+              onAnswer: (right) => log.answer(0, right),
+            ),
+          ),
+          textScale: 1.6,
+          size: const Size(320, 568),
+          reduceMotion: true,
+        );
+        await tester.pump();
+        expect(tester.takeException(), isNull, reason: item.info.id);
+        await answerAtOnce(tester, step, wrong: n % 3 == 0);
+        expect(tester.takeException(), isNull, reason: item.info.id);
+        expect(log.answers, {0: n % 3 != 0}, reason: item.info.id);
+        n++;
+      }
+    }
+    await tester.pumpWidget(const SizedBox());
+    await frames(tester, 200);
+  }, skip: skipped != false);
+
+  testWidgets(
+    'a whole round of every rule',
+    (tester) async {
+      for (final MapEntry(key: rule, value: items) in practiceAt(
+        level,
+      ).entries) {
+        final card = cards[rule]!;
+        final who = FakeGrammarLearner();
+        final log = <String>[];
+        await show(
+          tester,
+          page(
+            GrammarCardView(
+              key: ValueKey(rule),
+              card: card.practising(items),
+              help: help,
+              level: level,
+              seed: rule.length,
+              learner: who,
+              cues: StepCues.alone(onNext: () => log.add('next')),
+              onDone: () => log.add('done'),
+            ),
+          ),
+        );
+        await until(tester, find.text('Üben'));
+        await tester.tap(find.text('Üben'));
+        await tester.pump();
+        final asked = await playRound(tester, wrong: {1});
+        expect(asked, hasLength(6), reason: rule);
+        expect(log, ['done'], reason: rule);
+        expect(who.marksOf(rule).right, hasLength(5), reason: rule);
+        expect(who.marksOf(rule).missed, hasLength(1), reason: rule);
+        expect(tester.takeException(), isNull, reason: rule);
+        await tester.pumpWidget(const SizedBox());
+        await frames(tester, 300);
+      }
+    },
+    skip: skipped != false,
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
+}
+
+/// Answers [step] with reduce motion on: everything stands at once.
+Future<void> answerAtOnce(
+  WidgetTester tester,
+  TopicStep step, {
+  required bool wrong,
+}) async {
+  Future<void> tap(Finder finder) async {
+    await tester.ensureVisible(finder.first);
+    await tester.tap(finder.hitTestable().first);
+    await tester.pump();
+  }
+
+  switch (step) {
+    case GapStep(:final options):
+      await tap(cardOf(options[wrong ? 1 : 0]));
+    case ArticleStep(:final article):
+      await tap(
+        cardOf(
+          wrong
+              ? const ['der', 'die', 'das'].firstWhere((a) => a != article)
+              : article,
+        ),
+      );
+    case BuildStep(:final tiles):
+      for (final tile in wrong ? tiles.reversed : tiles) {
+        await tap(cardOf(tile));
+      }
+    case ChoiceStep(:final options):
+      await tap(replyOf(options[wrong ? 1 : 0]));
+    case SortStep(:final items, :final columns):
+      for (var n = 0; n < items.length; n++) {
+        final now = items.firstWhere((i) => i.de == sortedNow(tester));
+        final c = wrong && n == 0
+            ? (now.column + 1) % columns.length
+            : now.column;
+        await tap(find.byKey(ValueKey('column-$c')));
+      }
+    case EndingsStep(:final rows, :final offer):
+      for (final (n, row) in rows.indexed) {
+        final i = offer.indexOf(row.ending);
+        final pick = wrong && n == 0 ? (i + 1) % offer.length : i;
+        await tap(find.byKey(ValueKey('ending-$pick')));
+      }
+    case ChangeStep(:final from, :final tap):
+      final id = wrong ? from.words.firstWhere((w) => w.id != tap).id : tap;
+      final word = find.byKey(ValueKey('change-$id'));
+      await tester.ensureVisible(word);
+      await tester.tap(word);
+      await tester.pump();
+    default:
+      fail('not an exercise of a card: $step');
+  }
+  await frames(tester, 900);
+}

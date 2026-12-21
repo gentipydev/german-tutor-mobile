@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:german_tutor_mobile/grammar/grammar.dart';
 import 'package:german_tutor_mobile/grammar/grammar_learner.dart';
+import 'package:german_tutor_mobile/grammar/practice.dart';
 
 /// The set `grammar` as the backend serves it (written by the backend's
 /// scripts/grammar_app_data.py).
@@ -17,13 +18,33 @@ GrammarSet fixtureGrammar() {
   ]);
 }
 
+/// The set `grammar.v2` as the backend serves it: every card with its scene,
+/// and practice for eight of them (the catalog's sample delivery; written by
+/// the backend's `scripts/pieces.py app-data`).
+GrammarSet fixtureStages() {
+  final json = jsonDecode(
+    File('test/pieces/grammar_v2.json').readAsStringSync(),
+  ) as Map<String, dynamic>;
+  return GrammarSet.fromItems('${json['version']}', [
+    for (final c in json['cards'] as List) c as Map<String, dynamic>,
+  ]);
+}
+
 /// A learner with these examples and marks, for tests.
 class FakeGrammarLearner implements GrammarLearner {
-  FakeGrammarLearner({this.own = const {}, Set<String> done = const {}})
-    : done = {...done};
+  FakeGrammarLearner({
+    this.own = const {},
+    Set<String> done = const {},
+    Map<String, PracticeMarks> marks = const {},
+  }) : marks = {
+         for (final key in done) key: const PracticeMarks(times: 1),
+         ...marks,
+       };
 
   final Map<String, OwnExample> own;
-  final Set<String> done;
+
+  /// What they have done of each card.
+  final Map<String, PracticeMarks> marks;
 
   /// Every time a card was practised, in order.
   final practisedCards = <String>[];
@@ -31,12 +52,24 @@ class FakeGrammarLearner implements GrammarLearner {
   @override
   OwnExample? ownExample(String pattern) => own[pattern];
 
+  /// Every answer, in order: the exercise's mark, and whether it was right.
+  final answers = <(String, bool)>[];
+
   @override
-  bool practised(String pattern) => done.contains(pattern);
+  bool practised(String pattern) => marksOf(pattern).practised;
+
+  @override
+  PracticeMarks marksOf(String pattern) => marks[pattern] ?? PracticeMarks.none;
+
+  @override
+  void answered(String pattern, String mark, {required bool right}) {
+    answers.add((mark, right));
+    marks[pattern] = marksOf(pattern).answered(mark, right: right);
+  }
 
   @override
   void practisedNow(String pattern) {
     practisedCards.add(pattern);
-    done.add(pattern);
+    marks[pattern] = marksOf(pattern).finished();
   }
 }

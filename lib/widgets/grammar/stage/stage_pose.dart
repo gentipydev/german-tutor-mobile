@@ -4,9 +4,9 @@ import 'package:flutter/animation.dart';
 import 'package:flutter/painting.dart';
 
 import '../../../grammar/scene.dart';
+import '../../../grammar/word_change.dart';
 import '../../../theme/app_tokens.dart';
 import 'stage_layout.dart';
-import 'word_change.dart';
 
 /// Letters of a word on the stage: where, how much of them shows, and how far
 /// they have taken the ink of the mark behind them.
@@ -66,6 +66,51 @@ abstract final class StageTiming {
   /// How far the sign is, 0–1, at [t] of a change.
   static double signAt(double t) =>
       ((t - signFrom) / (1 - signFrom)).clamp(0.0, 1.0);
+}
+
+/// A word a sign is about, over a sentence that others draw: the boxes of
+/// its letters that light, and [box] around them, from which its line hangs.
+/// [marked]: whether a soft mark comes up behind them (a word that stands in
+/// a card has its colour there already).
+typedef SignedWord = ({List<Rect> lit, Rect box, int line, bool marked});
+
+/// When what of a sign shows, as its own time runs 0 to 1.
+extension SignTiming on RuleShow {
+  /// When the [n]th word lights: a range of the sign's own time.
+  (double, double) _when(int n) {
+    final count = words.length;
+    switch (sign) {
+      case RuleSign.link || RuleSign.bracket:
+        // The word it starts from, then the line, then what it leads to.
+        if (n == 0) return (0, 0.35);
+        final step = 0.2 / math.max(1, count - 1);
+        final from = 0.6 + step * (n - 1);
+        return (from, math.min(1, from + 0.4));
+      case RuleSign.light || RuleSign.article || RuleSign.place:
+        final from = 0.55 * n / count;
+        return (from, math.min(1, from + 0.45));
+    }
+  }
+
+  /// How far the [n]th word has lit at [t], 0–1.
+  double litAt(int n, double t) {
+    final (from, to) = _when(n);
+    return Interval(
+      from,
+      to,
+      curve: AppMotion.settle,
+    ).transform(t.clamp(0.0, 1.0)).clamp(0.0, 1.0);
+  }
+
+  /// A word that decides is marked a little softer than what it decides.
+  double strengthOf(int n) => sign == RuleSign.link && n == 0 ? 0.6 : 1;
+
+  /// How far a sign's lines are drawn at [t], 0–1.
+  static double drawnAt(double t) => const Interval(
+    0.12,
+    0.8,
+    curve: Curves.easeInOutCubic,
+  ).transform(t.clamp(0.0, 1.0));
 }
 
 /// Everything on the stage at one moment between two states: pure geometry,
@@ -209,10 +254,10 @@ class StagePose {
     }
     return StagePose._(
       letters,
-      [
+      _joined([
         if (then != null && go < 1) ...then.leaving(now, go),
         ...now.marks(sign, then, travel),
-      ],
+      ]),
       [
         if (then != null && go < 1) ...then.linesLeaving(now, go),
         ...now.lines(sign, then),
@@ -224,9 +269,101 @@ class StagePose {
     );
   }
 
+  /// Only the sign of [show] at [t] of its own time, over a sentence that
+  /// others draw, whose [words] stand where they say. A line that has to go
+  /// over a line's end runs out at [right] and comes in again at [left].
+  factory StagePose.over(
+    RuleShow show,
+    List<SignedWord> words,
+    double t, {
+    required double left,
+    required double right,
+  }) {
+    assert(words.length == show.words.length);
+    final marks = <PosedMark>[], tags = <PosedTag>[];
+    for (final (n, w) in words.indexed) {
+      final lit = show.litAt(n, t);
+      if (lit <= 0) continue;
+      if (w.marked) {
+        for (final box in w.lit) {
+          marks.add((
+            rect: box,
+            strength: lit * show.strengthOf(n),
+            article: show.words[n].article,
+            before: null,
+            turn: 1,
+          ));
+        }
+      }
+      if (show.words[n].tag case final tag?) {
+        tags.add((
+          text: tag,
+          at: w.box.bottomCenter + Offset(0, 2 + 4 * (1 - lit)),
+          opacity: lit,
+        ));
+      }
+    }
+    final drawn = SignTiming.drawnAt(t);
+    PosedLine line(Path path) => (
+      path: path,
+      drawn: drawn,
+      opacity: 1,
+      points: show.sign == RuleSign.link,
+    );
+    return StagePose._(const [], marks, [
+      if (drawn > 0)
+        if (show.sign == RuleSign.link)
+          for (final to in words.skip(1))
+            line(
+              RuleLines.link(
+                words.first.box,
+                to.box,
+                sameLine: words.first.line == to.line,
+              ),
+            )
+        else if (show.sign == RuleSign.bracket)
+          line(
+            RuleLines.bracket(
+              words.first.box,
+              words.last.box,
+              sameLine: words.first.line == words.last.line,
+              left: left,
+              right: right,
+            ),
+          ),
+    ], tags);
+  }
+
+  /// The marks of a word's parts, side by side ("an" and "rufen"), as one.
+  static List<PosedMark> _joined(List<PosedMark> marks) {
+    final out = <PosedMark>[];
+    for (final m in marks) {
+      final last = out.lastOrNull;
+      if (last != null &&
+          (last.rect.right - m.rect.left).abs() < 0.5 &&
+          (last.rect.top - m.rect.top).abs() < 0.5 &&
+          last.article == m.article &&
+          last.before == m.before &&
+          (last.strength - m.strength).abs() < 0.01) {
+        out.last = (
+          rect: last.rect.expandToInclude(m.rect),
+          strength: m.strength,
+          article: m.article,
+          before: m.before,
+          turn: m.turn,
+        );
+      } else {
+        out.add(m);
+      }
+    }
+    return out;
+  }
+
   /// Where each word of [b] is at [t] of the way from [a]: straight over
   /// when it only makes room, in an arc when it trades places: over the
-  /// others on its way to the front, under them on its way back.
+  /// others on its way to the front, under them on its way back. (One that
+  /// others pass on both sides, and that keeps its place among them, goes
+  /// straight: "spiele" in "Ich spiele heute", "Heute spiele ich".)
   static Map<String, Offset> placesAt(PlacedFrame a, PlacedFrame b, double t) {
     final p = t >= 1 ? 1.0 : StageTiming.travel(t);
     final out = <String, Offset>{};
@@ -261,15 +398,18 @@ class StagePose {
   static bool trades(PlacedFrame a, PlacedFrame b) =>
       b.words.any((w) => a[w.id] != null && _trades(w.id, a, b));
 
-  /// Whether word [id] passes another one on its way.
+  /// Whether word [id] passes others on its way, more on one side than on
+  /// the other: it trades places.
   static bool _trades(String id, PlacedFrame a, PlacedFrame b) {
     final ia = a.indexOf(id), ib = b.indexOf(id);
+    var passed = 0;
     for (final other in b.words) {
       final ja = a.indexOf(other.id);
       if (other.id == id || ja < 0) continue;
-      if ((ja < ia) != (b.indexOf(other.id) < ib)) return true;
+      final before = ja < ia;
+      if (before != (b.indexOf(other.id) < ib)) passed += before ? 1 : -1;
     }
-    return false;
+    return passed != 0;
   }
 
   static double _lerp(double a, double b, double t) => a + (b - a) * t;
@@ -354,30 +494,7 @@ class _Signs {
 
   List<({int from, int to})> _rangesOf(String id) => _byId[id]?.$3 ?? const [];
 
-  /// When the [n]th word lights: a range of the sign's own time.
-  (double, double) _when(int n) {
-    final count = show!.words.length;
-    switch (show!.sign) {
-      case RuleSign.link || RuleSign.bracket:
-        // The word it starts from, then the line, then what it leads to.
-        if (n == 0) return (0, 0.35);
-        final step = 0.2 / math.max(1, count - 1);
-        final from = 0.6 + step * (n - 1);
-        return (from, math.min(1, from + 0.4));
-      case RuleSign.light || RuleSign.article || RuleSign.place:
-        final from = 0.55 * n / count;
-        return (from, math.min(1, from + 0.45));
-    }
-  }
-
-  double _progress(int n, double sign) {
-    final (from, to) = _when(n);
-    return Interval(
-      from,
-      to,
-      curve: AppMotion.settle,
-    ).transform(sign.clamp(0.0, 1.0)).clamp(0.0, 1.0);
-  }
+  double _progress(int n, double sign) => show!.litAt(n, sign);
 
   /// Whether word [id] was marked before in the same way: its mark stays and
   /// moves with it, instead of going and coming.
@@ -412,8 +529,7 @@ class _Signs {
 
   Offset _placeOf(String id) => places[id] ?? frame[id]!.rect.topLeft;
 
-  /// A word that decides is marked a little softer than what it decides.
-  double _strength(int n) => show!.sign == RuleSign.link && n == 0 ? 0.6 : 1;
+  double _strength(int n) => show!.strengthOf(n);
 
   List<PosedMark> marks(double sign, _Signs? then, double travel) {
     final out = <PosedMark>[];
@@ -509,13 +625,7 @@ class _Signs {
   }
 
   List<PosedLine> lines(double sign, _Signs? then) {
-    final drawn = _sameBracket(then)
-        ? 1.0
-        : const Interval(
-            0.12,
-            0.8,
-            curve: Curves.easeInOutCubic,
-          ).transform(sign.clamp(0.0, 1.0));
+    final drawn = _sameBracket(then) ? 1.0 : SignTiming.drawnAt(sign);
     if (drawn <= 0) return const [];
     return [
       for (final path in _paths())

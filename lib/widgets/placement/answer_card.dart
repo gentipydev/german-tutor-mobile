@@ -59,6 +59,7 @@ class PlacementCard extends StatefulWidget {
     this.seated = false,
     this.ring,
     this.onPress,
+    this.article,
   });
 
   /// "Weiß nicht" when null.
@@ -82,6 +83,10 @@ class PlacementCard extends StatefulWidget {
 
   /// A finger came down on it (true) or left it (false).
   final ValueChanged<bool>? onPress;
+
+  /// der, die or das: it takes that article's colour (its rule shows itself
+  /// in the answered sentence). Null: [look]'s colours.
+  final String? article;
 
   bool get unsure => option == null;
 
@@ -150,6 +155,16 @@ class PlacementCard extends StatefulWidget {
     }
   }
 
+  /// The same for one in the colour of [article] (the notebook's and the
+  /// words' soft fills).
+  static ({Color fill, Color edge, double edgeWidth, Color ink}) articleColors(
+    String article,
+    TutorColors tutor,
+  ) {
+    final (:fill, :ink, :edge) = tutor.ofArticle(article);
+    return (fill: fill, edge: edge, edgeWidth: Hairline.state, ink: ink);
+  }
+
   @override
   State<PlacementCard> createState() => _PlacementCardState();
 }
@@ -168,11 +183,14 @@ class _PlacementCardState extends State<PlacementCard> {
   Widget build(BuildContext context) {
     final scheme = context.colors;
     final tutor = context.tutorColors;
-    final colors = PlacementCard.colorsFor(
-      widget.look,
-      scheme: scheme,
-      tutor: tutor,
-    );
+    final colors = switch (widget.article) {
+      final article? => PlacementCard.articleColors(article, tutor),
+      null => PlacementCard.colorsFor(
+        widget.look,
+        scheme: scheme,
+        tutor: tutor,
+      ),
+    };
     final ink = widget.unsure && widget.look != CardLook.chosen
         ? scheme.onSurfaceVariant
         : colors.ink;

@@ -10,6 +10,7 @@ import 'package:german_tutor_mobile/data/app_data.dart';
 import 'package:german_tutor_mobile/data/course_state_repository.dart';
 import 'package:german_tutor_mobile/data/db/app_database.dart';
 import 'package:german_tutor_mobile/grammar/grammar.dart';
+import 'package:german_tutor_mobile/grammar/practice.dart';
 import 'package:german_tutor_mobile/topics/topic_store.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
@@ -98,6 +99,35 @@ void main() {
       '2026-12-16': (300, 0),
       '2026-12-17': (120, 60),
     });
+  });
+
+  test('a round\'s answers are kept as they come; it counts once it is '
+      'finished, and goes out then', () async {
+    final mine = phone().courseStateFor('mia');
+    await mine.warm();
+    mine
+      ..answered('case.accusative', 'aaaaaa', right: true)
+      ..answered('case.accusative', 'bbbbbb', right: false);
+    // (Known at once, without a pause between.)
+    expect(
+      mine.marksOf('case.accusative'),
+      const PracticeMarks(right: {'aaaaaa'}, missed: {'bbbbbb'}),
+    );
+    expect(mine.practised('case.accusative'), isFalse);
+    await idle();
+    expect(backend.writes, isEmpty);
+    mine
+      ..answered('case.accusative', 'bbbbbb', right: true)
+      ..practisedNow('case.accusative');
+    expect(mine.practised('case.accusative'), isTrue);
+    await idle();
+    expect(backend.writes, ['POST /v1/me/course/cards']);
+    final second = phone().courseStateFor('mia');
+    await second.refresh();
+    expect(
+      second.marksOf('case.accusative'),
+      const PracticeMarks(times: 1, right: {'aaaaaa', 'bbbbbb'}),
+    );
   });
 
   test('two phones: a card\'s later edit wins, a day keeps its most', () async {
@@ -240,7 +270,7 @@ void main() {
         );
         data.noteManifest({'grammar': backend.grammarSet['version']});
         await idle();
-        expect(GrammarSet.current.cards, hasLength(26));
+        expect(GrammarSet.current.cards, hasLength(36));
         expect(store.topicOf('baecker')!.stations, contains(Station.grammar));
         // A unit nothing fits has none.
         expect(
@@ -260,10 +290,83 @@ void main() {
         final next = TopicStore(data.topicsFor('mia'), ownerId: 'mia')
           ..setCourse(true);
         await next.load();
-        expect(GrammarSet.current.cards, hasLength(26));
+        expect(GrammarSet.current.cards, hasLength(36));
         next.dispose();
       },
     );
+
+    test('with their scenes and practice, once the backend has them', () async {
+      backend.grammarStages = true;
+      final data = phone();
+      final store = TopicStore(data.topicsFor('mia'), ownerId: 'mia')
+        ..setCourse(true);
+      await store.load();
+      data.noteManifest({
+        'grammar': backend.grammarSet['version'],
+        'grammar.v2': backend.grammarSetV2['version'],
+      });
+      await idle();
+      expect(GrammarSet.current.version, backend.grammarSetV2['version']);
+      expect(GrammarSet.current.plays, isTrue);
+      expect(GrammarSet.current['gender.noun']!.practice, hasLength(3));
+      // Asked for once, and the set before it not at all.
+      expect(
+        [
+          for (final r in backend.requests)
+            if (r.url.path == '/v1/content/grammar') r.url.query,
+        ],
+        ['v=2'],
+      );
+      store.dispose();
+      GrammarSet.current = GrammarSet.none;
+      backend.reachable = false;
+      final next = TopicStore(data.topicsFor('mia'), ownerId: 'mia')
+        ..setCourse(true);
+      await next.load();
+      expect(GrammarSet.current.plays, isTrue);
+      next.dispose();
+    });
+
+    test('what the phone kept of the set before shows until the newer one is '
+        'here, and that stays when the backend goes back', () async {
+      final before = backend.grammarSet['version'],
+          newer = backend.grammarSetV2['version'];
+      final data = phone();
+      final store = TopicStore(data.topicsFor('mia'), ownerId: 'mia')
+        ..setCourse(true);
+      await store.load();
+      data.noteManifest({'grammar': before});
+      await idle();
+      expect(GrammarSet.current.version, before);
+      expect(GrammarSet.current.plays, isFalse);
+      // The newer one is named, but can't be fetched yet: the old one stands.
+      backend.reachable = false;
+      data.noteManifest({'grammar.v2': newer});
+      await idle();
+      expect(GrammarSet.current.version, before);
+      backend
+        ..reachable = true
+        ..grammarStages = true;
+      await store.load();
+      await idle();
+      expect(GrammarSet.current.version, newer);
+      store.dispose();
+      // An app start later the backend doesn't name it any more.
+      GrammarSet.current = GrammarSet.none;
+      backend.grammarStages = false;
+      data.manifest.remove('grammar.v2');
+      final asked = backend.requests.length;
+      final next = TopicStore(data.topicsFor('mia'), ownerId: 'mia')
+        ..setCourse(true);
+      await next.load();
+      await idle();
+      expect(GrammarSet.current.version, newer);
+      expect(
+        backend.requests.skip(asked).map((r) => r.url.path),
+        isNot(contains('/v1/content/grammar')),
+      );
+      next.dispose();
+    });
 
     test('an older backend: no Grammatik, and nothing asked for', () async {
       backend = FakeBackend();

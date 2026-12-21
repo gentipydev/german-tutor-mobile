@@ -26,9 +26,8 @@ class StageColors {
       onMark: scheme.onPrimaryContainer,
       line: scheme.primary,
       articles: {
-        'der': (tutor.articleDer, tutor.onArticleDer),
-        'die': (tutor.articleDie, tutor.onArticleDie),
-        'das': (tutor.articleDas, tutor.onArticleDas),
+        for (final a in const ['der', 'die', 'das'])
+          a: (tutor.ofArticle(a).fill, tutor.ofArticle(a).ink),
       },
     );
   }
@@ -37,6 +36,15 @@ class StageColors {
 
   /// Each article's fill and ink.
   final Map<String, (Color, Color)> articles;
+
+  /// The same with the words in [ink].
+  StageColors withInk(Color ink) => StageColors(
+    ink: ink,
+    mark: mark,
+    onMark: onMark,
+    line: line,
+    articles: articles,
+  );
 
   Color fillOf(String? article) => articles[article]?.$1 ?? mark;
   Color inkOf(String? article) => articles[article]?.$2 ?? onMark;

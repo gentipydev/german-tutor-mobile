@@ -36,7 +36,8 @@ void main() {
   test('every type version drawn has its parser and its widget', () {
     final names = [for (final piece in Pieces.all) piece.name];
     expect(names.toSet().length, names.length, reason: 'each once');
-    // A step of a topic has a page; a part of a grammar card its own widget.
+    // A step of a topic, or an exercise of a grammar card, has a page; what
+    // else a grammar card is made of its own widget.
     expect(PieceViews.all.keys.toSet(), {
       for (final p in Pieces.all)
         if (p.isStep) p.name,
@@ -46,7 +47,7 @@ void main() {
         if (!p.isStep) p.name,
     });
     expect(PieceViews.parts.keys, ['grammar.example@1', 'grammar.scene@1']);
-    expect(Pieces.all, hasLength(17));
+    expect(Pieces.all, hasLength(20));
     expect(Pieces.all.every((p) => p.v == 1), isTrue);
     // What can be asked on a page of its own (a grammar card, the review).
     expect(PieceViews.single.keys.toSet(), {
@@ -57,7 +58,24 @@ void main() {
       'hear_pick@1',
       'hear_build@1',
       'hear_word@1',
+      'grammar.sort@1',
+      'grammar.endings@1',
+      'grammar.change@1',
     });
+    // What a card's practice can be of: each has a page of its own, and asks
+    // one thing.
+    expect(Pieces.exercises, {
+      'gap',
+      'build',
+      'article',
+      'choice',
+      'grammar.sort',
+      'grammar.endings',
+      'grammar.change',
+    });
+    for (final type in Pieces.exercises) {
+      expect(PieceViews.single, contains('$type@1'));
+    }
   });
 
   test('X-Pieces lists them, sorted, as type@v', () {
@@ -65,7 +83,8 @@ void main() {
     expect(
       Pieces.header,
       'argue@1,article@1,build@1,choice@1,dialogue@1,expressions@1,gap@1,'
-      'grammar.example@1,grammar.scene@1,grammar@1,hear_build@1,hear_pick@1,hear_word@1,'
+      'grammar.change@1,grammar.endings@1,grammar.example@1,grammar.scene@1,'
+      'grammar.sort@1,grammar@1,hear_build@1,hear_pick@1,hear_word@1,'
       'listen@1,match@1,reading@1,words@1',
     );
   });
@@ -79,9 +98,27 @@ void main() {
       'hear_word',
       'grammar',
     });
-    // (A card's example is no step: it is no kind a topic shows.)
+    // (A card's example is no step, and its own exercises are no topic's:
+    // they are no kinds a topic shows.)
     expect(TopicStep.shown, hasLength(15));
     expect(TopicStep.shows('grammar.example'), isFalse);
+    expect(TopicStep.shows('grammar.sort'), isFalse);
+    expect(
+      TopicStep.maybe({
+        'kind': 'grammar.sort',
+        'prompt': 'der oder die?',
+        'en': 'der or die?',
+        'columns': [
+          {'de': 'der'},
+          {'de': 'die'},
+        ],
+        'items': [
+          for (final (i, w) in ['Tag', 'Uhr', 'Tee', 'Tür'].indexed)
+            {'de': w, 'column': i % 2},
+        ],
+      }),
+      isNull,
+    );
     for (final piece in Pieces.all) {
       expect(Station.ofKind(piece.type), piece.station, reason: piece.name);
       expect(piece.scored, piece.count != PieceCount.none);
@@ -233,6 +270,26 @@ void main() {
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  test('in fewer words under every exercise of a card', () {
+    String short(String attribution, String licence) => PieceSourceLine(
+      source: (attribution: attribution, licence: licence),
+      short: true,
+    ).text;
+    expect(
+      short(
+        'Tatoeba (tatoeba.org): maaster, rul · Wiktionary '
+            '(de.wiktionary.org, en.wiktionary.org)',
+        'CC-BY-SA-4.0',
+      ),
+      'Quelle: tatoeba.org: maaster, rul · de.wiktionary.org · CC BY-SA 4.0',
+    );
+    expect(
+      short('Tatoeba (tatoeba.org): CK', 'CC-BY-2.0-FR'),
+      'Quelle: tatoeba.org: CK · CC BY 2.0 FR',
+    );
+    expect(short('Somebody', 'CC0-1.0'), 'Quelle: Somebody · CC0 1.0');
   });
 
   test('every request tells the backend what the app draws', () async {

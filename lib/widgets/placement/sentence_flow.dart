@@ -32,6 +32,7 @@ class SentenceFlow {
     required this.slotHeight,
     required this.textHeight,
     required this.maxWidth,
+    required this.under,
   }) {
     final widest = cardWidths.reduce(math.max);
     if (kind == PlacementKind.gap) {
@@ -53,6 +54,7 @@ class SentenceFlow {
     required TextTheme text,
     required TextScaler scaler,
     required double screenWidth,
+    double under = 0,
   }) {
     assert(item.sentence != null);
     final style = PlacementMetrics.sentenceStyle(text);
@@ -120,6 +122,7 @@ class SentenceFlow {
       maxWidth:
           PlacementMetrics.sentenceMaxWidth(screenWidth) -
           PlacementMetrics.sentencePadding.horizontal,
+      under: under,
     );
   }
 
@@ -152,6 +155,12 @@ class SentenceFlow {
 
   /// The widest a line may get.
   final double maxWidth;
+
+  /// Room kept under each line, for what a rule's sign draws there once the
+  /// sentence is answered (a grammar card's exercises, 2026-12-21); under the
+  /// last one less, the paper's own edge being there.
+  final double under;
+  static const _underLast = 6.0;
 
   /// A gap item's lines: the unit each starts with.
   List<int>? _breaks;
@@ -256,6 +265,7 @@ class SentenceFlow {
         }
       }
       top += height;
+      top += l + 1 < starts.length ? under : math.max(0, under - _underLast);
     }
     return SentenceLayout(
       size: Size(
@@ -267,6 +277,28 @@ class SentenceFlow {
       lineOf: lineOf,
     );
   }
+
+  /// The sentence's letters as they stand in [laid], from its first to its
+  /// last: its own words, and in its slots the cards with [fills] on them.
+  List<FlowRun> runs(SentenceLayout laid, List<String> fills) => [
+    for (final (i, unit) in _units.indexed)
+      for (final (n, part) in unit.indexed)
+        if (part.slot case final slot?)
+          FlowRun(
+            fills[slot],
+            laid.slots[slot],
+            line: laid.lineOf[i],
+            glued: n > 0,
+            card: true,
+          )
+        else
+          FlowRun(
+            words[part.word!],
+            laid.words[part.word!],
+            line: laid.lineOf[i],
+            glued: n > 0,
+          ),
+  ];
 
   /// Every filling a build item can be in: its tiles go into the slots from
   /// the first on, in any order.
@@ -310,6 +342,26 @@ class SentenceLayout {
 
   /// The line each unit is on.
   final List<int> lineOf;
+}
+
+/// Letters of a sentence where they stand: a word of its own, or a [card] in
+/// one of its slots.
+class FlowRun {
+  const FlowRun(
+    this.text,
+    this.rect, {
+    required this.line,
+    required this.glued,
+    this.card = false,
+  });
+
+  final String text;
+  final Rect rect;
+  final int line;
+
+  /// Written straight after the run before it, without a space.
+  final bool glued;
+  final bool card;
 }
 
 class _Part {

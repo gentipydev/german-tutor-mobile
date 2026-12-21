@@ -607,6 +607,7 @@ class _TrainingViewState extends State<TrainingView>
         tutor: widget.tutorId,
         mission: _detail.topic.course?.mission,
         grammar: widget.grammar,
+        level: _detail.topic.level,
         onAnswer: (q, right) => _answer(i, q, right),
         onDone: () => _heard(i),
       ),
