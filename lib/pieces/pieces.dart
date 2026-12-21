@@ -431,10 +431,16 @@ abstract final class Pieces {
       if (piece.ofCourse) piece.type,
   });
 
-  /// What `X-Pieces` says: every type version drawn, sorted, `type@v`
-  /// joined by commas.
+  /// What this app reads beside pieces, said in the same header: that it
+  /// follows the grammar path (2026-12-21). The backend then sends the path,
+  /// the stricter "Geschafft" and how far each rule is; an app that doesn't
+  /// say so gets what it always got.
+  static const reads = ['grammar_path@1'];
+
+  /// What `X-Pieces` says: every type version drawn and what else the app
+  /// [reads], sorted, `type@v` joined by commas.
   static final String header = () {
-    final names = [for (final piece in all) piece.name]..sort();
+    final names = [for (final piece in all) piece.name, ...reads]..sort();
     return names.join(',');
   }();
 

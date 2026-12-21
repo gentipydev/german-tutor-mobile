@@ -430,7 +430,8 @@ class SaidAndCorrect extends StatelessWidget {
   }
 }
 
-/// Three dots for clean conversations in a row, and how many are left.
+/// Three dots, and what is left: a dot for each day it was used right (A0 to
+/// A2: [Mastery]), else for each clean conversation in a row.
 class _Progress extends StatelessWidget {
   const _Progress({
     required this.pattern,
@@ -442,16 +443,34 @@ class _Progress extends StatelessWidget {
   final bool help;
   final Color ink;
 
-  @override
-  Widget build(BuildContext context) {
+  /// How many dots, how many of them full, and what is left in words.
+  ({int all, int done, String de, String en}) get _so {
+    if (pattern.mastery case final mastery?) {
+      final (:de, :en) = mastery.left;
+      return (
+        all: mastery.daysNeeded,
+        done: mastery.days.clamp(0, mastery.daysNeeded),
+        de: de,
+        en: en,
+      );
+    }
     const all = PracticePattern.cleanToMaster;
     final done = pattern.cleanSessions.clamp(0, all);
     final left = all - done;
+    return (
+      all: all,
+      done: done,
+      de: 'noch $left ${left == 1 ? 'Gespräch' : 'Gespräche'} bis Geschafft',
+      en: '$left more ${left == 1 ? 'conversation' : 'conversations'} to Mastered',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final (:all, :done, :de, :en) = _so;
     final dot = context.tutorColors.improving;
     return Semantics(
-      attributedLabel: german(
-        'noch $left ${left == 1 ? 'Gespräch' : 'Gespräche'} bis Geschafft',
-      ),
+      attributedLabel: german(de),
       excludeSemantics: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -473,7 +492,7 @@ class _Progress extends StatelessWidget {
               const SizedBox(width: Space.xs),
               Flexible(
                 child: Text(
-                  'noch $left ${left == 1 ? 'Gespräch' : 'Gespräche'} bis Geschafft',
+                  de,
                   style: context.text.bodySmall?.copyWith(color: ink),
                 ),
               ),
@@ -481,7 +500,7 @@ class _Progress extends StatelessWidget {
           ),
           if (help)
             Text(
-              '$left more ${left == 1 ? 'conversation' : 'conversations'} to Mastered',
+              en,
               style: context.text.bodySmall?.copyWith(
                 color: ink.withValues(alpha: 0.78),
               ),

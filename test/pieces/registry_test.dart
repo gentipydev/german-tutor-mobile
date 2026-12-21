@@ -78,13 +78,15 @@ void main() {
     }
   });
 
-  test('X-Pieces lists them, sorted, as type@v', () {
+  test('X-Pieces lists them, sorted, as type@v, and that the app follows the '
+      'grammar path', () {
     expect(Pieces.headerName, 'X-Pieces');
     expect(
       Pieces.header,
       'argue@1,article@1,build@1,choice@1,dialogue@1,expressions@1,gap@1,'
       'grammar.change@1,grammar.endings@1,grammar.example@1,grammar.scene@1,'
-      'grammar.sort@1,grammar@1,hear_build@1,hear_pick@1,hear_word@1,'
+      'grammar.sort@1,grammar@1,grammar_path@1,hear_build@1,hear_pick@1,'
+      'hear_word@1,'
       'listen@1,match@1,reading@1,words@1',
     );
   });

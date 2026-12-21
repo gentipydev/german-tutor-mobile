@@ -297,6 +297,58 @@ class PracticeExample {
   final String said, correct;
 }
 
+/// How far a pattern is from "Geschafft", at A0 to A2 (2026-12-21): used
+/// right on so many different days and so often, since it last slipped. (The
+/// backend decides, `app/brain/mastery.py`; this is what the card shows.)
+class Mastery {
+  const Mastery({
+    required this.days,
+    required this.daysNeeded,
+    required this.uses,
+    required this.usesNeeded,
+    this.spoken = false,
+  });
+
+  /// Null for a pattern sent without it (B1 and above, an older backend).
+  static Mastery? maybe(Object? json) => switch (json) {
+    {
+      'days': final int days,
+      'days_needed': final int daysNeeded,
+      'uses': final int uses,
+      'uses_needed': final int usesNeeded,
+    } =>
+      Mastery(
+        days: days,
+        daysNeeded: daysNeeded,
+        uses: uses,
+        usesNeeded: usesNeeded,
+        spoken: json['spoken'] == true,
+      ),
+    _ => null,
+  };
+
+  final int days, daysNeeded, uses, usesNeeded;
+
+  /// Speaking has shown enough of it.
+  final bool spoken;
+
+  /// What is still missing, in words.
+  ({String de, String en}) get left => switch (daysNeeded - days) {
+    > 1 && final n => (
+      de: 'noch an $n Tagen richtig benutzen',
+      en: 'Use it right on $n more days',
+    ),
+    1 => (
+      de: 'noch an einem Tag richtig benutzen',
+      en: 'Use it right on one more day',
+    ),
+    _ => (
+      de: 'noch ein paarmal richtig benutzen',
+      en: 'Use it right a few more times',
+    ),
+  };
+}
+
 class PracticePattern {
   const PracticePattern({
     required this.key,
@@ -310,6 +362,7 @@ class PracticePattern {
     this.cleanSessions = 0,
     required this.lastSeenAt,
     this.examples = const [],
+    this.mastery,
   });
 
   factory PracticePattern.fromJson(Json json) => PracticePattern(
@@ -324,10 +377,11 @@ class PracticePattern {
     cleanSessions: _int(json, 'clean_sessions'),
     lastSeenAt: _date(json, 'last_seen_at'),
     examples: _list(json, 'examples', PracticeExample.fromJson),
+    mastery: Mastery.maybe(json['mastery']),
   );
 
-  /// Clean conversations in a row that make a pattern mastered (the
-  /// backend's CLEAN_TO_RESOLVE).
+  /// Clean conversations in a row that make a pattern mastered where the
+  /// backend sends no [mastery] (its CLEAN_TO_RESOLVE).
   static const cleanToMaster = 3;
 
   final String key, labelDe, descriptionDe, descriptionEn;
@@ -337,6 +391,9 @@ class PracticePattern {
 
   /// Newest first.
   final List<PracticeExample> examples;
+
+  /// How far it is from mastered (A0 to A2); null: not said.
+  final Mastery? mastery;
 }
 
 class Practice {
