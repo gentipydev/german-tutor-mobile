@@ -28,7 +28,9 @@ class PieceSourceLine extends StatelessWidget {
     final under = licence
         .replaceFirst('CC-', 'CC ')
         .replaceFirstMapped(RegExp(r'-(\d)'), (m) => ' ${m.group(1)}')
-        .replaceFirstMapped(RegExp(r'(\d)-(?=[A-Z])'), (m) => '${m.group(1)} ');
+        .replaceFirstMapped(RegExp(r'(\d)-(?=[A-Z])'), (m) => '${m.group(1)} ')
+        // (Never broken over two lines.)
+        .replaceAll(' ', '\u00A0');
     return 'Quelle: $who · $under';
   }
 

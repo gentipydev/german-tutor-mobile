@@ -11,6 +11,7 @@ import '../theme/app_tokens.dart';
 import '../theme/theme_context.dart';
 import '../topics/topic_models.dart';
 import '../widgets/course/course_page.dart';
+import '../widgets/grammar/answer_parts.dart';
 import '../widgets/grammar/grammar_card_view.dart';
 import '../widgets/grammar/motion_glyph.dart';
 import '../widgets/grammar/practice_ring.dart';
@@ -156,12 +157,7 @@ class _GrammarScreenState extends State<GrammarScreen>
       onBack: _back,
       fromCard: widget.fromCard,
       toEdge: card == null,
-      child: AnimatedSwitcher(
-        duration: context.motion(AppMotion.standard),
-        switchInCurve: AppMotion.curveEnter,
-        switchOutCurve: Curves.easeOut,
-        layoutBuilder: (current, before) =>
-            Stack(fit: StackFit.expand, children: [...before, ?current]),
+      child: OneThenNext(
         child: card == null
             ? KeyedSubtree(key: const ValueKey('list'), child: _list(context))
             : GrammarCardView(

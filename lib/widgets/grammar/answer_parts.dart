@@ -48,6 +48,26 @@ class _PressableState extends State<Pressable> {
   );
 }
 
+/// Changes one page of words for another (its [child], by its key): the one
+/// leaves before the next comes, so their words never mix.
+class OneThenNext extends StatelessWidget {
+  const OneThenNext({super.key, required this.child});
+
+  final Widget child;
+
+  static const duration = Duration(milliseconds: 380);
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+    duration: context.motion(duration),
+    switchInCurve: const Interval(0.4, 1, curve: Curves.easeOut),
+    switchOutCurve: const Interval(0.6, 1, curve: Curves.easeIn),
+    layoutBuilder: (current, before) =>
+        Stack(fit: StackFit.expand, children: [...before, ?current]),
+    child: child,
+  );
+}
+
 /// "Weiß nicht", the quiet way out of an exercise; gone once it's answered.
 class UnsureButton extends StatelessWidget {
   const UnsureButton({super.key, required this.shown, required this.onPressed});

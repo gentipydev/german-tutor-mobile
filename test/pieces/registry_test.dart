@@ -283,13 +283,13 @@ void main() {
             '(de.wiktionary.org, en.wiktionary.org)',
         'CC-BY-SA-4.0',
       ),
-      'Quelle: tatoeba.org: maaster, rul · de.wiktionary.org · CC BY-SA 4.0',
+      'Quelle: tatoeba.org: maaster, rul · de.wiktionary.org · CC\u00A0BY-SA\u00A04.0',
     );
     expect(
       short('Tatoeba (tatoeba.org): CK', 'CC-BY-2.0-FR'),
-      'Quelle: tatoeba.org: CK · CC BY 2.0 FR',
+      'Quelle: tatoeba.org: CK · CC\u00A0BY\u00A02.0\u00A0FR',
     );
-    expect(short('Somebody', 'CC0-1.0'), 'Quelle: Somebody · CC0 1.0');
+    expect(short('Somebody', 'CC0-1.0'), 'Quelle: Somebody · CC0\u00A01.0');
   });
 
   test('every request tells the backend what the app draws', () async {

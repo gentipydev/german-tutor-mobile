@@ -553,6 +553,24 @@ class _SortStepViewState extends State<SortStepView>
                 ),
               ),
             ),
+        // The columns' names, over the words on their way in under them.
+        for (final (c, rect) in sheet.columns.indexed)
+          Positioned(
+            left: rect.left,
+            top: rect.top,
+            width: rect.width,
+            height: sheet.head,
+            child: IgnorePointer(
+              child: ExcludeSemantics(
+                child: RiseIn(
+                  progress: _in,
+                  index: c + 1,
+                  count: count,
+                  child: _name(context, c),
+                ),
+              ),
+            ),
+          ),
         Positioned(
           left: 0,
           right: 0,
@@ -726,31 +744,31 @@ class _SortStepViewState extends State<SortStepView>
                 width: _done ? glass.edgeWidth : Hairline.state,
               ),
             ),
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: SizedBox(
-                height: sheet.head,
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: Space.sm),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: switch (column.article) {
-                        final article? => ArticleChip(article),
-                        null => Text(
-                          column.de,
-                          maxLines: 1,
-                          style: context.text.labelLarge?.copyWith(
-                            color: scheme.onSurface,
-                          ),
-                        ),
-                      },
-                    ),
-                  ),
-                ),
+            child: const SizedBox.expand(),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// What stands above column [c].
+  Widget _name(BuildContext context, int c) {
+    final column = widget.step.columns[c];
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.sm),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: switch (column.article) {
+            final article? => ArticleChip(article),
+            null => Text(
+              column.de,
+              maxLines: 1,
+              style: context.text.labelLarge?.copyWith(
+                color: context.colors.onSurface,
               ),
             ),
-          ),
+          },
         ),
       ),
     );

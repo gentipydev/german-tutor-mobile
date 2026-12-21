@@ -21,6 +21,7 @@ import '../topics/single_step.dart';
 import '../topics/step_cues.dart';
 import '../topics/topic_card.dart';
 import '../topics/topic_parts.dart';
+import 'answer_parts.dart';
 import 'grammar_example_view.dart';
 import 'practice_ring.dart';
 
@@ -225,20 +226,15 @@ class _GrammarCardViewState extends State<GrammarCardView>
   }
 
   @override
-  Widget build(BuildContext context) => AnimatedSwitcher(
-    duration: context.motion(AppMotion.standard),
-    switchInCurve: AppMotion.curveEnter,
-    switchOutCurve: Curves.easeOut,
-    layoutBuilder: (current, before) =>
-        Stack(fit: StackFit.expand, children: [...before, ?current]),
+  Widget build(BuildContext context) => OneThenNext(
     child: switch (_phase) {
       _Phase.rule => KeyedSubtree(
         key: const ValueKey('rule'),
         child: _rule(context),
       ),
       _Phase.exercises => KeyedSubtree(
-        key: ValueKey('exercise $_go $_at'),
-        child: _exercise(context),
+        key: ValueKey('round $_go'),
+        child: _exercises(context),
       ),
       _Phase.done => KeyedSubtree(
         key: const ValueKey('done'),
@@ -401,12 +397,12 @@ class _GrammarCardViewState extends State<GrammarCardView>
 
   // ---- The exercises ---------------------------------------------------------------
 
-  Widget _exercise(BuildContext context) {
+  Widget _exercises(BuildContext context) {
     final at = _at;
-    final asked = _round[at];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // (It stays as the exercises change under it: the pill moves on.)
         Padding(
           padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
           child: Row(
@@ -436,6 +432,23 @@ class _GrammarCardViewState extends State<GrammarCardView>
             ],
           ),
         ),
+        Expanded(
+          child: OneThenNext(
+            child: KeyedSubtree(
+              key: ValueKey('exercise $_go $at'),
+              child: _exercise(at),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _exercise(int at) {
+    final asked = _round[at];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         Expanded(
           child: SingleStepView(
             step: asked.step,

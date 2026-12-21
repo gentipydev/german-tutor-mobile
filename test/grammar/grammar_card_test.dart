@@ -272,7 +272,10 @@ void main() {
     expect(find.byType(PieceSourceLine), findsNothing);
     await tester.tap(find.text('Üben'));
     await frames(tester, 1500);
-    expect(find.text('Quelle: tatoeba.org: CK · CC BY 2.0 FR'), findsOneWidget);
+    expect(
+      find.text('Quelle: tatoeba.org: CK · CC\u00A0BY\u00A02.0\u00A0FR'),
+      findsOneWidget,
+    );
     await tester.pumpWidget(const SizedBox());
     await frames(tester, 500);
   });
