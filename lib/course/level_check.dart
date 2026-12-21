@@ -3,22 +3,56 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 
 import '../data/course_state_repository.dart';
+import '../grammar/grammar.dart';
+import '../grammar/path.dart';
 import '../learner/learner_profile.dart';
 import '../review/review_cards.dart';
 import '../topics/topic_models.dart';
 import 'personal_order.dart';
 
-/// One exercise of the Stufen-Check, and the unit it is from.
-typedef CheckItem = ({String topicId, TopicStep step});
+/// What the check looks at, each for itself: one can't make up for another.
+enum CheckArea { grammar, words, listening }
 
-/// The Stufen-Check (the course, phase 4): about twelve mixed exercises
-/// from all of a level's units, offered once they are done. Passing it
-/// offers the next level; the learner decides. Its outcome is a card of the
-/// course's state ("check:a1"), so another phone knows it too.
+/// One exercise of the Stufen-Check: the unit it is from (a rule's: the unit it
+/// goes with on the path), its area, and the rule it tests, if it does.
+@immutable
+class CheckItem {
+  const CheckItem({
+    required this.topicId,
+    required this.step,
+    required this.area,
+    this.rule,
+  });
+
+  final String topicId;
+  final TopicStep step;
+  final CheckArea area;
+  final String? rule;
+}
+
+/// A core rule of the level with its grammar card, and the unit it goes with.
+typedef CoreRule = ({GrammarCard card, String topicId});
+
+/// The Stufen-Check (the course, phase 4): mixed exercises from all of a
+/// level's units, offered once they are done. Passing it offers the next level;
+/// the learner decides. Its outcome is a card of the course's state
+/// ("check:a1"), so another phone knows it too.
+///
+/// Since 2026-12-21 it asks every core rule of the level ([GrammarPath.coreOf])
+/// once, and [rest] exercises more for words and listening. To pass, 70 % is
+/// right and at least half in each area ([CheckScore]). On a phone without the
+/// path, or its cards, it is the twelve exercises of the units it was.
 abstract final class LevelCheck {
-  /// How many exercises, and the share right that passes.
+  /// How many exercises without the rules, and the share right that passes.
   static const size = 12;
   static const pass = 0.7;
+
+  /// Beside the rules: so many of words and listening, at least [least] of each
+  /// where there are as many.
+  static const rest = 8, least = 3;
+
+  /// The share right each area needs.
+  static const passArea = 0.5;
 
   static String keyOf(CefrLevel level) => 'check:${level.wire.toLowerCase()}';
 
@@ -32,12 +66,102 @@ abstract final class LevelCheck {
 
   /// The exercises of one check: as many from each unit, its kinds in turn
   /// (a gap, a build, an article, something heard …), mixed by [random]; a
-  /// new draw each time.
-  static List<CheckItem> draw(List<ReviewUnit> units, math.Random random) {
+  /// new draw each time. With [rules], one exercise of each rule, and the units'
+  /// words and what is heard in them.
+  static List<CheckItem> draw(
+    List<ReviewUnit> units,
+    math.Random random, {
+    List<CoreRule> rules = const [],
+    TopicLevel level = TopicLevel.a1,
+  }) {
+    final asked = [for (final rule in rules) ?_ofRule(rule, level, random)];
+    final perUnit = _perUnit(units, random);
+    return (asked.isEmpty
+          ? _evenly(perUnit, size)
+          : [...asked, ..._besides(perUnit)])
+      ..shuffle(random);
+  }
+
+  /// An exercise of [rule] to pick or to build, at [level]; null: none.
+  static CheckItem? _ofRule(
+    CoreRule rule,
+    TopicLevel level,
+    math.Random random,
+  ) {
+    final (:card, :topicId) = rule;
+    final its = RuleCard(card: card, level: level);
+    final step = its.kinds.isEmpty
+        ? (card.exercises.isEmpty
+              ? null
+              : card.exercises[random.nextInt(card.exercises.length)])
+        : its.askedWith(ReviewKind.choose, random.nextInt(1 << 20)).step;
+    return step == null
+        ? null
+        : CheckItem(
+            topicId: topicId,
+            step: step,
+            area: CheckArea.grammar,
+            rule: card.key,
+          );
+  }
+
+  /// [rest] of words and listening, evenly from the units, [least] of each
+  /// first.
+  static List<CheckItem> _besides(List<List<CheckItem>> perUnit) {
+    final by = {
+      for (final area in [CheckArea.words, CheckArea.listening])
+        area: _evenly([
+          for (final mine in perUnit)
+            [
+              for (final item in mine)
+                if (item.area == area) item,
+            ],
+        ], rest),
+    };
+    final out = [for (final items in by.values) ...items.take(least)];
+    for (var n = least; out.length < rest && n < rest; n++) {
+      for (final items in by.values) {
+        if (n < items.length && out.length < rest) out.add(items[n]);
+      }
+    }
+    return out;
+  }
+
+  /// [many] items, one from each unit in turn.
+  static List<CheckItem> _evenly(List<List<CheckItem>> perUnit, int many) {
+    final out = <CheckItem>[];
+    for (var round = 0; out.length < many; round++) {
+      var any = false;
+      for (final mine in perUnit) {
+        if (round >= mine.length || out.length >= many) continue;
+        any = true;
+        out.add(mine[round]);
+      }
+      if (!any) break;
+    }
+    return out;
+  }
+
+  static CheckArea _areaOf(TopicStep step, String? rule) => switch (step) {
+    HearPickStep() || HearBuildStep() || HearWordStep() => CheckArea.listening,
+    _ when rule != null && step is! ArticleStep => CheckArea.grammar,
+    _ => CheckArea.words,
+  };
+
+  /// Each unit's exercises, its kinds in turn.
+  static List<List<CheckItem>> _perUnit(
+    List<ReviewUnit> units,
+    math.Random random,
+  ) {
     final perUnit = <List<CheckItem>>[];
     for (final (:topic, :detail) in units) {
       final byKind = <Type, List<TopicStep>>{};
-      for (final step in detail.steps) {
+      final rules = Map<TopicStep, String>.identity();
+      for (final (i, step) in detail.steps.indexed) {
+        if (GrammarPath.current.ruleOf(detail.pieceOf(i)?.id)
+            case final rule?) {
+          rules[step] = rule;
+        }
         final asks = switch (step) {
           GapStep() ||
           BuildStep() ||
@@ -73,22 +197,21 @@ abstract final class LevelCheck {
       final mine = <CheckItem>[];
       while (kinds.any((k) => k.isNotEmpty)) {
         for (final k in kinds) {
-          if (k.isNotEmpty) mine.add((topicId: topic.id, step: k.removeLast()));
+          if (k.isEmpty) continue;
+          final step = k.removeLast(), rule = rules[step];
+          mine.add(
+            CheckItem(
+              topicId: topic.id,
+              step: step,
+              area: _areaOf(step, rule),
+              rule: rule,
+            ),
+          );
         }
       }
       perUnit.add(mine);
     }
-    final out = <CheckItem>[];
-    for (var round = 0; out.length < size; round++) {
-      var any = false;
-      for (final mine in perUnit) {
-        if (round >= mine.length || out.length >= size) continue;
-        any = true;
-        out.add(mine[round]);
-      }
-      if (!any) break;
-    }
-    return out..shuffle(random);
+    return perUnit;
   }
 
   static bool _same(TopicStep a, TopicStep b) => switch ((a, b)) {
@@ -112,6 +235,25 @@ abstract final class LevelCheck {
     if (done < order.checkAfter(units.length)) return CheckStanding.closed;
     return kept == null ? CheckStanding.open : CheckStanding.tried;
   }
+}
+
+/// How a check went, area by area.
+class CheckScore {
+  final _areas = <CheckArea, ({int right, int of})>{};
+
+  void add(CheckArea area, {required bool right}) {
+    final was = _areas[area] ?? (right: 0, of: 0);
+    _areas[area] = (right: was.right + (right ? 1 : 0), of: was.of + 1);
+  }
+
+  int get right => _areas.values.fold(0, (n, a) => n + a.right);
+  int get of => _areas.values.fold(0, (n, a) => n + a.of);
+
+  /// Whether it passes: 70 %, and with [eachArea] half in every area too.
+  bool passes({required bool eachArea}) =>
+      LevelCheck.passes(right, of) &&
+      (!eachArea ||
+          _areas.values.every((a) => a.right / a.of >= LevelCheck.passArea));
 }
 
 enum CheckStanding {

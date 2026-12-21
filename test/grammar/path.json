@@ -1,17 +1,19 @@
 {
- "version": "ae2425f662949441",
+ "version": "158da22aeb4439b7",
  "steps": [
   {
    "pattern": "conjugation.sein_haben",
    "level": "A0",
    "after": "hallo",
-   "needs": []
+   "needs": [],
+   "core": true
   },
   {
    "pattern": "gender.noun",
    "level": "A0",
    "after": "cafe",
-   "needs": []
+   "needs": [],
+   "core": true
   },
   {
    "pattern": "conjugation.ending",
@@ -19,7 +21,8 @@
    "unit": "woher",
    "needs": [
     "conjugation.sein_haben"
-   ]
+   ],
+   "core": true
   },
   {
    "pattern": "question.word",
@@ -27,7 +30,8 @@
    "after": "woher",
    "needs": [
     "conjugation.ending"
-   ]
+   ],
+   "core": true
   },
   {
    "pattern": "plural.noun",
@@ -35,7 +39,8 @@
    "after": "zahlen",
    "needs": [
     "gender.noun"
-   ]
+   ],
+   "core": true
   },
   {
    "pattern": "case.accusative",
@@ -43,7 +48,8 @@
    "unit": "baecker",
    "needs": [
     "gender.noun"
-   ]
+   ],
+   "core": true
   },
   {
    "pattern": "conjugation.stem_change",
@@ -51,7 +57,8 @@
    "after": "baecker",
    "needs": [
     "conjugation.ending"
-   ]
+   ],
+   "core": true
   },
   {
    "pattern": "article.missing_or_extra",
@@ -73,7 +80,8 @@
    "unit": "supermarkt",
    "needs": [
     "question.word"
-   ]
+   ],
+   "core": true
   },
   {
    "pattern": "conjugation.modal",
@@ -81,7 +89,8 @@
    "after": "supermarkt",
    "needs": [
     "conjugation.ending"
-   ]
+   ],
+   "core": true
   },
   {
    "pattern": "word_order.second_verb_end",
@@ -89,7 +98,8 @@
    "after": "supermarkt",
    "needs": [
     "conjugation.modal"
-   ]
+   ],
+   "core": true
   },
   {
    "pattern": "case.dative_preposition",
@@ -97,7 +107,8 @@
    "after": "supermarkt",
    "needs": [
     "case.accusative"
-   ]
+   ],
+   "core": true
   },
   {
    "pattern": "conjugation.imperative",
@@ -113,13 +124,15 @@
    "unit": "wochenende",
    "needs": [
     "conjugation.ending"
-   ]
+   ],
+   "core": true
   },
   {
    "pattern": "preposition.choice",
    "level": "A1",
    "after": "wochenende",
-   "needs": []
+   "needs": [],
+   "core": true
   },
   {
    "pattern": "separable.prefix",
@@ -127,7 +140,8 @@
    "after": "wochenende",
    "needs": [
     "word_order.verb_second"
-   ]
+   ],
+   "core": true
   },
   {
    "pattern": "connector.main",
@@ -143,7 +157,8 @@
    "unit": "familie",
    "needs": [
     "case.accusative"
-   ]
+   ],
+   "core": true
   },
   {
    "pattern": "article.possessive",
@@ -151,7 +166,8 @@
    "after": "familie",
    "needs": [
     "case.accusative"
-   ]
+   ],
+   "core": true
   },
   {
    "pattern": "tense.war_hatte",
@@ -159,7 +175,8 @@
    "after": "familie",
    "needs": [
     "conjugation.sein_haben"
-   ]
+   ],
+   "core": true
   },
   {
    "pattern": "tense.perfekt_auxiliary",
@@ -168,7 +185,8 @@
    "needs": [
     "conjugation.sein_haben",
     "word_order.second_verb_end"
-   ]
+   ],
+   "core": true
   },
   {
    "pattern": "tense.participle",
@@ -176,7 +194,8 @@
    "after": "familie",
    "needs": [
     "tense.perfekt_auxiliary"
-   ]
+   ],
+   "core": true
   },
   {
    "pattern": "word_choice.false_friend",
@@ -191,7 +210,8 @@
    "needs": [
     "case.accusative",
     "case.dative_preposition"
-   ]
+   ],
+   "core": true
   },
   {
    "pattern": "tense.choice",
@@ -209,7 +229,8 @@
    "needs": [
     "conjugation.modal",
     "tense.war_hatte"
-   ]
+   ],
+   "core": true
   },
   {
    "pattern": "word_order.verb_final",
@@ -217,7 +238,8 @@
    "unit": "bahnhof",
    "needs": [
     "connector.main"
-   ]
+   ],
+   "core": true
   },
   {
    "pattern": "case.two_way_preposition",
@@ -225,13 +247,15 @@
    "after": "bahnhof",
    "needs": [
     "case.dative_preposition"
-   ]
+   ],
+   "core": true
   },
   {
    "pattern": "comparison.form",
    "level": "A2",
    "after": "bahnhof",
-   "needs": []
+   "needs": [],
+   "core": true
   },
   {
    "pattern": "adjective.ending",
@@ -240,7 +264,8 @@
    "needs": [
     "case.accusative",
     "case.dative_preposition"
-   ]
+   ],
+   "core": true
   },
   {
    "pattern": "case.accusative_preposition",
@@ -248,7 +273,8 @@
    "after": "wohnung",
    "needs": [
     "case.accusative"
-   ]
+   ],
+   "core": true
   },
   {
    "pattern": "article.dieser",
@@ -264,7 +290,8 @@
    "unit": "telefon",
    "needs": [
     "case.pronoun"
-   ]
+   ],
+   "core": true
   },
   {
    "pattern": "reflexive.pronoun",
@@ -272,7 +299,8 @@
    "after": "telefon",
    "needs": [
     "case.pronoun"
-   ]
+   ],
+   "core": true
   },
   {
    "pattern": "preposition.verb",
@@ -281,7 +309,8 @@
    "needs": [
     "case.two_way_preposition",
     "reflexive.pronoun"
-   ]
+   ],
+   "core": true
   }
  ],
  "exercises": {

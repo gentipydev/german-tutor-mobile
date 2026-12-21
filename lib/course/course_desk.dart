@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../cheatsheet/cheat_sheet_items.dart';
 import '../data/course_state_repository.dart';
 import '../grammar/grammar.dart';
+import '../grammar/path.dart';
 import '../grammar/practice.dart';
 import '../grammar/rule_memory.dart';
 import '../learner/learner_profile.dart';
@@ -177,6 +178,16 @@ class CourseDesk {
           );
   }
 
+  /// The core rules of the level, those whose cards are on the phone.
+  List<CoreRule> get _coreRules => [
+    if (_beginner)
+      for (final step in GrammarPath.current.coreOf(
+        TopicLevel.ofLearner(level),
+      ))
+        if (GrammarSet.current[step.pattern] case final card?)
+          (card: card, topicId: step.unit),
+  ];
+
   /// A draw of the level's check; empty while its units aren't all on the
   /// phone.
   List<CheckItem> checkItems(math.Random random) {
@@ -185,7 +196,14 @@ class CourseDesk {
         if (topics.stepsOf(topic.id) case final detail?)
           (topic: topic, detail: detail),
     ];
-    return all.length < units.length ? const [] : LevelCheck.draw(all, random);
+    return all.length < units.length
+        ? const []
+        : LevelCheck.draw(
+            all,
+            random,
+            rules: _coreRules,
+            level: TopicLevel.ofLearner(level),
+          );
   }
 
   /// What the Spickzettel holds of the learner's own in a free

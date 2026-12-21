@@ -1150,6 +1150,14 @@ class _AuthGateState extends State<AuthGate> {
             setState(() => _place = null);
             _openTopics(at: id);
           },
+          grammar: GrammarSet.current,
+          // (From one of the course's pages to another: no card grows.)
+          onRule: (rule) => setState(() {
+            _placeFromMenu = _handOver = false;
+            _place = GrammarPlace(rule);
+          }),
+          onRuleAnswered: (rule, right) =>
+              state?.practisedRule(rule, right: right),
           onClose: close,
         ),
     };

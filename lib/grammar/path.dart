@@ -12,6 +12,7 @@ class PathStep {
     required this.unit,
     this.station = false,
     this.needs = const [],
+    this.core = false,
   });
 
   /// Null for a step this app can't read (it is passed over).
@@ -30,6 +31,7 @@ class PathStep {
         if (json['needs'] case final List<dynamic> needs)
           ...needs.whereType<String>(),
       ],
+      core: json['core'] == true,
     );
   }
 
@@ -44,6 +46,9 @@ class PathStep {
 
   /// The rules that come before it because it builds on them.
   final List<String> needs;
+
+  /// Nobody leaves the level without it: the level's check asks it.
+  final bool core;
 }
 
 /// What the app knows of the grammar rules beyond their cards (the content
@@ -108,6 +113,12 @@ class GrammarPath {
   /// Its place, to sort by: a rule that isn't on the path comes after all that
   /// are.
   int placeOf(String pattern) => _place[pattern] ?? steps.length;
+
+  /// The rules of [level] its check asks, in the path's order.
+  List<PathStep> coreOf(TopicLevel level) => [
+    for (final step in steps)
+      if (step.core && step.level == level) step,
+  ];
 
   /// The rule that is the Grammatik of the unit [topic]; null: not said.
   String? grammarOf(String? topic) => _station[topic];
