@@ -33,7 +33,12 @@ BuildStep? buildFromGap(GapStep gap, {required String rule}) {
   if (window == null) return null;
   final (:from, :to) = window;
   final tiles = [for (var i = from; i < to; i++) words.bare[i]];
-  final other = gap.options[1];
+  // (Never "nicht" beside "kein": "Ich mag Bier nicht." is right, too.)
+  final other = gap.options
+      .skip(1)
+      .where((o) => !const {'nicht', 'gern'}.contains(o.toLowerCase()))
+      .firstOrNull;
+  if (other == null) return null;
   final seen = {for (final t in tiles) t.toLowerCase()};
   if (tiles.length < 2 ||
       tiles.length > _most ||
@@ -232,9 +237,11 @@ class _Words {
       final to = _phrase(2);
       return to == null || _ends(0) || _ends(1) ? null : (from: 0, to: to);
     }
-    // "…, denn ich wohne …"
+    // "…, denn ich wohne …" (But "Am Abend lese ich oder höre ich Musik.": what
+    // opens the first part may open the second as well.)
     if (_in(at, _connects)) {
       if (!_in(at + 1, _subjects) || at + 2 >= bare.length) return null;
+      if (_in(at, const {'und', 'oder'}) && !_in(0, _subjects)) return null;
       return (from: at, to: at + 3);
     }
     // "…, deshalb bleibe ich …"

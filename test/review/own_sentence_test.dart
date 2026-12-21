@@ -66,6 +66,40 @@ void main() {
       );
     });
 
+    test('the wrong article of a noun: "ein" is asked for, not der, die, '
+        'das', () {
+      for (final (said, correct, asked) in const [
+        (
+          'Das ist eine Tisch.',
+          'Das ist ein Tisch.',
+          'word: Das ist ___ Tisch. (ein) → ein',
+        ),
+        (
+          'Das ist mein Schwester.',
+          'Das ist meine Schwester.',
+          'word: Das ist ___ Schwester. (mein) → meine',
+        ),
+        (
+          'Der Haus ist groß.',
+          'Das Haus ist groß.',
+          'word: ___ Haus ist groß. (der, die, das) → Das',
+        ),
+      ]) {
+        expect(ways('gender.noun', said, correct).$2, asked);
+      }
+    });
+
+    test('a verb that isn\'t one gives no plain form', () {
+      expect(
+        ways(
+          'conjugation.stem_change',
+          'Er gibe mir das Buch.',
+          'Er gibt mir das Buch.',
+        ).$2,
+        'word: Er ___ mir das Buch. (geben) → gibt',
+      );
+    });
+
     test('no plain form that is certain: the whole sentence is mended', () {
       expect(
         ways(

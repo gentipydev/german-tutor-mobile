@@ -266,21 +266,25 @@ abstract final class Nouns {
         'Abend Anwalt Anzug Apfel Arm Arzt Bahnhof Balkon Bauch Baum Berg '
         'Bericht Beruf Bleistift Brief Bruder Bus Chef Computer Fehler Film '
         'Finger Fisch Flug Fluss Freund Fuß Garten Geburtstag Hals Herbst Hund '
-        'Hut Joghurt Kaffee Käse Kellner Koffer Kollege Kopf Kuchen Kurs Laden '
+        'Hut Joghurt Kaffee Käse Kellner Knochen Koffer Kollege Kopf Kuchen '
+        'Kurs Laden '
         'Lehrer Löffel Mann Mantel Markt Monat Mond Morgen Mund Nachbar Name '
         'Ofen Onkel Opa Park Pass Plan Planet Platz Preis Regen Reis Rock '
-        'Rucksack Rücken Saft Salat Satz Schirm Schlüssel Schnee Schrank Schuh '
-        'Sohn Sommer Spiegel Stift Strand Student Stuhl Tag Tee Teller Termin '
+        'Rucksack Rücken Saft Salat Satz Scherz Schirm Schlüssel Schnee Schrank '
+        'Schuh Sohn Sommer Spiegel Sprung Stift Strand Student Stuhl Tag Tee '
+        'Teller Termin '
         'Test Text Tisch Topf Traum Unfall Urlaub Vater Wagen Weg Wein Winter '
         'Zahn Zucker Zug',
     Gender.das:
-        'Angebot Auge Auto Bad Bein Bett Bier Bild Boot Brot Buch Büro Café '
+        'Abendessen Angebot Auge Auto Bad Bein Bett Bier Bild Boot Brot Buch '
+        'Büro Café '
         'Dorf Ei Eis Ende Essen Fenster Feuer Fieber Fleisch Flugzeug Formular '
         'Foto Frühstück Geld Gemüse Geschenk Geschäft Gesicht Gespräch Glas '
-        'Gleis Haar Handy Haus Hemd Herz Hotel Jahr Kind Kino Kleid Konzert '
-        'Land Leben Lied Medikament Meer Messer Museum Obst Ohr Paar Papier '
-        'Picknick Problem Rad Radio Regal Restaurant Rezept Salz Schiff Sofa '
-        'Spiel Taxi Telefon Theater Ticket Tier Tuch Wasser Wetter Wort Zimmer',
+        'Gleis Haar Handy Haus Hemd Herz Hotel Interesse Jahr Kind Kino Kleid '
+        'Konzert Land Leben Lied Medikament Meer Messer Mittagessen Museum Obst '
+        'Ohr Paar Papier Picknick Problem Rad Radio Regal Restaurant Rezept '
+        'Salz Schiff Schwein Sofa Spiel Taxi Telefon Theater Ticket Tier Tuch '
+        'Wasser Wetter Wochenende Wort Zimmer',
     Gender.die:
         'Adresse Antwort Apotheke Arbeit Banane Bank Bluse Brille Brücke '
         'Butter Dusche Ecke Familie Farbe Feier Firma Flasche Frage Frau '
@@ -296,25 +300,36 @@ abstract final class Nouns {
       for (final word in words.split(' ')) word: gender,
   };
 
-  /// Too short to look for at a longer word's end ("Polizei" is no Ei).
-  static const _alone = {'Ei', 'Eis', 'Rad', 'Ohr', 'Tee', 'Arm'};
+  /// Not to be looked for at a longer word's end: "Polizei" is no Ei, "Spende" no
+  /// Ende, "Aroma" no Oma. (The compounds that are meant stand in the list.)
+  static const _alone = {
+    'Ei', 'Eis', 'Rad', 'Ohr', 'Tee', 'Arm', 'Ende', 'Essen', 'Oma', 'Opa', //
+    'Wand', 'Messer', 'Post',
+  };
+
+  /// "Mädchen", "Häuschen", "Fräulein"; not "Knochen", "Menschen" or "Kirchen".
+  static final _small = RegExp(
+    r'([bdfgklmnptz]chen|[äöü][a-zäöüß]*[rs]chen|lein)$',
+  );
 
   static Gender? genderOf(String noun) {
     if (_byWord[noun] case final known?) return known;
-    if (RegExp(r'(ung|heit|keit|schaft|tät|tion)$').hasMatch(noun)) {
+    if (RegExp(r'((?<!spr|schw)ung|heit|keit|schaft|tät|tion)$')
+        .hasMatch(noun)) {
       return Gender.die;
     }
-    if (RegExp(r'(chen|lein)$').hasMatch(noun)) return Gender.das;
     String? last;
     for (final word in _byWord.keys) {
       if (!_alone.contains(word) &&
-          noun.length > word.length + 1 &&
+          noun.length > word.length + 2 &&
           noun.endsWith(word.toLowerCase()) &&
           word.length > (last?.length ?? 0)) {
         last = word;
       }
     }
+    // (Before the endings: an Apfelkuchen is no little Apfelku.)
     if (last != null) return _byWord[last];
+    if (_small.hasMatch(noun)) return Gender.das;
     // Languages: "Französisch".
     return noun == 'Deutsch' || noun.endsWith('isch') ? Gender.das : null;
   }
@@ -438,6 +453,9 @@ abstract final class Verbs {
       six(verb, now, [one, du, one, '${many}en', '${many}t']);
     }
     six('möchten', now, ['möchte', 'möchtest', 'möchte', 'möchten', 'möchtet']);
+    six('wissen', now, ['weiß', 'weißt', 'weiß', 'wissen', 'wisst']);
+    six('tun', now, ['tue', 'tust', 'tut', 'tun', 'tut'], same: false);
+    out['tut'] = (verb: 'tun', persons: {Person.er, Person.ihr}, tense: now);
     six('können', Tense.wish, [
       'könnte',
       'könntest',
@@ -450,30 +468,61 @@ abstract final class Verbs {
 
   /// The verbs whose vowel changes with du and er, by the stem it has there.
   static const _changing = {
+    'befehlen': 'befiehl',
+    'blasen': 'bläs',
+    'braten': 'brät',
+    'brechen': 'brich',
+    'empfehlen': 'empfiehl',
+    'erschrecken': 'erschrick',
     'essen': 'iss',
     'fahren': 'fähr',
     'fallen': 'fäll',
     'fangen': 'fäng',
     'geben': 'gib',
-    'gefallen': 'gefäll',
+    'gelten': 'gilt',
+    'graben': 'gräb',
     'halten': 'hält',
     'helfen': 'hilf',
     'laden': 'läd',
     'lassen': 'läss',
     'laufen': 'läuf',
     'lesen': 'lies',
+    'messen': 'miss',
     'nehmen': 'nimm',
+    'raten': 'rät',
     'schlafen': 'schläf',
+    'schlagen': 'schläg',
     'sehen': 'sieh',
     'sprechen': 'sprich',
+    'stehlen': 'stiehl',
+    'sterben': 'stirb',
+    'stoßen': 'stöß',
     'tragen': 'träg',
     'treffen': 'triff',
+    'treten': 'tritt',
     'vergessen': 'vergiss',
-    'verlassen': 'verläss',
-    'versprechen': 'versprich',
+    'wachsen': 'wächs',
     'waschen': 'wäsch',
+    'werben': 'wirb',
     'werfen': 'wirf',
   };
+
+  /// The prefixes that stay where they are: "er|halten", "ge|fallen".
+  static const _staying = [
+    '', 'be', 'ent', 'er', 'ge', 'über', 'unter', 'ver', 'wider', 'zer', //
+  ];
+
+  /// The stem [verb] has with du and er, if its vowel changes there: its own, or
+  /// the plain verb's behind a prefix that stays ("erhält"); null: it doesn't.
+  static String? _changedStem(String verb) {
+    for (final prefix in _staying) {
+      if (!verb.startsWith(prefix)) continue;
+      if (_changing[verb.substring(prefix.length)] case final stem?) {
+        return '$prefix$stem';
+      }
+    }
+    return null;
+  }
 
   static final _prefix = RegExp(
     r'^(ab|an|auf|aus|ein|fern|her|hin|los|mit|nach|vor|weg|weh|zu|zurück)'
@@ -483,10 +532,11 @@ abstract final class Verbs {
   /// The verb without a prefix that leaves it ("einladen": "laden").
   static String plain(String verb) {
     final rest = verb.replaceFirst(_prefix, '');
-    return _changing.containsKey(rest) ? rest : verb;
+    return _changedStem(rest) != null ? rest : verb;
   }
 
-  /// "sein", "haben" or a modal verb from any of its forms.
+  /// "sein", "haben", a modal verb or another that follows no ending, from any of
+  /// its forms.
   static VerbForm? known(String form) => _known[form.toLowerCase()];
 
   /// Whose [form] of the verb [verb] is, in the present; null where the
@@ -500,7 +550,7 @@ abstract final class Verbs {
         (verb: verb, persons: persons, tense: Tense.present);
     if (f == v) return of(_wir);
     final stem = v.substring(0, v.length - (v.endsWith('en') ? 2 : 1));
-    final other = _changing[v];
+    final other = _changedStem(v);
     final changed = other != null && f.startsWith(other);
     if (!changed && !f.startsWith(stem)) return null;
     final ending = f.substring((changed ? other : stem).length);
@@ -528,20 +578,35 @@ abstract final class Verbs {
 
   /// Whether the vowel of [verb] changes with du and er.
   static bool changes(String verb) =>
-      _changing.containsKey(plain(verb.toLowerCase()));
+      _changedStem(plain(verb.toLowerCase())) != null;
 
   /// The infinitive that [options] are forms of, as far as they tell it: one
-  /// of them ("gehen"), or the ich-form with -n ("sage").
-  static String? infinitiveOf(Iterable<String> options) {
+  /// of them ("gehen"), or the ich-form with -n ("sage"). The right one comes
+  /// first ([of]): it has to be a form of that verb, whatever somebody made of it
+  /// ("Er gibe …" is no "giben").
+  static String? infinitiveOf(Iterable<String> options, {String? of}) {
     final all = [for (final o in options) o.toLowerCase()];
-    for (final o in all) {
+    final right = of?.toLowerCase();
+    for (final o in [?right, ...all]) {
       if (known(o) case final form?) return form.verb;
     }
-    for (final o in all) {
-      if (o.endsWith('en')) return o;
+    if (right != null) {
+      for (final prefix in _staying) {
+        for (final MapEntry(key: verb, value: stem) in _changing.entries) {
+          final whole = '$prefix$verb';
+          if (right.startsWith('$prefix$stem') &&
+              formOf(right, whole) != null) {
+            return whole;
+          }
+        }
+      }
     }
-    for (final o in all) {
-      if (o.endsWith('e')) return '${o}n';
+    for (final o in [
+      ...all.where((o) => o.endsWith('en')),
+      for (final o in all)
+        if (o.endsWith('e')) '${o}n',
+    ]) {
+      if (right == null || formOf(right, o) != null) return o;
     }
     return null;
   }

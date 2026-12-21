@@ -145,13 +145,15 @@ void main() {
       expect(log, ['next']);
     });
 
-    testWidgets('a slip gets a second try with the first letter, and counts as '
-        'nearly', (tester) async {
+    testWidgets('a slip gets a second try with how the word begins, and counts '
+        'as nearly', (tester) async {
       final (answers, log) = await write(tester, gap);
       await type(tester, 'eien');
       expect(answers, isEmpty);
-      expect(find.text(WriteTaskView.begins('e')), findsOneWidget);
-      expect(find.text(WriteTaskView.beginsEn('e')), findsOneWidget);
+      final look = gap.look('eien');
+      expect(look.de, 'Gesucht ist ein Wort mit „ei“ am Anfang.');
+      expect(find.text(look.de), findsOneWidget);
+      expect(find.text(look.en), findsOneWidget);
       // What was written stays, to be mended.
       expect(find.widgetWithText(TextField, 'eien'), findsOneWidget);
       await type(tester, 'einen');
@@ -160,14 +162,104 @@ void main() {
       expect(log, ['next']);
     });
 
-    testWidgets('two that aren\'t it are wrong; a form that is known is wrong '
-        'at once, with why, and waits to be read', (tester) async {
-      var (answers, log) = await write(tester, gap);
-      await type(tester, 'eien');
-      await type(tester, 'eien');
+    testWidgets('two words nobody can be sure about: the one that was meant, '
+        'and not a word on theirs', (tester) async {
+      final (answers, log) = await write(tester, gap);
+      await type(tester, 'keinen');
+      // The same again (a tap twice) isn't a second try.
+      await tester.tap(find.text(WriteTaskView.check), warnIfMissed: false);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await frames(tester, 600);
+      expect(answers, isEmpty);
+      await type(tester, 'meinen');
+      expect(answers, [Recall.nearly]);
+      expect(find.text(WriteTaskView.meant), findsOneWidget);
+      expect(find.text('einen'), findsOneWidget);
+      expect(find.text('meinen'), findsNothing);
+      expect(tester.widget<TaskPaper>(find.byType(TaskPaper)).right, isNull);
+      // It waits to be read.
+      await frames(tester, 6000);
+      expect(log, isEmpty);
+      await tester.tap(find.text('Weiter'));
+      expect(log, ['next']);
+    });
+
+    testWidgets('a sentence that is right in another order isn\'t wrong', (
+      tester,
+    ) async {
+      const rule = 'word_order.verb_second';
+      const theirs = 'Morgen Fußball spiele ich'; // (nobody says why)
+      final task = RuleTask(
+        kind: TaskKind.fix,
+        shown: 'Morgen ich spiele Fußball.',
+        answer: 'Morgen spiele ich Fußball.',
+        full: 'Morgen spiele ich Fußball.',
+        wrong: const ['Morgen ich spiele Fußball.'],
+        show: change.show,
+      );
+      var (answers, log) = await write(tester, task, rule: rule);
+      await type(tester, 'Ich spiele morgen Fußball.');
+      expect(answers, isEmpty);
+      expect(find.text('Hier beginnt der Satz so: „Morgen …“'), findsOneWidget);
+      // It wasn't a mistake: they knew it.
+      await type(tester, 'Morgen spiele ich Fußball.');
+      expect(answers, [Recall.knew]);
+      await frames(tester, 4500);
+      expect(log, ['next']);
+      await tester.pumpWidget(const SizedBox());
+
+      (answers, log) = await write(tester, task, rule: rule);
+      await type(tester, 'Ich spiele morgen Fußball.');
+      await type(tester, 'Fußball spiele ich morgen.');
+      expect(answers, [Recall.nearly]);
+      expect(find.text(WriteTaskView.orders), findsOneWidget);
+      expect(find.text(WriteTaskView.ordersEn), findsOneWidget);
+      expect(find.textContaining('Fußball spiele ich'), findsNothing);
+      expect(find.text('Weiter').hitTestable(), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+
+      (answers, _) = await write(tester, task, rule: rule);
+      await type(tester, theirs);
       expect(answers, [Recall.notYet]);
       await tester.pumpWidget(const SizedBox());
-      (answers, log) = await write(tester, gap);
+      await frames(tester, 500);
+    });
+
+    testWidgets('on a small phone the help is above the keyboard', (
+      tester,
+    ) async {
+      for (final (size, keyboard) in const [
+        (Size(320, 568), 253.0),
+        (Size(360, 640), 260.0),
+        (Size(375, 667), 260.0),
+        (Size(375, 812), 336.0),
+        (Size(360, 800), 300.0),
+      ]) {
+        for (final (task, slip) in [
+          (gap, 'eien'),
+          (words, 'gehe ich ins Kno'),
+          (change, 'Fußball spiele ich morgen'),
+        ]) {
+          await write(tester, task, size: size, keyboard: keyboard);
+          await type(tester, slip);
+          final help = tester.getRect(find.text(task.look(slip).de));
+          final line = tester.getRect(find.byType(TextField));
+          final check = tester.getRect(find.text(WriteTaskView.check));
+          expect(
+            help.bottom,
+            lessThanOrEqualTo(check.top),
+            reason: '$size ${task.shown}',
+          );
+          expect(line.top, greaterThanOrEqualTo(47), reason: '$size');
+          await tester.pumpWidget(const SizedBox());
+          await frames(tester, 300);
+        }
+      }
+    });
+
+    testWidgets('a form that is known is wrong at once, with why, and waits to '
+        'be read', (tester) async {
+      final (answers, log) = await write(tester, gap);
       await type(tester, 'ein');
       expect(answers, [Recall.notYet]);
       expect(find.text('„ein Bruder“ ist Nominativ.'), findsOneWidget);
@@ -241,7 +333,8 @@ void main() {
       expect(find.text('“I have a brother.”'), findsOneWidget);
       expect(find.text(TaskKind.word.en), findsNothing);
       await type(tester, 'eien');
-      expect(find.text(WriteTaskView.beginsEn('e')), findsNothing);
+      expect(find.text(gap.look('eien').de), findsOneWidget);
+      expect(find.text(gap.look('eien').en), findsNothing);
       await tester.pumpWidget(const SizedBox());
       await frames(tester, 500);
     });
@@ -529,6 +622,15 @@ void main() {
     ),
     ('write_near_dark_large', gap, 'eien', AppTheme.dark, 1.5),
     ('write_words_light', words, null, AppTheme.light, 1.0),
+    // (Two tries of which neither is known to be right or wrong.)
+    ('write_meant_light', gap, 'keinen;meinen', AppTheme.light, 1.0),
+    (
+      'write_orders_dark',
+      change,
+      'ich spiele morgen fußball;fußball spiele ich morgen',
+      AppTheme.dark,
+      1.0,
+    ),
   ]) {
     testWidgets('looks: $name', (tester) async {
       await write(
@@ -538,7 +640,9 @@ void main() {
         textScale: scale,
         rule: task == change ? 'word_order.verb_second' : rule,
       );
-      if (typed != null) await type(tester, typed);
+      for (final one in typed?.split(';') ?? const <String>[]) {
+        await type(tester, one);
+      }
       await expectLater(
         find.byType(AmbientWash),
         matchesGoldenFile('goldens/$name.png'),

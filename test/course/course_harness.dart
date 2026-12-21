@@ -328,7 +328,8 @@ String wrongFor(RuleTask task) => task.wrong.isNotEmpty
           .join(' ');
 
 /// Writes [task]'s answer (or a wrong one), or says it and says how it went,
-/// whichever page shows it.
+/// whichever page shows it. (Something that isn't known to be wrong is asked for
+/// again: then it is nonsense.)
 Future<void> answerTask(
   WidgetTester tester,
   RuleTask task, {
@@ -341,6 +342,14 @@ Future<void> answerTask(
     );
     await tester.pump();
     await _reach(tester, find.text(WriteTaskView.check));
+    if (wrong && task.wrong.isEmpty) {
+      await frames(tester, 300);
+      if (find.byType(TextField).evaluate().isNotEmpty) {
+        await tester.enterText(find.byType(TextField).last, 'xyz');
+        await tester.pump();
+        await _reach(tester, find.text(WriteTaskView.check));
+      }
+    }
   } else {
     await _reach(tester, find.text(SayTaskView.show));
     await frames(tester, 1000);

@@ -54,16 +54,19 @@ class WriteTaskView extends StatefulWidget {
   final int seed;
   final StepCues cues;
 
-  /// Known at the first try, at the second, or not.
+  /// Known; nearly (a slip first, or never sure whether it was right); or not.
   final ValueChanged<Recall> onAnswer;
 
   static const check = 'Prüfen';
-  static const again = 'Noch nicht ganz. Schau noch einmal hin.';
-  static const againEn = 'Not quite yet. Have another look.';
-  static String begins(String letter) =>
-      'Noch nicht ganz. Das Wort beginnt mit „$letter“.';
-  static String beginsEn(String letter) =>
-      'Not quite yet. The word begins with “$letter”.';
+
+  /// After two tries of which neither is known to be right or wrong: the word
+  /// that was meant; the same words in another order.
+  static const meant = 'Gesucht war';
+  static const meantEn = 'The word we were looking for';
+  static const orders =
+      'Manchmal geht auch eine andere Reihenfolge. Hier üben wir diese.';
+  static const ordersEn =
+      'Sometimes another order works, too. Here we practise this one.';
 
   @override
   State<WriteTaskView> createState() => _WriteTaskViewState();
@@ -79,11 +82,22 @@ class _WriteTaskViewState extends State<WriteTaskView>
   );
   final _text = TextEditingController();
   final _focus = FocusNode();
-  bool _begun = false, _waiting = false, _near = false;
+  final _help = GlobalKey();
+  bool _begun = false, _waiting = false;
+
+  /// What was tried first, where that isn't known to be right or wrong, and what
+  /// helps with the second try.
+  String? _tried;
+  Written? _first;
+  RuleReason? _look;
 
   /// How it went; null while open.
   Recall? _result;
   RuleReason? _why;
+
+  /// What the second try was where that isn't known either: it ends without a
+  /// word on whether it was right.
+  Written? _unclear;
 
   RuleTask get _task => widget.task;
 
@@ -138,31 +152,58 @@ class _WriteTaskViewState extends State<WriteTaskView>
   void _check() {
     final typed = _text.text.trim();
     if (_result != null || typed.isEmpty) return;
-    final (:how, :why) = _task.judge(typed, rule: widget.rule);
-    if (how == Written.unsure && !_near) {
-      unawaited(HapticFeedback.selectionClick());
-      setState(() => _near = true);
+    if (typed == _tried) {
+      // (Tapped twice, or nothing changed: the help is there to be read.)
       _focus.requestFocus();
+      _showHelp();
       return;
     }
-    _end(
-      how == Written.right
-          ? (_near ? Recall.nearly : Recall.knew)
-          : Recall.notYet,
-      why: why,
-    );
+    final (:how, :why) = _task.judge(typed, rule: widget.rule);
+    switch (how) {
+      case Written.right:
+        // (Another order first may have been right as well.)
+        _end(_first == Written.unsure ? Recall.nearly : Recall.knew);
+      case Written.wrong:
+        _end(Recall.notYet, why: why);
+      case Written.other || Written.unsure when _first == null:
+        unawaited(HapticFeedback.selectionClick());
+        setState(() {
+          _tried = typed;
+          _first = how;
+          _look = _task.look(typed);
+        });
+        _focus.requestFocus();
+        _showHelp();
+      case Written.other || Written.unsure:
+        _end(Recall.nearly, unclear: how);
+    }
   }
 
+  /// The help in sight, above the keyboard.
+  void _showHelp() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (_help.currentContext case final help? when help.mounted) {
+      unawaited(
+        Scrollable.ensureVisible(
+          help,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+          duration: context.motion(AppMotion.ring),
+        ),
+      );
+    }
+  });
+
   /// It is answered ("Weiß nicht" is, too).
-  void _end(Recall result, {RuleReason? why}) {
+  void _end(Recall result, {RuleReason? why, Written? unclear}) {
     if (_result != null) return;
     _focus.unfocus();
     setState(() {
       _result = result;
       _why = why;
+      _unclear = unclear;
     });
     widget.onAnswer(result);
-    final reduce = context.reduceMotion, right = result != Recall.notYet;
+    final reduce = context.reduceMotion;
+    final right = result != Recall.notYet && unclear == null;
     if (right) {
       unawaited(HapticFeedback.lightImpact());
       if (!reduce) unawaited(_ring.forward(from: 0));
@@ -237,7 +278,10 @@ class _WriteTaskViewState extends State<WriteTaskView>
                         child: TaskPaper(
                           task: _task,
                           done: !open,
-                          right: !open && _result != Recall.notYet
+                          right:
+                              !open &&
+                                  _result != Recall.notYet &&
+                                  _unclear == null
                               ? _ring
                               : null,
                           sign: _sign,
@@ -260,7 +304,9 @@ class _WriteTaskViewState extends State<WriteTaskView>
                 ? ValueListenableBuilder(
                     valueListenable: _text,
                     builder: (context, value, _) => _Quiet(
-                      quiet: value.text.trim().isEmpty,
+                      quiet: switch (value.text.trim()) {
+                        final typed => typed.isEmpty || typed == _tried,
+                      },
                       child: ContinueButton(
                         onPressed: _check,
                         text: WriteTaskView.check,
@@ -288,7 +334,6 @@ class _WriteTaskViewState extends State<WriteTaskView>
         width: Hairline.state,
       ),
     );
-    final letter = _task.firstLetter;
     return [
       RiseIn(
         progress: _in,
@@ -348,29 +393,30 @@ class _WriteTaskViewState extends State<WriteTaskView>
         count: 3,
         child: Column(
           children: [
-            _LetterKeys(onLetter: _put),
-            if (_near) ...[
-              const SizedBox(height: Space.sm),
-              Semantics(
-                liveRegion: true,
-                child: GermanText(
-                  letter == null
-                      ? WriteTaskView.again
-                      : WriteTaskView.begins(letter),
-                  textAlign: TextAlign.center,
-                  style: context.text.bodyMedium?.copyWith(
-                    color: scheme.onSurface,
-                  ),
+            // (Right under the line: with a keyboard up, a small phone shows
+            // little more.)
+            if (_look case final look?)
+              Padding(
+                key: _help,
+                padding: const EdgeInsets.only(bottom: Space.sm),
+                child: Column(
+                  children: [
+                    Semantics(
+                      liveRegion: true,
+                      child: GermanText(
+                        look.de,
+                        textAlign: TextAlign.center,
+                        style: context.text.bodyMedium?.copyWith(
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                    ),
+                    if (widget.help)
+                      HelpLine(look.en, textAlign: TextAlign.center),
+                  ],
                 ),
               ),
-              if (widget.help)
-                HelpLine(
-                  letter == null
-                      ? WriteTaskView.againEn
-                      : WriteTaskView.beginsEn(letter),
-                  textAlign: TextAlign.center,
-                ),
-            ],
+            _LetterKeys(onLetter: _put),
             UnsureButton(shown: true, onPressed: () => _end(Recall.notYet)),
           ],
         ),
@@ -379,12 +425,36 @@ class _WriteTaskViewState extends State<WriteTaskView>
   }
 
   /// Under the finished sentence: what was written, struck through, where it
-  /// wasn't right (a word with the right one beside it); then why.
+  /// wasn't right (a word with the right one beside it); then why. Where that
+  /// isn't known, only the word that was meant, or that orders differ.
   List<Widget> _written(BuildContext context) {
     final wrong = _result == Recall.notYet;
     final typed = _text.text.trim(), word = _task.kind == TaskKind.word;
     final style = TaskPaper.styleOf(context.text);
+    final (String, String)? unclear = switch (_unclear) {
+      Written.unsure when word => (WriteTaskView.meant, WriteTaskView.meantEn),
+      Written.other => (WriteTaskView.orders, WriteTaskView.ordersEn),
+      _ => null,
+    };
     return [
+      if (unclear case (final de, final en))
+        Semantics(
+          liveRegion: true,
+          child: Column(
+            children: [
+              GermanText(
+                de,
+                textAlign: TextAlign.center,
+                style: context.text.bodyMedium?.copyWith(
+                  color: context.colors.onSurface,
+                ),
+              ),
+              if (widget.help) HelpLine(en, textAlign: TextAlign.center),
+              const SizedBox(height: Space.sm),
+              if (word) _Right(text: _task.answer, style: style),
+            ],
+          ),
+        ),
       if (wrong && (word || typed.isNotEmpty))
         Semantics(
           liveRegion: true,
@@ -412,7 +482,9 @@ class _WriteTaskViewState extends State<WriteTaskView>
         ),
       if (AnswerReason.says(_task.show, _why))
         Padding(
-          padding: EdgeInsets.only(top: wrong ? Space.md : Space.xs),
+          padding: EdgeInsets.only(
+            top: wrong || unclear != null ? Space.md : Space.xs,
+          ),
           child: AnswerWords(
             shown: _waiting,
             child: AnswerReason(show: _task.show, why: _why, help: widget.help),

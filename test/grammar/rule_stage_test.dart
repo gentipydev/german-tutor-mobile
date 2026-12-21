@@ -7,6 +7,7 @@ import 'package:german_tutor_mobile/grammar/practice.dart';
 import 'package:german_tutor_mobile/grammar/rule_ask.dart';
 import 'package:german_tutor_mobile/grammar/rule_practice.dart';
 import 'package:german_tutor_mobile/grammar/rule_task.dart';
+import 'package:german_tutor_mobile/grammar/scene.dart';
 import 'package:german_tutor_mobile/review/review_scheduler.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 
@@ -131,6 +132,40 @@ void main() {
           'Hast du schon einem Auto gekauft?',
         ]),
         'Hast du schon ___ ___ gekauft? ein/Auto + einem',
+      );
+    });
+
+    test('never "nicht" among the tiles: "Ich mag Bier nicht." is right as '
+        'well', () {
+      expect(
+        built('negation.nicht_kein', 'Ich mag ___ Bier.', [
+          'kein',
+          'nicht',
+          'keine',
+        ]),
+        built('negation.nicht_kein', 'Ich mag ___ Bier.', ['kein', 'keine']),
+      );
+      expect(
+        built('negation.nicht_kein', 'Ich mag ___ Bier.', ['kein', 'nicht']),
+        isNull,
+      );
+    });
+
+    test('"und" and "oder" only after a part that begins with its subject', () {
+      // "Am Abend lese ich oder höre ich Musik." is right, too.
+      expect(
+        built('connector.main', 'Am Abend lese ich ___ ich höre Musik.', [
+          'oder',
+          'weil',
+        ]),
+        isNull,
+      );
+      expect(
+        built('connector.main', 'Sie liebt mich, ___ ich liebe sie.', [
+          'und',
+          'weil',
+        ]),
+        isNotNull,
       );
     });
 
@@ -265,7 +300,6 @@ void main() {
       ));
       expect(judge(gap, 'eien', rule), (Written.unsure, null));
       expect(judge(gap, 'keinen', rule), (Written.unsure, null));
-      expect(gap.firstLetter, 'e');
     });
 
     test('a sentence changed, mended or written to its end', () {
@@ -329,19 +363,32 @@ void main() {
         Written.wrong,
         'Der Artikel „eine“ ist hier zu viel.',
       ));
-      final end = task(
-        const BuildStep(
+      RuleTask finish({RuleShow? show}) => task(
+        BuildStep(
           sentence: 'Heute ___ ___ ___.',
-          tiles: ['gehe', 'ich', 'schwimmen'],
+          tiles: const ['gehe', 'ich', 'schwimmen'],
+          show: show,
         ),
         rule,
       );
+      final end = finish();
       expect(end.shown, 'Heute ___.');
       expect(end.mixed(4), isNot(end.words));
       expect(end.mixed(4), end.mixed(4));
       expect(judge(end, 'gehe ich schwimmen', rule).$1, Written.right);
       expect(judge(end, 'Heute gehe ich schwimmen', rule).$1, Written.right);
-      expect(judge(end, 'ich gehe schwimmen', rule).$1, Written.wrong);
+      // Wrong where the rule's sign says why; else it may be right, too.
+      expect(judge(end, 'ich gehe schwimmen', rule).$1, Written.other);
+      const second = RuleShow(
+        sign: RuleSign.place,
+        words: [ShownWord(at: 1, word: 'gehe', tag: '2')],
+        de: 'Das Verb steht auf Position 2.',
+        en: '',
+      );
+      expect(judge(finish(show: second), 'ich gehe schwimmen', rule), (
+        Written.wrong,
+        'Vor „gehe“ stehen hier zwei Teile: „Heute“ und „ich“.',
+      ));
     });
 
     test('nothing to write for a table or a question about a word', () {

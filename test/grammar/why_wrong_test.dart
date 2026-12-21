@@ -293,6 +293,189 @@ void main() {
     });
   });
 
+  group('a reason is true of any sentence with these words', () {
+    test('nothing stands between them: it is something else', () {
+      final asks = shows('Fragewort, dann das Verb', const [
+        (0, 'Warum', '1'),
+        (1, 'schläft', '2'),
+      ]);
+      const right = 'Warum schläft sie nicht?';
+      String? why(String chosen) =>
+          order('word_order.question', right, chosen, asks);
+      expect(why('Warum schläft nicht sie?'), isNull);
+      expect(
+        why('Warum sie schläft nicht?'),
+        'Zwischen „Warum“ und „schläft“ steht hier „sie“.',
+      );
+      // What belongs there isn't wrong.
+      expect(
+        order(
+          'word_order.question',
+          'Wie viel Zeit haben wir heute?',
+          'Wie viel Zeit haben heute wir?',
+          shows('Fragewort, dann das Verb', const [
+            (0, 'Wie', '1'),
+            (3, 'haben', '2'),
+          ]),
+        ),
+        isNull,
+      );
+    });
+
+    test('one part before the verb isn\'t two', () {
+      final second = shows('Das Verb steht auf Position 2.', const [
+        (1, 'gefällt', '2'),
+      ]);
+      expect(
+        order(
+          'word_order.verb_second',
+          'Mir gefällt diese Antwort.',
+          'Diese Antwort gefällt mir.',
+          second,
+        ),
+        isNull,
+      );
+    });
+
+    test('a clause that comes first ends with its verb', () {
+      final end = shows('Nach wenn steht das Verb am Ende.', const [
+        (2, 'regnet', 'Ende'),
+      ]);
+      const right = 'Wenn es regnet, bleibe ich zu Hause.';
+      String? why(String chosen) =>
+          order('word_order.verb_final', right, chosen, end);
+      expect(why('Wenn es regnet, ich bleibe zu Hause.'), isNull);
+      expect(
+        why('Wenn regnet es, bleibe ich zu Hause.'),
+        'Nach „regnet“ steht hier noch „es“.',
+      );
+    });
+
+    test('"im" is a place as well as a time; "zum" is "zu" and an article', () {
+      String? place(String sentence, String answer, String chosen) =>
+          word('preposition.choice', sentence, answer, chosen);
+      expect(
+        place('Ich gehe am Sonntag ___ Kino.', 'ins', 'im'),
+        '„im“ sagt, wo. Hier fragt man: Wohin?',
+      );
+      expect(
+        place('Ich habe ___ Mai Geburtstag.', 'im', 'am'),
+        '„am“ steht bei Tagen und Tageszeiten: am Montag, am Abend.',
+      );
+      expect(
+        place('Ich gehe ___ Arzt.', 'zum', 'zu'),
+        'Hier fehlt der Artikel: zu + dem = zum.',
+      );
+      // (Switzerland is a country, too.)
+      expect(place('Ich fahre ___ die Schweiz.', 'in', 'nach'), isNull);
+      expect(place('Ich warte ___ den Bus.', 'auf', 'um'), isNull);
+    });
+
+    test('"hätte gern" is a wish: "hat" is another person, "habe" asks for '
+        'nothing', () {
+      String? wish(String chosen) => word(
+        'conjugation.sein_haben',
+        'Ich ___ gern ein Brot.',
+        'hätte',
+        chosen,
+        others: const ['hätte', 'hat', 'habe'],
+      );
+      expect(wish('hat'), '„hat“ gehört zu er, sie und es.');
+      expect(wish('habe'), '„habe“ ist keine Bitte: So sagt man, was ist.');
+      expect(wish('hatte'), '„hatte“ ist Vergangenheit: früher, gestern.');
+    });
+
+    test(
+      'a cake is der, whatever it is made of; an infinitive is a real one',
+      () {
+        for (final (noun, gender) in const [
+          ('Apfelkuchen', Gender.der),
+          ('Schokoladenkuchen', Gender.der),
+          ('Mädchen', Gender.das),
+          ('Brötchen', Gender.das),
+          ('Häuschen', Gender.das),
+          ('Fräulein', Gender.das),
+          ('Menschen', null),
+          ('Kirchen', null),
+          ('Wochen', null),
+          ('Interessen', null),
+          ('Adressen', null),
+          ('Spende', null),
+          ('Legende', null),
+          ('Aufwand', null),
+          ('Durchmesser', null),
+          ('Aroma', null),
+          ('Knochen', Gender.der),
+          ('Vorsprung', Gender.der),
+          ('Schwein', Gender.das),
+          ('Rotwein', Gender.der),
+          ('Wochenende', Gender.das),
+          ('Mittagessen', Gender.das),
+          ('Hausaufgabe', null),
+          ('Wohnungstür', Gender.die),
+        ]) {
+          expect(Nouns.genderOf(noun), gender, reason: noun);
+        }
+        for (final (right, wrong, verb) in const [
+          ('gibt', 'gibe', 'geben'),
+          ('nimmst', 'nimme', 'nehmen'),
+          ('sieht', 'siehe', 'sehen'),
+          ('fährt', 'fahre', 'fahren'),
+          ('kommt', 'komme', 'kommen'),
+          ('arbeitet', 'arbeite', 'arbeiten'),
+          ('weiß', 'weiße', 'wissen'),
+          ('empfiehlt', 'empfehle', 'empfehlen'),
+          ('erhält', 'erhalte', 'erhalten'),
+          ('gefällt', 'gefalle', 'gefallen'),
+          ('isst', 'esse', 'essen'),
+          ('tut', 'tute', 'tun'),
+          ('kommt', 'kommte', null),
+        ]) {
+          expect(
+            Verbs.infinitiveOf([right, wrong], of: right),
+            verb,
+            reason: '$right, $wrong',
+          );
+        }
+        expect(
+          word('conjugation.stem_change', 'Er ___ mir das.', 'gibt', 'gibe'),
+          isNull,
+        );
+        // (er empfiehlt: "empfehlt" is only for ihr.)
+        expect(
+          word(
+            'conjugation.ending',
+            'Ich ___ den Salat.',
+            'empfehle',
+            'empfehlt',
+          ),
+          '„empfehlt“ gehört zu ihr.',
+        );
+        expect(
+          word('conjugation.ending', 'Ich ___ dich.', 'verstehe', 'versteht'),
+          '„versteht“ gehört zu er, sie, es und ihr.',
+        );
+        expect(
+          word('tense.participle', 'Ich habe es ___.', 'vergessen', 'vergisst'),
+          'Das Partizip endet hier auf -en.',
+        );
+        expect(
+          word(
+            'tense.participle',
+            'Ich habe es ___.',
+            'eingekauft',
+            'einkauft',
+          ),
+          'Hier fehlt das ge-.',
+        );
+        expect(
+          word('gender.noun', 'Das ist ___ Tisch.', 'ein', 'eine'),
+          '„Tisch“ ist ein der-Wort. „eine“ gehört zu die-Wörtern.',
+        );
+      },
+    );
+  });
+
   test('the tables agree with themselves', () {
     for (final verb in const ['kommen', 'sprechen', 'arbeiten', 'heißen']) {
       expect(Verbs.formOf(verb, verb)!.persons, {Person.wir, Person.sie});

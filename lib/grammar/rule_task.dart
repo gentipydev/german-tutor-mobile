@@ -14,9 +14,10 @@ import 'forms.dart';
 import 'scene.dart';
 import 'why_wrong.dart';
 
-/// How something written was: right, wrong, or neither for sure (a slip of the
-/// finger, a word that means the same): worth another try.
-enum Written { right, wrong, unsure }
+/// How something written was: right; wrong, where that is certain; the same words
+/// in another order, which may be right, too; or neither for sure (a slip of the
+/// finger, a word that means the same). The last two are worth another try.
+enum Written { right, wrong, other, unsure }
 
 /// What the learner does with what is [RuleTask.shown].
 enum TaskKind {
@@ -90,8 +91,8 @@ class RuleTask {
   bool get writable => answer.length <= mostLetters;
 
   /// What [typed] is, and why where it is wrong. Capital letters and the marks
-  /// around the words don't count, and "ae" stands for "ä". Only a form or an
-  /// order that is known to be wrong is; anything else may be a slip.
+  /// around the words don't count, and "ae" stands for "ä". Wrong is only what the
+  /// exercise knows to be, or what a reason can be given for that is certain.
   ({Written how, RuleReason? why}) judge(String typed, {required String rule}) {
     final said = _plain(typed);
     if (said == _plain(answer) || said == _plain(full)) {
@@ -107,35 +108,67 @@ class RuleTask {
         sentence: shown,
         options: [answer, ...wrong],
         show: show,
+        typed: known == null,
       );
       return known != null || why != null
           ? (how: Written.wrong, why: why)
           : (how: Written.unsure, why: null);
     }
-    final whole = kind == TaskKind.words && _words(typed) <= _words(answer)
-        ? StepsV1.filled(shown, [typed.trim()])
-        : typed;
+    final whole = _whole(typed);
     final why = WhyWrong.sentence(
       rule: rule,
       right: full,
       chosen: known ?? whole,
       show: show,
+      typed: known == null,
     );
-    List<String> sorted(String s) => _plain(s).split(' ')..sort();
-    final certain =
-        known != null ||
-        // The same words in another order; one word in another form.
-        listEquals(sorted(whole), sorted(full)) ||
-        why != null && _words(whole) == _words(full);
-    return certain
-        ? (how: Written.wrong, why: why)
-        : (how: Written.unsure, why: null);
+    if (known != null || why != null) return (how: Written.wrong, why: why);
+    return (how: _sameWords(whole) ? Written.other : Written.unsure, why: null);
   }
 
-  /// The help for a second try at a word: its first letter; null for a
-  /// sentence.
-  String? get firstLetter =>
-      kind == TaskKind.word ? answer.substring(0, 1) : null;
+  /// What helps with a second try at [typed]: the letter the word begins with (one
+  /// more than is right already), how the sentence begins, or only to look again.
+  /// It doesn't say that it was wrong: that isn't known.
+  RuleReason look(String typed) {
+    if (kind == TaskKind.word) {
+      final same = _plain(typed).startsWith(_plain(answer.substring(0, 1)));
+      final begins = answer.substring(
+        0,
+        math.min(same ? 2 : 1, math.max(1, answer.length - 1)),
+      );
+      return (
+        de: 'Gesucht ist ein Wort mit „$begins“ am Anfang.',
+        en: 'The word we are looking for begins with “$begins”.',
+      );
+    }
+    final whole = _whole(typed);
+    if (!_sameWords(whole)) {
+      return (de: 'Schau noch einmal hin.', en: 'Have another look.');
+    }
+    // (As far as the first word that is another.)
+    final mine = _plain(whole).split(' '), words = sentenceWords(full);
+    var at = 0;
+    while (at < words.length - 1 && _plain(words[at]) == mine[at]) {
+      at++;
+    }
+    final begins = [...words.take(at), bareWord(words[at])].join(' ');
+    return (
+      de: 'Hier beginnt der Satz so: „$begins …“',
+      en: 'Here the sentence begins like this: “$begins …”',
+    );
+  }
+
+  /// [typed] as a whole sentence: of one to finish it may be the end alone.
+  String _whole(String typed) =>
+      kind == TaskKind.words && _words(typed) <= _words(answer)
+      ? StepsV1.filled(shown, [typed.trim()])
+      : typed;
+
+  /// Whether [sentence] is [full] in another order.
+  bool _sameWords(String sentence) {
+    List<String> sorted(String s) => _plain(s).split(' ')..sort();
+    return listEquals(sorted(sentence), sorted(full));
+  }
 
   /// [word] with a capital letter only where the answer has one.
   String _cased(String word) =>
@@ -145,9 +178,15 @@ class RuleTask {
 
   static int _words(String text) => _plain(text).split(' ').length;
 
-  /// A text by its letters alone: "Für Sie!" and "fuer sie" are the same.
+  /// A text by its letters alone: "Für Sie!" and "fuer sie" are the same. (A
+  /// comma without a space after it parts two words, too.)
   static String _plain(String text) => [
-    for (final word in sentenceWords(text.toLowerCase()))
+    for (final word in sentenceWords(
+      text.toLowerCase().replaceAll(
+        RegExp(r'(?<=[a-zäöüß])[,;.!?](?=\S)'),
+        ' ',
+      ),
+    ))
       if (bareWord(word) case final bare when bare.isNotEmpty)
         bare
             .replaceAll('ä', 'ae')
@@ -294,7 +333,9 @@ class RuleTask {
         reason.contains(':') && RegExp(r'^[a-zäöüß]+n$').hasMatch(head);
     switch (rule) {
       case 'gender.noun':
-        return _articles;
+        // ("Das ist eine Tisch.": of one's own sentences, "ein" is asked for.)
+        final base = Determiner.parse(answer)?.base;
+        return base == null || base == 'der' ? _articles : base;
       case 'negation.nicht_kein':
         return 'nicht, kein';
       case 'conjugation.sein_haben' || 'tense.perfekt_auxiliary':
@@ -340,7 +381,7 @@ class RuleTask {
         };
     }
     if (rule.startsWith('conjugation.') || rule.startsWith('tense.')) {
-      return named ? head : Verbs.infinitiveOf([answer, ...options]);
+      return named ? head : Verbs.infinitiveOf(options, of: answer);
     }
     if (rule.startsWith('case.') || rule.startsWith('article.')) {
       if (Prepositions.has(answer)) return null;
