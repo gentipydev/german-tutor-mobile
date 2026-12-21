@@ -731,6 +731,7 @@ abstract final class WhyWrong {
     'wie oft': ('danach, wie viele Male', 'how many times'),
     'wie lange': ('nach der Dauer', 'how long it takes'),
     'wie spät': ('nach der Uhrzeit', 'what the time is'),
+    'wie alt': ('nach dem Alter', 'how old someone is'),
   };
 
   static RuleReason? _question(_Asked a) => _asks(a.chosen);
