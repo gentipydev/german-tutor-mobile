@@ -62,7 +62,8 @@ class TodaySprechzeit extends TodayItem {
   ({String de, String en}) get line => (de: offer.line, en: offer.lineEn);
 }
 
-/// The grammar card of a pattern that came up in the last conversations.
+/// A grammar card: of a pattern that came up in the last conversations, or
+/// (at grammar's turn) the next rule to learn.
 class TodayGrammar extends TodayItem {
   const TodayGrammar(this.card);
 
@@ -150,6 +151,7 @@ class TodayFacts {
     this.patterns = const [],
     this.grammar,
     this.cards = const {},
+    this.days = const {},
   });
 
   /// The level's units, in course order.
@@ -173,6 +175,9 @@ class TodayFacts {
   /// The learner's cards (the marks of the grammar cards and the check).
   final Map<String, KeptCard> cards;
 
+  /// Their days of practice, by day ("2026-12-17").
+  final Map<String, PracticeDay> days;
+
   DateTime get now => order.now;
 }
 
@@ -184,29 +189,39 @@ abstract interface class TodaySource {
 
 /// The rules (3.9), in this order, each only when it is there:
 /// 1. the review, when cards are due;
-/// 2. the next station of the next unit; with every unit finished, the
+/// 2. a grammar card, when it is grammar's turn ([grammarsTurn], since
+///    2026-12-21, A0 to A2);
+/// 3. the next station of the next unit; with every unit finished, the
 ///    Stufen-Check, or the next level once it is passed;
-/// 3. a finished unit's Sprechzeit, with minutes left and a connection;
-/// 4. the grammar card of a pattern the last conversations brought up
+/// 4. a finished unit's Sprechzeit, with minutes left and a connection;
+/// 5. the grammar card of a pattern the last conversations brought up
 ///    ([recent]), until it has been practised since;
-/// 5. new cards to review, when none are due;
-/// 6. with nothing else left, a unit once more.
+/// 6. new cards to review, when none are due;
+/// 7. with nothing else left, a unit once more.
 class RulesToday implements TodaySource {
   const RulesToday();
 
   /// How long ago a pattern may have come up.
   static const recent = Duration(days: 14);
 
+  /// So much practice of something else today, in seconds, and grammar's turn
+  /// has come.
+  static const warm = 120;
+
   @override
   TodayPlan planFor(TodayFacts facts) {
     final units = facts.units;
     if (units.isEmpty) return TodayPlan.unknown;
+    final turn = grammarsTurn(facts)
+        ? _grammar(facts) ?? _nextRule(facts)
+        : null;
     final items = <TodayItem>[
       if (facts.review.due > 0) TodayReview(facts.review),
+      ?turn,
       ?_station(units),
       ?_check(facts),
       ?_sprechzeit(facts),
-      ?_grammar(facts),
+      if (turn == null) ?_grammar(facts),
       if (facts.review.due == 0 && facts.review.fresh > 0)
         TodayReview(facts.review),
     ];
@@ -216,6 +231,57 @@ class RulesToday implements TodaySource {
       }
     }
     return TodayPlan(List.unmodifiable(items.take(TodayPlan.most)));
+  }
+
+  /// Whether it is grammar's turn. The units and the level's check always
+  /// have something next, so grammar behind them was never the one thing Heute
+  /// suggests. It has one turn on every day of practice: once something else
+  /// was done today ([warm]), or first of all when a day of practice has gone
+  /// by without it. A round done today was its turn.
+  static bool grammarsTurn(TodayFacts facts) {
+    final level = facts.level;
+    if (level == null || level.index > CefrLevel.a2.index) return false;
+    final today = TodayProgress.dayOf(facts.now);
+    final last = _lastRound(facts.cards);
+    if (last == today) return false;
+    if ((facts.days[today]?.total ?? 0) >= warm) return true;
+    return facts.days.entries.any(
+      (day) =>
+          day.value.total >= TodayProgress.least &&
+          day.key.compareTo(today) < 0 &&
+          (last == null || day.key.compareTo(last) > 0),
+    );
+  }
+
+  /// The day of the learner's last round on a grammar card; null: none yet.
+  static String? _lastRound(Map<String, KeptCard> cards) {
+    DateTime? last;
+    for (final MapEntry(:key, :value) in cards.entries) {
+      if (!key.startsWith(CourseStateRepository.grammarKey('')) ||
+          !PracticeMarks.fromState(value.state).practised) {
+        continue;
+      }
+      if (last == null || value.at.isAfter(last)) last = value.at;
+    }
+    return last == null ? null : TodayProgress.dayOf(last);
+  }
+
+  /// The next rule to learn: the first of the learner's level they haven't
+  /// been through a round of, then of the levels before it.
+  static TodayItem? _nextRule(TodayFacts facts) {
+    final grammar = facts.grammar;
+    if (grammar == null) return null;
+    final own = TopicLevel.ofLearner(facts.level);
+    for (final group in grammar.listFor(own)) {
+      if (group.level.index > own.index) continue;
+      for (final card in group.cards) {
+        final mark = facts.cards[CourseStateRepository.grammarKey(card.key)];
+        if (!PracticeMarks.fromState(mark?.state).practised) {
+          return TodayGrammar(card);
+        }
+      }
+    }
+    return null;
   }
 
   static TodayItem? _station(List<Topic> units) {

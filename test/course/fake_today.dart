@@ -28,6 +28,7 @@ TodayPlan planOver(
   List<PracticePattern> patterns = const [],
   GrammarSet? grammar,
   Map<String, KeptCard> cards = const {},
+  Map<String, PracticeDay> days = const {},
   DateTime? now,
 }) => const RulesToday().planFor(
   TodayFacts(
@@ -40,6 +41,7 @@ TodayPlan planOver(
     patterns: patterns,
     grammar: grammar,
     cards: cards,
+    days: days,
   ),
 );
 

@@ -102,6 +102,7 @@ class CourseDesk {
     patterns: state?.patterns ?? const [],
     grammar: GrammarSet.current,
     cards: _cards,
+    days: state?.days ?? const {},
   );
 
   /// What the Heute card shows.
