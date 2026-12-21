@@ -13,10 +13,17 @@ import 'rule_task.dart';
 /// ([step]), or what to write or say ([task]).
 @immutable
 class RuleAsk {
-  const RuleAsk._(this.item, this.stage, {this.step, this.task});
+  const RuleAsk._(this._item, this.stage, {this.step, this.task});
 
-  final PracticeItem item;
+  /// Something to write or to say that isn't out of a card's practice: one of
+  /// the learner's own sentences.
+  const RuleAsk.own(this.stage, RuleTask this.task) : _item = null, step = null;
+
+  final PracticeItem? _item;
   final RuleStage stage;
+
+  /// The exercise it came from (not of [RuleAsk.own]).
+  PracticeItem get item => _item!;
 
   /// What [RuleStage.choose] and [RuleStage.build] show.
   final TopicStep? step;

@@ -269,6 +269,34 @@ void main() {
       },
     );
 
+    test('their own sentences are asked in several ways at A0 to A2, above it '
+        'as they were', () async {
+      final own = [
+        PracticePattern(
+          key: rule,
+          labelDe: 'Akkusativ',
+          lastSeenAt: now,
+          examples: const [
+            PracticeExample(
+              said: 'Ich habe ein Bruder.',
+              correct: 'Ich habe einen Bruder.',
+            ),
+          ],
+        ),
+      ];
+      for (final (level, ways) in [
+        (CefrLevel.a0, 4),
+        (CefrLevel.a2, 4),
+        (CefrLevel.b1, 1),
+      ]) {
+        final its = await desk(level, patterns: own);
+        final card = its.review.turns
+            .map((t) => t.item)
+            .whereType<MistakeCard>();
+        expect(card.single.kinds, hasLength(ways), reason: '$level');
+      }
+    });
+
     test('a slip in a conversation brings it back', () async {
       final memory = recalled(Recall.knew, daysAgo: 1).into(null);
       PracticePattern slip(PatternStatus status) => PracticePattern(

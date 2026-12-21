@@ -89,18 +89,24 @@ class CourseDesk {
       words: state?.words ?? const [],
       patterns: state?.patterns ?? const [],
       rules: _rules,
+      varied: _beginner,
     ),
     cards: _cards,
     order: order,
     now: now,
   );
 
+  /// Whether they are at A0 to A2, whose rules come back in the review.
+  bool get _beginner => switch (level) {
+    final level? => level.index <= CefrLevel.a2.index,
+    null => false,
+  };
+
   /// The rules to recall in the review (A0 to A2): those whose grammar card
   /// they have been through. One practised before rules came back at all has
   /// no schedule yet: at most two of these join a day.
   List<RuleCard> get _rules {
-    final level = this.level;
-    if (level == null || level.index > CefrLevel.a2.index) return const [];
+    if (!_beginner) return const [];
     final cards = _cards;
     final scheduled = <RuleCard>[], practised = <RuleCard>[];
     for (final card in GrammarSet.current.cards) {

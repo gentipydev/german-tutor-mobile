@@ -302,8 +302,9 @@ class RuleTask {
       case 'reflexive.pronoun':
         return 'mich, dich, sich …';
       case 'comparison.form':
+        if (const {'als', 'wie'}.contains(answer)) return 'als, wie';
         final steps = reason.split(', ');
-        return steps.length == 3 ? steps.first : 'als, wie';
+        return steps.length == 3 ? steps.first : null;
       case 'plural.noun':
         return RegExp(r'^(?:der|die|das) \S+?(?=,)')
             .firstMatch(reason)

@@ -12,6 +12,7 @@ import '../grammar/rule_ask.dart';
 import '../grammar/rule_practice.dart';
 import '../notebook/notebook_models.dart';
 import '../topics/topic_models.dart';
+import 'own_sentence.dart';
 
 /// What a review card asks for.
 enum ReviewKind {
@@ -331,16 +332,22 @@ class NotebookWordCard extends ReviewItem {
 }
 
 /// One of the learner's own patterns, from what they said: the correct
-/// form beside theirs ("Was ist richtig?"), never labelled as theirs.
+/// form beside theirs ("Was ist richtig?"), never labelled as theirs. At A0 to
+/// A2 ([varied], 2026-12-21) it is asked another way each time: which one is
+/// right, then built from its words, written, said aloud ([OwnSentence]).
 class MistakeCard extends ReviewItem {
-  const MistakeCard({
+  MistakeCard({
     required this.patternKey,
     required this.label,
     required this.said,
     required this.correct,
+    this.varied = false,
   });
 
   final String patternKey, label, said, correct;
+  final bool varied;
+
+  late final _own = OwnSentence(rule: patternKey, said: said, correct: correct);
 
   @override
   String get key => 'fix:$patternKey/${_hash('$said|$correct')}';
@@ -352,14 +359,28 @@ class MistakeCard extends ReviewItem {
   String? get pattern => patternKey;
 
   @override
-  List<ReviewKind> get kinds => const [ReviewKind.choose];
+  late final List<ReviewKind> kinds = [
+    ReviewKind.choose,
+    if (varied) ...[
+      if (_own.build != null) ReviewKind.build,
+      if (_own.task case final task?) ...[
+        if (task.writable) ReviewKind.write,
+        ReviewKind.say,
+      ],
+    ],
+  ];
 
   @override
-  Object stepFor(ReviewKind kind, int seed) => ChoiceStep(
-    prompt: 'Was ist richtig?',
-    options: [correct, said],
-    note: label,
-  );
+  Object stepFor(ReviewKind kind, int seed) => switch (kind) {
+    ReviewKind.build => _own.build!,
+    ReviewKind.write => RuleAsk.own(RuleStage.write, _own.task!),
+    ReviewKind.say => RuleAsk.own(RuleStage.say, _own.task!),
+    _ => ChoiceStep(
+      prompt: 'Was ist richtig?',
+      options: [correct, said],
+      note: label,
+    ),
+  };
 }
 
 /// A rule the learner has been through on its grammar card (A0 to A2,
@@ -452,12 +473,14 @@ typedef ReviewUnit = ({Topic topic, TopicDetail detail});
 /// words (once Wörter is done), lines (once Dialog is done) and gaps and
 /// builds (once the Übungen are done), then the
 /// notebook's words, then their own patterns' examples (two newest each).
-/// Before them all the [rules] they have practised.
+/// Before them all the [rules] they have practised. [varied]: their own
+/// sentences are asked in more than one way (A0 to A2).
 List<ReviewItem> reviewItems({
   required List<ReviewUnit> units,
   List<NotebookReviewWord> words = const [],
   List<PracticePattern> patterns = const [],
   List<RuleCard> rules = const [],
+  bool varied = false,
 }) {
   final out = <ReviewItem>[];
   final seen = <String>{};
@@ -511,6 +534,7 @@ List<ReviewItem> reviewItems({
           label: p.labelDe,
           said: e.said.trim(),
           correct: e.correct.trim(),
+          varied: varied,
         ),
       );
     }
