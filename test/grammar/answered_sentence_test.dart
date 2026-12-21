@@ -73,6 +73,7 @@ Future<StepRecorder> open(
   double textScale = 1,
   ThemeData? theme,
   Size size = const Size(390, 844),
+  String? rule,
 }) async {
   final log = StepRecorder();
   await show(
@@ -82,6 +83,7 @@ Future<StepRecorder> open(
         step: step,
         help: help,
         seed: 3,
+        rule: rule,
         cues: log.cues,
         onAnswer: (right) => log.answer(0, right),
       ),
@@ -351,6 +353,25 @@ void main() {
       await expectLater(
         find.byType(AmbientWash),
         matchesGoldenFile('goldens/answered_$name.png'),
+      );
+    });
+  }
+
+  // (With why the wrong one is wrong, for A0 to A2: why_wrong_test.dart.)
+  for (final (name, data, rule, theme, scale) in [
+    ('gap_light', _mit, 'case.dative_preposition', AppTheme.light, 1.0),
+    ('build_dark', _lesen, 'word_order.verb_final', AppTheme.dark, 1.0),
+    ('choice_light', _zweite, 'word_order.verb_second', AppTheme.light, 1.0),
+    ('gap_dark_large', _mit, 'case.dative_preposition', AppTheme.dark, 1.6),
+  ]) {
+    testWidgets('looks: why $name', (tester) async {
+      final step = Pieces.parse(data);
+      await open(tester, step, theme: theme, textScale: scale, rule: rule);
+      await answer(tester, step, wrong: true);
+      await frames(tester, 1700);
+      await expectLater(
+        find.byType(AmbientWash),
+        matchesGoldenFile('goldens/why_$name.png'),
       );
     });
   }

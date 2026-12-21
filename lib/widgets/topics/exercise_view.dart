@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../../course/unit_clips.dart';
 import '../../grammar/scene.dart';
+import '../../grammar/why_wrong.dart';
 import '../../placement/placement_items.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
@@ -45,7 +46,8 @@ import 'topic_parts.dart';
 /// On a grammar card (2026-12-21) the rule then shows itself in the answered
 /// sentence ([showOf]): a thin line runs from "mit" to "dem", an ending
 /// lights, and a few words under it say why. The page goes on by itself once
-/// they can have been read; "Weiter" is there at once.
+/// they can have been read; "Weiter" is there at once. For a learner of A0 to
+/// A2 a wrong answer is told first why it is wrong ([rule], [WhyWrong]).
 ///
 /// Hör und bau ([HearBuildStep], the course, 2026-12-17) is a build whose
 /// sentence is heard: its line plays by itself as the step is first shown,
@@ -60,6 +62,7 @@ class ExerciseStepView extends StatefulWidget {
     required this.cues,
     required this.onAnswer,
     this.tutor,
+    this.rule,
   }) : assert(
          step is GapStep ||
              step is ArticleStep ||
@@ -83,6 +86,10 @@ class ExerciseStepView extends StatefulWidget {
 
   /// The learner answered: right at the first try or not.
   final ValueChanged<bool> onAnswer;
+
+  /// The grammar rule it tests, for a learner who is told why a wrong answer
+  /// is wrong; null: nothing is said of it.
+  final String? rule;
 
   /// The three articles, in the order German grammar lists them.
   static const articles = ['der', 'die', 'das'];
@@ -249,6 +256,9 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
   bool _open = false, _answered = false, _waiting = false, _begun = false;
   _Outcome? _outcome;
   _Card? _chosen;
+
+  /// Why the learner's answer is wrong, where that can be said.
+  RuleReason? _why;
 
   /// What the rule shows in the answered sentence, and how far it is; null
   /// (or [_ruled] not yet): nothing.
@@ -516,6 +526,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
         ? _Outcome.right
         : _Outcome.wrong;
     _chosen = card;
+    if (_outcome == _Outcome.wrong) _why = _whyWrong(card);
     widget.onAnswer(_outcome == _Outcome.right);
     setState(() {
       // The cards not picked fade back where they are, all alike.
@@ -532,6 +543,31 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       }
     });
     _after(TopicTiming.takeIn, _react);
+  }
+
+  /// Why what was picked, or built, is wrong; null: not certain, or not asked.
+  RuleReason? _whyWrong(_Card card) {
+    final rule = widget.rule;
+    if (rule == null) return null;
+    final sentence = _item.sentence!,
+        texts = [for (final option in _item.options) option.text];
+    return _build
+        ? WhyWrong.sentence(
+            rule: rule,
+            right: StepsV1.filled(sentence, texts),
+            chosen: StepsV1.filled(sentence, [
+              for (final tile in _built) tile.option!.text,
+            ]),
+            show: _show,
+          )
+        : WhyWrong.word(
+            rule: rule,
+            answer: texts.first,
+            chosen: card.option!.text,
+            sentence: sentence,
+            options: texts,
+            show: _show,
+          );
   }
 
   void _react() {
@@ -647,7 +683,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
         _after(TopicTiming.onAfterRight, () => setState(() => _waiting = true));
       }
     } else {
-      if (_show != null) {
+      if (AnswerReason.says(_show, _why)) {
         _rule(reduce ? Duration.zero : TopicTiming.ruleAfterWrong);
       }
       setState(() => _waiting = true);
@@ -665,10 +701,10 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
   });
 
   /// The answered sentence for the rule's sign, as it is laid out now.
-  AnsweredSentence? _signedNow(BuildContext context) => !_ruled
+  AnsweredSentence? _signedNow(BuildContext context) => !_ruled || _show == null
       ? null
       : _signed ??= AnsweredSentence.maybe(
-          show: _show!,
+          show: _show,
           flow: _flow,
           laid: _flow.layout(_fills),
           fills: [for (final card in _fill) card!.option!.text],
@@ -676,9 +712,10 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
         );
 
   /// The colour a seated card takes from its rule: its article's.
-  String? _articleOf(_Card card) => !_ruled || !_fill.contains(card)
+  String? _articleOf(_Card card) =>
+      !_ruled || _show == null || !_fill.contains(card)
       ? null
-      : _show!.words
+      : _show.words
             .where(
               (w) =>
                   w.article != null &&
@@ -814,8 +851,8 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
                         ),
                       ),
                     ),
-                  if (_show case final show? when show.de.isNotEmpty)
-                    _reason(context, show, constraints.biggest),
+                  if (AnswerReason.says(_show, _why))
+                    _reason(context, constraints.biggest),
                   if (ExerciseStepView.noteOf(widget.step) case final note?)
                     Positioned(
                       left: Space.lg,
@@ -864,7 +901,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
 
   /// Why, in a few words, under the sentence: in the room the words to pick
   /// from had, smaller where that isn't enough.
-  Widget _reason(BuildContext context, RuleShow show, Size size) {
+  Widget _reason(BuildContext context, Size size) {
     final top = _answered && _outcome != null ? _reasonTop : 0.0;
     return Positioned(
       top: top,
@@ -887,11 +924,10 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
                   width: size.width - 2 * Space.lg,
                   child: Semantics(
                     liveRegion: _ruled,
-                    child: RuleWords(
-                      de: show.de,
-                      en: show.en,
+                    child: AnswerReason(
+                      show: _show,
+                      why: _why,
                       help: widget.help,
-                      large: true,
                     ),
                   ),
                 ),

@@ -1,0 +1,531 @@
+/// The forms a beginner has to choose between (2026-12-21): the articles and
+/// what is declined like them, adjectives, pronouns, the persons of a verb, and
+/// the case each preposition takes. Plain tables and endings, no more German
+/// than A1 and A2 need. They serve two things: the base form shown beside a
+/// word to type ("mein" for "meinen"), and why a wrong form is wrong
+/// (`why_wrong.dart`).
+///
+/// A form that isn't known is null here, never guessed.
+library;
+
+/// The three cases a beginner learns.
+enum Case {
+  nominative('Nominativ', 'nominative'),
+  accusative('Akkusativ', 'accusative'),
+  dative('Dativ', 'dative');
+
+  const Case(this.de, this.en);
+
+  final String de, en;
+}
+
+/// What a noun is: der, das, die, or many.
+enum Gender {
+  der('der'),
+  das('das'),
+  die('die'),
+  plural('die');
+
+  const Gender(this.article);
+
+  final String article;
+}
+
+/// Where a form stands: its case, and what it goes with.
+typedef Place = ({Case kase, Gender gender});
+
+/// An article, or a word declined like one ("den", "keinem", "unsere").
+class Determiner {
+  const Determiner._(this.base, this.places);
+
+  /// Its plain form: "der", "ein", "mein", "euer", "dieser".
+  final String base;
+
+  /// Everywhere it can stand.
+  final Set<Place> places;
+
+  static const _definite = {
+    'der': [(Case.nominative, Gender.der), (Case.dative, Gender.die)],
+    'den': [(Case.accusative, Gender.der), (Case.dative, Gender.plural)],
+    'dem': [(Case.dative, Gender.der), (Case.dative, Gender.das)],
+    'das': [(Case.nominative, Gender.das), (Case.accusative, Gender.das)],
+    'die': [
+      (Case.nominative, Gender.die),
+      (Case.accusative, Gender.die),
+      (Case.nominative, Gender.plural),
+      (Case.accusative, Gender.plural),
+    ],
+  };
+
+  /// "dies-er" has its endings everywhere, "ein" none where "der" and "das"
+  /// begin a sentence.
+  static const _strong = {
+    'er': [(Case.nominative, Gender.der), (Case.dative, Gender.die)],
+    'en': [(Case.accusative, Gender.der), (Case.dative, Gender.plural)],
+    'em': [(Case.dative, Gender.der), (Case.dative, Gender.das)],
+    'es': [(Case.nominative, Gender.das), (Case.accusative, Gender.das)],
+    'e': [
+      (Case.nominative, Gender.die),
+      (Case.accusative, Gender.die),
+      (Case.nominative, Gender.plural),
+      (Case.accusative, Gender.plural),
+    ],
+  };
+  static const _mixed = {
+    '': [
+      (Case.nominative, Gender.der),
+      (Case.nominative, Gender.das),
+      (Case.accusative, Gender.das),
+    ],
+    'e': [
+      (Case.nominative, Gender.die),
+      (Case.accusative, Gender.die),
+      (Case.nominative, Gender.plural),
+      (Case.accusative, Gender.plural),
+    ],
+    'en': [(Case.accusative, Gender.der), (Case.dative, Gender.plural)],
+    'em': [(Case.dative, Gender.der), (Case.dative, Gender.das)],
+    'er': [(Case.dative, Gender.die)],
+  };
+
+  static const _likeDieser = {
+    'dies': 'dieser',
+    'jed': 'jeder',
+    'welch': 'welcher',
+  };
+
+  /// Stem to base; "euer" loses an e before an ending.
+  static const _likeEin = {
+    'ein': 'ein',
+    'kein': 'kein',
+    'mein': 'mein',
+    'dein': 'dein',
+    'sein': 'sein',
+    'ihr': 'ihr',
+    'unser': 'unser',
+    'eur': 'euer',
+    'euer': 'euer',
+  };
+
+  /// Whose each possessive is, as the pronoun that goes with it.
+  static const owners = {
+    'mein': 'ich',
+    'dein': 'du',
+    'sein': 'er',
+    'ihr': 'sie',
+    'unser': 'wir',
+    'euer': 'ihr',
+  };
+
+  static Determiner? parse(String word) {
+    final w = word.toLowerCase();
+    Set<Place> places(List<(Case, Gender)> all) => {
+      for (final (kase, gender) in all) (kase: kase, gender: gender),
+    };
+    if (_definite[w] case final all?) return Determiner._('der', places(all));
+    for (final MapEntry(key: stem, value: base) in _likeDieser.entries) {
+      if (!w.startsWith(stem)) continue;
+      if (_strong[w.substring(stem.length)] case final all?) {
+        return Determiner._(base, places(all));
+      }
+    }
+    for (final MapEntry(key: stem, value: base) in _likeEin.entries) {
+      if (!w.startsWith(stem)) continue;
+      final ending = w.substring(stem.length);
+      if (stem == 'eur' && ending.isEmpty || stem == 'euer' && ending != '') {
+        continue;
+      }
+      if (_mixed[ending] case final all?) {
+        return Determiner._(base, places(all));
+      }
+    }
+    return null;
+  }
+}
+
+/// An adjective's ending, by the article before it.
+abstract final class AdjectiveEnding {
+  /// After der, dieser, jeder, welcher.
+  static const _afterDer = {
+    Gender.der: ['e', 'en', 'en'],
+    Gender.das: ['e', 'e', 'en'],
+    Gender.die: ['e', 'e', 'en'],
+    Gender.plural: ['en', 'en', 'en'],
+  };
+
+  /// After ein, kein, mein.
+  static const _afterEin = {
+    Gender.der: ['er', 'en', 'en'],
+    Gender.das: ['es', 'es', 'en'],
+    Gender.die: ['e', 'e', 'en'],
+    Gender.plural: ['en', 'en', 'en'],
+  };
+
+  /// "der neue Plan", "ein neuer Plan": where [gender]'s adjective ends in
+  /// [ending]; null: nowhere after an article.
+  static ({String article, Case kase})? whereEnds(
+    String ending,
+    Gender gender,
+  ) {
+    for (final kase in Case.values) {
+      if (_afterDer[gender]![kase.index] == ending) {
+        return (article: _article(gender, kase), kase: kase);
+      }
+      if (gender != Gender.plural && _afterEin[gender]![kase.index] == ending) {
+        return (article: _ein(gender, kase), kase: kase);
+      }
+    }
+    return null;
+  }
+
+  static String _article(Gender gender, Case kase) => switch ((gender, kase)) {
+    (Gender.der, Case.nominative) => 'der',
+    (Gender.der, Case.accusative) => 'den',
+    (Gender.der || Gender.das, Case.dative) => 'dem',
+    (Gender.das, _) => 'das',
+    (Gender.die, Case.dative) => 'der',
+    (Gender.plural, Case.dative) => 'den',
+    (Gender.die || Gender.plural, _) => 'die',
+  };
+
+  static String _ein(Gender gender, Case kase) => switch ((gender, kase)) {
+    (Gender.der, Case.accusative) => 'einen',
+    (Gender.der || Gender.das, Case.dative) => 'einem',
+    (Gender.die, Case.dative) => 'einer',
+    (Gender.die || Gender.plural, _) => 'eine',
+    _ => 'ein',
+  };
+
+  static final _form = RegExp(r'^(.+?)(er|es|en|em|e)$');
+
+  /// An adjective's stem and ending ("letzt", "en"), read beside its [others]:
+  /// "teuer" alone would lose its own -er.
+  static ({String stem, String ending})? of(
+    String word,
+    Iterable<String> others,
+  ) {
+    final m = _form.firstMatch(word);
+    if (m == null) return null;
+    final stem = m.group(1)!;
+    return others.every((o) => _form.firstMatch(o)?.group(1) == stem)
+        ? (stem: stem, ending: m.group(2)!)
+        : null;
+  }
+}
+
+/// The personal pronouns, as nominative, accusative, dative.
+abstract final class Pronouns {
+  static const rows = [
+    ['ich', 'mich', 'mir'],
+    ['du', 'dich', 'dir'],
+    ['er', 'ihn', 'ihm'],
+    ['sie', 'sie', 'ihr'],
+    ['es', 'es', 'ihm'],
+    ['wir', 'uns', 'uns'],
+    ['ihr', 'euch', 'euch'],
+    ['sie', 'sie', 'ihnen'],
+    ['Sie', 'Sie', 'Ihnen'],
+  ];
+
+  /// The row of [answer], read beside the other [options]: "ihr" is a dative
+  /// beside "sie", and "Ihnen" is polite.
+  static List<String>? rowOf(String answer, Iterable<String> options) {
+    final all = [answer, ...options];
+    List<String>? best;
+    var most = 0;
+    for (final row in rows) {
+      if (!row.contains(answer)) continue;
+      final here = all.where(row.contains).length;
+      if (here > most) (best, most) = (row, here);
+    }
+    return best;
+  }
+
+  /// The cases [word] has in [row].
+  static List<Case> casesOf(String word, List<String> row) => [
+    for (final (i, form) in row.indexed)
+      if (form == word) Case.values[i],
+  ];
+}
+
+/// The gender of the nouns a beginner meets, and of what ends in one of them
+/// ("Doppelzimmer": das); null: not known.
+abstract final class Nouns {
+  static const _known = {
+    Gender.der:
+        'Abend Anwalt Anzug Apfel Arm Arzt Bahnhof Balkon Bauch Baum Berg '
+        'Bericht Beruf Bleistift Brief Bruder Bus Chef Computer Fehler Film '
+        'Finger Fisch Flug Fluss Freund Fuß Garten Geburtstag Hals Herbst Hund '
+        'Hut Joghurt Kaffee Käse Kellner Koffer Kollege Kopf Kuchen Kurs Laden '
+        'Lehrer Löffel Mann Mantel Markt Monat Mond Morgen Mund Nachbar Name '
+        'Ofen Onkel Opa Park Pass Plan Planet Platz Preis Regen Reis Rock '
+        'Rucksack Rücken Saft Salat Satz Schirm Schlüssel Schnee Schrank Schuh '
+        'Sohn Sommer Spiegel Stift Strand Student Stuhl Tag Tee Teller Termin '
+        'Test Text Tisch Topf Traum Unfall Urlaub Vater Wagen Weg Wein Winter '
+        'Zahn Zucker Zug',
+    Gender.das:
+        'Angebot Auge Auto Bad Bein Bett Bier Bild Boot Brot Buch Büro Café '
+        'Dorf Ei Eis Ende Essen Fenster Feuer Fieber Fleisch Flugzeug Formular '
+        'Foto Frühstück Geld Gemüse Geschenk Geschäft Gesicht Gespräch Glas '
+        'Gleis Haar Handy Haus Hemd Herz Hotel Jahr Kind Kino Kleid Konzert '
+        'Land Leben Lied Medikament Meer Messer Museum Obst Ohr Paar Papier '
+        'Picknick Problem Rad Radio Regal Restaurant Rezept Salz Schiff Sofa '
+        'Spiel Taxi Telefon Theater Ticket Tier Tuch Wasser Wetter Wort Zimmer',
+    Gender.die:
+        'Adresse Antwort Apotheke Arbeit Banane Bank Bluse Brille Brücke '
+        'Butter Dusche Ecke Familie Farbe Feier Firma Flasche Frage Frau '
+        'Freundin Gabel Gitarre Grippe Hand Hilfe Hochzeit Hose Idee Insel '
+        'Jacke Karte Kartoffel Katze Kollegin Küche Lampe Lehrerin Miete Milch '
+        'Minute Musik Mutter Nacht Nummer Oma Party Pause Person Pizza Polizei '
+        'Post Reise Schuld Schule Schwester Seite Sonne Sprache Stadt Stimme '
+        'Straße Stunde Studentin Suppe Tablette Tasche Tasse Tochter Toilette '
+        'Treppe Tür Uhr Wand Woche Wurst Wäsche Zahl Zeit Zeitung Zitrone',
+  };
+  static final Map<String, Gender> _byWord = {
+    for (final MapEntry(key: gender, value: words) in _known.entries)
+      for (final word in words.split(' ')) word: gender,
+  };
+
+  /// Too short to look for at a longer word's end ("Polizei" is no Ei).
+  static const _alone = {'Ei', 'Eis', 'Rad', 'Ohr', 'Tee', 'Arm'};
+
+  static Gender? genderOf(String noun) {
+    if (_byWord[noun] case final known?) return known;
+    if (RegExp(r'(ung|heit|keit|schaft|tät|tion)$').hasMatch(noun)) {
+      return Gender.die;
+    }
+    if (RegExp(r'(chen|lein)$').hasMatch(noun)) return Gender.das;
+    String? last;
+    for (final word in _byWord.keys) {
+      if (!_alone.contains(word) &&
+          noun.length > word.length + 1 &&
+          noun.endsWith(word.toLowerCase()) &&
+          word.length > (last?.length ?? 0)) {
+        last = word;
+      }
+    }
+    if (last != null) return _byWord[last];
+    // Languages: "Französisch".
+    return noun == 'Deutsch' || noun.endsWith('isch') ? Gender.das : null;
+  }
+}
+
+/// The case a preposition takes; null for one of both ("in", "auf") or one
+/// that isn't known.
+abstract final class Prepositions {
+  static const _both = {
+    'an',
+    'auf',
+    'hinter',
+    'in',
+    'neben',
+    'über',
+    'unter',
+    'vor',
+    'zwischen',
+  };
+
+  /// Whether [word] is one of either kind: the nominative never follows it.
+  static bool has(String word) =>
+      caseOf(word) != null || _both.contains(word.toLowerCase());
+
+  static const _accusative = {
+    'durch': 'durch den Park',
+    'für': 'für dich',
+    'gegen': 'gegen den Wind',
+    'ohne': 'ohne dich',
+    'um': 'um den Tisch',
+  };
+  static const _dative = {
+    'aus': 'aus dem Haus',
+    'bei': 'bei mir',
+    'mit': 'mit mir',
+    'nach': 'nach der Arbeit',
+    'seit': 'seit einem Jahr',
+    'von': 'von mir',
+    'zu': 'zu mir',
+  };
+
+  static ({Case kase, String example})? caseOf(String preposition) {
+    final p = preposition.toLowerCase();
+    if (_accusative[p] case final example?) {
+      return (kase: Case.accusative, example: example);
+    }
+    if (_dative[p] case final example?) {
+      return (kase: Case.dative, example: example);
+    }
+    return null;
+  }
+}
+
+/// Who a verb's form goes with.
+enum Person {
+  ich('ich'),
+  du('du'),
+  er('er, sie, es'),
+  wir('wir'),
+  ihr('ihr'),
+  sie('sie und Sie');
+
+  const Person(this.words);
+
+  final String words;
+}
+
+enum Tense { present, past, wish }
+
+/// A form of a verb: whose, when, and of which verb.
+typedef VerbForm = ({String verb, Set<Person> persons, Tense tense});
+
+abstract final class Verbs {
+  static const _er = {Person.ich, Person.er};
+  static const _wir = {Person.wir, Person.sie};
+
+  /// The verbs that follow no ending.
+  static final Map<String, VerbForm> _known = () {
+    final out = <String, VerbForm>{};
+    void six(String verb, Tense tense, List<String> forms, {bool same = true}) {
+      // ich, du, er, wir, ihr; "sie" is as "wir". With [same], "er" is as "ich".
+      final [ich, du, er, wir, ihr] = forms;
+      VerbForm of(Set<Person> persons) =>
+          (verb: verb, persons: persons, tense: tense);
+      out[ich] = of(same ? _er : {Person.ich});
+      out[du] = of({Person.du});
+      if (!same) out[er] = of({Person.er});
+      out[wir] = of(_wir);
+      out[ihr] = of({Person.ihr});
+    }
+
+    const now = Tense.present, past = Tense.past;
+    six('sein', now, ['bin', 'bist', 'ist', 'sind', 'seid'], same: false);
+    six('sein', past, ['war', 'warst', 'war', 'waren', 'wart']);
+    six('haben', now, ['habe', 'hast', 'hat', 'haben', 'habt'], same: false);
+    six('haben', past, ['hatte', 'hattest', 'hatte', 'hatten', 'hattet']);
+    six('haben', Tense.wish, ['hätte', 'hättest', 'hätte', 'hätten', 'hättet']);
+    six('werden', now, [
+      'werde',
+      'wirst',
+      'wird',
+      'werden',
+      'werdet',
+    ], same: false);
+    for (final (verb, one, many, then) in const [
+      ('können', 'kann', 'könn', 'konnt'),
+      ('müssen', 'muss', 'müss', 'musst'),
+      ('wollen', 'will', 'woll', 'wollt'),
+      ('sollen', 'soll', 'soll', 'sollt'),
+      ('dürfen', 'darf', 'dürf', 'durft'),
+      ('mögen', 'mag', 'mög', 'mocht'),
+    ]) {
+      final du = one.endsWith('s') ? '${one}t' : '${one}st';
+      six(verb, past, [
+        '${then}e',
+        '${then}est',
+        '${then}e',
+        '${then}en',
+        '${then}et',
+      ]);
+      six(verb, now, [one, du, one, '${many}en', '${many}t']);
+    }
+    six('möchten', now, ['möchte', 'möchtest', 'möchte', 'möchten', 'möchtet']);
+    return out;
+  }();
+
+  /// The verbs whose vowel changes with du and er, by the stem it has there.
+  static const _changing = {
+    'essen': 'iss',
+    'fahren': 'fähr',
+    'fallen': 'fäll',
+    'fangen': 'fäng',
+    'geben': 'gib',
+    'gefallen': 'gefäll',
+    'halten': 'hält',
+    'helfen': 'hilf',
+    'laden': 'läd',
+    'lassen': 'läss',
+    'laufen': 'läuf',
+    'lesen': 'lies',
+    'nehmen': 'nimm',
+    'schlafen': 'schläf',
+    'sehen': 'sieh',
+    'sprechen': 'sprich',
+    'tragen': 'träg',
+    'treffen': 'triff',
+    'vergessen': 'vergiss',
+    'verlassen': 'verläss',
+    'versprechen': 'versprich',
+    'waschen': 'wäsch',
+    'werfen': 'wirf',
+  };
+
+  static final _prefix = RegExp(
+    r'^(ab|an|auf|aus|ein|fern|her|hin|los|mit|nach|vor|weg|weh|zu|zurück)'
+    r'(?=..)',
+  );
+
+  /// The verb without a prefix that leaves it ("einladen": "laden").
+  static String plain(String verb) {
+    final rest = verb.replaceFirst(_prefix, '');
+    return _changing.containsKey(rest) ? rest : verb;
+  }
+
+  /// "sein", "haben" or a modal verb from any of its forms.
+  static VerbForm? known(String form) => _known[form.toLowerCase()];
+
+  /// Whose [form] of the verb [verb] is, in the present; null where the
+  /// ending alone doesn't say.
+  static VerbForm? formOf(String form, String? verb) {
+    final f = form.toLowerCase();
+    if (_known[f] case final known?) return known;
+    if (verb == null || !verb.endsWith('n')) return null;
+    final v = plain(verb.toLowerCase());
+    VerbForm of(Set<Person> persons) =>
+        (verb: verb, persons: persons, tense: Tense.present);
+    if (f == v) return of(_wir);
+    final stem = v.substring(0, v.length - (v.endsWith('en') ? 2 : 1));
+    final other = _changing[v];
+    final changed = other != null && f.startsWith(other);
+    if (!changed && !f.startsWith(stem)) return null;
+    final ending = f.substring((changed ? other : stem).length);
+    // "du isst", "er isst": an s before the ending swallows du's own.
+    final hissing = RegExp(r'[sßxz]$').hasMatch(changed ? other : stem);
+    if (changed) {
+      return switch (ending) {
+        'st' => of({Person.du}),
+        't' => of(hissing ? {Person.du, Person.er} : {Person.er}),
+        '' when f.endsWith('t') => of({Person.er}), // "er hält"
+        _ => null,
+      };
+    }
+    return switch (ending) {
+      'e' => of({Person.ich}),
+      'st' || 'est' => of({Person.du}),
+      't' || 'et' => of({
+        if (other == null && hissing) Person.du,
+        if (other == null) Person.er,
+        Person.ihr,
+      }),
+      _ => null,
+    };
+  }
+
+  /// Whether the vowel of [verb] changes with du and er.
+  static bool changes(String verb) =>
+      _changing.containsKey(plain(verb.toLowerCase()));
+
+  /// The infinitive that [options] are forms of, as far as they tell it: one
+  /// of them ("gehen"), or the ich-form with -n ("sage").
+  static String? infinitiveOf(Iterable<String> options) {
+    final all = [for (final o in options) o.toLowerCase()];
+    for (final o in all) {
+      if (known(o) case final form?) return form.verb;
+    }
+    for (final o in all) {
+      if (o.endsWith('en')) return o;
+    }
+    for (final o in all) {
+      if (o.endsWith('e')) return '${o}n';
+    }
+    return null;
+  }
+}

@@ -157,6 +157,22 @@ void main() {
       expect(due.turns.single.item.key, 'rule:$rule');
     });
 
+    test('a round done today takes nothing from today\'s new cards', () {
+      final words = [
+        for (var i = 0; i < 8; i++)
+          NotebookWordCard(
+            NotebookReviewWord(id: i, lemma: 'w$i', pos: 'verb', gloss: 'x'),
+          ),
+      ];
+      final plan = ReviewPlan.of(
+        items: [card(), ...words],
+        cards: {card().key: KeptCard(recalled(Recall.knew).into(null), now)},
+        order: order(),
+        now: now,
+      );
+      expect((plan.due, plan.fresh), (0, order().newPerSession));
+    });
+
     test('it comes at once when it slipped in a conversation since', () {
       final memory = recalled(Recall.knew, daysAgo: 1);
       final before = now.subtract(const Duration(days: 2));

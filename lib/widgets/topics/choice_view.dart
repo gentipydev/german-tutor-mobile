@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../grammar/scene.dart';
+import '../../grammar/why_wrong.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../../topics/topic_models.dart';
@@ -44,6 +45,7 @@ class ChoiceStepView extends StatefulWidget {
     required this.onAnswer,
     this.help = false,
     this.promptAsHeading = false,
+    this.rule,
   });
 
   final ChoiceStep step;
@@ -59,6 +61,10 @@ class ChoiceStepView extends StatefulWidget {
   /// The prompt is the heading ("Was ist richtig?": a grammar card, the
   /// review); else it stands under "Was passt?" or what the step practises.
   final bool promptAsHeading;
+
+  /// The grammar rule it tests, for a learner who is told why a wrong answer
+  /// is wrong; null: nothing is said of it.
+  final String? rule;
 
   /// Its English where the step brings none.
   static const whichEn = 'Which one is right?';
@@ -87,6 +93,9 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
   /// The pick (-1 "Weiß nicht"); null while open.
   int? _picked;
   bool _begun = false, _waiting = false, _ruled = false;
+
+  /// Why the pick is wrong, where that can be said.
+  RuleReason? _why;
 
   @override
   bool get stepActive => widget.cues.active;
@@ -149,6 +158,15 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
   void _pick(int option) {
     if (_picked != null) return;
     final right = option == 0;
+    if (widget.rule case final rule? when option > 0) {
+      final options = widget.step.options;
+      _why = WhyWrong.sentence(
+        rule: rule,
+        right: options.first,
+        chosen: options[option],
+        show: widget.step.show,
+      );
+    }
     setState(() => _picked = option);
     widget.onAnswer(right);
     if (widget.step.show case final show?) {
@@ -304,11 +322,10 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
                         padding: const EdgeInsets.only(top: Space.sm),
                         child: AnswerWords(
                           shown: _ruled,
-                          child: RuleWords(
-                            de: show.de,
-                            en: show.en,
+                          child: AnswerReason(
+                            show: show,
+                            why: _why,
                             help: widget.help,
-                            large: true,
                           ),
                         ),
                       ),
@@ -328,6 +345,18 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
                         attributedLabel: german('Weiß nicht'),
                         excludeSemantics: true,
                         child: const Text('Weiß nicht'),
+                      ),
+                    ),
+                  )
+                else if (_why case final why?)
+                  Padding(
+                    padding: const EdgeInsets.only(top: Space.sm),
+                    child: AnswerWords(
+                      shown: true,
+                      child: AnswerReason(
+                        show: null,
+                        why: why,
+                        help: widget.help,
                       ),
                     ),
                   ),

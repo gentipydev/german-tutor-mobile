@@ -226,10 +226,12 @@ class _GrammarCardViewState extends State<GrammarCardView>
     }
   }
 
-  /// How the round went, for the review: at A0 to A2, of a round of the
-  /// card's practice.
-  Recall? get _outcome =>
-      widget.card.practice.isEmpty || _level.index > TopicLevel.a2.index
+  /// Whether the learner is at A0 to A2, where rules come back in the review and
+  /// a wrong answer is told why.
+  bool get _beginner => _level.index <= TopicLevel.a2.index;
+
+  /// How the round went, for the review; null: not one of the card's practice.
+  Recall? get _outcome => widget.card.practice.isEmpty || !_beginner
       ? null
       : PracticeRound.outcome(
           right: _round.length - _missed,
@@ -473,6 +475,7 @@ class _GrammarCardViewState extends State<GrammarCardView>
                 if (at == _at) _next();
               },
             ),
+            rule: _beginner ? widget.card.key : null,
             onAnswer: (right) => _answered(asked, right),
           ),
         ),

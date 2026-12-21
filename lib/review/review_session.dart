@@ -65,7 +65,12 @@ class ReviewPlan {
         fresh.add(item);
         continue;
       }
-      if (state.reps == 1 && _sameDay(state.card.lastReview, now)) metToday++;
+      // (A rule was met on its grammar card, not here.)
+      if (item is! RuleCard &&
+          state.reps == 1 &&
+          _sameDay(state.card.lastReview, now)) {
+        metToday++;
+      }
       if (_slippedSince(item, state) case final slipped?) {
         due.add((
           item,

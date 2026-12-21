@@ -364,11 +364,15 @@ class _TrainingViewState extends State<TrainingView>
     _note();
   }
 
+  /// The grammar rule [step] tests (a unit's exercise); null: none, or not
+  /// known.
+  String? _ruleOf(int step) =>
+      GrammarPath.current.ruleOf(_detail.pieceOf(step)?.id);
+
   void _answer(int step, int q, bool right) {
     if (!_run.answer(step, q, right: right)) return;
     // (An exercise that tests a rule counts for the rule, too.)
-    if (GrammarPath.current.ruleOf(_detail.pieceOf(step)?.id)
-        case final rule?) {
+    if (_ruleOf(step) case final rule?) {
       widget.grammar?.practisedRule(rule, right: right);
     }
     setState(() {});
@@ -615,6 +619,7 @@ class _TrainingViewState extends State<TrainingView>
         mission: _detail.topic.course?.mission,
         grammar: widget.grammar,
         level: _detail.topic.level,
+        rule: _ruleOf(i),
         onAnswer: (q, right) => _answer(i, q, right),
         onDone: () => _heard(i),
       ),

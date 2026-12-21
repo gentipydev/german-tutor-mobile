@@ -48,6 +48,7 @@ class PieceScene {
     this.mission,
     this.grammar,
     this.level,
+    this.rule,
   });
 
   final TopicStep step;
@@ -79,6 +80,10 @@ class PieceScene {
 
   /// The level a grammar card practises at (the topic's); null: by [help].
   final TopicLevel? level;
+
+  /// The grammar rule the step tests, where the learner is told why a wrong
+  /// answer is wrong (A0 to A2).
+  final String? rule;
 }
 
 typedef PieceBuilder = Widget Function(PieceScene scene);
@@ -248,6 +253,7 @@ abstract final class PieceViews {
       cues: s.cues,
       help: s.help,
       promptAsHeading: true,
+      rule: s.rule,
       onAnswer: (right) => s.onAnswer(0, right),
     ),
     'hear_pick@1': all['hear_pick@1']!,
@@ -272,6 +278,7 @@ abstract final class PieceViews {
     seed: s.seed,
     cues: s.cues,
     tutor: s.tutor,
+    rule: s.rule,
     onAnswer: (right) => s.onAnswer(0, right),
   );
 }

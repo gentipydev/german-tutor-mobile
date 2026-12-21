@@ -98,7 +98,7 @@ void deliveryTests(TopicLevel level) {
   testWidgets('every exercise fits a small phone at large text, open and '
       'answered', (tester) async {
     var n = 0;
-    for (final items in practiceAt(level).values) {
+    for (final MapEntry(key: rule, value: items) in practiceAt(level).entries) {
       for (final item in items) {
         final step = item.step!;
         final log = StepRecorder();
@@ -110,6 +110,7 @@ void deliveryTests(TopicLevel level) {
               step: step,
               help: help,
               seed: n,
+              rule: rule, // (a wrong one is told why)
               cues: log.cues,
               onAnswer: (right) => log.answer(0, right),
             ),

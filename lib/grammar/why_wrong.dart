@@ -1,0 +1,893 @@
+/// Why a wrong answer is wrong (2026-12-21): the case, the gender, the person,
+/// the tense or the place of a word, in a few plain words. What the rule asks
+/// for stands under it already (`RuleShow.de`); this says what was picked
+/// instead: "„der Hund“ ist Nominativ."
+///
+/// Worked out from tables on the phone (`forms.dart`), and only said where it
+/// is certain: null is the answer to everything else.
+library;
+
+import '../topics/topic_models.dart' show RuleReason;
+import 'forms.dart';
+import 'scene.dart';
+
+abstract final class WhyWrong {
+  /// Why [chosen] can't stand where [answer] does, in an exercise of [rule]:
+  /// in the gap (`___`) of [sentence], beside the other [options].
+  static RuleReason? word({
+    required String rule,
+    required String answer,
+    required String chosen,
+    String sentence = '',
+    Iterable<String> options = const [],
+    RuleShow? show,
+  }) {
+    if (_same(answer, chosen)) return null;
+    final asked = _Asked(
+      rule: rule,
+      sentence: sentence,
+      answer: answer,
+      chosen: chosen,
+      options: {answer, chosen, ...options}.toList(),
+      show: show?.de ?? '',
+    );
+    return switch (rule) {
+      'negation.nicht_kein' => _negation(asked) ?? _determiner(asked),
+      'adjective.ending' => _adjective(asked),
+      'comparison.form' => _comparison(asked),
+      'plural.noun' => _plural(asked),
+      'question.word' => _question(asked),
+      'preposition.choice' => _place(asked),
+      'preposition.verb' => _withVerb(asked),
+      'connector.main' || 'word_order.verb_final' => _connector(asked),
+      'reflexive.pronoun' => _reflexive(asked),
+      'conjugation.imperative' => _imperative(asked),
+      'tense.participle' => _participle(asked),
+      'word_order.second_verb_end' => _secondVerb(asked),
+      'gender.noun' => _gender(asked),
+      _ when rule.startsWith('conjugation.') || rule.startsWith('tense.') =>
+        _verb(asked),
+      _ => _preposition(asked) ?? _determiner(asked) ?? _pronoun(asked),
+    };
+  }
+
+  /// Why [chosen] is wrong as a whole sentence where [right] is meant: a word
+  /// in the wrong place ([show] names the ones that count), one too many or
+  /// missing, or another form.
+  static RuleReason? sentence({
+    required String rule,
+    required String right,
+    required String chosen,
+    RuleShow? show,
+  }) {
+    final a = _bare(right), b = _bare(chosen);
+    if (_sameWords(a, b)) return null;
+    List<String> any(List<String> words) =>
+        [for (final w in words) w.toLowerCase()]..sort();
+    if (_sameWords(any(a), any(b))) return _order(b, show, right: a);
+    if (_joined(b, show) case final joined?) return joined;
+    if (rule == 'tense.choice') return _otherTense(b);
+    if (a.length == b.length) {
+      final other = [
+        for (var i = 0; i < a.length; i++)
+          if (!_same(a[i], b[i])) i,
+      ];
+      if (other case [final at]) {
+        return word(
+          rule: rule,
+          answer: a[at],
+          chosen: b[at],
+          sentence: [for (final (i, w) in a.indexed) i == at ? '___' : w]
+              .join(' '),
+          show: show,
+        );
+      }
+      return null;
+    }
+    final (longer, shorter) = a.length > b.length ? (a, b) : (b, a);
+    if (longer.length != shorter.length + 1) return null;
+    for (var i = 0; i < longer.length; i++) {
+      if (!_sameWords([...longer]..removeAt(i), shorter)) continue;
+      final word = longer[i];
+      final article = Determiner.parse(word) != null;
+      return identical(longer, a)
+          ? (
+              de: article
+                  ? 'Hier fehlt der Artikel „$word“.'
+                  : 'Hier fehlt „$word“.',
+              en: article
+                  ? 'The article “$word” is missing here.'
+                  : '“$word” is missing here.',
+            )
+          : (
+              de: article
+                  ? 'Der Artikel „$word“ ist hier zu viel.'
+                  : '„$word“ ist hier zu viel.',
+              en: article
+                  ? 'The article “$word” shouldn’t be here.'
+                  : '“$word” shouldn’t be here.',
+            );
+    }
+    return null;
+  }
+
+  // ---- Articles, adjectives, pronouns -----------------------------------------
+
+  /// der, die or das: always the noun's own ("der Schule" may be a dative, but
+  /// nobody learning the articles asks for one).
+  static RuleReason? _gender(_Asked a) {
+    final noun = a.noun;
+    final gender = switch (a.answer.toLowerCase()) {
+      'der' => Gender.der,
+      'das' => Gender.das,
+      'die' => Gender.die,
+      _ => null,
+    };
+    return noun == null || gender == null ? null : _isWord(noun, gender);
+  }
+
+  /// "„Glas“ ist ein das-Wort."
+  static RuleReason _isWord(String noun, Gender gender) => (
+    de: '„$noun“ ist ein ${gender.article}-Wort.',
+    en: '“$noun” is a ${gender.article} word.',
+  );
+
+  static RuleReason? _determiner(_Asked a) {
+    final answer = Determiner.parse(a.answer);
+    final chosen = Determiner.parse(a.chosen);
+    if (answer == null || chosen == null) return null;
+    if (answer.base != chosen.base) return _owner(a, answer, chosen);
+    final noun = a.noun;
+    final targets = answer.places.where(a.allows).toSet();
+    if (targets.isEmpty) return null;
+    final phrase = noun == null
+        ? a.chosen.toLowerCase()
+        : '${a.chosen.toLowerCase()} $noun';
+    // (A form of one case alone says so whatever the noun is: "einem".)
+    final only = {for (final p in chosen.places) p.kase};
+    if (only.length == 1 && !targets.any((t) => only.contains(t.kase))) {
+      return _isCase(phrase, [only.single]);
+    }
+    RuleReason? reason;
+    for (final target in targets) {
+      final here = [
+        for (final p in chosen.places)
+          if (p.gender == target.gender) p.kase,
+      ]..sort((x, y) => x.index.compareTo(y.index));
+      final why = here.isEmpty
+          ? _isGender(noun, target.gender, a.chosen, chosen)
+          : _isCase(phrase, here);
+      if (reason != null && reason != why) return null;
+      reason = why;
+    }
+    return reason;
+  }
+
+  static RuleReason _isCase(String phrase, List<Case> cases) => (
+    de: '„$phrase“ ist ${cases.map((c) => c.de).join(' und ')}.',
+    en: '“$phrase” is ${cases.map((c) => c.en).join(' and ')}.',
+  );
+
+  /// "„Glas“ ist ein das-Wort. „eine“ gehört zu die-Wörtern."
+  static RuleReason? _isGender(
+    String? noun,
+    Gender gender,
+    String form,
+    Determiner chosen,
+  ) {
+    if (gender == Gender.plural) return null;
+    final definite = chosen.base == 'der';
+    if (noun == null && definite) return null;
+    final own = [
+      for (final g in const [Gender.der, Gender.die, Gender.das])
+        if (chosen.places.any((p) => p.gender == g)) g.article,
+    ];
+    final (de, en) = (
+      '„${form.toLowerCase()}“ gehört zu ${own.map((a) => '$a-').join(' und ')}'
+          'Wörtern.',
+      '“${form.toLowerCase()}” goes with ${own.join(' and ')} words.',
+    );
+    if (noun == null) return (de: de, en: en);
+    final word = _isWord(noun, gender);
+    return definite ? word : (de: '${word.de} $de', en: '${word.en} $en');
+  }
+
+  /// "„eure“ gehört zu „ihr“, nicht zu „wir“."
+  static RuleReason? _owner(_Asked a, Determiner answer, Determiner chosen) {
+    final own = Determiner.owners[chosen.base];
+    final whose =
+        RegExp(r'\((\w+)\)').firstMatch(a.sentence)?.group(1) ??
+        Determiner.owners[answer.base];
+    if (own == null || whose == null || own == whose) return null;
+    return (
+      de: '„${a.chosen.toLowerCase()}“ gehört zu „$own“, nicht zu „$whose“.',
+      en: '“${a.chosen.toLowerCase()}” belongs to $own, not to $whose.',
+    );
+  }
+
+  static RuleReason? _adjective(_Asked a) {
+    final all = [a.answer, a.chosen];
+    final form = AdjectiveEnding.of(a.chosen, all);
+    final gender = a.gender, noun = a.noun;
+    if (form == null || gender == null || noun == null) return null;
+    final ending = form.ending;
+    if (gender == Gender.plural) {
+      return ending != 'e'
+          ? null
+          : (
+              de: '„${a.chosen}“ steht ohne Artikel: ${a.chosen} $noun.',
+              en: '“${a.chosen}” stands without an article: ${a.chosen} $noun.',
+            );
+    }
+    if (AdjectiveEnding.whereEnds(ending, gender) case final there?) {
+      final (:article, :kase) = there;
+      final example = [
+        if (kase == Case.dative) 'mit',
+        article,
+        a.chosen,
+        noun,
+      ].join(' ');
+      return kase == Case.nominative
+          ? (
+              de: '„${a.chosen}“ steht nach „$article“: $example.',
+              en: '“${a.chosen}” comes after $article: $example.',
+            )
+          : (
+              de: '„${a.chosen}“ steht im ${kase.de}: $example.',
+              en: '“${a.chosen}” is for the ${kase.en}: $example.',
+            );
+    }
+    final other = switch (ending) {
+      'er' => ('der', 'ein neuer Plan'),
+      'es' => ('das', 'ein neues Haus'),
+      _ => null,
+    };
+    if (other == null) return null;
+    final (article, example) = other;
+    return (
+      de:
+          '„$noun“ ist ein ${gender.article}-Wort. -$ending gehört zu '
+          '$article-Wörtern: $example.',
+      en:
+          '“$noun” is a ${gender.article} word. -$ending goes with $article '
+          'words: $example.',
+    );
+  }
+
+  static RuleReason? _pronoun(_Asked a) {
+    final row = Pronouns.rowOf(a.answer, a.options);
+    if (row == null) return null;
+    final cases = Pronouns.casesOf(a.chosen, row);
+    if (cases.isNotEmpty) {
+      return cases.any(Pronouns.casesOf(a.answer, row).contains)
+          ? null
+          : _isCase(a.chosen, cases);
+    }
+    return _beforeNoun(a.chosen);
+  }
+
+  /// "Ihr", "unser", "euer": not a pronoun, but before a noun.
+  static RuleReason? _beforeNoun(String chosen) =>
+      const {'Ihr', 'unser', 'euer'}.contains(chosen)
+      ? (
+          de: '„$chosen“ steht vor einem Nomen: $chosen Haus.',
+          en: '“$chosen” stands before a noun: $chosen Haus.',
+        )
+      : null;
+
+  static RuleReason? _reflexive(_Asked a) {
+    if (a.chosen == 'sich') {
+      return (
+        de: '„sich“ gehört zu er, sie, es und Sie.',
+        en: '“sich” goes with er, sie, es and Sie.',
+      );
+    }
+    if (a.answer == 'sich') {
+      return const {'ihn', 'ihm', 'ihr', 'sie', 'es'}.contains(a.chosen)
+          ? (
+              de: '„${a.chosen}“ ist eine andere Person.',
+              en: '“${a.chosen}” is somebody else.',
+            )
+          : null;
+    }
+    return _pronoun(a);
+  }
+
+  // ---- Verbs --------------------------------------------------------------------
+
+  static RuleReason? _verb(_Asked a) {
+    final verb = a.infinitive;
+    final answer = Verbs.formOf(a.answer, verb);
+    final chosen = Verbs.formOf(a.chosen, verb);
+    if (answer == null || chosen == null) return null;
+    final form = a.chosen.toLowerCase();
+    if (chosen.tense != answer.tense || chosen.verb != answer.verb) {
+      if (chosen.tense == Tense.wish) {
+        return (
+          de: '„$form“ ist ein Wunsch: Ich hätte gern einen Kaffee.',
+          en: '“$form” is for wishes: Ich hätte gern einen Kaffee.',
+        );
+      }
+      if (answer.tense == Tense.past && chosen.verb == 'werden') {
+        return (
+          de: '„$form“ zeigt die Zukunft.',
+          en: '“$form” is about the future.',
+        );
+      }
+      if (chosen.tense == answer.tense) {
+        return form == chosen.verb
+            ? (
+                de: 'Hier passt „${answer.verb}“, nicht „$form“.',
+                en: 'Here it is ${answer.verb}, not $form.',
+              )
+            : (
+                de:
+                    '„$form“ kommt von „${chosen.verb}“. '
+                    'Hier passt „${answer.verb}“.',
+                en:
+                    '“$form” comes from ${chosen.verb}. '
+                    'Here it is ${answer.verb}.',
+              );
+      }
+      return chosen.tense == Tense.present
+          ? (
+              de: '„$form“ ist Präsens: jetzt, heute.',
+              en: '“$form” is the present: now, today.',
+            )
+          : (
+              de: '„$form“ ist Vergangenheit: früher, gestern.',
+              en: '“$form” is the past: earlier, yesterday.',
+            );
+    }
+    return _isPerson(form, chosen.persons, not: answer.persons);
+  }
+
+  /// "„kommt“ gehört zu er, sie, es und ihr."
+  static RuleReason? _isPerson(
+    String form,
+    Set<Person> persons, {
+    Set<Person> not = const {},
+  }) {
+    if (persons.isEmpty || persons.any(not.contains)) return null;
+    final words = [
+      for (final p in Person.values)
+        if (persons.contains(p))
+          ...switch (p) {
+            Person.er => const ['er', 'sie', 'es'],
+            Person.sie => const ['sie', 'Sie'],
+            _ => [p.words],
+          },
+    ];
+    String list(String and) => words.length == 1
+        ? words.single
+        : '${words.sublist(0, words.length - 1).join(', ')} $and ${words.last}';
+    return (
+      de: '„$form“ gehört zu ${list('und')}.',
+      en: '“$form” goes with ${list('and')}.',
+    );
+  }
+
+  static RuleReason? _imperative(_Asked a) {
+    final verb = a.infinitive;
+    if (verb == null) return null;
+    final to = a.show.split(':').first;
+    final form = a.chosen;
+    if (form.toLowerCase() == verb) {
+      return to == 'Sie'
+          ? null
+          : (
+              de: '„$form“ sagt man mit „Sie“: $form Sie …!',
+              en: '“$form” is said with Sie: $form Sie …!',
+            );
+    }
+    final persons = Verbs.formOf(form, verb)?.persons;
+    if (persons == null) {
+      return Verbs.changes(verb)
+          ? (
+              de: 'Der Vokal ändert sich hier: aus e wird i oder ie.',
+              en: 'The vowel changes here: e becomes i or ie.',
+            )
+          : null;
+    }
+    if (persons.contains(Person.du) && form.endsWith('st')) {
+      return to == 'ihr' || to == 'Sie'
+          ? _isPerson(form.toLowerCase(), const {Person.du})
+          : (
+              de: 'In einer Bitte fällt -st weg.',
+              en: 'In a request -st is dropped.',
+            );
+    }
+    return persons.contains(Person.ihr) && to != 'ihr'
+        ? (
+            de: '„$form“ sagt man zu „ihr“.',
+            en: '“$form” is said to several friends (ihr).',
+          )
+        : null;
+  }
+
+  static RuleReason? _participle(_Asked a) {
+    final chosen = a.chosen, answer = a.answer;
+    if (chosen == a.infinitive) return _isInfinitive(chosen);
+    final ge = RegExp('^ge').hasMatch(chosen);
+    if (ge && a.show.contains('kein ge-')) {
+      return (
+        de: 'Das ge- ist hier zu viel.',
+        en: 'There is a ge- too many here.',
+      );
+    }
+    if (ge && a.show.contains('in der Mitte')) {
+      return (
+        de: 'Das ge- steht hier nicht am Anfang.',
+        en: 'The ge- isn’t at the beginning here.',
+      );
+    }
+    if (answer.contains('ge') && !chosen.contains('ge')) {
+      return (de: 'Hier fehlt das ge-.', en: 'The ge- is missing here.');
+    }
+    final ending = answer.endsWith('en') ? 'en' : 't';
+    return chosen.endsWith(ending)
+        ? null
+        : (
+            de: 'Das Partizip endet hier auf -$ending.',
+            en: 'The participle ends in -$ending here.',
+          );
+  }
+
+  static RuleReason _isInfinitive(String verb) =>
+      (de: '„$verb“ ist der Infinitiv.', en: '“$verb” is the infinitive.');
+
+  static RuleReason? _secondVerb(_Asked a) {
+    final verb = a.infinitive;
+    if (verb == null) return null;
+    if (a.chosen == verb) return _isInfinitive(verb);
+    if (a.answer == verb && a.chosen.startsWith('ge')) {
+      return (
+        de: '„${a.chosen}“ ist das Partizip: Ich habe ${a.chosen}.',
+        en: '“${a.chosen}” is the participle: Ich habe ${a.chosen}.',
+      );
+    }
+    final form = Verbs.formOf(a.chosen, verb);
+    return form == null ? null : _isPerson(a.chosen, form.persons);
+  }
+
+  // ---- Small words ----------------------------------------------------------------
+
+  static RuleReason? _preposition(_Asked a) {
+    final answer = Prepositions.caseOf(a.answer);
+    final chosen = Prepositions.caseOf(a.chosen);
+    if (answer == null || chosen == null || answer.kase == chosen.kase) {
+      return null;
+    }
+    final p = a.chosen.toLowerCase();
+    return (
+      de: 'Nach „$p“ steht der ${chosen.kase.de}: ${chosen.example}.',
+      en: 'After “$p” comes the ${chosen.kase.en}: ${chosen.example}.',
+    );
+  }
+
+  static RuleReason? _place(_Asked a) {
+    final home = a.sentence.contains('___ Hause');
+    return switch (a.chosen.toLowerCase()) {
+      'nach' when home => (
+        de: '„nach Hause“ sagt, wohin.',
+        en: '“nach Hause” says where to.',
+      ),
+      'zu' when home => (
+        de: '„zu Hause“ sagt, wo.',
+        en: '“zu Hause” says where.',
+      ),
+      _ when home => (
+        de: 'Es heißt „nach Hause“ oder „zu Hause“.',
+        en: 'It is “nach Hause” or “zu Hause”.',
+      ),
+      'am' => (
+        de: '„am“ steht bei Tagen und Tageszeiten: am Montag, am Abend.',
+        en: '“am” goes with days and times of day: am Montag, am Abend.',
+      ),
+      'im' => (
+        de: '„im“ steht bei Monaten und Jahreszeiten: im Mai, im Winter.',
+        en: '“im” goes with months and seasons: im Mai, im Winter.',
+      ),
+      'um' => (
+        de: '„um“ steht bei der Uhrzeit: um drei Uhr.',
+        en: '“um” goes with the time: um drei Uhr.',
+      ),
+      'zu' => (
+        de: '„zu“ steht bei Personen: zu Anna.',
+        en: '“zu” goes with people: zu Anna.',
+      ),
+      'nach' => (
+        de: '„nach“ steht bei Städten und Ländern: nach Berlin.',
+        en: '“nach” goes with cities and countries: nach Berlin.',
+      ),
+      _ => null,
+    };
+  }
+
+  static const _verbsWith = {
+    'an': 'denken an',
+    'auf': 'warten auf',
+    'für': 'danken für',
+    'mit': 'sprechen mit',
+    'nach': 'fragen nach',
+    'über': 'reden über',
+    'um': 'bitten um',
+    'von': 'träumen von',
+    'zu': 'gehören zu',
+  };
+
+  static RuleReason? _withVerb(_Asked a) =>
+      switch (_verbsWith[a.chosen.toLowerCase()]) {
+        final verb? => (
+          de: '„${a.chosen}“ gehört zu anderen Verben: $verb.',
+          en: '“${a.chosen}” goes with other verbs: $verb.',
+        ),
+        null => null,
+      };
+
+  static const _asksFor = {
+    'wer': ('nach der Person', 'who it is'),
+    'was': ('nach der Sache', 'what it is'),
+    'wann': ('nach der Zeit', 'about the time'),
+    'wo': ('nach dem Ort', 'about the place'),
+    'wohin': ('nach dem Ziel', 'where to'),
+    'woher': ('nach der Herkunft', 'where from'),
+    'warum': ('nach dem Grund', 'about the reason'),
+    'wie': ('nach der Art', 'how it is'),
+  };
+
+  static RuleReason? _question(_Asked a) =>
+      switch (_asksFor[a.chosen.toLowerCase()]) {
+        (final de, final en) => (
+          de: '„${a.chosen}“ fragt $de.',
+          en: '“${a.chosen}” asks $en.',
+        ),
+        null => null,
+      };
+
+  static const _verbAtEnd = {'weil', 'dass', 'wenn', 'ob', 'als'};
+  static const _verbSecond = {'denn', 'aber', 'und', 'oder', 'sondern'};
+
+  static RuleReason? _connector(_Asked a) {
+    final word = a.chosen.toLowerCase();
+    final end = _verbAtEnd.contains(word);
+    if (!end && !_verbSecond.contains(word)) return null;
+    if (_verbAtEnd.contains(a.answer.toLowerCase()) == end) return null;
+    return end
+        ? (
+            de: 'Nach „$word“ steht das Verb am Ende.',
+            en: 'After “$word” the verb is at the end.',
+          )
+        : (
+            de: 'Nach „$word“ steht das Verb auf Position 2.',
+            en: 'After “$word” the verb is in second place.',
+          );
+  }
+
+  static RuleReason? _negation(_Asked a) {
+    final chosen = a.chosen.toLowerCase();
+    if (chosen == 'nein') {
+      return (
+        de: '„nein“ ist eine Antwort und steht allein.',
+        en: '“nein” is an answer and stands alone.',
+      );
+    }
+    final negates = Determiner.parse(chosen)?.base == 'kein';
+    if (a.answer.toLowerCase() == 'nicht') {
+      return negates
+          ? (
+              de: '„kein“ steht nur vor einem Nomen.',
+              en: '“kein” only stands before a noun.',
+            )
+          : null;
+    }
+    return chosen == 'nicht'
+        ? (
+            de: 'Ein Nomen ohne Artikel verneint man mit „kein“.',
+            en: 'A noun without an article is negated with kein.',
+          )
+        : null;
+  }
+
+  static RuleReason? _plural(_Asked a) {
+    final one = RegExp(r'^(der|die|das) (\S+?),').firstMatch(a.show);
+    if (one == null) return null;
+    return a.chosen == one.group(2)
+        ? (
+            de: '„${a.chosen}“ ist nur eins: ${one.group(1)} ${a.chosen}.',
+            en: '“${a.chosen}” is just one: ${one.group(1)} ${a.chosen}.',
+          )
+        : (
+            de: '„${a.chosen}“ gibt es nicht.',
+            en: 'There is no “${a.chosen}”.',
+          );
+  }
+
+  static RuleReason? _comparison(_Asked a) {
+    final chosen = a.chosen;
+    if (const {'als', 'wie'}.contains(a.answer)) {
+      return switch (chosen) {
+        'wie' => (
+          de: '„wie“ steht nach „so“: so groß wie.',
+          en: '“wie” comes after so: so groß wie.',
+        ),
+        'als' => (
+          de: '„als“ steht nach -er: größer als.',
+          en: '“als” comes after -er: größer als.',
+        ),
+        'von' => (
+          de: 'Beim Vergleich steht „als“ oder „wie“, nicht „von“.',
+          en: 'To compare, it is als or wie, not von.',
+        ),
+        _ => null,
+      };
+    }
+    final steps = a.show.split(', ');
+    if (steps.length != 3) return null;
+    return switch (steps.indexOf(chosen)) {
+      0 => (
+        de: '„$chosen“ ist die Grundform, ohne Vergleich.',
+        en: '“$chosen” is the plain form, without comparing.',
+      ),
+      1 => (
+        de: '„$chosen“ vergleicht zwei: $chosen als …',
+        en: '“$chosen” compares two: $chosen als …',
+      ),
+      2 => (
+        de: '„$chosen“ ist die höchste Stufe: mehr geht nicht.',
+        en: '“$chosen” is the highest step: nothing is more.',
+      ),
+      _ => null,
+    };
+  }
+
+  // ---- Word order --------------------------------------------------------------------
+
+  /// The word [show] names with [tag] (or, untagged, at [n]), as it stands in
+  /// [words]; -1: not there.
+  static int _find(List<String> words, String word) =>
+      words.indexWhere((w) => _same(w, word));
+
+  static RuleReason? _order(
+    List<String> chosen,
+    RuleShow? show, {
+    required List<String> right,
+  }) {
+    if (show == null) return null;
+    String? tagged(String tag) =>
+        show.words.where((w) => w.tag == tag).firstOrNull?.bare;
+    RuleReason atEnd(String verb) =>
+        (de: '„$verb“ steht hier am Ende.', en: '“$verb” is at the end here.');
+    if (tagged('Ende') case final verb?) {
+      return _stillAfter(chosen, _find(chosen, verb));
+    }
+    final second = tagged('2'), first = tagged('1'), joins = tagged('0');
+    if (second != null) {
+      final at = _find(chosen, second);
+      if (at < 0) return null;
+      final verb = chosen[at];
+      if (joins != null) {
+        final from = _find(chosen, joins);
+        if (at == from + 1) {
+          return (
+            de: '„$verb“ steht hier direkt nach „${chosen[from]}“.',
+            en: '“$verb” comes right after “${chosen[from]}” here.',
+          );
+        }
+        return at == chosen.length - 1 ? atEnd(verb) : null;
+      }
+      if (first != null) {
+        final asks = _find(chosen, first);
+        if (at < asks) {
+          return (
+            de: '„$verb“ steht hier vor „${chosen[asks]}“.',
+            en: '“$verb” comes before “${chosen[asks]}” here.',
+          );
+        }
+        if (at == chosen.length - 1) return atEnd(verb);
+        final between = chosen.sublist(asks + 1, at).join(' ');
+        return (
+          de: 'Zwischen „${chosen[asks]}“ und „$verb“ steht hier „$between“.',
+          en: '“$between” stands between “${chosen[asks]}” and “$verb” here.',
+        );
+      }
+      if (at == chosen.length - 1) return atEnd(verb);
+      final opens = right.sublist(0, _find(right, second));
+      final before = chosen.sublist(0, at);
+      if (before.length <= opens.length) return null;
+      final rest = before.length - opens.length;
+      final (one, two) = _sameWords(before.sublist(0, opens.length), opens)
+          ? (before.sublist(0, opens.length), before.sublist(opens.length))
+          : (before.sublist(0, rest), before.sublist(rest));
+      return (
+        de:
+            'Vor „$verb“ stehen hier zwei Teile: „${one.join(' ')}“ und '
+            '„${two.join(' ')}“.',
+        en:
+            'Two parts come before “$verb” here: “${one.join(' ')}” and '
+            '“${two.join(' ')}”.',
+      );
+    }
+    if (first != null) {
+      final at = _find(chosen, first);
+      if (at < 0) return null;
+      final verb = chosen[at];
+      return at == chosen.length - 1
+          ? atEnd(verb)
+          : at == 0
+          ? null
+          : (
+              de: '„$verb“ steht hier nicht am Anfang.',
+              en: '“$verb” isn’t at the beginning here.',
+            );
+    }
+    if (show.words case [final a, final b]) {
+      final from = _find(chosen, a.bare), to = _find(chosen, b.bare);
+      if (from < 0 || to < 0) return null;
+      return to < from
+          ? (
+              de: '„${chosen[to]}“ steht hier vor „${chosen[from]}“.',
+              en: '“${chosen[to]}” comes before “${chosen[from]}” here.',
+            )
+          : _stillAfter(chosen, to);
+    }
+    return null;
+  }
+
+  /// "Nach „sehen“ steht hier noch „Sie“."
+  static RuleReason? _stillAfter(List<String> chosen, int at) {
+    if (at < 0 || at == chosen.length - 1) return null;
+    final after = chosen.sublist(at + 1);
+    return after.length > 4
+        ? (
+            de: '„${chosen[at]}“ steht hier nicht am Ende.',
+            en: '“${chosen[at]}” isn’t at the end here.',
+          )
+        : (
+            de: 'Nach „${chosen[at]}“ steht hier noch „${after.join(' ')}“.',
+            en: '“${after.join(' ')}” still comes after “${chosen[at]}” here.',
+          );
+  }
+
+  /// A verb left in one piece where it splits: "Ich aufstehe früh."
+  static RuleReason? _joined(List<String> chosen, RuleShow? show) {
+    if (show?.words case [final a, final b]) {
+      final whole = '${b.bare}${a.bare}'.toLowerCase();
+      if (chosen.any((w) => w.toLowerCase() == whole)) {
+        return (
+          de: '„$whole“ trennt man hier: ${a.bare.toLowerCase()} … ${b.bare}.',
+          en: '“$whole” splits here: ${a.bare.toLowerCase()} … ${b.bare}.',
+        );
+      }
+    }
+    return null;
+  }
+
+  static RuleReason _otherTense(List<String> chosen) =>
+      chosen.any((w) => Verbs.known(w)?.verb == 'werden')
+      ? (de: 'Das ist die Zukunft.', en: 'That is the future.')
+      : (
+          de: 'Das ist Präsens: jetzt, heute.',
+          en: 'That is the present: now, today.',
+        );
+
+  // ---- Words -------------------------------------------------------------------------
+
+  static List<String> _bare(String sentence) => [
+    for (final w in sentenceWords(sentence))
+      if (bareWord(w) case final bare when bare.isNotEmpty) bare,
+  ];
+
+  static bool _same(String a, String b) => a.toLowerCase() == b.toLowerCase();
+
+  static bool _sameWords(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (!_same(a[i], b[i])) return false;
+    }
+    return true;
+  }
+}
+
+/// A wrong word and all that says where it stood.
+class _Asked {
+  _Asked({
+    required this.rule,
+    required this.sentence,
+    required this.answer,
+    required this.chosen,
+    required this.options,
+    required this.show,
+  });
+
+  final String rule, sentence, answer, chosen;
+
+  /// Every word there was to choose from, the two among them.
+  final List<String> options;
+
+  /// The rule's own reason ("Akkusativ: der Hund, den Hund").
+  final String show;
+
+  /// The noun the gap stands before ("Ich habe ___ Hund."); null: another word
+  /// comes first, so it isn't sure.
+  late final String? noun = () {
+    final at = sentence.indexOf('___');
+    if (at < 0) return null;
+    final next = sentenceWords(sentence.substring(at + 3)).firstOrNull;
+    if (next == null) return null;
+    final bare = bareWord(next);
+    return bare.isNotEmpty && RegExp(r'^[A-ZÄÖÜ]').hasMatch(bare) ? bare : null;
+  }();
+
+  /// The article the reason names the noun with first ("die Arbeit, der
+  /// Arbeit": "die"); null: it doesn't.
+  late final String? _article = noun == null
+      ? null
+      : RegExp(
+          '(?:^|[ :,])(der|die|das|den|dem) ${RegExp.escape(noun!)}'
+          r'(?![\wäöüß])',
+        ).firstMatch(show)?.group(1);
+
+  /// Whether the reason names the noun as it stands here ("Wo? Dativ: der
+  /// Wäsche"), not in its plain form.
+  bool get _namedInPlace =>
+      rule == 'case.two_way_preposition' || rule == 'article.dieser';
+
+  /// The noun's gender: as its plain form in the reason says it, else as it is
+  /// known; null: neither.
+  late final Gender? gender = show.startsWith('Plural')
+      ? Gender.plural
+      : switch (_namedInPlace ? null : _article) {
+          'der' => Gender.der,
+          'das' => Gender.das,
+          'die' => Gender.die,
+          _ => noun == null ? null : Nouns.genderOf(noun!),
+        };
+
+  /// Whether a preposition stands right before the gap.
+  late final bool _afterPreposition = switch (sentenceWords(
+    sentence.split('___').first,
+  ).lastOrNull) {
+    final before? => Prepositions.has(before),
+    null => false,
+  };
+
+  /// Whether the noun can stand at [place], as far as the rule and its reason
+  /// say.
+  bool allows(Place place) {
+    if (kase != null && place.kase != kase) return false;
+    if (gender != null && place.gender != gender) return false;
+    if (place.kase == Case.nominative && _afterPreposition) return false;
+    final article = _namedInPlace ? _article : null;
+    return article == null || Determiner.parse(article)!.places.contains(place);
+  }
+
+  /// The case that is asked for, as the rule or its reason says; null: not
+  /// said.
+  late final Case? kase = switch (rule) {
+    'case.accusative' || 'case.accusative_preposition' => Case.accusative,
+    'case.dative_preposition' || 'case.dative_verb' => Case.dative,
+    'gender.noun' => Case.nominative,
+    _ when show.contains('Akkusativ') => Case.accusative,
+    _ when show.contains('Dativ') => Case.dative,
+    _ => null,
+  };
+
+  static final _verb = RegExp(r'^[a-zäöüß]+n$');
+
+  /// The verb all of it is about, where it can be told: named by the reason
+  /// ("lesen: du liest"), else from the forms.
+  late final String? infinitive = () {
+    final head = show.split(':').first;
+    if (show.contains(':') && _verb.hasMatch(head)) return head;
+    if (show.startsWith('Der Infinitiv')) return answer;
+    if (rule != 'tense.participle' && !show.startsWith('Das Partizip')) {
+      return Verbs.infinitiveOf(options);
+    }
+    // (The participle isn't one, nor is a made-up "gemachen".)
+    return Verbs.infinitiveOf([
+      for (final o in options)
+        if (o != answer && !o.startsWith('ge')) o,
+    ]);
+  }();
+}

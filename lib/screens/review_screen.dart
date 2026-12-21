@@ -103,6 +103,12 @@ class _ReviewScreenState extends State<ReviewScreen>
 
   DateTime get _now => (widget.clock ?? DateTime.now)();
 
+  /// Whether the learner is at A0 to A2, where a wrong answer is told why.
+  bool get _beginner => switch (widget.level) {
+    final level? => level.index <= CefrLevel.a2.index,
+    null => false,
+  };
+
   @override
   void dispose() {
     _check.dispose();
@@ -236,6 +242,7 @@ class _ReviewScreenState extends State<ReviewScreen>
         seed: seed,
         cues: cues,
         tutor: widget.tutor,
+        rule: _beginner ? turn.item.pattern : null,
         onAnswer: (right) => _answered(right ? Recall.knew : Recall.notYet),
       ),
       final other => throw StateError('no view for $other'),
