@@ -22,6 +22,7 @@ import 'package:german_tutor_mobile/tutors/tutors.dart';
 import 'package:german_tutor_mobile/widgets/tutor_lip_sync.dart';
 
 import '../course/fake_sound.dart' show fixtureClipTexts;
+import '../elsewhere.dart';
 import 'masters.dart';
 import 'mp4.dart';
 
@@ -150,7 +151,7 @@ void main() {
             expect(file.voice, isNull);
             expect(
               file.envelope,
-              orderedEquals(LoudnessEnvelope.fromWav(masterBytes(clip)).values),
+              sameNumbers(LoudnessEnvelope.fromWav(masterBytes(clip)).values),
             );
             return;
           }
@@ -161,10 +162,11 @@ void main() {
           expect(shipped, hasLength(samples ~/ (rate ~/ 100)));
           for (var i = 0; i < analysed.length; i++) {
             final a = analysed[i], s = shipped[i];
-            // Bit for bit: == on doubles, the same pitch or none.
+            // Bit for bit (on the Mac, where they are made): == on doubles,
+            // the same pitch or none.
             expect(
               [s.rms, s.level, ...s.bands, s.zcr, s.pitchHz],
-              orderedEquals([a.rms, a.level, ...a.bands, a.zcr, a.pitchHz]),
+              sameNumbers([a.rms, a.level, ...a.bands, a.zcr, a.pitchHz]),
               reason: 'frame $i',
             );
           }
