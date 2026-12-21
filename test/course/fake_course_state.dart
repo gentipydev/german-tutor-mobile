@@ -86,13 +86,11 @@ class FakeCourseState extends ChangeNotifier implements CourseStateRepository {
   bool practised(String pattern) => marksOf(pattern).practised;
 
   @override
-  PracticeMarks marksOf(String pattern) => PracticeMarks.fromState(
-    cards[CourseStateRepository.grammarKey(pattern)]?.state,
-  );
+  PracticeMarks marksOf(String pattern) =>
+      CourseStateRepository.marksIn(cards, pattern);
 
   @override
-  DateTime? practisedAt(String pattern) =>
-      cards[CourseStateRepository.grammarKey(pattern)]?.at;
+  DateTime? practisedAt(String pattern) => marksOf(pattern).finishedAt;
 
   @override
   void answered(String pattern, String mark, {required bool right}) =>
@@ -140,7 +138,7 @@ class FakeCourseState extends ChangeNotifier implements CourseStateRepository {
   @override
   void practisedNow(String pattern, {Recall? how}) => saveCards({
     CourseStateRepository.grammarKey(pattern): marksOf(pattern)
-        .finished()
+        .finished(at: _now)
         .toState(),
     if (how != null) ..._rule(pattern, how: how),
   });

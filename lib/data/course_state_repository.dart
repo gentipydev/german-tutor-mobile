@@ -182,11 +182,16 @@ class CourseStateRepository extends ChangeNotifier implements GrammarLearner {
   bool practised(String pattern) => marksOf(pattern).practised;
 
   @override
-  PracticeMarks marksOf(String pattern) =>
-      PracticeMarks.fromState(_cards[grammarKey(pattern)]?.state);
+  PracticeMarks marksOf(String pattern) => marksIn(_cards, pattern);
 
-  /// When the learner last practised [pattern]'s card; null: never.
-  DateTime? practisedAt(String pattern) => _cards[grammarKey(pattern)]?.at;
+  /// What [cards] say of the learner's rounds on [pattern]'s grammar card.
+  static PracticeMarks marksIn(Map<String, KeptCard> cards, String pattern) {
+    final card = cards[grammarKey(pattern)];
+    return PracticeMarks.fromState(card?.state, edited: card?.at);
+  }
+
+  /// When the learner was last through a round of [pattern]'s card; null: never.
+  DateTime? practisedAt(String pattern) => marksOf(pattern).finishedAt;
 
   @override
   void answered(String pattern, String mark, {required bool right}) =>
@@ -233,7 +238,7 @@ class CourseStateRepository extends ChangeNotifier implements GrammarLearner {
   @override
   void practisedNow(String pattern, {Recall? how}) => unawaited(
     saveCards({
-      grammarKey(pattern): marksOf(pattern).finished().toState(),
+      grammarKey(pattern): marksOf(pattern).finished(at: _clock()).toState(),
       if (how != null) ..._rule(pattern, _recalledNow(memoryOf(pattern), how)),
     }),
   );

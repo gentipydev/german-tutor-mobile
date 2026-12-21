@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import '../data/course_state_repository.dart';
 import '../grammar/grammar.dart';
 import '../grammar/next_rule.dart';
-import '../grammar/practice.dart';
 import '../grammar/rule_practice.dart';
 import '../learner/learner_profile.dart';
 import '../notebook/notebook_models.dart';
@@ -258,13 +257,15 @@ class RulesToday implements TodaySource {
 
   /// The day of the learner's last round on a grammar card; null: none yet.
   static String? _lastRound(Map<String, KeptCard> cards) {
+    final of = CourseStateRepository.grammarKey('');
     DateTime? last;
-    for (final MapEntry(:key, :value) in cards.entries) {
-      if (!key.startsWith(CourseStateRepository.grammarKey('')) ||
-          !PracticeMarks.fromState(value.state).practised) {
-        continue;
-      }
-      if (last == null || value.at.isAfter(last)) last = value.at;
+    for (final key in cards.keys) {
+      if (!key.startsWith(of)) continue;
+      final at = CourseStateRepository.marksIn(
+        cards,
+        key.substring(of.length),
+      ).finishedAt;
+      if (at != null && (last == null || at.isAfter(last))) last = at;
     }
     return last == null ? null : TodayProgress.dayOf(last);
   }
@@ -278,8 +279,7 @@ class RulesToday implements TodaySource {
       cards: grammar,
       level: TopicLevel.ofLearner(facts.level),
       practised: (rule) =>
-          PracticeMarks.fromState(state(CourseStateRepository.grammarKey(rule)))
-              .practised,
+          CourseStateRepository.marksIn(facts.cards, rule).practised,
       practice: (rule) =>
           RulePractice.fromState(state(CourseStateRepository.ruleKey(rule))),
     );
@@ -370,12 +370,12 @@ class RulesToday implements TodaySource {
 
   /// Whether the learner has been through a round of [pattern]'s card since
   /// it last came up.
-  static bool _practisedSince(TodayFacts facts, PracticePattern pattern) {
-    final mark = facts.cards[CourseStateRepository.grammarKey(pattern.key)];
-    return mark != null &&
-        mark.at.isAfter(pattern.lastSeenAt) &&
-        PracticeMarks.fromState(mark.state).practised;
-  }
+  static bool _practisedSince(TodayFacts facts, PracticePattern pattern) =>
+      CourseStateRepository.marksIn(
+        facts.cards,
+        pattern.key,
+      ).finishedAt?.isAfter(pattern.lastSeenAt) ??
+      false;
 }
 
 /// How today is going: the daily goal's ring, and the days in a row.

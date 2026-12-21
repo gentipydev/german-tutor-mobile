@@ -4,7 +4,6 @@ import '../cheatsheet/cheat_sheet_items.dart';
 import '../data/course_state_repository.dart';
 import '../grammar/grammar.dart';
 import '../grammar/path.dart';
-import '../grammar/practice.dart';
 import '../grammar/rule_memory.dart';
 import '../learner/learner_profile.dart';
 import '../notebook/notebook_models.dart';
@@ -110,16 +109,16 @@ class CourseDesk {
     if (!_beginner) return const [];
     final cards = _cards;
     final scheduled = <RuleCard>[], practised = <RuleCard>[];
+    var joined = 0; // rules that came into the review today
     for (final card in GrammarSet.current.cards) {
       if (card.practice.isEmpty) continue;
-      final marks = PracticeMarks.fromState(
-        cards[CourseStateRepository.grammarKey(card.key)]?.state,
-      );
+      final marks = CourseStateRepository.marksIn(cards, card.key);
       final memory = RuleMemory.fromState(
         cards[CourseStateRepository.ruleKey(card.key)]?.state,
       );
       final due = memory.schedule;
       if (due == null && !marks.practised) continue;
+      if (due != null && due.reps == 1 && _today(due.card.lastReview)) joined++;
       (due == null ? practised : scheduled).add(
         RuleCard(
           card: card,
@@ -130,8 +129,11 @@ class CourseDesk {
         ),
       );
     }
-    return [...scheduled, ...practised.take(2)];
+    return [...scheduled, ...practised.take(math.max(0, 2 - joined))];
   }
+
+  bool _today(DateTime? at) =>
+      at != null && TodayProgress.dayOf(at) == TodayProgress.dayOf(now);
 
   /// When a conversation last brought [pattern] up as a mistake; null: none
   /// that still counts.

@@ -94,16 +94,28 @@ class PracticeMarks {
     this.times = 0,
     this.right = const {},
     this.missed = const {},
+    this.finishedAt,
   });
 
-  factory PracticeMarks.fromState(Map<String, dynamic>? state) => PracticeMarks(
-    times: switch (state?['n']) {
+  /// [edited]: when the card was last written. Until 2026-12-21 that was its
+  /// last round; since then the review writes marks into it, too.
+  factory PracticeMarks.fromState(
+    Map<String, dynamic>? state, {
+    DateTime? edited,
+  }) {
+    final times = switch (state?['n']) {
       final num n => n.toInt(),
       _ => 0,
-    },
-    right: _read(state?['r']),
-    missed: _read(state?['m']),
-  );
+    };
+    return PracticeMarks(
+      times: times,
+      right: _read(state?['r']),
+      missed: _read(state?['m']),
+      finishedAt: times == 0
+          ? null
+          : DateTime.tryParse('${state?['f']}') ?? edited,
+    );
+  }
 
   static const none = PracticeMarks();
 
@@ -114,6 +126,9 @@ class PracticeMarks {
 
   /// Rounds done to their end.
   final int times;
+
+  /// When the last of them was; null: not known, or none yet.
+  final DateTime? finishedAt;
 
   /// The exercises' [PracticeItem.mark]s, the one answered last at the end.
   final Set<String> right, missed;
@@ -131,11 +146,16 @@ class PracticeMarks {
     times: times,
     right: _with(this.right, mark, add: right),
     missed: _with(missed, mark, add: !right),
+    finishedAt: finishedAt,
   );
 
-  /// A round was done to its end.
-  PracticeMarks finished() =>
-      PracticeMarks(times: times + 1, right: right, missed: missed);
+  /// A round was done to its end, [at].
+  PracticeMarks finished({DateTime? at}) => PracticeMarks(
+    times: times + 1,
+    right: right,
+    missed: missed,
+    finishedAt: at ?? finishedAt,
+  );
 
   static Set<String> _with(
     Set<String> marks,
@@ -154,18 +174,24 @@ class PracticeMarks {
     'n': times,
     if (right.isNotEmpty) 'r': right.join(' '),
     if (missed.isNotEmpty) 'm': missed.join(' '),
+    'f': ?finishedAt?.toUtc().toIso8601String(),
   };
 
   @override
   bool operator ==(Object other) =>
       other is PracticeMarks &&
       other.times == times &&
+      other.finishedAt == finishedAt &&
       listEquals([...other.right], [...right]) &&
       listEquals([...other.missed], [...missed]);
 
   @override
-  int get hashCode =>
-      Object.hash(times, Object.hashAll(right), Object.hashAll(missed));
+  int get hashCode => Object.hash(
+    times,
+    finishedAt,
+    Object.hashAll(right),
+    Object.hashAll(missed),
+  );
 
   @override
   String toString() => 'PracticeMarks(${toState()})';

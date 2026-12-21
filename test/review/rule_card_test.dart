@@ -261,11 +261,22 @@ void main() {
     test(
       'what was practised before rules came back joins, two a day',
       () async {
-        final kept = {
+        final kept = <String, Map<String, dynamic>>{
           for (final key in [rule, 'conjugation.ending', 'gender.noun'])
             'g:$key': {'n': 1},
         };
         expect(rules(await desk(CefrLevel.a1, kept: kept)), hasLength(2));
+        // One of them recalled: one more today, and none after the second.
+        kept['rule:$rule'] = recalled(Recall.knew, daysAgo: 0).into(null);
+        expect(rules(await desk(CefrLevel.a1, kept: kept)), hasLength(1));
+        kept['rule:gender.noun'] = recalled(
+          Recall.nearly,
+          daysAgo: 0,
+        ).into(null);
+        expect(rules(await desk(CefrLevel.a1, kept: kept)), isEmpty);
+        // Those of another day don't count.
+        kept['rule:gender.noun'] = recalled(Recall.knew, daysAgo: 2).into(null);
+        expect(rules(await desk(CefrLevel.a1, kept: kept)), hasLength(1));
       },
     );
 

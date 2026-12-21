@@ -126,7 +126,11 @@ void main() {
     await second.refresh();
     expect(
       second.marksOf('case.accusative'),
-      const PracticeMarks(times: 1, right: {'aaaaaa', 'bbbbbb'}),
+      PracticeMarks(
+        times: 1,
+        right: const {'aaaaaa', 'bbbbbb'},
+        finishedAt: now.toUtc(),
+      ),
     );
   });
 
