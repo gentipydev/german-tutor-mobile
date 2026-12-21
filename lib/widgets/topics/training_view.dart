@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../../course/sprechzeit.dart';
 import '../../course/station.dart';
 import '../../grammar/grammar_learner.dart';
+import '../../grammar/path.dart';
 import '../../pieces/piece_source_line.dart';
 import '../../pieces/piece_views.dart';
 import '../../theme/app_tokens.dart';
@@ -125,7 +126,8 @@ class TrainingView extends StatefulWidget {
   final SpeakingBridge? speaking;
 
   /// What the unit's grammar card knows of the learner: their own example
-  /// for it, and its "geübt". Null: nothing.
+  /// for it, and its "geübt"; the unit's exercises count for their rules
+  /// there. Null: nothing.
   final GrammarLearner? grammar;
 
   /// Back closes what's open on a step (a word's plate) first.
@@ -364,6 +366,11 @@ class _TrainingViewState extends State<TrainingView>
 
   void _answer(int step, int q, bool right) {
     if (!_run.answer(step, q, right: right)) return;
+    // (An exercise that tests a rule counts for the rule, too.)
+    if (GrammarPath.current.ruleOf(_detail.pieceOf(step)?.id)
+        case final rule?) {
+      widget.grammar?.practisedRule(rule, right: right);
+    }
     setState(() {});
     _note();
   }

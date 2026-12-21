@@ -25,6 +25,7 @@ class FakeBackend {
     this.course = true,
     this.grammar = false,
     this.grammarStages = false,
+    this.grammarPath,
     this.courseLevels = const ['A0', 'A1', 'A2'],
     this.limitLevels = const ['A0', 'A1', 'A2'],
   }) {
@@ -50,6 +51,10 @@ class FakeBackend {
   /// Whether it has them with their scenes and practice too (the set
   /// `grammar.v2`, 2026-12-21: test/pieces/grammar_v2.json).
   bool grammarStages;
+
+  /// The grammar path as served (the set `grammar.path`, 2026-12-21); null:
+  /// a backend from before it.
+  Map<String, dynamic>? grammarPath;
 
   /// The grammar cards as served.
   late Map<String, dynamic> grammarSet = jsonDecode(
@@ -255,6 +260,8 @@ class FakeBackend {
             : grammar
             ? grammarSet
             : null;
+      case '/v1/content/path':
+        return grammarPath;
       case '/v1/me/course':
         if (legacy || !course) return null;
         final days = courseDays[user]?.values.toList() ?? [];
@@ -442,6 +449,7 @@ class FakeBackend {
     if (course) 'topics.v3': contentVersion,
     if (grammar) 'grammar': grammarSet['version'] as String,
     if (grammarStages) 'grammar.v2': grammarSetV2['version'] as String,
+    if (grammarPath case final path?) 'grammar.path': path['version'] as String,
   };
 
   static const _stationOf = {

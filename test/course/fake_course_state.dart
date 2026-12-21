@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:german_tutor_mobile/data/course_state_repository.dart';
 import 'package:german_tutor_mobile/grammar/grammar_learner.dart';
 import 'package:german_tutor_mobile/grammar/practice.dart';
+import 'package:german_tutor_mobile/grammar/rule_practice.dart';
 import 'package:german_tutor_mobile/notebook/notebook_models.dart';
 
 /// The learner's review cards, marks and days in memory, for the pages'
@@ -97,7 +98,34 @@ class FakeCourseState extends ChangeNotifier implements CourseStateRepository {
         CourseStateRepository.grammarKey(pattern): marksOf(pattern)
             .answered(mark, right: right)
             .toState(),
+        ..._rule(pattern, right: right),
       });
+
+  @override
+  RulePractice practiceOf(String pattern) => RulePractice.fromState(
+    cards[CourseStateRepository.ruleKey(pattern)]?.state,
+  );
+
+  @override
+  void practisedRule(String pattern, {required bool right}) =>
+      keepCards(_rule(pattern, right: right));
+
+  Map<String, Map<String, dynamic>> _rule(
+    String pattern, {
+    required bool right,
+  }) {
+    final key = CourseStateRepository.ruleKey(pattern);
+    return {
+      key: practiceOf(pattern)
+          .answered(
+            right: right,
+            today: PracticeDay.nameOf(
+              now?.call() ?? DateTime(2026, 12, 17, 14),
+            ),
+          )
+          .into(cards[key]?.state),
+    };
+  }
 
   @override
   void practisedNow(String pattern) => saveCards({

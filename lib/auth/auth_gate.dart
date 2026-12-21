@@ -1058,6 +1058,10 @@ class _AuthGateState extends State<AuthGate> {
     setState(() => _place = null);
   }
 
+  /// What the units' exercises said of the learner's rules, kept on the
+  /// phone as they were answered, goes out once, as the topics page is left.
+  void _sendKept() => unawaited(_courseState?.sendKept());
+
   /// The menu is left for the course's pages: what is done now.
   void _noteDone(String user) => _doneBefore ??= _deskFor(user).doneNow;
 
@@ -1224,6 +1228,7 @@ class _AuthGateState extends State<AuthGate> {
   /// and Nico in his portrait, where the learner came from.
   void _closeTopics() {
     if (!_topics || !mounted) return;
+    _sendKept();
     _nico.handedOverPlace = TutorPlace.portrait;
     _takeStock();
     setState(() => _topics = false);
@@ -1235,6 +1240,7 @@ class _AuthGateState extends State<AuthGate> {
   /// (the backend adds one line about it to his instructions).
   void _discuss(Topic topic) {
     if (!_topics || !mounted) return;
+    _sendKept();
     _nico.handedOverPlace = null;
     setState(() {
       _topics = false;
@@ -1248,6 +1254,7 @@ class _AuthGateState extends State<AuthGate> {
   /// es live", but the call is the unit's Sprechzeit (`mode=mission`).
   void _sprechzeit(Topic topic) {
     if (!_topics || !mounted) return;
+    _sendKept();
     _nico.handedOverPlace = null;
     setState(() {
       _topics = false;
@@ -1263,6 +1270,7 @@ class _AuthGateState extends State<AuthGate> {
   void _rehearse(Topic topic) {
     final detail = _topicsStore?.detailOf(topic.id);
     if (!_topics || !mounted || detail == null) return;
+    _sendKept();
     final script = ProbeScript.of(
       detail,
       tutorId: _tutor.id,

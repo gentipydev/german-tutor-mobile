@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../course/station.dart';
 import '../course/unit_clips.dart';
 import '../data/course_state_repository.dart';
+import '../grammar/path.dart';
 import '../notebook/notebook_models.dart';
 import '../topics/topic_models.dart';
 
@@ -74,7 +75,9 @@ sealed class ReviewItem {
   /// The unit it comes from (unit cards).
   String? get topicId => null;
 
-  /// The pattern it practises (the learner's own cards).
+  /// The rule it practises: of the learner's own cards, and of a unit's
+  /// exercise that tests one. Its answer counts for the rule, whose card can
+  /// be opened from it.
   String? get pattern => null;
 
   /// The ways it can be asked, in turn.
@@ -245,11 +248,18 @@ class UnitLineCard extends ReviewItem {
 /// A gap or a sentence to build from a unit's own Übungen, once they are
 /// done.
 class UnitExerciseCard extends ReviewItem {
-  const UnitExerciseCard({required this.topic, required this.step})
-    : assert(step is GapStep || step is BuildStep);
+  const UnitExerciseCard({
+    required this.topic,
+    required this.step,
+    this.pattern,
+  }) : assert(step is GapStep || step is BuildStep);
 
   final String topic;
   final TopicStep step;
+
+  /// The rule it tests ([GrammarPath.exercises]); null: none, or not known.
+  @override
+  final String? pattern;
 
   @override
   String get key => switch (step) {
@@ -373,9 +383,15 @@ List<ReviewItem> reviewItems({
       }
     }
     if (done.contains(Station.exercises)) {
-      for (final step in detail.steps) {
+      for (final (i, step) in detail.steps.indexed) {
         if (step is GapStep || step is BuildStep) {
-          add(UnitExerciseCard(topic: topic.id, step: step));
+          add(
+            UnitExerciseCard(
+              topic: topic.id,
+              step: step,
+              pattern: GrammarPath.current.ruleOf(detail.pieceOf(i)?.id),
+            ),
+          );
         }
       }
     }

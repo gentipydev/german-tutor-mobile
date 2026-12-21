@@ -110,8 +110,13 @@ class _ReviewScreenState extends State<ReviewScreen>
   }
 
   void _answered(Recall recall) {
+    final rule = _run.now?.item.pattern;
     if (_run.answer(recall, _now) case (:final key, :final state)?) {
       widget.onAnswered(key, state);
+      // (Once: not when the card comes again at the end.)
+      if (rule != null) {
+        widget.learner?.practisedRule(rule, right: recall == Recall.knew);
+      }
     }
     setState(() => _answeredAt = _run.index);
   }

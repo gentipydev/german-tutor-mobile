@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../course/local_marks.dart';
 import '../course/station.dart';
 import '../grammar/grammar.dart';
+import '../grammar/path.dart';
 import '../learner/learner_profile.dart';
 import '../topics/topic_api.dart';
 import '../topics/topic_models.dart';
@@ -80,6 +81,11 @@ class TopicRepository
   /// The set before it: shown until [grammarSet] is here, and all there is
   /// from a backend that doesn't name that yet.
   static const grammarSetBefore = 'grammar';
+
+  /// Which rule each unit exercise tests (2026-12-21), kept and fetched the
+  /// same way, into [GrammarPath.current]: a few kilobytes, one item.
+  static const pathSet = 'grammar.path';
+  static const pathPath = '/v1/content/path';
   static const mineKey = 'topics.mine';
 
   /// What this phone has shown the learner ([LocalMarks]): theirs, never
@@ -108,6 +114,7 @@ class TopicRepository
         await _data.content.read(setBefore);
       }
       _useGrammar(await _keptGrammar());
+      _usePath(await _data.content.read(pathSet));
       await _loadPending();
       _subscriptions.add(
         _data.outbox.changes.listen((_) async {
@@ -116,7 +123,10 @@ class TopicRepository
         }),
       );
       _subscriptions.add(
-        _data.manifestChanged.listen((_) => unawaited(_ensureGrammar())),
+        _data.manifestChanged.listen((_) {
+          unawaited(_ensureGrammar());
+          unawaited(_ensurePath());
+        }),
       );
       final docs = _docs;
       if (docs != null) {
@@ -212,6 +222,7 @@ class TopicRepository
     if (_direct) return _api.topics();
     await _ensureContent();
     await _ensureGrammar();
+    await _ensurePath();
     try {
       await _refreshMine();
     } on ApiException catch (e) {
@@ -318,6 +329,47 @@ class TopicRepository
       return false;
     }
     GrammarSet.current = GrammarSet.fromItems(kept.version, kept.items);
+    return true;
+  }
+
+  /// The grammar path, as the cards: fetched when the manifest names a
+  /// version the phone doesn't have, never in the way of anything. A backend
+  /// that names none leaves what is there.
+  Future<void> _ensurePath() =>
+      _pathComing ??= _readPath().whenComplete(() => _pathComing = null);
+  Future<void>? _pathComing;
+
+  Future<void> _readPath() async {
+    try {
+      final had = await _data.content.read(pathSet);
+      if (_usePath(had)) _changed();
+      final wanted = _data.manifest[pathSet];
+      if (wanted == null || wanted == had?.version) return;
+      final answer = await _data.api.get(
+        pathPath,
+        etag: had == null ? null : '"${had.version}"',
+        guard: _guard,
+      );
+      if (answer.notModified && had != null) {
+        return await _data.content.checked(pathSet);
+      }
+      final json = answer.json!;
+      final put = await _data.content.put(pathSet, '${json['version']}', [
+        json,
+      ], idOf: (_) => 'path');
+      if (_usePath(put)) _changed();
+    } catch (e) {
+      debugPrint('TopicRepository: the grammar path as kept ($e)');
+    }
+  }
+
+  /// Makes [kept] the app's path; true if it changed.
+  static bool _usePath(ContentSnapshot? kept) {
+    final json = kept?.items.firstOrNull;
+    if (json == null || GrammarPath.current.version == kept!.version) {
+      return false;
+    }
+    GrammarPath.current = GrammarPath.fromJson(json);
     return true;
   }
 

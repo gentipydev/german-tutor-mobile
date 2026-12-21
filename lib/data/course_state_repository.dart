@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../grammar/grammar_learner.dart';
 import '../grammar/practice.dart';
+import '../grammar/rule_practice.dart';
 import '../notebook/notebook_models.dart';
 import 'app_data.dart';
 import 'doc_store.dart';
@@ -37,6 +38,13 @@ class PracticeDay {
   final int seconds, live;
 
   int get total => seconds + live;
+
+  /// The calendar day of [at], as the days are kept ("2026-12-17").
+  static String nameOf(DateTime at) {
+    final l = at.toLocal();
+    String two(int n) => '$n'.padLeft(2, '0');
+    return '${l.year}-${two(l.month)}-${two(l.day)}';
+  }
 
   Map<String, dynamic> toJson() => {'s': seconds, 'l': live};
 
@@ -152,6 +160,9 @@ class CourseStateRepository extends ChangeNotifier implements GrammarLearner {
   /// A grammar card's mark among the cards ("g:case.accusative").
   static String grammarKey(String pattern) => 'g:$pattern';
 
+  /// The card with a rule's practice ("rule:case.accusative").
+  static String ruleKey(String pattern) => 'rule:$pattern';
+
   @override
   OwnExample? ownExample(String pattern) {
     for (final p in _patterns) {
@@ -182,8 +193,27 @@ class CourseStateRepository extends ChangeNotifier implements GrammarLearner {
           grammarKey(pattern): marksOf(pattern)
               .answered(mark, right: right)
               .toState(),
+          ..._ruleAnswered(pattern, right: right),
         }),
       );
+
+  @override
+  RulePractice practiceOf(String pattern) =>
+      RulePractice.fromState(_cards[ruleKey(pattern)]?.state);
+
+  @override
+  void practisedRule(String pattern, {required bool right}) =>
+      unawaited(keepCards(_ruleAnswered(pattern, right: right)));
+
+  /// The rule's card after one more answer now.
+  Map<String, Map<String, dynamic>> _ruleAnswered(
+    String pattern, {
+    required bool right,
+  }) => {
+    ruleKey(pattern): practiceOf(pattern)
+        .answered(right: right, today: PracticeDay.nameOf(_clock()))
+        .into(_cards[ruleKey(pattern)]?.state),
+  };
 
   @override
   void practisedNow(String pattern) => unawaited(

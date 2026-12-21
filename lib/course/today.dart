@@ -369,11 +369,7 @@ class TodayProgress {
   static const least = 60;
 
   /// The calendar day of [at], as the days are kept ("2026-12-17").
-  static String dayOf(DateTime at) {
-    final l = at.toLocal();
-    String two(int n) => '$n'.padLeft(2, '0');
-    return '${l.year}-${two(l.month)}-${two(l.day)}';
-  }
+  static String dayOf(DateTime at) => PracticeDay.nameOf(at);
 
   /// From the [days] kept, and what was spoken live today ([liveToday], the
   /// allowance's used seconds).
