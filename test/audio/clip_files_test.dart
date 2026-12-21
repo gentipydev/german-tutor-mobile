@@ -220,7 +220,7 @@ void main() {
         final env = await AudioLipSyncPlayer.loadEnvelope(clip);
         expect(
           env.values,
-          orderedEquals(LoudnessEnvelope.fromWav(masterBytes(clip)).values),
+          sameNumbers(LoudnessEnvelope.fromWav(masterBytes(clip)).values),
         );
       }
     },
