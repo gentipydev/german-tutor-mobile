@@ -1,0 +1,346 @@
+{
+ "version": "ae2425f662949441",
+ "steps": [
+  {
+   "pattern": "conjugation.sein_haben",
+   "level": "A0",
+   "after": "hallo",
+   "needs": []
+  },
+  {
+   "pattern": "gender.noun",
+   "level": "A0",
+   "after": "cafe",
+   "needs": []
+  },
+  {
+   "pattern": "conjugation.ending",
+   "level": "A0",
+   "unit": "woher",
+   "needs": [
+    "conjugation.sein_haben"
+   ]
+  },
+  {
+   "pattern": "question.word",
+   "level": "A0",
+   "after": "woher",
+   "needs": [
+    "conjugation.ending"
+   ]
+  },
+  {
+   "pattern": "plural.noun",
+   "level": "A0",
+   "after": "zahlen",
+   "needs": [
+    "gender.noun"
+   ]
+  },
+  {
+   "pattern": "case.accusative",
+   "level": "A1",
+   "unit": "baecker",
+   "needs": [
+    "gender.noun"
+   ]
+  },
+  {
+   "pattern": "conjugation.stem_change",
+   "level": "A1",
+   "after": "baecker",
+   "needs": [
+    "conjugation.ending"
+   ]
+  },
+  {
+   "pattern": "article.missing_or_extra",
+   "level": "A1",
+   "after": "baecker",
+   "needs": [
+    "gender.noun"
+   ]
+  },
+  {
+   "pattern": "word_choice.other",
+   "level": "A1",
+   "after": "baecker",
+   "needs": []
+  },
+  {
+   "pattern": "word_order.question",
+   "level": "A1",
+   "unit": "supermarkt",
+   "needs": [
+    "question.word"
+   ]
+  },
+  {
+   "pattern": "conjugation.modal",
+   "level": "A1",
+   "after": "supermarkt",
+   "needs": [
+    "conjugation.ending"
+   ]
+  },
+  {
+   "pattern": "word_order.second_verb_end",
+   "level": "A1",
+   "after": "supermarkt",
+   "needs": [
+    "conjugation.modal"
+   ]
+  },
+  {
+   "pattern": "case.dative_preposition",
+   "level": "A1",
+   "after": "supermarkt",
+   "needs": [
+    "case.accusative"
+   ]
+  },
+  {
+   "pattern": "conjugation.imperative",
+   "level": "A1",
+   "after": "supermarkt",
+   "needs": [
+    "conjugation.stem_change"
+   ]
+  },
+  {
+   "pattern": "word_order.verb_second",
+   "level": "A1",
+   "unit": "wochenende",
+   "needs": [
+    "conjugation.ending"
+   ]
+  },
+  {
+   "pattern": "preposition.choice",
+   "level": "A1",
+   "after": "wochenende",
+   "needs": []
+  },
+  {
+   "pattern": "separable.prefix",
+   "level": "A1",
+   "after": "wochenende",
+   "needs": [
+    "word_order.verb_second"
+   ]
+  },
+  {
+   "pattern": "connector.main",
+   "level": "A1",
+   "after": "wochenende",
+   "needs": [
+    "word_order.verb_second"
+   ]
+  },
+  {
+   "pattern": "negation.nicht_kein",
+   "level": "A1",
+   "unit": "familie",
+   "needs": [
+    "case.accusative"
+   ]
+  },
+  {
+   "pattern": "article.possessive",
+   "level": "A1",
+   "after": "familie",
+   "needs": [
+    "case.accusative"
+   ]
+  },
+  {
+   "pattern": "tense.war_hatte",
+   "level": "A1",
+   "after": "familie",
+   "needs": [
+    "conjugation.sein_haben"
+   ]
+  },
+  {
+   "pattern": "tense.perfekt_auxiliary",
+   "level": "A1",
+   "after": "familie",
+   "needs": [
+    "conjugation.sein_haben",
+    "word_order.second_verb_end"
+   ]
+  },
+  {
+   "pattern": "tense.participle",
+   "level": "A1",
+   "after": "familie",
+   "needs": [
+    "tense.perfekt_auxiliary"
+   ]
+  },
+  {
+   "pattern": "word_choice.false_friend",
+   "level": "A1",
+   "after": "familie",
+   "needs": []
+  },
+  {
+   "pattern": "case.pronoun",
+   "level": "A2",
+   "unit": "arzt",
+   "needs": [
+    "case.accusative",
+    "case.dative_preposition"
+   ]
+  },
+  {
+   "pattern": "tense.choice",
+   "level": "A2",
+   "after": "arzt",
+   "needs": [
+    "tense.participle",
+    "tense.war_hatte"
+   ]
+  },
+  {
+   "pattern": "tense.modal_past",
+   "level": "A2",
+   "after": "arzt",
+   "needs": [
+    "conjugation.modal",
+    "tense.war_hatte"
+   ]
+  },
+  {
+   "pattern": "word_order.verb_final",
+   "level": "A2",
+   "unit": "bahnhof",
+   "needs": [
+    "connector.main"
+   ]
+  },
+  {
+   "pattern": "case.two_way_preposition",
+   "level": "A2",
+   "after": "bahnhof",
+   "needs": [
+    "case.dative_preposition"
+   ]
+  },
+  {
+   "pattern": "comparison.form",
+   "level": "A2",
+   "after": "bahnhof",
+   "needs": []
+  },
+  {
+   "pattern": "adjective.ending",
+   "level": "A2",
+   "unit": "wohnung",
+   "needs": [
+    "case.accusative",
+    "case.dative_preposition"
+   ]
+  },
+  {
+   "pattern": "case.accusative_preposition",
+   "level": "A2",
+   "after": "wohnung",
+   "needs": [
+    "case.accusative"
+   ]
+  },
+  {
+   "pattern": "article.dieser",
+   "level": "A2",
+   "after": "wohnung",
+   "needs": [
+    "case.accusative"
+   ]
+  },
+  {
+   "pattern": "case.dative_verb",
+   "level": "A2",
+   "unit": "telefon",
+   "needs": [
+    "case.pronoun"
+   ]
+  },
+  {
+   "pattern": "reflexive.pronoun",
+   "level": "A2",
+   "after": "telefon",
+   "needs": [
+    "case.pronoun"
+   ]
+  },
+  {
+   "pattern": "preposition.verb",
+   "level": "A2",
+   "after": "telefon",
+   "needs": [
+    "case.two_way_preposition",
+    "reflexive.pronoun"
+   ]
+  }
+ ],
+ "exercises": {
+  "hallo.article.1": "gender.noun",
+  "hallo.gap.1": "conjugation.ending",
+  "cafe.article.1": "gender.noun",
+  "cafe.gap.1": "conjugation.ending",
+  "woher.article.1": "gender.noun",
+  "woher.gap.1": "conjugation.ending",
+  "zahlen.article.1": "gender.noun",
+  "zahlen.gap.1": "conjugation.ending",
+  "baecker.gap.1": "conjugation.sein_haben",
+  "baecker.article.1": "gender.noun",
+  "baecker.build.1": "word_order.verb_second",
+  "baecker.gap.2": "conjugation.ending",
+  "baecker.article.2": "gender.noun",
+  "baecker.build.2": "word_order.question",
+  "supermarkt.gap.1": "conjugation.ending",
+  "supermarkt.article.1": "gender.noun",
+  "supermarkt.build.1": "word_order.verb_second",
+  "supermarkt.gap.2": "preposition.choice",
+  "supermarkt.article.2": "gender.noun",
+  "supermarkt.build.2": "word_order.question",
+  "wochenende.article.1": "gender.noun",
+  "wochenende.gap.1": "conjugation.ending",
+  "wochenende.build.1": "word_order.question",
+  "wochenende.gap.2": "preposition.choice",
+  "wochenende.article.2": "gender.noun",
+  "wochenende.build.2": "word_order.verb_second",
+  "familie.gap.1": "article.possessive",
+  "familie.article.1": "gender.noun",
+  "familie.build.1": "word_order.verb_second",
+  "familie.gap.2": "conjugation.ending",
+  "familie.article.2": "gender.noun",
+  "familie.build.2": "word_order.verb_second",
+  "arzt.gap.1": "conjugation.ending",
+  "arzt.article.1": "gender.noun",
+  "arzt.build.1": "word_order.verb_second",
+  "arzt.gap.2": "preposition.choice",
+  "arzt.article.2": "gender.noun",
+  "arzt.build.2": "word_order.verb_second",
+  "arzt.gap.3": "tense.perfekt_auxiliary",
+  "bahnhof.gap.1": "preposition.choice",
+  "bahnhof.article.1": "gender.noun",
+  "bahnhof.build.1": "word_order.question",
+  "bahnhof.gap.2": "conjugation.modal",
+  "bahnhof.article.2": "gender.noun",
+  "bahnhof.gap.3": "conjugation.sein_haben",
+  "wohnung.gap.1": "case.dative_preposition",
+  "wohnung.article.1": "gender.noun",
+  "wohnung.build.1": "word_order.verb_second",
+  "wohnung.gap.2": "case.accusative",
+  "wohnung.article.2": "gender.noun",
+  "wohnung.build.2": "word_order.verb_second",
+  "telefon.gap.1": "conjugation.ending",
+  "telefon.article.1": "gender.noun",
+  "telefon.build.1": "word_order.verb_second",
+  "telefon.article.2": "gender.noun",
+  "telefon.build.2": "conjugation.imperative",
+  "telefon.gap.3": "conjugation.ending"
+ }
+}

@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../grammar/grammar.dart';
 import '../grammar/grammar_learner.dart';
+import '../grammar/next_rule.dart';
+import '../grammar/path.dart';
 import '../grammar/practice.dart';
 import '../grammar/rule_motion.dart';
 import '../learner/learner_profile.dart';
@@ -20,7 +22,8 @@ import '../widgets/topics/step_cues.dart';
 import '../widgets/topics/topic_parts.dart';
 
 /// Grammatik (the course, phase 4): the rules as a list, the learner's own
-/// level first ([GrammarSet.listFor]), each with a small drawing of how it
+/// level first and in the path's order ([GrammarSet.listFor]), the next one
+/// marked ([NextRule]), each with a small drawing of how it
 /// moves, a sentence of it, and a fine ring of how much of it is practised
 /// (since 2026-12-21). One opens in place. Opened at a card ([openAt]: from
 /// the notebook's Üben, a review card, Heute), it shows that card alone, and
@@ -66,6 +69,10 @@ class GrammarScreen extends StatefulWidget {
         ? (de: 'Davor: $code', en: 'Before that: $code')
         : (de: 'Danach: $code', en: 'After that: $code');
   }
+
+  /// On the next rule of the path (A0 to A2).
+  static const nextUp = 'Als Nächstes';
+  static const nextUpEn = 'Next';
 
   /// On a card that came up in the learner's own conversations.
   static const cameUp = 'Kam in deinen Gesprächen vor';
@@ -183,6 +190,7 @@ class _GrammarScreenState extends State<GrammarScreen>
 
   Widget _list(BuildContext context) {
     final plays = widget.cards.plays;
+    final next = _next;
     var place = 0;
     Widget rise(Widget child) => RiseIn(
       progress: _in,
@@ -230,7 +238,7 @@ class _GrammarScreenState extends State<GrammarScreen>
           for (final card in group.cards)
             Padding(
               padding: const EdgeInsets.only(bottom: Space.sm),
-              child: rise(_row(context, card)),
+              child: rise(_row(context, card, next: card.key == next)),
             ),
         ],
       ],
@@ -245,7 +253,17 @@ class _GrammarScreenState extends State<GrammarScreen>
     );
   }
 
-  Widget _row(BuildContext context, GrammarCard card) {
+  /// The next rule on the path; null: none is left, or there is no path.
+  String? get _next =>
+      GrammarPath.current.isEmpty || _level.index > TopicLevel.a2.index
+      ? null
+      : NextRule.of(
+          widget.learner,
+          cards: widget.cards,
+          level: _level,
+        ).next?.key;
+
+  Widget _row(BuildContext context, GrammarCard card, {bool next = false}) {
     final learner = widget.learner;
     final mine = learner?.ownExample(card.key) != null;
     final marks = learner?.marksOf(card.key) ?? PracticeMarks.none;
@@ -279,15 +297,18 @@ class _GrammarScreenState extends State<GrammarScreen>
                   card.scene?.frames.first.text ?? card.examples.first.de,
                   style: context.text.bodyMedium?.copyWith(color: muted),
                 ),
-                if (mine) ...[
+                for (final (de, en) in [
+                  if (next) (GrammarScreen.nextUp, GrammarScreen.nextUpEn),
+                  if (mine) (GrammarScreen.cameUp, GrammarScreen.cameUpEn),
+                ]) ...[
                   const SizedBox(height: Space.xs),
                   GermanText(
-                    GrammarScreen.cameUp,
+                    de,
                     style: context.text.labelMedium?.copyWith(
                       color: context.colors.primary,
                     ),
                   ),
-                  if (_help) const HelpLine(GrammarScreen.cameUpEn),
+                  if (_help) HelpLine(en),
                 ],
               ],
             ),

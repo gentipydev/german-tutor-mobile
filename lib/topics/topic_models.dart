@@ -24,6 +24,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import '../course/station.dart';
 import '../course/unit_clips.dart';
 import '../grammar/grammar.dart';
+import '../grammar/path.dart';
 import '../grammar/scene.dart';
 import '../learner/learner_profile.dart';
 import '../pieces/pieces.dart';
@@ -741,7 +742,15 @@ abstract final class StepsV1 {
   );
 
   static TopicStep grammar(Json json, Json topic) =>
-      GrammarStep(_need(json, 'pattern'));
+      GrammarStep(_ruleOf(json, topic) ?? _need(json, 'pattern'));
+
+  /// The rule a unit's Grammatik shows: the path's for this unit
+  /// ([GrammarPath.grammarOf]), once its card is on the phone; else the one
+  /// the step names (content from before the path, an older backend).
+  static String? _ruleOf(Json step, Json topic) {
+    final onPath = GrammarPath.current.grammarOf(_maybe(topic, 'id'));
+    return GrammarSet.current.has(onPath) ? onPath : _maybe(step, 'pattern');
+  }
 
   static TopicStep words(Json json, Json topic) =>
       WordsStep([for (final w in _list(json, 'words')) TopicWord.fromJson(w)]);
@@ -845,7 +854,7 @@ abstract final class StepsV1 {
 
   /// Grammatik: its card, on the phone.
   static bool cardThere(Json step, Json topic) =>
-      GrammarSet.current.has(_maybe(step, 'pattern'));
+      GrammarSet.current.has(_ruleOf(step, topic));
 }
 
 /// The line [id] of [topic]'s dialogue.

@@ -28,9 +28,9 @@ TopicDetail cafe() {
   return TopicDetail.fromJson(topic.firstWhere((t) => t['id'] == 'cafe'));
 }
 
-const path = GrammarPath(
+final path = GrammarPath(
   version: 'x',
-  exercises: {
+  exercises: const {
     'cafe.article.1': 'gender.noun',
     'cafe.gap.1': 'conjugation.ending',
   },

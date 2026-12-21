@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../pieces/pieces.dart';
 import '../topics/topic_models.dart';
+import 'path.dart';
 import 'practice.dart';
 import 'scene.dart';
 
@@ -328,9 +329,10 @@ class GrammarSet {
   bool get isEmpty => cards.isEmpty;
 
   /// The cards a learner at [level] sees in the list, under the level each
-  /// is found at ([GrammarCard.levelFor]), in their order: their own level
-  /// first, then what came before it, the nearest first. For a beginner (A0)
-  /// A1's follow, for B1 and above A2's lead.
+  /// is found at ([GrammarCard.levelFor]), in the order of the path
+  /// ([GrammarPath]; without it, their own): their own level first, then what
+  /// came before it, the nearest first. For a beginner (A0) A1's follow, for B1
+  /// and above A2's lead.
   List<({TopicLevel level, List<GrammarCard> cards})> listFor(
     TopicLevel level,
   ) {
@@ -339,6 +341,16 @@ class GrammarSet {
     for (final c in cards) {
       final at = c.levelFor(level);
       if (at.index <= top.index) (by[at] ??= []).add(c);
+    }
+    final path = GrammarPath.current;
+    if (!path.isEmpty && level.index <= TopicLevel.a2.index) {
+      final own = {for (final (i, c) in cards.indexed) c.key: i};
+      for (final group in by.values) {
+        group.sort((a, b) {
+          final byPath = path.placeOf(a.key).compareTo(path.placeOf(b.key));
+          return byPath != 0 ? byPath : own[a.key]!.compareTo(own[b.key]!);
+        });
+      }
     }
     final levels = by.keys.toList()..sort((a, b) => b.index.compareTo(a.index));
     if (level == TopicLevel.a0 && levels.remove(level)) levels.insert(0, level);

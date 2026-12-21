@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:german_tutor_mobile/grammar/grammar.dart';
 import 'package:german_tutor_mobile/grammar/grammar_learner.dart';
+import 'package:german_tutor_mobile/grammar/path.dart';
 import 'package:german_tutor_mobile/grammar/practice.dart';
 import 'package:german_tutor_mobile/grammar/rule_practice.dart';
 
@@ -30,6 +31,13 @@ GrammarSet fixtureStages() {
     for (final c in json['cards'] as List) c as Map<String, dynamic>,
   ]);
 }
+
+/// The set `grammar.path` as the backend serves it (written by its
+/// `scripts/pieces.py app-data`).
+GrammarPath fixturePath() => GrammarPath.fromJson(
+  jsonDecode(File('test/grammar/path.json').readAsStringSync())
+      as Map<String, dynamic>,
+);
 
 /// A learner with these examples and marks, for tests.
 class FakeGrammarLearner implements GrammarLearner {
