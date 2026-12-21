@@ -418,11 +418,13 @@ class RuleCard extends ReviewItem {
   @override
   String get pattern => card.key;
 
-  /// The exercises it can ask: at their level, and not a whole table.
-  late final List<PracticeItem> _pool = [
-    for (final item in PracticeRound.poolOf(card.practice, level))
-      if (!item.table && item.step != null) item,
-  ];
+  /// The exercises it can ask: at their level, and not a whole table. (Each is
+  /// read here for the first time: only once the card is asked.)
+  late final List<PracticeItem> _pool = [..._readable];
+  Iterable<PracticeItem> get _readable => PracticeRound.poolOf(
+    card.practice,
+    level,
+  ).where((item) => !item.table && item.step != null);
 
   /// What it asked in this session, by its turn's seed: never one twice.
   final _asked = <int, RuleAsk>{};
@@ -430,7 +432,7 @@ class RuleCard extends ReviewItem {
   /// A rule said aloud is written every second time: only what is written can
   /// be wrong without the learner noticing.
   @override
-  late final List<ReviewKind> kinds = _pool.isEmpty
+  late final List<ReviewKind> kinds = _readable.isEmpty
       ? const []
       : switch (stage) {
           RuleStage.choose => const [ReviewKind.choose],
