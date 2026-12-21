@@ -193,6 +193,13 @@ void main() {
   });
 
   group('a unit\'s Grammatik', () {
+    test('is only for a learner with the course (A0 to A2)', () {
+      GrammarSet.current = cards;
+      final unit = TopicDetail.fromJson(detailJson('arzt'));
+      expect(unit.steps.whereType<GrammarStep>(), hasLength(1));
+      expect(unit.outsideCourse().steps.whereType<GrammarStep>(), isEmpty);
+    });
+
     GrammarStep? grammarOf(String id) =>
         TopicDetail.fromJson(detailJson(id)).steps
             .whereType<GrammarStep>()

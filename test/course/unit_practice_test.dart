@@ -40,9 +40,13 @@ void main() {
   setUp(() => GrammarPath.current = path);
   tearDown(() => GrammarPath.current = GrammarPath.none);
 
-  Future<FakeGrammarLearner> open(WidgetTester tester, TopicDetail unit) async {
+  Future<FakeGrammarLearner> open(
+    WidgetTester tester,
+    TopicDetail unit, {
+    bool course = true,
+  }) async {
     final learner = FakeGrammarLearner();
-    final store = TopicStore(FakeTopics(), ownerId: 'mia')..setCourse(true);
+    final store = TopicStore(FakeTopics(), ownerId: 'mia')..setCourse(course);
     addTearDown(store.dispose);
     await show(
       tester,
@@ -52,7 +56,7 @@ void main() {
           child: TrainingView(
             detail: unit,
             store: store,
-            course: true,
+            course: course,
             grammar: learner,
             onClose: () {},
           ),
@@ -87,6 +91,27 @@ void main() {
     ]);
     expect(learner.practiceOf('conjugation.ending').trouble, isTrue);
     await frames(tester, 3000);
+  });
+
+  testWidgets('a learner without the course (B1 and above, or no level yet) '
+      'sees and leaves behind what they always did', (tester) async {
+    final unit = cafe();
+    for (final course in [true, false]) {
+      final learner = await open(tester, unit, course: course);
+      for (var i = 0; i < 4; i++) {
+        await doStep(tester, unit, i);
+      }
+      await answer(tester, unit.steps[4], wrong: true);
+      await frames(tester, 3000);
+      final said = tester
+          .widgetList<RichText>(find.byType(RichText))
+          .map((w) => w.text.toPlainText())
+          .where((text) => text.contains('gehört zu'));
+      expect(said, course ? hasLength(1) : isEmpty);
+      expect(learner.rules, course ? hasLength(2) : isEmpty);
+      await tester.pumpWidget(const SizedBox());
+      await frames(tester, 300);
+    }
   });
 
   testWidgets('without the path a unit counts for itself alone, as before', (

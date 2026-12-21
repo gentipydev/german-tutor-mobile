@@ -679,7 +679,8 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
         _after(TopicTiming.onAfterRight, () => setState(() => _waiting = true));
       }
     } else {
-      if (AnswerReason.says(_show, _why)) {
+      // (der, die and das say it in colour, without a word.)
+      if (_show != null || _why != null) {
         _rule(reduce ? Duration.zero : TopicTiming.ruleAfterWrong);
       }
       setState(() => _waiting = true);

@@ -13,6 +13,7 @@ import 'package:german_tutor_mobile/widgets/grammar/stage/answered_sentence.dart
 import 'package:german_tutor_mobile/widgets/grammar/stage/stage_painter.dart';
 import 'package:german_tutor_mobile/widgets/placement/answer_card.dart';
 import 'package:german_tutor_mobile/widgets/topics/single_step.dart';
+import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
 
 import '../course/course_harness.dart';
 import '../topics/topic_harness.dart';
@@ -283,6 +284,46 @@ void main() {
     await frames(tester, 1000);
     expect(hasSign(tester), isFalse);
     expect(tester.widget<PlacementCard>(cardOf('die')).article, isNull);
+  });
+
+  testWidgets('and after "Weiß nicht" and a wrong one as well: that is when '
+      'it helps', (tester) async {
+    const step = ArticleStep(
+      noun: 'Haus',
+      article: 'das',
+      en: 'the house',
+      coloured: true,
+    );
+    for (final (picked, rule) in [
+      ('Weiß nicht', null),
+      ('Weiß nicht', 'gender.noun'),
+      ('der', null),
+      ('der', 'gender.noun'),
+    ]) {
+      await show(
+        tester,
+        page(
+          SingleStepView(
+            step: step,
+            help: true,
+            seed: 1,
+            cues: StepCues.alone(),
+            rule: rule,
+            onAnswer: (_) {},
+          ),
+        ),
+      );
+      await frames(tester, 1500);
+      await tester.tap(find.text(picked).hitTestable());
+      await frames(tester, 3500);
+      expect(
+        tester.widget<PlacementCard>(cardOf('das')).article,
+        'das',
+        reason: '$picked, $rule',
+      );
+      await tester.pumpWidget(const SizedBox());
+      await frames(tester, 300);
+    }
   });
 
   testWidgets('with reduce motion the sign is there at once', (tester) async {

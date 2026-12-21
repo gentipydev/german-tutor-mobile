@@ -364,10 +364,10 @@ class _TrainingViewState extends State<TrainingView>
     _note();
   }
 
-  /// The grammar rule [step] tests (a unit's exercise); null: none, or not
-  /// known.
+  /// The grammar rule [step] tests (a unit's exercise); null: none, not known,
+  /// or a learner without the course, for whom a topic is what it was.
   String? _ruleOf(int step) =>
-      GrammarPath.current.ruleOf(_detail.pieceOf(step)?.id);
+      _unit ? GrammarPath.current.ruleOf(_detail.pieceOf(step)?.id) : null;
 
   void _answer(int step, int q, bool right) {
     if (!_run.answer(step, q, right: right)) return;
