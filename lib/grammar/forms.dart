@@ -241,6 +241,16 @@ abstract final class Pronouns {
     return best;
   }
 
+  /// Whom [word] belongs to, as the pronoun itself, where it is only one's
+  /// ("ihn": er; "ihnen": sie); null: "ihr" and "sie" are of several.
+  static String? ownerOf(String word) => switch ({
+    for (final row in rows)
+      if (row.contains(word)) row.first,
+  }) {
+    final all when all.length == 1 => all.single,
+    _ => null,
+  };
+
   /// The cases [word] has in [row].
   static List<Case> casesOf(String word, List<String> row) => [
     for (final (i, form) in row.indexed)
@@ -428,6 +438,13 @@ abstract final class Verbs {
       six(verb, now, [one, du, one, '${many}en', '${many}t']);
     }
     six('möchten', now, ['möchte', 'möchtest', 'möchte', 'möchten', 'möchtet']);
+    six('können', Tense.wish, [
+      'könnte',
+      'könntest',
+      'könnte',
+      'könnten',
+      'könntet',
+    ]);
     return out;
   }();
 

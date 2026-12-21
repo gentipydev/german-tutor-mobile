@@ -41,12 +41,18 @@ abstract final class WhyWrong {
       'question.word' => _question(asked),
       'preposition.choice' => _place(asked),
       'preposition.verb' => _withVerb(asked),
-      'connector.main' || 'word_order.verb_final' => _connector(asked),
+      'connector.main' ||
+      'word_order.verb_final' ||
+      'connector.adverb' => _connector(asked),
       'reflexive.pronoun' => _reflexive(asked),
       'conjugation.imperative' => _imperative(asked),
       'tense.participle' => _participle(asked),
       'word_order.second_verb_end' => _secondVerb(asked),
       'gender.noun' => _gender(asked),
+      'pronoun.subject' => _subject(asked),
+      'phrase.polite_request' => _polite(asked),
+      'phrase.es_gibt' => _thereIs(asked),
+      'time.clock_date' => _clock(asked) ?? _place(asked),
       _ when rule.startsWith('conjugation.') || rule.startsWith('tense.') =>
         _verb(asked),
       _ => _preposition(asked) ?? _determiner(asked) ?? _pronoun(asked),
@@ -69,6 +75,14 @@ abstract final class WhyWrong {
     if (_sameWords(any(a), any(b))) return _order(b, show, right: a);
     if (_joined(b, show) case final joined?) return joined;
     if (rule == 'tense.choice') return _otherTense(b);
+    if (rule == 'question.word' && b.length > 1) {
+      // ("Wie oft lernst du …?": its own question word says what it asks.)
+      final two = '${b[0]} ${b[1]}';
+      return _asks(_asksFor.containsKey(two.toLowerCase()) ? two : b[0]);
+    }
+    if (rule == 'phrase.polite_request' && a.length != b.length) {
+      return _rude(b);
+    }
     if (a.length == b.length) {
       final other = [
         for (var i = 0; i < a.length; i++)
@@ -269,7 +283,177 @@ abstract final class WhyWrong {
           ? null
           : _isCase(a.chosen, cases);
     }
-    return _beforeNoun(a.chosen);
+    if (_beforeNoun(a.chosen) case final reason?) return reason;
+    // (Both datives of "sie": hers, and theirs.)
+    switch ((a.answer, a.chosen)) {
+      case ('sie', 'ihr' || 'ihnen'):
+        return _isCase(a.chosen, const [Case.dative]);
+      case ('ihr', 'ihnen'):
+        return (
+          de: '„ihnen“ steht für mehrere.',
+          en: '“ihnen” is for several people.',
+        );
+      case ('ihnen', 'ihr'):
+        return (
+          de: '„ihr“ steht für eine Frau.',
+          en: '“ihr” is for one woman.',
+        );
+    }
+    // Somebody else ("ihn" where "ihr" is meant).
+    final whose = Pronouns.ownerOf(a.chosen);
+    return whose == null || whose == row.first
+        ? null
+        : (
+            de: '„${a.chosen}“ gehört zu „$whose“, nicht zu „${row.first}“.',
+            en: '“${a.chosen}” belongs to $whose, not to ${row.first}.',
+          );
+  }
+
+  static const _stands = {
+    'ich': ('sagt man von sich selbst', 'is for yourself'),
+    'du': ('sagt man zu einem Freund', 'is for one friend'),
+    'er': ('steht für der-Wörter und Männer', 'stands for der words and men'),
+    'es': ('steht für das-Wörter', 'stands for das words'),
+    'wir': ('heißt: ich und andere', 'means: others and I'),
+    'ihr': ('sagt man zu mehreren Freunden', 'is for several friends'),
+  };
+
+  /// ich, du, er …: the verb's own person where that decides, else whom the
+  /// picked one stands for.
+  static RuleReason? _subject(_Asked a) {
+    final chosen = a.chosen;
+    // ("sie" is she, they and, with a capital in mid-sentence, polite.)
+    final (de, en) = switch (chosen.toLowerCase()) {
+      'sie' when a.answer.toLowerCase() == 'du' => (
+        'sagt man nicht zu Freunden',
+        'isn’t for friends',
+      ),
+      'sie' => (
+        'steht für die-Wörter, Frauen und mehrere',
+        'stands for die words, women and several people',
+      ),
+      final word => _stands[word] ?? ('', ''),
+    };
+    return de.isEmpty ? null : (de: '„$chosen“ $de.', en: '“$chosen” $en.');
+  }
+
+  /// "ich hätte gern": a form that asks for nothing, or another case.
+  static RuleReason? _polite(_Asked a) {
+    final answer = Verbs.known(a.answer), chosen = Verbs.known(a.chosen);
+    if (answer == null || chosen == null) return _determiner(a);
+    final form = a.chosen.toLowerCase();
+    if (answer.verb == 'möchten' && chosen.tense == Tense.wish) {
+      return (
+        de: 'Nach „$form gern“ steht ein Nomen, kein Verb.',
+        en: 'After “$form gern” comes a noun, not a verb.',
+      );
+    }
+    if (chosen.tense == Tense.present && answer.tense == Tense.wish) {
+      return (
+        de: '„$form“ ist keine Bitte: So sagt man, was ist.',
+        en: '“$form” asks for nothing: it says how things are.',
+      );
+    }
+    return _verb(a);
+  }
+
+  /// A request without a polite word in it.
+  static RuleReason? _rude(List<String> sentence) {
+    bool has(String word) => sentence.any((w) => _same(w, word));
+    if (has('will')) {
+      return (
+        de: '„ich will“ klingt nicht höflich.',
+        en: '“ich will” doesn’t sound polite.',
+      );
+    }
+    return const ['bitte', 'hätte', 'möchte', 'könnte', 'könnten'].any(has)
+        ? null
+        : (de: 'Das klingt wie ein Befehl.', en: 'That sounds like an order.');
+  }
+
+  /// "es gibt": one form for one thing and for many, then the accusative.
+  static RuleReason? _thereIs(_Asked a) {
+    if (Verbs.formOf(a.chosen, 'geben') != null &&
+        a.answer.toLowerCase() == 'gibt') {
+      return (
+        de: '„Es gibt“ hat nur diese eine Form: gibt.',
+        en: '“Es gibt” only has this one form: gibt.',
+      );
+    }
+    return _negation(a) ?? _determiner(a);
+  }
+
+  static const _hours = [
+    'eins', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', //
+    'neun', 'zehn', 'elf', 'zwölf',
+  ];
+
+  /// "halb sieben" is 6:30, "Viertel vor acht" is 7:45; "am dritten Mai".
+  static RuleReason? _clock(_Asked a) {
+    final before = sentenceWords(a.sentence.split('___').first);
+    final after = sentenceWords(a.sentence.split('___').last);
+    final last = before.isEmpty ? '' : bareWord(before.last);
+    int? hour(String word) => switch (_hours.indexOf(bareWord(word))) {
+      -1 => null,
+      final at => at + 1,
+    };
+    RuleReason time(String said, int hour, int minutes) {
+      final h = minutes < 0 ? (hour == 1 ? 12 : hour - 1) : hour;
+      final m = '${minutes < 0 ? 60 + minutes : minutes}'.padLeft(2, '0');
+      return (de: '„$said“ ist $h:$m Uhr.', en: '“$said” is $h:$m.');
+    }
+
+    if (last == 'halb') {
+      final h = hour(a.chosen);
+      return h == null ? null : time('halb ${a.chosen}', h, -30);
+    }
+    final minutes = switch (last) {
+      'Viertel' => 15,
+      'fünf' => 5,
+      'zehn' => 10,
+      'zwanzig' => 20,
+      _ => null,
+    };
+    if (minutes != null && after.isNotEmpty) {
+      final h = hour(after.first), way = a.chosen;
+      if (h != null && way == 'um') {
+        return (
+          de: '„um“ antwortet auf „Um wie viel Uhr?“.',
+          en: '“um” answers “at what time?”.',
+        );
+      }
+      if (h != null && (way == 'vor' || way == 'nach')) {
+        return time(
+          '$last $way ${bareWord(after.first)}',
+          h,
+          way == 'vor' ? -minutes : minutes,
+        );
+      }
+    }
+    // The date: "der dritte", "am dritten", never "drei".
+    if (!RegExp(r'(te|ten)$').hasMatch(a.answer)) return null;
+    if (!RegExp(r'te[n]?$').hasMatch(a.chosen)) {
+      return (
+        de: 'Ein Datum ist keine Zahl wie „${a.chosen}“: Es endet auf -te oder -ten.',
+        en: 'A date isn’t a number like “${a.chosen}”: it ends in -te or -ten.',
+      );
+    }
+    if (a.answer.replaceFirst(RegExp(r'n$'), '') !=
+        a.chosen.replaceFirst(RegExp(r'n$'), '')) {
+      return (
+        de: 'Ab 20 hat das Datum -ste oder -sten.',
+        en: 'From 20 on a date has -ste or -sten.',
+      );
+    }
+    return a.chosen.endsWith('n')
+        ? (
+            de: '„${a.chosen}“ steht nach „am“: am ${a.chosen} Mai.',
+            en: '“${a.chosen}” comes after am: am ${a.chosen} Mai.',
+          )
+        : (
+            de: '„${a.chosen}“ steht nach „der“: der ${a.chosen} Mai.',
+            en: '“${a.chosen}” comes after der: der ${a.chosen} Mai.',
+          );
   }
 
   /// "Ihr", "unser", "euer": not a pronoun, but before a noun.
@@ -540,22 +724,48 @@ abstract final class WhyWrong {
     'woher': ('nach der Herkunft', 'where from'),
     'warum': ('nach dem Grund', 'about the reason'),
     'wie': ('nach der Art', 'how it is'),
+    'wen': ('nach der Person im Akkusativ', 'whom it is, in the accusative'),
+    'wem': ('nach der Person im Dativ', 'to whom, in the dative'),
+    'wie viel': ('nach der Menge: wie viel Zeit', 'how much'),
+    'wie viele': ('nach der Zahl: wie viele Kinder', 'how many'),
+    'wie oft': ('danach, wie viele Male', 'how many times'),
+    'wie lange': ('nach der Dauer', 'how long it takes'),
+    'wie spät': ('nach der Uhrzeit', 'what the time is'),
   };
 
-  static RuleReason? _question(_Asked a) =>
-      switch (_asksFor[a.chosen.toLowerCase()]) {
-        (final de, final en) => (
-          de: '„${a.chosen}“ fragt $de.',
-          en: '“${a.chosen}” asks $en.',
-        ),
-        null => null,
-      };
+  static RuleReason? _question(_Asked a) => _asks(a.chosen);
 
-  static const _verbAtEnd = {'weil', 'dass', 'wenn', 'ob', 'als'};
+  static RuleReason? _asks(String word) => switch (_asksFor[word
+      .toLowerCase()]) {
+    (final de, final en) => (de: '„$word“ fragt $de.', en: '“$word” asks $en.'),
+    null => null,
+  };
+
+  static const _verbAtEnd = {'weil', 'dass', 'wenn', 'ob', 'als', 'obwohl'};
   static const _verbSecond = {'denn', 'aber', 'und', 'oder', 'sondern'};
 
   static RuleReason? _connector(_Asked a) {
     final word = a.chosen.toLowerCase();
+    if (a.rule == 'connector.adverb') {
+      switch (word) {
+        case 'deshalb':
+          return (
+            de: '„deshalb“ nennt die Folge.',
+            en: '“deshalb” names the result.',
+          );
+        case 'trotzdem':
+          return (
+            de: '„trotzdem“ sagt: Das erwartet man nicht.',
+            en: '“trotzdem” says it isn’t what you’d expect.',
+          );
+      }
+      if (_verbSecond.contains(word)) {
+        return (
+          de: 'Nach „$word“ kommt erst das Subjekt, dann das Verb.',
+          en: 'After “$word” comes the subject first, then the verb.',
+        );
+      }
+    }
     final end = _verbAtEnd.contains(word);
     if (!end && !_verbSecond.contains(word)) return null;
     if (_verbAtEnd.contains(a.answer.toLowerCase()) == end) return null;
@@ -730,6 +940,14 @@ abstract final class WhyWrong {
     if (show.words case [final a, final b]) {
       final from = _find(chosen, a.bare), to = _find(chosen, b.bare);
       if (from < 0 || to < 0) return null;
+      // ("nicht" and what it stands before: nothing else comes between.)
+      if (a.bare == 'nicht' && to > from + 1) {
+        final between = chosen.sublist(from + 1, to).join(' ');
+        return (
+          de: 'Zwischen „nicht“ und „${chosen[to]}“ steht hier „$between“.',
+          en: '“$between” stands between “nicht” and “${chosen[to]}” here.',
+        );
+      }
       return to < from
           ? (
               de: '„${chosen[to]}“ steht hier vor „${chosen[from]}“.',
@@ -871,7 +1089,9 @@ class _Asked {
   /// The case that is asked for, as the rule or its reason says; null: not
   /// said.
   late final Case? kase = switch (rule) {
-    'case.accusative' || 'case.accusative_preposition' => Case.accusative,
+    'case.accusative' ||
+    'case.accusative_preposition' ||
+    'phrase.es_gibt' => Case.accusative,
     'case.dative_preposition' || 'case.dative_verb' => Case.dative,
     'gender.noun' => Case.nominative,
     _ when show.contains('Akkusativ') => Case.accusative,

@@ -301,6 +301,19 @@ class RuleTask {
         return 'sein, haben';
       case 'reflexive.pronoun':
         return 'mich, dich, sich …';
+      case 'connector.adverb':
+        return 'deshalb, trotzdem';
+      case 'phrase.es_gibt':
+        return answer.toLowerCase() == 'gibt'
+            ? 'geben'
+            : Determiner.parse(answer)?.base;
+      case 'phrase.polite_request':
+        return Verbs.known(answer)?.verb ?? Determiner.parse(answer)?.base;
+      case 'time.clock_date':
+        // ("am ___ Mai (drei)")
+        return RegExp(r'(te|ten)$').hasMatch(answer)
+            ? options.where((o) => !RegExp(r'ten?$').hasMatch(o)).firstOrNull
+            : null;
       case 'comparison.form':
         if (const {'als', 'wie'}.contains(answer)) return 'als, wie';
         final steps = reason.split(', ');

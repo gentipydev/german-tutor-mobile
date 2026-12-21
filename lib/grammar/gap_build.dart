@@ -15,7 +15,10 @@ BuildStep? buildFromGap(GapStep gap, {required String rule}) {
   final answer = gap.options.first;
   final parts = sentenceWords(gap.sentence);
   final at = parts.indexWhere((p) => p.contains('___'));
-  if (at < 0 || answer.contains(' ') || answer.toLowerCase() == 'nicht') {
+  // ("nicht" and "gern" have more than one place.)
+  if (at < 0 ||
+      answer.contains(' ') ||
+      const {'nicht', 'gern'}.contains(answer.toLowerCase())) {
     return null;
   }
   final words = _Words([
@@ -25,7 +28,7 @@ BuildStep? buildFromGap(GapStep gap, {required String rule}) {
     at,
     // (Which words follow a verb is certain; what follows "mir" isn't: "Gib
     // mir das Buch", "Gib das Buch mir".)
-    verb: rule.startsWith('conjugation.') || rule.startsWith('tense.'),
+    verb: _verbRules.any(rule.startsWith),
   );
   if (window == null) return null;
   final (:from, :to) = window;
@@ -106,6 +109,9 @@ BuildStep? buildFromArticles(ChoiceStep choice) {
 /// at large text.
 const _most = 4;
 
+/// The rules whose gap is a verb.
+const _verbRules = ['conjugation.', 'tense.', 'phrase.'];
+
 /// The rules with sentences to build of their own, and those about words.
 const _never = ['word_choice', 'separable'];
 
@@ -144,6 +150,7 @@ class _Words {
     'wem',
   };
   static const _connects = {'und', 'oder', 'aber', 'denn'};
+  static const _leads = {'deshalb', 'trotzdem'};
 
   bool _in(int i, Set<String> set) =>
       i >= 0 && i < bare.length && set.contains(bare[i].toLowerCase());
@@ -181,9 +188,12 @@ class _Words {
     }
     if (at >= bare.length) return null;
     if (_pronouns.contains(bare[at]) && !_nounAfter(at)) return at + 1;
-    if (_determiner(at)) {
-      if (_ends(at)) return null;
-      at++;
+    // ("am dritten Mai" has none.)
+    if (joins || _determiner(at)) {
+      if (_determiner(at)) {
+        if (_ends(at)) return null;
+        at++;
+      }
       while (at < bare.length &&
           !_ends(at) &&
           RegExp(r'^[a-zäöüß]+(e|en|er|es|em)$').hasMatch(bare[at]) &&
@@ -226,6 +236,30 @@ class _Words {
     if (_in(at, _connects)) {
       if (!_in(at + 1, _subjects) || at + 2 >= bare.length) return null;
       return (from: at, to: at + 3);
+    }
+    // "…, deshalb bleibe ich …"
+    if (_in(at, _leads)) {
+      return _in(at + 2, _subjects) ? (from: at, to: at + 3) : null;
+    }
+    // Who it is about, with the verb: "Er kommt aus Berlin.", "Hast du …?"
+    if (_in(at, _subjects) && !verb) {
+      if (at == 0 || _ends(at - 1)) {
+        if (_ends(at) || at + 1 >= bare.length) return null;
+        return (
+          from: at,
+          to: _ends(at + 1) ? at + 2 : _phrase(at + 2) ?? at + 2,
+        );
+      }
+      return at == 1 || _ends(at - 2) || _in(at - 3, _asks)
+          ? (from: at - 1, to: at + 1)
+          : null;
+    }
+    // "Es ist halb acht.", "Viertel vor vier"
+    if (_in(at - 1, const {'halb'})) {
+      return (from: at - 1, to: at + 1);
+    }
+    if (_in(at - 1, const {'viertel', 'zehn'}) && _in(at + 1, _numbers)) {
+      return (from: at - 1, to: at + 2);
     }
     // The phrase it stands in, with the verb before it.
     for (final from in [at - 3, at - 2, at - 1, at]) {
