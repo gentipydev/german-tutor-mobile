@@ -297,9 +297,11 @@ class PracticeExample {
   final String said, correct;
 }
 
-/// How far a pattern is from "Geschafft", at A0 to A2 (2026-12-21): used
-/// right on so many different days and so often, since it last slipped. (The
-/// backend decides, `app/brain/mastery.py`; this is what the card shows.)
+/// How far a pattern is from "Geschafft", at A0 to A2 (2026-12-21). It takes
+/// both: speaking (used right on so many different days and so often, since it
+/// last slipped) and practice of its rule. (The backend decides,
+/// `app/brain/mastery.py` and `app/grammar/practice.py`; this is what the card
+/// shows.)
 class Mastery {
   const Mastery({
     required this.days,
@@ -307,6 +309,7 @@ class Mastery {
     required this.uses,
     required this.usesNeeded,
     this.spoken = false,
+    this.practised = true,
   });
 
   /// Null for a pattern sent without it (B1 and above, an older backend).
@@ -323,17 +326,22 @@ class Mastery {
         uses: uses,
         usesNeeded: usesNeeded,
         spoken: json['spoken'] == true,
+        practised: json['practised'] != false,
       ),
     _ => null,
   };
 
   final int days, daysNeeded, uses, usesNeeded;
 
-  /// Speaking has shown enough of it.
-  final bool spoken;
+  /// Speaking has shown enough of it; practice has.
+  final bool spoken, practised;
 
   /// What is still missing, in words.
   ({String de, String en}) get left => switch (daysNeeded - days) {
+    _ when spoken && !practised => (
+      de: 'beim Sprechen klappt es, jetzt noch die Regel üben',
+      en: 'It works when speaking; now practise the rule',
+    ),
     > 1 && final n => (
       de: 'noch an $n Tagen richtig benutzen',
       en: 'Use it right on $n more days',

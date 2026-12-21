@@ -169,6 +169,89 @@ void main() {
     expect(suggested(plan(days: practised({0: 150}), cards: left)), first);
   });
 
+  group('a rule that doesn\'t go well in practice', () {
+    /// The rules' practice, each as its last answers.
+    Map<String, KeptCard> lately(Map<String, String> answers) => {
+      for (final MapEntry(:key, :value) in answers.entries)
+        'rule:$key': KeptCard({
+          'p': {
+            'r': '1'.allMatches(value).length,
+            'w': '0'.allMatches(value).length,
+            'd': 1,
+            'l': value,
+          },
+        }, testNow.subtract(const Duration(days: 1))),
+    };
+    final today = practised({0: 150});
+
+    test('comes back before a new one: at A0, where the tutor hears nothing '
+        'of it', () {
+      expect(
+        suggested(
+          plan(level: 'A0', days: today, cards: lately({'gender.noun': '110'})),
+        ),
+        'gender.noun',
+      );
+    });
+
+    test('and for a rule the tutor doesn\'t listen for', () {
+      for (final rule in ['question.word', 'article.possessive']) {
+        expect(
+          suggested(plan(days: today, cards: lately({rule: '10100'}))),
+          rule,
+        );
+      }
+    });
+
+    test('the one with the most slips first; one that goes well again isn\'t '
+        'suggested', () {
+      expect(
+        suggested(
+          plan(
+            days: today,
+            cards: lately({
+              'gender.noun': '110',
+              'plural.noun': '10010',
+              'negation.nicht_kein': '0011111',
+            }),
+          ),
+        ),
+        'plural.noun',
+      );
+      final well = suggested(
+        plan(days: today, cards: lately({'gender.noun': '00111111'})),
+      );
+      expect(well, isNot('gender.noun'));
+    });
+
+    test('after what came up in a conversation, and only at grammar\'s '
+        'turn', () {
+      expect(
+        suggested(
+          plan(
+            days: today,
+            cards: lately({'gender.noun': '000'}),
+            cameUp: true,
+          ),
+        ),
+        'case.accusative',
+      );
+      expect(
+        plan(cards: lately({'gender.noun': '000'})).suggestion,
+        isA<TodayStation>(),
+      );
+    });
+
+    test('never a rule above their level', () {
+      expect(
+        suggested(
+          plan(days: today, cards: lately({'adjective.ending': '0000'})),
+        ),
+        isNot('adjective.ending'),
+      );
+    });
+  });
+
   test('above A2 nothing changed: no turn, only what came up', () {
     for (final level in [CefrLevel.b1, CefrLevel.b2, CefrLevel.c1]) {
       TodayPlan above({bool cameUp = false}) => planOver(

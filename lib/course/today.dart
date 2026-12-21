@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../data/course_state_repository.dart';
 import '../grammar/grammar.dart';
 import '../grammar/practice.dart';
+import '../grammar/rule_practice.dart';
 import '../learner/learner_profile.dart';
 import '../notebook/notebook_models.dart';
 import '../review/review_session.dart';
@@ -63,7 +64,8 @@ class TodaySprechzeit extends TodayItem {
 }
 
 /// A grammar card: of a pattern that came up in the last conversations, or
-/// (at grammar's turn) the next rule to learn.
+/// (at grammar's turn) one that doesn't go well in practice, else the next
+/// rule to learn.
 class TodayGrammar extends TodayItem {
   const TodayGrammar(this.card);
 
@@ -213,7 +215,7 @@ class RulesToday implements TodaySource {
     final units = facts.units;
     if (units.isEmpty) return TodayPlan.unknown;
     final turn = grammarsTurn(facts)
-        ? _grammar(facts) ?? _nextRule(facts)
+        ? _grammar(facts) ?? _troubled(facts) ?? _nextRule(facts)
         : null;
     final items = <TodayItem>[
       if (facts.review.due > 0) TodayReview(facts.review),
@@ -264,6 +266,30 @@ class RulesToday implements TodaySource {
       if (last == null || value.at.isAfter(last)) last = value.at;
     }
     return last == null ? null : TodayProgress.dayOf(last);
+  }
+
+  /// A rule that doesn't go well in practice: in a unit, on its card, in the
+  /// review ([RulePractice.trouble]). The tutor hears nothing of a beginner's
+  /// rules, nor of those it doesn't listen for ("sein und haben", the
+  /// question words): practice is all that says they need another round. The
+  /// one with the most slips lately; of two alike, the first in the cards'
+  /// order.
+  static TodayItem? _troubled(TodayFacts facts) {
+    final grammar = facts.grammar;
+    if (grammar == null) return null;
+    final own = TopicLevel.ofLearner(facts.level);
+    GrammarCard? worst;
+    var slips = 0;
+    for (final card in grammar.cards) {
+      if (card.levelFor(own).index > own.index) continue;
+      final practice = RulePractice.fromState(
+        facts.cards[CourseStateRepository.ruleKey(card.key)]?.state,
+      );
+      if (practice.trouble && practice.slips > slips) {
+        (worst, slips) = (card, practice.slips);
+      }
+    }
+    return worst == null ? null : TodayGrammar(worst);
   }
 
   /// The next rule to learn: the first of the learner's level they haven't

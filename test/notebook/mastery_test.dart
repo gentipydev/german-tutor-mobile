@@ -24,12 +24,14 @@ Map<String, dynamic> mastery({
   int days = 1,
   int uses = 2,
   bool spoken = false,
+  bool practised = true,
 }) => {
   'days': days,
   'days_needed': 3,
   'uses': uses,
   'uses_needed': 6,
   'spoken': spoken,
+  'practised': practised,
 };
 
 void main() {
@@ -58,6 +60,19 @@ void main() {
       // (The notebook speaks of the pattern, never to the learner.)
       expect(left.de, isNot(matches(RegExp(r'\b(du|dein\w*|Sie|Ihr\w*)\b'))));
     }
+  });
+
+  test('spoken well and not practised: the rule is what is left', () {
+    final left = read(mastery(days: 3, uses: 6, spoken: true, practised: false))
+        .mastery!
+        .left;
+    expect(left.de, 'beim Sprechen klappt es, jetzt noch die Regel üben');
+    expect(left.en, isNotEmpty);
+    // Speaking comes first while it is missing.
+    expect(
+      read(mastery(days: 1, practised: false)).mastery!.left.de,
+      'noch an 2 Tagen richtig benutzen',
+    );
   });
 
   testWidgets('the card shows a dot for each day, and what is left', (
