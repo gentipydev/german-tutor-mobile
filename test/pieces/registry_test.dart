@@ -45,8 +45,8 @@ void main() {
       for (final p in Pieces.all)
         if (!p.isStep) p.name,
     });
-    expect(PieceViews.parts.keys, ['grammar.example@1']);
-    expect(Pieces.all, hasLength(16));
+    expect(PieceViews.parts.keys, ['grammar.example@1', 'grammar.scene@1']);
+    expect(Pieces.all, hasLength(17));
     expect(Pieces.all.every((p) => p.v == 1), isTrue);
     // What can be asked on a page of its own (a grammar card, the review).
     expect(PieceViews.single.keys.toSet(), {
@@ -65,7 +65,7 @@ void main() {
     expect(
       Pieces.header,
       'argue@1,article@1,build@1,choice@1,dialogue@1,expressions@1,gap@1,'
-      'grammar.example@1,grammar@1,hear_build@1,hear_pick@1,hear_word@1,'
+      'grammar.example@1,grammar.scene@1,grammar@1,hear_build@1,hear_pick@1,hear_word@1,'
       'listen@1,match@1,reading@1,words@1',
     );
   });

@@ -12,9 +12,11 @@ import 'package:flutter/widgets.dart';
 
 import '../grammar/grammar.dart';
 import '../grammar/grammar_learner.dart';
+import '../grammar/scene.dart';
 import '../topics/topic_models.dart';
 import '../widgets/grammar/grammar_card_view.dart';
 import '../widgets/grammar/grammar_example_view.dart';
+import '../widgets/grammar/stage/rule_scene_view.dart';
 import '../widgets/topics/argue_view.dart';
 import '../widgets/topics/choice_view.dart';
 import '../widgets/topics/dialogue_view.dart';
@@ -193,6 +195,12 @@ abstract final class PieceViews {
   static final Map<String, PartBuilder> parts = Map.unmodifiable({
     'grammar.example@1': (part, s) => GrammarExampleView(
       example: part as GrammarExample,
+      help: s.help,
+      play: s.play,
+      delay: s.delay,
+    ),
+    'grammar.scene@1': (part, s) => RuleSceneView(
+      scene: part as RuleScene,
       help: s.help,
       play: s.play,
       delay: s.delay,

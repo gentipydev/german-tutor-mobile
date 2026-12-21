@@ -25,6 +25,7 @@ import 'package:flutter/foundation.dart';
 
 import '../course/station.dart';
 import '../grammar/grammar.dart';
+import '../grammar/scene.dart';
 import '../topics/topic_models.dart';
 
 /// How a type's questions are counted for the score, as the catalog's
@@ -356,6 +357,13 @@ abstract final class Pieces {
       station: Station.grammar,
       count: PieceCount.none,
       says: 'The sentence is read in German, then its English for A0 and A1.',
+    ),
+    PieceType(
+      type: 'grammar.scene',
+      part: RuleScene.fromJson,
+      station: Station.grammar,
+      count: PieceCount.none,
+      says: 'The sentence is read in German with why it is so, then its English for A0 and A1; the chips are buttons.',
     ),
   ];
 
