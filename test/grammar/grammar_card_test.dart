@@ -244,8 +244,12 @@ void main() {
     await tester.pump();
     final second = await playRound(tester);
     expect(second, hasLength(6));
-    final missed = first[2];
-    expect(second.where(first.contains), [missed]);
+    // (By their marks: a round after a good one asks some of them another way,
+    // as sentences to build.)
+    final marks = [for (final (mark, _) in who.answers) mark];
+    final before = marks.take(6).toList(), now = marks.skip(6).toList();
+    expect(now.toSet(), hasLength(6));
+    expect(now.where(before.contains), [before[2]]);
     await frames(tester, 1200);
     expect(share(), closeTo(11 / 12, 0.001));
     expect(find.text(GrammarCardView.comesBack), findsNothing);

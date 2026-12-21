@@ -1,0 +1,580 @@
+// Writing and saying a rule's sentence (2026-12-21): what each try does, the
+// letters for a keyboard that hides them, a small phone with its keyboard up
+// at large text, a screen reader; whole rounds at every stage; how it looks.
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:german_tutor_mobile/data/course_state_repository.dart';
+import 'package:german_tutor_mobile/grammar/gap_build.dart';
+import 'package:german_tutor_mobile/grammar/rule_ask.dart';
+import 'package:german_tutor_mobile/grammar/rule_memory.dart';
+import 'package:german_tutor_mobile/grammar/rule_practice.dart';
+import 'package:german_tutor_mobile/grammar/rule_task.dart';
+import 'package:german_tutor_mobile/learner/learner_profile.dart';
+import 'package:german_tutor_mobile/review/review_cards.dart';
+import 'package:german_tutor_mobile/review/review_scheduler.dart';
+import 'package:german_tutor_mobile/review/review_session.dart';
+import 'package:german_tutor_mobile/screens/review_screen.dart';
+import 'package:german_tutor_mobile/theme/app_theme.dart';
+import 'package:german_tutor_mobile/topics/topic_models.dart';
+import 'package:german_tutor_mobile/widgets/ambient_backdrop.dart';
+import 'package:german_tutor_mobile/widgets/course/course_page.dart';
+import 'package:german_tutor_mobile/widgets/grammar/grammar_card_view.dart';
+import 'package:german_tutor_mobile/widgets/grammar/task_views.dart';
+import 'package:german_tutor_mobile/widgets/placement/answer_card.dart';
+import 'package:german_tutor_mobile/widgets/topics/single_step.dart';
+import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
+
+import '../course/course_harness.dart';
+import '../review/review_engine_test.dart' show now, order;
+import '../topics/topic_harness.dart';
+import 'fake_grammar.dart';
+import 'own_practice.dart' hide show;
+
+const rule = 'case.accusative';
+final _practice = accusativePractice();
+
+/// "Ich habe ___ Bruder."
+RuleTask get gap => RuleTask.of(_practice.first.step, rule: rule)!;
+
+final change = RuleTask.of(
+  ChangeStep.fromJson({
+    'prompt': 'Beginne mit „Morgen“: Was kommt dann?',
+    'prompt_en': 'Begin with “Morgen”: what comes next?',
+    'from': [
+      for (final (i, w) in 'Ich spiele morgen Fußball.'.split(' ').indexed)
+        {'id': 'w$i', 't': w},
+    ],
+    'to': [
+      for (final (i, w) in 'Morgen spiele ich Fußball.'.split(' ').indexed)
+        {'id': 'w$i', 't': w},
+    ],
+    'tap': 'w1',
+    'en': 'I’m playing football tomorrow.',
+    'show': {
+      'sign': 'place',
+      'words': [
+        {'at': 1, 'word': 'spiele', 'tag': '2'},
+      ],
+      'de': 'Das Verb steht auf Position 2.',
+      'en': 'The verb stands in second place.',
+    },
+  }),
+  rule: 'word_order.verb_second',
+)!;
+
+const words = RuleTask(
+  kind: TaskKind.words,
+  shown: 'Heute ___.',
+  answer: 'gehe ich ins Kino',
+  full: 'Heute gehe ich ins Kino.',
+  words: ['gehe', 'ich', 'ins', 'Kino'],
+  en: 'Today I’m going to the cinema.',
+);
+
+void main() {
+  Future<(List<Recall>, List<String>)> write(
+    WidgetTester tester,
+    RuleTask task, {
+    String rule = rule,
+    bool help = true,
+    double textScale = 1,
+    Size size = const Size(390, 844),
+    double keyboard = 0,
+    bool reduceMotion = false,
+    ThemeData? theme,
+  }) async {
+    final answers = <Recall>[], log = <String>[];
+    await show(
+      tester,
+      Builder(
+        builder: (context) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            viewInsets: EdgeInsets.only(bottom: keyboard),
+            padding: EdgeInsets.only(top: 47, bottom: keyboard > 0 ? 0 : 34),
+          ),
+          child: CoursePageFrame(
+            onClose: () {},
+            child: WriteTaskView(
+              task: task,
+              rule: rule,
+              help: help,
+              seed: 3,
+              cues: StepCues.alone(onNext: () => log.add('next')),
+              onAnswer: answers.add,
+            ),
+          ),
+        ),
+      ),
+      textScale: textScale,
+      size: size,
+      reduceMotion: reduceMotion,
+      theme: theme,
+    );
+    await frames(tester, 1200);
+    return (answers, log);
+  }
+
+  Future<void> type(WidgetTester tester, String text) async {
+    await tester.enterText(find.byType(TextField), text);
+    await tester.pump();
+    await tester.tap(find.text(WriteTaskView.check));
+    await frames(tester, 1500);
+  }
+
+  group('writing', () {
+    testWidgets('the sentence with its gap and the plain form; right, it goes '
+        'on by itself', (tester) async {
+      final (answers, log) = await write(tester, gap);
+      expect(find.text(TaskKind.word.de), findsOneWidget);
+      expect(find.textContaining('(ein)', findRichText: true), findsOneWidget);
+      expect(find.text('“I have a brother.”'), findsOneWidget);
+      // The keyboard is there already; an empty line checks nothing.
+      expect(tester.testTextInput.isVisible, isTrue);
+      await tester.tap(find.text(WriteTaskView.check), warnIfMissed: false);
+      await frames(tester, 300);
+      expect(answers, isEmpty);
+      await type(tester, 'einen');
+      expect(answers, [Recall.knew]);
+      expect(tester.testTextInput.isVisible, isFalse);
+      expect(find.text('Akkusativ: ein Bruder, einen Bruder'), findsOneWidget);
+      // (The sentence itself says it is right; the word isn't there twice.)
+      expect(tester.widget<TaskPaper>(find.byType(TaskPaper)).right, isNotNull);
+      expect(find.text('einen'), findsNothing);
+      expect(log, isEmpty);
+      await frames(tester, 4500);
+      expect(log, ['next']);
+    });
+
+    testWidgets('a slip gets a second try with the first letter, and counts as '
+        'nearly', (tester) async {
+      final (answers, log) = await write(tester, gap);
+      await type(tester, 'eien');
+      expect(answers, isEmpty);
+      expect(find.text(WriteTaskView.begins('e')), findsOneWidget);
+      expect(find.text(WriteTaskView.beginsEn('e')), findsOneWidget);
+      // What was written stays, to be mended.
+      expect(find.widgetWithText(TextField, 'eien'), findsOneWidget);
+      await type(tester, 'einen');
+      expect(answers, [Recall.nearly]);
+      await frames(tester, 4500);
+      expect(log, ['next']);
+    });
+
+    testWidgets('two that aren\'t it are wrong; a form that is known is wrong '
+        'at once, with why, and waits to be read', (tester) async {
+      var (answers, log) = await write(tester, gap);
+      await type(tester, 'eien');
+      await type(tester, 'eien');
+      expect(answers, [Recall.notYet]);
+      await tester.pumpWidget(const SizedBox());
+      (answers, log) = await write(tester, gap);
+      await type(tester, 'ein');
+      expect(answers, [Recall.notYet]);
+      expect(find.text('„ein Bruder“ ist Nominativ.'), findsOneWidget);
+      expect(find.text('ein'), findsOneWidget); // struck through
+      expect(find.text('einen'), findsOneWidget);
+      await frames(tester, 6000);
+      expect(log, isEmpty);
+      await tester.tap(find.text('Weiter'));
+      expect(log, ['next']);
+    });
+
+    testWidgets('"Weiß nicht" shows it', (tester) async {
+      final (answers, _) = await write(tester, gap);
+      await tester.tap(find.text('Weiß nicht'));
+      await frames(tester, 1500);
+      expect(answers, [Recall.notYet]);
+      expect(find.text('einen'), findsOneWidget);
+    });
+
+    testWidgets('ä ö ü ß go in where the learner is writing', (tester) async {
+      await write(tester, gap);
+      final field = tester.widget<TextField>(find.byType(TextField));
+      await tester.enterText(find.byType(TextField), 'fr');
+      field.controller!.selection = const TextSelection.collapsed(offset: 1);
+      await tester.tap(find.text('ü'));
+      await tester.pump();
+      expect(field.controller!.text, 'für');
+      await tester.tap(find.text('ß'));
+      expect(field.controller!.text, 'füßr');
+      await tester.pumpWidget(const SizedBox());
+      await frames(tester, 500);
+    });
+
+    testWidgets('the keyboard\'s own key checks too', (tester) async {
+      final (answers, _) = await write(tester, gap);
+      await tester.enterText(find.byType(TextField), 'einen');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await frames(tester, 300);
+      expect(answers, [Recall.knew]);
+      await tester.pumpWidget(const SizedBox());
+      await frames(tester, 500);
+    });
+
+    testWidgets('a sentence to change, and one to finish with its words', (
+      tester,
+    ) async {
+      var (answers, _) = await write(
+        tester,
+        change,
+        rule: 'word_order.verb_second',
+      );
+      expect(find.text('Beginne mit „Morgen“.'), findsOneWidget);
+      expect(find.text('Ich spiele morgen Fußball.'), findsOneWidget);
+      await type(tester, 'Morgen ich spiele Fußball');
+      expect(answers, [Recall.notYet]);
+      expect(
+        find.text('Vor „spiele“ stehen hier zwei Teile: „Morgen“ und „ich“.'),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox());
+      (answers, _) = await write(tester, words);
+      expect(find.text(words.mixed(3).join('  ·  ')), findsOneWidget);
+      await type(tester, 'gehe ich ins Kino');
+      expect(answers, [Recall.knew]);
+      await tester.pumpWidget(const SizedBox());
+      await frames(tester, 500);
+    });
+
+    testWidgets('A2: no English but what the sentence means', (tester) async {
+      await write(tester, gap, help: false);
+      expect(find.text('“I have a brother.”'), findsOneWidget);
+      expect(find.text(TaskKind.word.en), findsNothing);
+      await type(tester, 'eien');
+      expect(find.text(WriteTaskView.beginsEn('e')), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await frames(tester, 500);
+    });
+
+    testWidgets('a small phone, large text, the keyboard up: the line to write '
+        'on is in sight, and nothing breaks', (tester) async {
+      for (final task in [gap, change, words]) {
+        await write(
+          tester,
+          task,
+          textScale: 1.6,
+          size: const Size(320, 568),
+          keyboard: 240,
+        );
+        expect(tester.takeException(), isNull, reason: task.shown);
+        await tester.enterText(find.byType(TextField), 'Unsinn');
+        await frames(tester, 500);
+        final line = tester.getRect(find.byType(TextField));
+        expect(line.bottom, lessThanOrEqualTo(568 - 240));
+        final check = tester.getRect(find.text(WriteTaskView.check));
+        expect(check.bottom, lessThanOrEqualTo(568 - 240));
+        await tester.tap(find.text(WriteTaskView.check));
+        await frames(tester, 600);
+        expect(tester.takeException(), isNull, reason: task.shown);
+        await tester.pumpWidget(const SizedBox());
+        await frames(tester, 300);
+      }
+    });
+
+    testWidgets('a screen reader hears the sentence with its gap, and what to '
+        'write', (tester) async {
+      final handle = tester.ensureSemantics();
+      await write(tester, gap);
+      expect(find.bySemanticsLabel('Ich habe … Bruder. (ein)'), findsOneWidget);
+      expect(find.bySemanticsLabel('Das fehlende Wort'), findsOneWidget);
+      expect(find.bySemanticsLabel('ä'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await frames(tester, 500);
+      handle.dispose();
+    });
+
+    testWidgets('with reduce motion it is all there at once', (tester) async {
+      final (answers, _) = await write(tester, gap, reduceMotion: true);
+      await type(tester, 'ein');
+      expect(answers, [Recall.notYet]);
+      expect(find.text('Weiter').hitTestable(), findsOneWidget);
+    });
+  });
+
+  group('saying it', () {
+    Future<List<Recall>> say(WidgetTester tester, RuleTask task) async {
+      final said = <Recall>[];
+      await show(
+        tester,
+        page(
+          SayTaskView(
+            task: task,
+            help: true,
+            seed: 3,
+            cues: StepCues.alone(),
+            onRecall: said.add,
+          ),
+        ),
+      );
+      await frames(tester, 1000);
+      return said;
+    }
+
+    testWidgets('the gap first; "Zeigen" brings the whole sentence with its '
+        'rule; the learner says how it went', (tester) async {
+      final said = await say(tester, gap);
+      expect(find.text('Den ganzen Satz laut sagen'), findsOneWidget);
+      expect(find.text('Richtig'), findsNothing);
+      expect(find.byType(TextField), findsNothing);
+      await tester.tap(find.text('Zeigen'));
+      await frames(tester, 1200);
+      expect(find.text('Akkusativ: ein Bruder, einen Bruder'), findsOneWidget);
+      for (final (_, de, _) in SayTaskView.answers) {
+        expect(find.text(de), findsOneWidget);
+      }
+      await tester.tap(find.text('Fast'));
+      await tester.pump();
+      expect(said, [Recall.nearly]);
+      await frames(tester, 600);
+    });
+
+    testWidgets('a sentence to change: what to do, then the new one', (
+      tester,
+    ) async {
+      await say(tester, change);
+      expect(find.text('Laut sagen: Beginne mit „Morgen“.'), findsOneWidget);
+      await tester.tap(find.text('Zeigen'));
+      await frames(tester, 1200);
+      expect(find.bySemanticsLabel(change.full), findsWidgets);
+      await tester.pumpWidget(const SizedBox());
+      await frames(tester, 300);
+    });
+  });
+
+  group('building with a tile that doesn\'t belong', () {
+    final build = buildFromGap(_practice.first.step! as GapStep, rule: rule)!;
+    Future<List<bool>> open(WidgetTester tester, {ThemeData? theme}) async {
+      final log = <bool>[];
+      await show(
+        tester,
+        page(
+          SingleStepView(
+            step: build,
+            help: true,
+            seed: 2,
+            rule: rule,
+            cues: StepCues.alone(),
+            onAnswer: log.add,
+          ),
+        ),
+        theme: theme,
+      );
+      await frames(tester, 1200);
+      return log;
+    }
+
+    Future<void> put(WidgetTester tester, List<String> tiles) async {
+      for (final tile in tiles) {
+        await tester.tap(cardOf(tile));
+        await frames(tester, 300);
+      }
+      await frames(tester, 2200);
+    }
+
+    testWidgets(
+      'left over, it leaves; put in, it steps down struck through and '
+      'the right one takes its place',
+      (tester) async {
+        expect(build.sentence, 'Ich ___ ___ ___.');
+        var log = await open(tester);
+        expect(cardOf('ein'), findsOneWidget);
+        await put(tester, ['habe', 'einen', 'Bruder']);
+        expect(log, [true]);
+        expect(lookOf(tester, 'einen'), CardLook.right);
+        await tester.pumpWidget(const SizedBox());
+        await frames(tester, 5000);
+
+        log = await open(tester);
+        await put(tester, ['habe', 'ein', 'Bruder']);
+        expect(log, [false]);
+        expect(lookOf(tester, 'ein'), CardLook.struck);
+        expect(lookOf(tester, 'einen'), CardLook.reveal);
+        double x(String tile) => tester.getCenter(cardOf(tile)).dx;
+        expect(x('habe') < x('einen') && x('einen') < x('Bruder'), isTrue);
+        expect(find.text('„ein Bruder“ ist Nominativ.'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('the right tiles in a wrong order: it leaves', (tester) async {
+      await open(tester);
+      await put(tester, ['einen', 'habe', 'Bruder']);
+      expect(lookOf(tester, 'ein'), isNot(CardLook.struck));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('looks: build_other_dark', (tester) async {
+      await open(tester, theme: AppTheme.dark);
+      await put(tester, ['habe', 'ein', 'Bruder']);
+      await expectLater(
+        find.byType(AmbientWash),
+        matchesGoldenFile('goldens/build_other_dark.png'),
+      );
+    });
+  });
+
+  group('a whole round', () {
+    for (final (stage, moves) in [
+      (RuleStage.build, 'Nächstes Mal: selbst schreiben.'),
+      (RuleStage.write, 'Nächstes Mal: laut sagen.'),
+      (RuleStage.say, null),
+    ]) {
+      testWidgets('at ${stage.name}', (tester) async {
+        final who = FakeGrammarLearner(done: {rule})
+          ..practice[rule] = RulePractice(stage: stage, moved: '2026-12-01');
+        await show(
+          tester,
+          page(
+            GrammarCardView(
+              card: practising({rule: _practice})[rule]!,
+              help: true,
+              level: TopicLevel.a1,
+              learner: who,
+              cues: StepCues.alone(),
+              onDone: () {},
+            ),
+          ),
+        );
+        await frames(tester, 1500);
+        await tester.tap(find.text('Üben'));
+        await tester.pump();
+        final asked = await playAsks(tester);
+        expect(asked, hasLength(6));
+        expect(
+          asked.whereType<RuleTask>(),
+          hasLength(switch (stage) {
+            RuleStage.build => 0,
+            RuleStage.write => 3,
+            _ => 4,
+          }),
+        );
+        expect(who.outcomes, [Recall.knew]);
+        await frames(tester, 1200);
+        expect(find.text(GrammarCardView.practised), findsOneWidget);
+        if (moves != null) {
+          expect(find.text(moves), findsOneWidget);
+          expect(who.practice[rule]!.stage, stage.next);
+        } else {
+          expect(find.textContaining('Nächstes Mal'), findsNothing);
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
+
+  testWidgets('in the review: written, or said aloud every other time; the '
+      'rule stays one card', (tester) async {
+    final card = practising({rule: _practice})[rule]!;
+    for (final (reps, page) in [(2, SayTaskView), (3, WriteTaskView)]) {
+      var memory = const RuleMemory(
+        practice: RulePractice(stage: RuleStage.say),
+      );
+      for (var i = 0; i < reps; i++) {
+        final day = now.subtract(Duration(days: 60 - 5 * i));
+        memory = memory.recalled(
+          Recall.nearly,
+          at: day,
+          today: PracticeDay.nameOf(day),
+        );
+      }
+      expect(memory.practice.stage, RuleStage.say);
+      final item = RuleCard(
+        card: card,
+        level: TopicLevel.a1,
+        stage: memory.practice.stage,
+      );
+      final learner = FakeGrammarLearner();
+      await show(
+        tester,
+        ReviewScreen(
+          plan: ReviewPlan.of(
+            items: [item],
+            cards: {item.key: KeptCard(memory.into(null), now)},
+            order: order(),
+            now: now,
+          ),
+          cards: const {},
+          help: true,
+          learner: learner,
+          level: CefrLevel.a1,
+          clock: () => now,
+          onAnswered: (_, _) => fail('kept twice'),
+          onClose: () {},
+        ),
+      );
+      await frames(tester, 1500);
+      expect(find.byType(page), findsOneWidget, reason: '$reps');
+      final RuleAsk(:task, item: exercise) = item.askedWith(
+        reps.isEven ? ReviewKind.say : ReviewKind.write,
+        1,
+      );
+      await answerTask(tester, task!);
+      expect(learner.recalls, [(rule, exercise.mark, Recall.knew)]);
+      await frames(tester, 5000);
+      expect(find.text(ReviewScreen.finished), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await frames(tester, 300);
+    }
+  });
+
+  for (final (name, task, typed, theme, scale) in [
+    ('write_open_light', gap, null, AppTheme.light, 1.0),
+    ('write_wrong_light', gap, 'ein', AppTheme.light, 1.0),
+    (
+      'write_right_dark',
+      change,
+      'morgen spiele ich fußball',
+      AppTheme.dark,
+      1.0,
+    ),
+    ('write_near_dark_large', gap, 'eien', AppTheme.dark, 1.5),
+    ('write_words_light', words, null, AppTheme.light, 1.0),
+  ]) {
+    testWidgets('looks: $name', (tester) async {
+      await write(
+        tester,
+        task,
+        theme: theme,
+        textScale: scale,
+        rule: task == change ? 'word_order.verb_second' : rule,
+      );
+      if (typed != null) await type(tester, typed);
+      await expectLater(
+        find.byType(AmbientWash),
+        matchesGoldenFile('goldens/$name.png'),
+      );
+      await tester.pumpWidget(const SizedBox());
+      await frames(tester, 500);
+    });
+  }
+
+  for (final (name, task, open, theme) in [
+    ('say_open_light', gap, true, AppTheme.light),
+    ('say_shown_dark', change, false, AppTheme.dark),
+  ]) {
+    testWidgets('looks: $name', (tester) async {
+      await show(
+        tester,
+        page(
+          SayTaskView(
+            task: task,
+            help: true,
+            seed: 3,
+            cues: StepCues.alone(),
+            onRecall: (_) {},
+          ),
+        ),
+        theme: theme,
+      );
+      await frames(tester, 1200);
+      if (!open) {
+        await tester.tap(find.text('Zeigen'));
+        await frames(tester, 1500);
+      }
+      await expectLater(
+        find.byType(AmbientWash),
+        matchesGoldenFile('goldens/$name.png'),
+      );
+    });
+  }
+}

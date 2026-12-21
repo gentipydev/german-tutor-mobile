@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../data/course_state_repository.dart';
 import '../grammar/grammar.dart';
 import '../grammar/grammar_learner.dart';
+import '../grammar/rule_ask.dart';
+import '../grammar/rule_practice.dart';
 import '../learner/learner_profile.dart';
 import '../review/review_cards.dart';
 import '../review/review_scheduler.dart';
@@ -15,6 +17,7 @@ import '../topics/topic_models.dart';
 import '../widgets/continue_button.dart';
 import '../widgets/course/course_page.dart';
 import '../widgets/grammar/grammar_card_view.dart';
+import '../widgets/grammar/task_views.dart';
 import '../widgets/light.dart';
 import '../widgets/notebook/notebook_parts.dart';
 import '../widgets/review/recall_card_view.dart';
@@ -120,13 +123,13 @@ class _ReviewScreenState extends State<ReviewScreen>
   int _seedOf(int at) => widget.seed + 53 * at;
 
   void _answered(Recall recall) {
-    final item = _run.now?.item;
+    final turn = _run.now, item = turn?.item;
     // (Once: not when the card comes again at the end.)
     if (_run.answer(recall, _now) case (:final key, :final state)?) {
       if (item is RuleCard) {
         // (All of a rule is kept in one card: its practice, its next time.)
-        final asked = item.askedWith(_seedOf(_run.index));
-        widget.learner?.recalled(item.pattern, asked.mark, recall);
+        final asked = item.askedWith(turn!.kind, _seedOf(_run.index));
+        widget.learner?.recalled(item.pattern, asked.item.mark, recall);
       } else {
         widget.onAnswered(key, state);
         if (item?.pattern case final rule?) {
@@ -236,7 +239,22 @@ class _ReviewScreenState extends State<ReviewScreen>
         tutor: widget.tutor,
         onRecall: _answered,
       ),
-      final TopicStep step => SingleStepView(
+      RuleAsk(:final task?, stage: RuleStage.say) => SayTaskView(
+        task: task,
+        help: widget.help,
+        seed: seed,
+        cues: cues,
+        onRecall: _answered,
+      ),
+      RuleAsk(:final task?) => WriteTaskView(
+        task: task,
+        rule: turn.item.pattern!,
+        help: widget.help,
+        seed: seed,
+        cues: cues,
+        onAnswer: _answered,
+      ),
+      RuleAsk(:final step?) || final TopicStep step => SingleStepView(
         step: step,
         help: widget.help,
         seed: seed,

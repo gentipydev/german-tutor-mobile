@@ -92,7 +92,7 @@ class FakeGrammarLearner implements GrammarLearner {
   void practisedRule(String pattern, {required bool right}) {
     rules.add((pattern, right));
     practice[pattern] = practiceOf(pattern)
-        .answered(right: right, today: '2026-12-17');
+        .answered(right: right, today: today);
   }
 
   /// How each round went, as the card said it.
@@ -103,7 +103,14 @@ class FakeGrammarLearner implements GrammarLearner {
     practisedCards.add(pattern);
     outcomes.add(how);
     marks[pattern] = marksOf(pattern).finished();
+    if (how != null) _moves(pattern, how);
   }
+
+  /// The day it is for them: a rule moves on one step a day.
+  String today = '2026-12-17';
+
+  void _moves(String pattern, Recall how) =>
+      practice[pattern] = practiceOf(pattern).recalled(how, today: today);
 
   /// Every time the review asked a rule: with which exercise, and how it went.
   final recalls = <(String, String, Recall)>[];
@@ -114,5 +121,6 @@ class FakeGrammarLearner implements GrammarLearner {
     final right = recall == Recall.knew;
     marks[pattern] = marksOf(pattern).answered(mark, right: right);
     practisedRule(pattern, right: right);
+    _moves(pattern, recall);
   }
 }

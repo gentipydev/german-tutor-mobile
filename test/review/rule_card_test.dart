@@ -28,8 +28,13 @@ import 'review_engine_test.dart' show now, order;
 const rule = 'case.accusative';
 final cards = practising({rule: accusativePractice()});
 
-RuleMemory recalled(Recall recall, {int daysAgo = 0}) => const RuleMemory()
-    .recalled(recall, at: now.subtract(Duration(days: daysAgo)));
+extension on RuleMemory {
+  RuleMemory at(DateTime at, Recall recall) =>
+      this.recalled(recall, at: at, today: PracticeDay.nameOf(at));
+}
+
+RuleMemory recalled(Recall recall, {int daysAgo = 0}) =>
+    const RuleMemory().at(now.subtract(Duration(days: daysAgo)), recall);
 
 RuleCard card({PracticeMarks marks = PracticeMarks.none, DateTime? slipped}) =>
     RuleCard(
@@ -73,7 +78,7 @@ void main() {
       var at = now;
       final gaps = <int>[];
       for (var i = 0; i < 4; i++) {
-        memory = memory.recalled(Recall.knew, at: at);
+        memory = memory.at(at, Recall.knew);
         gaps.add(memory.schedule!.due.difference(at.toUtc()).inDays);
         at = memory.schedule!.due;
       }
@@ -83,10 +88,7 @@ void main() {
 
     test('a wrong answer elsewhere brings it back by tomorrow; a right one '
         'leaves it where it is', () {
-      final far = recalled(
-        Recall.knew,
-        daysAgo: 1,
-      ).recalled(Recall.knew, at: now);
+      final far = recalled(Recall.knew, daysAgo: 1).at(now, Recall.knew);
       expect(
         ReviewScheduler.isDue(far.schedule!, now.add(const Duration(days: 1))),
         isFalse,
@@ -117,24 +119,32 @@ void main() {
       var marks = PracticeMarks.none;
       final asked = <String>[];
       for (var day = 0; day < 8; day++) {
-        final item = card(marks: marks).askedWith(day * 53);
+        final item = card(marks: marks)
+            .askedWith(ReviewKind.choose, day * 53)
+            .item;
         expect(item.table, isFalse);
         asked.add(item.mark);
         marks = marks.answered(item.mark, right: true);
       }
       // Eight gaps, eight reviews: each once; then the first again.
       expect(asked.toSet(), hasLength(8));
-      expect(card(marks: marks).askedWith(5).mark, asked.first);
+      expect(
+        card(marks: marks).askedWith(ReviewKind.choose, 5).item.mark,
+        asked.first,
+      );
       expect(all[asked.first]!.kind, 'gap');
     });
 
     test('asks the same again as the page is built again, another one when '
         'the card comes a second time', () {
       final once = card();
-      final first = once.askedWith(1);
-      expect(once.askedWith(1), same(first));
+      final first = once.askedWith(ReviewKind.choose, 1).item;
+      expect(once.askedWith(ReviewKind.choose, 1).item, same(first));
       for (var seed = 2; seed < 8; seed++) {
-        expect(once.askedWith(seed), isNot(same(first)));
+        expect(
+          once.askedWith(ReviewKind.choose, seed).item,
+          isNot(same(first)),
+        );
       }
     });
 
@@ -143,7 +153,7 @@ void main() {
           .fold(PracticeMarks.none, (m, mark) => m.answered(mark, right: true));
       final missed = marks.answered(marks.right.first, right: false);
       expect(
-        card(marks: missed).askedWith(3).mark,
+        card(marks: missed).askedWith(ReviewKind.choose, 3).item.mark,
         isNot(missed.missed.single),
       );
     });
@@ -180,7 +190,7 @@ void main() {
       expect(planOf(card(slipped: before), memory).isEmpty, isTrue);
       expect(planOf(card(slipped: after), memory).due, 1);
       // Reviewed since: its schedule goes on.
-      final again = memory.recalled(Recall.knew, at: now);
+      final again = memory.at(now, Recall.knew);
       expect(planOf(card(slipped: after), again).isEmpty, isTrue);
     });
   });
@@ -304,14 +314,14 @@ void main() {
     );
     await frames(tester, 1500);
     expect(find.text(cards[rule]!.titleDe), findsOneWidget);
-    final first = its.askedWith(1);
+    final first = its.askedWith(ReviewKind.choose, 1).item;
     await answer(tester, first.step!, wrong: true);
     await frames(tester, 1500);
     expect(learner.recalls, [(rule, first.mark, Recall.notYet)]);
     expect(kept, isEmpty, reason: 'the rule keeps its own card');
     await tester.tap(find.text('Weiter').hitTestable());
     await frames(tester, 1500);
-    final second = its.askedWith(1 + 53);
+    final second = its.askedWith(ReviewKind.choose, 1 + 53).item;
     expect(second, isNot(same(first)));
     await answer(tester, second.step!);
     await frames(tester, 4500);

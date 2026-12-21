@@ -8,6 +8,8 @@ import '../data/course_state_repository.dart';
 import '../grammar/grammar.dart';
 import '../grammar/path.dart';
 import '../grammar/practice.dart';
+import '../grammar/rule_ask.dart';
+import '../grammar/rule_practice.dart';
 import '../notebook/notebook_models.dart';
 import '../topics/topic_models.dart';
 
@@ -30,8 +32,15 @@ enum ReviewKind {
   gap,
 
   /// Was ist richtig? (one of the learner's own patterns: the correct form
-  /// beside what was said, never labelled as theirs).
+  /// beside what was said, never labelled as theirs); a rule's exercise to pick
+  /// from.
   choose,
+
+  /// A word or a sentence of a rule, written.
+  write,
+
+  /// The same said aloud; the learner says how it went.
+  say,
 }
 
 /// Where a card comes from.
@@ -92,8 +101,9 @@ sealed class ReviewItem {
   /// How it is asked on its [reps]th review.
   ReviewKind kindAt(int reps) => kinds[reps % kinds.length];
 
-  /// The step that asks it as [kind] ([RecallPrompt] for a recall, else a
-  /// [TopicStep] the exercise views show); [seed] picks the other options.
+  /// The step that asks it as [kind] ([RecallPrompt] for a recall, [RuleAsk]
+  /// for a rule, else a [TopicStep] the exercise views show); [seed] picks the
+  /// other options.
   Object stepFor(ReviewKind kind, int seed);
 }
 
@@ -354,12 +364,14 @@ class MistakeCard extends ReviewItem {
 
 /// A rule the learner has been through on its grammar card (A0 to A2,
 /// 2026-12-21): recalled days later, each time with another of its
-/// exercises at their level ([PracticeRound.one]).
+/// exercises at their level ([PracticeRound.one]), asked the way the rule has
+/// come to ([RuleStage]).
 class RuleCard extends ReviewItem {
   RuleCard({
     required this.card,
     required this.level,
     this.marks = PracticeMarks.none,
+    this.stage = RuleStage.choose,
     this.slipped,
   });
 
@@ -368,6 +380,9 @@ class RuleCard extends ReviewItem {
 
   /// What they have done of its exercises, as the session began.
   final PracticeMarks marks;
+
+  /// How the rule is asked now.
+  final RuleStage stage;
 
   /// When it last went wrong in a conversation.
   @override
@@ -389,21 +404,45 @@ class RuleCard extends ReviewItem {
   ];
 
   /// What it asked in this session, by its turn's seed: never one twice.
-  final _asked = <int, PracticeItem>{};
+  final _asked = <int, RuleAsk>{};
+
+  /// A rule said aloud is written every second time: only what is written can
+  /// be wrong without the learner noticing.
+  @override
+  late final List<ReviewKind> kinds = _pool.isEmpty
+      ? const []
+      : switch (stage) {
+          RuleStage.choose => const [ReviewKind.choose],
+          RuleStage.build => const [ReviewKind.build],
+          RuleStage.write => const [ReviewKind.write],
+          RuleStage.say => const [ReviewKind.say, ReviewKind.write],
+        };
+
+  /// The exercise asked with [seed]: as [kind] where there is one to ask so,
+  /// else as near to it as there is.
+  RuleAsk askedWith(ReviewKind kind, int seed) => _asked[seed] ??= () {
+    final way = switch (kind) {
+      ReviewKind.build => RuleStage.build,
+      ReviewKind.write => RuleStage.write,
+      ReviewKind.say => RuleStage.say,
+      _ => RuleStage.choose,
+    };
+    RuleAsk? so(PracticeItem item) => RuleAsk.of(item, way, rule: pattern);
+    final fits = [
+      for (final item in _pool)
+        if (so(item) != null) item,
+    ];
+    final item = PracticeRound.one(
+      fits.isEmpty ? _pool : fits,
+      marks: marks,
+      seed: seed,
+      without: [for (final ask in _asked.values) ask.item],
+    );
+    return so(item) ?? RuleAsk.near(item, way, rule: pattern)!;
+  }();
 
   @override
-  late final List<ReviewKind> kinds = [if (_pool.isNotEmpty) ReviewKind.choose];
-
-  /// The exercise asked with [seed].
-  PracticeItem askedWith(int seed) => _asked[seed] ??= PracticeRound.one(
-    _pool,
-    marks: marks,
-    seed: seed,
-    without: _asked.values,
-  );
-
-  @override
-  Object stepFor(ReviewKind kind, int seed) => askedWith(seed).step!;
+  Object stepFor(ReviewKind kind, int seed) => askedWith(kind, seed);
 }
 
 /// The units the learner's level has, with their steps (course order).

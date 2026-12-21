@@ -12,6 +12,7 @@ import '../theme/app_tokens.dart';
 import '../theme/theme_context.dart';
 import '../topics/topic_models.dart';
 import '../topics/topic_store.dart';
+import '../widgets/above_keyboard.dart';
 import '../widgets/answer_chip.dart';
 import '../widgets/loose_columns.dart';
 import '../widgets/notebook/notebook_parts.dart';
@@ -944,7 +945,8 @@ class _TopicsScreenState extends State<TopicsScreen>
             ),
           );
         },
-        child: content,
+        // (A unit's Grammatik may ask for something to write.)
+        child: AboveKeyboard(child: content),
       ),
     );
   }

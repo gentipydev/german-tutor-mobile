@@ -108,15 +108,17 @@ class CourseDesk {
       final marks = PracticeMarks.fromState(
         cards[CourseStateRepository.grammarKey(card.key)]?.state,
       );
-      final due = RuleMemory.fromState(
+      final memory = RuleMemory.fromState(
         cards[CourseStateRepository.ruleKey(card.key)]?.state,
-      ).schedule;
+      );
+      final due = memory.schedule;
       if (due == null && !marks.practised) continue;
       (due == null ? practised : scheduled).add(
         RuleCard(
           card: card,
           level: TopicLevel.ofLearner(level),
           marks: marks,
+          stage: memory.practice.stage,
           slipped: _slippedAt(card.key),
         ),
       );

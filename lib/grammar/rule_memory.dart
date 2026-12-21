@@ -36,9 +36,15 @@ class RuleMemory {
     schedule: right ? schedule : _byTomorrow(at),
   );
 
-  /// The rule was recalled at [at]: in the review, or in a whole round.
-  RuleMemory recalled(Recall recall, {required DateTime at}) => RuleMemory(
-    practice: practice,
+  /// The rule was recalled at [at] ([today], the learner's calendar): in the
+  /// review, or in a whole round. It says when the rule is due again, and how it
+  /// is asked then ([RulePractice.stage]).
+  RuleMemory recalled(
+    Recall recall, {
+    required DateTime at,
+    required String today,
+  }) => RuleMemory(
+    practice: practice.recalled(recall, today: today),
     schedule: _scheduler.review('rule', schedule, recall, at),
   );
 

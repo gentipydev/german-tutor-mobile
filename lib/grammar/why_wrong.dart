@@ -28,7 +28,9 @@ abstract final class WhyWrong {
       sentence: sentence,
       answer: answer,
       chosen: chosen,
-      options: {answer, chosen, ...options}.toList(),
+      // (Something written needn't be a word: only what there was to pick from
+      // tells the verb, or the row of a pronoun.)
+      options: {answer, if (options.isEmpty) chosen, ...options}.toList(),
       show: show?.de ?? '',
     );
     return switch (rule) {
@@ -145,8 +147,12 @@ abstract final class WhyWrong {
         : '${a.chosen.toLowerCase()} $noun';
     // (A form of one case alone says so whatever the noun is: "einem".)
     final only = {for (final p in chosen.places) p.kase};
-    if (only.length == 1 && !targets.any((t) => only.contains(t.kase))) {
-      return _isCase(phrase, [only.single]);
+    if (only.length == 1 &&
+        !targets.any((t) => only.contains(t.kase)) &&
+        (a.gender == null || chosen.places.any((p) => p.gender == a.gender))) {
+      return _isCase(a.gender == null ? a.chosen.toLowerCase() : phrase, [
+        only.single,
+      ]);
     }
     RuleReason? reason;
     for (final target in targets) {
@@ -802,7 +808,7 @@ class _Asked {
 
   final String rule, sentence, answer, chosen;
 
-  /// Every word there was to choose from, the two among them.
+  /// Every word there was to choose from, the right one among them.
   final List<String> options;
 
   /// The rule's own reason ("Akkusativ: der Hund, den Hund").

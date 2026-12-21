@@ -12,9 +12,13 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/grammar/practice.dart';
+import 'package:german_tutor_mobile/grammar/rule_ask.dart';
+import 'package:german_tutor_mobile/grammar/rule_practice.dart';
 import 'package:german_tutor_mobile/pieces/pieces.dart';
+import 'package:german_tutor_mobile/review/review_scheduler.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/grammar/grammar_card_view.dart';
+import 'package:german_tutor_mobile/widgets/grammar/task_views.dart';
 import 'package:german_tutor_mobile/widgets/topics/single_step.dart';
 import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
 
@@ -127,6 +131,70 @@ void deliveryTests(TopicLevel level) {
         n++;
       }
     }
+    await tester.pumpWidget(const SizedBox());
+    await frames(tester, 200);
+  }, skip: skipped != false);
+
+  testWidgets('what is made of them to build, to write and to say fits there, '
+      'too', (tester) async {
+    var n = 0;
+    for (final MapEntry(key: rule, value: items) in practiceAt(level).entries) {
+      for (final (i, item) in items.indexed) {
+        for (final stage in RuleStage.values.skip(1)) {
+          final ask = RuleAsk.of(item, stage, rule: rule);
+          // (Written and said are the same words: every other one of each.)
+          if (ask == null || ask.task != null && (i + stage.index).isOdd) {
+            continue;
+          }
+          final wrong = n++ % 3 == 0, why = '${item.info.id} ${stage.name}';
+          final answers = <bool>[];
+          final cues = StepRecorder().cues;
+          await show(
+            tester,
+            page(switch (ask) {
+              RuleAsk(:final step?) => SingleStepView(
+                key: ValueKey(why),
+                step: step,
+                help: help,
+                seed: n,
+                rule: rule,
+                cues: cues,
+                onAnswer: answers.add,
+              ),
+              RuleAsk(:final task?) when stage == RuleStage.write =>
+                WriteTaskView(
+                  key: ValueKey(why),
+                  task: task,
+                  rule: rule,
+                  help: help,
+                  seed: n,
+                  cues: cues,
+                  onAnswer: (r) => answers.add(r == Recall.knew),
+                ),
+              _ => SayTaskView(
+                key: ValueKey(why),
+                task: ask.task!,
+                help: help,
+                seed: n,
+                cues: cues,
+                onRecall: (r) => answers.add(r == Recall.knew),
+              ),
+            }),
+            textScale: 1.6,
+            size: const Size(320, 568),
+            reduceMotion: true,
+          );
+          await tester.pump();
+          expect(tester.takeException(), isNull, reason: why);
+          await (ask.step != null
+              ? answerAtOnce(tester, ask.step!, wrong: wrong)
+              : answerTask(tester, ask.task!, wrong: wrong));
+          expect(tester.takeException(), isNull, reason: why);
+          expect(answers, [!wrong], reason: why);
+        }
+      }
+    }
+    expect(n, greaterThan(150));
     await tester.pumpWidget(const SizedBox());
     await frames(tester, 200);
   }, skip: skipped != false);

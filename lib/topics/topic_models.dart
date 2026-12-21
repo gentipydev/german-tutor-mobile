@@ -1002,6 +1002,7 @@ class BuildStep extends TopicStep {
   const BuildStep({
     required this.sentence,
     required this.tiles,
+    this.others = const [],
     this.en = '',
     this.note,
     this.skill,
@@ -1010,6 +1011,10 @@ class BuildStep extends TopicStep {
 
   final String sentence;
   final List<String> tiles;
+
+  /// Tiles that don't belong in it: the wrong form beside the right one (one
+  /// made from a gap, `gap_build.dart`).
+  final List<String> others;
   final String en;
   final String? note;
   final TopicSkill? skill;

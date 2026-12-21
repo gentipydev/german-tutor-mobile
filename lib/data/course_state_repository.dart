@@ -222,6 +222,11 @@ class CourseStateRepository extends ChangeNotifier implements GrammarLearner {
         .answered(right: right, at: now, today: PracticeDay.nameOf(now));
   }
 
+  RuleMemory _recalledNow(RuleMemory memory, Recall recall) {
+    final now = _clock();
+    return memory.recalled(recall, at: now, today: PracticeDay.nameOf(now));
+  }
+
   Map<String, Map<String, dynamic>> _rule(String pattern, RuleMemory memory) =>
       {ruleKey(pattern): memory.into(_cards[ruleKey(pattern)]?.state)};
 
@@ -229,8 +234,7 @@ class CourseStateRepository extends ChangeNotifier implements GrammarLearner {
   void practisedNow(String pattern, {Recall? how}) => unawaited(
     saveCards({
       grammarKey(pattern): marksOf(pattern).finished().toState(),
-      if (how != null)
-        ..._rule(pattern, memoryOf(pattern).recalled(how, at: _clock())),
+      if (how != null) ..._rule(pattern, _recalledNow(memoryOf(pattern), how)),
     }),
   );
 
@@ -244,7 +248,7 @@ class CourseStateRepository extends ChangeNotifier implements GrammarLearner {
             .toState(),
         ..._rule(
           pattern,
-          _answeredNow(pattern, right: right).recalled(recall, at: _clock()),
+          _recalledNow(_answeredNow(pattern, right: right), recall),
         ),
       }),
     );

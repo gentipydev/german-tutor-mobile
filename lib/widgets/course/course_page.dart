@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
+import '../above_keyboard.dart';
 import '../spoken_language.dart';
 import '../topics/topic_parts.dart';
 
@@ -102,46 +103,48 @@ class _CoursePageFrameState extends State<CoursePageFrame>
         type: MaterialType.transparency,
         child: Stack(
           children: [
-            SafeArea(
-              bottom: false,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(
-                    height: OrbSize.minTapTarget,
-                    child: Stack(
-                      children: [
-                        if (widget.middle case final middle?)
-                          Center(child: middle),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: Padding(
-                            padding: const EdgeInsets.only(right: Space.sm),
-                            child: Semantics(
-                              button: true,
-                              attributedLabel: german(widget.closeLabel),
-                              onTap: _close,
-                              excludeSemantics: true,
-                              child: IconButton(
-                                onPressed: _close,
-                                color: context.colors.onSurfaceVariant,
-                                icon: const Icon(Icons.close_rounded),
+            AboveKeyboard(
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      height: OrbSize.minTapTarget,
+                      child: Stack(
+                        children: [
+                          if (widget.middle case final middle?)
+                            Center(child: middle),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: Padding(
+                              padding: const EdgeInsets.only(right: Space.sm),
+                              child: Semantics(
+                                button: true,
+                                attributedLabel: german(widget.closeLabel),
+                                onTap: _close,
+                                excludeSemantics: true,
+                                child: IconButton(
+                                  onPressed: _close,
+                                  color: context.colors.onSurfaceVariant,
+                                  icon: const Icon(Icons.close_rounded),
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: Space.sm),
-                  Expanded(
-                    child: SafeArea(
-                      top: false,
-                      bottom: !widget.toEdge,
-                      child: widget.child,
+                    const SizedBox(height: Space.sm),
+                    Expanded(
+                      child: SafeArea(
+                        top: false,
+                        bottom: !widget.toEdge,
+                        child: widget.child,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
             Positioned.fill(

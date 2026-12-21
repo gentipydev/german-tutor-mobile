@@ -6,12 +6,14 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/course/station.dart';
+import 'package:german_tutor_mobile/grammar/rule_task.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/screens/topics_screen.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/topics/topic_store.dart';
 import 'package:german_tutor_mobile/widgets/continue_button.dart';
 import 'package:german_tutor_mobile/widgets/grammar/sort_view.dart';
+import 'package:german_tutor_mobile/widgets/grammar/task_views.dart';
 import 'package:german_tutor_mobile/widgets/progress_dot.dart';
 import 'package:german_tutor_mobile/widgets/topics/finish_view.dart';
 import 'package:german_tutor_mobile/widgets/topics/single_step.dart';
@@ -273,29 +275,78 @@ Future<void> _reach(WidgetTester tester, Finder finder) async {
 Future<List<TopicStep>> playRound(
   WidgetTester tester, {
   Set<int> wrong = const {},
+}) async => (await playAsks(tester, wrong: wrong)).cast<TopicStep>();
+
+/// The same for a round that also asks for something to write or to say: each
+/// exercise's step, or its [RuleTask].
+Future<List<Object>> playAsks(
+  WidgetTester tester, {
+  Set<int> wrong = const {},
 }) async {
   // (The one that comes is over the one that leaves.)
-  TopicStep? shown() => tester
-      .widgetList<SingleStepView>(find.byType(SingleStepView))
-      .lastOrNull
-      ?.step;
-  final asked = <TopicStep>[];
+  Object? shown() => switch (tester
+      .widgetList(
+        find.byWidgetPredicate(
+          (w) => w is SingleStepView || w is WriteTaskView || w is SayTaskView,
+        ),
+      )
+      .lastOrNull) {
+    SingleStepView(:final step) => step,
+    WriteTaskView(:final task) || SayTaskView(:final task) => task,
+    _ => null,
+  };
+  final asked = <Object>[];
   await frames(tester, 1200);
   while (shown() != null) {
-    final step = shown()!;
-    expect(asked, isNot(contains(same(step))), reason: 'each once');
-    await answer(tester, step, wrong: wrong.contains(asked.length));
-    asked.add(step);
+    final now = shown()!;
+    expect(asked, isNot(contains(same(now))), reason: 'each once');
+    final bad = wrong.contains(asked.length);
+    await (now is TopicStep
+        ? answer(tester, now, wrong: bad)
+        : answerTask(tester, now as RuleTask, wrong: bad));
+    asked.add(now);
     // On by itself after a right answer, or by "Weiter".
-    for (var t = 0; t < 9000 && identical(shown(), step); t += 300) {
+    for (var t = 0; t < 9000 && identical(shown(), now); t += 300) {
       final go = find.text('Weiter').hitTestable();
       if (t > 1200 && go.evaluate().isNotEmpty) await tester.tap(go.first);
       await frames(tester, 300);
     }
-    expect(identical(shown(), step), isFalse, reason: 'on from $step');
+    expect(identical(shown(), now), isFalse, reason: 'on from $now');
     await frames(tester, 1200);
   }
   return asked;
+}
+
+/// Something wrong to write for [task]: a form it knows, else its words in
+/// another order.
+String wrongFor(RuleTask task) => task.wrong.isNotEmpty
+    ? task.wrong.first
+    : task.answer
+          .replaceAll(RegExp(r'[.!?]'), '')
+          .split(' ')
+          .reversed
+          .join(' ');
+
+/// Writes [task]'s answer (or a wrong one), or says it and says how it went,
+/// whichever page shows it.
+Future<void> answerTask(
+  WidgetTester tester,
+  RuleTask task, {
+  bool wrong = false,
+}) async {
+  if (find.byType(WriteTaskView).evaluate().isNotEmpty) {
+    await tester.enterText(
+      find.byType(TextField).last,
+      wrong ? wrongFor(task) : task.answer,
+    );
+    await tester.pump();
+    await _reach(tester, find.text(WriteTaskView.check));
+  } else {
+    await _reach(tester, find.text(SayTaskView.show));
+    await frames(tester, 1000);
+    await _reach(tester, find.text(wrong ? 'Noch nicht' : 'Richtig'));
+  }
+  await frames(tester, 700);
 }
 
 /// The word on a sort's paper, as a screen reader is given it.

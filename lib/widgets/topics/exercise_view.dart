@@ -36,7 +36,8 @@ import 'topic_parts.dart';
 /// light (a built sentence turns sage tile by tile), and the page goes on by
 /// itself. Wrong: a gap's wrong word steps down out of the sentence, struck
 /// through, and the right one takes its place; a build's tiles go into the
-/// right order; "Weiter" waits until the learner has read it. With reduce
+/// right order, one that doesn't belong ([BuildStep.others]) steps down like a
+/// gap's; "Weiter" waits until the learner has read it. With reduce
 /// motion every change is instant; the pauses stay.
 ///
 /// Its cards come in the first time its step is shown; its answer counts as
@@ -121,7 +122,11 @@ class ExerciseStepView extends StatefulWidget {
       band: PlacementBand.a1,
       kind: PlacementKind.build,
       sentence: sentence,
-      options: [for (final t in tiles) PlacementOption(t)],
+      options: [
+        for (final t in tiles) PlacementOption(t),
+        if (step case BuildStep(:final others))
+          for (final t in others) PlacementOption(t),
+      ],
     ),
     _ => throw ArgumentError.value(step, 'step', 'not an exercise of words'),
   };
@@ -192,7 +197,7 @@ class _Card {
   final PlacementOption? option;
   final bool correct;
 
-  /// A build tile's place in the right order.
+  /// A build tile's place in the right order; past the slots: it has none.
   final int? order;
 
   Rect slot = Rect.zero;
@@ -594,8 +599,11 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
         case _Outcome.wrong || _Outcome.unsure:
           if (_build) {
             // The tiles go into the right order.
-            final tiles = _options.toList()
+            final tiles = _options.where(_belongs).toList()
               ..sort((a, b) => a.order!.compareTo(b.order!));
+            for (final tile in _built) {
+              if (!_belongs(tile)) _strike(tile, tile.placed!);
+            }
             for (final (i, tile) in tiles.indexed) {
               _fill[i] = tile;
               _empty[i] = false;
@@ -619,21 +627,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
             if (card.unsure) {
               land();
             } else {
-              final gap = _slotRect(0, card.size);
-              final shown = card.size.height * PlacementCard.struckScale;
-              final width = _laidFor!.width;
-              final side = TopicCardLayout.side + card.size.width / 2;
-              card
-                ..look = CardLook.struck
-                ..move = _motion(TopicTiming.away)
-                ..to = Rect.fromCenter(
-                  center: Offset(
-                    gap.center.dx.clamp(side, math.max(side, width - side)),
-                    _sentence.bottom + _parkGap + shown / 2,
-                  ),
-                  width: card.size.width,
-                  height: card.size.height,
-                );
+              _strike(card, 0);
               if (reduce) {
                 land();
               } else {
@@ -647,7 +641,9 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       for (final other in _cards) {
         final stays =
             !other.unsure &&
-            (_build || other.correct || identical(other, card));
+            (_build
+                ? _belongs(other) || other.look == CardLook.struck
+                : other.correct || identical(other, card));
         if (stays) continue;
         other
           ..opacity = 0
@@ -688,6 +684,29 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       }
       setState(() => _waiting = true);
     }
+  }
+
+  /// Whether [tile] has a place in the built sentence.
+  bool _belongs(_Card tile) => tile.order! < _slots;
+
+  /// A wrong word steps down out of [slot] and stays under the sentence, struck
+  /// through.
+  void _strike(_Card card, int slot) {
+    final gap = _slotRect(slot, card.size);
+    final shown = card.size.height * PlacementCard.struckScale;
+    final width = _laidFor!.width;
+    final side = TopicCardLayout.side + card.size.width / 2;
+    card
+      ..look = CardLook.struck
+      ..move = _motion(TopicTiming.away)
+      ..to = Rect.fromCenter(
+        center: Offset(
+          gap.center.dx.clamp(side, math.max(side, width - side)),
+          _sentence.bottom + _parkGap + shown / 2,
+        ),
+        width: card.size.width,
+        height: card.size.height,
+      );
   }
 
   /// In a while the rule shows itself in the sentence as it stands then.

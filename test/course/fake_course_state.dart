@@ -131,7 +131,9 @@ class FakeCourseState extends ChangeNotifier implements CourseStateRepository {
         today: PracticeDay.nameOf(_now),
       );
     }
-    if (how != null) memory = memory.recalled(how, at: _now);
+    if (how != null) {
+      memory = memory.recalled(how, at: _now, today: PracticeDay.nameOf(_now));
+    }
     return {key: memory.into(cards[key]?.state)};
   }
 
