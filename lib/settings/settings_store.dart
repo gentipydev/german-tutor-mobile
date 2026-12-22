@@ -26,10 +26,12 @@ abstract interface class KeptSettings {
 /// and each change shown at once and saved behind it.
 ///
 /// Changes are saved one after another, in the order they were made, so
-/// the backend ends with the last one. One that isn't saved goes back to
-/// what the backend has, unless the learner has changed that setting again
-/// since (the newer change decides), and [unsaved] says so for
-/// [unsavedShows].
+/// the backend ends with the last one. (A source that keeps them on the
+/// device has them all at once, and does the same from there: whoever takes
+/// their yes to OpenAI back is not called again, however slow the backend.)
+/// One that isn't saved goes back to what the backend has, unless the learner
+/// has changed that setting again since (the newer change decides), and
+/// [unsaved] says so for [unsavedShows].
 ///
 /// Kept for the app run for the signed-in learner only ([ownerId]), as the
 /// notebook's store is: a sign-in or a sign-out drops it. It never closes
@@ -137,9 +139,17 @@ class SettingsStore extends ChangeNotifier {
     _shown = shown.withValue(setting, value);
     _hideUnsaved();
     _notify();
-    _queue = _queue.then((_) => _save(setting, value, mine));
+    _queue = _keeps
+        ? Future.wait([_queue, _save(setting, value, mine)])
+        : _queue.then((_) => _save(setting, value, mine));
     return true;
   }
+
+  /// The source has a copy on the device, so changes are kept there, too.
+  bool get _keeps => switch (_source) {
+    final KeptSettings source => source.keptSettings != null,
+    _ => false,
+  };
 
   Future<void> _save(Setting setting, Object? value, int mine) async {
     try {

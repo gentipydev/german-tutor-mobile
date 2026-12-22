@@ -359,6 +359,9 @@ class _Store implements ChoiceStore {
 
   @override
   Future<void> write(String key, String value) async => values[key] = value;
+
+  @override
+  Future<void> remove(String key) async => values.remove(key);
 }
 
 /// A device where [first] leads the carousel, and [chosen] was chosen.
@@ -670,4 +673,7 @@ class _Broken implements ChoiceStore {
   @override
   Future<void> write(String key, String value) =>
       Future.error(StateError('no disk'));
+
+  @override
+  Future<void> remove(String key) => Future.error(StateError('no disk'));
 }

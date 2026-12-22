@@ -9,6 +9,7 @@ import 'tutors.dart';
 abstract interface class ChoiceStore {
   Future<String?> read(String key);
   Future<void> write(String key, String value);
+  Future<void> remove(String key);
 }
 
 /// The phone's own store.
@@ -21,6 +22,9 @@ class DeviceChoiceStore implements ChoiceStore {
 
   @override
   Future<void> write(String key, String value) => _prefs.setString(key, value);
+
+  @override
+  Future<void> remove(String key) => _prefs.remove(key);
 }
 
 /// Who teaches, as this device remembers it: the learner's choice, and the

@@ -40,6 +40,7 @@ import 'package:german_tutor_mobile/screens/sign_in_screen.dart';
 import 'package:german_tutor_mobile/screens/topics_screen.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/topics/topic_store.dart';
+import 'package:german_tutor_mobile/tutors/tutor_choice.dart';
 import 'package:german_tutor_mobile/widgets/topics/finish_view.dart';
 import 'package:german_tutor_mobile/widgets/topics/topic_card.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
@@ -294,6 +295,20 @@ class _Reminders implements Reminders {
   Future<void> cancel() async => pending = null;
 }
 
+/// The phone's own store of a few short strings.
+class _Phone implements ChoiceStore {
+  final values = <String, String>{};
+
+  @override
+  Future<String?> read(String key) async => values[key];
+
+  @override
+  Future<void> write(String key, String value) async => values[key] = value;
+
+  @override
+  Future<void> remove(String key) async => values.remove(key);
+}
+
 class _Run {
   _Run(this.auth);
 
@@ -302,6 +317,7 @@ class _Run {
   final listener = _Listener();
   final talks = <_Talk>[];
   final reminders = _Reminders();
+  final phone = _Phone();
 
   /// The notebooks the gate made, in order, and their data.
   final stores = <NotebookStore>[];
@@ -413,6 +429,7 @@ Future<_Run> _start(
           mic: run.mic,
           micListener: () => run.listener,
           reminders: run.reminders,
+          cheatSheetStore: run.phone,
           tutorSession: (lipSync, director) {
             final talk = _Talk(lipSync, director);
             run.talks.add(talk);
@@ -813,11 +830,17 @@ void main() {
       await tester.tap(find.byTooltip('Zurück'));
       await _frames(tester, 1500);
       await tester.pump(const Duration(seconds: 2));
+      run.reminders.pending = DateTime(2026, 12, 10, 8);
+      run.phone.values['warmup.mia.on'] = 'off';
       await _signOut(tester);
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 100)),
       );
       await _frames(tester, 2200);
+      // Nobody is reminded of the minutes of someone who has left; how they
+      // like their Spickzettel is there when they are back.
+      expect(run.reminders.pending, isNull);
+      expect(run.phone.values, {'warmup.mia.on': 'off'});
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 50)),
       );
@@ -860,6 +883,11 @@ void main() {
       await settles();
       expect(await personalRows(tester), greaterThan(0));
       run.reminders.pending = DateTime(2026, 12, 10, 8);
+      run.phone.values.addAll({
+        'warmup.mia.on': 'off',
+        'warmup.mia.first.A1': '2',
+        'warmup.jan.on': 'on',
+      });
       // A change that waits for its next try: signing out sends it at once;
       // for a deleted account there is nobody to send it for.
       final now = DateTime.now();
@@ -892,6 +920,7 @@ void main() {
       expect(backend.gone, {'mia'});
       expect(run.auth.forGood, isTrue);
       expect(run.reminders.pending, isNull);
+      expect(run.phone.values, {'warmup.jan.on': 'on'});
       expect(find.byType(SignInScreen), findsOneWidget);
       expect(find.text(DeleteAccount.done), findsOneWidget);
       expect(await personalRows(tester), 0);
@@ -953,6 +982,7 @@ void main() {
         () => Future<void>.delayed(const Duration(milliseconds: 50)),
       );
       expect(await personalRows(tester), greaterThan(0));
+      run.reminders.pending = DateTime(2026, 12, 10, 8);
       run.auth.end();
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 100)),
@@ -960,6 +990,7 @@ void main() {
       await _frames(tester, 1000);
       expect(find.byType(SignInScreen), findsOneWidget);
       expect(await personalRows(tester), 0);
+      expect(run.reminders.pending, isNull);
       await tester.pump(const Duration(seconds: 3));
     });
 

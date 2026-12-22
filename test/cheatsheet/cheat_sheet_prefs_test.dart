@@ -13,6 +13,9 @@ class MemoryStore implements ChoiceStore {
 
   @override
   Future<void> write(String key, String value) async => values[key] = value;
+
+  @override
+  Future<void> remove(String key) async => values.remove(key);
 }
 
 /// A store that always fails, as a missing plugin does in a test.
@@ -22,6 +25,9 @@ class _BrokenStore implements ChoiceStore {
 
   @override
   Future<void> write(String key, String value) => throw StateError('no store');
+
+  @override
+  Future<void> remove(String key) => throw StateError('no store');
 }
 
 // What the device keeps about a learner's Spickzettel. These were the
@@ -107,6 +113,22 @@ void main() {
     expect(prefs.firstLineAt(CefrLevel.a1), 2);
     expect(prefs.firstLineAt(CefrLevel.a2), 0);
     expect(prefs.firstLineAt(CefrLevel.a0), isNull);
+  });
+
+  test('forgotten with the account: every key of theirs, no other', () async {
+    final store = MemoryStore()
+      ..values.addAll({
+        'warmup.mia.on': 'on',
+        for (final level in CefrLevel.values)
+          'warmup.mia.first.${level.wire}': '1',
+        'warmup.jan.on': 'off',
+        'tutors.chosen': 'emma',
+      });
+    final prefs = CheatSheetPrefs(ownerId: 'mia', store: store);
+    await prefs.load();
+    await prefs.forget();
+    expect(store.values, {'warmup.jan.on': 'off', 'tutors.chosen': 'emma'});
+    await CheatSheetPrefs(ownerId: 'mia', store: _BrokenStore()).forget();
   });
 
   test('a store that fails keeps the values for the run', () async {

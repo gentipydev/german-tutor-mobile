@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/drift.dart' hide isNull, isNotNull;
@@ -8,6 +9,7 @@ import 'package:german_tutor_mobile/data/db/app_database.dart';
 import 'package:german_tutor_mobile/learner/learner_api.dart';
 import 'package:german_tutor_mobile/learner/voice_consent.dart';
 import 'package:german_tutor_mobile/settings/learner_settings.dart';
+import 'package:german_tutor_mobile/settings/settings_store.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -156,6 +158,60 @@ void main() {
       allowed.add(learners.voiceConsent!.allows);
       expect(allowed.last, isFalse);
       expect(allowed.skipWhile((a) => a), everyElement(isFalse));
+    });
+
+    test('taken back while the change before it is still on its way: no '
+        'conversation starts, not after a restart either', () async {
+      final learners = open();
+      await learners.me();
+      await learners.allowVoice();
+      final store = SettingsStore(learners, ownerId: 'mia');
+      await store.show();
+      // The backend takes its time (it has to wake up).
+      final answers = backend.hold = Completer<void>();
+      store
+        ..change(Setting.pace, 'slow')
+        ..change(Setting.voice, false);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(store.saving, isTrue);
+      expect(learners.voiceConsent!.allows, isFalse);
+
+      // The app is closed before the backend has answered, and starts again.
+      store.dispose();
+      backend
+        ..hold = null
+        ..reachable = false;
+      answers.complete();
+      final again = open();
+      await again.me();
+      expect(again.voiceConsent!.allows, isFalse);
+      backend.reachable = true;
+      await data.flush();
+      expect(kept('mia'), {'given': false, 'version': 1});
+      expect(
+        (backend.me['mia']!['preferences'] as Map)['speaking_pace'],
+        'slow',
+      );
+    });
+
+    test('changed back and forth, the last word counts', () async {
+      final learners = open();
+      await learners.me();
+      final store = SettingsStore(learners, ownerId: 'mia');
+      await store.show();
+      final answers = backend.hold = Completer<void>();
+      store
+        ..change(Setting.voice, true)
+        ..change(Setting.voice, false);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(learners.voiceConsent!.allows, isFalse);
+      backend.hold = null;
+      answers.complete();
+      await store.settled;
+      expect(store.settings![Setting.voice], isFalse);
+      expect(store.unsaved, isFalse);
+      expect(kept('mia'), {'given': false, 'version': 1});
+      store.dispose();
     });
 
     test(

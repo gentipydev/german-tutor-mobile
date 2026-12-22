@@ -18,8 +18,8 @@ import '../tutors/tutor_choice.dart';
 ///
 /// On the device, not the backend: the backend's preferences take no new
 /// keys. Kept across signing out and in, as the device's choice of tutor
-/// is. A store that fails (a full disk, a plugin missing in a test) leaves
-/// the values for this run.
+/// is; gone with the learner's account ([forget]). A store that fails (a
+/// full disk, a plugin missing in a test) leaves the values for this run.
 class CheatSheetPrefs extends ChangeNotifier {
   CheatSheetPrefs({required this.ownerId, ChoiceStore? store}) : _given = store;
 
@@ -63,7 +63,7 @@ class CheatSheetPrefs extends ChangeNotifier {
       _ => null,
     };
     for (final level in CefrLevel.values) {
-      final picked = int.tryParse(await _get('first.${level.wire}') ?? '');
+      final picked = int.tryParse(await _get(_first(level)) ?? '');
       if (picked != null) _firstLines[level] = picked;
     }
     _notify();
@@ -89,6 +89,17 @@ class CheatSheetPrefs extends ChangeNotifier {
       null => 'auto',
     });
   }
+
+  /// The learner's account is deleted: the device keeps nothing of them.
+  Future<void> forget() async {
+    for (final name in ['on', ...CefrLevel.values.map(_first)]) {
+      try {
+        await _store?.remove(_key(name));
+      } catch (_) {}
+    }
+  }
+
+  static String _first(CefrLevel level) => 'first.${level.wire}';
 
   Future<String?> _get(String name) async {
     try {

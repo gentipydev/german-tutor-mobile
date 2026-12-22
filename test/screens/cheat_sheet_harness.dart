@@ -41,6 +41,9 @@ class MemoryStore implements ChoiceStore {
 
   @override
   Future<void> write(String key, String value) async => values[key] = value;
+
+  @override
+  Future<void> remove(String key) async => values.remove(key);
 }
 
 /// The tutor page's conversation, as a test sets it: what was asked of it,

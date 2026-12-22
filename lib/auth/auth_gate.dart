@@ -478,7 +478,7 @@ class _AuthGateState extends State<AuthGate> {
       // A session that ended by itself (a refresh the server refused): what
       // the phone kept of that learner goes. A sign-out does it itself.
       if (state.event == AuthChangeEvent.signedOut && !_leaving) {
-        unawaited(widget.data?.release());
+        unawaited(_release());
       }
     });
     _learnerChanges = _learners.changes.listen((_) => _learnerChanged());
@@ -1477,12 +1477,7 @@ class _AuthGateState extends State<AuthGate> {
       // The local session is gone either way; never leave the page stuck.
       debugPrint('AuthGate: signing out: $e');
     }
-    // The learner's data leaves the phone with them.
-    try {
-      await widget.data?.release();
-    } catch (e) {
-      debugPrint('AuthGate: wiping the phone\'s data: $e');
-    }
+    await _release();
     if (!mounted) return;
     _dropNotebook();
     _dropSettings();
@@ -1496,15 +1491,27 @@ class _AuthGateState extends State<AuthGate> {
     });
   }
 
+  /// The learner's data leaves the phone with them, and so does the reminder
+  /// of their minutes.
+  Future<void> _release() async {
+    unawaited(_reminders.cancel());
+    try {
+      await widget.data?.release();
+    } catch (e) {
+      debugPrint('AuthGate: wiping the phone\'s data: $e');
+    }
+  }
+
   /// "Endgültig löschen": the backend deletes the account and all that is
   /// theirs; then they go as when signing out, and the sign-in page says that
   /// it is done. Throws if it couldn't: nothing has changed here then, and the
   /// settings page says so.
   Future<void> _deleteAccount() async {
     if (_leaving) return;
+    final user = _auth.session?.user.id;
     await _learners.deleteAccount();
-    // Nobody is left to remind of their minutes.
-    unawaited(_reminders.cancel());
+    // What stays on the phone when signing out: they won't be back.
+    if (user != null) unawaited(_cheatSheetFor(user).forget());
     await _signOut(deleted: true);
     if (!mounted) return;
     showToast(
