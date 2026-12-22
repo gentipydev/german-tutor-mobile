@@ -70,6 +70,7 @@ class SettingsScreen extends StatefulWidget {
     required this.onClose,
     this.onSwitchTutor,
     this.onSignOut,
+    this.onDeleteAccount,
     this.cheatSheet,
     this.cheatSheetSource,
     this.reminder,
@@ -106,6 +107,11 @@ class SettingsScreen extends StatefulWidget {
   /// "Abmelden"; the page shows it's under way until the future completes.
   /// Null: no such button.
   final Future<void> Function()? onSignOut;
+
+  /// "Endgültig löschen", under "Konto löschen" ([DeleteAccount]); the page
+  /// shows it's under way until the future completes, and says so if it
+  /// throws. Null: no such button.
+  final Future<void> Function()? onDeleteAccount;
 
   // What the page says (German, and English for A0–A1).
   static const title = 'Einstellungen';
@@ -170,6 +176,9 @@ class _SettingsScreenState extends State<SettingsScreen>
   /// Encouraging, when the daily goal goes up, for this long.
   static const _encourageHold = Duration(seconds: 3);
 
+  /// The account's question opens and closes as a row does ([_toggle]).
+  static const _deleteRow = 'delete';
+
   /// They look at what is touched at most this often.
   static const _lookGap = Duration(milliseconds: 2500);
   static const _lookDwell = Duration(milliseconds: 900);
@@ -218,6 +227,16 @@ class _SettingsScreenState extends State<SettingsScreen>
   Timer? _nodWait, _lookWait, _carryTimer, _momentTimer;
   TutorMood? _carried, _moment;
   bool _leaving = false, _signingOut = false;
+
+  /// The account is being deleted; the last try didn't work.
+  bool _deleting = false, _deleteFailed = false;
+
+  /// The learner is on their way out for longer than this page: all of it
+  /// but the button that says so steps back.
+  bool get _going => _signingOut || _deleting;
+
+  /// No other tap counts now.
+  bool get _busy => _leaving || _going;
   double _swipe = 0;
 
   /// The row whose choices show, by its name below ("pace"); null: none.
@@ -380,11 +399,14 @@ class _SettingsScreenState extends State<SettingsScreen>
   /// A tap on the row [where]: its choices open (and any other row's
   /// close), or close if they show.
   void _toggle(String where) {
-    if (_leaving || _signingOut) return;
+    if (_busy) return;
     _closeWait?.cancel();
     _revealWait?.cancel();
     final opening = _openRow != where;
-    setState(() => _openRow = opening ? where : null);
+    setState(() {
+      _openRow = opening ? where : null;
+      if (opening) _deleteFailed = false;
+    });
     if (opening) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _reveal(where));
     }
@@ -455,7 +477,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     String where, {
     bool closes = true,
   }) {
-    if (_leaving || _signingOut) return;
+    if (_busy) return;
     final before = _store.settings?[setting];
     final changed = _store.change(setting, value);
     if (closes) _closeSoon(where);
@@ -476,7 +498,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   void _setTheme(Brightness brightness) {
-    if (_leaving || _signingOut) return;
+    if (_busy) return;
     _closeSoon('theme');
     if (context.theme.brightness == brightness) return;
     ThemeModeScope.choose(context, brightness);
@@ -486,7 +508,7 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   Future<void> _signOut() async {
     final signOut = widget.onSignOut;
-    if (signOut == null || _signingOut || _leaving) return;
+    if (signOut == null || _busy) return;
     unawaited(HapticFeedback.selectionClick());
     setState(() => _signingOut = true);
     _nod(force: true);
@@ -498,12 +520,34 @@ class _SettingsScreenState extends State<SettingsScreen>
     }
   }
 
+  /// "Endgültig löschen". No nod: the tutor looks on, calmly.
+  Future<void> _deleteAccount() async {
+    final delete = widget.onDeleteAccount;
+    if (delete == null || _busy) return;
+    unawaited(HapticFeedback.selectionClick());
+    setState(() {
+      _deleting = true;
+      _deleteFailed = false;
+    });
+    try {
+      await delete();
+    } catch (e) {
+      debugPrint('SettingsScreen: the account is not deleted: $e');
+      _deleteFailed = true;
+      // The line that says so mustn't push the buttons out of sight.
+      _reveal(_deleteRow);
+    } finally {
+      // Normally the page is gone by now; if it isn't, it comes back.
+      if (mounted) setState(() => _deleting = false);
+    }
+  }
+
   // ---- Leaving ---------------------------------------------------------------
 
   /// Back: the page clears itself away and hands the tutor back to the
   /// menu, in the portrait.
   void _back() {
-    if (_leaving || _signingOut) return;
+    if (_busy) return;
     unawaited(
       _leaveFor(() {
         widget.onClose();
@@ -516,7 +560,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   /// the stage as the page clears away.
   void _switchTutor() {
     final open = widget.onSwitchTutor;
-    if (open == null || _leaving || _signingOut) return;
+    if (open == null || _busy) return;
     unawaited(_leaveFor(open, to: TutorPlace.stage));
   }
 
@@ -604,7 +648,7 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   @override
   Widget build(BuildContext context) {
-    final busy = _leaving || _signingOut;
+    final busy = _busy;
     final help = _store.settings?.help ?? false;
     final stage = TutorStage(
       faceKey: _faceKey,
@@ -719,19 +763,16 @@ class _SettingsScreenState extends State<SettingsScreen>
                     Space.xl,
                   ),
                   children: [
-                    Dimmed(dim: _signingOut, child: _header(geometry, help)),
+                    Dimmed(dim: _going, child: _header(geometry, help)),
                     Dimmed(
-                      dim: _signingOut,
+                      dim: _going,
                       child: SettingsNote(help: help),
                     ),
                     if (settings != null)
-                      Dimmed(
-                        dim: _signingOut,
-                        child: _learnerSections(settings),
-                      )
+                      Dimmed(dim: _going, child: _learnerSections(settings))
                     else if (_store.readFailed)
                       Dimmed(
-                        dim: _signingOut,
+                        dim: _going,
                         child: SettingsReadError(onRetry: _store.retry),
                       )
                     else
@@ -1018,7 +1059,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   void _setCheatSheet(CheatSheetPrefs prefs, bool? on) {
-    if (_leaving || _signingOut) return;
+    if (_busy) return;
     _closeSoon('cheatsheet');
     if (prefs.choice == on) return;
     unawaited(prefs.choose(on));
@@ -1060,7 +1101,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   Future<void> _setReminder(ReminderDesk desk, bool on, bool help) async {
-    if (_leaving || _signingOut) return;
+    if (_busy) return;
     _closeSoon('reminder');
     if (desk.on == on) return;
     if (on && !await desk.turnOn()) {
@@ -1244,7 +1285,7 @@ class _SettingsScreenState extends State<SettingsScreen>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Dimmed(
-          dim: _signingOut,
+          dim: _going,
           child: SettingsSection(
             title: 'App',
             children: [
@@ -1280,13 +1321,29 @@ class _SettingsScreenState extends State<SettingsScreen>
           const SizedBox(height: Space.md),
           Align(
             alignment: AlignmentDirectional.centerStart,
-            child: _SignOutButton(
-              key: _key('sign-out'),
-              busy: _signingOut,
-              onPressed: _signOut,
+            child: Dimmed(
+              dim: _deleting,
+              child: _SignOutButton(
+                key: _key('sign-out'),
+                busy: _signingOut,
+                onPressed: _signOut,
+              ),
             ),
           ),
         ],
+        if (widget.onDeleteAccount != null)
+          Dimmed(
+            dim: _signingOut,
+            child: DeleteAccount(
+              key: _key(_deleteRow),
+              open: _openRow == _deleteRow,
+              busy: _deleting,
+              failed: _deleteFailed,
+              help: help,
+              onToggle: () => _toggle(_deleteRow),
+              onDelete: _deleteAccount,
+            ),
+          ),
       ],
     );
   }

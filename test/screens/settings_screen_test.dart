@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:german_tutor_mobile/data/api_client.dart';
 import 'package:german_tutor_mobile/screens/settings_screen.dart';
 import 'package:german_tutor_mobile/settings/learner_settings.dart';
 import 'package:german_tutor_mobile/settings/settings_store.dart';
@@ -121,6 +122,8 @@ class _Page {
   final switched = <int>[];
   int signOuts = 0;
   Completer<void> signingOut = Completer<void>();
+  int deletions = 0;
+  Completer<void> deleting = Completer<void>();
   bool switchOpens = true;
 }
 
@@ -176,6 +179,12 @@ Future<_Page> _open(
               ? () {
                   page.signOuts++;
                   return page.signingOut.future;
+                }
+              : null,
+          onDeleteAccount: signOut
+              ? () {
+                  page.deletions++;
+                  return page.deleting.future;
                 }
               : null,
         ),
@@ -286,6 +295,12 @@ Future<void> _openRow(WidgetTester tester, String label) async {
 Future<void> _choose(WidgetTester tester, String label, String text) async {
   await _openRow(tester, label);
   await _tap(tester, _choice(label, text));
+}
+
+/// "Konto löschen" tapped, and its question in.
+Future<void> _openDelete(WidgetTester tester) async {
+  await _tap(tester, find.text(DeleteAccount.label));
+  await _rowSettles(tester);
 }
 
 /// Every word on the page.
@@ -1172,11 +1187,15 @@ void main() {
       expect(dimmed(find.text('App')), lessThan(1));
       // Only its own button stays as it is.
       expect(
-        find.ancestor(
-          of: find.text(SettingsScreen.signingOut),
-          matching: find.byType(Dimmed),
-        ),
-        findsNothing,
+        tester
+            .widgetList<Dimmed>(
+              find.ancestor(
+                of: find.text(SettingsScreen.signingOut),
+                matching: find.byType(Dimmed),
+              ),
+            )
+            .where((d) => d.dim),
+        isEmpty,
       );
       expect(
         tester
@@ -1214,6 +1233,129 @@ void main() {
       expect(find.text(SettingsScreen.switchTutor), findsNothing);
       await _scrollTo(tester, find.text('Darstellung'));
       expect(find.text(SettingsScreen.signOut), findsNothing);
+      expect(find.text(DeleteAccount.label), findsNothing);
+      await tester.pump(const Duration(seconds: 4));
+    });
+  });
+
+  group('deleting the account', () {
+    testWidgets('a tap only opens the question, in its place, with what goes; '
+        '"Abbrechen" closes it', (tester) async {
+      final page = await _open(tester);
+      await _settle(tester);
+      expect(find.text(DeleteAccount.goes).hitTestable(), findsNothing);
+      await _openDelete(tester);
+      expect(page.deletions, 0);
+      for (final words in const [
+        DeleteAccount.goes,
+        DeleteAccount.goesEn,
+        DeleteAccount.delete,
+        DeleteAccount.deleteEn,
+        DeleteAccount.keep,
+        DeleteAccount.keepEn,
+      ]) {
+        expect(find.text(words).hitTestable(), findsOneWidget, reason: words);
+      }
+      await tester.tap(find.text(DeleteAccount.keep));
+      await _rowSettles(tester);
+      expect(find.text(DeleteAccount.goes).hitTestable(), findsNothing);
+      expect(page.deletions, 0);
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('its English shows at every level: it cannot be undone', (
+      tester,
+    ) async {
+      await _open(tester, backend: _Backend(level: 'B2'));
+      await _settle(tester);
+      await _openDelete(tester);
+      expect(find.text(DeleteAccount.goesEn).hitTestable(), findsOneWidget);
+      expect(find.text(DeleteAccount.labelEn), findsNothing);
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('"Endgültig löschen": it says so until it is done, the rest '
+        'dims and takes no taps, and nobody nods', (tester) async {
+      final page = await _open(tester);
+      await _settle(tester);
+      final gestures = <TutorGesture>[];
+      final sub = _face(tester).gestures!.listen(gestures.add);
+      addTearDown(sub.cancel);
+      await _openDelete(tester);
+      await tester.tap(find.text(DeleteAccount.delete));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(page.deletions, 1);
+      expect(find.text(DeleteAccount.deleting), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(gestures, isEmpty);
+      bool dimmed(Finder of) => tester
+          .widgetList<Dimmed>(
+            find.ancestor(of: of, matching: find.byType(Dimmed)),
+          )
+          .any((d) => d.dim);
+      expect(dimmed(find.text(SettingsScreen.signOut)), isTrue);
+      expect(dimmed(find.text('Darstellung')), isTrue);
+      expect(dimmed(find.text(DeleteAccount.deleting)), isFalse);
+      // Nothing else happens meanwhile: not twice, not out, not back.
+      for (final other in [
+        find.text(DeleteAccount.deleting),
+        find.text(DeleteAccount.keep),
+        find.text(DeleteAccount.label),
+        find.text(SettingsScreen.signOut),
+        find.byTooltip('Zurück'),
+      ]) {
+        await tester.tap(other, warnIfMissed: false);
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.binding.handlePopRoute();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect((page.deletions, page.signOuts), (1, 0));
+      expect(page.closed, isEmpty);
+      expect(find.text(DeleteAccount.deleting).hitTestable(), findsOneWidget);
+      page.deleting.complete();
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('if it did not work, a quiet line says so there, and it can '
+        'be tried again', (tester) async {
+      final page = await _open(tester);
+      await _settle(tester);
+      await _openDelete(tester);
+      await tester.tap(find.text(DeleteAccount.delete));
+      await tester.pump(const Duration(milliseconds: 100));
+      page.deleting.completeError(const ApiException(ApiFailure.offline));
+      await _rowSettles(tester);
+      expect(find.text(DeleteAccount.failedText).hitTestable(), findsOneWidget);
+      expect(
+        find.text(DeleteAccount.failedTextEn).hitTestable(),
+        findsOneWidget,
+      );
+      expect(find.text(DeleteAccount.deleting), findsNothing);
+      page.deleting = Completer<void>();
+      await tester.tap(find.text(DeleteAccount.delete));
+      await _rowSettles(tester);
+      expect(page.deletions, 2);
+      expect(find.text(DeleteAccount.failedText).hitTestable(), findsNothing);
+      // Failed once more, closed, and opened again: a fresh question.
+      page.deleting.completeError(const ApiException(ApiFailure.server));
+      await _rowSettles(tester);
+      await tester.tap(find.text(DeleteAccount.keep));
+      await _rowSettles(tester);
+      await _openDelete(tester);
+      expect(find.text(DeleteAccount.failedText).hitTestable(), findsNothing);
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('a row that is open closes for it, and it for a row', (
+      tester,
+    ) async {
+      await _open(tester);
+      await _settle(tester);
+      await _openRow(tester, 'Darstellung');
+      await _openDelete(tester);
+      expect(_rowOf(tester, 'Darstellung').open, isFalse);
+      await _openRow(tester, 'Darstellung');
+      expect(find.text(DeleteAccount.goes).hitTestable(), findsNothing);
       await tester.pump(const Duration(seconds: 4));
     });
   });
@@ -1326,6 +1468,12 @@ void main() {
               expect(tester.takeException(), isNull);
               await _scrollTo(tester, find.text(SettingsScreen.signOut));
               expect(tester.takeException(), isNull);
+              await _openDelete(tester);
+              expect(tester.takeException(), isNull);
+              await _scrollTo(tester, find.text(DeleteAccount.keep));
+              await tester.tap(find.text(DeleteAccount.keep));
+              await _rowSettles(tester);
+              expect(find.text(DeleteAccount.goes).hitTestable(), findsNothing);
               // Thirteen languages, each with its English for A1.
               await _openRow(tester, 'Sprache');
               expect(tester.takeException(), isNull);
@@ -1395,6 +1543,35 @@ void main() {
         find.byType(SettingsScreen),
         matchesGoldenFile(
           'goldens/settings_${tutor.id}_${name}_${size}_open.png',
+        ),
+      );
+    });
+  }
+
+  // The question before an account goes, at the end of the list.
+  for (final (tutor, name, brightness, size, textScale, level) in [
+    (Tutors.nico, 'light', Brightness.light, 'small', 1.0, 'A1'),
+    (Tutors.emma, 'dark', Brightness.dark, 'small', 1.0, 'B1'),
+    (Tutors.emma, 'light', Brightness.light, 'large', 2.0, 'A1'),
+  ]) {
+    testWidgets('golden: ${tutor.id}, $name, $size text, deleting asked', (
+      tester,
+    ) async {
+      await _open(
+        tester,
+        backend: _Backend(level: level),
+        tutor: tutor,
+        brightness: brightness,
+        textScale: textScale,
+        handedOver: null,
+      );
+      await _settle(tester);
+      await _openDelete(tester);
+      await tester.pump(const Duration(seconds: 4));
+      await expectLater(
+        find.byType(SettingsScreen),
+        matchesGoldenFile(
+          'goldens/settings_${tutor.id}_${name}_${size}_delete.png',
         ),
       );
     });

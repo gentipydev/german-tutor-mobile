@@ -16,7 +16,7 @@ abstract interface class GateAuth {
   Session? get session;
   Stream<AuthState> get changes;
   Future<bool> signIn(SignInProvider provider);
-  Future<void> signOut();
+  Future<void> signOut({bool forGood = false});
 }
 
 /// Sign-in: Google or Facebook proves who the learner is, and Supabase turns
@@ -151,11 +151,14 @@ class AuthService implements GateAuth {
   /// Signs out of Supabase and Google side by side. Supabase drops the local
   /// session (and reports "signed out") the moment this is called; what
   /// takes time is the server revoking it, and Google.
+  ///
+  /// [forGood]: their account is deleted, so the app gives back its access to
+  /// their Google account too.
   @override
-  Future<void> signOut() async {
+  Future<void> signOut({bool forGood = false}) async {
     // Awaited here, so the future is a plain Future<void> (Future.wait's
     // own is a Future<List<void>>, which breaks a caller's `timeout`).
-    await Future.wait([_signOutSupabase(), _signOutGoogle()]);
+    await Future.wait([_signOutSupabase(), _signOutGoogle(forGood)]);
   }
 
   Future<void> _signOutSupabase() async {
@@ -166,10 +169,11 @@ class AuthService implements GateAuth {
     }
   }
 
-  Future<void> _signOutGoogle() async {
+  Future<void> _signOutGoogle(bool forGood) async {
     try {
       await _initGoogle();
-      await GoogleSignIn.instance.signOut();
+      final google = GoogleSignIn.instance;
+      await (forGood ? google.disconnect() : google.signOut());
     } catch (_) {
       // Best effort: the Supabase session is what the app runs on.
     }

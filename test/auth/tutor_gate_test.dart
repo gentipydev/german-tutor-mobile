@@ -112,7 +112,7 @@ class _Auth implements GateAuth {
   }
 
   @override
-  Future<void> signOut() async => end();
+  Future<void> signOut({bool forGood = false}) async => end();
 
   /// The session is gone, as the auth stream reports it.
   void end() {

@@ -182,7 +182,7 @@ class _Auth implements GateAuth {
   }
 
   @override
-  Future<void> signOut() async {
+  Future<void> signOut({bool forGood = false}) async {
     session = null;
     _changes.add(const AuthState(AuthChangeEvent.signedOut, null));
   }

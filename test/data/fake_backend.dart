@@ -140,6 +140,9 @@ class FakeBackend {
   /// How often each write was done (not replayed).
   final writes = <String>[];
 
+  /// Who has deleted their account: their token is refused from then on.
+  final gone = <String>{};
+
   Map<String, dynamic> profile(
     String user, {
     String level = 'A2',
@@ -184,6 +187,23 @@ class FakeBackend {
     if (user == null) return http.Response('', 401);
     final path = request.url.path;
     final method = request.method;
+    if (method == 'DELETE' && path == '/v1/me') {
+      gone.add(user);
+      for (final theirs in <Map<String, Object?>>[
+        me,
+        notebook,
+        progress,
+        kept,
+        stations,
+        courseCards,
+        courseDays,
+      ]) {
+        theirs.remove(user);
+      }
+      writes.add('$method $path');
+      return http.Response('', 204);
+    }
+    if (gone.contains(user)) return http.Response('{"detail": "x"}', 401);
     if (method == 'GET') {
       final body = _get(user, path, request.url.queryParameters);
       if (body == null) return http.Response('{"detail": "not found"}', 404);

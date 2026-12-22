@@ -58,8 +58,10 @@ import '../tutors/tutor.dart';
 import '../tutors/tutor_choice.dart';
 import '../tutors/tutors.dart';
 import '../widgets/ambient_backdrop.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/course/level_check_card.dart';
 import '../widgets/page_switch.dart';
+import '../widgets/settings/settings_parts.dart' show DeleteAccount;
 import '../widgets/tutor_lip_sync.dart';
 import '../widgets/tutor_placement.dart';
 import '../widgets/tutor_presence.dart';
@@ -1443,7 +1445,10 @@ class _AuthGateState extends State<AuthGate> {
   /// [_signOutAtLeast], so the learner sees it happen and Nico's nod
   /// lands, and at most [_signOutAtMost]: the local session is gone at
   /// once, and a server that's slow to revoke it needn't hold anyone up.
-  Future<void> _signOut() async {
+  ///
+  /// [deleted]: their account is gone ([_deleteAccount]), so nothing is left
+  /// to send.
+  Future<void> _signOut({bool deleted = false}) async {
     if (_leaving) return;
     setState(() => _leaving = true);
     try {
@@ -1451,8 +1456,10 @@ class _AuthGateState extends State<AuthGate> {
         Future<void>.delayed(_signOutAtLeast),
         () async {
           // What's still on its way goes first, if it can within a moment.
-          await widget.data?.flush(timeout: _flushAtSignOut);
-          await _auth.signOut().timeout(_signOutAtMost, onTimeout: () {});
+          if (!deleted) await widget.data?.flush(timeout: _flushAtSignOut);
+          await _auth
+              .signOut(forGood: deleted)
+              .timeout(_signOutAtMost, onTimeout: () {});
         }(),
       ]);
     } catch (e) {
@@ -1476,6 +1483,24 @@ class _AuthGateState extends State<AuthGate> {
       _arrival = ChoiceArrival.opening;
       _forgetLearner();
     });
+  }
+
+  /// "Endgültig löschen": the backend deletes the account and all that is
+  /// theirs; then they go as when signing out, and the sign-in page says that
+  /// it is done. Throws if it couldn't: nothing has changed here then, and the
+  /// settings page says so.
+  Future<void> _deleteAccount() async {
+    if (_leaving) return;
+    await _learners.deleteAccount();
+    // Nobody is left to remind of their minutes.
+    unawaited(_reminders.cancel());
+    await _signOut(deleted: true);
+    if (!mounted) return;
+    showToast(
+      context,
+      title: DeleteAccount.done,
+      message: DeleteAccount.doneEn,
+    );
   }
 
   /// Forgets what the gate knew about the last learner: whether they had
@@ -1658,6 +1683,7 @@ class _AuthGateState extends State<AuthGate> {
             onClose: _closeSettings,
             onSwitchTutor: choice == null ? null : _openChoice,
             onSignOut: _signOut,
+            onDeleteAccount: _deleteAccount,
           );
         } else if (_probe != null && session != null && !_leaving) {
           final script = _probe!;

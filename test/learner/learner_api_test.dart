@@ -72,6 +72,28 @@ void main() {
   });
 
   test(
+    'deletes the account with DELETE /v1/me, and says when it could not',
+    () async {
+      await api((_) async => http.Response('', 204)).deleteAccount();
+      final request = requests.single;
+      expect(request.method, 'DELETE');
+      expect(request.url.toString(), 'http://localhost:8000/v1/me');
+      expect(request.headers['Authorization'], 'Bearer tok');
+      for (final status in const [405, 500, 503]) {
+        await expectLater(
+          api((_) async => http.Response('no', status)).deleteAccount(),
+          throwsA(isA<ApiException>()),
+        );
+      }
+      await expectLater(
+        api((_) async => throw http.ClientException('no network'))
+            .deleteAccount(),
+        throwsA(isA<ApiException>()),
+      );
+    },
+  );
+
+  test(
     'fails plainly: signed out, an error status, no answer in time',
     () async {
       await expectLater(
@@ -83,9 +105,7 @@ void main() {
         api(
           (_) async => http.Response('{"detail":"database unavailable"}', 503),
         ).onboarded(),
-        throwsA(
-          isA<ApiException>().having((e) => e.statusCode, 'status', 503),
-        ),
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 503)),
       );
       await expectLater(
         api(
@@ -98,9 +118,8 @@ void main() {
   );
 
   test('reads the level with onboarding, for the mic page', () async {
-    final a0 = await api(
-      (_) async => me({'onboarded': true, 'level': 'A0'}),
-    ).status();
+    final a0 = await api((_) async => me({'onboarded': true, 'level': 'A0'}))
+        .status();
     expect(a0.onboarded, isTrue);
     expect(a0.level, CefrLevel.a0);
     final c1 = await api((_) async => me({'level': 'C1'})).status();

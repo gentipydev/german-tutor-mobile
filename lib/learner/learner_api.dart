@@ -275,6 +275,18 @@ class LearnerApi implements SettingsSource, KeptSettings {
     )).json!;
   }
 
+  /// Deletes the learner's account and everything the backend keeps about
+  /// them; there is no way back. Throws [ApiException] if it couldn't: then
+  /// they still have it, or the answer got lost; asking again is safe.
+  Future<void> deleteAccount() async {
+    final user = _user;
+    await api.send(
+      'DELETE',
+      LearnerRepository.mePath,
+      guard: user == null ? null : () => _user == user,
+    );
+  }
+
   void close() {
     if (_owned) api.close();
   }

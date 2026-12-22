@@ -609,6 +609,191 @@ class SettingsUnsavedLine extends StatelessWidget {
   );
 }
 
+/// "Konto löschen", the last thing on the page. A tap opens, under it, what
+/// that means and the two ways on ([open], as a [SettingRow]'s choices come
+/// in); only "Endgültig löschen" does it. Nothing red: the accent is on the
+/// way back. While it's under way it says so in that button's place, and if
+/// it didn't work, a quiet line says that.
+///
+/// The question's English shows at every level, not only for A0–A1 ([help]):
+/// it is the one thing in the app that can't be undone.
+class DeleteAccount extends StatelessWidget {
+  const DeleteAccount({
+    super.key,
+    required this.open,
+    required this.busy,
+    required this.failed,
+    required this.help,
+    required this.onToggle,
+    required this.onDelete,
+  });
+
+  final bool open, busy, failed, help;
+  final VoidCallback onToggle, onDelete;
+
+  static const label = 'Konto löschen';
+  static const labelEn = 'Delete account';
+  static const goes =
+      'Dein Konto, deine Gespräche, dein Notizbuch und dein Fortschritt '
+      'werden gelöscht. Das lässt sich nicht rückgängig machen.';
+  static const goesEn =
+      'Your account, your conversations, your notebook and your progress '
+      "will be deleted. This can't be undone.";
+  static const delete = 'Endgültig löschen';
+  static const deleteEn = 'Delete for good';
+  static const keep = 'Abbrechen';
+  static const keepEn = 'Cancel';
+  static const deleting = 'Wird gelöscht …';
+  static const deletingEn = 'Deleting …';
+  static const failedText =
+      'Das hat nicht geklappt. Bitte versuche es noch einmal.';
+  static const failedTextEn = "That didn't work. Please try again.";
+  static const done = 'Dein Konto ist gelöscht.';
+  static const doneEn = 'Your account has been deleted.';
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Semantics(
+          expanded: open,
+          child: TextButton.icon(
+            onPressed: busy ? () {} : onToggle,
+            style: TextButton.styleFrom(
+              foregroundColor: colors.onSurfaceVariant,
+            ),
+            icon: const Icon(Icons.delete_outline_rounded, size: 20),
+            label: _TwoLines(label, help ? labelEn : null),
+          ),
+        ),
+        _Reveal(
+          shown: open,
+          child: SettingsCard(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(0, Space.md, 0, Space.sm),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: SettingRow.inset,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          GermanText(
+                            goes,
+                            style: context.text.bodyMedium?.copyWith(
+                              color: colors.onSurface,
+                            ),
+                          ),
+                          const SizedBox(height: Space.xs),
+                          const HelpLine(goesEn),
+                          _Reveal(
+                            shown: failed,
+                            child: Semantics(
+                              liveRegion: true,
+                              child: Padding(
+                                padding: const EdgeInsets.only(top: Space.md),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    GermanText(
+                                      failedText,
+                                      style: context.text.bodyMedium?.copyWith(
+                                        color: colors.onSurface,
+                                      ),
+                                    ),
+                                    const HelpLine(failedTextEn),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: Space.sm),
+                    Wrap(
+                      children: [
+                        // First, so it stays where it is when the other
+                        // button's words change.
+                        Dimmed(
+                          dim: busy,
+                          child: TextButton(
+                            onPressed: onToggle,
+                            style: TextButton.styleFrom(
+                              foregroundColor: colors.primary,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: SettingRow.inset,
+                                vertical: Space.sm,
+                              ),
+                            ),
+                            child: const _TwoLines(keep, keepEn),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: busy ? () {} : onDelete,
+                          style: TextButton.styleFrom(
+                            foregroundColor: colors.onSurface,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: SettingRow.inset,
+                              vertical: Space.sm,
+                            ),
+                          ),
+                          child: Semantics(
+                            liveRegion: busy,
+                            child: AnimatedSwitcher(
+                              duration: context.motion(AppMotion.standard),
+                              child: busy
+                                  ? const _TwoLines(
+                                      deleting,
+                                      deletingEn,
+                                      key: ValueKey('deleting'),
+                                    )
+                                  : const _TwoLines(
+                                      delete,
+                                      deleteEn,
+                                      key: ValueKey('delete'),
+                                    ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A button's words, and under them their English, if any.
+class _TwoLines extends StatelessWidget {
+  const _TwoLines(this.text, this.english, {super.key});
+
+  final String text;
+  final String? english;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      GermanText(text),
+      if (english case final english?) HelpLine(english),
+    ],
+  );
+}
+
 /// The settings couldn't be read: a line where they would be, and a way to
 /// try again. Not a toast, not red.
 class SettingsReadError extends StatelessWidget {

@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/auth/auth_gate.dart';
 import 'package:german_tutor_mobile/auth/auth_service.dart';
 import 'package:german_tutor_mobile/auth/sign_in_provider.dart';
+import 'package:german_tutor_mobile/course/minutes_reminder.dart';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:german_tutor_mobile/data/app_data.dart';
@@ -134,8 +135,14 @@ class _Auth implements GateAuth {
     return true;
   }
 
+  /// Whether the last sign-out was for good (the account is deleted).
+  bool? forGood;
+
   @override
-  Future<void> signOut() async => end();
+  Future<void> signOut({bool forGood = false}) async {
+    this.forGood = forGood;
+    end();
+  }
 
   /// The session is gone, as the auth stream reports it.
   void end() {
@@ -267,6 +274,24 @@ class _Talk extends LiveTutorSession {
   }
 }
 
+/// The phone's one reminder: when it comes, if one is set.
+class _Reminders implements Reminders {
+  DateTime? pending;
+
+  @override
+  Future<bool> ask() async => true;
+
+  @override
+  Future<void> set({
+    required DateTime at,
+    required String title,
+    required String body,
+  }) async => pending = at;
+
+  @override
+  Future<void> cancel() async => pending = null;
+}
+
 class _Run {
   _Run(this.auth);
 
@@ -274,6 +299,7 @@ class _Run {
   final mic = _Mic();
   final listener = _Listener();
   final talks = <_Talk>[];
+  final reminders = _Reminders();
 
   /// The notebooks the gate made, in order, and their data.
   final stores = <NotebookStore>[];
@@ -381,6 +407,7 @@ Future<_Run> _start(
           clock: () => DateTime(2026, 12, 9, 14),
           mic: run.mic,
           micListener: () => run.listener,
+          reminders: run.reminders,
           tutorSession: (lipSync, director) {
             final talk = _Talk(lipSync, director);
             run.talks.add(talk);
@@ -450,20 +477,36 @@ Future<void> _openSettings(WidgetTester tester) async {
   await _frames(tester, 1500);
 }
 
+/// From the tutor page: the settings, "Konto löschen", "Endgültig löschen".
+Future<void> _deleteAccount(WidgetTester tester) async {
+  await _openSettings(tester);
+  for (final text in const [DeleteAccount.label, DeleteAccount.delete]) {
+    await tester.scrollUntilVisible(
+      find.text(text),
+      100,
+      scrollable: _settingsList.last,
+    );
+    await _frames(tester, 900);
+    await tester.tap(find.text(text));
+    await _frames(tester, 900);
+  }
+}
+
+Finder get _settingsList => find.descendant(
+  of: find.byType(SettingsScreen),
+  matching: find.byWidgetPredicate(
+    (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+  ),
+);
+
 /// From the tutor page (or, [open] false, the settings): the settings, down
 /// to "Abmelden", and a tap on it.
 Future<void> _signOut(WidgetTester tester, {bool open = true}) async {
   if (open) await _openSettings(tester);
-  final list = find.descendant(
-    of: find.byType(SettingsScreen),
-    matching: find.byWidgetPredicate(
-      (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
-    ),
-  );
   await tester.scrollUntilVisible(
     find.text(SettingsScreen.signOut),
     100,
-    scrollable: list.last,
+    scrollable: _settingsList.last,
   );
   await tester.pump();
   await tester.tap(find.text(SettingsScreen.signOut));
@@ -722,6 +765,81 @@ void main() {
       expect(_notes('mia'), findsNothing);
       expect(await owners(tester), {'jan'});
       await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('deleting the account: the backend deletes it, the phone\'s '
+        'data and the reminder go, and the sign-in page says so', (
+      tester,
+    ) async {
+      final run = await _start(tester, signedIn: 'mia', data: appData());
+      Future<void> settles() async {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 60)),
+        );
+        await tester.pump();
+      }
+
+      await settles();
+      await _launch(tester);
+      await settles();
+      expect(await personalRows(tester), greaterThan(0));
+      run.reminders.pending = DateTime(2026, 12, 10, 8);
+
+      await _deleteAccount(tester);
+      await settles();
+      await _frames(tester, 1500);
+      await settles();
+      await _frames(tester, 1200);
+      expect(backend.writes, ['DELETE /v1/me']);
+      expect(backend.gone, {'mia'});
+      expect(run.auth.forGood, isTrue);
+      expect(run.reminders.pending, isNull);
+      expect(find.byType(SignInScreen), findsOneWidget);
+      expect(find.text(DeleteAccount.done), findsOneWidget);
+      expect(await personalRows(tester), 0);
+      await tester.pump(const Duration(seconds: 5)); // the toast goes
+      await _frames(tester, 800);
+      expect(find.text(DeleteAccount.done), findsNothing);
+    });
+
+    testWidgets('an account that could not be deleted stays, with all of it: '
+        'signed in, on the settings, which say so', (tester) async {
+      final run = await _start(tester, signedIn: 'mia', data: appData());
+      Future<void> settles() async {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 60)),
+        );
+        await tester.pump();
+      }
+
+      await settles();
+      await _launch(tester);
+      await settles();
+      final kept = await personalRows(tester);
+      run.reminders.pending = DateTime(2026, 12, 10, 8);
+      backend.reachable = false;
+      await _deleteAccount(tester);
+      await settles();
+      await _frames(tester, 2500);
+      expect(find.byType(SettingsScreen), findsOneWidget);
+      expect(find.text(DeleteAccount.failedText), findsOneWidget);
+      expect(find.text(DeleteAccount.done), findsNothing);
+      expect(run.auth.session, isNotNull);
+      expect(run.reminders.pending, isNotNull);
+      expect(await personalRows(tester), kept);
+
+      // The connection is back: now it works.
+      backend.reachable = true;
+      await tester.tap(find.text(DeleteAccount.delete));
+      await _frames(tester, 200);
+      await settles();
+      await _frames(tester, 1500);
+      await settles();
+      await _frames(tester, 1200);
+      expect(find.byType(SignInScreen), findsOneWidget);
+      expect(backend.gone, {'mia'});
+      expect(await personalRows(tester), 0);
+      await tester.pump(const Duration(seconds: 8));
     });
 
     testWidgets('a session that ends by itself wipes the phone\'s data', (
