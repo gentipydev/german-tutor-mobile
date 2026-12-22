@@ -213,6 +213,10 @@ class LiveTutorSession extends ChangeNotifier {
   /// around the orb: 1 for a call without limits, and while none runs.
   final timeLeft = ValueNotifier<double>(1);
 
+  /// The words the call is teaching, as the backend finds them ([LiveWord]).
+  Stream<LiveWord> get words => _words.stream;
+  final _words = StreamController<LiveWord>.broadcast();
+
   /// The backend is ending the call ([LiveCallEnd]): the learner's sound
   /// isn't sent any more, and what the tutor still says plays to its end.
   bool _ending = false;
@@ -763,6 +767,8 @@ class LiveTutorSession extends ChangeNotifier {
         // Nothing the learner could do about it: a call that can't go on is
         // closed next, and any other goes on.
         debugPrint('LiveTutorSession: the backend says: $code: $message');
+      case LiveWord():
+        _words.add(e);
       case LiveLimits():
         limits = e;
         _callClock
@@ -1227,6 +1233,7 @@ class LiveTutorSession extends ChangeNotifier {
     // right after this; the async teardown must not touch them.
     _disposed = true;
     ScreenAwake.release(this);
+    _words.close();
     _teardown().whenComplete(() {
       _recorderMade?.dispose();
       glow.dispose();

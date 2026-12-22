@@ -2,7 +2,8 @@
 // content/drafts/): the app can show and ask them in every way it asks a rule,
 // and says why a wrong answer is wrong, before anyone approves one. Read from
 // the backend's checkout beside this one (or DRAFTS, a folder), and skipped
-// where there is none. Nothing of them is in the app.
+// where there is none, or none waits: approved, they leave the folder. Nothing
+// of them is in the app.
 import 'dart:convert';
 import 'dart:io';
 
@@ -18,6 +19,7 @@ import 'package:german_tutor_mobile/topics/topic_models.dart';
 final _folder = Directory(
   Platform.environment['DRAFTS'] ?? '../german-tutor-backend/content/drafts',
 );
+final _cards = Directory('${_folder.path}/grammar');
 
 /// A draft's card as the set `grammar.v2` would hold it.
 GrammarCard card(File file, List<PracticeItem> practice) {
@@ -46,14 +48,13 @@ GrammarCard card(File file, List<PracticeItem> practice) {
 }
 
 void main() {
-  final skipped = _folder.existsSync()
-      ? false
-      : 'the backend repo\'s checkout isn\'t beside this one';
+  final skipped = !_folder.existsSync()
+      ? 'the backend repo\'s checkout isn\'t beside this one'
+      : !_cards.existsSync()
+      ? 'no card waits for approval'
+      : false;
   final files = skipped == false
-      ? (Directory('${_folder.path}/grammar')
-            .listSync()
-            .whereType<File>()
-            .toList()
+      ? (_cards.listSync().whereType<File>().toList()
           ..sort((a, b) => a.path.compareTo(b.path)))
       : const <File>[];
 

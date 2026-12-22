@@ -47,6 +47,7 @@ import '../widgets/tutor_presence.dart';
 import '../widgets/tutor_stage.dart';
 import '../widgets/voice_consent_card.dart';
 import '../widgets/voice_glow.dart';
+import '../widgets/word_on_table.dart';
 import 'lesson_screen.dart';
 import 'line_player.dart';
 import 'onboarding_lines.dart';
@@ -1443,10 +1444,11 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   }
 
   /// In the free space under the tutor: the gift's words while they're
-  /// said, then the minutes' offer; nothing during a call.
+  /// said, then the minutes' offer; during a call, the words it teaches.
   Widget? _underFigure() {
     final minutes = _minutes;
-    if (minutes == null) return null;
+    final live = _session.status == LiveStatus.live;
+    if (minutes == null && !live) return null;
     final now = DateTime.now();
     final gift = _giftWords;
     final Widget shown;
@@ -1457,7 +1459,9 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
         said: _giftPlayer!.spoken.of(gift),
         help: widget.help,
       );
-    } else if (_offerShows) {
+    } else if (live) {
+      shown = WordOnTable(key: const ValueKey('words'), words: _session.words);
+    } else if (minutes != null && _offerShows) {
       final total = minutes.totalMinutes;
       final usedUp = minutes.usedUpAt(now);
       final target = usedUp ? total : minutes.minutesLeftAt(now);

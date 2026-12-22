@@ -104,6 +104,18 @@ class LiveTutorCall extends LiveEvent {
   final String? question, questionEn;
 }
 
+/// `tutor.word` (the backend's own): a word the tutor taught, or the learner
+/// asked about or saved, in this call. Its [article] is a noun's; its [gloss]
+/// is in the language the learner has things explained in.
+class LiveWord extends LiveEvent {
+  const LiveWord(this.lemma, {this.article, this.gloss});
+  final String lemma;
+  final String? article, gloss;
+
+  /// The word as it is said: "das Brötchen".
+  String get full => article == null ? lemma : '$article $lemma';
+}
+
 /// `session.closed`, or the socket went away.
 class LiveClosed extends LiveEvent {
   const LiveClosed(this.reason);
@@ -455,6 +467,16 @@ class GptLiveClient {
         );
       case 'session.closed':
         _tell(LiveClosed('${e['reason'] ?? 'closed'}'));
+      case 'tutor.word':
+        if (e['lemma'] case final String lemma when lemma.isNotEmpty) {
+          _tell(
+            LiveWord(
+              lemma,
+              article: e['article'] as String?,
+              gloss: e['gloss'] as String?,
+            ),
+          );
+        }
       case 'call.line':
         _line = e['id'] as String?;
         waits = Duration(

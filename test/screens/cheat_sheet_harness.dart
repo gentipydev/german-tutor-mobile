@@ -16,6 +16,7 @@ import 'package:german_tutor_mobile/course/minutes_reminder.dart';
 import 'package:german_tutor_mobile/course/sprechzeit.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/live/expression_director.dart';
+import 'package:german_tutor_mobile/live/gpt_live_client.dart';
 import 'package:german_tutor_mobile/live/live_tutor_session.dart';
 import 'package:german_tutor_mobile/live/mic_access.dart';
 import 'package:german_tutor_mobile/live/voice_clip.dart';
@@ -65,6 +66,13 @@ class FakeSession extends LiveTutorSession {
 
   /// Whether each start was a Sprechzeit (the course).
   final missions = <bool>[];
+
+  final _taught = StreamController<LiveWord>.broadcast();
+  @override
+  Stream<LiveWord> get words => _taught.stream;
+
+  /// A word the backend found in the call.
+  void teach(LiveWord word) => _taught.add(word);
 
   @override
   Future<void> start() async {
