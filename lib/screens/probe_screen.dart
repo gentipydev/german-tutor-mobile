@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -13,8 +12,8 @@ import '../live/mic_check.dart';
 import '../live/voice_clip.dart';
 import '../theme/app_tokens.dart';
 import '../theme/theme_context.dart';
-import '../widgets/answer_chip.dart';
 import '../widgets/continue_button.dart';
+import '../widgets/course/take_parts.dart';
 import '../widgets/notebook/notebook_parts.dart';
 import '../widgets/spoken_language.dart';
 import '../widgets/spoken_text.dart';
@@ -101,16 +100,6 @@ class ProbeScreen extends StatefulWidget {
   static const hearMine = 'Mein Satz anhören';
   static const hearModel = 'Vorbild anhören';
 
-  /// Between the card and the orb, the orb and its line, the line and
-  /// "Passt": more air than before; where large text needs the room (as the
-  /// words' grid goes to one column), a little less, so the card stays in
-  /// view.
-  static ({double cardToOrb, double orbToLine, double lineToFits}) airFor(
-    TextScaler scaler,
-  ) => scaler.scale(16) > 16 * 1.3
-      ? (cardToOrb: Space.md, orbToLine: Space.sm, lineToFits: Space.sm)
-      : (cardToOrb: Space.lg, orbToLine: Space.sm, lineToFits: Space.md);
-
   /// The tutor's line before the learner's, once more.
   static const hearAgain = 'Noch einmal hören';
   static const done = 'Geschafft!';
@@ -133,16 +122,6 @@ class ProbeScreen extends StatefulWidget {
     (sayAgain, sayAgainEn),
     (nothingHeard, nothingHeardEn),
   ];
-
-  /// A pause this long after the learner spoke ends their take.
-  static const pause = Duration(milliseconds: 1200);
-
-  /// The longest take, and how long the orb waits for a first sound.
-  static const longest = Duration(seconds: 15);
-  static const waitsFor = Duration(seconds: 8);
-
-  /// Mic loudness (RMS) from which it counts as speech.
-  static const speech = 0.035;
 
   @override
   State<ProbeScreen> createState() => _ProbeScreenState();
@@ -175,9 +154,7 @@ class _ProbeScreenState extends State<ProbeScreen>
 
   StreamSubscription<MicChunk>? _mic;
   Timer? _limit;
-  Duration _quiet = Duration.zero,
-      _spoken = Duration.zero,
-      _heardFor = Duration.zero;
+  final _ear = TakeEar();
   Take? _take;
   (String, String)? _note;
   bool _leaving = false, _rehearsed = false, _ready = false;
@@ -375,13 +352,13 @@ class _ProbeScreenState extends State<ProbeScreen>
         return;
       }
       unawaited(HapticFeedback.lightImpact());
-      _quiet = _spoken = _heardFor = Duration.zero;
+      _ear.reset();
       setState(() {
         _run.recording();
         _note = null;
         _mood = TutorMood.attentive;
       });
-      _limit = Timer(ProbeScreen.longest, () => unawaited(_endTake()));
+      _limit = Timer(TakeEar.longest, () => unawaited(_endTake()));
       _mic = stream.listen(_hear, onDone: () => unawaited(_endTake()));
     } catch (e) {
       // No mic (not allowed, or taken): the scene goes on without a take.
@@ -398,20 +375,8 @@ class _ProbeScreenState extends State<ProbeScreen>
   /// One piece of the mic: the orb follows the voice; a pause after speech
   /// ends the take, and so does a long wait with nothing heard.
   void _hear(MicChunk chunk) {
-    _micLevel.value = ((chunk.rms - 0.01) * 8).clamp(0.0, 1.0);
-    _heardFor += chunk.length;
-    if (chunk.rms >= ProbeScreen.speech) {
-      _spoken += chunk.length;
-      _quiet = Duration.zero;
-    } else {
-      _quiet += chunk.length;
-    }
-    final paused =
-        _spoken > const Duration(milliseconds: 250) &&
-        _quiet >= ProbeScreen.pause;
-    final nothing =
-        _spoken == Duration.zero && _heardFor >= ProbeScreen.waitsFor;
-    if (paused || nothing) unawaited(_endTake());
+    _micLevel.value = TakeEar.levelOf(chunk);
+    if (_ear.hear(chunk)) unawaited(_endTake());
   }
 
   Future<void> _endTake() async {
@@ -421,7 +386,7 @@ class _ProbeScreenState extends State<ProbeScreen>
     _mic = null;
     unawaited(mic?.cancel());
     _micLevel.value = 0;
-    final heard = _spoken > const Duration(milliseconds: 250);
+    final heard = _ear.heard;
     final take = await _recorder.stop();
     if (!mounted) return;
     if (!heard) {
@@ -523,7 +488,7 @@ class _ProbeScreenState extends State<ProbeScreen>
       },
       child: TutorStage(
         bandRises: true,
-        top: _TopRow(
+        top: TakeTopRow(
           chip: widget.script.chip(tutor.name),
           onClose: () => unawaited(_leave()),
         ),
@@ -557,40 +522,15 @@ class _ProbeScreenState extends State<ProbeScreen>
           context,
           line,
           step,
-          room: _underOrb(context, constraints.maxWidth - 2 * Space.lg),
+          room: TakeFoot.roomFor(
+            context,
+            constraints.maxWidth - 2 * Space.lg,
+            lines: ProbeScreen.quietLines,
+            help: widget.help,
+          ),
         ),
       ),
     );
-  }
-
-  /// The room under the orb, the same on every step of a line, so its card,
-  /// the orb and "Passt" keep their places: the tallest of the quiet lines at
-  /// this width and text size (with their English for A0–A1), then "Passt".
-  double _underOrb(BuildContext context, double width) {
-    final scaler = MediaQuery.textScalerOf(context);
-    double height(String text, TextStyle? style) {
-      final painter = TextPainter(
-        text: TextSpan(text: text, style: style),
-        textAlign: TextAlign.center,
-        textDirection: TextDirection.ltr,
-        textScaler: scaler,
-      )..layout(maxWidth: width);
-      final h = painter.height;
-      painter.dispose();
-      return h;
-    }
-
-    var line = 0.0;
-    for (final (de, en) in ProbeScreen.quietLines) {
-      line = math.max(
-        line,
-        height(de, context.text.bodyMedium) +
-            (widget.help ? height(en, context.text.bodySmall) : 0),
-      );
-    }
-    return line.ceilToDouble() +
-        ProbeScreen.airFor(scaler).lineToFits +
-        ContinueButton.height;
   }
 
   Widget _scene(
@@ -599,7 +539,7 @@ class _ProbeScreenState extends State<ProbeScreen>
     ProbeStep step, {
     required double room,
   }) {
-    final air = ProbeScreen.airFor(MediaQuery.textScalerOf(context));
+    final air = TakeAir.of(MediaQuery.textScalerOf(context));
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: Space.lg),
       child: Column(
@@ -629,7 +569,7 @@ class _ProbeScreenState extends State<ProbeScreen>
           ],
           SizedBox(height: air.cardToOrb),
           if (!line.partner) ...[
-            _RingOfLight(
+            RingOfLight(
               light: _light,
               child: TutorOrb(
                 state: _orb,
@@ -640,49 +580,16 @@ class _ProbeScreenState extends State<ProbeScreen>
               ),
             ),
             SizedBox(height: air.orbToLine),
-            _underTheOrb(context, step, room),
+            TakeFoot(
+              line: _quietLine,
+              help: widget.help,
+              room: room,
+              button: step == ProbeStep.check ? ProbeScreen.fits : null,
+              onButton: _fits,
+            ),
           ],
         ],
       ),
-    );
-  }
-
-  /// Under the orb: its one quiet line, then, once a take is in, "Passt"
-  /// alone, the one main button. The same room on every step (more only for
-  /// the note without a microphone).
-  Widget _underTheOrb(BuildContext context, ProbeStep step, double room) {
-    final (de, en) = _quietLine;
-    final fits = step == ProbeStep.check;
-    final air = ProbeScreen.airFor(MediaQuery.textScalerOf(context));
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        ConstrainedBox(
-          constraints: BoxConstraints(
-            minHeight: room - air.lineToFits - ContinueButton.height,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              GermanText(
-                de,
-                textAlign: TextAlign.center,
-                style: context.text.bodyMedium?.copyWith(
-                  color: context.colors.onSurfaceVariant,
-                ),
-              ),
-              if (widget.help) HelpLine(en, textAlign: TextAlign.center),
-            ],
-          ),
-        ),
-        SizedBox(height: air.lineToFits),
-        SizedBox(
-          height: ContinueButton.height,
-          child: fits
-              ? ContinueButton(text: ProbeScreen.fits, onPressed: _fits)
-              : null,
-        ),
-      ],
     );
   }
 
@@ -724,53 +631,6 @@ abstract final class SpokenProgressLead {
   static const ms = 80;
 }
 
-/// The chip that says who the tutor plays, and the way out.
-class _TopRow extends StatelessWidget {
-  const _TopRow({required this.chip, required this.onClose});
-
-  final String chip;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) {
-    final glass = AnswerChip.colorsFor(selected: false, scheme: context.colors);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: Space.md),
-      child: Row(
-        children: [
-          Expanded(
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: Space.sm + 4,
-                  vertical: Space.xs + 2,
-                ),
-                decoration: ShapeDecoration(
-                  color: glass.fill,
-                  shape: StadiumBorder(
-                    side: BorderSide(color: glass.edge, width: glass.edgeWidth),
-                  ),
-                ),
-                child: GermanText(
-                  chip,
-                  maxLines: 1,
-                  style: context.text.labelLarge,
-                ),
-              ),
-            ),
-          ),
-          IconButton(
-            tooltip: 'Schließen',
-            onPressed: onClose,
-            icon: const Icon(Icons.close_rounded),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// The partner's line as the tutor says it, its words lit as heard.
 class _PartnerLine extends StatelessWidget {
   const _PartnerLine({
@@ -788,7 +648,7 @@ class _PartnerLine extends StatelessWidget {
   final double room;
 
   @override
-  Widget build(BuildContext context) => _ComeIn(
+  Widget build(BuildContext context) => ComesIn(
     key: ValueKey('partner-${line.id}'),
     child: Column(
       mainAxisSize: MainAxisSize.min,
@@ -807,7 +667,7 @@ class _PartnerLine extends StatelessWidget {
           HelpLine(line.en, textAlign: TextAlign.center),
         Builder(
           builder: (context) {
-            final air = ProbeScreen.airFor(MediaQuery.textScalerOf(context));
+            final air = TakeAir.of(MediaQuery.textScalerOf(context));
             return SizedBox(
               height: air.cardToOrb + OrbSize.diameter + air.orbToLine + room,
             );
@@ -829,7 +689,7 @@ class _Before extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ink = context.colors.onSurfaceVariant;
-    return _ComeIn(
+    return ComesIn(
       key: ValueKey('before-${line.id}'),
       child: Semantics(
         button: true,
@@ -901,7 +761,7 @@ class _LearnerCard extends StatelessWidget {
     final shown = whole ? line.de : line.shownAt(help);
     final english =
         line.englishAt(help) || (helpLines && help != ProbeHelp.gaps);
-    return _ComeIn(
+    return ComesIn(
       key: ValueKey('learner-${line.id}-${help.name}'),
       child: NotebookCard(
         child: Row(
@@ -925,7 +785,7 @@ class _LearnerCard extends StatelessWidget {
             SizedBox.square(
               dimension: OrbSize.minTapTarget,
               child: switch (onTake) {
-                final take? => _RoundButton(
+                final take? => TakeButton(
                   key: const ValueKey('probe-take'),
                   icon: Icons.play_arrow_rounded,
                   label: ProbeScreen.hearMine,
@@ -934,7 +794,7 @@ class _LearnerCard extends StatelessWidget {
                 null => null,
               },
             ),
-            _RoundButton(
+            TakeButton(
               key: const ValueKey('probe-model'),
               icon: Icons.volume_up_rounded,
               label: ProbeScreen.hearModel,
@@ -943,141 +803,6 @@ class _LearnerCard extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-/// A small round button on the learner's card (their take, the model): a
-/// round piece of the cards' glass with a hairline, as the listening steps'
-/// speaker, a finger's size to tap.
-class _RoundButton extends StatelessWidget {
-  const _RoundButton({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.onPressed,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback? onPressed;
-
-  static const side = 40.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final glass = AnswerChip.colorsFor(selected: false, scheme: context.colors);
-    final on = onPressed != null;
-    return Semantics(
-      button: true,
-      enabled: on,
-      attributedLabel: german(label),
-      onTap: onPressed,
-      excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        excludeFromSemantics: true,
-        onTap: onPressed == null
-            ? null
-            : () {
-                HapticFeedback.selectionClick();
-                onPressed!();
-              },
-        child: SizedBox.square(
-          dimension: OrbSize.minTapTarget,
-          child: Center(
-            child: AnimatedOpacity(
-              opacity: on ? 1 : 0.4,
-              duration: context.motion(AppMotion.quick),
-              child: Container(
-                width: side,
-                height: side,
-                decoration: ShapeDecoration(
-                  color: glass.fill,
-                  shape: CircleBorder(
-                    side: BorderSide(color: glass.edge, width: glass.edgeWidth),
-                  ),
-                ),
-                child: Icon(
-                  icon,
-                  size: 20,
-                  color: context.colors.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Comes in from a little below with the one settling curve (at once with
-/// reduce motion): each new line of the scene.
-class _ComeIn extends StatelessWidget {
-  const _ComeIn({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    if (context.reduceMotion) return child;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: AppMotion.enter,
-      curve: AppMotion.settle,
-      builder: (context, t, child) => Opacity(
-        opacity: t.clamp(0.0, 1.0),
-        child: Transform.translate(
-          offset: Offset(0, 12 * (1 - t)),
-          child: child,
-        ),
-      ),
-      child: child,
-    );
-  }
-}
-
-/// A ring of light that leaves the orb once, when the learner says their
-/// take fits ("Passt") (never with reduce motion: nothing then).
-class _RingOfLight extends StatelessWidget {
-  const _RingOfLight({required this.light, required this.child});
-
-  final Animation<double> light;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    if (context.reduceMotion) return child;
-    final color = context.tutorColors.success;
-    return AnimatedBuilder(
-      animation: light,
-      child: child,
-      builder: (context, child) {
-        final t = light.value;
-        final on = light.isAnimating && t < 1;
-        return Stack(
-          alignment: Alignment.center,
-          clipBehavior: Clip.none,
-          children: [
-            if (on)
-              IgnorePointer(
-                child: Container(
-                  width: OrbSize.diameter * (1 + 0.6 * t),
-                  height: OrbSize.diameter * (1 + 0.6 * t),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: color.withValues(alpha: 0.6 * (1 - t)),
-                      width: 1.5,
-                    ),
-                  ),
-                ),
-              ),
-            child!,
-          ],
-        );
-      },
     );
   }
 }

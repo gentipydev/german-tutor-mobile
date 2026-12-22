@@ -12,6 +12,7 @@ import '../course/minutes_marks.dart';
 import '../course/minutes_reminder.dart';
 import '../course/probe.dart';
 import '../course/probe_audio.dart';
+import '../course/say_again.dart';
 import '../course/station.dart';
 import '../course/sprechzeit.dart';
 import '../course/course_desk.dart';
@@ -20,6 +21,7 @@ import '../course/level_check.dart';
 import '../course/personal_order.dart';
 import '../course/practice_time.dart';
 import '../course/today.dart';
+import '../course/unit_sound.dart';
 import '../course/course_switches.dart';
 import '../cheatsheet/cheat_sheet_setup.dart';
 import '../cheatsheet/level_cheat_sheet.dart';
@@ -44,6 +46,7 @@ import '../topics/topic_store.dart';
 import '../screens/grammar_screen.dart';
 import '../screens/level_check_screen.dart';
 import '../screens/probe_screen.dart';
+import '../screens/say_again_screen.dart';
 import '../screens/review_screen.dart';
 import '../screens/live_tutor_screen.dart';
 import '../screens/mic_screen.dart';
@@ -249,6 +252,7 @@ class GateHooks {
     this.today = const RulesToday(),
     this.courseStateFor,
     this.reminders,
+    this.sayAgainFor,
   });
 
   final GateAuth? auth;
@@ -299,6 +303,9 @@ class GateHooks {
   /// Where the reminder that the minutes are back is set (tests: a
   /// stand-in); null: the phone's notifications.
   final Reminders? reminders;
+
+  /// The sentences to say again after a call (tests); null: the backend's.
+  final SayAgainSource Function(String ownerId)? sayAgainFor;
 }
 
 class _AuthGateState extends State<AuthGate> {
@@ -440,6 +447,9 @@ class _AuthGateState extends State<AuthGate> {
 
   /// Probe shows: a unit's dialogue spoken with the tutor (the course).
   ProbeScript? _probe;
+
+  /// "Noch einmal sagen" shows: a conversation's sentences, right after it.
+  SayAgainRound? _sayAgain;
 
   /// The course's page beside Themen the menu led to (Wiederholen,
   /// Grammatik, the Stufen-Check); null: none.
@@ -787,6 +797,56 @@ class _AuthGateState extends State<AuthGate> {
     return _notebookOf(user).read(id);
   }
 
+  /// The sentences of [user]'s conversations; null: no backend to ask.
+  SayAgainDesk? _sayAgainDesk(String user) {
+    final source =
+        widget.hooks.sayAgainFor?.call(user) ??
+        switch (widget.data?.api) {
+          final api? => SayAgainApi(
+            api,
+            guard: () => _auth.session?.user.id == user,
+          ),
+          null => null,
+        };
+    if (source == null) return null;
+    return SayAgainDesk(source, phoneSpeaks: () => UnitSound.current.canSay);
+  }
+
+  Future<SayAgainRound?> _roundOf(
+    String talk, {
+    required bool Function() wanted,
+  }) async {
+    final user = _auth.session?.user.id;
+    if (_leaving || user == null || !mounted) return null;
+    return _sayAgainDesk(user)?.roundOf(talk, wanted: wanted);
+  }
+
+  /// The tutor page has cleared itself away: the sentences take the tutor on.
+  bool _openSayAgain(SayAgainRound round) {
+    if (_leaving || _auth.session == null || !mounted) return false;
+    setState(() {
+      _sayAgain = round;
+      _handOver = true;
+    });
+    _endHandOver();
+    return true;
+  }
+
+  /// They are said, or left: back to the tutor page.
+  void _closeSayAgain() {
+    if (_sayAgain == null || !mounted) return;
+    setState(() {
+      _sayAgain = null;
+      _handOver = true;
+    });
+    _endHandOver();
+  }
+
+  void _sentencePractised(String talk, int ord) {
+    final user = _auth.session?.user.id;
+    if (user != null) unawaited(_sayAgainDesk(user)?.practised(talk, ord));
+  }
+
   /// The notebook has cleared itself away: back to the tutor page.
   void _closeNotebook() {
     if (!_notebook || !mounted) return;
@@ -801,6 +861,7 @@ class _AuthGateState extends State<AuthGate> {
   /// sees this one's. Disposed once a page still fading out with it is gone.
   void _dropNotebook() {
     _notebook = false;
+    _sayAgain = null;
     final store = _notebookStore;
     _notebookStore = null;
     if (store != null) Timer(_storeGone, store.dispose);
@@ -1719,6 +1780,21 @@ class _AuthGateState extends State<AuthGate> {
               onDone: _closeProbe,
             ),
           );
+        } else if (_sayAgain != null && session != null && !_leaving) {
+          final round = _sayAgain!;
+          page = CountsPractice(
+            key: ValueKey('say-again-${round.talk}'),
+            onSeconds: _course ? _practised : null,
+            child: SayAgainScreen(
+              presence: _nico,
+              round: round,
+              help: _level == CefrLevel.a0 || _level == CefrLevel.a1,
+              recorder: widget.hooks.takes,
+              player: widget.hooks.takePlayer,
+              onPractised: (ord) => _sentencePractised(round.talk, ord),
+              onDone: _closeSayAgain,
+            ),
+          );
         } else if (_place != null && session != null && !_leaving) {
           page = _placePage(
             _place!,
@@ -1805,6 +1881,8 @@ class _AuthGateState extends State<AuthGate> {
             onCallRecord: _learners.callRecord,
             onConversation: _conversation,
             onOpenConversation: _openNotebook,
+            sayAgain: _roundOf,
+            onSayAgain: _openSayAgain,
             onCallEnded: _callEnded,
             // (The list: the unit's new mark, and what comes next.)
             onBackToTopics: _openTopics,

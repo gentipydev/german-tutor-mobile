@@ -10,6 +10,7 @@ import '../course/allowance.dart';
 import '../course/course_desk.dart';
 import '../course/minutes_marks.dart';
 import '../course/minutes_reminder.dart';
+import '../course/say_again.dart' show SayAgainRound;
 import '../course/sprechzeit.dart';
 import '../course/today.dart';
 import '../live/expression_director.dart';
@@ -156,7 +157,20 @@ class LiveTutorScreen extends StatefulWidget {
     this.minutes,
     this.reminder,
     this.lineVoice,
+    this.sayAgain,
+    this.onSayAgain,
   });
+
+  /// The sentences of the conversation that just ended, ready to be said
+  /// again (`SayAgainDesk.roundOf`); null: none are offered.
+  final Future<SayAgainRound?> Function(
+    String id, {
+    required bool Function() wanted,
+  })?
+  sayAgain;
+
+  /// Leads to them; false if it can't open now.
+  final bool Function(SayAgainRound round)? onSayAgain;
 
   /// Whether the learner lets their voice go to OpenAI (`VoiceConsent`), read
   /// each time a conversation is to start: without it a card asks them first
@@ -574,6 +588,9 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
 
   /// The conversation's card has stopped waiting for its notes.
   bool _talkLate = false;
+
+  /// The conversation's sentences to say again, once they can be heard.
+  SayAgainRound? _round;
   int _recapCall = 0;
 
   /// When a free conversation's card asks for it: the review takes ten to
@@ -869,13 +886,15 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     final read = widget.onCallRecord;
     if (read == null) return;
     final call = ++_recapCall;
-    for (final wait in const [700, 2000, 5000, 20000]) {
+    for (final wait in const [700, 2000, 5000, 5000, 6000, 9000]) {
       await Future<void>.delayed(Duration(milliseconds: wait));
       if (!mounted || call != _recapCall || _recapFor?.id != id) return;
       final record = await read(id);
       if (!mounted || call != _recapCall) return;
       if (record != null) setState(() => _record = record);
-      if (record != null && record.ended && record.recapDe != null) return;
+      if (record != null && record.ended && record.recapDe != null) {
+        return _readRound(id, call);
+      }
     }
   }
 
@@ -893,12 +912,27 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       if (talk != null) {
         final worth = talk.longEnough && talk.status != ReviewStatus.none;
         if (worth || _talk != null) setState(() => _talk = talk);
+        if (talk.status == ReviewStatus.done && worth) {
+          return _readRound(id, call);
+        }
         if (talk.status != ReviewStatus.reviewing) return;
       } else if (_talk == null && i >= 2) {
         return; // nothing was said, or no network: no card out of the blue
       }
     }
     setState(() => _talkLate = true);
+  }
+
+  /// The review is written: its sentences, once the tutor has read them out,
+  /// for the card's "Noch einmal sagen". Not looked for any longer once the
+  /// card is closed or the page left.
+  Future<void> _readRound(String id, int call) async {
+    if (widget.onSayAgain == null) return;
+    bool wanted() => mounted && call == _recapCall && !_exiting;
+    final round = await widget.sayAgain?.call(id, wanted: wanted);
+    if (round != null && mounted && call == _recapCall) {
+      setState(() => _round = round);
+    }
   }
 
   /// The recap card is up, over the orb and the last words.
@@ -940,6 +974,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       _record = null;
       _talk = null;
       _talkLate = false;
+      _round = null;
     });
   }
 
@@ -974,6 +1009,12 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
         } else if (widget.onOpenConversation case final open?) {
           unawaited(_leaveFor(() => open(recap.id)));
         }
+      },
+      onSayAgain: switch ((_round, widget.onSayAgain)) {
+        (final round?, final open?) => () => unawaited(
+          _leaveFor(() => open(round)),
+        ),
+        _ => null,
       },
       onClose: _closeRecap,
     );

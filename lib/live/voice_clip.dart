@@ -170,6 +170,7 @@ class VoiceClip {
   final VisemeTrack? track;
 
   AudioPlayer? _player;
+  Source? _source;
   List<VoiceFrame> _frames = const [];
   final _visemes = VisemeEstimator();
   CueSheet? _cues;
@@ -184,21 +185,31 @@ class VoiceClip {
   bool _disposed = false;
   int _run = 0;
 
+  /// The clip's frames, and where the player finds its sound: this one's are
+  /// in the app. (A sentence of the learner's in the tutor's voice brings its
+  /// own: `SentenceClip`.)
+  @protected
+  Future<(List<VoiceFrame>, Source)> open() async {
+    final data = await rootBundle.load('assets/${FramesFile.pathOf(asset)}');
+    final frames = FramesFile.decode(
+      data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+    ).voice;
+    if (frames == null) throw FormatException('$asset has no voice frames');
+    return (frames, AssetSource(asset));
+  }
+
   /// Reads the clip's frames and readies the player. False if it can't
   /// play.
   Future<bool> load() async {
     try {
-      final data = await rootBundle.load('assets/${FramesFile.pathOf(asset)}');
-      final frames = FramesFile.decode(
-        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-      ).voice;
-      if (frames == null) throw FormatException('$asset has no voice frames');
+      final (frames, source) = await open();
       if (_disposed) return false;
       _frames = frames;
+      _source = source;
       final player = _player = AudioPlayer();
       await player.setAudioContext(audioContext);
       await player.setReleaseMode(ReleaseMode.stop);
-      await player.setSource(AssetSource(asset));
+      await player.setSource(source);
       return !_disposed;
     } catch (e, s) {
       debugPrint('VoiceClip: loading $asset failed: $e\n$s');
@@ -233,7 +244,7 @@ class VoiceClip {
         await player.setVolume(1);
         if (restartsAfresh) {
           await player.release();
-          await player.setSource(AssetSource(asset));
+          await player.setSource(_source!);
           // Stopped, played again or gone while it got ready: not ours.
           if (run != _run || _disposed) return;
           // Counted from now, as on a first play: the player was only just
