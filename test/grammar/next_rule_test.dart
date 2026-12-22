@@ -52,7 +52,7 @@ void main() {
 
   group('the path', () {
     test('has every card once, each after the rules it needs', () {
-      expect(path.steps, hasLength(36));
+      expect(path.steps, hasLength(42));
       expect(
         {for (final s in path.steps) s.pattern},
         {for (final c in cards.cards) c.key},
@@ -65,7 +65,7 @@ void main() {
       expect(path['case.pronoun']!.unit, 'arzt');
       expect(path['case.pronoun']!.station, isTrue);
       expect(path['nothing.here'], isNull);
-      expect(path.placeOf('nothing.here'), 36);
+      expect(path.placeOf('nothing.here'), 42);
     });
 
     test('what can\'t be read is passed over', () {
@@ -90,10 +90,18 @@ void main() {
   });
 
   group('the next rule', () {
-    test('a beginner starts with "sein und haben", then der, die, das', () {
-      expect(rules(a0).next!.key, 'conjugation.sein_haben');
+    test('a beginner starts with "ich, er, wir", then "sein und haben", then '
+        'der, die, das', () {
+      expect(rules(a0).next!.key, 'pronoun.subject');
       expect(
-        rules(a0, done: {'conjugation.sein_haben'}).next!.key,
+        rules(a0, done: {'pronoun.subject'}).next!.key,
+        'conjugation.sein_haben',
+      );
+      expect(
+        rules(
+          a0,
+          done: {'pronoun.subject', 'conjugation.sein_haben'},
+        ).next!.key,
         'gender.noun',
       );
     });

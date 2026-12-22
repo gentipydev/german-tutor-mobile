@@ -1,5 +1,5 @@
 {
- "version": "4a9792f81b5b8d71",
+ "version": "b84b006296fac482",
  "cards": [
   {
    "key": "conjugation.sein_haben",
@@ -110,8 +110,8 @@
    "rev": 1,
    "level": "A0",
    "title_de": "wer, was, wo, wann?",
-   "rule_de": "Eine W-Frage beginnt mit dem Fragewort: wer fragt nach der Person, was nach der Sache, wo nach dem Ort, wohin nach dem Ziel, wann nach der Zeit, wie nach der Art.",
-   "rule_en": "A W-question starts with its question word: wer asks for a person, was for a thing, wo for a place, wohin for a destination, wann for a time, wie for how.",
+   "rule_de": "Das Fragewort steht am Anfang. Person: wer, wen, wem. Sache: was. Ort: wo, wohin, woher. Zeit: wann, wie lange, wie oft. Grund: warum. Menge: wie viel, wie viele. Name, Alter, Art und Weise: wie.",
+   "rule_en": "The question word comes first. Person: wer, wen, wem. Thing: was. Place: wo, wohin, woher. Time: wann, wie lange, wie oft. Reason: warum. Amount: wie viel, wie viele. Name, age, manner: wie.",
    "examples": [
     {
      "de": "Wo wohnst du? In Berlin.",
@@ -204,6 +204,111 @@
      "note": null,
      "skill": null,
      "id": "grammar.question.word.gap.4",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    }
+   ]
+  },
+  {
+   "key": "pronoun.subject",
+   "rev": 1,
+   "level": "A0",
+   "title_de": "ich, er, wir …",
+   "rule_de": "Pronomen stehen für Personen und Dinge. Aus „der“ wird „er“, aus „die“ wird „sie“, aus „das“ wird „es“. Zu Freunden, Familie und Kindern sagt man du und ihr, sonst Sie: Kommen Sie?",
+   "rule_en": "Pronouns stand for people and things. der becomes er, die becomes sie, das becomes es. Use du and ihr for friends, family and children, Sie for everybody else: Kommen Sie?",
+   "examples": [
+    {
+     "de": "Das ist Anna. Sie kommt aus Wien.",
+     "en": "This is Anna. She's from Vienna.",
+     "motion": "light",
+     "focus": [
+      "Anna",
+      "Sie"
+     ],
+     "from": null,
+     "id": "grammar.pronoun.subject.grammar.example.1",
+     "type": "grammar.example",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "de": "Max und ich sind Freunde. Wir lernen Deutsch.",
+     "en": "Max and I are friends. We're learning German.",
+     "motion": "light",
+     "focus": [
+      "Max",
+      "ich",
+      "Wir"
+     ],
+     "from": null,
+     "id": "grammar.pronoun.subject.grammar.example.2",
+     "type": "grammar.example",
+     "v": 1,
+     "rev": 1
+    }
+   ],
+   "exercises": [
+    {
+     "kind": "gap",
+     "sentence": "Das ist Tom. ___ kommt aus Berlin.",
+     "options": [
+      "Er",
+      "Sie",
+      "Es"
+     ],
+     "en": "This is Tom. He's from Berlin.",
+     "note": null,
+     "skill": null,
+     "id": "grammar.pronoun.subject.gap.1",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Anna und Tom sind hier. ___ haben Zeit.",
+     "options": [
+      "Sie",
+      "Er",
+      "Ihr"
+     ],
+     "en": "Anna and Tom are here. They have time.",
+     "note": null,
+     "skill": null,
+     "id": "grammar.pronoun.subject.gap.2",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "___ bin müde.",
+     "options": [
+      "Ich",
+      "Du",
+      "Er"
+     ],
+     "en": "I'm tired.",
+     "note": null,
+     "skill": null,
+     "id": "grammar.pronoun.subject.gap.3",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Wo ist der Schlüssel? ___ ist hier.",
+     "options": [
+      "Er",
+      "Sie",
+      "Es"
+     ],
+     "en": "Where's the key? It's here.",
+     "note": null,
+     "skill": null,
+     "id": "grammar.pronoun.subject.gap.4",
      "type": "gap",
      "v": 1,
      "rev": 1
@@ -2501,6 +2606,428 @@
    ]
   },
   {
+   "key": "negation.nicht_position",
+   "rev": 1,
+   "level": "A1",
+   "title_de": "Wo steht „nicht“?",
+   "rule_de": "„nicht“ steht meist am Ende: Ich arbeite heute nicht. Es steht aber vor Adjektiven, vor dem zweiten Verb und meist vor Präpositionen: Das ist nicht gut. Ich kann nicht kommen. Er ist nicht in Wien.",
+   "rule_en": "nicht usually comes at the end: Ich arbeite heute nicht. But it goes before adjectives, before the second verb and usually before prepositions: Das ist nicht gut. Ich kann nicht kommen. Er ist nicht in Wien.",
+   "examples": [
+    {
+     "de": "Ich verstehe das nicht.",
+     "en": "I don't understand that.",
+     "motion": "light",
+     "focus": [
+      "nicht"
+     ],
+     "from": null,
+     "id": "grammar.negation.nicht_position.grammar.example.1",
+     "type": "grammar.example",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "de": "Das Essen ist nicht teuer.",
+     "en": "The food isn't expensive.",
+     "motion": "light",
+     "focus": [
+      "nicht",
+      "teuer"
+     ],
+     "from": null,
+     "id": "grammar.negation.nicht_position.grammar.example.2",
+     "type": "grammar.example",
+     "v": 1,
+     "rev": 1
+    }
+   ],
+   "exercises": [
+    {
+     "kind": "choice",
+     "prompt": "Was ist richtig?",
+     "sentence": null,
+     "options": [
+      "Ich komme heute nicht.",
+      "Ich nicht komme heute.",
+      "Ich heute nicht komme."
+     ],
+     "note": null,
+     "en": "I'm not coming today.",
+     "skill": null,
+     "id": "grammar.negation.nicht_position.choice.1",
+     "type": "choice",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "choice",
+     "prompt": "Was ist richtig?",
+     "sentence": null,
+     "options": [
+      "Das Zimmer ist nicht groß.",
+      "Das Zimmer ist groß nicht.",
+      "Das Zimmer nicht ist groß."
+     ],
+     "note": null,
+     "en": "The room isn't big.",
+     "skill": null,
+     "id": "grammar.negation.nicht_position.choice.2",
+     "type": "choice",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "build",
+     "sentence": "Er ___ ___ ___.",
+     "tiles": [
+      "kann",
+      "nicht",
+      "schwimmen"
+     ],
+     "en": "He can't swim.",
+     "note": null,
+     "skill": null,
+     "id": "grammar.negation.nicht_position.build.1",
+     "type": "build",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "build",
+     "sentence": "Wir ___ ___ ___ ___.",
+     "tiles": [
+      "fahren",
+      "nicht",
+      "nach",
+      "Berlin"
+     ],
+     "en": "We're not going to Berlin.",
+     "note": null,
+     "skill": null,
+     "id": "grammar.negation.nicht_position.build.2",
+     "type": "build",
+     "v": 1,
+     "rev": 1
+    }
+   ]
+  },
+  {
+   "key": "phrase.es_gibt",
+   "rev": 1,
+   "level": "A1",
+   "title_de": "es gibt",
+   "rule_de": "„Es gibt“ sagt, was da ist. Die Form bleibt auch im Plural gleich: Es gibt einen Park, es gibt zwei Parks. Danach steht der Akkusativ. Verneint: Es gibt keinen Park.",
+   "rule_en": "Es gibt says what is there. It stays the same in the plural: Es gibt einen Park, es gibt zwei Parks. The accusative follows. Negated: Es gibt keinen Park.",
+   "examples": [
+    {
+     "de": "Es gibt hier einen Supermarkt.",
+     "en": "There's a supermarket here.",
+     "motion": "light",
+     "focus": [
+      "Es",
+      "gibt",
+      "ein[en]"
+     ],
+     "from": null,
+     "id": "grammar.phrase.es_gibt.grammar.example.1",
+     "type": "grammar.example",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "de": "Gibt es heute Kuchen?",
+     "en": "Is there cake today?",
+     "motion": "light",
+     "focus": [
+      "Gibt",
+      "es"
+     ],
+     "from": null,
+     "id": "grammar.phrase.es_gibt.grammar.example.2",
+     "type": "grammar.example",
+     "v": 1,
+     "rev": 1
+    }
+   ],
+   "exercises": [
+    {
+     "kind": "gap",
+     "sentence": "In der Stadt ___ es einen Markt.",
+     "options": [
+      "gibt",
+      "ist",
+      "geben"
+     ],
+     "en": "There's a market in town.",
+     "note": null,
+     "skill": null,
+     "id": "grammar.phrase.es_gibt.gap.1",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Hier gibt es ___ Bäcker.",
+     "options": [
+      "einen",
+      "ein",
+      "einem"
+     ],
+     "en": "There's a baker's here.",
+     "note": null,
+     "skill": null,
+     "id": "grammar.phrase.es_gibt.gap.2",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Heute gibt es ___ Suppe.",
+     "options": [
+      "keine",
+      "nicht",
+      "keiner"
+     ],
+     "en": "There's no soup today.",
+     "note": null,
+     "skill": null,
+     "id": "grammar.phrase.es_gibt.gap.3",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "build",
+     "sentence": "Wo ___ ___ ___ ___?",
+     "tiles": [
+      "gibt",
+      "es",
+      "eine",
+      "Apotheke"
+     ],
+     "en": "Where can I find a chemist's?",
+     "note": null,
+     "skill": null,
+     "id": "grammar.phrase.es_gibt.build.1",
+     "type": "build",
+     "v": 1,
+     "rev": 1
+    }
+   ]
+  },
+  {
+   "key": "phrase.polite_request",
+   "rev": 1,
+   "level": "A1",
+   "title_de": "Höflich bitten: ich hätte gern",
+   "rule_de": "So bittet man höflich: Ich hätte gern einen Tee. Ich möchte zahlen. Könnten Sie mir helfen? „Ich will“ klingt nicht höflich. Nach „hätte gern“ steht der Akkusativ.",
+   "rule_en": "To ask politely: Ich hätte gern einen Tee. Ich möchte zahlen. Könnten Sie mir helfen? Ich will doesn't sound polite. After hätte gern comes the accusative.",
+   "examples": [
+    {
+     "de": "Ich hätte gern zwei Brötchen.",
+     "en": "I'd like two rolls.",
+     "motion": "light",
+     "focus": [
+      "hätte",
+      "gern"
+     ],
+     "from": null,
+     "id": "grammar.phrase.polite_request.grammar.example.1",
+     "type": "grammar.example",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "de": "Könnten Sie mir bitte helfen?",
+     "en": "Could you help me, please?",
+     "motion": "light",
+     "focus": [
+      "Könnten",
+      "bitte"
+     ],
+     "from": null,
+     "id": "grammar.phrase.polite_request.grammar.example.2",
+     "type": "grammar.example",
+     "v": 1,
+     "rev": 1
+    }
+   ],
+   "exercises": [
+    {
+     "kind": "gap",
+     "sentence": "Ich ___ gern ein Brot, bitte.",
+     "options": [
+      "hätte",
+      "habe",
+      "hatte"
+     ],
+     "en": "I'd like a loaf of bread, please.",
+     "note": null,
+     "skill": null,
+     "id": "grammar.phrase.polite_request.gap.1",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "___ Sie mir bitte helfen?",
+     "options": [
+      "Könnten",
+      "Konnten",
+      "Könnte"
+     ],
+     "en": "Could you help me, please?",
+     "note": null,
+     "skill": null,
+     "id": "grammar.phrase.polite_request.gap.2",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "choice",
+     "prompt": "Was klingt höflich?",
+     "sentence": null,
+     "options": [
+      "Ich hätte gern einen Tee.",
+      "Ich will einen Tee.",
+      "Einen Tee!"
+     ],
+     "note": null,
+     "en": "I'd like a tea.",
+     "skill": null,
+     "id": "grammar.phrase.polite_request.choice.1",
+     "type": "choice",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "build",
+     "sentence": "Könnten ___ ___ ___?",
+     "tiles": [
+      "Sie",
+      "mir",
+      "helfen"
+     ],
+     "en": "Could you help me?",
+     "note": null,
+     "skill": null,
+     "id": "grammar.phrase.polite_request.build.1",
+     "type": "build",
+     "v": 1,
+     "rev": 1
+    }
+   ]
+  },
+  {
+   "key": "time.clock_date",
+   "rev": 1,
+   "level": "A1",
+   "title_de": "Uhrzeit und Datum",
+   "rule_de": "7:30 Uhr: halb acht. 8:15 Uhr: Viertel nach acht. Uhrzeit mit um: um acht Uhr. Datum mit am: am dritten Mai. Bis 19 mit -ten, ab 20 mit -sten: am zwanzigsten Mai. Aber: Heute ist der dritte Mai.",
+   "rule_en": "7:30: halb acht. 8:15: Viertel nach acht. Times take um: um acht Uhr. Dates take am: am dritten Mai. Up to 19 with -ten, from 20 on with -sten: am zwanzigsten Mai. But: Heute ist der dritte Mai.",
+   "examples": [
+    {
+     "de": "Der Film beginnt um halb acht.",
+     "en": "The film starts at half past seven.",
+     "motion": "light",
+     "focus": [
+      "um",
+      "halb",
+      "acht"
+     ],
+     "from": null,
+     "id": "grammar.time.clock_date.grammar.example.1",
+     "type": "grammar.example",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "de": "Ich habe am dritten Mai Geburtstag.",
+     "en": "My birthday is on the third of May.",
+     "motion": "light",
+     "focus": [
+      "am",
+      "dritt[en]"
+     ],
+     "from": null,
+     "id": "grammar.time.clock_date.grammar.example.2",
+     "type": "grammar.example",
+     "v": 1,
+     "rev": 1
+    }
+   ],
+   "exercises": [
+    {
+     "kind": "gap",
+     "sentence": "7:30 Uhr: Es ist halb ___.",
+     "options": [
+      "acht",
+      "sieben",
+      "neun"
+     ],
+     "en": "7:30: It's half past seven.",
+     "note": null,
+     "skill": null,
+     "id": "grammar.time.clock_date.gap.1",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "8:15 Uhr: Es ist Viertel ___ acht.",
+     "options": [
+      "nach",
+      "vor",
+      "um"
+     ],
+     "en": "8:15: It's a quarter past eight.",
+     "note": null,
+     "skill": null,
+     "id": "grammar.time.clock_date.gap.2",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Der Kurs beginnt ___ neun Uhr.",
+     "options": [
+      "um",
+      "am",
+      "im"
+     ],
+     "en": "The course starts at nine o'clock.",
+     "note": null,
+     "skill": null,
+     "id": "grammar.time.clock_date.gap.3",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Mein Geburtstag ist am ___ Mai.",
+     "options": [
+      "dritten",
+      "dritte",
+      "drei"
+     ],
+     "en": "My birthday is on the third of May.",
+     "note": null,
+     "skill": null,
+     "id": "grammar.time.clock_date.gap.4",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    }
+   ]
+  },
+  {
    "key": "word_order.verb_final",
    "rev": 1,
    "level": "A2",
@@ -2822,8 +3349,8 @@
    "rev": 1,
    "level": "A2",
    "title_de": "mich oder mir?",
-   "rule_de": "Akkusativ: mich, dich, ihn. Dativ: mir, dir, ihm. Das Verb oder die Präposition entscheidet: Er sieht mich. Er hilft mir.",
-   "rule_en": "Accusative: mich, dich, ihn. Dative: mir, dir, ihm. The verb or the preposition decides: Er sieht mich. Er hilft mir.",
+   "rule_de": "Akkusativ (wen? was?): mich, dich, ihn, sie, es, uns, euch, sie. Dativ (wem?): mir, dir, ihm, ihr, ihm, uns, euch, ihnen. Höflich: Sie, Ihnen. Das Verb oder die Präposition entscheidet.",
+   "rule_en": "Accusative: mich, dich, ihn, sie, es, uns, euch, sie. Dative: mir, dir, ihm, ihr, ihm, uns, euch, ihnen. Polite: Sie, Ihnen. The verb or the preposition decides.",
    "examples": [
     {
      "de": "Er ruft mich an.",
@@ -3740,6 +4267,112 @@
      "skill": null,
      "id": "grammar.comparison.form.gap.4",
      "type": "gap",
+     "v": 1,
+     "rev": 1
+    }
+   ]
+  },
+  {
+   "key": "connector.adverb",
+   "rev": 1,
+   "level": "A2",
+   "title_de": "deshalb und trotzdem",
+   "rule_de": "„deshalb“ nennt die Folge, „trotzdem“ das, was man nicht erwartet. Das Verb kommt gleich danach: Es regnet, deshalb bleibe ich hier. Es regnet, trotzdem gehe ich spazieren.",
+   "rule_en": "deshalb names the result, trotzdem what you wouldn't expect. The verb comes right after: Es regnet, deshalb bleibe ich hier. Es regnet, trotzdem gehe ich spazieren.",
+   "examples": [
+    {
+     "de": "Ich bin müde, deshalb gehe ich ins Bett.",
+     "en": "I'm tired, so I'm going to bed.",
+     "motion": "light",
+     "focus": [
+      "deshalb",
+      "gehe"
+     ],
+     "from": null,
+     "id": "grammar.connector.adverb.grammar.example.1",
+     "type": "grammar.example",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "de": "Das Auto ist alt, trotzdem fährt es gut.",
+     "en": "The car is old, but it still runs well.",
+     "motion": "light",
+     "focus": [
+      "trotzdem",
+      "fährt"
+     ],
+     "from": null,
+     "id": "grammar.connector.adverb.grammar.example.2",
+     "type": "grammar.example",
+     "v": 1,
+     "rev": 1
+    }
+   ],
+   "exercises": [
+    {
+     "kind": "gap",
+     "sentence": "Ich habe keine Zeit, ___ komme ich nicht.",
+     "options": [
+      "deshalb",
+      "weil",
+      "denn"
+     ],
+     "en": "I have no time, so I'm not coming.",
+     "note": null,
+     "skill": null,
+     "id": "grammar.connector.adverb.gap.1",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Der Film ist lang, ___ ist er gut.",
+     "options": [
+      "trotzdem",
+      "obwohl",
+      "aber"
+     ],
+     "en": "The film is long, but it's still good.",
+     "note": null,
+     "skill": null,
+     "id": "grammar.connector.adverb.gap.2",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "build",
+     "sentence": "Es ist kalt, deshalb ___ ___ ___ ___.",
+     "tiles": [
+      "trage",
+      "ich",
+      "einen",
+      "Mantel"
+     ],
+     "en": "It's cold, so I'm wearing a coat.",
+     "note": null,
+     "skill": null,
+     "id": "grammar.connector.adverb.build.1",
+     "type": "build",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "choice",
+     "prompt": "Was ist richtig?",
+     "sentence": null,
+     "options": [
+      "Er ist krank, trotzdem arbeitet er heute.",
+      "Er ist krank, trotzdem er arbeitet heute.",
+      "Er ist krank, er trotzdem arbeitet heute."
+     ],
+     "note": null,
+     "en": "He's ill, but he's working today anyway.",
+     "skill": null,
+     "id": "grammar.connector.adverb.choice.1",
+     "type": "choice",
      "v": 1,
      "rev": 1
     }

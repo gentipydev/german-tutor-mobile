@@ -186,7 +186,8 @@ void main() {
     });
   }
 
-  test('there are drafts to read', () {
-    expect(files, isNotEmpty);
+  // (None may be waiting: then the folder still says how to add one.)
+  test('the drafts are read from their folder', () {
+    expect(File('${_folder.path}/README.md').existsSync(), isTrue);
   }, skip: skipped);
 }

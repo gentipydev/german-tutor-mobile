@@ -252,9 +252,9 @@ void main() {
         'a beginner has what is practised at A0; with English', (tester) async {
       await open(tester, level: CefrLevel.a0);
       expect(find.text(GrammarScreen.subtitleEn), findsOneWidget);
-      // (Three: the sample delivery has an A1 rule with exercises for A0.)
-      expect(await levels(tester), unorderedEquals(['A0', 'A0', 'A1']));
-      for (final (level, count) in [(CefrLevel.a1, 22), (CefrLevel.a2, 12)]) {
+      // (Four: the sample delivery has an A1 rule with exercises for A0.)
+      expect(await levels(tester), unorderedEquals(['A0', 'A0', 'A0', 'A1']));
+      for (final (level, count) in [(CefrLevel.a1, 26), (CefrLevel.a2, 13)]) {
         await tester.pumpWidget(const SizedBox());
         await open(tester, level: level);
         expect(await levels(tester), List.filled(count, level.code));

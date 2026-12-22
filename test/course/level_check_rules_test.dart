@@ -63,8 +63,8 @@ void main() {
 
   group('the draw', () {
     for (final (level, many) in const [
-      (TopicLevel.a0, 5),
-      (TopicLevel.a1, 14),
+      (TopicLevel.a0, 6),
+      (TopicLevel.a1, 16),
       (TopicLevel.a2, 10),
     ]) {
       test('${level.code}: every core rule once, three at least of words and '
@@ -218,7 +218,7 @@ void main() {
     testWidgets('says what it asks and how long it takes; every answer counts '
         'for its rule', (tester) async {
       await open(tester);
-      expect(find.text(LevelCheckScreen.introWithRules(13, 3)), findsOneWidget);
+      expect(find.text(LevelCheckScreen.introWithRules(14, 3)), findsOneWidget);
       await go(tester, wrong: (_) => false);
       expect(log, [true]);
       expect(find.text('Geschafft: A0!'), findsOneWidget);

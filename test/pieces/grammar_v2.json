@@ -1,5 +1,5 @@
 {
- "version": "08a4c02927e9150c",
+ "version": "b95ae530d8cc6ef1",
  "cards": [
   {
    "key": "conjugation.sein_haben",
@@ -480,8 +480,8 @@
    "rev": 1,
    "level": "A0",
    "title_de": "wer, was, wo, wann?",
-   "rule_de": "Eine W-Frage beginnt mit dem Fragewort: wer fragt nach der Person, was nach der Sache, wo nach dem Ort, wohin nach dem Ziel, wann nach der Zeit, wie nach der Art.",
-   "rule_en": "A W-question starts with its question word: wer asks for a person, was for a thing, wo for a place, wohin for a destination, wann for a time, wie for how.",
+   "rule_de": "Das Fragewort steht am Anfang. Person: wer, wen, wem. Sache: was. Ort: wo, wohin, woher. Zeit: wann, wie lange, wie oft. Grund: warum. Menge: wie viel, wie viele. Name, Alter, Art und Weise: wie.",
+   "rule_en": "The question word comes first. Person: wer, wen, wem. Thing: was. Place: wo, wohin, woher. Time: wann, wie lange, wie oft. Reason: warum. Amount: wie viel, wie viele. Name, age, manner: wie.",
    "examples": [
     {
      "de": "Wo wohnst du? In Berlin.",
@@ -793,9 +793,526 @@
         "id": "t"
        }
       ]
+     },
+     {
+      "en": "Why is Anna going to Berlin today?",
+      "chip": "Warum?",
+      "show": {
+       "de": "warum: der Grund",
+       "en": "warum: the reason",
+       "sign": "light",
+       "words": [
+        {
+         "at": 0,
+         "word": "Warum"
+        }
+       ]
+      },
+      "words": [
+       {
+        "t": "Warum",
+        "id": "w"
+       },
+       {
+        "t": "fährt",
+        "id": "v"
+       },
+       {
+        "t": "Anna",
+        "id": "s"
+       },
+       {
+        "t": "heute",
+        "id": "t"
+       },
+       {
+        "t": "nach",
+        "id": "n"
+       },
+       {
+        "t": "Berlin?",
+        "id": "o"
+       }
+      ]
+     },
+     {
+      "en": "How often does Anna go to Berlin?",
+      "chip": "Wie oft?",
+      "show": {
+       "de": "wie oft: einmal, zweimal …",
+       "en": "wie oft: once, twice …",
+       "sign": "light",
+       "words": [
+        {
+         "at": 0,
+         "word": "Wie"
+        },
+        {
+         "at": 1,
+         "word": "oft"
+        }
+       ]
+      },
+      "words": [
+       {
+        "t": "Wie",
+        "id": "w"
+       },
+       {
+        "t": "oft",
+        "id": "f"
+       },
+       {
+        "t": "fährt",
+        "id": "v"
+       },
+       {
+        "t": "Anna",
+        "id": "s"
+       },
+       {
+        "t": "nach",
+        "id": "n"
+       },
+       {
+        "t": "Berlin?",
+        "id": "o"
+       }
+      ]
      }
     ],
     "id": "grammar.question.word.grammar.scene.1",
+    "type": "grammar.scene",
+    "v": 1,
+    "rev": 1
+   },
+   "practice": []
+  },
+  {
+   "key": "pronoun.subject",
+   "rev": 1,
+   "level": "A0",
+   "title_de": "ich, er, wir …",
+   "rule_de": "Pronomen stehen für Personen und Dinge. Aus „der“ wird „er“, aus „die“ wird „sie“, aus „das“ wird „es“. Zu Freunden, Familie und Kindern sagt man du und ihr, sonst Sie: Kommen Sie?",
+   "rule_en": "Pronouns stand for people and things. der becomes er, die becomes sie, das becomes es. Use du and ihr for friends, family and children, Sie for everybody else: Kommen Sie?",
+   "examples": [
+    {
+     "de": "Das ist Anna. Sie kommt aus Wien.",
+     "en": "This is Anna. She's from Vienna.",
+     "motion": "light",
+     "focus": [
+      "Anna",
+      "Sie"
+     ],
+     "from": null,
+     "id": "grammar.pronoun.subject.grammar.example.1",
+     "type": "grammar.example",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "de": "Max und ich sind Freunde. Wir lernen Deutsch.",
+     "en": "Max and I are friends. We're learning German.",
+     "motion": "light",
+     "focus": [
+      "Max",
+      "ich",
+      "Wir"
+     ],
+     "from": null,
+     "id": "grammar.pronoun.subject.grammar.example.2",
+     "type": "grammar.example",
+     "v": 1,
+     "rev": 1
+    }
+   ],
+   "exercises": [
+    {
+     "kind": "gap",
+     "sentence": "Das ist Tom. ___ kommt aus Berlin.",
+     "options": [
+      "Er",
+      "Sie",
+      "Es"
+     ],
+     "en": "This is Tom. He's from Berlin.",
+     "note": null,
+     "skill": null,
+     "show": {
+      "sign": "link",
+      "words": [
+       {
+        "at": 2,
+        "word": "Tom"
+       },
+       {
+        "at": 3,
+        "word": "Er"
+       }
+      ],
+      "de": "Tom: er",
+      "en": "Tom: he"
+     },
+     "id": "grammar.pronoun.subject.gap.1",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Anna und Tom sind hier. ___ haben Zeit.",
+     "options": [
+      "Sie",
+      "Er",
+      "Ihr"
+     ],
+     "en": "Anna and Tom are here. They have time.",
+     "note": null,
+     "skill": null,
+     "show": {
+      "sign": "light",
+      "words": [
+       {
+        "at": 0,
+        "word": "Anna"
+       },
+       {
+        "at": 2,
+        "word": "Tom"
+       },
+       {
+        "at": 5,
+        "word": "Sie"
+       }
+      ],
+      "de": "Anna und Tom: sie",
+      "en": "Anna and Tom: they"
+     },
+     "id": "grammar.pronoun.subject.gap.2",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "___ bin müde.",
+     "options": [
+      "Ich",
+      "Du",
+      "Er"
+     ],
+     "en": "I'm tired.",
+     "note": null,
+     "skill": null,
+     "show": {
+      "sign": "link",
+      "words": [
+       {
+        "at": 0,
+        "word": "Ich"
+       },
+       {
+        "at": 1,
+        "word": "bin"
+       }
+      ],
+      "de": "ich bin",
+      "en": "ich goes with bin"
+     },
+     "id": "grammar.pronoun.subject.gap.3",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Wo ist der Schlüssel? ___ ist hier.",
+     "options": [
+      "Er",
+      "Sie",
+      "Es"
+     ],
+     "en": "Where's the key? It's here.",
+     "note": null,
+     "skill": null,
+     "show": {
+      "sign": "link",
+      "words": [
+       {
+        "at": 3,
+        "word": "Schlüssel"
+       },
+       {
+        "at": 4,
+        "word": "Er"
+       }
+      ],
+      "de": "der Schlüssel: er",
+      "en": "der Schlüssel: er (it)"
+     },
+     "id": "grammar.pronoun.subject.gap.4",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    }
+   ],
+   "scene": {
+    "frames": [
+     {
+      "en": "Max is here. He has time.",
+      "chip": "Max",
+      "show": {
+       "de": "Max: er",
+       "en": "Max: he",
+       "sign": "link",
+       "words": [
+        {
+         "at": 0,
+         "word": "Max"
+        },
+        {
+         "at": 3,
+         "word": "Er"
+        }
+       ]
+      },
+      "words": [
+       {
+        "t": "Max",
+        "id": "a"
+       },
+       {
+        "t": "ist",
+        "id": "v"
+       },
+       {
+        "t": "hier.",
+        "id": "x"
+       },
+       {
+        "t": "Er",
+        "id": "p"
+       },
+       {
+        "t": "hat",
+        "id": "h"
+       },
+       {
+        "t": "Zeit.",
+        "id": "z"
+       }
+      ]
+     },
+     {
+      "en": "Anna is here. She has time.",
+      "chip": "Anna",
+      "show": {
+       "de": "Anna: sie",
+       "en": "Anna: she",
+       "sign": "link",
+       "words": [
+        {
+         "at": 0,
+         "word": "Anna"
+        },
+        {
+         "at": 3,
+         "word": "Sie"
+        }
+       ]
+      },
+      "words": [
+       {
+        "t": "Anna",
+        "id": "b"
+       },
+       {
+        "t": "ist",
+        "id": "v"
+       },
+       {
+        "t": "hier.",
+        "id": "x"
+       },
+       {
+        "t": "Sie",
+        "id": "p"
+       },
+       {
+        "t": "hat",
+        "id": "h"
+       },
+       {
+        "t": "Zeit.",
+        "id": "z"
+       }
+      ]
+     },
+     {
+      "en": "Max and Anna are here. They have time.",
+      "chip": "Max und Anna",
+      "show": {
+       "de": "Max und Anna: sie",
+       "en": "Max and Anna: they",
+       "sign": "light",
+       "words": [
+        {
+         "at": 0,
+         "word": "Max"
+        },
+        {
+         "at": 2,
+         "word": "Anna"
+        },
+        {
+         "at": 5,
+         "word": "Sie"
+        }
+       ]
+      },
+      "words": [
+       {
+        "t": "Max",
+        "id": "a"
+       },
+       {
+        "t": "und",
+        "id": "u"
+       },
+       {
+        "t": "Anna",
+        "id": "b"
+       },
+       {
+        "t": "sind",
+        "id": "v"
+       },
+       {
+        "t": "hier.",
+        "id": "x"
+       },
+       {
+        "t": "Sie",
+        "id": "p"
+       },
+       {
+        "t": "haben",
+        "id": "h"
+       },
+       {
+        "t": "Zeit.",
+        "id": "z"
+       }
+      ]
+     },
+     {
+      "en": "Max and I are here. We have time.",
+      "chip": "Max und ich",
+      "show": {
+       "de": "Max und ich: wir",
+       "en": "Max and I: we",
+       "sign": "light",
+       "words": [
+        {
+         "at": 0,
+         "word": "Max"
+        },
+        {
+         "at": 2,
+         "word": "ich"
+        },
+        {
+         "at": 5,
+         "word": "Wir"
+        }
+       ]
+      },
+      "words": [
+       {
+        "t": "Max",
+        "id": "a"
+       },
+       {
+        "t": "und",
+        "id": "u"
+       },
+       {
+        "t": "ich",
+        "id": "c"
+       },
+       {
+        "t": "sind",
+        "id": "v"
+       },
+       {
+        "t": "hier.",
+        "id": "x"
+       },
+       {
+        "t": "Wir",
+        "id": "p"
+       },
+       {
+        "t": "haben",
+        "id": "h"
+       },
+       {
+        "t": "Zeit.",
+        "id": "z"
+       }
+      ]
+     },
+     {
+      "en": "The table is here. It's new.",
+      "chip": "der Tisch",
+      "show": {
+       "de": "der Tisch: er",
+       "en": "der Tisch: er (it)",
+       "sign": "link",
+       "words": [
+        {
+         "at": 1,
+         "word": "Tisch"
+        },
+        {
+         "at": 4,
+         "word": "Er"
+        }
+       ]
+      },
+      "words": [
+       {
+        "t": "Der",
+        "id": "d"
+       },
+       {
+        "t": "Tisch",
+        "id": "t"
+       },
+       {
+        "t": "ist",
+        "id": "v"
+       },
+       {
+        "t": "hier.",
+        "id": "x"
+       },
+       {
+        "t": "Er",
+        "id": "p"
+       },
+       {
+        "t": "ist",
+        "id": "h"
+       },
+       {
+        "t": "neu.",
+        "id": "n"
+       }
+      ]
+     }
+    ],
+    "id": "grammar.pronoun.subject.grammar.scene.1",
     "type": "grammar.scene",
     "v": 1,
     "rev": 1
@@ -7807,6 +8324,1377 @@
    "practice": []
   },
   {
+   "key": "negation.nicht_position",
+   "rev": 1,
+   "level": "A1",
+   "title_de": "Wo steht „nicht“?",
+   "rule_de": "„nicht“ steht meist am Ende: Ich arbeite heute nicht. Es steht aber vor Adjektiven, vor dem zweiten Verb und meist vor Präpositionen: Das ist nicht gut. Ich kann nicht kommen. Er ist nicht in Wien.",
+   "rule_en": "nicht usually comes at the end: Ich arbeite heute nicht. But it goes before adjectives, before the second verb and usually before prepositions: Das ist nicht gut. Ich kann nicht kommen. Er ist nicht in Wien.",
+   "examples": [
+    {
+     "de": "Ich verstehe das nicht.",
+     "en": "I don't understand that.",
+     "motion": "light",
+     "focus": [
+      "nicht"
+     ],
+     "from": null,
+     "id": "grammar.negation.nicht_position.grammar.example.1",
+     "type": "grammar.example",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "de": "Das Essen ist nicht teuer.",
+     "en": "The food isn't expensive.",
+     "motion": "light",
+     "focus": [
+      "nicht",
+      "teuer"
+     ],
+     "from": null,
+     "id": "grammar.negation.nicht_position.grammar.example.2",
+     "type": "grammar.example",
+     "v": 1,
+     "rev": 1
+    }
+   ],
+   "exercises": [
+    {
+     "kind": "choice",
+     "prompt": "Was ist richtig?",
+     "sentence": null,
+     "options": [
+      "Ich komme heute nicht.",
+      "Ich nicht komme heute.",
+      "Ich heute nicht komme."
+     ],
+     "note": null,
+     "en": "I'm not coming today.",
+     "skill": null,
+     "show": {
+      "sign": "place",
+      "words": [
+       {
+        "at": 3,
+        "word": "nicht",
+        "tag": "Ende"
+       }
+      ],
+      "de": "„nicht“ steht am Ende.",
+      "en": "nicht is at the end."
+     },
+     "id": "grammar.negation.nicht_position.choice.1",
+     "type": "choice",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "choice",
+     "prompt": "Was ist richtig?",
+     "sentence": null,
+     "options": [
+      "Das Zimmer ist nicht groß.",
+      "Das Zimmer ist groß nicht.",
+      "Das Zimmer nicht ist groß."
+     ],
+     "note": null,
+     "en": "The room isn't big.",
+     "skill": null,
+     "show": {
+      "sign": "link",
+      "words": [
+       {
+        "at": 3,
+        "word": "nicht"
+       },
+       {
+        "at": 4,
+        "word": "groß"
+       }
+      ],
+      "de": "Vor dem Adjektiv: nicht groß",
+      "en": "Before the adjective: nicht groß"
+     },
+     "id": "grammar.negation.nicht_position.choice.2",
+     "type": "choice",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "build",
+     "sentence": "Er ___ ___ ___.",
+     "tiles": [
+      "kann",
+      "nicht",
+      "schwimmen"
+     ],
+     "en": "He can't swim.",
+     "note": null,
+     "skill": null,
+     "show": {
+      "sign": "link",
+      "words": [
+       {
+        "at": 2,
+        "word": "nicht"
+       },
+       {
+        "at": 3,
+        "word": "schwimmen"
+       }
+      ],
+      "de": "Vor dem zweiten Verb: nicht schwimmen",
+      "en": "Before the second verb: nicht schwimmen"
+     },
+     "id": "grammar.negation.nicht_position.build.1",
+     "type": "build",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "build",
+     "sentence": "Wir ___ ___ ___ ___.",
+     "tiles": [
+      "fahren",
+      "nicht",
+      "nach",
+      "Berlin"
+     ],
+     "en": "We're not going to Berlin.",
+     "note": null,
+     "skill": null,
+     "show": {
+      "sign": "link",
+      "words": [
+       {
+        "at": 2,
+        "word": "nicht"
+       },
+       {
+        "at": 3,
+        "word": "nach"
+       }
+      ],
+      "de": "Vor der Präposition: nicht nach Berlin",
+      "en": "Before the preposition: nicht nach Berlin"
+     },
+     "id": "grammar.negation.nicht_position.build.2",
+     "type": "build",
+     "v": 1,
+     "rev": 1
+    }
+   ],
+   "scene": {
+    "pin": "n",
+    "frames": [
+     {
+      "en": "I'm not working today.",
+      "chip": "arbeiten",
+      "show": {
+       "de": "„nicht“ steht am Ende.",
+       "en": "nicht is at the end.",
+       "sign": "place",
+       "words": [
+        {
+         "at": 3,
+         "tag": "Ende",
+         "word": "nicht"
+        }
+       ]
+      },
+      "words": [
+       {
+        "t": "Ich",
+        "id": "i"
+       },
+       {
+        "t": "arbeite",
+        "id": "v"
+       },
+       {
+        "t": "heute",
+        "id": "h"
+       },
+       {
+        "t": "nicht.",
+        "id": "n"
+       }
+      ]
+     },
+     {
+      "en": "I'm not tired today.",
+      "chip": "müde",
+      "show": {
+       "de": "Vor dem Adjektiv: nicht müde",
+       "en": "Before the adjective: nicht müde",
+       "sign": "link",
+       "words": [
+        {
+         "at": 3,
+         "word": "nicht"
+        },
+        {
+         "at": 4,
+         "word": "müde"
+        }
+       ]
+      },
+      "words": [
+       {
+        "t": "Ich",
+        "id": "i"
+       },
+       {
+        "t": "bin",
+        "id": "v"
+       },
+       {
+        "t": "heute",
+        "id": "h"
+       },
+       {
+        "t": "nicht",
+        "id": "n"
+       },
+       {
+        "t": "müde.",
+        "id": "x"
+       }
+      ]
+     },
+     {
+      "en": "I'm not going to Cologne today.",
+      "chip": "nach Köln",
+      "show": {
+       "de": "Vor der Präposition: nicht nach Köln",
+       "en": "Before the preposition: nicht nach Köln",
+       "sign": "link",
+       "words": [
+        {
+         "at": 3,
+         "word": "nicht"
+        },
+        {
+         "at": 4,
+         "word": "nach"
+        }
+       ]
+      },
+      "words": [
+       {
+        "t": "Ich",
+        "id": "i"
+       },
+       {
+        "t": "fahre",
+        "id": "v"
+       },
+       {
+        "t": "heute",
+        "id": "h"
+       },
+       {
+        "t": "nicht",
+        "id": "n"
+       },
+       {
+        "t": "nach",
+        "id": "p"
+       },
+       {
+        "t": "Köln.",
+        "id": "x"
+       }
+      ]
+     },
+     {
+      "en": "I can't come today.",
+      "chip": "kommen",
+      "show": {
+       "de": "Vor dem zweiten Verb: nicht kommen",
+       "en": "Before the second verb: nicht kommen",
+       "sign": "link",
+       "words": [
+        {
+         "at": 3,
+         "word": "nicht"
+        },
+        {
+         "at": 4,
+         "word": "kommen"
+        }
+       ]
+      },
+      "words": [
+       {
+        "t": "Ich",
+        "id": "i"
+       },
+       {
+        "t": "kann",
+        "id": "v"
+       },
+       {
+        "t": "heute",
+        "id": "h"
+       },
+       {
+        "t": "nicht",
+        "id": "n"
+       },
+       {
+        "t": "kommen.",
+        "id": "x"
+       }
+      ]
+     }
+    ],
+    "id": "grammar.negation.nicht_position.grammar.scene.1",
+    "type": "grammar.scene",
+    "v": 1,
+    "rev": 1
+   },
+   "practice": []
+  },
+  {
+   "key": "phrase.es_gibt",
+   "rev": 1,
+   "level": "A1",
+   "title_de": "es gibt",
+   "rule_de": "„Es gibt“ sagt, was da ist. Die Form bleibt auch im Plural gleich: Es gibt einen Park, es gibt zwei Parks. Danach steht der Akkusativ. Verneint: Es gibt keinen Park.",
+   "rule_en": "Es gibt says what is there. It stays the same in the plural: Es gibt einen Park, es gibt zwei Parks. The accusative follows. Negated: Es gibt keinen Park.",
+   "examples": [
+    {
+     "de": "Es gibt hier einen Supermarkt.",
+     "en": "There's a supermarket here.",
+     "motion": "light",
+     "focus": [
+      "Es",
+      "gibt",
+      "ein[en]"
+     ],
+     "from": null,
+     "id": "grammar.phrase.es_gibt.grammar.example.1",
+     "type": "grammar.example",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "de": "Gibt es heute Kuchen?",
+     "en": "Is there cake today?",
+     "motion": "light",
+     "focus": [
+      "Gibt",
+      "es"
+     ],
+     "from": null,
+     "id": "grammar.phrase.es_gibt.grammar.example.2",
+     "type": "grammar.example",
+     "v": 1,
+     "rev": 1
+    }
+   ],
+   "exercises": [
+    {
+     "kind": "gap",
+     "sentence": "In der Stadt ___ es einen Markt.",
+     "options": [
+      "gibt",
+      "ist",
+      "geben"
+     ],
+     "en": "There's a market in town.",
+     "note": null,
+     "skill": null,
+     "show": {
+      "sign": "light",
+      "words": [
+       {
+        "at": 3,
+        "word": "gibt"
+       },
+       {
+        "at": 4,
+        "word": "es"
+       }
+      ],
+      "de": "Einer oder viele: es gibt",
+      "en": "One or many: es gibt"
+     },
+     "id": "grammar.phrase.es_gibt.gap.1",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Hier gibt es ___ Bäcker.",
+     "options": [
+      "einen",
+      "ein",
+      "einem"
+     ],
+     "en": "There's a baker's here.",
+     "note": null,
+     "skill": null,
+     "show": {
+      "sign": "link",
+      "words": [
+       {
+        "at": 1,
+        "word": "gibt"
+       },
+       {
+        "at": 3,
+        "word": "ein[en]"
+       }
+      ],
+      "de": "es gibt + Akkusativ: einen Bäcker",
+      "en": "es gibt takes the accusative: einen Bäcker"
+     },
+     "id": "grammar.phrase.es_gibt.gap.2",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Heute gibt es ___ Suppe.",
+     "options": [
+      "keine",
+      "nicht",
+      "keiner"
+     ],
+     "en": "There's no soup today.",
+     "note": null,
+     "skill": null,
+     "show": {
+      "sign": "link",
+      "words": [
+       {
+        "at": 1,
+        "word": "gibt"
+       },
+       {
+        "at": 3,
+        "word": "kein[e]"
+       }
+      ],
+      "de": "Verneint: es gibt keine Suppe",
+      "en": "Negated: es gibt keine Suppe"
+     },
+     "id": "grammar.phrase.es_gibt.gap.3",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "build",
+     "sentence": "Wo ___ ___ ___ ___?",
+     "tiles": [
+      "gibt",
+      "es",
+      "eine",
+      "Apotheke"
+     ],
+     "en": "Where can I find a chemist's?",
+     "note": null,
+     "skill": null,
+     "show": {
+      "sign": "light",
+      "words": [
+       {
+        "at": 1,
+        "word": "gibt"
+       },
+       {
+        "at": 2,
+        "word": "es"
+       }
+      ],
+      "de": "In der Frage: gibt es",
+      "en": "In a question: gibt es"
+     },
+     "id": "grammar.phrase.es_gibt.build.1",
+     "type": "build",
+     "v": 1,
+     "rev": 1
+    }
+   ],
+   "scene": {
+    "pin": "g",
+    "frames": [
+     {
+      "en": "There's a park here.",
+      "chip": "der Park",
+      "show": {
+       "de": "es gibt + Akkusativ: einen Park",
+       "en": "es gibt takes the accusative: einen Park",
+       "sign": "link",
+       "words": [
+        {
+         "at": 1,
+         "word": "gibt"
+        },
+        {
+         "at": 3,
+         "word": "ein[en]"
+        }
+       ]
+      },
+      "words": [
+       {
+        "t": "Hier",
+        "id": "h"
+       },
+       {
+        "t": "gibt",
+        "id": "g"
+       },
+       {
+        "t": "es",
+        "id": "e"
+       },
+       {
+        "t": "einen",
+        "id": "a"
+       },
+       {
+        "t": "Park.",
+        "id": "n"
+       }
+      ]
+     },
+     {
+      "en": "There's a bank here.",
+      "chip": "die Bank",
+      "show": {
+       "de": "es gibt + Akkusativ: eine Bank",
+       "en": "es gibt takes the accusative: eine Bank",
+       "sign": "link",
+       "words": [
+        {
+         "at": 1,
+         "word": "gibt"
+        },
+        {
+         "at": 3,
+         "word": "ein[e]"
+        }
+       ]
+      },
+      "words": [
+       {
+        "t": "Hier",
+        "id": "h"
+       },
+       {
+        "t": "gibt",
+        "id": "g"
+       },
+       {
+        "t": "es",
+        "id": "e"
+       },
+       {
+        "t": "eine",
+        "id": "a"
+       },
+       {
+        "t": "Bank.",
+        "id": "n"
+       }
+      ]
+     },
+     {
+      "en": "There are two parks here.",
+      "chip": "zwei Parks",
+      "show": {
+       "de": "Auch bei zwei: es gibt",
+       "en": "With two as well: es gibt",
+       "sign": "light",
+       "words": [
+        {
+         "at": 1,
+         "word": "gibt"
+        },
+        {
+         "at": 2,
+         "word": "es"
+        }
+       ]
+      },
+      "words": [
+       {
+        "t": "Hier",
+        "id": "h"
+       },
+       {
+        "t": "gibt",
+        "id": "g"
+       },
+       {
+        "t": "es",
+        "id": "e"
+       },
+       {
+        "t": "zwei",
+        "id": "a"
+       },
+       {
+        "t": "Parks.",
+        "id": "n"
+       }
+      ]
+     },
+     {
+      "en": "There's no park here.",
+      "chip": "kein Park",
+      "show": {
+       "de": "Verneint: es gibt keinen Park",
+       "en": "Negated: es gibt keinen Park",
+       "sign": "link",
+       "words": [
+        {
+         "at": 1,
+         "word": "gibt"
+        },
+        {
+         "at": 3,
+         "word": "kein[en]"
+        }
+       ]
+      },
+      "words": [
+       {
+        "t": "Hier",
+        "id": "h"
+       },
+       {
+        "t": "gibt",
+        "id": "g"
+       },
+       {
+        "t": "es",
+        "id": "e"
+       },
+       {
+        "t": "keinen",
+        "id": "a"
+       },
+       {
+        "t": "Park.",
+        "id": "n"
+       }
+      ]
+     }
+    ],
+    "id": "grammar.phrase.es_gibt.grammar.scene.1",
+    "type": "grammar.scene",
+    "v": 1,
+    "rev": 1
+   },
+   "practice": []
+  },
+  {
+   "key": "phrase.polite_request",
+   "rev": 1,
+   "level": "A1",
+   "title_de": "Höflich bitten: ich hätte gern",
+   "rule_de": "So bittet man höflich: Ich hätte gern einen Tee. Ich möchte zahlen. Könnten Sie mir helfen? „Ich will“ klingt nicht höflich. Nach „hätte gern“ steht der Akkusativ.",
+   "rule_en": "To ask politely: Ich hätte gern einen Tee. Ich möchte zahlen. Könnten Sie mir helfen? Ich will doesn't sound polite. After hätte gern comes the accusative.",
+   "examples": [
+    {
+     "de": "Ich hätte gern zwei Brötchen.",
+     "en": "I'd like two rolls.",
+     "motion": "light",
+     "focus": [
+      "hätte",
+      "gern"
+     ],
+     "from": null,
+     "id": "grammar.phrase.polite_request.grammar.example.1",
+     "type": "grammar.example",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "de": "Könnten Sie mir bitte helfen?",
+     "en": "Could you help me, please?",
+     "motion": "light",
+     "focus": [
+      "Könnten",
+      "bitte"
+     ],
+     "from": null,
+     "id": "grammar.phrase.polite_request.grammar.example.2",
+     "type": "grammar.example",
+     "v": 1,
+     "rev": 1
+    }
+   ],
+   "exercises": [
+    {
+     "kind": "gap",
+     "sentence": "Ich ___ gern ein Brot, bitte.",
+     "options": [
+      "hätte",
+      "habe",
+      "hatte"
+     ],
+     "en": "I'd like a loaf of bread, please.",
+     "note": null,
+     "skill": null,
+     "show": {
+      "sign": "light",
+      "words": [
+       {
+        "at": 1,
+        "word": "hätte"
+       },
+       {
+        "at": 2,
+        "word": "gern"
+       }
+      ],
+      "de": "Höflich: ich hätte gern",
+      "en": "Polite: ich hätte gern"
+     },
+     "id": "grammar.phrase.polite_request.gap.1",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "___ Sie mir bitte helfen?",
+     "options": [
+      "Könnten",
+      "Konnten",
+      "Könnte"
+     ],
+     "en": "Could you help me, please?",
+     "note": null,
+     "skill": null,
+     "show": {
+      "sign": "link",
+      "words": [
+       {
+        "at": 1,
+        "word": "Sie"
+       },
+       {
+        "at": 0,
+        "word": "Könnten"
+       }
+      ],
+      "de": "Höflich: Könnten Sie …?",
+      "en": "Polite: Könnten Sie …?"
+     },
+     "id": "grammar.phrase.polite_request.gap.2",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "choice",
+     "prompt": "Was klingt höflich?",
+     "sentence": null,
+     "options": [
+      "Ich hätte gern einen Tee.",
+      "Ich will einen Tee.",
+      "Einen Tee!"
+     ],
+     "note": null,
+     "en": "I'd like a tea.",
+     "skill": null,
+     "show": {
+      "sign": "light",
+      "words": [
+       {
+        "at": 1,
+        "word": "hätte"
+       },
+       {
+        "at": 2,
+        "word": "gern"
+       }
+      ],
+      "de": "Höflich: ich hätte gern",
+      "en": "Polite: ich hätte gern"
+     },
+     "id": "grammar.phrase.polite_request.choice.1",
+     "type": "choice",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "build",
+     "sentence": "Könnten ___ ___ ___?",
+     "tiles": [
+      "Sie",
+      "mir",
+      "helfen"
+     ],
+     "en": "Could you help me?",
+     "note": null,
+     "skill": null,
+     "show": {
+      "sign": "light",
+      "words": [
+       {
+        "at": 0,
+        "word": "Könnten"
+       },
+       {
+        "at": 3,
+        "word": "helfen"
+       }
+      ],
+      "de": "Könnten Sie …? Das zweite Verb steht am Ende.",
+      "en": "Könnten Sie …? The second verb is at the end."
+     },
+     "id": "grammar.phrase.polite_request.build.1",
+     "type": "build",
+     "v": 1,
+     "rev": 1
+    }
+   ],
+   "scene": {
+    "frames": [
+     {
+      "en": "I want a coffee.",
+      "chip": "ich will",
+      "show": {
+       "de": "Das klingt nicht höflich.",
+       "en": "That doesn't sound polite.",
+       "sign": "light",
+       "words": [
+        {
+         "at": 1,
+         "word": "will"
+        }
+       ]
+      },
+      "words": [
+       {
+        "t": "Ich",
+        "id": "i"
+       },
+       {
+        "t": "will",
+        "id": "v"
+       },
+       {
+        "t": "einen",
+        "id": "e"
+       },
+       {
+        "t": "Kaffee.",
+        "id": "k"
+       }
+      ]
+     },
+     {
+      "en": "I'd like a coffee.",
+      "chip": "ich hätte gern",
+      "show": {
+       "de": "Höflich: ich hätte gern",
+       "en": "Polite: ich hätte gern",
+       "sign": "light",
+       "words": [
+        {
+         "at": 1,
+         "word": "hätte"
+        },
+        {
+         "at": 2,
+         "word": "gern"
+        }
+       ]
+      },
+      "words": [
+       {
+        "t": "Ich",
+        "id": "i"
+       },
+       {
+        "t": "hätte",
+        "id": "v"
+       },
+       {
+        "t": "gern",
+        "id": "g"
+       },
+       {
+        "t": "einen",
+        "id": "e"
+       },
+       {
+        "t": "Kaffee.",
+        "id": "k"
+       }
+      ]
+     },
+     {
+      "en": "I'd like a coffee.",
+      "chip": "ich möchte",
+      "show": {
+       "de": "Auch höflich: ich möchte",
+       "en": "Polite too: ich möchte",
+       "sign": "light",
+       "words": [
+        {
+         "at": 1,
+         "word": "möchte"
+        }
+       ]
+      },
+      "words": [
+       {
+        "t": "Ich",
+        "id": "i"
+       },
+       {
+        "t": "möchte",
+        "id": "v"
+       },
+       {
+        "t": "einen",
+        "id": "e"
+       },
+       {
+        "t": "Kaffee.",
+        "id": "k"
+       }
+      ]
+     },
+     {
+      "en": "Could I have a coffee, please?",
+      "chip": "könnte ich",
+      "show": {
+       "de": "Sehr höflich: Könnte ich bitte …?",
+       "en": "Very polite: Könnte ich bitte …?",
+       "sign": "light",
+       "words": [
+        {
+         "at": 0,
+         "word": "Könnte"
+        },
+        {
+         "at": 2,
+         "word": "bitte"
+        }
+       ]
+      },
+      "words": [
+       {
+        "t": "Könnte",
+        "id": "v"
+       },
+       {
+        "t": "ich",
+        "id": "i"
+       },
+       {
+        "t": "bitte",
+        "id": "b"
+       },
+       {
+        "t": "einen",
+        "id": "e"
+       },
+       {
+        "t": "Kaffee",
+        "id": "k"
+       },
+       {
+        "t": "haben?",
+        "id": "h"
+       }
+      ]
+     }
+    ],
+    "id": "grammar.phrase.polite_request.grammar.scene.1",
+    "type": "grammar.scene",
+    "v": 1,
+    "rev": 1
+   },
+   "practice": []
+  },
+  {
+   "key": "time.clock_date",
+   "rev": 1,
+   "level": "A1",
+   "title_de": "Uhrzeit und Datum",
+   "rule_de": "7:30 Uhr: halb acht. 8:15 Uhr: Viertel nach acht. Uhrzeit mit um: um acht Uhr. Datum mit am: am dritten Mai. Bis 19 mit -ten, ab 20 mit -sten: am zwanzigsten Mai. Aber: Heute ist der dritte Mai.",
+   "rule_en": "7:30: halb acht. 8:15: Viertel nach acht. Times take um: um acht Uhr. Dates take am: am dritten Mai. Up to 19 with -ten, from 20 on with -sten: am zwanzigsten Mai. But: Heute ist der dritte Mai.",
+   "examples": [
+    {
+     "de": "Der Film beginnt um halb acht.",
+     "en": "The film starts at half past seven.",
+     "motion": "light",
+     "focus": [
+      "um",
+      "halb",
+      "acht"
+     ],
+     "from": null,
+     "id": "grammar.time.clock_date.grammar.example.1",
+     "type": "grammar.example",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "de": "Ich habe am dritten Mai Geburtstag.",
+     "en": "My birthday is on the third of May.",
+     "motion": "light",
+     "focus": [
+      "am",
+      "dritt[en]"
+     ],
+     "from": null,
+     "id": "grammar.time.clock_date.grammar.example.2",
+     "type": "grammar.example",
+     "v": 1,
+     "rev": 1
+    }
+   ],
+   "exercises": [
+    {
+     "kind": "gap",
+     "sentence": "7:30 Uhr: Es ist halb ___.",
+     "options": [
+      "acht",
+      "sieben",
+      "neun"
+     ],
+     "en": "7:30: It's half past seven.",
+     "note": null,
+     "skill": null,
+     "show": {
+      "sign": "light",
+      "words": [
+       {
+        "at": 4,
+        "word": "halb"
+       },
+       {
+        "at": 5,
+        "word": "acht"
+       }
+      ],
+      "de": "halb acht: 30 Minuten vor acht",
+      "en": "halb acht: 30 minutes before eight"
+     },
+     "id": "grammar.time.clock_date.gap.1",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "8:15 Uhr: Es ist Viertel ___ acht.",
+     "options": [
+      "nach",
+      "vor",
+      "um"
+     ],
+     "en": "8:15: It's a quarter past eight.",
+     "note": null,
+     "skill": null,
+     "show": {
+      "sign": "light",
+      "words": [
+       {
+        "at": 4,
+        "word": "Viertel"
+       },
+       {
+        "at": 5,
+        "word": "nach"
+       }
+      ],
+      "de": "15 Minuten nach acht",
+      "en": "15 minutes past eight"
+     },
+     "id": "grammar.time.clock_date.gap.2",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Der Kurs beginnt ___ neun Uhr.",
+     "options": [
+      "um",
+      "am",
+      "im"
+     ],
+     "en": "The course starts at nine o'clock.",
+     "note": null,
+     "skill": null,
+     "show": {
+      "sign": "link",
+      "words": [
+       {
+        "at": 4,
+        "word": "neun"
+       },
+       {
+        "at": 3,
+        "word": "um"
+       }
+      ],
+      "de": "Die Uhrzeit steht mit um.",
+      "en": "The time goes with um."
+     },
+     "id": "grammar.time.clock_date.gap.3",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Mein Geburtstag ist am ___ Mai.",
+     "options": [
+      "dritten",
+      "dritte",
+      "drei"
+     ],
+     "en": "My birthday is on the third of May.",
+     "note": null,
+     "skill": null,
+     "show": {
+      "sign": "link",
+      "words": [
+       {
+        "at": 3,
+        "word": "am"
+       },
+       {
+        "at": 4,
+        "word": "dritt[en]"
+       }
+      ],
+      "de": "Das Datum: am dritten Mai",
+      "en": "The date: am dritten Mai"
+     },
+     "id": "grammar.time.clock_date.gap.4",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    }
+   ],
+   "scene": {
+    "frames": [
+     {
+      "en": "It's eight o'clock.",
+      "chip": "8:00",
+      "show": {
+       "de": "8:00 Uhr: acht Uhr",
+       "en": "8:00: eight o'clock",
+       "sign": "light",
+       "words": [
+        {
+         "at": 2,
+         "word": "acht"
+        },
+        {
+         "at": 3,
+         "word": "Uhr"
+        }
+       ]
+      },
+      "words": [
+       {
+        "t": "Es",
+        "id": "e"
+       },
+       {
+        "t": "ist",
+        "id": "i"
+       },
+       {
+        "t": "acht",
+        "id": "s"
+       },
+       {
+        "t": "Uhr.",
+        "id": "u"
+       }
+      ]
+     },
+     {
+      "en": "It's a quarter past eight.",
+      "chip": "8:15",
+      "show": {
+       "de": "15 Minuten nach acht",
+       "en": "15 minutes past eight",
+       "sign": "light",
+       "words": [
+        {
+         "at": 2,
+         "word": "Viertel"
+        },
+        {
+         "at": 3,
+         "word": "nach"
+        }
+       ]
+      },
+      "words": [
+       {
+        "t": "Es",
+        "id": "e"
+       },
+       {
+        "t": "ist",
+        "id": "i"
+       },
+       {
+        "t": "Viertel",
+        "id": "a"
+       },
+       {
+        "t": "nach",
+        "id": "b"
+       },
+       {
+        "t": "acht.",
+        "id": "s"
+       }
+      ]
+     },
+     {
+      "en": "It's half past eight.",
+      "chip": "8:30",
+      "show": {
+       "de": "halb neun: 30 Minuten vor neun",
+       "en": "halb neun: 30 minutes before nine",
+       "sign": "light",
+       "words": [
+        {
+         "at": 2,
+         "word": "halb"
+        },
+        {
+         "at": 3,
+         "word": "neun"
+        }
+       ]
+      },
+      "words": [
+       {
+        "t": "Es",
+        "id": "e"
+       },
+       {
+        "t": "ist",
+        "id": "i"
+       },
+       {
+        "t": "halb",
+        "id": "a"
+       },
+       {
+        "t": "neun.",
+        "id": "t"
+       }
+      ]
+     },
+     {
+      "en": "It's a quarter to nine.",
+      "chip": "8:45",
+      "show": {
+       "de": "15 Minuten vor neun",
+       "en": "15 minutes to nine",
+       "sign": "light",
+       "words": [
+        {
+         "at": 2,
+         "word": "Viertel"
+        },
+        {
+         "at": 3,
+         "word": "vor"
+        }
+       ]
+      },
+      "words": [
+       {
+        "t": "Es",
+        "id": "e"
+       },
+       {
+        "t": "ist",
+        "id": "i"
+       },
+       {
+        "t": "Viertel",
+        "id": "a"
+       },
+       {
+        "t": "vor",
+        "id": "b"
+       },
+       {
+        "t": "neun.",
+        "id": "t"
+       }
+      ]
+     },
+     {
+      "en": "That's on the third of May.",
+      "chip": "3. Mai",
+      "show": {
+       "de": "Das Datum: am dritten Mai",
+       "en": "The date: am dritten Mai",
+       "sign": "light",
+       "words": [
+        {
+         "at": 2,
+         "word": "am"
+        },
+        {
+         "at": 3,
+         "word": "dritt[en]"
+        }
+       ]
+      },
+      "words": [
+       {
+        "t": "Das",
+        "id": "e"
+       },
+       {
+        "t": "ist",
+        "id": "i"
+       },
+       {
+        "t": "am",
+        "id": "b"
+       },
+       {
+        "t": "dritten",
+        "id": "t"
+       },
+       {
+        "t": "Mai.",
+        "id": "u"
+       }
+      ]
+     }
+    ],
+    "id": "grammar.time.clock_date.grammar.scene.1",
+    "type": "grammar.scene",
+    "v": 1,
+    "rev": 1
+   },
+   "practice": []
+  },
+  {
    "key": "word_order.verb_final",
    "rev": 1,
    "level": "A2",
@@ -8778,8 +10666,8 @@
    "rev": 1,
    "level": "A2",
    "title_de": "mich oder mir?",
-   "rule_de": "Akkusativ: mich, dich, ihn. Dativ: mir, dir, ihm. Das Verb oder die Präposition entscheidet: Er sieht mich. Er hilft mir.",
-   "rule_en": "Accusative: mich, dich, ihn. Dative: mir, dir, ihm. The verb or the preposition decides: Er sieht mich. Er hilft mir.",
+   "rule_de": "Akkusativ (wen? was?): mich, dich, ihn, sie, es, uns, euch, sie. Dativ (wem?): mir, dir, ihm, ihr, ihm, uns, euch, ihnen. Höflich: Sie, Ihnen. Das Verb oder die Präposition entscheidet.",
+   "rule_en": "Accusative: mich, dich, ihn, sie, es, uns, euch, sie. Dative: mir, dir, ihm, ihr, ihm, uns, euch, ihnen. Polite: Sie, Ihnen. The verb or the preposition decides.",
    "examples": [
     {
      "de": "Er ruft mich an.",
@@ -11678,6 +13566,387 @@
      }
     ],
     "id": "grammar.comparison.form.grammar.scene.1",
+    "type": "grammar.scene",
+    "v": 1,
+    "rev": 1
+   },
+   "practice": []
+  },
+  {
+   "key": "connector.adverb",
+   "rev": 1,
+   "level": "A2",
+   "title_de": "deshalb und trotzdem",
+   "rule_de": "„deshalb“ nennt die Folge, „trotzdem“ das, was man nicht erwartet. Das Verb kommt gleich danach: Es regnet, deshalb bleibe ich hier. Es regnet, trotzdem gehe ich spazieren.",
+   "rule_en": "deshalb names the result, trotzdem what you wouldn't expect. The verb comes right after: Es regnet, deshalb bleibe ich hier. Es regnet, trotzdem gehe ich spazieren.",
+   "examples": [
+    {
+     "de": "Ich bin müde, deshalb gehe ich ins Bett.",
+     "en": "I'm tired, so I'm going to bed.",
+     "motion": "light",
+     "focus": [
+      "deshalb",
+      "gehe"
+     ],
+     "from": null,
+     "id": "grammar.connector.adverb.grammar.example.1",
+     "type": "grammar.example",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "de": "Das Auto ist alt, trotzdem fährt es gut.",
+     "en": "The car is old, but it still runs well.",
+     "motion": "light",
+     "focus": [
+      "trotzdem",
+      "fährt"
+     ],
+     "from": null,
+     "id": "grammar.connector.adverb.grammar.example.2",
+     "type": "grammar.example",
+     "v": 1,
+     "rev": 1
+    }
+   ],
+   "exercises": [
+    {
+     "kind": "gap",
+     "sentence": "Ich habe keine Zeit, ___ komme ich nicht.",
+     "options": [
+      "deshalb",
+      "weil",
+      "denn"
+     ],
+     "en": "I have no time, so I'm not coming.",
+     "note": null,
+     "skill": null,
+     "show": {
+      "sign": "place",
+      "words": [
+       {
+        "at": 4,
+        "word": "deshalb",
+        "tag": "1"
+       },
+       {
+        "at": 5,
+        "word": "komme",
+        "tag": "2"
+       }
+      ],
+      "de": "deshalb: Das Verb kommt gleich danach.",
+      "en": "deshalb: the verb comes right after."
+     },
+     "id": "grammar.connector.adverb.gap.1",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Der Film ist lang, ___ ist er gut.",
+     "options": [
+      "trotzdem",
+      "obwohl",
+      "aber"
+     ],
+     "en": "The film is long, but it's still good.",
+     "note": null,
+     "skill": null,
+     "show": {
+      "sign": "place",
+      "words": [
+       {
+        "at": 4,
+        "word": "trotzdem",
+        "tag": "1"
+       },
+       {
+        "at": 5,
+        "word": "ist",
+        "tag": "2"
+       }
+      ],
+      "de": "trotzdem: Das Verb kommt gleich danach.",
+      "en": "trotzdem: the verb comes right after."
+     },
+     "id": "grammar.connector.adverb.gap.2",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "build",
+     "sentence": "Es ist kalt, deshalb ___ ___ ___ ___.",
+     "tiles": [
+      "trage",
+      "ich",
+      "einen",
+      "Mantel"
+     ],
+     "en": "It's cold, so I'm wearing a coat.",
+     "note": null,
+     "skill": null,
+     "show": {
+      "sign": "place",
+      "words": [
+       {
+        "at": 3,
+        "word": "deshalb",
+        "tag": "1"
+       },
+       {
+        "at": 4,
+        "word": "trage",
+        "tag": "2"
+       }
+      ],
+      "de": "deshalb: Das Verb kommt gleich danach.",
+      "en": "deshalb: the verb comes right after."
+     },
+     "id": "grammar.connector.adverb.build.1",
+     "type": "build",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "choice",
+     "prompt": "Was ist richtig?",
+     "sentence": null,
+     "options": [
+      "Er ist krank, trotzdem arbeitet er heute.",
+      "Er ist krank, trotzdem er arbeitet heute.",
+      "Er ist krank, er trotzdem arbeitet heute."
+     ],
+     "note": null,
+     "en": "He's ill, but he's working today anyway.",
+     "skill": null,
+     "show": {
+      "sign": "place",
+      "words": [
+       {
+        "at": 3,
+        "word": "trotzdem",
+        "tag": "1"
+       },
+       {
+        "at": 4,
+        "word": "arbeitet",
+        "tag": "2"
+       }
+      ],
+      "de": "trotzdem: Das Verb kommt gleich danach.",
+      "en": "trotzdem: the verb comes right after."
+     },
+     "id": "grammar.connector.adverb.choice.1",
+     "type": "choice",
+     "v": 1,
+     "rev": 1
+    }
+   ],
+   "scene": {
+    "frames": [
+     {
+      "en": "It's raining, so I'm staying here.",
+      "chip": "deshalb",
+      "show": {
+       "de": "deshalb: die Folge",
+       "en": "deshalb: the result",
+       "sign": "place",
+       "words": [
+        {
+         "at": 2,
+         "tag": "1",
+         "word": "deshalb"
+        },
+        {
+         "at": 3,
+         "tag": "2",
+         "word": "bleibe"
+        }
+       ]
+      },
+      "words": [
+       {
+        "t": "Es",
+        "id": "a"
+       },
+       {
+        "t": "regnet,",
+        "id": "b"
+       },
+       {
+        "t": "deshalb",
+        "id": "k"
+       },
+       {
+        "t": "bleibe",
+        "id": "v"
+       },
+       {
+        "t": "ich",
+        "id": "i"
+       },
+       {
+        "t": "hier.",
+        "id": "x"
+       }
+      ]
+     },
+     {
+      "en": "It's raining, but I'm still going for a walk.",
+      "chip": "trotzdem",
+      "show": {
+       "de": "trotzdem: Das erwartet man nicht.",
+       "en": "trotzdem: not what you'd expect",
+       "sign": "place",
+       "words": [
+        {
+         "at": 2,
+         "tag": "1",
+         "word": "trotzdem"
+        },
+        {
+         "at": 3,
+         "tag": "2",
+         "word": "gehe"
+        }
+       ]
+      },
+      "words": [
+       {
+        "t": "Es",
+        "id": "a"
+       },
+       {
+        "t": "regnet,",
+        "id": "b"
+       },
+       {
+        "t": "trotzdem",
+        "id": "k"
+       },
+       {
+        "t": "gehe",
+        "id": "v"
+       },
+       {
+        "t": "ich",
+        "id": "i"
+       },
+       {
+        "t": "spazieren.",
+        "id": "x"
+       }
+      ]
+     },
+     {
+      "en": "It's raining, but I'm going for a walk.",
+      "chip": "aber",
+      "show": {
+       "de": "Nach aber: ich gehe. Nach trotzdem: gehe ich.",
+       "en": "After aber: ich gehe. After trotzdem: gehe ich.",
+       "sign": "place",
+       "words": [
+        {
+         "at": 2,
+         "tag": "0",
+         "word": "aber"
+        },
+        {
+         "at": 3,
+         "tag": "1",
+         "word": "ich"
+        },
+        {
+         "at": 4,
+         "tag": "2",
+         "word": "gehe"
+        }
+       ]
+      },
+      "words": [
+       {
+        "t": "Es",
+        "id": "a"
+       },
+       {
+        "t": "regnet,",
+        "id": "b"
+       },
+       {
+        "t": "aber",
+        "id": "k"
+       },
+       {
+        "t": "ich",
+        "id": "i"
+       },
+       {
+        "t": "gehe",
+        "id": "v"
+       },
+       {
+        "t": "spazieren.",
+        "id": "x"
+       }
+      ]
+     },
+     {
+      "en": "I'm staying here because it's raining.",
+      "chip": "denn",
+      "show": {
+       "de": "„denn“ nennt den Grund, „deshalb“ die Folge.",
+       "en": "denn names the reason, deshalb the result.",
+       "sign": "place",
+       "words": [
+        {
+         "at": 3,
+         "tag": "0",
+         "word": "denn"
+        },
+        {
+         "at": 4,
+         "tag": "1",
+         "word": "es"
+        },
+        {
+         "at": 5,
+         "tag": "2",
+         "word": "regnet"
+        }
+       ]
+      },
+      "words": [
+       {
+        "t": "Ich",
+        "id": "i"
+       },
+       {
+        "t": "bleibe",
+        "id": "v"
+       },
+       {
+        "t": "hier,",
+        "id": "x"
+       },
+       {
+        "t": "denn",
+        "id": "k"
+       },
+       {
+        "t": "es",
+        "id": "a"
+       },
+       {
+        "t": "regnet.",
+        "id": "b"
+       }
+      ]
+     }
+    ],
+    "id": "grammar.connector.adverb.grammar.scene.1",
     "type": "grammar.scene",
     "v": 1,
     "rev": 1
