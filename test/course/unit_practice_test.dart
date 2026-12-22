@@ -1,5 +1,6 @@
 // What a learner gets right or wrong in a unit counts for the rule it tests
-// (2026-12-21), once, and only for an exercise that tests one.
+// (2026-12-21), once, and only for an exercise that tests one; and no page of
+// a unit or a topic names its source (2026-12-22).
 import 'dart:convert';
 import 'dart:io';
 
@@ -8,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/course/station.dart';
 import 'package:german_tutor_mobile/course/unit_clips.dart';
 import 'package:german_tutor_mobile/grammar/path.dart';
+import 'package:german_tutor_mobile/pieces/piece_source_line.dart';
 import 'package:german_tutor_mobile/review/review_cards.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/topics/topic_store.dart';
@@ -20,12 +22,22 @@ import 'course_harness.dart';
 
 /// "Im Café" as the backend serves it to an app that names what it draws:
 /// each step with its piece. (Its heard steps are left out: no recordings.)
-TopicDetail cafe() {
+/// [sourced]: each piece with a source whose licence asks for its name.
+TopicDetail cafe({bool sourced = false}) {
   final json = jsonDecode(
     File('test/pieces/topics.json').readAsStringSync(),
   ) as Map<String, dynamic>;
   final topic = (json['topics'] as List).cast<Map<String, dynamic>>();
-  return TopicDetail.fromJson(topic.firstWhere((t) => t['id'] == 'cafe'));
+  final cafe = topic.firstWhere((t) => t['id'] == 'cafe');
+  if (sourced) {
+    for (final step in (cafe['steps'] as List).cast<Map<String, dynamic>>()) {
+      step['source'] = {
+        'attribution': 'CK on Tatoeba (https://tatoeba.org)',
+        'licence': 'CC-BY-2.0-FR',
+      };
+    }
+  }
+  return TopicDetail.fromJson(cafe);
 }
 
 final path = GrammarPath(
@@ -91,6 +103,28 @@ void main() {
     ]);
     expect(learner.practiceOf('conjugation.ending').trouble, isTrue);
     await frames(tester, 3000);
+  });
+
+  testWidgets('no page names its source, in a unit or a topic, though every '
+      'piece has one (the user\'s choice, 2026-12-22)', (tester) async {
+    final unit = cafe(sourced: true);
+    expect([
+      for (var i = 0; i < unit.steps.length; i++) unit.pieceOf(i)?.source,
+    ], everyElement(isNotNull));
+    for (final course in [true, false]) {
+      await open(tester, unit, course: course);
+      for (var i = 0; i < unit.steps.length; i++) {
+        final at = 'step $i, course: $course';
+        expect(find.byType(PieceSourceLine), findsNothing, reason: at);
+        expect(find.textContaining('Quelle'), findsNothing, reason: at);
+        if (i < unit.steps.length - 1) await doStep(tester, unit, i);
+      }
+      await answer(tester, unit.steps.last);
+      await frames(tester, 3000);
+      expect(find.textContaining('Quelle'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await frames(tester, 500);
+    }
   });
 
   testWidgets('a learner without the course (B1 and above, or no level yet) '

@@ -8,7 +8,6 @@ import '../../course/sprechzeit.dart';
 import '../../course/station.dart';
 import '../../grammar/grammar_learner.dart';
 import '../../grammar/path.dart';
-import '../../pieces/piece_source_line.dart';
 import '../../pieces/piece_views.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
@@ -606,9 +605,8 @@ class _TrainingViewState extends State<TrainingView>
         cues: cues,
       );
     }
-    // Each step is drawn by its type's builder in the piece registry; a
-    // piece whose licence asks for it names its source under the page.
-    final page = PieceViews.build(
+    // Each step is drawn by its type's builder in the piece registry.
+    return PieceViews.build(
       PieceScene(
         step: _steps[i],
         help: help,
@@ -623,14 +621,6 @@ class _TrainingViewState extends State<TrainingView>
         onAnswer: (q, right) => _answer(i, q, right),
         onDone: () => _heard(i),
       ),
-    );
-    final source = _detail.pieceOf(i)?.source;
-    if (source == null) return page;
-    return Column(
-      children: [
-        Expanded(child: page),
-        PieceSourceLine(source: source),
-      ],
     );
   }
 }

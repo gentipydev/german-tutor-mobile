@@ -140,7 +140,8 @@ class PieceType {
 }
 
 /// Where a piece came from, when its licence asks for that to be shown (CC
-/// BY, CC BY-SA): what the page says as "Quelle".
+/// BY, CC BY-SA): what the pieces gallery shows as "Quelle" (the learners'
+/// pages don't, since 2026-12-22).
 typedef PieceSource = ({String attribution, String licence});
 
 /// The piece a step came from, as the backend names it for an app that

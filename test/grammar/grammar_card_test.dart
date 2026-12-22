@@ -285,8 +285,8 @@ void main() {
     }
   });
 
-  testWidgets('its page: the sentence to play with first, then the rule; whose '
-      'sentence it is under each exercise', (tester) async {
+  testWidgets('its page: the sentence to play with first, then the rule; no '
+      'source line under the exercises', (tester) async {
     await open(tester, 'case.accusative', from: stages);
     await frames(tester, 2500);
     expect(find.byType(RuleSceneView), findsOneWidget);
@@ -301,10 +301,10 @@ void main() {
     expect(find.byType(PieceSourceLine), findsNothing);
     await tester.tap(find.text('Üben'));
     await frames(tester, 1500);
-    expect(
-      find.text('Quelle: tatoeba.org: CK · CC\u00A0BY\u00A02.0\u00A0FR'),
-      findsOneWidget,
-    );
+    // (The exercise's sentence has a source, and the page doesn't show it.)
+    expect(find.byType(SingleStepView), findsOneWidget);
+    expect(find.byType(PieceSourceLine), findsNothing);
+    expect(find.textContaining('Quelle'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     await frames(tester, 500);
   });

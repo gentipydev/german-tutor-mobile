@@ -8,9 +8,7 @@ import '../../grammar/practice.dart';
 import '../../grammar/rule_ask.dart';
 import '../../grammar/rule_practice.dart';
 import '../../grammar/rule_task.dart';
-import '../../pieces/piece_source_line.dart';
 import '../../pieces/piece_views.dart';
-import '../../pieces/pieces.dart';
 import '../../review/review_scheduler.dart' show Recall;
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
@@ -34,15 +32,14 @@ enum _Phase { rule, exercises, done }
 
 /// One exercise of a round: a step to pick or build, or a task to write or say;
 /// what the learner's marks know it by (null: one of the card's own, from a set
-/// without practice), and whose sentence it is.
+/// without practice).
 class _Asked {
-  const _Asked(this.stage, {this.step, this.task, this.mark, this.source});
+  const _Asked(this.stage, {this.step, this.task, this.mark});
 
   final RuleStage stage;
   final TopicStep? step;
   final RuleTask? task;
   final String? mark;
-  final PieceSource? source;
 }
 
 /// A grammar card (the course, phase 4; the stage and the rounds since
@@ -236,7 +233,6 @@ class _GrammarCardViewState extends State<GrammarCardView>
                 step: ask.step,
                 task: ask.task,
                 mark: ask.item.mark,
-                source: ask.item.info.source,
               ),
           ];
   });
@@ -509,12 +505,7 @@ class _GrammarCardViewState extends State<GrammarCardView>
     final asked = _round[at];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(child: _page(asked, at)),
-        // (Its sentence is somebody's: the licence asks for their name.)
-        if (asked.source case final source?)
-          PieceSourceLine(source: source, short: true),
-      ],
+      children: [Expanded(child: _page(asked, at))],
     );
   }
 
