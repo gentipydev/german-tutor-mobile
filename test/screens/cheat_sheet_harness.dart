@@ -13,6 +13,7 @@ import 'package:german_tutor_mobile/cheatsheet/level_cheat_sheet.dart';
 import 'package:german_tutor_mobile/course/allowance.dart';
 import 'package:german_tutor_mobile/course/minutes_marks.dart';
 import 'package:german_tutor_mobile/course/minutes_reminder.dart';
+import 'package:german_tutor_mobile/course/say_again.dart';
 import 'package:german_tutor_mobile/course/sprechzeit.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/live/expression_director.dart';
@@ -215,6 +216,9 @@ Future<TutorPage> openTutorPage(
   Future<CallRecord?> Function(String id)? onCallRecord,
   Future<ConversationDetail?> Function(String id)? onConversation,
   bool Function(String id)? onOpenConversation,
+  Future<SayAgainRound?> Function(String id, {required bool Function() wanted})?
+  sayAgain,
+  bool Function(SayAgainRound round)? onSayAgain,
   VoidCallback? onCallEnded,
   bool Function()? onBackToTopics,
   MinutesMemory? minutes,
@@ -294,6 +298,8 @@ Future<TutorPage> openTutorPage(
         onCallRecord: onCallRecord,
         onConversation: onConversation,
         onOpenConversation: onOpenConversation,
+        sayAgain: sayAgain,
+        onSayAgain: onSayAgain,
         onCallEnded: onCallEnded,
         onBackToTopics: onBackToTopics,
         minutes: minutes,

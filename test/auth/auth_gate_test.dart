@@ -9,6 +9,7 @@ import 'package:german_tutor_mobile/auth/auth_gate.dart';
 import 'package:german_tutor_mobile/auth/auth_service.dart';
 import 'package:german_tutor_mobile/auth/sign_in_provider.dart';
 import 'package:german_tutor_mobile/course/minutes_reminder.dart';
+import 'package:german_tutor_mobile/course/say_again.dart';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:german_tutor_mobile/data/app_data.dart';
@@ -36,6 +37,7 @@ import 'package:german_tutor_mobile/screens/notebook_screen.dart';
 import 'package:german_tutor_mobile/screens/onboarding_screen.dart';
 import 'package:german_tutor_mobile/screens/placement_screen.dart';
 import 'package:german_tutor_mobile/screens/settings_screen.dart';
+import 'package:german_tutor_mobile/screens/say_again_screen.dart';
 import 'package:german_tutor_mobile/screens/sign_in_screen.dart';
 import 'package:german_tutor_mobile/screens/topics_screen.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
@@ -60,6 +62,7 @@ import 'package:supabase_flutter/supabase_flutter.dart'
     show AuthChangeEvent, AuthState, Session, User;
 
 import '../course/course_harness.dart' show answer, onFrom, toStep;
+import '../course/fake_sound.dart';
 import '../data/fake_backend.dart';
 import '../topics/fake_topics.dart';
 
@@ -277,6 +280,27 @@ class _Talk extends LiveTutorSession {
   }
 }
 
+/// A learner's sentences to say again, without a clip: the phone says them.
+class _SayAgain implements SayAgainSource {
+  _SayAgain(this.owner, this.asked);
+
+  final String owner;
+  final List<String> asked;
+
+  @override
+  Future<List<SentenceToSay>> ask(String talk) async {
+    asked.add('$owner asks for $talk');
+    return [SentenceToSay(ord: 0, sentence: 'Satz von $owner.')];
+  }
+
+  @override
+  Future<List<SentenceToSay>> read(String talk) => ask(talk);
+
+  @override
+  Future<void> practised(String talk, int ord) async =>
+      asked.add('$owner said $talk $ord');
+}
+
 /// The phone's one reminder: when it comes, if one is set.
 class _Reminders implements Reminders {
   DateTime? pending;
@@ -317,6 +341,9 @@ class _Run {
   final listener = _Listener();
   final talks = <_Talk>[];
   final reminders = _Reminders();
+
+  /// What was asked about sentences to say again.
+  final sayAgain = <String>[];
   final phone = _Phone();
 
   /// The notebooks the gate made, in order, and their data.
@@ -400,6 +427,7 @@ Future<_Run> _start(
                   // failing after the real 5 s.
                   timeout: const Duration(minutes: 1),
                 ),
+          sayAgainFor: (owner) => _SayAgain(owner, run.sayAgain),
           notebookFor: appData != null
               ? null
               : (owner) {
@@ -1099,6 +1127,60 @@ void main() {
     await _openNotebook(tester);
     expect(find.text(ConversationView.back), findsNothing);
     expect(_notes('mia'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('"Noch einmal sagen" on that card: the sentences, with the same '
+      'tutor in the same place, and back', (tester) async {
+    useSound(sound: FakeUnitSound(canSay: true));
+    final run = await _start(tester, signedIn: 'mia');
+    await _launch(tester);
+    run.talks.single.talked('talk-mia');
+    await _frames(tester, 1500);
+    expect(run.sayAgain, ['mia asks for talk-mia']);
+    final tutor = find.byType(TutorCharacter);
+    final face = tester.state(tutor);
+    final stage = tester.getRect(tutor);
+
+    await tester.tap(find.text(RecapCard.sayAgain));
+    for (var t = 0; t < 2500; t += 16) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(tester.state(tutor), same(face));
+      expect(tester.getRect(tutor), stage);
+    }
+    expect(find.byType(SayAgainScreen), findsOneWidget);
+    expect(find.text('Satz von mia.'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Schließen'));
+    for (var t = 0; t < 1500; t += 16) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(tester.state(tutor), same(face));
+      expect(tester.getRect(tutor), stage);
+    }
+    expect(find.byType(LiveTutorScreen), findsOneWidget);
+    expect(find.byType(RecapCard), findsNothing);
+    expect(run.sayAgain, hasLength(1)); // nothing was said
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('a session that ends while the sentences show: they go', (
+    tester,
+  ) async {
+    useSound(sound: FakeUnitSound(canSay: true));
+    final run = await _start(tester, signedIn: 'mia');
+    await _launch(tester);
+    run.talks.single.talked('talk-mia');
+    await _frames(tester, 1500);
+    await tester.tap(find.text(RecapCard.sayAgain));
+    await _frames(tester, 2000);
+    expect(find.byType(SayAgainScreen), findsOneWidget);
+    run.auth.end();
+    await _frames(tester, 1000);
+    expect(find.byType(SignInScreen), findsOneWidget);
+    expect(find.text('Satz von mia.'), findsNothing);
+    await _signInAs(tester, run, 'jan');
+    expect(find.byType(LiveTutorScreen), findsOneWidget);
+    expect(find.byType(SayAgainScreen), findsNothing);
     await tester.pump(const Duration(seconds: 3));
   });
 

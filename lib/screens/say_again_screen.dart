@@ -150,6 +150,9 @@ class _SayAgainScreenState extends State<SayAgainScreen>
   }
 
   Future<void> _prepare() async {
+    // (After the page's first build, also when there is no clip to load.)
+    await Future<void>.value();
+    if (!mounted) return;
     final make = widget.voice ?? SentenceClip.new;
     for (final (i, sentence) in _sentences.indexed) {
       final sound = sentence.sound;
