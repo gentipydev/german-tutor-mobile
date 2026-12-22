@@ -11,9 +11,15 @@ import 'package:german_tutor_mobile/widgets/tutor_lip_sync.dart';
 
 /// The backend's live relay, as a test plays it.
 class _Client extends GptLiveClient {
-  _Client(this.log) : super(token: 'token');
+  _Client(this.log, {this.answers}) : super(token: 'token');
 
   final List<String> log;
+
+  /// Done once the backend answers.
+  final Future<void>? answers;
+
+  /// Hanging up takes a moment: `session.closed` may still arrive.
+  bool gone = false;
   final _events = StreamController<LiveEvent>.broadcast();
   final sent = <Uint8List>[];
 
@@ -24,7 +30,10 @@ class _Client extends GptLiveClient {
   bool get isOpen => true;
 
   @override
-  Future<void> connect() async => log.add('connect');
+  Future<void> connect() async {
+    log.add('connect');
+    await answers;
+  }
 
   @override
   void appendAudio(Uint8List pcm) => sent.add(pcm);
@@ -38,22 +47,33 @@ class _Client extends GptLiveClient {
   @override
   Future<void> dispose() async {
     log.add('client gone');
+    gone = true;
+    await Future<void>.delayed(const Duration(milliseconds: 60));
     await _events.close();
   }
 
-  void emit(LiveEvent event) => _events.add(event);
+  void emit(LiveEvent event) {
+    if (!_events.isClosed) _events.add(event);
+  }
 }
 
 /// His live voice's player, without the sound.
 class _Playback extends VoicePlayback {
-  _Playback(this.log);
+  _Playback(this.log, {this.setUp, this.stuck = false});
 
   final List<String> log;
+
+  /// Done once the phone has set it up.
+  final Future<void>? setUp;
+
+  /// The phone can't close it.
+  final bool stuck;
   final queued = <Uint8List>[];
   bool ready = false;
 
   @override
   Future<void> init() async {
+    await setUp;
     ready = true;
     log.add('player');
   }
@@ -65,7 +85,11 @@ class _Playback extends VoicePlayback {
   Future<void> flush() async {}
 
   @override
-  Future<void> dispose() async => log.add('player gone');
+  Future<void> dispose() async {
+    if (stuck) throw StateError('the player is stuck');
+    if (ready) log.add('player gone');
+    ready = false;
+  }
 }
 
 void main() {
@@ -120,5 +144,184 @@ void main() {
     expect(log, containsAllInOrder(['client gone']));
     expect(log, contains('player gone'));
     s.dispose();
+  });
+
+  /// A phone has one player and one microphone, and each call its own
+  /// connection (the review of 2026-12-22: the end of one call took the next
+  /// one's away).
+  group('one call after another', () {
+    late List<_Client> clients;
+    late List<_Playback> players;
+    late List<StreamController<Uint8List>> mics;
+    late int routes;
+
+    /// What a start waits for, until a test lets it go on.
+    late Map<String, Completer<void>> held;
+    late bool stuck;
+    Object? noMic;
+
+    setUp(() {
+      log = [];
+      clients = [];
+      players = [];
+      mics = [];
+      routes = 0;
+      held = {};
+      stuck = false;
+      noMic = null;
+    });
+
+    Future<void>? hold(String what) => held[what]?.future;
+
+    LiveTutorSession session() => LiveTutorSession(
+      lipSync: TutorLipSync(),
+      director: ExpressionDirector(),
+      accessToken: () async {
+        await hold('sign-in');
+        return 'token';
+      },
+      openMic: () async {
+        await hold('microphone');
+        if (noMic case final e?) throw e;
+        log.add('mic');
+        mics.add(StreamController<Uint8List>());
+        return mics.last.stream;
+      },
+      headphones: () async {
+        routes++;
+        return false;
+      },
+      client: ({required token, tutor, topic}) {
+        clients.add(_Client(log, answers: hold('connection')));
+        return clients.last;
+      },
+      playback: () {
+        players.add(_Playback(log, setUp: hold('player'), stuck: stuck));
+        return players.last;
+      },
+    );
+
+    /// Nothing of a call is left: no connection, no player, nobody at the
+    /// microphone, and nothing that still runs.
+    Future<void> nothingIsLeft() async {
+      expect(clients.where((c) => !c.gone), isEmpty);
+      expect(players.where((p) => p.ready), isEmpty);
+      expect(mics.where((m) => m.hasListener), isEmpty);
+      final before = routes;
+      await wait(1100);
+      expect(routes, before);
+    }
+
+    test('the next one keeps what is its own', () async {
+      final s = session();
+      await s.start();
+      clients[0].emit(const LiveClosed('no tutor'));
+      await wait();
+      expect(s.status, LiveStatus.error);
+      // They tap again at once, and the first is still being put away.
+      await s.start();
+      expect(log, containsAllInOrder(['player gone', 'player', 'connect']));
+      await wait(200);
+      clients[1].emit(const LiveStarted('s2'));
+      clients[1].emit(LiveAudio(Uint8List(960)));
+      await wait();
+      expect(s.status, LiveStatus.live);
+      expect(players[1].queued, hasLength(1));
+      expect(players[1].ready, isTrue);
+      expect(clients.map((c) => c.gone), [true, false]);
+      expect(mics.map((m) => m.hasListener), [false, true]);
+      await s.stop();
+      expect(s.status, LiveStatus.offline);
+      await nothingIsLeft();
+      s.dispose();
+    });
+
+    for (final stage in const [
+      'sign-in',
+      'player',
+      'connection',
+      'microphone',
+    ]) {
+      test('ended while it waits for the $stage: there is no call, and '
+          'the next one is as usual', () async {
+        final s = session();
+        held[stage] = Completer();
+        final starting = s.start();
+        await wait(20);
+        expect(s.status, LiveStatus.connecting);
+        final stopped = s.stop();
+        await wait(100);
+        held.remove(stage)!.complete();
+        await Future.wait([starting, stopped]);
+        for (final c in clients) {
+          c.emit(const LiveStarted('s1'));
+        }
+        await wait(20);
+        expect(s.status, LiveStatus.offline);
+        expect(s.problem, isNull);
+        await nothingIsLeft();
+
+        await s.start();
+        clients.last.emit(const LiveStarted('s2'));
+        await wait();
+        expect(s.status, LiveStatus.live);
+        expect(players.last.ready, isTrue);
+        expect(mics.last.hasListener, isTrue);
+        await s.stop();
+        await nothingIsLeft();
+        s.dispose();
+      });
+    }
+
+    test('refused while the microphone opens: nothing is left', () async {
+      final s = session();
+      held['microphone'] = Completer();
+      final starting = s.start();
+      await wait(20);
+      clients.single
+        ..emit(const LiveRefused('allowance', null))
+        ..emit(const LiveClosed('refused'));
+      await wait(20);
+      held['microphone']!.complete();
+      await starting;
+      await wait(200);
+      expect(s.status, LiveStatus.offline);
+      expect(s.refused, isNotNull);
+      await nothingIsLeft();
+      s.dispose();
+    });
+
+    test('no microphone, although he is there: no call either', () async {
+      final s = session();
+      held['microphone'] = Completer();
+      noMic = StateError('something else has it');
+      final starting = s.start();
+      await wait(20);
+      clients.single.emit(const LiveStarted('s1'));
+      await wait();
+      expect(s.status, LiveStatus.live);
+      held.remove('microphone')!.complete();
+      await starting;
+      expect(s.status, LiveStatus.error);
+      expect(s.problem, LiveProblem.unreachable);
+      await nothingIsLeft();
+      s.dispose();
+    });
+
+    test('a player that can\'t be closed keeps nobody in the call', () async {
+      stuck = true;
+      final s = session();
+      await s.start();
+      clients.last.emit(const LiveStarted('s1'));
+      await wait();
+      await s.stop();
+      expect(s.status, LiveStatus.offline);
+      await s.start();
+      clients.last.emit(const LiveStarted('s2'));
+      await wait();
+      expect(s.status, LiveStatus.live);
+      await s.stop();
+      s.dispose();
+    });
   });
 }

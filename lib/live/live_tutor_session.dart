@@ -116,6 +116,7 @@ class LiveTutorSession extends ChangeNotifier {
     @visibleForTesting this.headphones = AudioRoute.headphones,
     @visibleForTesting this.tutorWithin = const Duration(seconds: 15),
     @visibleForTesting this.quietMost = const Duration(seconds: 4),
+    @visibleForTesting this.micQuietMost = const Duration(seconds: 3),
     @visibleForTesting this.tryFor = const Duration(seconds: 5),
   }) : _visemes = VisemeEstimator(vowels: vowels),
        _accessToken = accessToken ?? AuthService.instance.accessToken,
@@ -143,6 +144,23 @@ class LiveTutorSession extends ChangeNotifier {
   /// A running call this quiet has lost its connection, though nobody said
   /// so: a phone that leaves the Wi-Fi is often told nothing.
   final Duration quietMost;
+
+  /// A microphone gives something ten times a second, also in a silent room.
+  /// One this quiet has been stopped (iOS does that when the learner was in
+  /// another app, and doesn't start it again), so it is opened again.
+  final Duration micQuietMost;
+  Duration _micAt = Duration.zero;
+
+  /// Counts the times it was opened or closed: one that has been closed while
+  /// it was opening isn't listened to. [_micOpening] is the one on its way.
+  int _micTurn = 0;
+  int? _micOpening;
+
+  /// The learner is in another app, or has locked the phone ([leave]).
+  bool _left = false;
+
+  /// Counts the ways back: only the last one goes on.
+  int _returns = 0;
 
   /// How long one try to come back may take, and the pause before the next.
   final Duration tryFor;
@@ -173,6 +191,10 @@ class LiveTutorSession extends ChangeNotifier {
 
   /// [endedBy] when the connection went away in the middle of a call.
   static const dropped = 'dropped';
+
+  /// [endedBy] when the learner was gone, in another app, for longer than the
+  /// backend waits.
+  static const left = 'left';
 
   /// Connecting takes unusually long: the page says so.
   bool takingLong = false;
@@ -265,6 +287,7 @@ class LiveTutorSession extends ChangeNotifier {
   String tutorCaption = '';
   String studentCaption = '';
   bool muted = false;
+  bool _muteUsed = false;
   num usageSeconds = 0;
 
   GptLiveClient? _client;
@@ -324,8 +347,20 @@ class LiveTutorSession extends ChangeNotifier {
 
   // ---- Lifecycle ------------------------------------------------------
 
+  /// Counts the calls: one that has been put away ([_teardown]) goes no
+  /// further, wherever it was waiting.
+  int _call = 0;
+
+  /// Done once the last call's microphone and player are closed. The phone
+  /// has one of each, so the next call waits for that.
+  Future<void> _gone = Future.value();
+
+  /// The player is being set up, and can't be closed before that is done.
+  Future<void> _settingUp = Future.value();
+
   Future<void> start() async {
     if (status == LiveStatus.connecting || status == LiveStatus.live) return;
+    final call = ++_call;
     status = LiveStatus.connecting;
     problem = null;
     _longTimer = Timer(_longStart, () {
@@ -341,7 +376,10 @@ class LiveTutorSession extends ChangeNotifier {
     tutorCaption = studentCaption = '';
     notifyListeners();
     try {
-      if (openMic == null && !await _recorder.hasPermission()) {
+      await _gone;
+      final allowed = openMic != null || await _recorder.hasPermission();
+      if (call != _call) return;
+      if (!allowed) {
         _fail(
           LiveProblem.microphone,
           'Microphone permission is needed to talk to the tutor.',
@@ -354,6 +392,7 @@ class LiveTutorSession extends ChangeNotifier {
         debugPrint('LiveTutorSession: before connecting: $e');
       }
       final token = await _accessToken();
+      if (call != _call) return;
       if (token == null) {
         _fail(
           LiveProblem.signIn,
@@ -361,9 +400,9 @@ class LiveTutorSession extends ChangeNotifier {
         );
         return;
       }
-      final playback = _makePlayback();
-      await playback.init();
-      _playback = playback;
+      final playback = _playback = _makePlayback();
+      await (_settingUp = playback.init());
+      if (call != _call) return;
       _resetTimeline();
       _timingLog = Env.liveTimingLog;
 
@@ -376,34 +415,16 @@ class LiveTutorSession extends ChangeNotifier {
       _client = client;
       _events = client.events.listen(_onEvent);
       await client.connect();
-      if (!_still(client)) return;
+      if (call != _call) return;
       _startTimer = Timer(tutorWithin, () {
-        if (!_still(client) || status != LiveStatus.connecting) return;
+        if (call != _call || status != LiveStatus.connecting) return;
         _fail(LiveProblem.unreachable, 'the tutor never came on the line');
         unawaited(_teardown());
       });
       // Start the mic after the player, so the recorder's playAndRecord
       // session (default-to-speaker) is the one in force.
-      final stream =
-          await openMic?.call() ??
-          await _recorder.startStream(
-            RecordConfig(
-              encoder: AudioEncoder.pcm16bits,
-              sampleRate: _rate,
-              numChannels: 1,
-              echoCancel: Env.echoCancel,
-              noiseSuppress: Env.echoCancel,
-              iosConfig: const IosRecordConfig(
-                categoryOptions: [
-                  IosAudioCategoryOption.defaultToSpeaker,
-                  IosAudioCategoryOption.allowBluetooth,
-                  IosAudioCategoryOption.allowBluetoothA2DP,
-                ],
-              ),
-            ),
-          );
-      if (!_still(client)) return;
-      _mic = stream.listen(_onMic);
+      await _micOn();
+      if (call != _call) return;
       unawaited(_askRoute());
       _routeTimer = Timer.periodic(
         const Duration(seconds: 1),
@@ -412,10 +433,10 @@ class LiveTutorSession extends ChangeNotifier {
       _loopClock
         ..reset()
         ..start();
-      _lastLoop = Duration.zero;
+      _lastLoop = _micAt = Duration.zero;
       _loop = Timer.periodic(const Duration(milliseconds: 16), (_) => _tick());
     } catch (e) {
-      if (status != LiveStatus.connecting) return; // ended meanwhile
+      if (call != _call) return; // ended meanwhile
       _fail(
         GptLiveClient.refusedSignIn(e)
             ? LiveProblem.signIn
@@ -426,43 +447,123 @@ class LiveTutorSession extends ChangeNotifier {
     }
   }
 
-  /// [client]'s conversation is still the one going on.
-  bool _still(GptLiveClient client) => !_disposed && identical(_client, client);
+  /// How the microphone is opened: after a phone call it goes on by itself,
+  /// and without the headphones it goes on with the phone's own.
+  @visibleForTesting
+  static RecordConfig get micConfig => RecordConfig(
+    encoder: AudioEncoder.pcm16bits,
+    sampleRate: _rate,
+    numChannels: 1,
+    echoCancel: Env.echoCancel,
+    noiseSuppress: Env.echoCancel,
+    audioInterruption: AudioInterruptionMode.pauseResume,
+    audioRouteChange: AudioRouteChangeMode.follow,
+    iosConfig: const IosRecordConfig(
+      categoryOptions: [
+        IosAudioCategoryOption.defaultToSpeaker,
+        IosAudioCategoryOption.allowBluetooth,
+        IosAudioCategoryOption.allowBluetoothA2DP,
+      ],
+    ),
+  );
+
+  /// Opens the microphone, also one that has stopped.
+  Future<void> _micOn() async {
+    final turn = _micOpening = ++_micTurn;
+    try {
+      await _micStopped();
+      if (turn != _micTurn) return;
+      final stream =
+          await openMic?.call() ?? await _recorder.startStream(micConfig);
+      if (turn == _micTurn) _mic = stream.listen(_onMic);
+    } finally {
+      if (_micOpening == turn) _micOpening = null;
+      _micAt = _loopClock.elapsed;
+    }
+  }
+
+  Future<void> _micOff() {
+    _micTurn++;
+    return _micStopped();
+  }
+
+  Future<void> _micStopped() async {
+    final mic = _mic;
+    _mic = null;
+    await mic?.cancel();
+    final recorder = _recorderMade;
+    // (One that is still opening answers once it has.)
+    if (recorder != null && await recorder.isRecording()) await recorder.stop();
+  }
+
+  /// The microphone has stopped, the call hasn't: open it again. While
+  /// something else has it (a phone call), that fails, and the next try comes
+  /// after [micQuietMost].
+  Future<void> _micAgain() async {
+    debugPrint('LiveTutorSession: opening the microphone again');
+    try {
+      await _micOn();
+    } catch (e) {
+      debugPrint('LiveTutorSession: no microphone yet: $e');
+    }
+  }
 
   Future<void> stop() async {
     _callClock.stop();
-    timeLeft.value = 1;
     reconnecting = false;
-    await _teardown();
+    final done = _teardown();
+    final call = _call;
+    await done;
+    if (call != _call) return;
+    timeLeft.value = 1;
     status = LiveStatus.offline;
     notifyListeners();
   }
 
-  Future<void> _teardown() async {
+  /// Puts the call away. What belongs to it leaves the fields at once, so that
+  /// nothing here touches the next call's.
+  Future<void> _teardown() {
+    _call++;
     _started();
+    _left = false;
     _loop?.cancel();
     _loop = null;
     _routeTimer?.cancel();
-    await _mic?.cancel();
-    _mic = null;
-    final recorder = _recorderMade;
-    if (recorder != null && await recorder.isRecording()) {
-      await recorder.stop();
-    }
-    await _events?.cancel();
+    _events?.cancel().ignore();
     _events = null;
-    await _client?.dispose();
+    final hungUp = _client?.dispose();
     _client = null;
-    await _playback?.dispose();
+    final playback = _playback;
     _playback = null;
-    _vad.reset();
-    _gate.reset();
-    _micRaw = 0;
-    if (_disposed) return;
-    lipSync.stop();
-    glow.value = 0;
-    micLevel.value = 0;
-    director.reset();
+    final before = _gone;
+    return _gone = () async {
+      await before;
+      await _closed('the microphone', _micOff);
+      await _closed('the player', () => _settingUp);
+      await _closed('the player', () async => playback?.dispose());
+      await _closed('the connection', () async => hungUp);
+      if (_disposed) return;
+      _vad.reset();
+      _gate.reset();
+      _micRaw = 0;
+      lipSync.stop();
+      glow.value = 0;
+      micLevel.value = 0;
+      director.reset();
+    }();
+  }
+
+  /// Waits for [thing] to close. One that can't mustn't keep the learner in
+  /// the call, or from the next one.
+  static Future<void> _closed(
+    String thing,
+    Future<void> Function() close,
+  ) async {
+    try {
+      await close();
+    } catch (e) {
+      debugPrint('LiveTutorSession: closing $thing: $e');
+    }
   }
 
   /// The start couldn't be finished: the page says [why] in its own words,
@@ -495,6 +596,58 @@ class LiveTutorSession extends ChangeNotifier {
     _answers = _droppedSamples = 0;
     _answerStart = _answerArrived = null;
     _lastSoundFrame = -1000000;
+    _dropOutput = false;
+  }
+
+  /// Nobody hears the learner any more, and he was cut off in his sentence.
+  void _cutOff() {
+    _vad.reset();
+    _gate.learnerStopped();
+    _dropOutput = false;
+    _micRaw = 0;
+    _tutorText.flush();
+    _earlyCueSent = false;
+    _newTutorTurn = true;
+  }
+
+  /// The learner leaves the app, or locks the phone. He doesn't talk on in
+  /// their pocket, and nobody listens there: the call waits for them at the
+  /// backend, as it does for a phone that has lost its connection, until they
+  /// are [back]. One that hasn't begun, or that can't wait, is over.
+  void leave() {
+    final calling =
+        status == LiveStatus.connecting || status == LiveStatus.live;
+    if (!calling || _left) return;
+    final client = _client;
+    if (status == LiveStatus.connecting || !(client?.canComeBack ?? false)) {
+      unawaited(stop());
+      return;
+    }
+    _left = reconnecting = true;
+    _returns++;
+    client!.letGo();
+    _cutOff();
+    unawaited(_playback?.flush());
+    _afterFlush();
+    unawaited(_closed('the microphone', _micOff));
+    notifyListeners();
+  }
+
+  /// The learner is in the app again.
+  void back() {
+    if (!_left || _leftTooLong()) return;
+    _left = reconnecting = false;
+    unawaited(_comeBack());
+    unawaited(_micAgain());
+  }
+
+  /// Whether they were gone for longer than the backend waits: the call is
+  /// over, then.
+  bool _leftTooLong() {
+    final client = _client;
+    if (client != null && client.quietFor < client.waits) return false;
+    _lost(left);
+    return true;
   }
 
   /// The connection is gone, the call isn't: back to it, for as long as the
@@ -503,42 +656,40 @@ class LiveTutorSession extends ChangeNotifier {
     final client = _client;
     if (client == null || reconnecting) return;
     reconnecting = true;
-    final mutedThere = muted;
-    // Nobody hears the learner, and he was cut off in his sentence.
-    _vad.reset();
-    _micRaw = 0;
-    _tutorText.flush();
-    _earlyCueSent = false;
-    _newTutorTurn = true;
+    final mine = ++_returns;
+    bool still() => identical(_client, client) && mine == _returns;
+    _cutOff();
     notifyListeners();
     while (client.quietFor < client.waits && timeLeft.value > 0) {
       try {
         final token = await _accessToken().timeout(tryFor);
-        if (!_still(client)) return;
+        if (!still()) return;
         if (token == null) break; // signed out
         await client.comeBack(token, within: tryFor);
-        if (!_still(client)) return;
+        if (!still()) return;
         reconnecting = false;
         _lastAudibleFrame = -1000000;
-        if (muted != mutedThere) client.setMuted(muted);
+        // (What was tapped just before may have been lost with the
+        // connection.)
+        if (_muteUsed) client.setMuted(muted);
         notifyListeners();
         return;
       } catch (e) {
-        if (!_still(client)) return;
+        if (!still()) return;
         debugPrint('LiveTutorSession: not back yet: $e');
         if (GptLiveClient.callIsOver(e)) break;
         await Future<void>.delayed(_nextTry);
-        if (!_still(client)) return;
+        if (!still()) return;
       }
     }
-    _dropped();
+    _lost(dropped);
   }
 
-  /// The connection is gone for good. A calm ending, and if the call's time
-  /// has run out meanwhile, that one.
-  void _dropped() {
+  /// The connection is gone for good, for the reason [why]. A calm ending, and
+  /// if the call's time has run out meanwhile, that one.
+  void _lost(String why) {
     _callClock.stop();
-    endedBy = timeLeft.value > 0 ? dropped : limits?.endsBy ?? dropped;
+    endedBy = timeLeft.value > 0 ? why : limits?.endsBy ?? why;
     timeLeft.value = 1;
     reconnecting = false;
     unawaited(_teardown());
@@ -549,6 +700,7 @@ class LiveTutorSession extends ChangeNotifier {
   /// Mute the learner's mic (the model keeps going).
   void setMuted(bool value) {
     muted = value;
+    _muteUsed = true;
     _client?.setMuted(value);
     notifyListeners();
   }
@@ -637,7 +789,7 @@ class LiveTutorSession extends ChangeNotifier {
             unawaited(_teardown());
           case LiveStatus.live:
             debugPrint('LiveTutorSession: the line went away: $reason');
-            _dropped();
+            _lost(dropped);
         }
     }
   }
@@ -657,19 +809,14 @@ class LiveTutorSession extends ChangeNotifier {
   /// conversation goes quietly. No error: the page shows a calm ending.
   Future<void> _endCalmly() async {
     _callClock.stop();
-    final client = _client;
+    final call = _call;
     final waited = Stopwatch()..start();
     while ((_playback?.backlog ?? 0) > 0 &&
         waited.elapsed < _drainFor &&
-        !_disposed &&
-        identical(_client, client)) {
+        call == _call) {
       await Future<void>.delayed(const Duration(milliseconds: 50));
     }
-    if (_disposed || !identical(_client, client)) return;
-    await _teardown();
-    status = LiveStatus.offline;
-    timeLeft.value = 1;
-    notifyListeners();
+    if (call == _call) await stop();
   }
 
   /// Text is anchored where the audio stream is now (received), and acted
@@ -771,6 +918,7 @@ class LiveTutorSession extends ChangeNotifier {
   Future<void> _askRoute() async => _gate.headphones = await headphones();
 
   void _onMic(Uint8List chunk) {
+    _micAt = _loopClock.elapsed;
     if (_ending || reconnecting) return;
     final data = _evenOut(chunk, _micOddByte, (b) => _micOddByte = b);
     if (data.isEmpty) return;
@@ -820,9 +968,18 @@ class LiveTutorSession extends ChangeNotifier {
     // (the mic is no longer gated) and yields. Late audio from the old turn
     // is dropped until the learner stops.
     _dropOutput = true;
+    // A short noise can be loud enough for that, and never was the learner:
+    // then nobody stops talking either.
+    Timer(_noise, () {
+      if (_vad.speaking) return;
+      _dropOutput = false;
+      _gate.learnerStopped();
+    });
     await _playback?.flush();
     _afterFlush();
   }
+
+  static const _noise = Duration(milliseconds: 600);
 
   void _afterFlush() {
     final p = _playback;
@@ -867,6 +1024,7 @@ class LiveTutorSession extends ChangeNotifier {
     }
     final p = _playback;
     if (p == null) return;
+    if (_left && _leftTooLong()) return;
     if (_client case final client?
         when client.canComeBack &&
             client.quietFor > quietMost &&
@@ -877,6 +1035,13 @@ class LiveTutorSession extends ChangeNotifier {
     final now = _loopClock.elapsed;
     final dt = now - _lastLoop;
     _lastLoop = now;
+    if (now - _micAt > micQuietMost &&
+        _micOpening == null &&
+        !_left &&
+        status == LiveStatus.live &&
+        !_ending) {
+      unawaited(_micAgain());
+    }
 
     final pos = p.position;
     if (_timingLog) _timePlay(pos);

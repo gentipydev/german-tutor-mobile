@@ -147,13 +147,15 @@ class GptLiveClient {
       ? uri
       : uri.replace(queryParameters: {...uri.queryParameters, 'topic': topic});
 
-  /// The learner's Supabase access token; the backend verifies it.
-  final String token;
+  /// The learner's Supabase access token; the backend verifies it. Coming
+  /// back, they have a newer one.
+  String token;
 
   WebSocket? _socket;
 
   /// The running call's id, if the backend waits for a phone that loses its
-  /// connection (`call.line`), and how long it does; null: it doesn't.
+  /// connection (`call.line`), and how long it does; null: it doesn't, or
+  /// the call is over there.
   String? _line;
   Duration waits = Duration.zero;
   bool get canComeBack => _line != null;
@@ -163,6 +165,20 @@ class GptLiveClient {
   /// line says that it is alive (`call.alive`).
   Duration get quietFor => DateTime.now().difference(_heardAt);
   DateTime _heardAt = DateTime.now();
+
+  /// The backend takes a phone that says nothing for gone, too (the learner
+  /// left for another app). With the microphone muted, or while it is opened
+  /// again, this says once a second that the phone is there.
+  Timer? _alive;
+  bool _said = false;
+
+  /// This long without a word, a connection may be gone already.
+  static const _maybeGone = Duration(seconds: 2);
+
+  /// The connections asked for so far. One that has been let go of, or that a
+  /// later one has overtaken, isn't taken when it comes after all.
+  int _asked = 0;
+  bool _dialing = false;
 
   /// While the phone comes back: completed by the first word it hears.
   Completer<void>? _hearsAgain;
@@ -192,8 +208,7 @@ class GptLiveClient {
       (error.httpStatusCode == HttpStatus.unauthorized ||
           error.httpStatusCode == HttpStatus.forbidden);
 
-  Future<void> connect() async =>
-      _listen(await _open(const {}, token, answerWithin));
+  Future<void> connect() async => _listen(await _open(const {}, answerWithin));
 
   /// Whether [error], from [comeBack], means that there is no call to come
   /// back to (any more), or not for this learner. Any other is worth another
@@ -206,29 +221,41 @@ class GptLiveClient {
   /// Done once he is heard again; fails if that takes longer than [within],
   /// or if the backend can't be reached.
   Future<void> comeBack(String token, {required Duration within}) async {
-    _letGo();
-    final socket = await _open(
-      {'resume': _line!, 'away': '${quietFor.inMilliseconds / 1000}'},
-      token,
-      within,
-    );
+    letGo();
+    this.token = token;
+    final mine = _asked;
+    final WebSocket socket;
+    try {
+      socket = await _open(_back, within);
+    } catch (e) {
+      if (callIsOver(e)) _line = null;
+      rethrow;
+    }
+    if (mine != _asked) {
+      socket.close().ignore();
+      throw const SocketException('let go of meanwhile');
+    }
     final heard = _hearsAgain = Completer<void>();
     _listen(socket);
     await heard.future.timeout(within);
   }
 
-  /// Lets the old connection go, whatever state it is in: nothing it still
-  /// says counts.
-  void _letGo() {
+  /// What it asks for on the way back.
+  Map<String, String> get _back => {
+    'resume': _line!,
+    'away': '${quietFor.inMilliseconds / 1000}',
+  };
+
+  /// Lets the connection go, whatever state it is in: nothing it still says
+  /// counts, and nobody has hung up. The backend waits for the phone.
+  void letGo() {
+    _asked++;
     _socket?.close().ignore();
     _socket = null;
   }
 
-  Future<WebSocket> _open(
-    Map<String, String> query,
-    String token,
-    Duration within,
-  ) async {
+  Future<WebSocket> _open(Map<String, String> query, Duration within) async {
+    _dialing = true;
     final http = HttpClient()..connectionTimeout = connectTimeout;
     final WebSocket socket;
     try {
@@ -248,6 +275,8 @@ class GptLiveClient {
     } catch (_) {
       http.close(force: true); // an answer that comes later opens nothing
       rethrow;
+    } finally {
+      _dialing = false;
     }
     if (_over) {
       // Hung up while the backend was still answering: no call goes on there.
@@ -261,6 +290,11 @@ class GptLiveClient {
   void _listen(WebSocket socket) {
     socket.pingInterval = const Duration(seconds: 20);
     _socket = socket;
+    _alive?.cancel();
+    _alive = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!_said) _send({'type': 'call.alive'}, withId: false);
+      _said = false;
+    });
     bool current() => identical(_socket, socket);
     socket.listen(
       (raw) {
@@ -285,8 +319,8 @@ class GptLiveClient {
     }
     // The backend closes a call that is over normally; anything else is the
     // connection's own end.
-    final over = socket.closeCode == WebSocketStatus.normalClosure;
-    _tell(over || !canComeBack ? LiveClosed(reason) : LiveLost(reason));
+    if (socket.closeCode == WebSocketStatus.normalClosure) _line = null;
+    _tell(canComeBack ? LiveLost(reason) : LiveClosed(reason));
   }
 
   /// Streams mic PCM16 (even byte length) continuously, paced in real time.
@@ -307,17 +341,30 @@ class GptLiveClient {
   void interrupt() => _send({'type': 'call.interrupt'});
 
   Future<void> close() async {
+    _alive?.cancel();
     final socket = _socket;
     if (socket == null) return;
     if (isOpen) _send({'type': 'session.close'});
-    // Let `session.closed` arrive, then make sure the socket goes.
+    // Let `session.closed` arrive, then make sure the socket goes. (On a dead
+    // connection, that would wait for what can't be sent any more.)
     await Future<void>.delayed(const Duration(milliseconds: 400));
-    await socket.close();
+    await socket.close().timeout(
+      const Duration(seconds: 1),
+      onTimeout: () => null,
+    );
     _socket = null;
   }
 
+  /// Hangs up.
   Future<void> dispose() async {
     _over = true;
+    // A backend that waits for the phone would go on doing so, with GPT-Live
+    // billed meanwhile: it hears it over a new connection ([_open]), if there
+    // is one to be had now.
+    final gone = !isOpen || quietFor > _maybeGone;
+    if (canComeBack && gone && !_dialing && quietFor < waits) {
+      _open(_back, connectTimeout).then((_) {}, onError: (_) {}).ignore();
+    }
     await close();
     await _events.close();
   }
@@ -326,6 +373,7 @@ class GptLiveClient {
     final socket = _socket;
     if (socket == null || socket.readyState != WebSocket.open) return;
     if (withId) event = {'event_id': 'evt_${++_eventId}', ...event};
+    _said = true;
     socket.add(jsonEncode(event));
   }
 
@@ -412,8 +460,10 @@ class GptLiveClient {
           ),
         );
       case 'call.end':
+        _line = null;
         _tell(LiveCallEnd('${e['reason'] ?? 'limit'}'));
       case 'call.refused':
+        _line = null;
         _tell(
           LiveRefused(
             '${e['reason'] ?? 'allowance'}',
