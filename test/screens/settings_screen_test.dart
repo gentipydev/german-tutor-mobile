@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/data/api_client.dart';
+import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/screens/settings_screen.dart';
 import 'package:german_tutor_mobile/settings/learner_settings.dart';
 import 'package:german_tutor_mobile/settings/settings_store.dart';
@@ -15,6 +16,7 @@ import 'package:german_tutor_mobile/tutors/tutor.dart';
 import 'package:german_tutor_mobile/tutors/tutor_texts.dart';
 import 'package:german_tutor_mobile/tutors/tutors.dart';
 import 'package:german_tutor_mobile/widgets/answer_chip.dart';
+import 'package:german_tutor_mobile/widgets/exam_date.dart';
 import 'package:german_tutor_mobile/widgets/notebook/notebook_parts.dart';
 import 'package:german_tutor_mobile/widgets/settings/settings_parts.dart';
 import 'package:german_tutor_mobile/widgets/tutor_character.dart';
@@ -216,11 +218,13 @@ TutorCharacter _face(WidgetTester tester) =>
 const _rows = [
   'Sprechtempo',
   'Anrede',
+  'Muttersprache',
   'Sprache',
   'Wie oft in dieser Sprache',
   'Korrekturen',
   // (The level row, under Ziele, since the course: 2026-12-17.)
   'Stufe',
+  'Prüfung',
   'Pro Tag',
   'Interessen',
   SettingsScreen.voiceLabel,
@@ -330,6 +334,9 @@ final _changes = <(String label, String chip, Map<String, Object?> patch)>[
       'preferences': {'address': 'sie'},
     },
   ),
+  ('Muttersprache', 'Türkçe', {'native_language': 'tr'}),
+  ('Prüfung', 'DTZ', {'exam': 'dtz', 'target_level': null}),
+  ('Prüfung', 'Goethe B1', {'exam': 'goethe', 'target_level': 'B1'}),
   (
     'Sprache',
     'Español',
@@ -836,6 +843,38 @@ void main() {
       );
       await _rowSettles(tester);
       expect(_value(tester, 'Korrekturen'), 'Automatisch · sanft');
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('the exam\'s day: its row comes with an exam, the day from '
+        'the calendar, and both go with "Keine Prüfung"', (tester) async {
+      final page = await _open(tester);
+      await _settle(tester);
+      final patches = page.backend.patches;
+      expect(_row('Prüfungstermin'), findsNothing);
+      await _choose(tester, 'Prüfung', 'DTZ');
+      await _rowSettles(tester);
+      await _scrollTo(tester, _row('Prüfungstermin'));
+      expect(_value(tester, 'Prüfungstermin'), 'Weiß noch nicht');
+      await _choose(tester, 'Prüfungstermin', 'Datum wählen');
+      await _rowSettles(tester);
+      await tester.tap(find.byTooltip('Nächster Monat'));
+      await _rowSettles(tester);
+      await tester.tap(find.text('1'));
+      await tester.pump();
+      await tester.tap(find.text('OK'));
+      await _rowSettles(tester);
+      final today = DateTime.now();
+      final day = DateTime(today.year, today.month + 1);
+      expect(_value(tester, 'Prüfungstermin'), ExamDate.label(day));
+      expect(patches.last, {'target_date': TargetExam.wireDay(day)});
+      await _choose(tester, 'Prüfung', 'Keine Prüfung');
+      await _rowSettles(tester);
+      expect(_row('Prüfungstermin'), findsNothing);
+      expect(patches.sublist(patches.length - 2), [
+        {'exam': null, 'target_level': null},
+        {'target_date': null},
+      ]);
       await tester.pump(const Duration(seconds: 4));
     });
 

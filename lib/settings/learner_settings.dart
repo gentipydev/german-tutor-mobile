@@ -40,6 +40,15 @@ enum Setting {
   /// Minutes a day (an int), or null: no fixed goal.
   dailyGoal(field: 'daily_goal_minutes'),
 
+  /// Their native language: an ISO code, or null (not given).
+  nativeLanguage(field: 'native_language'),
+
+  /// The exam they prepare for: a [TargetExam]'s wire, or null (none).
+  exam(field: 'exam'),
+
+  /// The exam's day ("2027-02-15"), or null (not known).
+  examDate(field: 'target_date'),
+
   /// What they are interested in: the backend's topics, a list of strings.
   topics(field: 'topics');
 
@@ -62,6 +71,7 @@ enum Setting {
         key: this == voice ? VoiceConsent.said(given: value == true) : value,
       },
     },
+    null when this == Setting.exam => TargetExam.patch(value),
     null => {field!: value},
   };
 
@@ -164,6 +174,12 @@ class ExplanationLanguage {
     ExplanationLanguage('ar', 'العربية', 'Arabisch', 'Arabic'),
     ExplanationLanguage('fr', 'Français', 'Französisch', 'French'),
     ExplanationLanguage('it', 'Italiano', 'Italienisch', 'Italian'),
+    ExplanationLanguage(
+      'fa',
+      'فارسی / دری',
+      'Persisch / Dari',
+      'Persian / Dari',
+    ),
     ExplanationLanguage('pl', 'Polski', 'Polnisch', 'Polish'),
     ExplanationLanguage('pt', 'Português', 'Portugiesisch', 'Portuguese'),
     ExplanationLanguage('ro', 'Română', 'Rumänisch', 'Romanian'),
@@ -275,6 +291,10 @@ class LearnerSettings {
 
   List<String> get topics =>
       (values[Setting.topics] as List<String>?) ?? const [];
+
+  /// The exam's day; null: none given.
+  DateTime? get examDate =>
+      DateTime.tryParse('${values[Setting.examDate] ?? ''}');
 
   int? get dailyGoal => values[Setting.dailyGoal] as int?;
 
