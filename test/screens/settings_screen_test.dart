@@ -1282,6 +1282,8 @@ void main() {
       final sub = _face(tester).gestures!.listen(gestures.add);
       addTearDown(sub.cancel);
       await _openDelete(tester);
+      // Two quick taps, before the page has drawn the first.
+      await tester.tap(find.text(DeleteAccount.delete));
       await tester.tap(find.text(DeleteAccount.delete));
       await tester.pump(const Duration(milliseconds: 400));
       expect(page.deletions, 1);

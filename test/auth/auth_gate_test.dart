@@ -13,6 +13,7 @@ import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:german_tutor_mobile/data/app_data.dart';
 import 'package:german_tutor_mobile/data/db/app_database.dart';
+import 'package:german_tutor_mobile/data/outbox.dart' show OpKind;
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:german_tutor_mobile/learner/learner_api.dart';
@@ -784,6 +785,27 @@ void main() {
       await settles();
       expect(await personalRows(tester), greaterThan(0));
       run.reminders.pending = DateTime(2026, 12, 10, 8);
+      // A change that waits for its next try: signing out sends it at once;
+      // for a deleted account there is nobody to send it for.
+      final now = DateTime.now();
+      await tester.runAsync(
+        () => db
+            .into(db.outboxEntries)
+            .insert(
+              OutboxEntriesCompanion.insert(
+                owner: 'mia',
+                kind: OpKind.mePatch,
+                method: 'PATCH',
+                path: '/v1/me',
+                body: '{"level":"B2"}',
+                idemKey: 'waits',
+                editedAt: now,
+                createdAt: now,
+                nextAt: now.add(const Duration(hours: 1)),
+              ),
+            ),
+      );
+      backend.requests.clear();
 
       await _deleteAccount(tester);
       await settles();
@@ -791,6 +813,7 @@ void main() {
       await settles();
       await _frames(tester, 1200);
       expect(backend.writes, ['DELETE /v1/me']);
+      expect(backend.requests.map((r) => r.method), isNot(contains('PATCH')));
       expect(backend.gone, {'mia'});
       expect(run.auth.forGood, isTrue);
       expect(run.reminders.pending, isNull);
