@@ -41,6 +41,10 @@ class ConversationView extends StatelessWidget {
   static const back = '‹ Zurück';
   static const wordsTitle = 'Neue Wörter in diesem Gespräch';
 
+  /// In place of the lines, once the backend has forgotten them.
+  static const forgotten = 'Der genaue Wortlaut ist nicht mehr gespeichert.';
+  static const forgottenEn = 'The exact words are no longer kept.';
+
   /// As Nico's says it ([TutorTexts] for every tutor's).
   static final recast = Tutors.nico.recast;
 
@@ -145,6 +149,12 @@ class _Transcript extends StatelessWidget {
           if (help && talk.recapEn != null) HelpLine(talk.recapEn!),
         ],
         const SizedBox(height: Space.md),
+        // A conversation always has lines, until the backend forgets them.
+        if (talk.turns.isEmpty) ...[
+          GermanText(ConversationView.forgotten, style: muted),
+          if (help) const HelpLine(ConversationView.forgottenEn),
+          const SizedBox(height: Space.md),
+        ],
         for (final turn in talk.turns)
           _Line(
             key: ValueKey('line-${turn.seq}'),

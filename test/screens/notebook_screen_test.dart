@@ -67,6 +67,40 @@ class _Gone extends _Source {
       : super.conversation(id);
 }
 
+/// The demo, with the lines of its conversations forgotten, as a backend with
+/// KEEP_TRANSCRIPTS_DAYS answers: no turns, and no correction placed in one.
+class _Forgotten extends _Source {
+  _Forgotten({super.level});
+
+  @override
+  Future<ConversationDetail> conversation(String id) async {
+    final talk = await super.conversation(id);
+    return ConversationDetail(
+      id: talk.id,
+      startedAt: talk.startedAt,
+      minutes: talk.minutes,
+      status: talk.status,
+      recapDe: talk.recapDe,
+      recapEn: talk.recapEn,
+      marks: [
+        for (final m in talk.marks)
+          CorrectionMark(
+            turnSeq: m.turnSeq,
+            said: m.said,
+            correct: m.correct,
+            key: m.key,
+            labelDe: m.labelDe,
+            descriptionDe: m.descriptionDe,
+            descriptionEn: m.descriptionEn,
+            tutorCorrected: m.tutorCorrected,
+          ),
+      ],
+      words: talk.words,
+      tutor: talk.tutor,
+    );
+  }
+}
+
 /// The demo, except its words are these: one that came with a topic the
 /// learner finished, one of a topic that she saved, one the tutor taught
 /// that belongs to a topic too, and one of a topic without a title (the
@@ -620,6 +654,37 @@ void main() {
       await _scrollTo(tester, find.text('Mit meine Freundin, sie wohnt dort.'));
       await _scrollTo(tester, find.text(ConversationView.wordsTitle));
       await _scrollTo(tester, find.text('Fischbrötchen'));
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('one whose lines are forgotten says so, and keeps its '
+        'corrections and words', (tester) async {
+      await _open(
+        tester,
+        source: _Forgotten(level: 'A1'),
+        section: NotebookSection.conversations,
+      );
+      await _settle(tester);
+      await tester.tap(find.text('Heute · 14 Min.'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text(ConversationView.forgotten), findsOneWidget);
+      expect(find.text(ConversationView.forgottenEn), findsOneWidget);
+      expect(find.textContaining('Hallo Nico!'), findsNothing);
+      await _scrollTo(tester, find.text('Ich bin nach Hamburg gefahren'));
+      expect(find.text('Ich habe nach Hamburg gefahren'), findsOneWidget);
+      await _scrollTo(tester, find.text(ConversationView.wordsTitle));
+      await _scrollTo(tester, find.text('Fischbrötchen'));
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('one with its lines says nothing of the kind', (tester) async {
+      await _open(tester, section: NotebookSection.conversations);
+      await _settle(tester);
+      await tester.tap(find.text('Heute · 14 Min.'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text(ConversationView.forgotten), findsNothing);
       await tester.pump(const Duration(seconds: 4));
     });
 
