@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show SocketException;
 import 'dart:typed_data';
 
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -87,7 +88,9 @@ class _Playback extends VoicePlayback {
   @override
   Future<void> dispose() async {
     if (stuck) throw StateError('the player is stuck');
-    if (ready) log.add('player gone');
+    if (!ready) return;
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    log.add('player gone');
     ready = false;
   }
 }
@@ -153,7 +156,7 @@ void main() {
     late List<_Client> clients;
     late List<_Playback> players;
     late List<StreamController<Uint8List>> mics;
-    late int routes;
+    late int routes, saves;
 
     /// What a start waits for, until a test lets it go on.
     late Map<String, Completer<void>> held;
@@ -165,7 +168,7 @@ void main() {
       clients = [];
       players = [];
       mics = [];
-      routes = 0;
+      routes = saves = 0;
       held = {};
       stuck = false;
       noMic = null;
@@ -180,6 +183,7 @@ void main() {
         await hold('sign-in');
         return 'token';
       },
+      beforeConnect: () async => saves++,
       openMic: () async {
         await hold('microphone');
         if (noMic case final e?) throw e;
@@ -272,6 +276,61 @@ void main() {
         s.dispose();
       });
     }
+
+    test('ended before the last one is gone: it never begins', () async {
+      final s = session();
+      await s.start();
+      clients.single.emit(const LiveClosed('no tutor'));
+      await wait();
+      expect(s.status, LiveStatus.error);
+      await Future.wait([s.start(), s.stop()]);
+      expect(s.status, LiveStatus.offline);
+      expect(saves, 1);
+      expect(players, hasLength(1));
+      await nothingIsLeft();
+      s.dispose();
+    });
+
+    test('ended as it connects, and the connection says so: that is no '
+        'failure', () async {
+      final s = session();
+      final seen = <LiveStatus>{};
+      s.addListener(() => seen.add(s.status));
+      held['connection'] = Completer();
+      final starting = s.start();
+      await wait(20);
+      final stopped = s.stop();
+      held['connection']!.completeError(const SocketException('hung up'));
+      await Future.wait([starting, stopped]);
+      expect(seen, {LiveStatus.connecting, LiveStatus.offline});
+      expect(s.problem, isNull);
+      await nothingIsLeft();
+      s.dispose();
+    });
+
+    test(
+      'two taps to end it, and one for the next: that one goes on',
+      () async {
+        final s = session();
+        await s.start();
+        clients.single.emit(const LiveStarted('s1'));
+        await wait();
+        final seen = <LiveStatus>[];
+        Future<void>? next;
+        s.addListener(() {
+          seen.add(s.status);
+          if (s.status == LiveStatus.offline) next ??= s.start();
+        });
+        await Future.wait([s.stop(), s.stop()]);
+        await next;
+        expect(seen, [LiveStatus.offline, LiveStatus.connecting]);
+        clients.last.emit(const LiveStarted('s2'));
+        await wait();
+        expect(s.status, LiveStatus.live);
+        await s.stop();
+        s.dispose();
+      },
+    );
 
     test('refused while the microphone opens: nothing is left', () async {
       final s = session();

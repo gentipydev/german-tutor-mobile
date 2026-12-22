@@ -846,6 +846,19 @@ void main() {
       return s;
     }
 
+    test('he is quiet and hears it all for as long as they talk', () async {
+      final s = await over();
+      final before = playback.received;
+      final from = backend.sound(0).length;
+      await wait(800);
+      expect(playback.received, before);
+      final sent = backend.sound(0).skip(from + 1);
+      expect(sent.length, greaterThan(10));
+      expect(sent.where((piece) => piece.every((b) => b == 0)), isEmpty);
+      await s.stop();
+      s.dispose();
+    });
+
     test('he goes on when they stop', () async {
       final s = await over();
       level = 0;
@@ -857,14 +870,23 @@ void main() {
 
     test('as the connection breaks: he is heard again after it', () async {
       final s = await over();
+      await wait(400);
       net.down = true;
       net.cut();
       await until(() => s.reconnecting);
-      level = 0; // they stop, and nobody hears it
+      // They go on, but nobody hears it, and he doesn't look as if he did.
+      await until(() => s.director.phase != ConversationPhase.listening);
       final before = playback.received;
       net.down = false;
+      level = 0.02; // from here on it is only he who comes back out of it
       await until(() => !s.reconnecting);
-      await until(() => playback.received > before);
+      await until(() => playback.received > before + _rate);
+      // He doesn't take that for the learner, who had just talked over him.
+      final from = backend.sound(1).length;
+      await wait(400);
+      final sent = backend.sound(1).skip(from + 1);
+      expect(sent, isNotEmpty);
+      expect(sent.expand((piece) => piece), everyElement(0));
       await s.stop();
       s.dispose();
     });
