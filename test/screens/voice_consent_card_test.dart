@@ -1,17 +1,21 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:german_tutor_mobile/course/sprechzeit.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/live/live_tutor_session.dart';
 import 'package:german_tutor_mobile/live/mic_access.dart';
 import 'package:german_tutor_mobile/screens/live_tutor_screen.dart';
+import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/tutors/tutor_texts.dart';
 import 'package:german_tutor_mobile/tutors/tutors.dart';
 import 'package:german_tutor_mobile/widgets/tutor_character.dart';
 import 'package:german_tutor_mobile/widgets/tutor_placement.dart';
 import 'package:german_tutor_mobile/widgets/voice_consent_card.dart';
 
+import '../topics/fake_topics.dart';
 import 'cheat_sheet_harness.dart';
 
 /// Before the first conversation the learner is told that their voice goes to
@@ -82,6 +86,64 @@ void main() {
     expect(page.session.topics, ['baecker']);
     expect(page.session.missions, [true]);
     expect(taken, 1);
+  });
+
+  testWidgets('"Frei sprechen" and then "Nicht jetzt": the next tap is about '
+      'what is offered again', (tester) async {
+    final page = await openTutorPage(
+      tester,
+      voiceAllowed: false,
+      offer: SprechzeitOffer(
+        topic: TopicList.fromJson(listJson()).topics
+            .firstWhere((t) => t.id == 'baecker'),
+        minutes: 4,
+      ),
+    );
+    await tester.tap(find.text('Frei sprechen'));
+    await frames(tester, 600);
+    await tester.tap(no);
+    await frames(tester, 400);
+    await tapOrb(tester);
+    await tester.tap(yes);
+    await frames(tester, 400);
+    expect(page.session.topics, ['baecker']);
+    expect(page.session.missions, [true]);
+  });
+
+  testWidgets('"Frei sprechen" and a yes: a free conversation', (tester) async {
+    final page = await openTutorPage(
+      tester,
+      voiceAllowed: false,
+      offer: SprechzeitOffer(
+        topic: TopicList.fromJson(listJson()).topics
+            .firstWhere((t) => t.id == 'baecker'),
+        minutes: 4,
+      ),
+    );
+    await tester.tap(find.text('Frei sprechen'));
+    await frames(tester, 600);
+    await tester.tap(yes);
+    await frames(tester, 400);
+    expect(page.session.topics, [null]);
+    expect(page.session.missions, [false]);
+  });
+
+  testWidgets('back is "Nicht jetzt", and leaves nothing else', (tester) async {
+    final page = await openTutorPage(tester, voiceAllowed: false);
+    await tapOrb(tester);
+    final left = <MethodCall>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'SystemNavigator.pop') left.add(call);
+        return null;
+      },
+    );
+    await tester.binding.handlePopRoute();
+    await frames(tester, 400);
+    expect(card, findsNothing);
+    expect(left, isEmpty);
+    expect(page.session.asked, isEmpty);
   });
 
   testWidgets('it asks before the microphone does', (tester) async {
