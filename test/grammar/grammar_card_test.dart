@@ -28,7 +28,7 @@ void main() {
 
   group('the set', () {
     test('every card is read whole, and can be shown', () {
-      expect(set.cards, hasLength(36));
+      expect(set.cards, hasLength(42));
       expect(set.cards, hasLength((grammarJson()['cards'] as List).length));
       for (final card in set.cards) {
         expect(card.examples, hasLength(2), reason: card.key);
@@ -87,7 +87,7 @@ void main() {
     });
 
     test('with a scene each, and their practice', () {
-      expect(stages.cards, hasLength(36));
+      expect(stages.cards, hasLength(42));
       expect(stages.plays, isTrue);
       expect(set.plays, isFalse);
       for (final card in stages.cards) {
@@ -116,9 +116,9 @@ void main() {
 
     test('the list is the learner\'s own level alone', () {
       for (final (level, count) in [
-        (TopicLevel.a0, 2),
-        (TopicLevel.a1, 22),
-        (TopicLevel.a2, 12),
+        (TopicLevel.a0, 3),
+        (TopicLevel.a1, 26),
+        (TopicLevel.a2, 13),
       ]) {
         final list = set.listFor(level);
         expect(list, hasLength(count));
@@ -133,11 +133,11 @@ void main() {
       List<String> levels(TopicLevel level) => [
         for (final c in set.reachOf(level)) c.level.code,
       ];
-      expect(levels(TopicLevel.a0), List.filled(2, 'A0'));
+      expect(levels(TopicLevel.a0), List.filled(3, 'A0'));
       expect(levels(TopicLevel.a2), [
-        ...List.filled(12, 'A2'),
-        ...List.filled(22, 'A1'),
-        ...List.filled(2, 'A0'),
+        ...List.filled(13, 'A2'),
+        ...List.filled(26, 'A1'),
+        ...List.filled(3, 'A0'),
       ]);
     });
 
@@ -148,6 +148,7 @@ void main() {
         [
           'conjugation.sein_haben',
           'question.word',
+          'pronoun.subject',
           // (An A1 card with exercises for A0 in the sample delivery.)
           'gender.noun',
         ],

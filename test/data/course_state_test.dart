@@ -274,7 +274,7 @@ void main() {
         );
         data.noteManifest({'grammar': backend.grammarSet['version']});
         await idle();
-        expect(GrammarSet.current.cards, hasLength(36));
+        expect(GrammarSet.current.cards, hasLength(42));
         expect(store.topicOf('baecker')!.stations, contains(Station.grammar));
         // A unit nothing fits has none.
         expect(
@@ -294,7 +294,7 @@ void main() {
         final next = TopicStore(data.topicsFor('mia'), ownerId: 'mia')
           ..setCourse(true);
         await next.load();
-        expect(GrammarSet.current.cards, hasLength(36));
+        expect(GrammarSet.current.cards, hasLength(42));
         next.dispose();
       },
     );

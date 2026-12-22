@@ -1,5 +1,5 @@
 // The small drawing each rule has in the list (2026-12-21): read from its
-// scene, and right for all 36.
+// scene, and right for all 42.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/grammar/rule_motion.dart';
 
@@ -29,19 +29,25 @@ void main() {
         'preposition.choice',
         'word_choice.false_friend',
         'word_choice.other',
+        'phrase.polite_request',
+        'time.clock_date',
       ],
       RuleMotion.trade: [
         'word_order.verb_second',
         'word_order.question',
         'connector.main',
         'word_order.verb_final',
+        'connector.adverb',
       ],
       RuleMotion.article: ['gender.noun'],
       RuleMotion.docking: ['negation.nicht_kein', 'tense.participle'],
       RuleMotion.link: [
+        'pronoun.subject',
         'case.accusative',
         'case.dative_preposition',
         'tense.war_hatte',
+        'negation.nicht_position',
+        'phrase.es_gibt',
         'tense.choice',
         'case.pronoun',
         'case.dative_verb',

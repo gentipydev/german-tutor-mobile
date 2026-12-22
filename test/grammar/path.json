@@ -1,6 +1,13 @@
 {
- "version": "158da22aeb4439b7",
+ "version": "1455b7e4076be8c9",
  "steps": [
+  {
+   "pattern": "pronoun.subject",
+   "level": "A0",
+   "after": "hallo",
+   "needs": [],
+   "core": true
+  },
   {
    "pattern": "conjugation.sein_haben",
    "level": "A0",
@@ -102,6 +109,15 @@
    "core": true
   },
   {
+   "pattern": "phrase.polite_request",
+   "level": "A1",
+   "after": "supermarkt",
+   "needs": [
+    "case.accusative",
+    "word_order.second_verb_end"
+   ]
+  },
+  {
    "pattern": "case.dative_preposition",
    "level": "A1",
    "after": "supermarkt",
@@ -135,6 +151,15 @@
    "core": true
   },
   {
+   "pattern": "time.clock_date",
+   "level": "A1",
+   "after": "wochenende",
+   "needs": [
+    "preposition.choice"
+   ],
+   "core": true
+  },
+  {
    "pattern": "separable.prefix",
    "level": "A1",
    "after": "wochenende",
@@ -159,6 +184,25 @@
     "case.accusative"
    ],
    "core": true
+  },
+  {
+   "pattern": "negation.nicht_position",
+   "level": "A1",
+   "after": "familie",
+   "needs": [
+    "negation.nicht_kein",
+    "word_order.second_verb_end"
+   ],
+   "core": true
+  },
+  {
+   "pattern": "phrase.es_gibt",
+   "level": "A1",
+   "after": "familie",
+   "needs": [
+    "case.accusative",
+    "negation.nicht_kein"
+   ]
   },
   {
    "pattern": "article.possessive",
@@ -240,6 +284,15 @@
     "connector.main"
    ],
    "core": true
+  },
+  {
+   "pattern": "connector.adverb",
+   "level": "A2",
+   "after": "bahnhof",
+   "needs": [
+    "connector.main",
+    "word_order.verb_second"
+   ]
   },
   {
    "pattern": "case.two_way_preposition",
