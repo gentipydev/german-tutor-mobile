@@ -82,6 +82,12 @@ class FakeSession extends LiveTutorSession {
   }
 
   @override
+  void leave() => asked.add('leave');
+
+  @override
+  void back() => asked.add('back');
+
+  @override
   Future<void> interrupt() async => asked.add('interrupt');
 
   @override

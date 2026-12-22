@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -232,13 +233,26 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(yes.hitTestable(), findsOneWidget);
       expect(no.hitTestable(), findsOneWidget);
-      if (scale == 1) {
+      // Whether the words go on below their edge, and the card below its own.
+      List<double> goesOn() => tester
+          .widgetList<AnimatedOpacity>(
+            find.descendant(of: card, matching: find.byType(AnimatedOpacity)),
+          )
+          .map((fade) => fade.opacity)
+          .toList();
+      if (scale > 1) {
+        // The words can be scrolled; the card stays as it is.
+        expect(goesOn(), [1, 0]);
+        final first = find.text(Tutors.nico.voiceGoes.first.$1);
+        final at = tester.getTopLeft(first);
+        await tester.drag(first, const Offset(0, -40), warnIfMissed: false);
+        await frames(tester, 300);
+        expect(tester.getTopLeft(first).dy, lessThan(at.dy));
+        expect(goesOn(), [1, 0]);
+      } else {
         // All of it in sight at once, and his face free: up to his chin, on
         // a small phone up to his mouth (as the recap card).
-        final more = tester.widgetList<AnimatedOpacity>(
-          find.descendant(of: card, matching: find.byType(AnimatedOpacity)),
-        );
-        expect(more.map((o) => o.opacity), [0], reason: 'nothing below');
+        expect(goesOn(), [0, 0]);
         final figure = tester.getRect(find.byType(TutorCharacter));
         final face = TutorPlacement.faceIn(figure.size).shift(figure.topLeft);
         expect(
@@ -246,6 +260,63 @@ void main() {
           greaterThan(face.top + face.height * (size.height > 800 ? 1 : 0.6)),
         );
       }
+      await tester.tap(yes);
+      await frames(tester, 400);
+      expect(page.session.starts, 1);
+    });
+  }
+
+  // The two largest text sizes of an iPhone, and Android's largest on a small
+  // phone: there is no room for all of it, but every word and both answers can
+  // be reached.
+  for (final (size, scale) in const [
+    (Size(375, 667), 2.35),
+    (Size(375, 667), 3.12),
+    (Size(390, 844), 2.76),
+    (Size(440, 956), 3.12),
+    (Size(360, 640), 2.0),
+  ]) {
+    testWidgets('huge text ($scale on ${size.width.round()} x '
+        '${size.height.round()}): all of it can be scrolled to', (
+      tester,
+    ) async {
+      final page = await openTutorPage(
+        tester,
+        voiceAllowed: false,
+        size: size,
+        textScale: scale,
+      );
+      Future<void> reach(Finder what) async {
+        await tester.ensureVisible(what);
+        await frames(tester, 100);
+        final shown = tester.getRect(what), within = tester.getRect(card);
+        expect(shown.top, greaterThanOrEqualTo(within.top - 1));
+        expect(shown.bottom, lessThanOrEqualTo(within.bottom + 1));
+      }
+
+      await tapOrb(tester);
+      expect(tester.takeException(), isNull);
+      for (final (de, _) in [Tutors.nico.isAnAi, ...Tutors.nico.voiceGoes]) {
+        final part = find.text(de);
+        await tester.ensureVisible(part);
+        await frames(tester, 100);
+        // Enough of it is seen at a time to read it.
+        var seen = tester.getRect(part);
+        final around = find.ancestor(
+          of: part,
+          matching: find.byType(Scrollable),
+        );
+        for (var i = 0; i < around.evaluate().length; i++) {
+          seen = seen.intersect(tester.getRect(around.at(i)));
+        }
+        expect(
+          seen.height,
+          greaterThan(math.min(100, tester.getSize(part).height - 1)),
+        );
+      }
+      await reach(no);
+      expect(no.hitTestable(), findsOneWidget);
+      await reach(yes);
       await tester.tap(yes);
       await frames(tester, 400);
       expect(page.session.starts, 1);

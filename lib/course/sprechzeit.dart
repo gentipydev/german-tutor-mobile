@@ -112,18 +112,24 @@ abstract final class CallEndings {
   static const limitEn = "Time's up. Well done!";
   static const idle = 'Das Gespräch ist zu Ende.';
   static const idleEn = 'The conversation has ended.';
-  static const dropped = 'Die Verbindung ist weg. Tippe, um weiterzureden.';
-  static const droppedEn = 'The connection was lost. Tap to carry on.';
+  static const lost = 'Die Verbindung ist weg.';
+  static const lostEn = 'The connection was lost.';
+  static const dropped = '$lost Tippe, um weiterzureden.';
+  static const droppedEn = '$lostEn Tap to carry on.';
 
   /// What the page says for [reason] ("limit", "idle", "allowance", or the
-  /// app's own "dropped"). The
+  /// app's own "dropped" and "left"). The
   /// day's minutes running out ends a call as its own time does: warmly;
   /// the minutes' offer says they're back tomorrow (2026-12-18).
   static (String, String) of(String reason) => switch (reason) {
-    'idle' => (idle, idleEn),
+    'idle' || 'left' => (idle, idleEn),
     'dropped' => (dropped, droppedEn),
     _ => (limit, limitEn),
   };
+
+  /// The same on the call's card, which lies over the orb: nothing to tap.
+  static (String, String) onCard(String reason) =>
+      reason == 'dropped' ? (lost, lostEn) : of(reason);
 }
 
 /// What Fertig needs to lead a unit on to the tutor (the course, phase 3):

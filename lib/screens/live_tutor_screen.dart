@@ -558,11 +558,12 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// Sprechzeit ("Frei sprechen").
   bool _freeNext = false;
 
-  /// The call just ended, for its recap card: its id, its topic, and whether
-  /// it was a Sprechzeit; and how it went, once the backend has said
+  /// The call just ended, for its recap card: its id, its topic, whether it
+  /// was a Sprechzeit, and what the card says of how it ended (null: the
+  /// learner ended it); and how it went, once the backend has said
   /// ([_record] of a Sprechzeit; [_talk] of a free conversation, whose card
   /// comes with it).
-  ({String id, String? topic, bool mission})? _recapFor;
+  _Recap? _recapFor;
   CallRecord? _record;
   ConversationDetail? _talk;
 
@@ -647,6 +648,11 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       (_session.status == LiveStatus.offline ||
           _session.status == LiveStatus.error);
 
+  /// The learner leaving the app, and coming back: the call hears of both.
+  /// (Not of a message or a question of the system's over it. And back means
+  /// all the way: before that, iOS opens no microphone.)
+  late final AppLifecycleListener _lifecycle;
+
   Animation<double> _span(int fromMs, int toMs) => CurvedAnimation(
     parent: _enter,
     curve: Interval(
@@ -666,6 +672,10 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     _session.mission = widget.mission && widget.topic != null;
     _director.addListener(_onDirector);
     _session.addListener(_onSession);
+    _lifecycle = AppLifecycleListener(
+      onHide: _session.leave,
+      onResume: _session.back,
+    );
     _carried = _nico.handedOverMood;
     _nico.handedOverMood = null;
     // Back from a page the menu led to: the menu is open, Nico in his
@@ -807,7 +817,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       _lastStatus = status;
       if (status == LiveStatus.offline &&
           (was == LiveStatus.live || was == LiveStatus.connecting)) {
-        _callEnded();
+        _callEnded(began: was == LiveStatus.live);
       }
       final problem = _session.problem;
       if (status == LiveStatus.error && problem != null) {
@@ -822,9 +832,9 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
 
   /// A call ended. One the backend ended or refused says so calmly under the
   /// orb; it gets its recap card, except a free conversation whose connection
-  /// was lost (the orb is there to carry on); and whoever keeps the day's
-  /// minutes hears of it.
-  void _callEnded() {
+  /// was lost (the orb is there to carry on), and one that never [began]; and
+  /// whoever keeps the day's minutes hears of it.
+  void _callEnded({required bool began}) {
     final limits = _session.limits;
     final refused = _session.refused;
     // The last words rest a while, then the minutes show again.
@@ -836,14 +846,14 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       _endLine = (LiveAllowance.usedUp, LiveAllowance.usedUpEn);
       return;
     }
-    if (_session.endedBy case final reason?) {
-      _endLine = CallEndings.of(reason);
-    }
+    final reason = _session.endedBy;
+    if (reason != null) _endLine = CallEndings.of(reason);
     final id = limits?.sessionId, topic = limits?.topic;
-    if (id == null) return;
+    if (id == null || !began) return;
     final mission = limits?.mode == 'mission';
-    if (!mission && _session.endedBy == LiveTutorSession.dropped) return;
-    _recapFor = (id: id, topic: topic, mission: mission);
+    if (!mission && reason == LiveTutorSession.dropped) return;
+    final ending = reason == null ? null : CallEndings.onCard(reason);
+    _recapFor = (id: id, topic: topic, mission: mission, ending: ending);
     unawaited(mission ? _readRecap(id) : _readTalk(id));
   }
 
@@ -927,7 +937,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     });
   }
 
-  Widget _recapCard(({String id, String? topic, bool mission}) recap) {
+  Widget _recapCard(_Recap recap) {
     final title = switch (recap.topic) {
       final topic? => _titleOf(topic),
       null => null,
@@ -941,13 +951,13 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       body: recap.mission
           ? SprechzeitRecap(
               record: _record,
-              ending: _endLine,
+              ending: recap.ending,
               help: widget.help,
             )
           : TalkRecap(
               talk: _talk!,
               tutor: _tutor,
-              ending: _endLine,
+              ending: recap.ending,
               help: widget.help,
               late: _talkLate,
             ),
@@ -1496,6 +1506,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// OpenAI yet is asked first, before the mic is.
   void _ifVoiceAllowed(VoidCallback start) {
     if (widget.voiceAllowed?.call() ?? true) return start();
+    _menuTimer?.cancel(); // the menu would open over the question
     setState(() => _afterYes = start);
   }
 
@@ -2119,6 +2130,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     _glanceTimer?.cancel();
     _answerTimer?.cancel();
     _ripples.close();
+    _lifecycle.dispose();
     _session.removeListener(_onSession);
     _director.removeListener(_onDirector);
     _session.dispose();
@@ -2151,6 +2163,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
               progress: _barIn,
               child: _TopBar(
                 live: live,
+                calling: !_pagesOffered,
                 muted: _session.muted,
                 onMute: () => _session.setMuted(!_session.muted),
                 onStop: _session.stop,
@@ -2303,13 +2316,15 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       ),
     );
     return PopScope(
-      canPop: !_inHub && !_sheet && !_asksForVoice,
+      canPop: !_inHub && !_sheet && !_asksForVoice && _pagesOffered,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         if (_asksForVoice) {
           _voiceLater();
         } else if (_sheet) {
           setState(() => _sheet = false);
+        } else if (!_pagesOffered) {
+          unawaited(_session.stop());
         } else {
           _closeHub();
         }
@@ -2364,6 +2379,14 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     );
   }
 }
+
+/// A call that is over, for its card (`_LiveTutorScreenState._recapFor`).
+typedef _Recap = ({
+  String id,
+  String? topic,
+  bool mission,
+  (String, String)? ending,
+});
 
 /// The timing of the day's minutes on the tutor page (2026-12-18).
 abstract final class MinutesMoments {
@@ -2704,12 +2727,13 @@ class _Hint extends StatelessWidget {
   }
 }
 
-/// The top row: during a conversation, the mic and the way to end it;
-/// otherwise the menu's one button ([HubButton]), its dots a × while the
-/// menu is open.
+/// The top row: during a conversation, the mic and the way to end it (that
+/// one already while it connects, which can take a while); otherwise the
+/// menu's one button ([HubButton]), its dots a × while the menu is open.
 class _TopBar extends StatelessWidget {
   const _TopBar({
     required this.live,
+    required this.calling,
     required this.muted,
     required this.onMute,
     required this.onStop,
@@ -2718,7 +2742,7 @@ class _TopBar extends StatelessWidget {
     required this.showsHub,
   });
 
-  final bool live, muted;
+  final bool live, calling, muted;
   final VoidCallback onMute, onStop;
 
   /// How far the menu is open.
@@ -2739,18 +2763,18 @@ class _TopBar extends StatelessWidget {
         child: Row(
           children: [
             const Spacer(),
-            if (live) ...[
+            if (live)
               IconButton(
                 tooltip: muted ? 'Unmute microphone' : 'Mute microphone',
                 onPressed: onMute,
                 icon: Icon(muted ? Icons.mic_off_rounded : Icons.mic_rounded),
               ),
+            if (calling)
               IconButton(
                 tooltip: 'End the conversation',
                 onPressed: onStop,
                 icon: const Icon(Icons.call_end_rounded),
               ),
-            ],
             if (showsHub) HubButton(open: hub, onPressed: onHub),
           ],
         ),

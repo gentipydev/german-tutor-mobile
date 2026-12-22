@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../theme/app_tokens.dart';
 import '../theme/theme_context.dart';
@@ -7,7 +8,8 @@ import 'topics/topic_parts.dart' show solidGlass;
 /// A card that rises over the tutor page's orb: what a conversation was
 /// about (`RecapCard`), the question before the first one
 /// (`VoiceConsentCard`). Its [head] and its [actions] stay in view; a [body]
-/// that would make it taller than [maxHeight] scrolls between them.
+/// that would make it taller than [maxHeight] scrolls between them. With text
+/// so large that this leaves the body no room, the card scrolls as a whole.
 class PageCard extends StatelessWidget {
   const PageCard({
     super.key,
@@ -46,27 +48,104 @@ class PageCard extends StatelessWidget {
               Space.sm,
               Space.md,
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                head,
-                Flexible(child: _Scrolls(child: body)),
-                const SizedBox(height: Space.md),
-                Padding(
-                  padding: const EdgeInsets.only(right: Space.md),
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: actions,
-                  ),
+            child: LayoutBuilder(
+              builder: (context, limits) => _Scrolls(
+                child: _Parts(
+                  most: limits.maxHeight,
+                  children: [
+                    head,
+                    _Scrolls(
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: Space.md),
+                        child: body,
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(
+                        top: Space.md,
+                        right: Space.md,
+                      ),
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        heightFactor: 1,
+                        child: actions,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// A card's head, body and actions, under each other. The body gets the room
+/// that the other two leave of [most]; if that is too little to read in
+/// ([_RenderParts.least]), it gets what it needs, and it is all taller.
+class _Parts extends MultiChildRenderObjectWidget {
+  const _Parts({required this.most, required super.children});
+
+  final double most;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderParts(most);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderParts renderObject) =>
+      renderObject.most = most;
+}
+
+class _PartData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderParts extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _PartData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _PartData> {
+  _RenderParts(this._most);
+
+  static const least = 80.0;
+
+  double _most;
+  set most(double value) {
+    if (value == _most) return;
+    _most = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _PartData) child.parentData = _PartData();
+  }
+
+  @override
+  void performLayout() {
+    final wide = BoxConstraints.tightFor(width: constraints.maxWidth);
+    final head = firstChild!, body = childAfter(head)!, actions = lastChild!;
+    head.layout(wide, parentUsesSize: true);
+    actions.layout(wide, parentUsesSize: true);
+    final room = _most - head.size.height - actions.size.height;
+    body.layout(
+      room < least ? wide : wide.copyWith(maxHeight: room),
+      parentUsesSize: true,
+    );
+    var height = 0.0;
+    for (final part in [head, body, actions]) {
+      (part.parentData! as _PartData).offset = Offset(0, height);
+      height += part.size.height;
+    }
+    size = constraints.constrain(Size(constraints.maxWidth, height));
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
 }
 
 /// A long [child] scrolls; while it goes on below, it fades out at the edge.
@@ -96,13 +175,11 @@ class _ScrollsState extends State<_Scrolls> {
       fit: StackFit.passthrough,
       children: [
         NotificationListener<ScrollMetricsNotification>(
-          onNotification: (n) => _note(n.metrics),
+          // (Its own: another one can scroll inside it.)
+          onNotification: (n) => n.depth == 0 && _note(n.metrics),
           child: NotificationListener<ScrollUpdateNotification>(
-            onNotification: (n) => _note(n.metrics),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.only(right: Space.md),
-              child: widget.child,
-            ),
+            onNotification: (n) => n.depth == 0 && _note(n.metrics),
+            child: SingleChildScrollView(child: widget.child),
           ),
         ),
         Positioned(
