@@ -11,6 +11,7 @@ import '../widgets/tutor_character.dart';
 import 'expression_director.dart';
 import 'gpt_live_client.dart';
 import 'prosody_tracker.dart';
+import 'screen_awake.dart';
 import 'text_cues.dart';
 import 'viseme_estimator.dart';
 import 'voice_analyzer.dart';
@@ -199,7 +200,21 @@ class LiveTutorSession extends ChangeNotifier {
   static const _bargeInRatio = 3.0;
   static const _bargeInFor = Duration(milliseconds: 260);
 
-  LiveStatus status = LiveStatus.offline;
+  LiveStatus _status = LiveStatus.offline;
+  LiveStatus get status => _status;
+
+  /// The screen stays on from connecting until the call is over, however it
+  /// ends ([ScreenAwake]).
+  set status(LiveStatus value) {
+    _status = value;
+    final calling = value == LiveStatus.connecting || value == LiveStatus.live;
+    if (calling && !_disposed) {
+      ScreenAwake.hold(this);
+    } else {
+      ScreenAwake.release(this);
+    }
+  }
+
   String? error;
 
   /// Why the last start failed, while [status] is [LiveStatus.error] from
@@ -900,6 +915,7 @@ class LiveTutorSession extends ChangeNotifier {
     // The lip sync and director belong to the screen and may be disposed
     // right after this; the async teardown must not touch them.
     _disposed = true;
+    ScreenAwake.release(this);
     _teardown().whenComplete(() {
       _recorderMade?.dispose();
       glow.dispose();

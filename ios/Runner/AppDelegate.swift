@@ -7,6 +7,8 @@ import UserNotifications
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   /// The mic page's channel (lib/live/mic_access.dart), kept for the app's life.
   private var micChannel: FlutterMethodChannel?
+  /// The screen during a call (lib/live/screen_awake.dart), kept as well.
+  private var screenChannel: FlutterMethodChannel?
 
   override func application(
     _ application: UIApplication,
@@ -46,5 +48,20 @@ import UserNotifications
       }
     }
     micChannel = mic
+
+    // On during a call, which nobody touches the screen in; the phone locks
+    // itself as always once the call is over.
+    let screen = FlutterMethodChannel(
+      name: "deutsch_mit_nico/screen",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger())
+    screen.setMethodCallHandler { call, result in
+      guard call.method == "keepOn", let on = call.arguments as? Bool else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      UIApplication.shared.isIdleTimerDisabled = on
+      result(nil)
+    }
+    screenChannel = screen
   }
 }

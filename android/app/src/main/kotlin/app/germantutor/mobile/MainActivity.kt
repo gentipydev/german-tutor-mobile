@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
+import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -36,6 +37,20 @@ class MainActivity : FlutterActivity() {
                         result.success(false)
                     }
                     else -> result.notImplemented()
+                }
+            }
+        // The screen during a call (lib/live/screen_awake.dart): on, since
+        // nobody touches it while they talk; the phone locks itself as
+        // always once the call is over.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "deutsch_mit_nico/screen")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "keepOn") {
+                    val keepOn = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                    if (call.arguments == true) window.addFlags(keepOn)
+                    else window.clearFlags(keepOn)
+                    result.success(null)
+                } else {
+                    result.notImplemented()
                 }
             }
     }
