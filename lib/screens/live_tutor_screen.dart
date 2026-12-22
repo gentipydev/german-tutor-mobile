@@ -790,7 +790,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     // The last words rest a while, then the minutes show again.
     _restTimer?.cancel();
     if (_day != null) _restTimer = Timer(MinutesMoments.wordsHold, _restWords);
-    if (limits == null && refused == null) return;
+    if (limits == null && refused == null && _session.endedBy == null) return;
     widget.onCallEnded?.call();
     if (refused != null) {
       _endLine = (LiveAllowance.usedUp, LiveAllowance.usedUpEn);
@@ -857,7 +857,6 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       _day != null &&
       _inviting &&
       !_captionsShow &&
-      _shownError == null &&
       !_recapShows &&
       !_giftDue &&
       _giftWords == null;
@@ -1392,9 +1391,8 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       _session.status == LiveStatus.offline ||
       _session.status == LiveStatus.error;
 
-  /// Whether the page shows words under or over the orb: the last
-  /// conversation's captions, or an error line.
-  bool get _hasWords => !_wordsGone && (_captionsShow || _shownError != null);
+  /// Whether the page shows the last conversation's words over the orb.
+  bool get _hasWords => !_wordsGone && _captionsShow;
 
   /// The page's words fade, then the room they took under Nico closes, so
   /// he is back in his place. False if the page went away meanwhile.
@@ -1871,21 +1869,17 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     },
   };
 
-  /// The orb's light turns down beside words: an error under it, or the last
-  /// conversation's captions over it.
-  double get _orbGlow {
-    if (_shownError != null) return OrbLight.besideError;
-    return _inviting && _captionsShow ? OrbLight.besideWords : 1;
-  }
-
-  /// An error to show under the orb: one that came up in a conversation. A
-  /// start that failed shows in a toast instead ([_couldNotStart]).
-  String? get _shownError => _session.problem == null ? _session.error : null;
+  /// The orb's light turns down beside words: the last conversation's
+  /// captions over it.
+  double get _orbGlow => _inviting && _captionsShow ? OrbLight.besideWords : 1;
 
   /// What to say under the orb: nothing while it invites by itself.
   String get _hint => switch (_session.status) {
     LiveStatus.offline || LiveStatus.error => _idleLine?.$1 ?? '',
-    LiveStatus.connecting => 'Connecting…',
+    LiveStatus.connecting =>
+      _session.takingLong
+          ? 'Still connecting. This can take up to a minute.'
+          : 'Connecting…',
     LiveStatus.live => switch (_director.phase) {
       ConversationPhase.speaking => 'Tap to interrupt',
       ConversationPhase.thinking => _tutor.isThinking,
@@ -2106,11 +2100,8 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
                         child: ExcludeSemantics(
                           excluding: _inHub,
                           child: _Hint(
-                            _wordsGone ? '' : _shownError ?? _hint,
-                            english: _wordsGone || _shownError != null
-                                ? null
-                                : _hintEnglish,
-                            error: !_wordsGone && _shownError != null,
+                            _wordsGone ? '' : _hint,
+                            english: _wordsGone ? null : _hintEnglish,
                             fading: _wordsFading,
                             room: _wordsRoom,
                           ),
@@ -2504,7 +2495,6 @@ class _GrowingCard extends StatelessWidget {
 class _Hint extends StatelessWidget {
   const _Hint(
     this.text, {
-    required this.error,
     this.english,
     this.fading = false,
     this.room = kAlwaysCompleteAnimation,
@@ -2514,7 +2504,6 @@ class _Hint extends StatelessWidget {
 
   /// What it says in English, small under it (A0–A1); null: nothing.
   final String? english;
-  final bool error;
 
   /// Leaving for the notebook: the words fade ([fading]), then the room
   /// they took closes ([room] runs 1 → 0) instead of snapping shut.
@@ -2548,9 +2537,7 @@ class _Hint extends StatelessWidget {
               maxLines: 4,
               overflow: TextOverflow.ellipsis,
               style: context.text.bodyMedium?.copyWith(
-                color: error
-                    ? context.colors.error
-                    : context.colors.onSurfaceVariant,
+                color: context.colors.onSurfaceVariant,
               ),
             ),
             if (english case final english? when text.isNotEmpty)

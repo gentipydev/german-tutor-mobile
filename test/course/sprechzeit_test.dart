@@ -169,7 +169,7 @@ void main() {
         client.emit(const LiveClosed('closed'));
         await Future<void>.delayed(const Duration(milliseconds: 100));
         expect(s.status, LiveStatus.offline);
-        expect(s.error, isNull);
+        expect(s.problem, isNull);
         expect(s.endedBy, 'limit');
         expect(s.timeLeft.value, 1);
         s.dispose();
@@ -188,17 +188,22 @@ void main() {
       client.emit(const LiveClosed('closed'));
       await Future<void>.delayed(const Duration(milliseconds: 100));
       expect(s.status, LiveStatus.offline);
-      expect(s.error, isNull);
+      expect(s.problem, isNull);
       expect(s.refused!.allowance!.leftSeconds, 0);
       s.dispose();
     });
 
-    test('a call the learner ends is as before', () async {
+    test('a line that goes away is said as a dropped call, not as the '
+        'backend\'s end', () async {
       final s = session();
       await s.start();
-      client.emit(const LiveClosed('gone'));
-      await Future<void>.delayed(Duration.zero);
-      expect(s.error, 'Session ended: gone');
+      client
+        ..emit(const LiveStarted('s1'))
+        ..emit(const LiveClosed('gone'));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(s.status, LiveStatus.offline);
+      expect(s.problem, isNull);
+      expect(s.endedBy, LiveTutorSession.dropped);
       s.dispose();
     });
   });
@@ -331,6 +336,42 @@ void main() {
       await frames(tester, 300);
       expect(back, 1);
       expect(find.byType(RecapCard), findsNothing);
+    });
+
+    testWidgets('a dropped call says so calmly and invites to carry on', (
+      tester,
+    ) async {
+      var ended = 0;
+      final page = await openTutorPage(tester, onCallEnded: () => ended++);
+      page.session.show(status: LiveStatus.live);
+      await frames(tester, 100);
+      page.session.endedBy = LiveTutorSession.dropped;
+      page.session.show(status: LiveStatus.offline);
+      await frames(tester, 500);
+      expect(ended, 1); // the day's minutes are asked for again
+      expect(
+        find.text('Die Verbindung ist weg. Tippe, um weiterzureden.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('The connection was lost. Tap to carry on.'),
+        findsOneWidget, // A1 has the English help
+      );
+      expect(find.byType(TutorOrb).hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('a start that takes long says that it can', (tester) async {
+      final page = await openTutorPage(tester);
+      page.session.show(status: LiveStatus.connecting);
+      await frames(tester, 300);
+      expect(find.text('Connecting…'), findsOneWidget);
+      page.session.takingLong = true;
+      page.session.show(status: LiveStatus.connecting);
+      await frames(tester, 500);
+      expect(
+        find.text('Still connecting. This can take up to a minute.'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('its Spickzettel holds the unit\'s phrases first', (

@@ -105,11 +105,16 @@ class LiveClosed extends LiveEvent {
 /// starts the GPT-Live session (model, voice, prompt); this sends mic audio
 /// and receives the same GPT-Live events, forwarded unchanged.
 class GptLiveClient {
-  GptLiveClient({Uri? uri, required this.token, String? tutor, String? topic})
-    : uri = withTopic(
-        withTutor(uri ?? Uri.parse('${Env.backendUrl}/v1/live'), tutor),
-        topic,
-      );
+  GptLiveClient({
+    Uri? uri,
+    required this.token,
+    String? tutor,
+    String? topic,
+    this.answerWithin = const Duration(seconds: 75),
+  }) : uri = withTopic(
+         withTutor(uri ?? Uri.parse('${Env.backendUrl}/v1/live'), tutor),
+         topic,
+       );
 
   /// Where it connects; the session may add the call's mode ([withMode])
   /// before it does.
@@ -145,22 +150,49 @@ class GptLiveClient {
   Stream<LiveEvent> get events => _events.stream;
   bool get isOpen => _socket?.readyState == WebSocket.open;
 
-  /// How long connecting may take before the backend counts as unreachable
+  /// How long reaching the backend may take before it counts as unreachable
   /// (an address nothing answers on can otherwise hang for over a minute).
   static const connectTimeout = Duration(seconds: 10);
 
+  /// How long it may then take to answer. Render's free plan puts a server
+  /// nobody uses to sleep, and waking it takes most of a minute.
+  final Duration answerWithin;
+
+  /// The conversation is over: a connection that still comes is hung up.
+  bool _over = false;
+
+  /// Whether [error], from [connect], means the backend didn't take the
+  /// learner's sign-in. Any other answer (a server that is starting, down or
+  /// too busy) is not about them.
+  static bool refusedSignIn(Object error) =>
+      error is WebSocketException &&
+      (error.httpStatusCode == HttpStatus.unauthorized ||
+          error.httpStatusCode == HttpStatus.forbidden);
+
   Future<void> connect() async {
-    final socket = await WebSocket.connect(
-      uri.toString(),
-      headers: {'Authorization': 'Bearer $token'},
-      customClient: HttpClient()..connectionTimeout = connectTimeout,
-    );
+    final http = HttpClient()..connectionTimeout = connectTimeout;
+    final WebSocket socket;
+    try {
+      socket = await WebSocket.connect(
+        uri.toString(),
+        headers: {'Authorization': 'Bearer $token'},
+        customClient: http,
+      ).timeout(answerWithin);
+    } catch (_) {
+      http.close(force: true); // an answer that comes later opens nothing
+      rethrow;
+    }
+    if (_over) {
+      // Hung up while the backend was still answering: no call goes on there.
+      await socket.close();
+      throw const SocketException('hung up while connecting');
+    }
     socket.pingInterval = const Duration(seconds: 20);
     _socket = socket;
     socket.listen(
       _onMessage,
-      onError: (Object e) => _events.add(LiveError('socket', '$e')),
-      onDone: () => _events.add(
+      onError: (Object e) => _tell(LiveError('socket', '$e')),
+      onDone: () => _tell(
         LiveClosed(
           socket.closeReason?.isNotEmpty == true
               ? socket.closeReason!
@@ -202,6 +234,7 @@ class GptLiveClient {
   }
 
   Future<void> dispose() async {
+    _over = true;
     await close();
     await _events.close();
   }
@@ -211,6 +244,12 @@ class GptLiveClient {
     if (socket == null || socket.readyState != WebSocket.open) return;
     if (withId) event = {'event_id': 'evt_${++_eventId}', ...event};
     socket.add(jsonEncode(event));
+  }
+
+  /// Passes [event] on, unless the conversation is over: the socket's own end
+  /// comes after that.
+  void _tell(LiveEvent event) {
+    if (!_events.isClosed) _events.add(event);
   }
 
   /// Tests: one message as if the backend had sent it.
@@ -229,16 +268,14 @@ class GptLiveClient {
     switch (type) {
       case 'session.started':
         final session = e['session'];
-        _events.add(
-          LiveStarted(session is Map ? session['id'] as String? : null),
-        );
+        _tell(LiveStarted(session is Map ? session['id'] as String? : null));
       case 'session.output_audio.delta':
         final delta = e['delta'];
         if (delta is String && delta.isNotEmpty) {
-          _events.add(LiveAudio(base64Decode(delta)));
+          _tell(LiveAudio(base64Decode(delta)));
         }
       case 'session.output_transcript.delta':
-        _events.add(
+        _tell(
           LiveTutorText(
             e['delta'] as String? ?? '',
             startMs: (e['start_ms'] as num?)?.toInt(),
@@ -246,7 +283,7 @@ class GptLiveClient {
           ),
         );
       case 'session.input_transcript.delta':
-        _events.add(
+        _tell(
           LiveStudentText(
             e['delta'] as String? ?? '',
             startMs: (e['start_ms'] as num?)?.toInt(),
@@ -257,22 +294,22 @@ class GptLiveClient {
         final d = e['delegation'];
         final id = d is Map ? d['id'] as String? : null;
         // The backend answers delegations; this is informational.
-        _events.add(LiveDelegation(id));
+        _tell(LiveDelegation(id));
       case 'session.usage.updated':
         final usage = e['usage'];
-        _events.add(LiveUsage(usage is Map ? usage['seconds'] as num? : null));
+        _tell(LiveUsage(usage is Map ? usage['seconds'] as num? : null));
       case 'error':
         final err = e['error'];
-        _events.add(
+        _tell(
           LiveError(
             err is Map ? err['code'] as String? : null,
             err is Map ? '${err['message'] ?? err}' : '$err',
           ),
         );
       case 'session.closed':
-        _events.add(LiveClosed('${e['reason'] ?? 'closed'}'));
+        _tell(LiveClosed('${e['reason'] ?? 'closed'}'));
       case 'call.limits':
-        _events.add(
+        _tell(
           LiveLimits(
             sessionId: e['session_id'] as String?,
             mode: e['mode'] as String? ?? 'free',
@@ -283,9 +320,9 @@ class GptLiveClient {
           ),
         );
       case 'call.end':
-        _events.add(LiveCallEnd('${e['reason'] ?? 'limit'}'));
+        _tell(LiveCallEnd('${e['reason'] ?? 'limit'}'));
       case 'call.refused':
-        _events.add(
+        _tell(
           LiveRefused(
             '${e['reason'] ?? 'allowance'}',
             LiveAllowance.fromJson(e['allowance']),

@@ -112,12 +112,16 @@ abstract final class CallEndings {
   static const limitEn = "Time's up. Well done!";
   static const idle = 'Das Gespräch ist zu Ende.';
   static const idleEn = 'The conversation has ended.';
+  static const dropped = 'Die Verbindung ist weg. Tippe, um weiterzureden.';
+  static const droppedEn = 'The connection was lost. Tap to carry on.';
 
-  /// What the page says for [reason] ("limit", "idle", "allowance"). The
+  /// What the page says for [reason] ("limit", "idle", "allowance", or the
+  /// app's own "dropped"). The
   /// day's minutes running out ends a call as its own time does: warmly;
   /// the minutes' offer says they're back tomorrow (2026-12-18).
   static (String, String) of(String reason) => switch (reason) {
     'idle' => (idle, idleEn),
+    'dropped' => (dropped, droppedEn),
     _ => (limit, limitEn),
   };
 }

@@ -121,10 +121,9 @@ class OrbLight {
   final double haloReach, haloStrength;
   final List<OrbWave> waves;
 
-  /// How much of the light is left beside words, so they stay readable over
-  /// it (contrast_test.dart): captions, and an error, whose red takes least.
+  /// How much of the light is left beside the captions, so they stay
+  /// readable over it (contrast_test.dart).
   static const besideWords = 0.5;
-  static const besideError = 0.25;
 
   /// The alpha of a full wave, and of the halo, at their strongest point.
   static const waveAlpha = 0.30;

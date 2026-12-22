@@ -92,16 +92,10 @@ class _Session extends LiveTutorSession {
   @override
   Future<void> start() async => starts++;
 
-  void show({
-    LiveStatus? status,
-    String? tutor,
-    String? student,
-    String? error,
-  }) {
+  void show({LiveStatus? status, String? tutor, String? student}) {
     if (status != null) this.status = status;
     if (tutor != null) tutorCaption = tutor;
     if (student != null) studentCaption = student;
-    this.error = error;
     notifyListeners();
   }
 }
@@ -1273,7 +1267,7 @@ void main() {
       expect(_orb(tester).onTap, isNotNull);
     });
 
-    testWidgets('a finished call\'s captions and its error clear first: the '
+    testWidgets('a finished call\'s captions clear first: the '
         'room they took closes, he is back in his place, and only then goes '
         'up; a new conversation has its words again', (tester) async {
       final presence = TutorPresence();
@@ -1286,9 +1280,6 @@ void main() {
             'Super, dann bis morgen! Wir sprechen dann über deine Reise nach '
             'Hamburg und über das Wetter dort, das klingt schön.',
         student: 'Ja, bis morgen, Nico! Ich freue mich schon sehr darauf.',
-        error:
-            'Session ended: the connection was closed by the server while '
-            'the tutor was still speaking, so the last words may be missing.',
       );
       await tester.pump(const Duration(milliseconds: 400));
       final smaller = tester.getRect(_nico);

@@ -106,6 +106,7 @@ class LiveTutorSession extends ChangeNotifier {
     @visibleForTesting this.openMic,
     @visibleForTesting LiveClientMaker? client,
     @visibleForTesting VoicePlayback Function()? playback,
+    @visibleForTesting this.tutorWithin = const Duration(seconds: 15),
   }) : _visemes = VisemeEstimator(vowels: vowels),
        _accessToken = accessToken ?? AuthService.instance.accessToken,
        _makeClient = client ?? GptLiveClient.new,
@@ -115,6 +116,10 @@ class LiveTutorSession extends ChangeNotifier {
   /// kHz), in place of the device's microphone; null opens the microphone.
   @visibleForTesting
   final Future<Stream<Uint8List>> Function()? openMic;
+
+  /// How long the tutor may take to come on the line once the backend has
+  /// answered.
+  final Duration tutorWithin;
 
   /// Who teaches: the id the backend knows the tutor on screen by, so that
   /// the voice is always theirs. Null leaves it to the learner's profile.
@@ -134,9 +139,18 @@ class LiveTutorSession extends ChangeNotifier {
   /// said). Kept once it ends, for the recap.
   LiveLimits? limits;
 
-  /// Why the backend ended the last call ("limit", "idle", "allowance"): a
-  /// calm ending; null while one runs, or when anything else ended it.
+  /// Why the last call ended, when it wasn't the learner who ended it: what
+  /// the backend said ("limit", "idle", "allowance"), or [dropped]. A calm
+  /// ending; null while one runs.
   String? endedBy;
+
+  /// [endedBy] when the connection went away in the middle of a call.
+  static const dropped = 'dropped';
+
+  /// Connecting takes unusually long: the page says so.
+  bool takingLong = false;
+  static const _longStart = Duration(seconds: 6);
+  Timer? _longTimer, _startTimer;
 
   /// The day's live minutes were used up: the backend didn't start the
   /// call ([LiveRefused]); null otherwise. With what it said is left.
@@ -215,11 +229,8 @@ class LiveTutorSession extends ChangeNotifier {
     }
   }
 
-  String? error;
-
-  /// Why the last start failed, while [status] is [LiveStatus.error] from
-  /// it; [error] then holds the details. Null for anything that goes wrong
-  /// once a conversation is running.
+  /// Why the last start failed, while [status] is [LiveStatus.error]; null
+  /// otherwise. The details are only in the debug log, never on the page.
   LiveProblem? problem;
   String tutorCaption = '';
   String studentCaption = '';
@@ -286,8 +297,12 @@ class LiveTutorSession extends ChangeNotifier {
   Future<void> start() async {
     if (status == LiveStatus.connecting || status == LiveStatus.live) return;
     status = LiveStatus.connecting;
-    error = null;
     problem = null;
+    _longTimer = Timer(_longStart, () {
+      if (status != LiveStatus.connecting) return;
+      takingLong = true;
+      notifyListeners();
+    });
     limits = null;
     endedBy = null;
     refused = null;
@@ -331,6 +346,12 @@ class LiveTutorSession extends ChangeNotifier {
       _client = client;
       _events = client.events.listen(_onEvent);
       await client.connect();
+      if (!_still(client)) return;
+      _startTimer = Timer(tutorWithin, () {
+        if (!_still(client) || status != LiveStatus.connecting) return;
+        _fail(LiveProblem.unreachable, 'the tutor never came on the line');
+        unawaited(_teardown());
+      });
       // Start the mic after the player, so the recorder's playAndRecord
       // session (default-to-speaker) is the one in force.
       final stream =
@@ -359,16 +380,12 @@ class LiveTutorSession extends ChangeNotifier {
       _lastLoop = Duration.zero;
       _loop = Timer.periodic(const Duration(milliseconds: 16), (_) => _tick());
     } catch (e) {
-      final text = '$e';
-      final refused = text.contains('not upgraded') || text.contains('401');
-      debugPrint('LiveTutorSession: could not start: $text');
+      if (status != LiveStatus.connecting) return; // ended meanwhile
       _fail(
-        refused ? LiveProblem.signIn : LiveProblem.unreachable,
-        refused
-            ? 'The backend refused your sign-in. Please sign out and in '
-                  'again.\n$text'
-            : 'Could not reach the tutor backend at '
-                  '${Env.backendUrl}: $text',
+        GptLiveClient.refusedSignIn(e)
+            ? LiveProblem.signIn
+            : LiveProblem.unreachable,
+        '${Env.backendUrl}: $e',
       );
       await _teardown();
     }
@@ -386,6 +403,7 @@ class LiveTutorSession extends ChangeNotifier {
   }
 
   Future<void> _teardown() async {
+    _started();
     _loop?.cancel();
     _loop = null;
     await _mic?.cancel();
@@ -409,12 +427,22 @@ class LiveTutorSession extends ChangeNotifier {
     director.reset();
   }
 
-  void _fail(LiveProblem why, String message) {
+  /// The start couldn't be finished: the page says [why] in its own words,
+  /// the [details] are for the debug log.
+  void _fail(LiveProblem why, String details) {
     if (_disposed) return;
+    debugPrint('LiveTutorSession: could not start (${why.name}): $details');
+    _started();
     status = LiveStatus.error;
     problem = why;
-    error = message;
     notifyListeners();
+  }
+
+  /// The start is over, one way or another: nothing waits for it any more.
+  void _started() {
+    _longTimer?.cancel();
+    _startTimer?.cancel();
+    takingLong = false;
   }
 
   void _resetTimeline() {
@@ -459,6 +487,7 @@ class LiveTutorSession extends ChangeNotifier {
   void _onEvent(LiveEvent e) {
     switch (e) {
       case LiveStarted():
+        _started();
         status = LiveStatus.live;
         notifyListeners();
       case LiveAudio(:final pcm):
@@ -489,8 +518,9 @@ class LiveTutorSession extends ChangeNotifier {
         if (seconds != null) usageSeconds = seconds;
         notifyListeners();
       case LiveError(:final code, :final message):
-        error = code == null ? message : '$code: $message';
-        notifyListeners();
+        // Nothing the learner could do about it: a call that can't go on is
+        // closed next, and any other goes on.
+        debugPrint('LiveTutorSession: the backend says: $code: $message');
       case LiveLimits():
         limits = e;
         _callClock
@@ -507,15 +537,25 @@ class LiveTutorSession extends ChangeNotifier {
         _ending = true;
         notifyListeners();
       case LiveClosed(:final reason):
-        if (status != LiveStatus.offline && !_disposed) {
-          if (_ending) {
-            unawaited(_endCalmly());
-            return;
-          }
-          _teardown();
-          status = LiveStatus.offline;
-          error ??= 'Session ended: $reason';
-          notifyListeners();
+        if (_disposed) return;
+        if (_ending) {
+          if (status != LiveStatus.offline) unawaited(_endCalmly());
+          return;
+        }
+        switch (status) {
+          case LiveStatus.offline || LiveStatus.error:
+            break;
+          case LiveStatus.connecting:
+            _fail(LiveProblem.unreachable, 'closed before it began: $reason');
+            unawaited(_teardown());
+          case LiveStatus.live:
+            debugPrint('LiveTutorSession: the line went away: $reason');
+            _callClock.stop();
+            timeLeft.value = 1;
+            unawaited(_teardown());
+            endedBy = dropped;
+            status = LiveStatus.offline;
+            notifyListeners();
         }
     }
   }

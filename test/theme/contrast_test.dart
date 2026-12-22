@@ -157,12 +157,6 @@ void main() {
           t.orbListening,
         ),
         (
-          'inviting beside an error',
-          inviting(OrbLight.besideError),
-          {'error': s.error},
-          t.orbListening,
-        ),
-        (
           'answering a tap, over "Connecting…"',
           [for (var a = 0.0; a <= 1; a += 0.02) OrbLight.at(answer: a)],
           {'onSurfaceVariant': s.onSurfaceVariant},
@@ -172,12 +166,6 @@ void main() {
           'hearing the learner, beside the captions and the hint',
           hearing(1),
           {'onSurface': s.onSurface, 'onSurfaceVariant': s.onSurfaceVariant},
-          t.orbListening,
-        ),
-        (
-          'hearing the learner, beside an error',
-          hearing(OrbLight.besideError),
-          {'error': s.error},
           t.orbListening,
         ),
         // Probe's takes (2026-12-18): the recording orb's own light, beside
