@@ -43,7 +43,8 @@ class ContinueButton extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           spacing: Space.sm,
           children: [
-            Text(text),
+            // (Large text on a small phone: two lines.)
+            Flexible(child: Text(text)),
             const Icon(Icons.arrow_forward_rounded, size: 20),
           ],
         ),
