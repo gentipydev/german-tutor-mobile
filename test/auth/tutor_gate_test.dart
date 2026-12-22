@@ -278,7 +278,7 @@ Future<_Run> _start(
                   'onboarded': !newLearners.contains(who),
                   'level': levels[who],
                   'preferences': {
-                    'voice_consent': {'given': true, 'version': 1},
+                    'voice_consent': {'given': true, 'version': 2},
                     if (offered.contains(who))
                       'placement': {'status': 'declined'},
                     'tutor': ?tutors[who],

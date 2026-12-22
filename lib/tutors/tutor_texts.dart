@@ -38,8 +38,8 @@ extension TutorTexts on Tutor {
           'notes go to OpenAI (USA).',
     ),
     (
-      'Sprechi speichert nur Text, keinen Ton.',
-      'Sprechi keeps only text, no sound.',
+      'Sprechi speichert Text, nie die Stimme.',
+      'Sprechi keeps text, never your voice.',
     ),
     (
       'Das lässt sich in den Einstellungen ändern.',
