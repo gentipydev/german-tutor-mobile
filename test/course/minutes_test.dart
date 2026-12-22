@@ -23,10 +23,13 @@ import '../screens/cheat_sheet_harness.dart'
 
 /// A day's minutes, as a backend from before the week counts them (a week's:
 /// weekly_minutes_test.dart): [left] of 600 seconds, back whole at [resets].
-/// The recorded gift is a day's too.
-LiveAllowance day({int left = 600, DateTime? resets}) => LiveAllowance(
+LiveAllowance day({
+  int left = 600,
+  DateTime? resets,
+  MinutesPeriod period = MinutesPeriod.day,
+}) => LiveAllowance(
   limited: true,
-  period: MinutesPeriod.day,
+  period: period,
   totalSeconds: 600,
   leftSeconds: left,
   minCallSeconds: 45,
@@ -36,6 +39,9 @@ LiveAllowance day({int left = 600, DateTime? resets}) => LiveAllowance(
   renewsAt: (resets ?? DateTime.utc(2999)).toUtc(),
   todaySeconds: 600 - left,
 );
+
+/// A week's minutes: what the tutors' recorded gift speaks of.
+LiveAllowance week() => day(period: MinutesPeriod.week);
 
 /// The tutor page, its minutes changeable ([minutes]).
 class _Page {
@@ -287,7 +293,7 @@ void main() {
       final marks = MemoryMinutesMarks();
       final page = await _open(
         tester,
-        allowance: day(),
+        allowance: week(),
         memory: MinutesMemory(marks),
       );
       // The offer waits for the words.
@@ -298,16 +304,16 @@ void main() {
       expect(marks.giftHeard, isTrue);
       expect(marks.filledDay, TodayProgress.dayOf(DateTime.now()));
       // Through the line and its pause.
-      await frames(tester, 5600);
+      await frames(tester, 7200);
       expect(find.byType(SpokenText), findsNothing);
       expect(find.text('10'), findsOneWidget);
-      expect(find.text('jeden Tag neu'), findsOneWidget);
+      expect(find.text('jede Woche neu'), findsOneWidget);
 
       // The next visit: no words, the offer at once.
       await tester.pumpWidget(const SizedBox());
       final again = await _open(
         tester,
-        allowance: day(),
+        allowance: week(),
         memory: MinutesMemory(marks),
       );
       await frames(tester, 1500);
@@ -319,7 +325,7 @@ void main() {
         'for it', (tester) async {
       final page = await _open(
         tester,
-        allowance: day(),
+        allowance: week(),
         memory: MinutesMemory(MemoryMinutesMarks()),
         slowVoice: const Duration(milliseconds: 1800),
       );
@@ -331,7 +337,7 @@ void main() {
       await frames(tester, 600);
       expect(find.byType(SpokenText), findsOneWidget);
       expect(page.voices.single.played, isTrue);
-      await frames(tester, 5600);
+      await frames(tester, 7200);
       expect(find.text('10'), findsOneWidget);
     });
 
@@ -340,7 +346,7 @@ void main() {
       final marks = MemoryMinutesMarks();
       final page = await _open(
         tester,
-        allowance: day(),
+        allowance: week(),
         memory: MinutesMemory(marks),
       );
       await frames(tester, 1200);

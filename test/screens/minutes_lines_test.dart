@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:german_tutor_mobile/course/allowance.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/screens/onboarding_lines.dart';
 import 'package:german_tutor_mobile/screens/spoken_progress.dart';
@@ -28,11 +29,13 @@ void _gift(Tutor tutor) {
     expect(line.clip, '${tutor.clips}/minutes/gift.m4a');
     expect(
       line.text,
-      'Ich schenke dir jeden Tag zehn Minuten mit\u00A0mir. '
+      'Ich schenke dir jede Woche zehn Minuten mit\u00A0mir. '
       'Tipp einfach aufs Mikro!',
     );
     // A gift, never a price.
     expect(line.text, isNot(matches(RegExp('gratis|kostenlos|frei'))));
+    // Its words are true where the minutes come back every week.
+    expect(tutor.lines.minutes.period, MinutesPeriod.week);
   });
 
   // It ends in their smile (wide), as the mic page's lines do.

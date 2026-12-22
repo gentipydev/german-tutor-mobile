@@ -1,7 +1,7 @@
 // Ten free live minutes a week (2026-12-22): what the phone makes of the
 // backend's answer, and of one from before the week; the daily goal, which
 // stays a day's; the count-up, the reminder and the words of a week; and the
-// tutors' recorded gift, which still says "jeden Tag".
+// tutors' recorded gift, which says "jede Woche".
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/course/allowance.dart';
 import 'package:german_tutor_mobile/course/course_desk.dart';
@@ -52,6 +52,20 @@ LiveAllowance _thisWeek({int left = 600}) {
       DateTime(now.year, now.month, now.day - now.weekday + 1 + 7 * weeks);
   return _week(left: left, starts: monday(0), renews: monday(1));
 }
+
+/// A day's minutes, from a backend from before the week, for the page.
+LiveAllowance _aDay() => LiveAllowance(
+  limited: true,
+  period: MinutesPeriod.day,
+  totalSeconds: 600,
+  leftSeconds: 600,
+  minCallSeconds: 45,
+  missionSeconds: 240,
+  freeSeconds: 900,
+  startsAt: DateTime.now().subtract(const Duration(hours: 1)).toUtc(),
+  renewsAt: DateTime.utc(2999),
+  todaySeconds: 0,
+);
 
 void main() {
   group('the backend\'s answer', () {
@@ -337,13 +351,30 @@ void main() {
     });
 
     for (final tutor in Tutors.all) {
-      testWidgets('${tutor.name}\'s recording says "jeden Tag": left out for a '
-          'week, and kept for a new one', (tester) async {
+      testWidgets('${tutor.name} gives the week\'s minutes in words, once', (
+        tester,
+      ) async {
         final marks = MemoryMinutesMarks();
         final page = await openTutorPage(
           tester,
           tutor: tutor,
           allowance: _thisWeek(),
+          minutes: MinutesMemory(marks),
+        );
+        await frames(tester, 1500);
+        expect(page.lines, [tutor.lines.minutes.gift.clip]);
+        expect(find.byType(SpokenText), findsOneWidget);
+        expect(find.byType(MinutesOffer), findsNothing);
+        expect(marks.giftHeard, isTrue);
+      });
+
+      testWidgets('${tutor.name}\'s recording says "jede Woche": left out '
+          'where a day\'s minutes come back, and kept', (tester) async {
+        final marks = MemoryMinutesMarks();
+        final page = await openTutorPage(
+          tester,
+          tutor: tutor,
+          allowance: _aDay(),
           minutes: MinutesMemory(marks),
         );
         await frames(tester, 1500);
@@ -353,7 +384,6 @@ void main() {
         expect(find.byType(MinutesOffer), findsOneWidget);
         expect(marks.filledDay, TodayProgress.dayOf(DateTime.now()));
         expect(marks.giftHeard, isFalse);
-        expect(tutor.lines.minutes.period, MinutesPeriod.day);
       });
     }
   });

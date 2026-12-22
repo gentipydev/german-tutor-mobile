@@ -187,9 +187,9 @@ class MinutesScript {
   final OnboardingLine gift;
 
   /// How often the minutes come back in [gift]'s words: the page plays it
-  /// only when that is so for the learner. Both recordings say "jeden Tag",
-  /// from before the minutes became a week's (2026-12-22): once a tutor is
-  /// recorded with "jede Woche", this is [MinutesPeriod.week].
+  /// only when that is so for the learner. Both recordings say "jede Woche"
+  /// (2026-12-22); a backend from before the week, which counts a day's
+  /// minutes, leaves the line out.
   final MinutesPeriod period;
 
   List<OnboardingLine> get all => [gift];
