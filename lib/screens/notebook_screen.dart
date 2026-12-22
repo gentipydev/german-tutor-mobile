@@ -50,6 +50,7 @@ class NotebookScreen extends StatefulWidget {
     required this.presence,
     required this.store,
     required this.onClose,
+    this.talk,
     this.now,
     this.course,
   });
@@ -60,6 +61,10 @@ class NotebookScreen extends StatefulWidget {
   /// The page has cleared itself away and handed Nico over
   /// ([TutorPresence.handedOverMood]): back to the tutor page.
   final VoidCallback onClose;
+
+  /// A conversation to open with (from its card on the tutor page); null:
+  /// the part the notebook showed last.
+  final String? talk;
 
   /// Today, for "gestern"; the clock's when null.
   final DateTime? now;
@@ -126,7 +131,7 @@ class _NotebookScreenState extends State<NotebookScreen>
   final _noddedAt = <String>{};
 
   /// An open conversation, and a pattern to open in Üben.
-  String? _talk;
+  late String? _talk = widget.talk;
   String? _focus;
 
   StreamSubscription<void>? _reviews;
@@ -173,7 +178,9 @@ class _NotebookScreenState extends State<NotebookScreen>
     // Once the page is built: what's loaded shows at once, and the store's
     // news (it tells at once that it's loading) reaches a page that is up.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !_leaving) _store.show();
+      if (!mounted || _leaving) return;
+      _store.show();
+      if (_talk case final id?) unawaited(_showConversation(id));
     });
   }
 
@@ -331,8 +338,12 @@ class _NotebookScreenState extends State<NotebookScreen>
     _look.interestIn(_contentKey, faceKey: _faceKey);
   }
 
-  Future<void> _openConversation(String id, GlobalKey key) async {
+  Future<void> _openConversation(String id, GlobalKey key) {
     _lookAt(key);
+    return _showConversation(id);
+  }
+
+  Future<void> _showConversation(String id) async {
     setState(() => _talk = id);
     final there = await _store.openConversation(id);
     if (!there && mounted && _talk == id) setState(() => _talk = null);

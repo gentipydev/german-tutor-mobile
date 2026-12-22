@@ -282,6 +282,16 @@ class NotebookStore extends ChangeNotifier {
 
   void closeConversation() => _openDetail = null;
 
+  /// One conversation as the backend has it now, for its card on the tutor
+  /// page (and there at once when it's opened here); null if it isn't there
+  /// (nothing was said in it) or can't be read.
+  Future<ConversationDetail?> read(String id) async {
+    final part = detail(id);
+    final read = await _run(part, () => _source.conversation(id));
+    if (part.error?.kind == ApiFailure.notFound) _details.remove(id);
+    return read ? part.data : null;
+  }
+
   // ---- Loading ----------------------------------------------------------------
 
   NotebookPart<Object>? _partOf(NotebookSection section) => switch (section) {

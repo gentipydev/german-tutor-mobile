@@ -22,6 +22,7 @@ import 'package:german_tutor_mobile/live/live_tutor_session.dart';
 import 'package:german_tutor_mobile/live/mic_check.dart';
 import 'package:german_tutor_mobile/live/viseme_track.dart';
 import 'package:german_tutor_mobile/live/voice_clip.dart';
+import 'package:german_tutor_mobile/notebook/notebook_models.dart';
 import 'package:german_tutor_mobile/review/review_cards.dart';
 import 'package:german_tutor_mobile/review/review_session.dart';
 import 'package:german_tutor_mobile/screens/live_tutor_screen.dart';
@@ -490,6 +491,67 @@ void main() {
         page.session.show(status: LiveStatus.offline);
         await stage.frames(tester, 1800);
         await shot(tester, 'recap');
+      });
+
+      testWidgets('after a free conversation, $name', (tester) async {
+        var reviewed = false;
+        useSound(clips: FakeUnitClips());
+        final page = await stage.openTutorPage(
+          tester,
+          tutor: tutor,
+          brightness: brightness,
+          textScale: look.scale,
+          allowance: minutes(),
+          onConversation: (id) async => ConversationDetail.fromJson({
+            'id': id,
+            'started_at': '2026-12-22T10:00:00Z',
+            'status': reviewed ? 'done' : 'reviewing',
+            'recap_de': reviewed
+                ? 'Wir haben über deine Woche gesprochen und über das '
+                      'Wandern im Harz. Nächstes Mal üben wir das Perfekt '
+                      'mit sein: ich bin gewandert.'
+                : null,
+            'recap_en': reviewed
+                ? 'We talked about your week and about hiking in the Harz. '
+                      "Next time we'll practise the perfect with sein: ich "
+                      'bin gewandert.'
+                : null,
+            'turns': [
+              for (var i = 0; i < 4; i++)
+                {'seq': i, 'speaker': 'learner', 'text': 'Ja.'},
+            ],
+            'marks': [
+              if (reviewed)
+                for (final (rule, said, correct) in const [
+                  ('dative', 'mit meine Freundin', 'mit meiner Freundin'),
+                  ('perfect', 'ich habe gewandert', 'ich bin gewandert'),
+                  (
+                    'order',
+                    'Am Samstag ich gehe schwimmen',
+                    'Am Samstag gehe ich schwimmen',
+                  ),
+                ])
+                  {
+                    'turn_seq': 1,
+                    'said': said,
+                    'correct': correct,
+                    'key': rule,
+                    'label_de': rule,
+                  },
+            ],
+          }),
+        );
+        page.session.limits = const LiveLimits(
+          sessionId: 'c1',
+          limitSeconds: 600,
+        );
+        await stage.goLive(tester, page);
+        page.session.show(status: LiveStatus.offline);
+        await stage.frames(tester, 1800);
+        await shot(tester, 'talk_waiting');
+        reviewed = true;
+        await stage.frames(tester, 3000);
+        await shot(tester, 'talk');
       });
     }
   });

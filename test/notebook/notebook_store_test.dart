@@ -202,6 +202,24 @@ void main() {
     expect(source.count('conversations'), before + 1);
   });
 
+  testWidgets('read, for the card after a conversation: fresh each time, and '
+      'there at once when it opens here; null if it can\'t', (tester) async {
+    final source = _Counting(reviewPolls: 0);
+    final store = NotebookStore(source, ownerId: 'u1');
+    addTearDown(store.dispose);
+    expect((await store.read('demo-hamburg'))!.marks, hasLength(3));
+    expect((await store.read('demo-hamburg'))!.marks, hasLength(3));
+    expect(source.count('conversation'), 2);
+    expect(await store.openConversation('demo-hamburg'), isTrue);
+    expect(source.count('conversation'), 2);
+    expect(await store.read('deleted'), isNull);
+    expect(store.detail('deleted').error, isNull);
+    source.failing = const ApiException(ApiFailure.offline);
+    expect(await store.read('demo-hamburg'), isNull); // not what it had
+    expect(store.detail('demo-hamburg').loaded, isTrue);
+    expect(source.asked.toSet(), {'conversation'});
+  });
+
   testWidgets('disposed, it asks and tells nothing more', (tester) async {
     final source = _Counting(reviewPolls: 1000)..hold = Completer<void>();
     final store = NotebookStore(source, ownerId: 'u1');

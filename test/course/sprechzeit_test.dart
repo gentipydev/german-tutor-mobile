@@ -332,7 +332,7 @@ void main() {
       expect(find.text('Ich hätte gern …'), findsOneWidget);
       expect(find.text('Brötchen und eine Brezel gekauft.'), findsOneWidget);
       expect(find.text('Sprechzeit · Beim Bäcker'), findsOneWidget);
-      await tester.tap(find.text(RecapCard.back));
+      await tester.tap(find.text(SprechzeitRecap.back));
       await frames(tester, 300);
       expect(back, 1);
       expect(find.byType(RecapCard), findsNothing);

@@ -35,6 +35,7 @@ import '../live/mic_access.dart';
 import '../live/mic_check.dart';
 import '../live/viseme_track.dart';
 import '../live/voice_clip.dart';
+import '../notebook/notebook_models.dart';
 import '../notebook/notebook_store.dart';
 import '../placement/placement_record.dart';
 import '../settings/settings_store.dart';
@@ -384,6 +385,9 @@ class _AuthGateState extends State<AuthGate> {
   /// app run (made on first open).
   bool _notebook = false;
   NotebookStore? _notebookStore;
+
+  /// The conversation it opens with, from that one's card.
+  String? _notebookTalk;
 
   /// The settings show, and what they show: one learner's, kept for the app
   /// run (made on first open).
@@ -737,22 +741,37 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   /// The tutor page has cleared itself away: the notebook takes Nico on.
-  /// Not while signing out, and only with a session; false then.
-  bool _openNotebook() {
+  /// Not while signing out, and only with a session; false then. [talk]: the
+  /// conversation it opens with.
+  bool _openNotebook([String? talk]) {
     final user = _auth.session?.user.id;
     if (_leaving || user == null || !mounted) return false;
-    if (_notebookStore?.ownerId != user) {
-      _dropNotebook();
-      _notebookStore =
-          widget.hooks.notebookFor?.call(user) ??
-          NotebookStore.forLearner(user, data: widget.data);
-    }
+    _notebookOf(user);
     setState(() {
       _notebook = true;
+      _notebookTalk = talk;
       _handOver = true;
     });
     _endHandOver();
     return true;
+  }
+
+  NotebookStore _notebookOf(String user) {
+    if (_notebookStore case final store? when store.ownerId == user) {
+      return store;
+    }
+    _dropNotebook();
+    return _notebookStore =
+        widget.hooks.notebookFor?.call(user) ??
+        NotebookStore.forLearner(user, data: widget.data);
+  }
+
+  /// A conversation as the notebook has it by now, for the card right after
+  /// it; null if it isn't there, or can't be read.
+  Future<ConversationDetail?> _conversation(String id) async {
+    final user = _auth.session?.user.id;
+    if (_leaving || user == null || !mounted) return null;
+    return _notebookOf(user).read(id);
   }
 
   /// The notebook has cleared itself away: back to the tutor page.
@@ -1619,6 +1638,7 @@ class _AuthGateState extends State<AuthGate> {
             key: const ValueKey('notebook'),
             presence: _nico,
             store: _notebookStore!,
+            talk: _notebookTalk,
             onClose: _closeNotebook,
             course: _notebookCourse(),
           );
@@ -1739,6 +1759,8 @@ class _AuthGateState extends State<AuthGate> {
             },
             personalSheet: course ? () => _deskFor(user).sheetItems : null,
             onCallRecord: _learners.callRecord,
+            onConversation: _conversation,
+            onOpenConversation: _openNotebook,
             onCallEnded: _callEnded,
             // (The list: the unit's new mark, and what comes next.)
             onBackToTopics: _openTopics,

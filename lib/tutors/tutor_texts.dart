@@ -21,6 +21,9 @@ extension TutorTexts on Tutor {
   String get micToTalk =>
       'Allow the microphone in Settings to talk with $name.';
 
+  /// The card after a free conversation.
+  String get talkWith => 'Gespräch mit $name';
+
   // The notebook: each German, and its English help line.
   String get talk => 'Mit $name sprechen';
   String get notesHere =>

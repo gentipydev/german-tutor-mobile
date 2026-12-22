@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -14,6 +15,7 @@ import '../course/today.dart';
 import '../live/expression_director.dart';
 import '../live/live_tutor_session.dart';
 import '../live/mic_access.dart';
+import '../notebook/notebook_models.dart';
 import '../theme/app_tokens.dart';
 import '../theme/theme_context.dart';
 import '../tutors/tutor.dart';
@@ -141,6 +143,8 @@ class LiveTutorScreen extends StatefulWidget {
     this.missionSheet,
     this.personalSheet,
     this.onCallRecord,
+    this.onConversation,
+    this.onOpenConversation,
     this.onCallEnded,
     this.onBackToTopics,
     this.titleOf,
@@ -190,6 +194,14 @@ class LiveTutorScreen extends StatefulWidget {
   /// How a call went (`GET /v1/me/calls/{id}`), for the recap card after a
   /// Sprechzeit; null: no recap.
   final Future<CallRecord?> Function(String id)? onCallRecord;
+
+  /// A conversation as the notebook has it by now, for the recap card after
+  /// a free one; null if there is nothing (yet). Null: no such card.
+  final Future<ConversationDetail?> Function(String id)? onConversation;
+
+  /// That card's "Zum Notizbuch": the notebook with this conversation open,
+  /// once the page has cleared itself away. False if it couldn't open.
+  final bool Function(String id)? onOpenConversation;
 
   /// A call with limits (or a Sprechzeit) ended: what is left today, and the
   /// unit's Sprechzeit mark, may have changed.
@@ -535,11 +547,21 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// Sprechzeit ("Frei sprechen").
   bool _freeNext = false;
 
-  /// The Sprechzeit just ended, for its recap card: the call's id, the
-  /// unit; and how it went, once the backend has said.
-  ({String id, String topic})? _recapFor;
+  /// The call just ended, for its recap card: its id, its topic, and whether
+  /// it was a Sprechzeit; and how it went, once the backend has said
+  /// ([_record] of a Sprechzeit; [_talk] of a free conversation, whose card
+  /// comes with it).
+  ({String id, String? topic, bool mission})? _recapFor;
   CallRecord? _record;
+  ConversationDetail? _talk;
+
+  /// The conversation's card has stopped waiting for its notes.
+  bool _talkLate = false;
   int _recapCall = 0;
+
+  /// When a free conversation's card asks for it: the review takes ten to
+  /// thirty seconds.
+  static const _talkWaits = [700, 2000, 4000, 5000, 5000, 5000, 10000, 15000];
 
   // ---- The day's minutes (2026-12-18) ------------------------------------------
 
@@ -782,7 +804,8 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   }
 
   /// A call ended. One the backend ended or refused says so calmly under the
-  /// orb; a Sprechzeit gets its recap card; and whoever keeps the day's
+  /// orb; it gets its recap card, except a free conversation whose connection
+  /// was lost (the orb is there to carry on); and whoever keeps the day's
   /// minutes hears of it.
   void _callEnded() {
     final limits = _session.limits;
@@ -800,11 +823,11 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       _endLine = CallEndings.of(reason);
     }
     final id = limits?.sessionId, topic = limits?.topic;
-    if (limits?.mode == 'mission' && id != null && topic != null) {
-      _recapFor = (id: id, topic: topic);
-      _record = null;
-      unawaited(_readRecap(id));
-    }
+    if (id == null) return;
+    final mission = limits?.mode == 'mission';
+    if (!mission && _session.endedBy == LiveTutorSession.dropped) return;
+    _recapFor = (id: id, topic: topic, mission: mission);
+    unawaited(mission ? _readRecap(id) : _readTalk(id));
   }
 
   /// How the Sprechzeit went: asked a few times while the backend writes
@@ -823,15 +846,86 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     }
   }
 
+  /// A free conversation: its card comes with the backend's first answer, if
+  /// enough was said for a review, and what the review wrote joins it.
+  Future<void> _readTalk(String id) async {
+    final read = widget.onConversation;
+    if (read == null) return;
+    final call = ++_recapCall;
+    for (final (i, wait) in _talkWaits.indexed) {
+      await Future<void>.delayed(Duration(milliseconds: wait));
+      if (!mounted || call != _recapCall) return;
+      final talk = await read(id);
+      if (!mounted || call != _recapCall) return;
+      if (talk != null) {
+        final worth = talk.longEnough && talk.status != ReviewStatus.none;
+        if (worth || _talk != null) setState(() => _talk = talk);
+        if (talk.status != ReviewStatus.reviewing) return;
+      } else if (_talk == null && i >= 2) {
+        return; // nothing was said, or no network: no card out of the blue
+      }
+    }
+    setState(() => _talkLate = true);
+  }
+
   /// The recap card is up, over the orb and the last words.
-  bool get _recapShows => _recapFor != null && _pagesOffered && !_inHub;
+  bool get _recapShows => switch (_recapFor) {
+    final recap? =>
+      (recap.mission || _talk != null) && _pagesOffered && !_inHub,
+    null => false,
+  };
 
   void _closeRecap() {
     _recapCall++;
     setState(() {
       _recapFor = null;
       _record = null;
+      _talk = null;
+      _talkLate = false;
     });
+  }
+
+  Widget _recapCard(({String id, String? topic, bool mission}) recap) {
+    final page = MediaQuery.sizeOf(context).height;
+    final under = MediaQuery.paddingOf(context).bottom + Space.md;
+    final title = switch (recap.topic) {
+      final topic? => _titleOf(topic),
+      null => null,
+    };
+    return RecapCard(
+      title: switch (title) {
+        final title? => '${recap.mission ? 'Sprechzeit' : 'Gespräch'} · $title',
+        null => _tutor.talkWith,
+      },
+      // Up to his chin; higher only where a small page or large text leave
+      // too little room there.
+      maxHeight: math.max(
+        page - under - _faceEnd(),
+        math.min(page * 0.6, MediaQuery.textScalerOf(context).scale(400)),
+      ),
+      body: recap.mission
+          ? SprechzeitRecap(
+              record: _record,
+              ending: _endLine,
+              help: widget.help,
+            )
+          : TalkRecap(
+              talk: _talk!,
+              tutor: _tutor,
+              ending: _endLine,
+              help: widget.help,
+              late: _talkLate,
+            ),
+      done: recap.mission ? SprechzeitRecap.back : TalkRecap.more,
+      onDone: () {
+        if (recap.mission) {
+          if (widget.onBackToTopics?.call() ?? false) _closeRecap();
+        } else if (widget.onOpenConversation case final open?) {
+          unawaited(_leaveFor(() => open(recap.id)));
+        }
+      },
+      onClose: _closeRecap,
+    );
   }
 
   // ---- The day's minutes (2026-12-18) ------------------------------------------
@@ -2173,21 +2267,19 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
                   ),
                 ),
               ),
-          // After a Sprechzeit: what worked, and the way back to Themen.
+          // After a call: what it was about, and the way on. It leaves with
+          // the page's controls.
           if (_recapFor case final recap? when _recapShows)
             Positioned(
               left: Space.md,
               right: Space.md,
               bottom: MediaQuery.paddingOf(context).bottom + Space.md,
-              child: RecapCard(
-                title: _titleOf(recap.topic),
-                record: _record,
-                ending: _endLine,
-                help: widget.help,
-                onClose: _closeRecap,
-                onDone: () {
-                  if (widget.onBackToTopics?.call() ?? false) _closeRecap();
-                },
+              child: IgnorePointer(
+                ignoring: _exiting,
+                child: FadeTransition(
+                  opacity: _enter,
+                  child: _recapCard(recap),
+                ),
               ),
             ),
           // The Spickzettel, over the lower half of a running call.

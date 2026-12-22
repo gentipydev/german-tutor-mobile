@@ -595,4 +595,26 @@ class ConversationDetail {
 
   /// Who it was with (`Tutors.whoTaught`); null for Nico.
   final String? tutor;
+
+  /// The learner said enough for a review: the backend reviews nothing with
+  /// fewer than two of their turns.
+  bool get longEnough =>
+      turns.where((t) => t.speaker == Speaker.learner).length >= 2;
+
+  /// The corrections worth a word right after it: one for each rule, at most
+  /// [most], what came up most often first.
+  List<CorrectionMark> toRemember([int most = 3]) {
+    final byRule = <String, List<CorrectionMark>>{};
+    for (final m in marks) {
+      (byRule[m.key] ??= []).add(m);
+    }
+    final rules = [for (final same in byRule.values) (same.length, same.first)];
+    rules.sort((a, b) {
+      final often = b.$1.compareTo(a.$1);
+      return often != 0
+          ? often
+          : marks.indexOf(a.$2).compareTo(marks.indexOf(b.$2));
+    });
+    return [for (final (_, first) in rules.take(most)) first];
+  }
 }

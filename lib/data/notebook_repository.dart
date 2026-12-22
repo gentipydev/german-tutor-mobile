@@ -30,7 +30,8 @@ abstract interface class NotebookCache {
 /// The notebook through the phone's database: every answer from the
 /// backend is kept (with its ETag), and asked for again with If-None-Match,
 /// so a refresh that finds nothing new costs no transfer (a 304 gives back
-/// what's kept). Transcripts are kept once opened. Only what the notebook's
+/// what's kept). Transcripts are kept once read: opened here, or for their
+/// card right after the conversation. Only what the notebook's
 /// routes send is kept: the backend's rules already leave out what the
 /// learner doesn't see (prompts, the review's raw findings).
 ///

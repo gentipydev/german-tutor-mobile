@@ -19,6 +19,7 @@ import 'package:german_tutor_mobile/live/expression_director.dart';
 import 'package:german_tutor_mobile/live/live_tutor_session.dart';
 import 'package:german_tutor_mobile/live/mic_access.dart';
 import 'package:german_tutor_mobile/live/voice_clip.dart';
+import 'package:german_tutor_mobile/notebook/notebook_models.dart';
 import 'package:german_tutor_mobile/screens/live_tutor_screen.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/tutors/tutor.dart';
@@ -191,6 +192,8 @@ Future<TutorPage> openTutorPage(
   LiveAllowance? allowance,
   List<CheatSheetItem> Function(String topic)? missionSheet,
   Future<CallRecord?> Function(String id)? onCallRecord,
+  Future<ConversationDetail?> Function(String id)? onConversation,
+  bool Function(String id)? onOpenConversation,
   VoidCallback? onCallEnded,
   bool Function()? onBackToTopics,
   MinutesMemory? minutes,
@@ -260,6 +263,8 @@ Future<TutorPage> openTutorPage(
         allowance: allowance,
         missionSheet: missionSheet,
         onCallRecord: onCallRecord,
+        onConversation: onConversation,
+        onOpenConversation: onOpenConversation,
         onCallEnded: onCallEnded,
         onBackToTopics: onBackToTopics,
         minutes: minutes,

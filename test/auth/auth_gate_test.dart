@@ -17,6 +17,7 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 import 'package:german_tutor_mobile/learner/learner_api.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/live/expression_director.dart';
+import 'package:german_tutor_mobile/live/gpt_live_client.dart';
 import 'package:german_tutor_mobile/live/live_tutor_session.dart';
 import 'package:german_tutor_mobile/live/mic_access.dart';
 import 'package:german_tutor_mobile/live/mic_check.dart';
@@ -42,9 +43,11 @@ import 'package:german_tutor_mobile/widgets/topics/topic_card.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/hub/hub_button.dart';
 import 'package:german_tutor_mobile/widgets/hub/hub_card.dart';
+import 'package:german_tutor_mobile/widgets/notebook/transcript_view.dart';
 import 'package:german_tutor_mobile/widgets/settings/settings_parts.dart';
 import 'package:german_tutor_mobile/widgets/answer_chip.dart';
 import 'package:german_tutor_mobile/widgets/sign_in_button.dart';
+import 'package:german_tutor_mobile/widgets/sprechzeit/recap_card.dart';
 import 'package:german_tutor_mobile/widgets/tutor_character.dart';
 import 'package:german_tutor_mobile/widgets/tutor_orb.dart';
 import 'package:http/http.dart' as http;
@@ -176,8 +179,24 @@ class _Notebook implements NotebookSource {
       const ConversationPage();
 
   @override
-  Future<ConversationDetail> conversation(String id) =>
-      Future.error(const ApiException(ApiFailure.notFound));
+  Future<ConversationDetail> conversation(String id) => id != 'talk-$owner'
+      ? Future.error(const ApiException(ApiFailure.notFound))
+      : Future.value(
+          ConversationDetail.fromJson({
+            'id': id,
+            'started_at': '2026-12-09T10:00:00Z',
+            'minutes': 5,
+            'status': 'done',
+            'recap_de': 'Gespräch von $owner.',
+            'turns': [
+              for (final (seq, text) in const [
+                (1, 'Hallo!'),
+                (3, 'Gut, danke.'),
+              ])
+                {'seq': seq, 'speaker': 'learner', 'text': text},
+            ],
+          }),
+        );
 
   @override
   void close() => closed = true;
@@ -236,6 +255,15 @@ class _Talk extends LiveTutorSession {
   Future<void> start() async {
     starts++;
     startedWith.add(topic);
+  }
+
+  /// A conversation that just ended.
+  void talked(String id) {
+    for (final now in const [LiveStatus.live, LiveStatus.offline]) {
+      limits = LiveLimits(sessionId: id, limitSeconds: 600);
+      status = now;
+      notifyListeners();
+    }
   }
 }
 
@@ -782,6 +810,48 @@ void main() {
     expect(_notes('jan'), findsOneWidget);
     expect(_notes('mia'), findsNothing);
     expect(run.stores.map((s) => s.ownerId), ['mia', 'jan']);
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('the card after a conversation leads into the notebook, with '
+      'that conversation open; the tutor goes there in one motion', (
+    tester,
+  ) async {
+    final run = await _start(tester, signedIn: 'mia');
+    await _launch(tester);
+    run.talks.single.talked('talk-mia');
+    await _frames(tester, 1500);
+    expect(find.byType(RecapCard), findsOneWidget);
+    expect(find.text('Gespräch von mia.'), findsOneWidget);
+
+    final tutor = find.byType(TutorCharacter);
+    final face = tester.state(tutor);
+    var was = tester.getRect(tutor);
+    final stage = was;
+    await tester.tap(find.text(TalkRecap.more));
+    for (var t = 0; t < 2500; t += 16) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(tester.state(tutor), same(face));
+      final now = tester.getRect(tutor);
+      expect(now.width, lessThanOrEqualTo(was.width + 0.01)); // never back
+      expect((now.center - was.center).distance, lessThan(stage.width / 15));
+      was = now;
+    }
+    expect(was.width, lessThan(stage.width / 2)); // in his portrait
+    expect(find.byType(NotebookScreen), findsOneWidget);
+    expect(find.text(ConversationView.back), findsOneWidget);
+    expect(find.text('Gut, danke.'), findsOneWidget);
+    expect(run.stores, hasLength(1)); // the card read it there, too
+
+    // Back: the notebook's own page; from the menu it opens there again.
+    await tester.tap(find.text(ConversationView.back));
+    await _frames(tester, 500);
+    expect(_notes('mia'), findsOneWidget);
+    await tester.tap(find.byTooltip('Zurück'));
+    await _frames(tester, 1500);
+    await _openNotebook(tester);
+    expect(find.text(ConversationView.back), findsNothing);
+    expect(_notes('mia'), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
   });
 
