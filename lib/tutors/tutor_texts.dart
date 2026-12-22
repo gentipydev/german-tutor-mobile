@@ -24,6 +24,35 @@ extension TutorTexts on Tutor {
   /// The card after a free conversation.
   String get talkWith => 'Gespräch mit $name';
 
+  /// The card before the first conversation: that the tutor is an AI, what
+  /// goes to whom, and what is kept, each German with its English. The
+  /// learner agrees to exactly this: when it changes, `VoiceConsent.current`
+  /// goes up.
+  (String, String) get isAnAi =>
+      ('$name antwortet mit KI', '$name answers with AI');
+  List<(String, String)> get voiceGoes => [
+    (
+      'Im Gespräch gehen Stimme, Lernprofil und ${name}s Notizen an OpenAI '
+          '(USA).',
+      "In a conversation, your voice, your learning profile and $name's "
+          'notes go to OpenAI (USA).',
+    ),
+    (
+      'Sprechi speichert nur Text, keinen Ton.',
+      'Sprechi keeps only text, no sound.',
+    ),
+    (
+      'Das lässt sich in den Einstellungen ändern.',
+      'You can change this in the settings.',
+    ),
+  ];
+
+  /// The same in the settings (which say du), under "Erlaubt".
+  String get voiceGoesTo =>
+      'Im Gespräch gehen deine Stimme, dein Lernprofil und ${name}s Notizen '
+      'an OpenAI (USA).';
+  String get voiceGoesToEn => voiceGoes.first.$2;
+
   // The notebook: each German, and its English help line.
   String get talk => 'Mit $name sprechen';
   String get notesHere =>

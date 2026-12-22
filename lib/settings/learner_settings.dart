@@ -2,12 +2,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../learner/learner_profile.dart';
+import '../learner/voice_consent.dart';
 
 /// What the settings page sets on the backend (`PATCH /v1/me`, the
 /// backend's `LearnerPatch` and `Preferences` in
-/// `app/learners/schemas.py`): five of the learner's preferences, their
-/// level, their daily goal and their interests. Each saves on its own, at
-/// once.
+/// `app/learners/schemas.py`): five of the learner's preferences, whether
+/// their voice may go to OpenAI, their level, their daily goal and their
+/// interests. Each saves on its own, at once.
 ///
 /// The theme isn't one: it belongs to the device, not to the learner.
 enum Setting {
@@ -26,6 +27,10 @@ enum Setting {
 
   /// How corrections are given: a [Corrections]' wire, or null.
   corrections(preference: 'corrections'),
+
+  /// Whether their voice may go to OpenAI in a conversation: a bool, or null
+  /// while they haven't been asked ([VoiceConsent]).
+  voice(preference: 'voice_consent'),
 
   /// Their level (a [CefrLevel]'s wire): set by hand at any time (the
   /// course, 2026-12-17), so a learner who moved up can move back. Never
@@ -47,13 +52,15 @@ enum Setting {
   final String? field;
 
   /// Whether it can be left to the tutor ("Automatisch": null).
-  bool get automatic => preference != null;
+  bool get automatic => preference != null && this != voice;
 
   /// The body of `PATCH /v1/me` that saves [value]; null resets one of the
   /// preferences to automatic.
   Map<String, Object?> patch(Object? value) => switch (preference) {
     final key? => {
-      'preferences': {key: value},
+      'preferences': {
+        key: this == voice ? VoiceConsent.said(given: value == true) : value,
+      },
     },
     null => {field!: value},
   };
@@ -69,6 +76,7 @@ enum Setting {
     }
     return switch (this) {
       Setting.dailyGoal => raw is num ? raw.toInt() : null,
+      Setting.voice => VoiceConsent.read(raw)?.allows,
       Setting.topics => [
         if (raw is List)
           for (final topic in raw)

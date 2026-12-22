@@ -728,6 +728,17 @@ class _AuthGateState extends State<AuthGate> {
     return true;
   }
 
+  /// The learner let their voice go to OpenAI, on the tutor page's card. If
+  /// it can't be saved, it counts for this run, and they are asked again.
+  void _voiceAllowed() => unawaited(
+    _learners.allowVoice().then(
+      (_) {},
+      onError: (Object e) {
+        debugPrint('AuthGate: the yes to OpenAI is not saved: $e');
+      },
+    ),
+  );
+
   /// The mic page is done and has cleared its words away: the tutor page
   /// takes Nico back, and starts the conversation by itself if the learner
   /// came from the orb and the mic is allowed now.
@@ -1763,6 +1774,8 @@ class _AuthGateState extends State<AuthGate> {
             onMenuTaken: () => _menuOpened = true,
             onMicNeeded: _openMic,
             micAccess: widget.hooks.mic,
+            voiceAllowed: () => _learners.voiceConsent?.allows ?? false,
+            onVoiceAllowed: _voiceAllowed,
             startOnOpen: _startOnOpen,
             topic: _callTopic,
             mission: _callMission,

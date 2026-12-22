@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Your German tutor listens so you can practise speaking. Practice recordings stay on your phone.</string>
+	<string>Your German tutor listens so you can practise speaking. In a conversation, your voice goes to OpenAI, whose AI answers you. Practice recordings stay on your phone.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

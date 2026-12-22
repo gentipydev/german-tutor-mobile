@@ -14,6 +14,7 @@ import '../settings/learner_settings.dart';
 import '../settings/settings_store.dart';
 import '../tutors/tutor.dart';
 import 'learner_profile.dart';
+import 'voice_consent.dart';
 
 export '../data/api_client.dart' show ApiException, ApiFailure;
 
@@ -149,6 +150,25 @@ class LearnerApi implements SettingsSource, KeptSettings {
   Future<void> savePlacement(PlacementRecord record) =>
       _change(record.toPatch());
 
+  /// What the learner said to their voice going to OpenAI: as the phone has
+  /// it, else as they or the backend said it in this run; null: not asked
+  /// yet.
+  VoiceConsent? get voiceConsent =>
+      VoiceConsent.of(keptMe) ?? _voiceSaid[_user ?? ''];
+
+  /// By learner: for when the phone has no copy, or a change was refused.
+  final _voiceSaid = <String, VoiceConsent>{};
+
+  void _hear(Map<String, Object?> me) {
+    if (VoiceConsent.of(me) case final said?) _voiceSaid[_user ?? ''] = said;
+  }
+
+  /// Saves the learner's yes to their voice going to OpenAI (the settings
+  /// take it back, [saveSetting]).
+  Future<void> allowVoice() => _change({
+    'preferences': {'voice_consent': VoiceConsent.said(given: true)},
+  });
+
   /// The Stufen-Check's next level, taken by the learner: their level from
   /// now, saved as the course's (`level_source`), not as set by hand.
   Future<void> saveCourseLevel(CefrLevel level) =>
@@ -251,13 +271,16 @@ class LearnerApi implements SettingsSource, KeptSettings {
         debugPrint('LearnerApi: no database ($e)');
       }
     }
-    return (await api.get(LearnerRepository.mePath, timeout: timeout)).json!;
+    final me = await api.get(LearnerRepository.mePath, timeout: timeout);
+    _hear(me.json!);
+    return me.json!;
   }
 
   /// Saves [patch]: on the phone first and through the outbox, or straight
   /// to the backend without the phone's copy; the learner as saved.
   Future<Map<String, dynamic>> _change(Map<String, Object?> patch) async {
     final user = _user;
+    _hear(patch);
     if (user != null) {
       try {
         return await data!.change(user, patch);

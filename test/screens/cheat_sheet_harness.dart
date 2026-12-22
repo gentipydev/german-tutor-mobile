@@ -161,6 +161,10 @@ class TutorPage {
   final sessions = <FakeSession>[];
   final haptics = <String>[];
 
+  /// Whether their voice may go to OpenAI, and how often they said yes.
+  bool voiceAllowed = true;
+  int yeses = 0;
+
   /// The recorded lines the page made a voice for (the gift).
   final lines = <String>[];
   int micPages = 0;
@@ -199,6 +203,8 @@ Future<TutorPage> openTutorPage(
   MinutesMemory? minutes,
   ReminderDesk? reminder,
   bool menuOnOpen = false,
+  bool voiceAllowed = true,
+  VoidCallback? onTopicTaken,
 }) async {
   final who = tutor ?? Tutors.nico;
   final prefs = CheatSheetPrefs(ownerId: 'mia', store: store ?? MemoryStore());
@@ -207,7 +213,7 @@ Future<TutorPage> openTutorPage(
     level: level,
     prefs: prefs,
     mic: FakeMic(mic),
-  );
+  )..voiceAllowed = voiceAllowed;
   tester.view.physicalSize = size * 3;
   tester.view.devicePixelRatio = 3;
   tester.view.padding = const FakeViewPadding(top: 62 * 3, bottom: 34 * 3);
@@ -256,6 +262,12 @@ Future<TutorPage> openTutorPage(
               }
             : null,
         help: level == CefrLevel.a0 || level == CefrLevel.a1,
+        voiceAllowed: () => page.voiceAllowed,
+        onVoiceAllowed: () {
+          page.yeses++;
+          page.voiceAllowed = true;
+        },
+        onTopicTaken: onTopicTaken,
         topic: topic,
         startOnOpen: startOnOpen,
         mission: mission,

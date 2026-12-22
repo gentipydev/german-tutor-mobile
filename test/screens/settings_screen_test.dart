@@ -12,6 +12,7 @@ import 'package:german_tutor_mobile/settings/settings_store.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/theme/theme_mode_scope.dart';
 import 'package:german_tutor_mobile/tutors/tutor.dart';
+import 'package:german_tutor_mobile/tutors/tutor_texts.dart';
 import 'package:german_tutor_mobile/tutors/tutors.dart';
 import 'package:german_tutor_mobile/widgets/answer_chip.dart';
 import 'package:german_tutor_mobile/widgets/notebook/notebook_parts.dart';
@@ -222,6 +223,7 @@ const _rows = [
   'Stufe',
   'Pro Tag',
   'Interessen',
+  SettingsScreen.voiceLabel,
   'Darstellung',
 ];
 
@@ -425,6 +427,7 @@ void main() {
             'explanations_in': 'tr',
             'explanation_amount': 'often',
             'corrections': 'light',
+            'voice_consent': {'given': true, 'version': 1},
           },
           topics: ['music', 'gardening'],
           dailyGoal: 25,
@@ -443,6 +446,7 @@ void main() {
         // A goal off the steps, and a topic not offered, as they are.
         ('Pro Tag', '25 Min.'),
         ('Interessen', 'Musik, gardening'),
+        ('Stimme an OpenAI', 'Erlaubt'),
         ('Darstellung', 'Hell'),
       ]) {
         await _scrollTo(tester, _row(label));
@@ -453,6 +457,57 @@ void main() {
       expect(find.byType(SettingOption), findsNothing);
       // A language named in itself is read in its own voice.
       expect(_rowOf(tester, 'Sprache').valueLocale, const Locale('tr'));
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('the voice to OpenAI: not asked yet, allowed, taken back; '
+        'each choice says what it means', (tester) async {
+      const row = SettingsScreen.voiceLabel;
+      SettingOption option(String text) =>
+          tester.widget<SettingOption>(_choice(row, text));
+      final page = await _open(tester, backend: _Backend(level: 'B1'));
+      await _settle(tester);
+      await _openRow(tester, row);
+      expect(_value(tester, row), SettingsScreen.voiceUnasked);
+      expect(option(SettingsScreen.voiceAllowed).selected, isFalse);
+      expect(option(SettingsScreen.voiceDenied).selected, isFalse);
+      expect(option(SettingsScreen.voiceAllowed).hint, Tutors.nico.voiceGoesTo);
+      expect(
+        option(SettingsScreen.voiceDenied).hint,
+        SettingsScreen.voiceDeniedMeans,
+      );
+      for (final (choice, given) in [
+        (SettingsScreen.voiceAllowed, true),
+        (SettingsScreen.voiceDenied, false),
+      ]) {
+        await _choose(tester, row, choice);
+        await _settle(tester);
+        expect(_value(tester, row), choice);
+        expect(page.backend.patches.last, {
+          'preferences': {
+            'voice_consent': {'given': given, 'version': 1},
+          },
+        });
+      }
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('the voice to OpenAI, in English for a beginner', (
+      tester,
+    ) async {
+      const row = SettingsScreen.voiceLabel;
+      await _open(tester);
+      await _settle(tester);
+      await _openRow(tester, row);
+      expect(_rowOf(tester, row).help, SettingsScreen.voiceEn);
+      expect(_rowOf(tester, row).valueHelp, SettingsScreen.voiceUnaskedEn);
+      final options = tester.widgetList<SettingOption>(
+        find.descendant(of: _row(row), matching: find.byType(SettingOption)),
+      );
+      expect(options.map((o) => o.hint), [
+        Tutors.nico.voiceGoesToEn,
+        SettingsScreen.voiceDeniedMeansEn,
+      ]);
       await tester.pump(const Duration(seconds: 4));
     });
 

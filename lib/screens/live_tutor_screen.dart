@@ -43,6 +43,7 @@ import '../widgets/tutor_orb.dart';
 import '../widgets/tutor_placement.dart';
 import '../widgets/tutor_presence.dart';
 import '../widgets/tutor_stage.dart';
+import '../widgets/voice_consent_card.dart';
 import '../widgets/voice_glow.dart';
 import 'lesson_screen.dart';
 import 'line_player.dart';
@@ -125,6 +126,8 @@ class LiveTutorScreen extends StatefulWidget {
     this.onGrammar,
     this.onMicNeeded,
     this.micAccess,
+    this.voiceAllowed,
+    this.onVoiceAllowed,
     this.startOnOpen = false,
     this.topic,
     this.onTopicTaken,
@@ -152,6 +155,14 @@ class LiveTutorScreen extends StatefulWidget {
     this.reminder,
     this.lineVoice,
   });
+
+  /// Whether the learner lets their voice go to OpenAI (`VoiceConsent`), read
+  /// each time a conversation is to start: without it a card asks them first
+  /// ([VoiceConsentCard]). Null: not asked (the previews).
+  final bool Function()? voiceAllowed;
+
+  /// They said yes, on that card.
+  final VoidCallback? onVoiceAllowed;
 
   /// What the phone remembers of the learner's daily minutes ([allowance]):
   /// whether the tutor has given them in words, the day they last lit up,
@@ -555,6 +566,10 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   CallRecord? _record;
   ConversationDetail? _talk;
 
+  /// The conversation that starts once the learner lets their voice go to
+  /// OpenAI; non-null: the card asks them ([VoiceConsentCard]).
+  VoidCallback? _afterYes;
+
   /// The conversation's card has stopped waiting for its notes.
   bool _talkLate = false;
   int _recapCall = 0;
@@ -711,14 +726,16 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
           if (!_inviting) return;
           _autoStarted = true;
           _clearFailure();
-          if (widget.topic != null && widget.onMicNeeded != null) {
-            // From Themen: the mic may not be allowed yet; the mic page
-            // first, then.
-            unawaited(_startIfMic());
-            return;
-          }
-          _start();
-          _topicTaken();
+          _ifVoiceAllowed(() {
+            if (widget.topic != null && widget.onMicNeeded != null) {
+              // From Themen: the mic may not be allowed yet; the mic page
+              // first, then.
+              unawaited(_startIfMic());
+              return;
+            }
+            _start();
+            _topicTaken();
+          });
         },
       );
     }
@@ -875,6 +892,31 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     null => false,
   };
 
+  /// A card lies over the orb and the last words.
+  bool get _cardShows => _recapShows || _asksForVoice;
+
+  /// How tall it may be: up to his chin; higher only where a small page or
+  /// large text leave too little room there.
+  double get _cardHeight {
+    final page = MediaQuery.sizeOf(context).height;
+    final under = MediaQuery.paddingOf(context).bottom + Space.md;
+    return math.max(
+      page - under - _faceEnd(),
+      math.min(page * 0.6, MediaQuery.textScalerOf(context).scale(400)),
+    );
+  }
+
+  /// A card's place, over the orb. It leaves with the page's controls.
+  Widget _cardPlace(Widget card) => Positioned(
+    left: Space.md,
+    right: Space.md,
+    bottom: MediaQuery.paddingOf(context).bottom + Space.md,
+    child: IgnorePointer(
+      ignoring: _exiting,
+      child: FadeTransition(opacity: _enter, child: card),
+    ),
+  );
+
   void _closeRecap() {
     _recapCall++;
     setState(() {
@@ -886,8 +928,6 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   }
 
   Widget _recapCard(({String id, String? topic, bool mission}) recap) {
-    final page = MediaQuery.sizeOf(context).height;
-    final under = MediaQuery.paddingOf(context).bottom + Space.md;
     final title = switch (recap.topic) {
       final topic? => _titleOf(topic),
       null => null,
@@ -897,12 +937,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
         final title? => '${recap.mission ? 'Sprechzeit' : 'Gespräch'} · $title',
         null => _tutor.talkWith,
       },
-      // Up to his chin; higher only where a small page or large text leave
-      // too little room there.
-      maxHeight: math.max(
-        page - under - _faceEnd(),
-        math.min(page * 0.6, MediaQuery.textScalerOf(context).scale(400)),
-      ),
+      maxHeight: _cardHeight,
       body: recap.mission
           ? SprechzeitRecap(
               record: _record,
@@ -951,7 +986,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       _day != null &&
       _inviting &&
       !_captionsShow &&
-      !_recapShows &&
+      !_cardShows &&
       !_giftDue &&
       _giftWords == null;
 
@@ -1443,17 +1478,43 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     switch (_session.status) {
       case LiveStatus.offline || LiveStatus.error:
         _clearFailure();
-        if (widget.onMicNeeded == null) {
-          _start();
-        } else {
-          unawaited(_startIfMic());
-        }
+        _ifVoiceAllowed(() {
+          if (widget.onMicNeeded == null) {
+            _start();
+          } else {
+            unawaited(_startIfMic());
+          }
+        });
       case LiveStatus.connecting:
         break;
       case LiveStatus.live:
         if (_session.tutorSpeaking) _session.interrupt();
     }
   }
+
+  /// [start]s a conversation; one whose learner hasn't let their voice go to
+  /// OpenAI yet is asked first, before the mic is.
+  void _ifVoiceAllowed(VoidCallback start) {
+    if (widget.voiceAllowed?.call() ?? true) return start();
+    setState(() => _afterYes = start);
+  }
+
+  /// "Einverstanden": the conversation they asked for starts.
+  void _voiceYes() {
+    final start = _afterYes;
+    if (start == null || !_inviting) return;
+    setState(() => _afterYes = null);
+    widget.onVoiceAllowed?.call();
+    start();
+  }
+
+  /// "Nicht jetzt": the page is as it was, and the next tap asks again.
+  void _voiceLater() => setState(() {
+    _afterYes = null;
+    _freeNext = false;
+  });
+
+  bool get _asksForVoice => _afterYes != null && _pagesOffered && !_inHub;
 
   /// The orb was tapped: with the mic allowed, the conversation starts;
   /// without it, the page hands Nico to the mic page.
@@ -2150,8 +2211,8 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
               ),
             ),
             band: _Aside(
-              // (The recap card lies over it: nothing shows around it.)
-              aside: _recapShows,
+              // (A card lies over it: nothing shows around it.)
+              aside: _cardShows,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 // From the bottom up, so the orb is painted first and its light
@@ -2242,10 +2303,12 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       ),
     );
     return PopScope(
-      canPop: !_inHub && !_sheet,
+      canPop: !_inHub && !_sheet && !_asksForVoice,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        if (_sheet) {
+        if (_asksForVoice) {
+          _voiceLater();
+        } else if (_sheet) {
           setState(() => _sheet = false);
         } else {
           _closeHub();
@@ -2267,21 +2330,19 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
                   ),
                 ),
               ),
-          // After a call: what it was about, and the way on. It leaves with
-          // the page's controls.
-          if (_recapFor case final recap? when _recapShows)
-            Positioned(
-              left: Space.md,
-              right: Space.md,
-              bottom: MediaQuery.paddingOf(context).bottom + Space.md,
-              child: IgnorePointer(
-                ignoring: _exiting,
-                child: FadeTransition(
-                  opacity: _enter,
-                  child: _recapCard(recap),
-                ),
+          // Before the first call: may their voice go to OpenAI? After a
+          // call: what it was about, and the way on.
+          if (_asksForVoice)
+            _cardPlace(
+              VoiceConsentCard(
+                tutor: _tutor,
+                maxHeight: _cardHeight,
+                onAgree: _voiceYes,
+                onLater: _voiceLater,
               ),
-            ),
+            )
+          else if (_recapFor case final recap? when _recapShows)
+            _cardPlace(_recapCard(recap)),
           // The Spickzettel, over the lower half of a running call.
           if (_plan case final plan? when _sheet && _sheetOffered)
             Positioned.fill(

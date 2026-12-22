@@ -52,6 +52,7 @@ import 'package:german_tutor_mobile/widgets/sign_in_button.dart';
 import 'package:german_tutor_mobile/widgets/sprechzeit/recap_card.dart';
 import 'package:german_tutor_mobile/widgets/tutor_character.dart';
 import 'package:german_tutor_mobile/widgets/tutor_orb.dart';
+import 'package:german_tutor_mobile/widgets/voice_consent_card.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
@@ -366,6 +367,9 @@ Future<_Run> _start(
                         'onboarded': !newLearners.contains(who),
                         'level': levels[who],
                         'preferences': {
+                          // (Asked in an earlier run; the first time has
+                          // its own test, with the phone's data.)
+                          'voice_consent': {'given': true, 'version': 1},
                           if (offered.contains(who))
                             'placement': {'status': 'declined'},
                         },
@@ -717,6 +721,77 @@ void main() {
         () => Future<void>.delayed(const Duration(milliseconds: 50)),
       );
       expect(backend.calls, contains('GET /v1/bootstrap'));
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('the first conversation asks whether their voice may go to '
+        'OpenAI: a yes is kept, and the settings take it back', (tester) async {
+      Object? kept() =>
+          (backend.me['mia']!['preferences'] as Map)['voice_consent'];
+      Future<void> settles() async {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 60)),
+        );
+        await tester.pump();
+      }
+
+      Future<void> isKept({required bool given}) async {
+        final expected = {'given': given, 'version': 1};
+        for (var i = 0; i < 50 && '${kept()}' != '$expected'; i++) {
+          await settles();
+        }
+        expect(kept(), expected);
+      }
+
+      Future<void> tapOrb() async {
+        await tester.tap(find.byType(TutorOrb));
+        await _frames(tester, 600);
+      }
+
+      final question = find.byType(VoiceConsentCard);
+      final run = await _start(tester, signedIn: 'mia', data: appData());
+      run.mic.now = MicPermission.granted;
+      await settles();
+      await _launch(tester);
+      await settles();
+      await tapOrb();
+      expect(question, findsOneWidget);
+      expect(run.talks.last.starts, 0);
+      expect(kept(), isNull);
+      await tester.tap(find.text(VoiceConsentCard.agree));
+      await _frames(tester, 600);
+      expect(run.talks.last.starts, 1, reason: 'nothing waits for the save');
+      await isKept(given: true);
+
+      // The next conversation starts without a question.
+      await tapOrb();
+      expect(question, findsNothing);
+      expect(run.talks.last.starts, 2);
+
+      // Taken back in the settings, it is asked again.
+      await _openSettings(tester);
+      await settles();
+      for (final text in [
+        SettingsScreen.voiceLabel,
+        SettingsScreen.voiceDenied,
+      ]) {
+        await tester.scrollUntilVisible(
+          find.text(text),
+          100,
+          scrollable: _settingsList.last,
+        );
+        await _frames(tester, 900);
+        await tester.tap(find.text(text));
+        await _frames(tester, 900);
+      }
+      await isKept(given: false);
+      await tester.tap(find.byTooltip('Zurück')); // to the menu, still open
+      await _frames(tester, 1500);
+      await tester.tap(find.byTooltip(HubButton.closeLabel));
+      await _frames(tester, 1200);
+      await tapOrb();
+      expect(question, findsOneWidget);
+      expect(run.talks.last.starts, 0);
       await tester.pump(const Duration(seconds: 3));
     });
 

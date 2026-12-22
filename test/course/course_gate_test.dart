@@ -242,7 +242,9 @@ class _Learners extends LearnerApi {
       'onboarded': true,
       'level': level,
       'topics': <String>[],
-      'preferences': <String, dynamic>{},
+      'preferences': <String, dynamic>{
+        'voice_consent': {'given': true, 'version': 1},
+      },
       'automatic': LearnerPatch.automaticFor({'level': level}),
     };
     _box.answer = _answer;

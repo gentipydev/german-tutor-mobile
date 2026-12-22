@@ -15,6 +15,7 @@ import '../theme/app_tokens.dart';
 import '../theme/theme_context.dart';
 import '../theme/theme_mode_scope.dart';
 import '../tutors/tutor.dart';
+import '../tutors/tutor_texts.dart';
 import '../widgets/ambient_backdrop.dart';
 import '../widgets/answer_chip.dart';
 import '../widgets/app_toast.dart';
@@ -145,6 +146,18 @@ class SettingsScreen extends StatefulWidget {
   static const reminderEn = 'A reminder when your minutes are back';
   static const reminderOnHint = 'Am nächsten Tag, wenn sie wieder da sind';
   static const reminderOnEn = 'The next day, when they are back';
+  static const privacy = 'Datenschutz';
+  static const privacyEn = 'Privacy';
+  static const voiceLabel = 'Stimme an OpenAI';
+  static const voiceEn = 'Your voice to OpenAI';
+  static const voiceAllowed = 'Erlaubt';
+  static const voiceAllowedEn = 'Allowed';
+  static const voiceDenied = 'Nicht erlaubt';
+  static const voiceDeniedEn = 'Not allowed';
+  static const voiceUnasked = 'Noch nicht gefragt';
+  static const voiceUnaskedEn = 'Not asked yet';
+  static const voiceDeniedMeans = 'Dann gibt es keine Gespräche.';
+  static const voiceDeniedMeansEn = 'Then there are no conversations.';
   static const on = 'An';
   static const onEn = 'On';
   static const off = 'Aus';
@@ -1004,6 +1017,13 @@ class _SettingsScreenState extends State<SettingsScreen>
             SettingsCard(children: [_interests(settings)]),
           ],
         ),
+        SettingsSection(
+          title: SettingsScreen.privacy,
+          help: help ? SettingsScreen.privacyEn : null,
+          children: [
+            SettingsCard(children: [_voice(settings)]),
+          ],
+        ),
       ],
     );
   }
@@ -1065,6 +1085,42 @@ class _SettingsScreenState extends State<SettingsScreen>
     unawaited(prefs.choose(on));
     _lookAt(_key('cheatsheet'));
     _nod();
+  }
+
+  /// Whether their voice may go to OpenAI: what they said on the card before
+  /// the first conversation (`VoiceConsentCard`), and the way to take it back.
+  /// What each means is under it, in English for A0–A1.
+  SettingRow _voice(LearnerSettings settings) {
+    final help = settings.help;
+    final now = settings[Setting.voice] as bool?;
+    final (value, valueEn) = switch (now) {
+      null => (SettingsScreen.voiceUnasked, SettingsScreen.voiceUnaskedEn),
+      true => (SettingsScreen.voiceAllowed, SettingsScreen.voiceAllowedEn),
+      false => (SettingsScreen.voiceDenied, SettingsScreen.voiceDeniedEn),
+    };
+    return _row(
+      'voice',
+      label: SettingsScreen.voiceLabel,
+      help: help ? SettingsScreen.voiceEn : null,
+      value: value,
+      valueHelp: help ? valueEn : null,
+      choices: _options([
+        SettingOption(
+          text: SettingsScreen.voiceAllowed,
+          hint: help ? _tutor.voiceGoesToEn : _tutor.voiceGoesTo,
+          selected: now == true,
+          onPressed: () => _set(Setting.voice, true, 'voice'),
+        ),
+        SettingOption(
+          text: SettingsScreen.voiceDenied,
+          hint: help
+              ? SettingsScreen.voiceDeniedMeansEn
+              : SettingsScreen.voiceDeniedMeans,
+          selected: now == false,
+          onPressed: () => _set(Setting.voice, false, 'voice'),
+        ),
+      ]),
+    );
   }
 
   /// "Erinnerung an deine Minuten": on or off. On asks the phone whether
