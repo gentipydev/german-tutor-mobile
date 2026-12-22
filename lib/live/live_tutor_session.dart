@@ -8,8 +8,10 @@ import 'package:record/record.dart';
 import '../auth/auth_service.dart';
 import '../config/env.dart';
 import '../widgets/tutor_character.dart';
+import 'audio_route.dart';
 import 'expression_director.dart';
 import 'gpt_live_client.dart';
+import 'mic_gate.dart';
 import 'prosody_tracker.dart';
 import 'screen_awake.dart';
 import 'text_cues.dart';
@@ -58,8 +60,13 @@ class MicVad {
   /// Feeds one chunk's RMS lasting [dt]; returns whether speaking changed.
   bool add(double rms, Duration dt) {
     final s = dt.inMicroseconds / 1e6;
-    // The floor falls fast to quiet and rises slowly under speech.
-    final tau = rms < _floor ? 0.3 : 6.0;
+    // The floor falls fast to quiet and rises slowly: under speech so slowly
+    // that a long sentence never becomes the room's own noise.
+    final tau = rms < _floor
+        ? 0.3
+        : _speaking
+        ? 20.0
+        : 6.0;
     _floor += (rms - _floor) * (1 - math.exp(-s / tau));
     _floor = _floor.clamp(0.0005, 0.05);
     level = (rms / (threshold * 4)).clamp(0.0, 1.0);
@@ -106,6 +113,7 @@ class LiveTutorSession extends ChangeNotifier {
     @visibleForTesting this.openMic,
     @visibleForTesting LiveClientMaker? client,
     @visibleForTesting VoicePlayback Function()? playback,
+    @visibleForTesting this.headphones = AudioRoute.headphones,
     @visibleForTesting this.tutorWithin = const Duration(seconds: 15),
   }) : _visemes = VisemeEstimator(vowels: vowels),
        _accessToken = accessToken ?? AuthService.instance.accessToken,
@@ -116,6 +124,11 @@ class LiveTutorSession extends ChangeNotifier {
   /// kHz), in place of the device's microphone; null opens the microphone.
   @visibleForTesting
   final Future<Stream<Uint8List>> Function()? openMic;
+
+  /// Whether the learner wears headphones now, asked every second: they may
+  /// put them in or take them out in the middle of a call.
+  final Future<bool> Function() headphones;
+  Timer? _routeTimer;
 
   /// How long the tutor may take to come on the line once the backend has
   /// answered.
@@ -209,11 +222,6 @@ class LiveTutorSession extends ChangeNotifier {
   /// Voice quiet for this long counts as him having stopped talking.
   static const _talkHangoverFrames = 50;
 
-  /// While he talks, mic speech this far above the expected echo, for this
-  /// long, is the learner barging in.
-  static const _bargeInRatio = 3.0;
-  static const _bargeInFor = Duration(milliseconds: 260);
-
   LiveStatus _status = LiveStatus.offline;
   LiveStatus get status => _status;
 
@@ -253,6 +261,7 @@ class LiveTutorSession extends ChangeNotifier {
   int _frameBase = 0;
   int _nextFrame = 0;
   int _lastAudibleFrame = -1000000;
+  int _heardTo = 0; // by the microphone ([_heardOfHim])
   final VisemeEstimator _visemes;
   final _prosody = ProsodyTracker();
 
@@ -271,9 +280,7 @@ class LiveTutorSession extends ChangeNotifier {
 
   final _vad = MicVad();
   double _micRaw = 0;
-  double _echoRatio = 1.0;
-  Duration _bargeAbove = Duration.zero;
-  bool _bargedIn = false;
+  final _gate = MicGate();
   bool _dropOutput = false;
   int? _micOddByte;
   int? _outOddByte;
@@ -374,6 +381,11 @@ class LiveTutorSession extends ChangeNotifier {
           );
       if (!_still(client)) return;
       _mic = stream.listen(_onMic);
+      unawaited(_askRoute());
+      _routeTimer = Timer.periodic(
+        const Duration(seconds: 1),
+        (_) => unawaited(_askRoute()),
+      );
       _loopClock
         ..reset()
         ..start();
@@ -406,6 +418,7 @@ class LiveTutorSession extends ChangeNotifier {
     _started();
     _loop?.cancel();
     _loop = null;
+    _routeTimer?.cancel();
     await _mic?.cancel();
     _mic = null;
     final recorder = _recorderMade;
@@ -419,6 +432,7 @@ class LiveTutorSession extends ChangeNotifier {
     await _playback?.dispose();
     _playback = null;
     _vad.reset();
+    _gate.reset();
     _micRaw = 0;
     if (_disposed) return;
     lipSync.stop();
@@ -448,7 +462,7 @@ class LiveTutorSession extends ChangeNotifier {
   void _resetTimeline() {
     _frames.clear();
     _frameBase = 0;
-    _nextFrame = 0;
+    _nextFrame = _heardTo = 0;
     _lastAudibleFrame = -1000000;
     _cues.clear();
     _visemes.reset();
@@ -664,6 +678,8 @@ class LiveTutorSession extends ChangeNotifier {
     return data;
   }
 
+  Future<void> _askRoute() async => _gate.headphones = await headphones();
+
   void _onMic(Uint8List chunk) {
     if (_ending) return;
     final data = _evenOut(chunk, _micOddByte, (b) => _micOddByte = b);
@@ -679,35 +695,22 @@ class LiveTutorSession extends ChangeNotifier {
     final rms = math.sqrt(sum / n);
     final dt = Duration(microseconds: n * 1000000 ~/ _rate);
 
-    final tutorRms = _recentTutorRms();
-    var gate = false;
-    if (Env.echoGuard && tutorSpeaking && !_bargedIn) {
-      // Learn how loud his voice comes back through the mic...
-      final expected = tutorRms * _echoRatio;
-      if (rms > math.max(expected * _bargeInRatio, 0.03)) {
-        _bargeAbove += dt;
-      } else {
-        _bargeAbove = Duration.zero;
-        if (tutorRms > 0.01) {
-          final r = (rms / tutorRms).clamp(0.05, 4.0);
-          _echoRatio += (r - _echoRatio) * 0.05;
-        }
-      }
-      // ...and only let the mic through when the learner clearly talks
-      // over him.
-      if (_bargeAbove >= _bargeInFor) {
-        _bargeIn();
-      } else {
-        gate = true;
-      }
-    }
+    final him = _heardOfHim();
+    final piece = Env.echoGuard
+        ? _gate.hear(rms: rms, dt: dt, him: him, speech: _vad.threshold)
+        : MicPiece.open;
+    if (piece == MicPiece.bargeIn) unawaited(_bargeIn());
 
-    final vadChanged = gate ? false : _vad.add(rms, dt);
-    _micRaw = gate ? 0 : _vad.level;
+    // The face and the orb follow only what is surely the learner.
+    final theirs = piece == MicPiece.open || piece == MicPiece.bargeIn;
+    final vadChanged = theirs && _vad.add(rms, dt);
+    _micRaw = theirs ? _vad.level : 0;
     if (vadChanged) _onVad();
 
     if (!muted) {
-      _client?.appendAudio(gate ? Uint8List(data.length) : data);
+      _client?.appendAudio(
+        piece == MicPiece.silence ? Uint8List(data.length) : data,
+      );
     }
   }
 
@@ -721,7 +724,7 @@ class LiveTutorSession extends ChangeNotifier {
       notifyListeners();
     } else {
       _studentQuietSince = _loopClock.elapsed;
-      _bargedIn = false;
+      _gate.learnerStopped();
       if (_dropOutput) {
         Timer(const Duration(milliseconds: 300), () => _dropOutput = false);
       }
@@ -730,8 +733,6 @@ class LiveTutorSession extends ChangeNotifier {
 
   Future<void> _bargeIn() async {
     if (_timingLog) _timeFlush('barge-in');
-    _bargedIn = true;
-    _bargeAbove = Duration.zero;
     // Drop what he was still going to say; GPT-Live hears the learner now
     // (the mic is no longer gated) and yields. Late audio from the old turn
     // is dropped until the learner stops.
@@ -743,7 +744,9 @@ class LiveTutorSession extends ChangeNotifier {
   void _afterFlush() {
     final p = _playback;
     if (p == null) return;
-    _nextFrame = p.received ~/ _frameSamples;
+    // What was still to come was never heard, and he has stopped talking.
+    _nextFrame = _heardTo = p.received ~/ _frameSamples;
+    _lastAudibleFrame = -1000000;
     // Timing log: his answer is over; the next sound starts a new one.
     _answerStart = null;
     _lastSoundFrame = -1000000;
@@ -754,15 +757,18 @@ class LiveTutorSession extends ChangeNotifier {
     lipSync.stop();
   }
 
-  double _recentTutorRms() {
+  /// How loud the tutor was heard since this was last asked: nothing while he
+  /// is stopped, or between his answers.
+  double _heardOfHim() {
     final p = _playback;
     if (p == null) return 0;
-    final f = p.position ~/ _frameSamples - _frameBase;
-    var m = 0.0;
-    for (var i = math.max(0, f - 5); i <= f && i < _frames.length; i++) {
-      m = math.max(m, _frames[i].rms);
+    final from = math.max(_heardTo, _frameBase);
+    _heardTo = p.position ~/ _frameSamples;
+    var loudest = 0.0;
+    for (var i = from; i < _heardTo && i - _frameBase < _frames.length; i++) {
+      loudest = math.max(loudest, _frames[i - _frameBase].rms);
     }
-    return m;
+    return loudest;
   }
 
   // ---- The face loop (~60 Hz) ----------------------------------------

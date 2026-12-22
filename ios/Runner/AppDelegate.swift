@@ -24,7 +24,8 @@ import UserNotifications
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
 
     // The learner's microphone permission, read without asking ("status"),
-    // and the app's own page in Settings ("openSettings").
+    // the app's own page in Settings ("openSettings"), and whether the sound
+    // goes to headphones (lib/live/audio_route.dart).
     let mic = FlutterMethodChannel(
       name: "deutsch_mit_nico/mic",
       binaryMessenger: engineBridge.applicationRegistrar.messenger())
@@ -43,6 +44,12 @@ import UserNotifications
           return
         }
         UIApplication.shared.open(url) { opened in result(opened) }
+      case "headphones":
+        let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
+        let inEar: Set<AVAudioSession.Port> = [
+          .headphones, .bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .usbAudio,
+        ]
+        result(!outputs.isEmpty && outputs.allSatisfy { inEar.contains($0.portType) })
       default:
         result(FlutterMethodNotImplemented)
       }

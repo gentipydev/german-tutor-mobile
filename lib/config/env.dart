@@ -100,8 +100,8 @@ abstract final class Env {
   static String get googleIosClientId => dotenv.get('GOOGLE_IOS_CLIENT_ID');
 
   /// While the tutor is audible, send silence instead of the mic so speaker
-  /// echo isn't heard as the learner (loud speech still barges in). Set
-  /// false with headphones.
+  /// echo isn't heard as the learner (`MicGate`: loud speech still barges in,
+  /// and headphones need none of it). Set false to try [echoCancel] alone.
   static bool get echoGuard => dotenv.getBool('ECHO_GUARD', fallback: true);
 
   /// OS voice processing on the mic; cancels echo but on iOS also ducks

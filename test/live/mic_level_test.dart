@@ -37,4 +37,20 @@ void main() {
     expect(vad.speaking, isTrue);
     expect(voice(vad.level), greaterThan(0.5));
   });
+
+  test('a long sentence stays speech to its end', () {
+    for (final piece in [40, 100]) {
+      final vad = MicVad();
+      for (var ms = 0; ms < 3000; ms += piece) {
+        vad.add(0.004, Duration(milliseconds: piece));
+      }
+      final heard = <bool>[];
+      for (var ms = 0; ms < 8000; ms += piece) {
+        // Words, with a short dip after each.
+        vad.add(ms % 500 < 400 ? 0.05 : 0.01, Duration(milliseconds: piece));
+        heard.add(vad.speaking);
+      }
+      expect(heard.skip(3), everyElement(isTrue), reason: '$piece ms');
+    }
+  });
 }

@@ -53,6 +53,8 @@ dev_dependencies:
   crypto: ^3.0.8
   shared_preferences_platform_interface: ^2.4.2
   json_schema: ^5.2.2
+  # A clock that jumps, for tests of whole calls (test/live/mic_gate_test.dart).
+  fake_async: ^1.3.3
 
 # package:sqlite3 bundles SQLite through a build hook; this picks its
 # SQLite3MultipleCiphers build (prebuilt, every platform) so the database is
