@@ -167,7 +167,7 @@ void main() {
       return log;
     }
 
-    testWidgets('the list by level, what is practised and what came up; a '
+    testWidgets('the list, what is practised and what came up; a '
         'card opens in place and back leads to the list', (tester) async {
       final state = FakeCourseState(
         cards: {
@@ -180,7 +180,6 @@ void main() {
         ],
       );
       final log = await open(tester, state: state, level: CefrLevel.a1);
-      expect(find.text('Deine Stufe: A1'), findsOneWidget);
       expect(find.text(GrammarScreen.subtitle), findsOneWidget);
       expect(find.text(GrammarScreen.cameUp), findsOneWidget);
       // How much is practised: a third a round from before the marks named
@@ -229,36 +228,39 @@ void main() {
       await frames(tester, 1000);
     });
 
-    /// The headings and the first cards under them, in the list's order.
-    Future<List<String>> headings(WidgetTester tester) async {
-      final seen = <String>[];
+    /// The levels of the cards in the list, top to bottom.
+    Future<List<String>> levels(WidgetTester tester) async {
+      final all = fixtureStages();
+      final seen = <String>{};
       final list = find.byType(Scrollable).first;
       for (var i = 0; i < 40; i++) {
-        for (final w in tester.widgetList<SectionHeading>(
-          find.byType(SectionHeading),
-        )) {
-          if (!seen.contains(w.german)) seen.add(w.german);
+        for (final card in all.cards) {
+          if (find
+              .byKey(ValueKey('grammar-${card.key}'))
+              .evaluate()
+              .isNotEmpty) {
+            seen.add(card.key);
+          }
         }
         await tester.drag(list, const Offset(0, -300));
         await tester.pump(const Duration(milliseconds: 50));
       }
-      return seen;
+      return [for (final key in seen) all[key]!.level.code];
     }
 
-    testWidgets('own level first: a beginner has what is practised at A0, '
-        'then A1; with English', (tester) async {
+    testWidgets('the learner\'s own level alone, nothing before or after it; '
+        'a beginner has what is practised at A0; with English', (tester) async {
       await open(tester, level: CefrLevel.a0);
       expect(find.text(GrammarScreen.subtitleEn), findsOneWidget);
-      expect(find.text('Your level: A0'), findsOneWidget);
-      expect(await headings(tester), ['Deine Stufe: A0', 'Danach: A1']);
-      await tester.pumpWidget(const SizedBox());
-      await open(tester);
+      // (Three: the sample delivery has an A1 rule with exercises for A0.)
+      expect(await levels(tester), unorderedEquals(['A0', 'A0', 'A1']));
+      for (final (level, count) in [(CefrLevel.a1, 22), (CefrLevel.a2, 12)]) {
+        await tester.pumpWidget(const SizedBox());
+        await open(tester, level: level);
+        expect(await levels(tester), List.filled(count, level.code));
+        expect(find.byType(SectionHeading), findsNothing);
+      }
       expect(find.text(GrammarScreen.subtitleEn), findsNothing);
-      expect(await headings(tester), [
-        'Deine Stufe: A2',
-        'Davor: A1',
-        'Davor: A0',
-      ]);
     });
 
     testWidgets('from an older backend\'s set: the page as it was', (

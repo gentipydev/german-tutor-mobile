@@ -98,21 +98,16 @@ void main() {
       );
     });
 
-    test('at A1 and A2 their own level comes first, in the path\'s order', () {
+    test('at A1 and A2 it is one of their own level, in the path\'s order', () {
       expect(rules(a1).next!.key, 'gender.noun');
       expect(rules(a2).next!.key, 'case.pronoun');
-      final all = rules(a2);
-      final own = all.order.takeWhile((c) => c.level == a2).toList();
-      expect(own.map((c) => c.key), [
+      expect(rules(a2).order.map((c) => c.key), [
         for (final s in path.steps)
           if (s.level == a2) s.pattern,
       ]);
-      // Then what came before it.
-      expect(all.order[own.length].level, a1);
-      expect(all.order, hasLength(36));
     });
 
-    test('followed to its end, every rule comes, and none before one of its '
+    test('followed to its end, every rule of the level comes, and none before one of its '
         'own level that it needs', () {
       for (final level in [a0, a1, a2]) {
         final done = <String>{};
@@ -129,7 +124,7 @@ void main() {
         }
         expect(done, {
           for (final c in cards.cards)
-            if (c.levelFor(level).index <= level.index) c.key,
+            if (c.levelFor(level) == level) c.key,
         });
       }
     });
@@ -171,6 +166,14 @@ void main() {
           },
         ).troubled!.key,
         'gender.noun',
+      );
+    });
+
+    test('one of a level before theirs still comes back when it goes '
+        'wrong', () {
+      expect(
+        rules(a1, answers: {'question.word': '000'}).troubled!.key,
+        'question.word',
       );
     });
 

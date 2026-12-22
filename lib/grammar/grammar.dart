@@ -328,19 +328,27 @@ class GrammarSet {
 
   bool get isEmpty => cards.isEmpty;
 
-  /// The cards a learner at [level] sees in the list, under the level each
-  /// is found at ([GrammarCard.levelFor]), in the order of the path
-  /// ([GrammarPath]; without it, their own): their own level first, then what
-  /// came before it, the nearest first. For a beginner (A0) A1's follow, for B1
-  /// and above A2's lead.
-  List<({TopicLevel level, List<GrammarCard> cards})> listFor(
-    TopicLevel level,
-  ) {
-    final top = level.index < TopicLevel.a1.index ? TopicLevel.a1 : level;
+  /// The cards a learner at [level] sees in the list: those of their own
+  /// level alone (the user's choice, 2026-12-22), in the path's order. Where
+  /// the set has none for it (it ends at A2), those of the nearest level
+  /// before it.
+  List<GrammarCard> listFor(TopicLevel level) {
+    final reach = reachOf(level);
+    return [
+      for (final card in reach)
+        if (card.levelFor(level) == reach.first.levelFor(level)) card,
+    ];
+  }
+
+  /// Every card a learner at [level] can practise, by the level each is found
+  /// at ([GrammarCard.levelFor]): their own first, then what came before it,
+  /// the nearest first; within a level in the order of the path
+  /// ([GrammarPath]; without it, their own).
+  List<GrammarCard> reachOf(TopicLevel level) {
     final by = <TopicLevel, List<GrammarCard>>{};
     for (final c in cards) {
       final at = c.levelFor(level);
-      if (at.index <= top.index) (by[at] ??= []).add(c);
+      if (at.index <= level.index) (by[at] ??= []).add(c);
     }
     final path = GrammarPath.current;
     if (!path.isEmpty && level.index <= TopicLevel.a2.index) {
@@ -353,8 +361,7 @@ class GrammarSet {
       }
     }
     final levels = by.keys.toList()..sort((a, b) => b.index.compareTo(a.index));
-    if (level == TopicLevel.a0 && levels.remove(level)) levels.insert(0, level);
-    return [for (final l in levels) (level: l, cards: by[l]!)];
+    return [for (final l in levels) ...by[l]!];
   }
 
   /// Whether its cards are sentences to play with.

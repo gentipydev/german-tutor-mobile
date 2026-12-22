@@ -114,19 +114,35 @@ void main() {
       expect(GrammarCard.maybe(card), isNull);
     });
 
-    List<(String, int)> list(GrammarSet cards, TopicLevel level) => [
-      for (final g in cards.listFor(level)) (g.level.code, g.cards.length),
-    ];
+    test('the list is the learner\'s own level alone', () {
+      for (final (level, count) in [
+        (TopicLevel.a0, 2),
+        (TopicLevel.a1, 22),
+        (TopicLevel.a2, 12),
+      ]) {
+        final list = set.listFor(level);
+        expect(list, hasLength(count));
+        expect({for (final c in list) c.level}, {level});
+      }
+      // The set ends at A2: above it, A2's.
+      expect(set.listFor(TopicLevel.c1), set.listFor(TopicLevel.a2));
+      expect(GrammarSet.none.listFor(TopicLevel.a1), isEmpty);
+    });
 
-    test('the list by level, the learner\'s own first', () {
-      expect(list(set, TopicLevel.a0), [('A0', 2), ('A1', 22)]);
-      expect(list(set, TopicLevel.a1), [('A1', 22), ('A0', 2)]);
-      expect(list(set, TopicLevel.a2), [('A2', 12), ('A1', 22), ('A0', 2)]);
-      expect(list(set, TopicLevel.c1), list(set, TopicLevel.a2));
+    test('what they can practise goes on with the levels before', () {
+      List<String> levels(TopicLevel level) => [
+        for (final c in set.reachOf(level)) c.level.code,
+      ];
+      expect(levels(TopicLevel.a0), List.filled(2, 'A0'));
+      expect(levels(TopicLevel.a2), [
+        ...List.filled(12, 'A2'),
+        ...List.filled(22, 'A1'),
+        ...List.filled(2, 'A0'),
+      ]);
     });
 
     test('a beginner finds under A0 what can be practised there', () {
-      final a0 = stages.listFor(TopicLevel.a0).first.cards;
+      final a0 = stages.listFor(TopicLevel.a0);
       expect(
         [for (final c in a0) c.key],
         [
@@ -136,10 +152,7 @@ void main() {
           'gender.noun',
         ],
       );
-      expect(
-        stages.listFor(TopicLevel.a1).first.cards,
-        contains(stages['gender.noun']),
-      );
+      expect(stages.listFor(TopicLevel.a1), contains(stages['gender.noun']));
     });
   });
 

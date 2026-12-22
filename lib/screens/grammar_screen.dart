@@ -21,13 +21,12 @@ import '../widgets/notebook/notebook_parts.dart';
 import '../widgets/topics/step_cues.dart';
 import '../widgets/topics/topic_parts.dart';
 
-/// Grammatik (the course, phase 4): the rules as a list, the learner's own
-/// level first and in the path's order ([GrammarSet.listFor]), the next one
-/// marked ([NextRule]), each with a small drawing of how it
-/// moves, a sentence of it, and a fine ring of how much of it is practised
-/// (since 2026-12-21). One opens in place. Opened at a card ([openAt]: from
-/// the notebook's Üben, a review card, Heute), it shows that card alone, and
-/// leaves from there.
+/// Grammatik (the course, phase 4): the rules of the learner's level as a
+/// list, in the path's order ([GrammarSet.listFor]), the next one marked
+/// ([NextRule]), each with a small drawing of how it moves, a sentence of it,
+/// and a fine ring of how much of it is practised (since 2026-12-21). One
+/// opens in place. Opened at a card ([openAt]: from the notebook's Üben, a
+/// review card, Heute), it shows that card alone, and leaves from there.
 class GrammarScreen extends StatefulWidget {
   const GrammarScreen({
     super.key,
@@ -60,16 +59,6 @@ class GrammarScreen extends StatefulWidget {
   static const subtitlePlain = 'Eine Regel, zwei Beispiele, ein paar Übungen';
   static const subtitlePlainEn = 'One rule, two examples, a few exercises';
 
-  /// Over the rules of each level: the learner's own, what came before it,
-  /// what comes after.
-  static ({String de, String en}) headingOf(TopicLevel at, TopicLevel own) {
-    final code = at.code;
-    if (at == own) return (de: 'Deine Stufe: $code', en: 'Your level: $code');
-    return at.index < own.index
-        ? (de: 'Davor: $code', en: 'Before that: $code')
-        : (de: 'Danach: $code', en: 'After that: $code');
-  }
-
   /// On the next rule of the path (A0 to A2).
   static const nextUp = 'Als Nächstes';
   static const nextUpEn = 'Next';
@@ -94,11 +83,11 @@ class _GrammarScreenState extends State<GrammarScreen>
   bool _entered = false;
 
   late final TopicLevel _level = TopicLevel.ofLearner(widget.level);
-  late final _groups = widget.cards.listFor(_level);
+  late final _cards = widget.cards.listFor(_level);
 
   /// How each rule moves; null: no scene to read it from.
   late final _motions = {
-    for (final card in widget.cards.cards)
+    for (final card in _cards)
       if (card.scene case final scene?) card.key: RuleMotion.of(scene),
   };
   late final _in = AnimationController(vsync: this, duration: RiseIn.total(8));
@@ -230,26 +219,12 @@ class _GrammarScreenState extends State<GrammarScreen>
             plays ? GrammarScreen.subtitleEn : GrammarScreen.subtitlePlainEn,
           ),
         const SizedBox(height: Space.sm),
-        for (final (i, group) in _groups.indexed) ...[
-          if (_groups.length > 1) ...[
-            if (i > 0) const SizedBox(height: Space.sm),
-            _levelHeading(group.level),
-          ],
-          for (final card in group.cards)
-            Padding(
-              padding: const EdgeInsets.only(bottom: Space.sm),
-              child: rise(_row(context, card, next: card.key == next)),
-            ),
-        ],
+        for (final card in _cards)
+          Padding(
+            padding: const EdgeInsets.only(bottom: Space.sm),
+            child: rise(_row(context, card, next: card.key == next)),
+          ),
       ],
-    );
-  }
-
-  Widget _levelHeading(TopicLevel level) {
-    final (:de, :en) = GrammarScreen.headingOf(level, _level);
-    return Semantics(
-      header: true,
-      child: SectionHeading(de, help: _help ? en : null),
     );
   }
 

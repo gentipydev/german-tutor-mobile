@@ -37,24 +37,21 @@ class NextRule {
   final bool Function(String pattern) practised;
   final RulePractice Function(String pattern) practice;
 
-  /// The rules they can practise: those of their level in the path's order,
-  /// then those of the levels before it.
-  late final List<GrammarCard> order = [
-    for (final group in cards.listFor(level))
-      if (group.level.index <= level.index) ...group.cards,
-  ];
+  /// The rules of their level, in the path's order: what the page lists.
+  late final List<GrammarCard> order = cards.listFor(level);
 
-  /// The next rule to learn: the first they haven't been through a round of;
-  /// null: none is left.
+  /// The next rule to learn: the first of their level they haven't been
+  /// through a round of; null: none is left.
   GrammarCard? get next =>
       order.where((card) => !practised(card.key)).firstOrNull;
 
   /// The rule that goes worst in practice ([RulePractice.trouble]): the most
-  /// slips lately, of two alike the first on the path; null: none does.
+  /// slips lately, of two alike the first on the path; null: none does. One of
+  /// a level before theirs counts too: they still get it wrong.
   GrammarCard? get troubled {
     GrammarCard? worst;
     var slips = 0;
-    for (final card in order) {
+    for (final card in cards.reachOf(level)) {
       final lately = practice(card.key);
       if (lately.trouble && lately.slips > slips) {
         (worst, slips) = (card, lately.slips);

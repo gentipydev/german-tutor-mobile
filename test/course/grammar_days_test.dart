@@ -130,7 +130,7 @@ void main() {
   test('four weeks of the review, a unit and what Heute says: a rule on every '
       'day until all of them are learnt', () async {
     final rules = GrammarSet.current.cards
-        .where((card) => card.level.index <= TopicLevel.a1.index)
+        .where((card) => card.level == TopicLevel.a1)
         .length;
     expect(rules, inInclusiveRange(20, 27));
     var turns = 0;
