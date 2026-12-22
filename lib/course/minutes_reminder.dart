@@ -5,31 +5,28 @@ import 'package:timezone/timezone.dart' as tz;
 import 'allowance.dart';
 import 'minutes_marks.dart';
 
-/// When the reminder that the day's minutes are back comes (2026-12-18):
-/// the next day, at the time they were used up today, so it meets the
-/// learner where their habit is; held between [earliest] and [latest]
-/// o'clock, and never before the minutes are back ([backAt]).
+/// When the reminder that the minutes are back comes (2026-12-18): the day
+/// they are ([backAt]: Monday), at the time of day they were used up, so it
+/// meets the learner where their habit is; held between [earliest] and
+/// [latest] o'clock. Never before they are back: then as they come back, or
+/// the day after when that is late in the evening.
 abstract final class ReminderTime {
   static const earliest = 8;
   static const latest = 20;
 
   static DateTime at({required DateTime usedUpAt, required DateTime backAt}) {
-    final used = usedUpAt.toLocal();
-    // The next calendar day, at the same time of day (DateTime's local
-    // constructor keeps the clock time across a change of summer time).
-    var at = DateTime(
-      used.year,
-      used.month,
-      used.day + 1,
-      used.hour,
-      used.minute,
-    );
-    final from = DateTime(at.year, at.month, at.day, earliest);
-    final to = DateTime(at.year, at.month, at.day, latest);
-    if (at.isBefore(from)) at = from;
-    if (at.isAfter(to)) at = to;
-    final back = backAt.toLocal();
-    return at.isBefore(back) ? back : at;
+    final used = usedUpAt.toLocal(), back = backAt.toLocal();
+    final (hour, minute) = switch (used.hour) {
+      < earliest => (earliest, 0),
+      >= latest => (latest, 0),
+      _ => (used.hour, used.minute),
+    };
+    // (DateTime's local constructor keeps the clock time across a change of
+    // summer time.)
+    DateTime on(int day) => DateTime(back.year, back.month, day, hour, minute);
+    final at = on(back.day);
+    if (!at.isBefore(back)) return at;
+    return back.hour < latest ? back : on(back.day + 1);
   }
 }
 
@@ -180,13 +177,21 @@ class MemoryReminders implements Reminders {
 
 /// The reminder as the learner has it (2026-12-18): on or off (asked from
 /// the used-up headline's "Erinnere mich", switched in Einstellungen), set
-/// for the next day once the minutes are used up, and taken back when a call
-/// with minutes to spend starts first. One per learner, on this phone.
+/// for the day they are back once the minutes are used up, and taken back
+/// when a call with minutes to spend starts first. One per learner, on this
+/// phone.
 class ReminderDesk {
-  ReminderDesk({required this.reminders, required this.marks});
+  ReminderDesk({
+    required this.reminders,
+    required this.marks,
+    this.period = MinutesPeriod.week,
+  });
 
   final Reminders reminders;
   final MinutesMarks marks;
+
+  /// How often the learner's minutes come back, for the settings' words.
+  final MinutesPeriod period;
 
   bool get on => marks.reminderOn;
 
@@ -204,28 +209,28 @@ class ReminderDesk {
     await marks.setReminderAt(null);
   }
 
-  /// The day's minutes ([day]) are used up at [now]: with the reminder on,
-  /// it is set for the next day (once: a reminder already set for then
-  /// stays as it is); when it comes, or null.
+  /// The [minutes] are used up at [now]: with the reminder on, it is set for
+  /// the day they are back (once: a reminder already set for then stays as
+  /// it is); when it comes, or null.
   Future<DateTime?> usedUp({
-    required LiveAllowance day,
+    required LiveAllowance minutes,
     required DateTime now,
     required String tutor,
     bool help = false,
   }) async {
     if (!marks.reminderOn) return null;
     final kept = marks.reminderAt;
-    if (kept != null && kept.isAfter(now) && !kept.isBefore(day.resetsAt)) {
+    if (kept != null && kept.isAfter(now) && !kept.isBefore(minutes.renewsAt)) {
       return kept;
     }
-    final at = ReminderTime.at(usedUpAt: now, backAt: day.resetsAt);
-    final daily = day.dailyMinutes;
+    final at = ReminderTime.at(usedUpAt: now, backAt: minutes.renewsAt);
+    final total = minutes.totalMinutes;
     await reminders.set(
       at: at,
       title: tutor,
       body: help
-          ? '${MinutesWords.backBody(daily)}\n${MinutesWords.backBodyEn(daily)}'
-          : MinutesWords.backBody(daily),
+          ? '${MinutesWords.backBody(total)}\n${MinutesWords.backBodyEn(total)}'
+          : MinutesWords.backBody(total),
     );
     await marks.setReminderAt(at);
     return at;

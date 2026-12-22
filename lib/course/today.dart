@@ -53,7 +53,7 @@ class TodayReview extends TodayItem {
   );
 }
 
-/// A finished unit's Sprechzeit, with minutes left today.
+/// A finished unit's Sprechzeit, with minutes left.
 class TodaySprechzeit extends TodayItem {
   const TodaySprechzeit(this.offer);
 
@@ -401,7 +401,7 @@ class TodayProgress {
   static String dayOf(DateTime at) => PracticeDay.nameOf(at);
 
   /// From the [days] kept, and what was spoken live today ([liveToday], the
-  /// allowance's used seconds).
+  /// allowance's seconds of today).
   factory TodayProgress.of(
     Map<String, PracticeDay> days, {
     required int goalMinutes,

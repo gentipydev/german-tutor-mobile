@@ -98,15 +98,16 @@ import 'topics_screen.dart';
 /// starts, from its source (`CheatSheetSource`), for the topic the call is
 /// about.
 ///
-/// The day's minutes (2026-12-18, "deine 10 Minuten"), for a learner whose
-/// calls are limited ([allowance]): the offer stands in the free space under
-/// the tutor while no call runs, a big number with "deine Minuten mit Emma"
-/// and that they come back every day ([MinutesOffer]). The orb wears nothing
+/// The learner's minutes (2026-12-18, "deine 10 Minuten"; a week's since
+/// 2026-12-22), for one whose calls are limited ([allowance]): the offer
+/// stands in the free space under the tutor while no call runs, a big number
+/// with "deine Minuten mit Emma" and that they come back every week
+/// ([MinutesOffer]). The orb wears nothing
 /// until a call runs: then the minutes are fine arcs around it, one a minute
 /// ([MinuteWreath]), which empty as the call spends them. The first time, the
-/// tutor gives them in words; each new day the number counts up once; after a
+/// tutor gives them in words; each new week the number counts up once; after a
 /// call the last words rest a while, then it rolls on to what is left.
-/// Used up, the orb is quiet and the offer says they're back tomorrow, with
+/// Used up, the orb is quiet and the offer says they're back on Monday, with
 /// the reminder ([reminder]) one tap away.
 ///
 /// (From 2026-12-16 to 2026-12-17 a warm-up rose here before a call: a page
@@ -149,7 +150,7 @@ class LiveTutorScreen extends StatefulWidget {
     this.lineVoice,
   });
 
-  /// What the phone remembers of the learner's daily minutes ([allowance]):
+  /// What the phone remembers of the learner's minutes ([allowance]):
   /// whether the tutor has given them in words, the day they last lit up,
   /// the number as last shown. Null: none of those moments plays.
   final MinutesMemory? minutes;
@@ -176,8 +177,7 @@ class LiveTutorScreen extends StatefulWidget {
   final SprechzeitOffer? offer;
 
   /// The learner's live minutes, when their calls are limited: the offer
-  /// under the tutor (in a call, the arcs around the orb) says what is left
-  /// today.
+  /// under the tutor (in a call, the arcs around the orb) says what is left.
   final LiveAllowance? allowance;
 
   /// A unit's three phrases, first on the Spickzettel in its Sprechzeit.
@@ -191,7 +191,7 @@ class LiveTutorScreen extends StatefulWidget {
   /// Sprechzeit; null: no recap.
   final Future<CallRecord?> Function(String id)? onCallRecord;
 
-  /// A call with limits (or a Sprechzeit) ended: what is left today, and the
+  /// A call with limits (or a Sprechzeit) ended: what is left, and the
   /// unit's Sprechzeit mark, may have changed.
   final VoidCallback? onCallEnded;
 
@@ -527,7 +527,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   LiveStatus _lastStatus = LiveStatus.offline;
 
   /// How the last call ended, said calmly under the orb (its time was up,
-  /// the learner was silent, the day's minutes are used up); null: nothing
+  /// the learner was silent, the minutes are used up); null: nothing
   /// to say. Goes with the next start.
   (String, String)? _endLine;
 
@@ -541,10 +541,10 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   CallRecord? _record;
   int _recapCall = 0;
 
-  // ---- The day's minutes (2026-12-18) ------------------------------------------
+  // ---- The learner's minutes (2026-12-18) --------------------------------------
 
-  /// The day's minutes counting up in the headline (0 → 1), on the first
-  /// visit of a new day. Complete otherwise.
+  /// New minutes counting up in the headline (0 → 1), on the first visit
+  /// since they came. Complete otherwise.
   late final _lit = AnimationController(
     vsync: this,
     duration: MinutesMoments.light,
@@ -560,7 +560,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// learner's minutes are known).
   bool _minutesDecided = false;
 
-  /// Today's minutes still to light up once, the first visit today.
+  /// New minutes still to light up once, the first visit since they came.
   bool _fillDue = false;
 
   /// The gift: still to say, its words while it is said, and his face.
@@ -701,7 +701,8 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       );
     }
     _syncInviting();
-    // Used up, with the reminder on: it is set (once) for tomorrow.
+    // Used up, with the reminder on: it is set (once) for the day they're
+    // back.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _syncReminder();
     });
@@ -782,18 +783,22 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   }
 
   /// A call ended. One the backend ended or refused says so calmly under the
-  /// orb; a Sprechzeit gets its recap card; and whoever keeps the day's
+  /// orb; a Sprechzeit gets its recap card; and whoever keeps the learner's
   /// minutes hears of it.
   void _callEnded() {
     final limits = _session.limits;
     final refused = _session.refused;
     // The last words rest a while, then the minutes show again.
     _restTimer?.cancel();
-    if (_day != null) _restTimer = Timer(MinutesMoments.wordsHold, _restWords);
+    if (_minutes != null) {
+      _restTimer = Timer(MinutesMoments.wordsHold, _restWords);
+    }
     if (limits == null && refused == null) return;
     widget.onCallEnded?.call();
     if (refused != null) {
-      _endLine = (LiveAllowance.usedUp, LiveAllowance.usedUpEn);
+      final period =
+          (refused.allowance ?? widget.allowance)?.period ?? MinutesPeriod.week;
+      _endLine = (MinutesWords.usedUp(period), MinutesWords.usedUpEn(period));
       return;
     }
     if (_session.endedBy case final reason?) {
@@ -834,16 +839,16 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     });
   }
 
-  // ---- The day's minutes (2026-12-18) ------------------------------------------
+  // ---- The learner's minutes (2026-12-18) --------------------------------------
 
   /// The learner's minutes, when their calls are limited; null: none shown.
-  LiveAllowance? get _day => switch (widget.allowance) {
-    final day? when day.limited && day.dailySeconds > 0 => day,
+  LiveAllowance? get _minutes => switch (widget.allowance) {
+    final minutes? when minutes.limited && minutes.totalSeconds > 0 => minutes,
     _ => null,
   };
 
-  /// The day's minutes are used up: the orb is quiet.
-  bool get _usedUp => _day?.usedUpAt(DateTime.now()) ?? false;
+  /// The minutes are used up: the orb is quiet.
+  bool get _usedUp => _minutes?.usedUpAt(DateTime.now()) ?? false;
 
   /// The last conversation's words show (not cleared, not rested).
   bool get _captionsShow =>
@@ -854,7 +859,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// The minutes' offer shows under the tutor: no call, none of the last
   /// one's words, no recap, the gift said.
   bool get _offerShows =>
-      _day != null &&
+      _minutes != null &&
       _inviting &&
       !_captionsShow &&
       _shownError == null &&
@@ -863,29 +868,33 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       _giftWords == null;
 
   /// What the moments of the minutes are on this page, once they're known:
-  /// the gift, the first time ([MinutesMarks.giftHeard]), else today's
-  /// minutes lighting up, the first visit of the day. Neither when a call
-  /// starts by itself, nor back from a page of the menu.
+  /// the gift, the first time ([MinutesMarks.giftHeard]; only when its words
+  /// are true for this learner, [MinutesScript.period]), else new minutes
+  /// lighting up, the first visit since they came. Neither when a call starts
+  /// by itself, nor back from a page of the menu.
   void _decideMinutes({required bool inPortrait, bool late = false}) {
-    final day = _day;
+    final minutes = _minutes;
     final memory = widget.minutes;
-    if (day == null || memory == null) return;
+    if (minutes == null || memory == null) return;
     _minutesDecided = true;
     final now = DateTime.now();
-    if (widget.startOnOpen || widget.topic != null || day.usedUpAt(now)) return;
-    if (!memory.marks.giftHeard) {
+    if (widget.startOnOpen || widget.topic != null || minutes.usedUpAt(now)) {
+      return;
+    }
+    final script = _tutor.lines.minutes;
+    if (!memory.marks.giftHeard && script.period == minutes.period) {
       // Not when the page is already in the menu (back from its pages).
       if (inPortrait) return;
       _giftDue = true;
       // Its clip loads while the page comes in.
-      final line = _tutor.lines.minutes.gift;
+      final line = script.gift;
       unawaited(_giftPlayerFor(line).load(line));
       _giftTimer = Timer(late ? MinutesMoments.giftLate : _carryTime, () {
         if (mounted) unawaited(_playGift());
       });
       return;
     }
-    if (memory.fillDueOn(now) && day.freshAt(now)) {
+    if (memory.fillDue(minutes, now) && minutes.freshAt(now)) {
       _fillDue = true;
       // The number waits for the page to be in, then counts up.
       if (!inPortrait && !widget.menuOnOpen) {
@@ -897,12 +906,12 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     }
   }
 
-  /// Today's minutes light up, once, when the offer shows.
+  /// New minutes light up, once, when the offer shows.
   void _maybeFill() {
     if (!_fillDue || !mounted || _giftDue || _giftWords != null) return;
-    final day = _day;
+    final minutes = _minutes;
     final now = DateTime.now();
-    if (day == null || !day.freshAt(now) || day.usedUpAt(now)) {
+    if (minutes == null || !minutes.freshAt(now) || minutes.usedUpAt(now)) {
       _fillDue = false;
       _lit.value = 1;
       return;
@@ -913,7 +922,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     _lightMinutes();
   }
 
-  /// The number counts up to the day's minutes.
+  /// The number counts up to all the minutes.
   void _lightMinutes() {
     if (context.reduceMotion) {
       _lit.value = 1;
@@ -935,7 +944,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     });
   }
 
-  /// The tutor gives the day's minutes in words, once, and glances at the
+  /// The tutor gives the minutes in words, once, and glances at the
   /// orb on "Mikro". Their words show where the offer will be; it rises in
   /// after them.
   Future<void> _playGift() async {
@@ -953,7 +962,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     _giftDue = false;
     final now = DateTime.now();
     unawaited(widget.minutes?.marks.markGiftHeard());
-    // The gift lights today's minutes: no second light today.
+    // The gift lights them: no second light for these.
     _fillDue = false;
     widget.minutes?.filledOn(now);
     _letGo();
@@ -1078,16 +1087,21 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     _maybeFill();
   }
 
-  /// Used up, with the reminder on: it is set for the next day.
+  /// Used up, with the reminder on: it is set for the day they're back.
   void _syncReminder() {
     final desk = widget.reminder;
-    final day = _day;
-    if (desk == null || day == null || !desk.on) return;
+    final minutes = _minutes;
+    if (desk == null || minutes == null || !desk.on) return;
     final now = DateTime.now();
-    if (!day.usedUpAt(now)) return;
+    if (!minutes.usedUpAt(now)) return;
     unawaited(
       desk
-          .usedUp(day: day, now: now, tutor: _tutor.name, help: widget.help)
+          .usedUp(
+            minutes: minutes,
+            now: now,
+            tutor: _tutor.name,
+            help: widget.help,
+          )
           .then((at) {
             if (mounted && at != null && at != _remindAt) {
               setState(() => _remindAt = at);
@@ -1118,17 +1132,18 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   }
 
   /// The orb, plain while no call runs (the user's word, 2026-12-21); in a
-  /// call with a limit, its time around it: the day's minutes as arcs, when
+  /// call with a limit, its time around it: the minutes as arcs, when
   /// the learner has them, else one fine ring.
   Widget _ringed(Widget orb) {
     final limits = _session.limits;
     final callSeconds = limits?.limitSeconds;
     if (_session.status != LiveStatus.live || callSeconds == null) return orb;
-    final day = _day;
-    if (day == null) return TimeRing(left: _session.timeLeft, child: orb);
+    final minutes = _minutes;
+    if (minutes == null) return TimeRing(left: _session.timeLeft, child: orb);
     return MinuteWreath(
-      daySeconds: day.dailySeconds,
-      leftSeconds: limits!.allowance?.leftSeconds ?? day.leftAt(DateTime.now()),
+      totalSeconds: minutes.totalSeconds,
+      leftSeconds:
+          limits!.allowance?.leftSeconds ?? minutes.leftAt(DateTime.now()),
       call: _session.timeLeft,
       callSeconds: callSeconds,
       child: orb,
@@ -1138,8 +1153,8 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// In the free space under the tutor: the gift's words while they're
   /// said, then the minutes' offer; nothing during a call.
   Widget? _underFigure() {
-    final day = _day;
-    if (day == null) return null;
+    final minutes = _minutes;
+    if (minutes == null) return null;
     final now = DateTime.now();
     final gift = _giftWords;
     final Widget shown;
@@ -1151,29 +1166,28 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
         help: widget.help,
       );
     } else if (_offerShows) {
-      final usedUp = day.usedUpAt(now);
-      final target = usedUp ? day.dailyMinutes : day.minutesLeftAt(now);
+      final total = minutes.totalMinutes;
+      final usedUp = minutes.usedUpAt(now);
+      final target = usedUp ? total : minutes.minutesLeftAt(now);
       _syncMinutes(target);
       final state = usedUp
           ? MinutesState.usedUp
-          : day.freshAt(now)
+          : minutes.freshAt(now)
           ? MinutesState.fresh
           : MinutesState.partly;
       shown = AnimatedBuilder(
         key: ValueKey(usedUp),
         animation: _lit,
         builder: (context, _) {
-          // A new day: the number counts up.
+          // New minutes: the number counts up.
           final lighting = _lit.value < 1;
-          final counted = (_lit.value * day.dailyMinutes).ceil().clamp(
-            1,
-            day.dailyMinutes,
-          );
+          final counted = (_lit.value * total).ceil().clamp(1, total);
           return Opacity(
             opacity: lighting ? (_lit.value * 4).clamp(0.0, 1.0) : 1,
             child: MinutesOffer(
               minutes: lighting ? counted : (_shownMinutes ?? target),
-              daily: day.dailyMinutes,
+              total: total,
+              period: minutes.period,
               tutor: _tutor.name,
               state: state,
               help: widget.help,
@@ -1268,7 +1282,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   void _awaitGlance() {
     _glanceTimer?.cancel();
     if (!_inviting || _inHub || _glances >= _glanceWaits.length) return;
-    // A quiet orb (the day's minutes used up) asks for nothing; the gift's
+    // A quiet orb (the minutes used up) asks for nothing; the gift's
     // own glance comes with its words.
     if (_usedUp || _giftWords != null) return;
     _glanceTimer = Timer(_glanceWaits[_glances], _glanceAtOrb);
@@ -1684,7 +1698,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     _glances = 0;
     _syncGlances();
     _awaitGlance();
-    // The day's minutes light up once the orb is back.
+    // New minutes light up once the orb is back.
     _maybeFill();
   }
 
@@ -1859,7 +1873,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   }
 
   OrbState get _orb => switch (_session.status) {
-    // Quiet once the day's minutes are used up: it asks for nothing.
+    // Quiet once the minutes are used up: it asks for nothing.
     LiveStatus.offline ||
     LiveStatus.error => _usedUp ? OrbState.resting : OrbState.inviting,
     LiveStatus.connecting => OrbState.thinking,
@@ -1903,7 +1917,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
 
   /// While no call runs (the course), in German and English: how the last
   /// one ended, or the offered Sprechzeit; null: nothing. (What is left of
-  /// today's minutes is the offer's, under the tutor, since 2026-12-18.)
+  /// the minutes is the offer's, under the tutor, since 2026-12-18.)
   (String, String)? get _idleLine {
     if (_endLine case final line?) return line;
     if (_reminding case final line?) return line;
@@ -1915,17 +1929,17 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
 
   /// Used up, with the reminder set: when it comes, said under the orb.
   (String, String)? get _reminding {
-    if (!_usedUp) return null;
+    final minutes = _minutes;
+    if (minutes == null || !_usedUp) return null;
     final at = _remindAt ?? widget.reminder?.pendingAt(DateTime.now());
     if (at == null) return null;
-    final time = MinutesWords.clock(at);
     return (
-      MinutesWords.reminding(_tutor.name, time),
-      MinutesWords.remindingEn(_tutor.name, time),
+      MinutesWords.reminding(minutes.period, _tutor.name, at),
+      MinutesWords.remindingEn(minutes.period, _tutor.name, at),
     );
   }
 
-  /// "Erinnere mich" shows under the quiet orb: the day's minutes are used
+  /// "Erinnere mich" shows under the quiet orb: the minutes are used
   /// up and the reminder isn't on.
   bool get _remindOffered =>
       _usedUp &&
@@ -2219,9 +2233,9 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   }
 }
 
-/// The timing of the day's minutes on the tutor page (2026-12-18).
+/// The timing of the learner's minutes on the tutor page (2026-12-18).
 abstract final class MinutesMoments {
-  /// A new day's number counts up over this long.
+  /// New minutes' number counts up over this long.
   static const light = Duration(milliseconds: 900);
 
   /// While it counts, each step of the number rolls this fast.
@@ -2326,7 +2340,7 @@ class _Aside extends StatelessWidget {
   );
 }
 
-/// "Erinnere mich" (2026-12-18): under the quiet orb once the day's minutes
+/// "Erinnere mich" (2026-12-18): under the quiet orb once the minutes
 /// are used up, in the place "Frei sprechen" and the Spickzettel's chip
 /// take; a glass pill as theirs, a small bell beside the words.
 class _RemindChip extends StatelessWidget {

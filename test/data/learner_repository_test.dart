@@ -13,6 +13,7 @@ import 'package:german_tutor_mobile/tutors/tutors.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
+import '../course/speaking_data_test.dart' show allowanceJson;
 import 'fake_backend.dart';
 
 /// The learner's profile on the phone, through `LearnerApi` with the app's
@@ -44,7 +45,7 @@ void main() {
   tearDown(() => db.close());
 
   /// The app on this phone, started (again) on the same database.
-  LearnerApi start() {
+  LearnerApi start({String? zone}) {
     final data = memoryAppData(
       api: backend.api(token: () => session),
       currentUser: () => session,
@@ -54,6 +55,7 @@ void main() {
       api: data.api,
       data: data.learners,
       userId: () => session,
+      zone: () async => zone,
     );
   }
 
@@ -238,4 +240,70 @@ void main() {
       expect(backend.requests.single.headers['If-None-Match'], isNotNull);
     },
   );
+
+  group('the timezone (the week begins on the learner\'s Monday)', () {
+    /// The launch, and what it set off behind it.
+    Future<LearnerApi> launch(String? zone) async {
+      final learners = start(zone: zone);
+      await learners.status();
+      for (var i = 0; i < 40; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 2));
+      }
+      return learners;
+    }
+
+    setUp(() {
+      backend.profile('mia')['timezone'] = null;
+      backend.allowance = allowanceJson(left: 300);
+    });
+
+    test('told once, then what is left is asked again', () async {
+      final learners = await launch('Europe/Berlin');
+      expect(backend.me['mia']!['timezone'], 'Europe/Berlin');
+      expect(backend.calls, [
+        'GET /v1/bootstrap',
+        'PATCH /v1/me',
+        'GET /v1/me/allowance',
+      ]);
+      expect(learners.allowance!.leftSeconds, 300);
+      backend.requests.clear();
+      await launch('Europe/Berlin');
+      expect(backend.calls, ['GET /v1/bootstrap']);
+    });
+
+    test('a learner new to this phone, and one who travelled', () async {
+      backend.profile('mia')['onboarded'] = false;
+      await launch('Europe/Berlin');
+      expect(backend.me['mia']!['timezone'], 'Europe/Berlin');
+      backend.profile('mia')['onboarded'] = true;
+      await launch('Europe/Berlin');
+      await launch('America/New_York');
+      expect(backend.me['mia']!['timezone'], 'America/New_York');
+    });
+
+    test('nothing without the phone\'s, or from an older backend', () async {
+      await launch(null);
+      backend.profile('mia').remove('timezone');
+      await launch('Europe/Berlin');
+      expect(backend.calls, everyElement('GET /v1/bootstrap'));
+    });
+
+    test('one the backend doesn\'t know changes nothing', () async {
+      final learners = await launch('Nowhere/Else');
+      expect(backend.me['mia']!['timezone'], isNull);
+      expect(learners.keptMe!['timezone'], isNull);
+      expect((await learners.status()).onboarded, isTrue);
+    });
+
+    test('offline it waits, once, and goes when the backend is back', () async {
+      await start().readSettings();
+      backend.reachable = false;
+      await launch('Europe/Berlin');
+      expect(backend.me['mia']!['timezone'], isNull);
+      backend.reachable = true;
+      await launch('Europe/Berlin');
+      await settled();
+      expect(backend.me['mia']!['timezone'], 'Europe/Berlin');
+    });
+  });
 }

@@ -128,6 +128,10 @@ class FakeBackend {
   Completer<void>? hold;
   final requests = <http.Request>[];
 
+  /// The live minutes, as `/v1/me/allowance` says them; null: a backend
+  /// from before them.
+  Map<String, dynamic>? allowance;
+
   /// Each learner's profile (`/v1/me`), notebook parts and topic results.
   final me = <String, Map<String, dynamic>>{};
   final editedAt = <String, Map<String, DateTime>>{};
@@ -247,6 +251,8 @@ class FakeBackend {
         };
       case '/v1/me':
         return profile(user);
+      case '/v1/me/allowance':
+        return allowance;
       case '/v1/content/manifest':
         return legacy ? null : {'sets': _sets};
       case '/v1/content/topics':
@@ -351,6 +357,7 @@ class FakeBackend {
           when topics.contains('refuse-me')) {
         return {'refused': true};
       }
+      if (body['timezone'] == 'Nowhere/Else') return {'refused': true};
       final updated = LearnerPatch.applyPatch(profile(user), kept);
       updated['automatic'] = LearnerPatch.automaticFor(updated);
       return me[user] = updated;

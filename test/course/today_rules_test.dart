@@ -39,13 +39,16 @@ List<Topic> finished(String level, {bool spoken = false}) => units(level, {
 
 LiveAllowance left(int seconds) => LiveAllowance(
   limited: true,
-  dailySeconds: 600,
-  usedSeconds: 600 - seconds,
+  period: MinutesPeriod.week,
+  totalSeconds: 600,
   leftSeconds: seconds,
   minCallSeconds: 45,
   missionSeconds: 240,
   freeSeconds: 900,
-  resetsAt: DateTime(2026, 12, 18),
+  startsAt: DateTime(2026, 12, 11),
+  renewsAt: DateTime(2026, 12, 18),
+  today: '2026-12-17',
+  todaySeconds: 0,
 );
 
 ReviewPlan review({int due = 0, int fresh = 0}) =>
@@ -91,25 +94,20 @@ void main() {
       expect(kinds(plan), [TodayStation, TodayReview]);
     });
 
-    test(
-      'a day without minutes, or offline: no Sprechzeit, the rest stays',
-      () {
-        TodayPlan plan({LiveAllowance? allowance, bool offline = false}) =>
-            planOver(
-              units('A1', {'baecker': allThree}),
-              allowance: allowance,
-              offline: offline,
-            );
-        expect(kinds(plan(allowance: left(400))), [
-          TodayStation,
-          TodaySprechzeit,
-        ]);
-        expect(kinds(plan(allowance: left(20))), [TodayStation]);
-        expect(kinds(plan(allowance: left(400), offline: true)), [
-          TodayStation,
-        ]);
-      },
-    );
+    test('without minutes, or offline: no Sprechzeit, the rest stays', () {
+      TodayPlan plan({LiveAllowance? allowance, bool offline = false}) =>
+          planOver(
+            units('A1', {'baecker': allThree}),
+            allowance: allowance,
+            offline: offline,
+          );
+      expect(kinds(plan(allowance: left(400))), [
+        TodayStation,
+        TodaySprechzeit,
+      ]);
+      expect(kinds(plan(allowance: left(20))), [TodayStation]);
+      expect(kinds(plan(allowance: left(400), offline: true)), [TodayStation]);
+    });
 
     test(
       'a grammar card while its pattern is fresh, until it is practised',

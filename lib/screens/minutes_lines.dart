@@ -1,9 +1,10 @@
+import '../course/allowance.dart';
 import '../live/viseme_track.dart';
 import '../tutors/tutor_lines.dart';
 import '../widgets/tutor_character.dart';
 import 'onboarding_lines.dart';
 
-/// What Nico says of the day's minutes on the tutor page (2026-12-18, "deine
+/// What Nico says of the learner's minutes on the tutor page (2026-12-18, "deine
 /// 10 Minuten"): the gift, once, the first time a learner reaches the orb
 /// with minutes to give. An [OnboardingLine], timed and checked as the mic
 /// page's are (test/screens/minutes_lines_test.dart): its English hint shows
@@ -79,7 +80,7 @@ abstract final class MinutesLines {
     ]),
   );
 
-  static const script = MinutesScript(gift: gift);
+  static const script = MinutesScript(gift: gift, period: MinutesPeriod.day);
 }
 
 /// When each word of the gift is heard, in ms into its clip (the MMS

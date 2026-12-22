@@ -115,12 +115,12 @@ class LearnerRepository {
   LiveAllowance? allowance(String user) =>
       LiveAllowance.fromJson(_data.docsFor(user)?.peek(allowanceKey)?.json);
 
-  /// What this phone remembers of [user]'s daily minutes ([MinutesMarks]):
+  /// What this phone remembers of [user]'s live minutes ([MinutesMarks]):
   /// kept with their other documents, never sent.
   MinutesMarks minutesMarks(String user) =>
       _KeptMinutes(() => _data.docsFor(user));
 
-  /// Asks the backend what is left of today (after a call); the allowance
+  /// Asks the backend what is left (after a call); the allowance
   /// as the phone then has it. Never throws: the phone's copy stays.
   Future<LiveAllowance?> refreshAllowance(String user) async {
     try {

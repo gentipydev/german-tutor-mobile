@@ -1,5 +1,5 @@
-// The day's minutes on the tutor page as they look (2026-12-18, "deine 10
-// Minuten"): the offer under the tutor and the plain orb, fresh,
+// The week's minutes on the tutor page as they look (2026-12-18, "deine 10
+// Minuten"; a week's since 2026-12-22): the offer under the tutor and the plain orb, fresh,
 // partly used with a Sprechzeit offered, used up with the reminder off and
 // on; with English for A0–A1, light and dark, on a small phone with large
 // text. (Rive doesn't draw in tests: the tutor is their light alone.)
@@ -19,15 +19,17 @@ import '../screens/cheat_sheet_harness.dart' as stage;
 import '../topics/fake_topics.dart';
 import 'fake_sound.dart';
 
-LiveAllowance _day({int left = 600}) => LiveAllowance(
+LiveAllowance _week({int left = 600}) => LiveAllowance(
   limited: true,
-  dailySeconds: 600,
-  usedSeconds: 600 - left,
+  period: MinutesPeriod.week,
+  totalSeconds: 600,
   leftSeconds: left,
   minCallSeconds: 45,
   missionSeconds: 240,
   freeSeconds: 900,
-  resetsAt: DateTime.utc(2999),
+  startsAt: DateTime.now().subtract(const Duration(days: 2)).toUtc(),
+  renewsAt: DateTime.utc(2999, 1, 7),
+  todaySeconds: 600 - left,
 );
 
 Topic _unit(String id) =>
@@ -42,7 +44,7 @@ Future<void> _shot(WidgetTester tester, String name) async {
 }
 
 void main() {
-  // Heard, and lit today: the offer as it stands.
+  // Heard, and lit this week: the offer as it stands.
   MinutesMemory heard() => MinutesMemory(
     MemoryMinutesMarks(
       giftHeard: true,
@@ -55,7 +57,7 @@ void main() {
       tester,
       tutor: Tutors.emma,
       level: CefrLevel.a0,
-      allowance: _day(),
+      allowance: _week(),
       minutes: heard(),
     );
     await _shot(tester, 'fresh_emma_a0_light');
@@ -66,10 +68,24 @@ void main() {
       tester,
       tutor: Tutors.emma,
       level: CefrLevel.b1,
-      allowance: _day(),
+      allowance: _week(),
       minutes: heard(),
     );
     await _shot(tester, 'fresh_emma_b1_light');
+  });
+
+  testWidgets('partly used, Emma, A0 (its longest lines), light', (
+    tester,
+  ) async {
+    await stage.openTutorPage(
+      tester,
+      tutor: Tutors.emma,
+      level: CefrLevel.a0,
+      size: const Size(375, 812),
+      allowance: _week(left: 360),
+      minutes: heard(),
+    );
+    await _shot(tester, 'partly_emma_a0_light');
   });
 
   testWidgets('partly used, a Sprechzeit offered, Nico, dark', (tester) async {
@@ -79,7 +95,7 @@ void main() {
       tutor: Tutors.nico,
       level: CefrLevel.a2,
       brightness: Brightness.dark,
-      allowance: _day(left: 360),
+      allowance: _week(left: 360),
       minutes: heard(),
       offer: SprechzeitOffer(topic: _unit('baecker'), minutes: 4),
     );
@@ -92,7 +108,7 @@ void main() {
       tester,
       tutor: Tutors.emma,
       level: CefrLevel.a2,
-      allowance: _day(left: 0),
+      allowance: _week(left: 0),
       minutes: MinutesMemory(
         marks..filledDay = TodayProgress.dayOf(DateTime.now()),
       ),
@@ -105,14 +121,14 @@ void main() {
     final marks = MemoryMinutesMarks(
       giftHeard: true,
       reminderOn: true,
-      reminderAt: DateTime.utc(2999, 1, 1, 18),
+      reminderAt: DateTime.utc(2999, 1, 7, 18),
     );
     await stage.openTutorPage(
       tester,
       tutor: Tutors.nico,
       level: CefrLevel.a1,
       brightness: Brightness.dark,
-      allowance: _day(left: 0),
+      allowance: _week(left: 0),
       minutes: MinutesMemory(
         marks..filledDay = TodayProgress.dayOf(DateTime.now()),
       ),
@@ -128,7 +144,7 @@ void main() {
       level: CefrLevel.a1,
       size: const Size(375, 667),
       textScale: 1.5,
-      allowance: _day(left: 420),
+      allowance: _week(left: 420),
       minutes: heard(),
     );
     await _shot(tester, 'compact_emma_large');

@@ -102,6 +102,27 @@ void main() {
     expect(_value(tester), SettingsScreen.off);
   });
 
+  for (final (period, words) in [
+    (MinutesPeriod.week, 'Am Montag, wenn sie wieder da sind'),
+    (MinutesPeriod.day, 'Am nächsten Tag, wenn sie wieder da sind'),
+  ]) {
+    testWidgets('it says when they are back: $words', (tester) async {
+      await _open(
+        tester,
+        ReminderDesk(
+          reminders: MemoryReminders(),
+          marks: MemoryMinutesMarks(),
+          period: period,
+        ),
+      );
+      await tester.ensureVisible(_row);
+      await tester.pump();
+      await tester.tap(find.descendant(of: _row, matching: find.text(_label)));
+      await _settle(tester, 900);
+      expect(find.text(words), findsOneWidget);
+    });
+  }
+
   testWidgets('the phone won\'t notify: it stays off, and says where to '
       'allow it', (tester) async {
     final phone = MemoryReminders(allowed: false);

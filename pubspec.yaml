@@ -19,6 +19,7 @@ dependencies:
   # Keychain (iOS) and Keystore (Android): the database's key and the
   # Supabase session (lib/data/db/database_key.dart, lib/auth/).
   flutter_secure_storage: ^11.2.0
+  flutter_timezone: ^5.1.1
   flutter_tts: ^4.2.5
   flutter_web_auth_2: ^6.1.0
   fsrs: ^2.0.1

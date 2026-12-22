@@ -41,7 +41,7 @@ class SprechzeitOffer {
 
   /// The Sprechzeit the orb stage offers first: the first unit, in course
   /// order, whose stations are done and whose Sprechzeit isn't; none while
-  /// the day's minutes are used up.
+  /// the learner's minutes are used up.
   static SprechzeitOffer? next(
     List<Topic> units,
     LiveAllowance? allowance,
@@ -114,8 +114,8 @@ abstract final class CallEndings {
   static const idleEn = 'The conversation has ended.';
 
   /// What the page says for [reason] ("limit", "idle", "allowance"). The
-  /// day's minutes running out ends a call as its own time does: warmly;
-  /// the minutes' offer says they're back tomorrow (2026-12-18).
+  /// minutes running out ends a call as its own time does: warmly; the
+  /// minutes' offer says when they're back (2026-12-18).
   static (String, String) of(String reason) => switch (reason) {
     'idle' => (idle, idleEn),
     _ => (limit, limitEn),

@@ -7,21 +7,21 @@ import '../../theme/theme_context.dart';
 import '../spoken_language.dart';
 import 'time_ring.dart';
 
-/// The day's minutes as fine arcs around the orb while a call spends them,
+/// The learner's minutes as fine arcs around the orb while a call spends them,
 /// one a minute (2026-12-18, "deine 10 Minuten"). It takes the place and the
 /// room of [TimeRing], so nothing on the page moves for it. Only in a call:
 /// before one the orb is plain (the user's word, 2026-12-21).
 ///
 /// The minutes the call may still use are bright, the current one empties
 /// smoothly, a spent one turns to the faint track, clockwise from the top (as
-/// [TimeRing] empties); the day's other minutes stay dim. Never a number.
+/// [TimeRing] empties); their other minutes stay dim. Never a number.
 ///
-/// A day of more than [mostArcs] minutes is one continuous ring.
+/// More than [mostArcs] minutes is one continuous ring.
 class MinuteWreath extends StatelessWidget {
   const MinuteWreath({
     super.key,
     required this.child,
-    required this.daySeconds,
+    required this.totalSeconds,
     required this.leftSeconds,
     required this.call,
     required this.callSeconds,
@@ -29,10 +29,10 @@ class MinuteWreath extends StatelessWidget {
 
   final Widget child;
 
-  /// The day's whole allowance: one arc per minute of it.
-  final int daySeconds;
+  /// The whole allowance (a week's): one arc per minute of it.
+  final int totalSeconds;
 
-  /// What was left of the day as the call started.
+  /// What was left of it as the call started.
   final int leftSeconds;
 
   /// The share of the call's time left, 1 to 0 (`LiveTutorSession.timeLeft`),
@@ -50,7 +50,7 @@ class MinuteWreath extends StatelessWidget {
   /// Above this many minutes the arcs would be too short to read.
   static const mostArcs = 20;
 
-  /// What is shown at a call's [share] of time left: the day's seconds left
+  /// What is shown at a call's [share] of time left: the seconds left
   /// and the seconds that are this call's, bright.
   static ({double left, double bright}) valuesFor({
     required int leftSeconds,
@@ -64,7 +64,7 @@ class MinuteWreath extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (daySeconds <= 0) return child;
+    if (totalSeconds <= 0) return child;
     final scheme = context.colors;
     final green = context.tutorColors.success;
     return Stack(
@@ -92,7 +92,7 @@ class MinuteWreath extends StatelessWidget {
                       share: share,
                       callSeconds: callSeconds,
                     ),
-                    daySeconds: daySeconds,
+                    totalSeconds: totalSeconds,
                     // The orb's own green: the minutes are its.
                     bright: green.withValues(alpha: 0.9),
                     kept: green.withValues(alpha: 0.3),
@@ -111,14 +111,14 @@ class MinuteWreath extends StatelessWidget {
 class _WreathPainter extends CustomPainter {
   _WreathPainter({
     required this.values,
-    required this.daySeconds,
+    required this.totalSeconds,
     required this.bright,
     required this.kept,
     required this.track,
   });
 
   final ({double left, double bright}) values;
-  final int daySeconds;
+  final int totalSeconds;
   final Color bright, kept, track;
 
   @override
@@ -126,20 +126,20 @@ class _WreathPainter extends CustomPainter {
     final r = math.min(size.width, size.height) / 2 - MinuteWreath.stroke;
     final c = size.center(Offset.zero);
     final rect = Rect.fromCircle(center: c, radius: r);
-    final arcs = (daySeconds / 60).round();
+    final arcs = (totalSeconds / 60).round();
     final v = values;
     final paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeWidth = MinuteWreath.stroke;
     // Spent from the top, clockwise: what is left ends at the top.
-    final spent = (daySeconds - v.left) / 60;
+    final spent = (totalSeconds - v.left) / 60;
     final brightTo = spent + v.bright / 60;
 
     if (arcs < 1 || arcs > MinuteWreath.mostArcs) {
       // One ring: the track, what is kept, and the bright part on it.
       canvas.drawCircle(c, r, paint..color = track);
-      final whole = daySeconds / 60;
+      final whole = totalSeconds / 60;
       void part(double from, double to, Color color) {
         if (to <= from) return;
         final a = -math.pi / 2 + 2 * math.pi * from / whole;
@@ -189,7 +189,7 @@ class _WreathPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_WreathPainter old) =>
-      old.daySeconds != daySeconds ||
+      old.totalSeconds != totalSeconds ||
       old.bright != bright ||
       old.kept != kept ||
       old.track != track ||

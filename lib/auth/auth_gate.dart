@@ -293,7 +293,7 @@ class GateHooks {
   /// Today's plan, by rules on the phone.
   final TodaySource today;
 
-  /// Where the reminder that the day's minutes are back is set (tests: a
+  /// Where the reminder that the minutes are back is set (tests: a
   /// stand-in); null: the phone's notifications.
   final Reminders? reminders;
 }
@@ -881,6 +881,7 @@ class _AuthGateState extends State<AuthGate> {
     final marks? when _limits => ReminderDesk(
       reminders: _reminders,
       marks: marks,
+      period: _allowance?.period ?? MinutesPeriod.week,
     ),
     _ => null,
   };
@@ -1304,7 +1305,7 @@ class _AuthGateState extends State<AuthGate> {
     _openTopics(show: topic);
   }
 
-  /// A call with limits ended: what is left today, and the unit's
+  /// A call with limits ended: what is left, and the unit's
   /// Sprechzeit mark (the backend sets it), are asked again.
   void _callEnded() {
     unawaited(
@@ -1312,13 +1313,10 @@ class _AuthGateState extends State<AuthGate> {
         if (!mounted) return;
         setState(() {});
         // The day's live seconds count for its practice too.
-        final allowance = _allowance;
-        if (allowance != null && allowance.usedSeconds > 0) {
+        final live = _allowance?.liveOn(_now) ?? 0;
+        if (live > 0) {
           unawaited(
-            _courseState?.addPractice(
-              TodayProgress.dayOf(_now),
-              live: allowance.usedSeconds,
-            ),
+            _courseState?.addPractice(TodayProgress.dayOf(_now), live: live),
           );
         }
       }),

@@ -66,6 +66,7 @@ import '../grammar/fake_grammar.dart';
 import 'course_harness.dart' show allThree, unitsOf;
 import 'fake_course_state.dart';
 import 'fake_sound.dart';
+import 'speaking_data_test.dart' show allowanceJson;
 
 /// The real AuthGate with the course (2026-12-17): for a learner whose level
 /// has it, the tutor page gets Heute and opens with its menu the first time
@@ -1002,6 +1003,60 @@ void main() {
       expect(_menuOpen(tester), isFalse);
       await tester.pump(const Duration(seconds: 3));
     });
+  });
+
+  group('after a call (ten minutes a week)', () {
+    late FakeBackend backend;
+    late AppDatabase db;
+    setUp(() {
+      backend = FakeBackend()..profile('mia', level: 'A1');
+      db = AppDatabase(
+        DatabaseConnection(
+          NativeDatabase.memory(),
+          closeStreamsSynchronously: true,
+        ),
+      );
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+    });
+    tearDown(() => db.close());
+
+    // (The gate's clock: Thursday, 17 December.)
+    for (final (what, day, live) in [
+      ('today\'s live seconds join its practice', '2026-12-17', 120),
+      ('another day\'s don\'t', '2026-12-16', 0),
+    ]) {
+      testWidgets(what, (tester) async {
+        final state = FakeCourseState();
+        await _start(
+          tester,
+          state: state,
+          data: (auth) => memoryAppData(
+            api: backend.api(token: () => auth.session?.user.id),
+            currentUser: () => auth.session?.user.id,
+            database: db,
+          ),
+        );
+        Future<void> pass() async {
+          for (var i = 0; i < 8; i++) {
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 40)),
+            );
+            await tester.pump(const Duration(milliseconds: 200));
+          }
+        }
+
+        await pass();
+        await _frames(tester, 2500);
+        // Seven of the week's ten minutes are gone, two of them today.
+        backend.allowance = allowanceJson(left: 180, used: 120, today: day);
+        _tutorPage(tester).onCallEnded!();
+        await pass();
+        expect(_tutorPage(tester).allowance!.leftSeconds, 180);
+        expect(state.days['2026-12-17']?.live ?? 0, live);
+        await tester.pump(const Duration(seconds: 3));
+      });
+    }
   });
 
   group('Fertig as the bridge to the tutor (phase 3)', () {

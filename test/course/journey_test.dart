@@ -240,7 +240,7 @@ void main() {
     testWidgets('its English for A0 and A1, German alone from A2', (
       tester,
     ) async {
-      const english = 'your minutes with Nico · for today · 10 again tomorrow';
+      const english = 'your minutes with Nico · 10 again on Monday';
       await tutor.openTutorPage(tester, level: CefrLevel.a0, allowance: left());
       expect(find.text(english), findsOneWidget);
       await tester.pumpWidget(const SizedBox());

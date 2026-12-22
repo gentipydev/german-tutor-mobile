@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../course/allowance.dart';
 import '../../course/station.dart';
 import '../../course/sprechzeit.dart';
 import '../../theme/app_tokens.dart';
@@ -75,14 +74,14 @@ class SpeakingCards extends StatelessWidget {
           icon: Icons.graphic_eq_rounded,
           title: SprechzeitOffer.label(minutes),
           line: usedUp
-              ? LiveAllowance.usedUp
+              ? allowance.usedUpLine
               : offline
               ? offlineLine
               : liveLine(bridge.tutorName),
           lineEn: !help
               ? null
               : usedUp
-              ? LiveAllowance.usedUpEn
+              ? allowance.usedUpLineEn
               : offline
               ? offlineLineEn
               : liveLineEn(bridge.tutorName),

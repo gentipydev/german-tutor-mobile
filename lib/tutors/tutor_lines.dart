@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../course/allowance.dart';
 import '../learner/learner_profile.dart';
 import '../live/viseme_track.dart';
 import '../placement/placement_items.dart';
@@ -177,13 +178,19 @@ class MicScript {
   List<OnboardingLine> get all => [ask, say, heard, quiet, denied, off];
 }
 
-/// What a tutor says of the day's minutes on the tutor page (2026-12-18,
+/// What a tutor says of the learner's minutes on the tutor page (2026-12-18,
 /// "deine 10 Minuten"): the gift, once, in words.
 @immutable
 class MinutesScript {
-  const MinutesScript({required this.gift});
+  const MinutesScript({required this.gift, required this.period});
 
   final OnboardingLine gift;
+
+  /// How often the minutes come back in [gift]'s words: the page plays it
+  /// only when that is so for the learner. Both recordings say "jeden Tag",
+  /// from before the minutes became a week's (2026-12-22): once a tutor is
+  /// recorded with "jede Woche", this is [MinutesPeriod.week].
+  final MinutesPeriod period;
 
   List<OnboardingLine> get all => [gift];
 }

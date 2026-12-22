@@ -2,13 +2,14 @@
 // letters of her take snapped to its frames (tools/voice_timing, her 77
 // timed lines as the sounds' models), short shapes dropped, every m and p
 // with its lips together, ending in her smile.
+import '../../course/allowance.dart';
 import '../../live/viseme_track.dart';
 import '../../screens/onboarding_lines.dart';
 import '../../widgets/tutor_character.dart';
 import '../tutor_lines.dart';
 
-/// What Emma says of the day's minutes on the tutor page.
-const emmaMinutes = MinutesScript(gift: _gift);
+/// What Emma says of the learner's minutes on the tutor page.
+const emmaMinutes = MinutesScript(gift: _gift, period: MinutesPeriod.day);
 
 /// "Ich schenke dir jeden Tag zehn Minuten mit mir. Tipp einfach aufs
 /// Mikro!" (4.84 s)
