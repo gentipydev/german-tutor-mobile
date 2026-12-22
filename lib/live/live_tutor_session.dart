@@ -115,6 +115,8 @@ class LiveTutorSession extends ChangeNotifier {
     @visibleForTesting VoicePlayback Function()? playback,
     @visibleForTesting this.headphones = AudioRoute.headphones,
     @visibleForTesting this.tutorWithin = const Duration(seconds: 15),
+    @visibleForTesting this.quietMost = const Duration(seconds: 4),
+    @visibleForTesting this.tryFor = const Duration(seconds: 5),
   }) : _visemes = VisemeEstimator(vowels: vowels),
        _accessToken = accessToken ?? AuthService.instance.accessToken,
        _makeClient = client ?? GptLiveClient.new,
@@ -133,6 +135,18 @@ class LiveTutorSession extends ChangeNotifier {
   /// How long the tutor may take to come on the line once the backend has
   /// answered.
   final Duration tutorWithin;
+
+  /// The connection broke in the middle of the call, which goes on at the
+  /// backend for a while: the phone is on its way back to it.
+  bool reconnecting = false;
+
+  /// A running call this quiet has lost its connection, though nobody said
+  /// so: a phone that leaves the Wi-Fi is often told nothing.
+  final Duration quietMost;
+
+  /// How long one try to come back may take, and the pause before the next.
+  final Duration tryFor;
+  static const _nextTry = Duration(milliseconds: 400);
 
   /// Who teaches: the id the backend knows the tutor on screen by, so that
   /// the voice is always theirs. Null leaves it to the learner's profile.
@@ -219,6 +233,14 @@ class LiveTutorSession extends ChangeNotifier {
 
   static const _frameSamples = _rate ~/ 100;
 
+  /// His voice under this is silence: GPT-Live's has a little noise.
+  static const _audible = 0.003;
+
+  /// How late he may be heard at most, once he has paused. What a stutter of
+  /// the network held up comes all at once, and the player alone would keep
+  /// him that late for the rest of the call.
+  static const _lateMost = 0.4; // seconds
+
   /// Voice quiet for this long counts as him having stopped talking.
   static const _talkHangoverFrames = 50;
 
@@ -282,6 +304,7 @@ class LiveTutorSession extends ChangeNotifier {
   double _micRaw = 0;
   final _gate = MicGate();
   bool _dropOutput = false;
+  bool _hisPause = false;
   int? _micOddByte;
   int? _outOddByte;
   bool _wasSpeaking = false;
@@ -313,7 +336,7 @@ class LiveTutorSession extends ChangeNotifier {
     limits = null;
     endedBy = null;
     refused = null;
-    _ending = false;
+    _ending = reconnecting = false;
     timeLeft.value = 1;
     tutorCaption = studentCaption = '';
     notifyListeners();
@@ -409,6 +432,7 @@ class LiveTutorSession extends ChangeNotifier {
   Future<void> stop() async {
     _callClock.stop();
     timeLeft.value = 1;
+    reconnecting = false;
     await _teardown();
     status = LiveStatus.offline;
     notifyListeners();
@@ -473,6 +497,55 @@ class LiveTutorSession extends ChangeNotifier {
     _lastSoundFrame = -1000000;
   }
 
+  /// The connection is gone, the call isn't: back to it, for as long as the
+  /// backend waits.
+  Future<void> _comeBack() async {
+    final client = _client;
+    if (client == null || reconnecting) return;
+    reconnecting = true;
+    final mutedThere = muted;
+    // Nobody hears the learner, and he was cut off in his sentence.
+    _vad.reset();
+    _micRaw = 0;
+    _tutorText.flush();
+    _earlyCueSent = false;
+    _newTutorTurn = true;
+    notifyListeners();
+    while (client.quietFor < client.waits && timeLeft.value > 0) {
+      try {
+        final token = await _accessToken().timeout(tryFor);
+        if (!_still(client)) return;
+        if (token == null) break; // signed out
+        await client.comeBack(token, within: tryFor);
+        if (!_still(client)) return;
+        reconnecting = false;
+        _lastAudibleFrame = -1000000;
+        if (muted != mutedThere) client.setMuted(muted);
+        notifyListeners();
+        return;
+      } catch (e) {
+        if (!_still(client)) return;
+        debugPrint('LiveTutorSession: not back yet: $e');
+        if (GptLiveClient.callIsOver(e)) break;
+        await Future<void>.delayed(_nextTry);
+        if (!_still(client)) return;
+      }
+    }
+    _dropped();
+  }
+
+  /// The connection is gone for good. A calm ending, and if the call's time
+  /// has run out meanwhile, that one.
+  void _dropped() {
+    _callClock.stop();
+    endedBy = timeLeft.value > 0 ? dropped : limits?.endsBy ?? dropped;
+    timeLeft.value = 1;
+    reconnecting = false;
+    unawaited(_teardown());
+    status = LiveStatus.offline;
+    notifyListeners();
+  }
+
   /// Mute the learner's mic (the model keeps going).
   void setMuted(bool value) {
     muted = value;
@@ -514,7 +587,7 @@ class LiveTutorSession extends ChangeNotifier {
         // Analyser and player must see the very same samples, or frame
         // indexes drift from playback: even out odd chunks once, here.
         final even = _evenOut(pcm, _outOddByte, (b) => _outOddByte = b);
-        if (even.isEmpty) return;
+        if (even.isEmpty || _catchesUp(even, playback)) return;
         // Analyse on arrival (ahead of playback), then queue.
         final fresh = _analyzer.addBytes(even);
         if (_timingLog) _timeSound(fresh, _frameBase + _frames.length);
@@ -550,7 +623,9 @@ class LiveTutorSession extends ChangeNotifier {
         refused = e;
         _ending = true;
         notifyListeners();
-      case LiveClosed(:final reason):
+      case LiveLost() when status == LiveStatus.live && !_ending:
+        unawaited(_comeBack());
+      case LiveClosed(:final reason) || LiveLost(:final reason):
         if (_disposed) return;
         if (_ending) {
           if (status != LiveStatus.offline) unawaited(_endCalmly());
@@ -564,14 +639,19 @@ class LiveTutorSession extends ChangeNotifier {
             unawaited(_teardown());
           case LiveStatus.live:
             debugPrint('LiveTutorSession: the line went away: $reason');
-            _callClock.stop();
-            timeLeft.value = 1;
-            unawaited(_teardown());
-            endedBy = dropped;
-            status = LiveStatus.offline;
-            notifyListeners();
+            _dropped();
         }
     }
+  }
+
+  /// Whether to leave this piece of his out: he is late, and it is silence.
+  /// A pause keeps its first piece, so his sentences never run together.
+  bool _catchesUp(Uint8List piece, VoicePlayback playback) {
+    final silent = _loudness(piece) < _audible;
+    final late = playback.backlog > _lateMost * _rate;
+    final leaveOut = silent && _hisPause && late;
+    _hisPause = silent;
+    return leaveOut;
   }
 
   /// The backend ended the call (its time, the learner's silence, the day's
@@ -678,22 +758,27 @@ class LiveTutorSession extends ChangeNotifier {
     return data;
   }
 
-  Future<void> _askRoute() async => _gate.headphones = await headphones();
-
-  void _onMic(Uint8List chunk) {
-    if (_ending) return;
-    final data = _evenOut(chunk, _micOddByte, (b) => _micOddByte = b);
-    if (data.isEmpty) return;
-
-    final view = ByteData.sublistView(data);
-    final n = data.length ~/ 2;
+  /// The loudness (rms, 0–1) of mono PCM16.
+  static double _loudness(Uint8List pcm) {
+    final view = ByteData.sublistView(pcm);
+    final n = pcm.length ~/ 2;
     var sum = 0.0;
     for (var i = 0; i < n; i++) {
       final v = view.getInt16(i * 2, Endian.little) / 32768.0;
       sum += v * v;
     }
-    final rms = math.sqrt(sum / n);
-    final dt = Duration(microseconds: n * 1000000 ~/ _rate);
+    return math.sqrt(sum / n);
+  }
+
+  Future<void> _askRoute() async => _gate.headphones = await headphones();
+
+  void _onMic(Uint8List chunk) {
+    if (_ending || reconnecting) return;
+    final data = _evenOut(chunk, _micOddByte, (b) => _micOddByte = b);
+    if (data.isEmpty) return;
+
+    final rms = _loudness(data);
+    final dt = Duration(microseconds: data.length ~/ 2 * 1000000 ~/ _rate);
 
     final him = _heardOfHim();
     final piece = Env.echoGuard
@@ -784,6 +869,13 @@ class LiveTutorSession extends ChangeNotifier {
     }
     final p = _playback;
     if (p == null) return;
+    if (_client case final client?
+        when client.canComeBack &&
+            client.quietFor > quietMost &&
+            status == LiveStatus.live &&
+            !_ending) {
+      unawaited(_comeBack());
+    }
     final now = _loopClock.elapsed;
     final dt = now - _lastLoop;
     _lastLoop = now;
@@ -812,7 +904,7 @@ class LiveTutorSession extends ChangeNotifier {
           math.min(_frames.length, i + 1 + 6),
         );
         _visemes.next(f, ahead);
-        if (f.level > 0 && f.rms > 0.003) _lastAudibleFrame = _nextFrame;
+        if (f.level > 0 && f.rms > _audible) _lastAudibleFrame = _nextFrame;
         final cue = _prosody.add(f);
         if (cue != null) director.prosody(cue);
         latest = f;
@@ -820,7 +912,10 @@ class LiveTutorSession extends ChangeNotifier {
       _nextFrame++;
     }
 
-    final speaking = _nextFrame - _lastAudibleFrame < _talkHangoverFrames;
+    // Cut off in a word, he has stopped once what was there has played.
+    final cutOff = reconnecting && p.backlog <= 0;
+    final speaking =
+        !cutOff && _nextFrame - _lastAudibleFrame < _talkHangoverFrames;
     director.setTutorSpeaking(speaking);
 
     if (speaking) {
@@ -908,7 +1003,7 @@ class LiveTutorSession extends ChangeNotifier {
     }
     for (var k = 0; k < fresh.length; k++) {
       final f = fresh[k];
-      if (f.level <= 0 || f.rms <= 0.003) continue;
+      if (f.level <= 0 || f.rms <= _audible) continue;
       final i = first + k;
       if (i - _lastSoundFrame >= _talkHangoverFrames && _answerStart == null) {
         _answers++;

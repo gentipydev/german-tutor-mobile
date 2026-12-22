@@ -1861,6 +1861,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     LiveStatus.offline ||
     LiveStatus.error => _usedUp ? OrbState.resting : OrbState.inviting,
     LiveStatus.connecting => OrbState.thinking,
+    LiveStatus.live when _session.reconnecting => OrbState.thinking,
     LiveStatus.live => switch (_director.phase) {
       ConversationPhase.speaking => OrbState.speaking,
       ConversationPhase.thinking => OrbState.thinking,
@@ -1880,6 +1881,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       _session.takingLong
           ? 'Still connecting. This can take up to a minute.'
           : 'Connecting…',
+    LiveStatus.live when _session.reconnecting => 'Reconnecting…',
     LiveStatus.live => switch (_director.phase) {
       ConversationPhase.speaking => 'Tap to interrupt',
       ConversationPhase.thinking => _tutor.isThinking,

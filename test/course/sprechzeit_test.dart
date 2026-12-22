@@ -374,6 +374,26 @@ void main() {
       );
     });
 
+    testWidgets('a connection that breaks says so until it is back', (
+      tester,
+    ) async {
+      final page = await openTutorPage(tester);
+      page.session.show(status: LiveStatus.live);
+      await frames(tester, 500);
+      TutorOrb orb() => tester.widget<TutorOrb>(find.byType(TutorOrb));
+      expect(orb().state, OrbState.listening);
+      page.session.reconnecting = true;
+      page.session.show(status: LiveStatus.live);
+      await frames(tester, 500);
+      expect(find.text('Reconnecting…'), findsOneWidget);
+      expect(orb().state, OrbState.thinking);
+      page.session.reconnecting = false;
+      page.session.show(status: LiveStatus.live);
+      await frames(tester, 500);
+      expect(find.text('Reconnecting…'), findsNothing);
+      expect(orb().state, OrbState.listening);
+    });
+
     testWidgets('its Spickzettel holds the unit\'s phrases first', (
       tester,
     ) async {

@@ -101,6 +101,13 @@ class LiveClosed extends LiveEvent {
   final String reason;
 }
 
+/// The connection broke, but the call goes on at the backend for a while:
+/// [GptLiveClient.comeBack].
+class LiveLost extends LiveEvent {
+  const LiveLost(this.reason);
+  final String reason;
+}
+
 /// Thin WebSocket client for the backend's `/v1/live` relay. The backend
 /// starts the GPT-Live session (model, voice, prompt); this sends mic audio
 /// and receives the same GPT-Live events, forwarded unchanged.
@@ -144,6 +151,22 @@ class GptLiveClient {
   final String token;
 
   WebSocket? _socket;
+
+  /// The running call's id, if the backend waits for a phone that loses its
+  /// connection (`call.line`), and how long it does; null: it doesn't.
+  String? _line;
+  Duration waits = Duration.zero;
+  bool get canComeBack => _line != null;
+
+  /// How long the backend has said nothing: in a running call hardly more than
+  /// a second. His silence comes as sound, too, and when there is none, the
+  /// line says that it is alive (`call.alive`).
+  Duration get quietFor => DateTime.now().difference(_heardAt);
+  DateTime _heardAt = DateTime.now();
+
+  /// While the phone comes back: completed by the first word it hears.
+  Completer<void>? _hearsAgain;
+
   final _events = StreamController<LiveEvent>.broadcast();
   int _eventId = 0;
 
@@ -169,38 +192,101 @@ class GptLiveClient {
       (error.httpStatusCode == HttpStatus.unauthorized ||
           error.httpStatusCode == HttpStatus.forbidden);
 
-  Future<void> connect() async {
+  Future<void> connect() async =>
+      _listen(await _open(const {}, token, answerWithin));
+
+  /// Whether [error], from [comeBack], means that there is no call to come
+  /// back to (any more), or not for this learner. Any other is worth another
+  /// try.
+  static bool callIsOver(Object error) =>
+      refusedSignIn(error) ||
+      error is WebSocketException && error.httpStatusCode == HttpStatus.gone;
+
+  /// Back to the call, which goes on at the backend, on a new connection.
+  /// Done once he is heard again; fails if that takes longer than [within],
+  /// or if the backend can't be reached.
+  Future<void> comeBack(String token, {required Duration within}) async {
+    _letGo();
+    final socket = await _open(
+      {'resume': _line!, 'away': '${quietFor.inMilliseconds / 1000}'},
+      token,
+      within,
+    );
+    final heard = _hearsAgain = Completer<void>();
+    _listen(socket);
+    await heard.future.timeout(within);
+  }
+
+  /// Lets the old connection go, whatever state it is in: nothing it still
+  /// says counts.
+  void _letGo() {
+    _socket?.close().ignore();
+    _socket = null;
+  }
+
+  Future<WebSocket> _open(
+    Map<String, String> query,
+    String token,
+    Duration within,
+  ) async {
     final http = HttpClient()..connectionTimeout = connectTimeout;
     final WebSocket socket;
     try {
       socket = await WebSocket.connect(
-        uri.toString(),
+        uri
+            .replace(
+              queryParameters: {
+                ...uri.queryParameters,
+                'can_resume': '1',
+                ...query,
+              },
+            )
+            .toString(),
         headers: {'Authorization': 'Bearer $token'},
         customClient: http,
-      ).timeout(answerWithin);
+      ).timeout(within);
     } catch (_) {
       http.close(force: true); // an answer that comes later opens nothing
       rethrow;
     }
     if (_over) {
       // Hung up while the backend was still answering: no call goes on there.
+      socket.add(jsonEncode(const {'type': 'session.close'}));
       await socket.close();
       throw const SocketException('hung up while connecting');
     }
+    return socket;
+  }
+
+  void _listen(WebSocket socket) {
     socket.pingInterval = const Duration(seconds: 20);
     _socket = socket;
+    bool current() => identical(_socket, socket);
     socket.listen(
-      _onMessage,
-      onError: (Object e) => _tell(LiveError('socket', '$e')),
-      onDone: () => _tell(
-        LiveClosed(
-          socket.closeReason?.isNotEmpty == true
-              ? socket.closeReason!
-              : 'connection closed (${socket.closeCode ?? '-'})',
-        ),
-      ),
+      (raw) {
+        if (current()) _onMessage(raw);
+      },
+      onError: (Object e) {
+        if (current()) _tell(LiveError('socket', '$e'));
+      },
+      onDone: () {
+        if (current()) _onDone(socket);
+      },
       cancelOnError: false,
     );
+  }
+
+  void _onDone(WebSocket socket) {
+    final reason = socket.closeReason?.isNotEmpty == true
+        ? socket.closeReason!
+        : 'connection closed (${socket.closeCode ?? '-'})';
+    if (_hearsAgain case final heard? when !heard.isCompleted) {
+      return heard.completeError(SocketException(reason));
+    }
+    // The backend closes a call that is over normally; anything else is the
+    // connection's own end.
+    final over = socket.closeCode == WebSocketStatus.normalClosure;
+    _tell(over || !canComeBack ? LiveClosed(reason) : LiveLost(reason));
   }
 
   /// Streams mic PCM16 (even byte length) continuously, paced in real time.
@@ -258,6 +344,8 @@ class GptLiveClient {
 
   void _onMessage(dynamic raw) {
     if (raw is! String) return;
+    _heardAt = DateTime.now();
+    if (_hearsAgain case final heard? when !heard.isCompleted) heard.complete();
     final Map<String, dynamic> e;
     try {
       e = jsonDecode(raw) as Map<String, dynamic>;
@@ -308,6 +396,13 @@ class GptLiveClient {
         );
       case 'session.closed':
         _tell(LiveClosed('${e['reason'] ?? 'closed'}'));
+      case 'call.line':
+        _line = e['id'] as String?;
+        waits = Duration(
+          milliseconds: ((e['within'] as num? ?? 0) * 1000).round(),
+        );
+      case 'call.alive':
+        break;
       case 'call.limits':
         _tell(
           LiveLimits(
