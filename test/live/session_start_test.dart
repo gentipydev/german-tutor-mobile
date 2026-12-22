@@ -383,4 +383,26 @@ void main() {
       s.dispose();
     });
   });
+
+  test('a word the backend found in the call is passed on', () async {
+    final s = session();
+    addTearDown(s.dispose);
+    final words = <String>[];
+    s.words.listen((w) => words.add('${w.full}: ${w.gloss}'));
+    await s.start();
+    final backend = GptLiveClient(token: 't');
+    backend.events.listen(client.emit);
+    backend
+      ..debugReceive(
+        '{"type":"tutor.word","lemma":"Brötchen","article":"das",'
+        '"gloss":"bread roll","source":"taught"}',
+      )
+      ..debugReceive(
+        '{"type":"tutor.word","lemma":"bezahlen","article":null,'
+        '"gloss":null,"source":"saved"}',
+      )
+      ..debugReceive('{"type":"tutor.word","lemma":""}');
+    await wait(20);
+    expect(words, ['das Brötchen: bread roll', 'bezahlen: null']);
+  });
 }
