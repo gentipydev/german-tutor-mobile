@@ -58,16 +58,17 @@ class LearnerRepository {
   void attach(Outbox outbox) {
     outbox.onSent[OpKind.mePatch] = (settled) async {
       final owner = settled.op.owner;
-      // No longer waiting: from here the answer shows it.
+      final answer = settled.answer;
+      if (answer != null && answer.isNotEmpty) {
+        await _data.docsFor(owner)?.write(meKey, answer);
+      }
+      // No longer waiting: from here the answer shows it. (Only now that it
+      // is kept: until then the phone would show what was before the change.)
       if (_for == owner) {
         _pending = [
           for (final p in _pending)
             if (p.$1 != settled.op.id) p,
         ];
-      }
-      final answer = settled.answer;
-      if (answer != null && answer.isNotEmpty) {
-        await _data.docsFor(owner)?.write(meKey, answer);
       }
       _changed();
     };

@@ -65,6 +65,28 @@ void main() {
     fail('changes still waiting');
   }
 
+  test('a change once shown never shows undone, not even while the '
+      'backend\'s answer is being kept', () async {
+    final learners = start();
+    await learners.me();
+    final shown = <Object?>[];
+    var going = true;
+    final saved = learners
+        .saveSetting(Setting.address.patch('du'))
+        .whenComplete(() => going = false);
+    while (going) {
+      // Between any two steps of it, not only once it rests.
+      for (var i = 0; i < 100; i++) {
+        await null;
+        shown.add(learners.keptSettings![Setting.address]);
+      }
+      await Future<void>.delayed(Duration.zero);
+    }
+    await saved;
+    expect(shown.last, 'du');
+    expect(shown.skipWhile((a) => a == 'sie'), everyElement('du'));
+  });
+
   test('reads the backend in one start-up call and keeps it', () async {
     expect((await start().readSettings())[Setting.address], 'sie');
     expect(backend.calls, ['GET /v1/bootstrap']);

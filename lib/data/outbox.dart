@@ -173,7 +173,7 @@ class Outbox {
             path: path,
             body: jsonEncode(body),
             idemKey: _uuid(),
-            editedAt: _api.serverNow(),
+            editedAt: _editedNow(),
             createdAt: now,
             nextAt: now,
           ),
@@ -196,6 +196,20 @@ class Outbox {
     }
     kick();
     return Queued(id, first.future);
+  }
+
+  DateTime? _lastEdit;
+
+  /// When a change made now was made, by the server's clock; never before the
+  /// change before it. (An answer tells that clock in whole seconds, so it
+  /// can seem to go back by up to one, and of two quick changes the backend
+  /// would keep the first.)
+  DateTime _editedNow() {
+    final now = _api.serverNow();
+    final last = _lastEdit;
+    return _lastEdit = last == null || now.isAfter(last)
+        ? now
+        : last.add(const Duration(milliseconds: 1));
   }
 
   /// Looks at the queue now (a new change, the app back in the foreground).

@@ -72,6 +72,30 @@ void main() {
     await box.close();
   });
 
+  test('of two quick changes the later one counts, though the clock an answer '
+      'tells is up to a second behind', () async {
+    // (`Date` has whole seconds: from 10:00:00.900 on, it says 10:00:00.)
+    now = DateTime.utc(2026, 12, 16, 10, 0, 0, 900);
+    final api = backend.api(clock: () => now);
+    final box = outbox(api: api)..start('mia');
+    Future<void> set(String pace) async => (await patch(box, {
+      'preferences': {'speaking_pace': pace},
+    })).sent;
+    await set('slow');
+    api.serverOffset = const Duration(milliseconds: -900);
+    now = now.add(const Duration(milliseconds: 400));
+    await set('natural');
+    final times = [
+      for (final r in backend.requests) DateTime.parse(r.headers['Edited-At']!),
+    ];
+    expect(times.last.isBefore(times.first), isFalse, reason: '$times');
+    expect(
+      (backend.me['mia']!['preferences'] as Map)['speaking_pace'],
+      'natural',
+    );
+    await box.close();
+  });
+
   test('offline, it waits, and goes once the backend is back', () async {
     backend.reachable = false;
     final box = outbox()..start('mia');
