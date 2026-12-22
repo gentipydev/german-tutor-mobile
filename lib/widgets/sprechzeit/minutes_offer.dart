@@ -6,27 +6,27 @@ import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../spoken_language.dart';
 
-/// How far the day's minutes have gone, as the headline says it.
+/// How far the learner's minutes have gone, as the headline says it.
 enum MinutesState {
-  /// None used today: "jeden Tag neu".
+  /// None used: "jede Woche neu".
   fresh,
 
-  /// Some used: "für heute · morgen wieder 10".
+  /// Some used: "diese Woche · ab Montag wieder 10".
   partly,
 
-  /// All used: the day's number in faint ink, "morgen wieder da".
+  /// All used: their whole number in faint ink, "am Montag wieder da".
   usedUp,
 }
 
-/// The day's minutes as the tutor page's offer (2026-12-18, "deine 10
+/// The learner's minutes as the tutor page's offer (2026-12-18, "deine 10
 /// Minuten"): a big number, "deine Minuten mit Emma" under it, and that they
-/// come back every day. It stands in the free space under the tutor's
+/// come back every week. It stands in the free space under the tutor's
 /// figure while no call runs, over the orb: the two are one offer, in one
 /// green, and the orb is its one button.
 ///
 /// The number rolls like an odometer when it changes (down after a call,
-/// up as a new day's minutes come in); with reduce motion it's simply there.
-/// Used up, it keeps the day's number, faint: they're back tomorrow. (The
+/// up as a new week's minutes come in); with reduce motion it's simply there.
+/// Used up, it keeps their whole number, faint: they're back on Monday. (The
 /// reminder is the page's, under the orb, where its small choices are.)
 ///
 /// Where there isn't room for it whole (a small screen, large text), it is
@@ -35,18 +35,20 @@ class MinutesOffer extends StatefulWidget {
   const MinutesOffer({
     super.key,
     required this.minutes,
-    required this.daily,
+    required this.total,
+    required this.period,
     required this.tutor,
     required this.state,
     this.help = false,
     this.rollTime,
   });
 
-  /// The number shown: what is left (the day's number when used up).
+  /// The number shown: what is left ([total] when used up).
   final int minutes;
 
-  /// The day's minutes (10).
-  final int daily;
+  /// All the minutes the learner has (10), and how often they come back.
+  final int total;
+  final MinutesPeriod period;
 
   /// The tutor's name.
   final String tutor;
@@ -68,20 +70,20 @@ class MinutesOffer extends StatefulWidget {
 
   /// The German that says it (also the screen readers' label).
   String get title =>
-      MinutesWords.title(state == MinutesState.usedUp ? daily : minutes, tutor);
+      MinutesWords.title(state == MinutesState.usedUp ? total : minutes, tutor);
   String get titleEn => MinutesWords.titleEn(
-    state == MinutesState.usedUp ? daily : minutes,
+    state == MinutesState.usedUp ? total : minutes,
     tutor,
   );
   String get sub => switch (state) {
-    MinutesState.fresh => MinutesWords.fresh,
-    MinutesState.partly => MinutesWords.forToday(daily),
-    MinutesState.usedUp => MinutesWords.back,
+    MinutesState.fresh => MinutesWords.fresh(period),
+    MinutesState.partly => MinutesWords.partly(period, total),
+    MinutesState.usedUp => MinutesWords.back(period),
   };
   String get subEn => switch (state) {
-    MinutesState.fresh => MinutesWords.freshEn,
-    MinutesState.partly => MinutesWords.forTodayEn(daily),
-    MinutesState.usedUp => MinutesWords.backEn,
+    MinutesState.fresh => MinutesWords.freshEn(period),
+    MinutesState.partly => MinutesWords.partlyEn(period, total),
+    MinutesState.usedUp => MinutesWords.backEn(period),
   };
 
   /// What a screen reader says for it, one label.

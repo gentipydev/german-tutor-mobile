@@ -156,19 +156,21 @@ void main() {
   });
 
   testWidgets('how the call ended stays on its card', (tester) async {
-    // Where the day's minutes are counted, the words under him make way for
-    // them after a while.
+    // Where the learner's minutes are counted, the words under him make way
+    // for them after a while.
     final page = await openTutorPage(
       tester,
       allowance: LiveAllowance(
         limited: true,
-        dailySeconds: 600,
-        usedSeconds: 300,
+        period: MinutesPeriod.week,
+        totalSeconds: 600,
         leftSeconds: 300,
         minCallSeconds: 45,
         missionSeconds: 240,
         freeSeconds: 600,
-        resetsAt: DateTime.now().add(const Duration(hours: 9)),
+        startsAt: DateTime.now().subtract(const Duration(days: 2)),
+        renewsAt: DateTime.now().add(const Duration(days: 5)),
+        todaySeconds: 300,
       ),
       onConversation: (id) async => talk(id),
     );

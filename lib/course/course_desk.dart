@@ -162,7 +162,7 @@ class CourseDesk {
       state?.days ?? const {},
       goalMinutes: learner.goalMinutes,
       now: now,
-      liveToday: allowance?.usedSeconds ?? 0,
+      liveToday: allowance?.liveOn(now) ?? 0,
     ),
     day: TodayProgress.dayOf(now),
   );

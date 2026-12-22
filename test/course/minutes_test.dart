@@ -21,17 +21,20 @@ import 'package:german_tutor_mobile/widgets/tutor_presence.dart';
 import '../screens/cheat_sheet_harness.dart'
     show FakeMic, FakeSession, SilentVoice, frames;
 
-/// The day's minutes as the backend says them: [left] of 600 seconds,
-/// back whole at [resets].
+/// A day's minutes, as a backend from before the week counts them (a week's:
+/// weekly_minutes_test.dart): [left] of 600 seconds, back whole at [resets].
+/// The recorded gift is a day's too.
 LiveAllowance day({int left = 600, DateTime? resets}) => LiveAllowance(
   limited: true,
-  dailySeconds: 600,
-  usedSeconds: 600 - left,
+  period: MinutesPeriod.day,
+  totalSeconds: 600,
   leftSeconds: left,
   minCallSeconds: 45,
   missionSeconds: 240,
   freeSeconds: 900,
-  resetsAt: (resets ?? DateTime.utc(2999)).toUtc(),
+  startsAt: DateTime.now().subtract(const Duration(hours: 1)).toUtc(),
+  renewsAt: (resets ?? DateTime.utc(2999)).toUtc(),
+  todaySeconds: 600 - left,
 );
 
 /// The tutor page, its minutes changeable ([minutes]).
@@ -130,14 +133,17 @@ void main() {
       expect(MinutesWords.title(10, 'Emma'), 'deine Minuten mit Emma');
       expect(MinutesWords.title(1, 'Emma'), 'deine Minute mit Emma');
       expect(MinutesWords.titleEn(10, 'Emma'), 'your minutes with Emma');
-      expect(MinutesWords.forToday(10), 'für heute · morgen wieder 10');
       expect(MinutesWords.clock(DateTime(2026, 12, 19, 7, 5)), '07:05');
       for (final words in [
-        MinutesWords.fresh,
-        MinutesWords.forToday(10),
-        MinutesWords.back,
+        for (final period in MinutesPeriod.values) ...[
+          MinutesWords.fresh(period),
+          MinutesWords.partly(period, 10),
+          MinutesWords.back(period),
+          MinutesWords.usedUp(period),
+          MinutesWords.reminding(period, 'Emma', DateTime(2026, 12, 28)),
+          MinutesWords.remindWhen(period),
+        ],
         MinutesWords.backBody(10),
-        LiveAllowance.usedUp,
       ]) {
         expect(words, isNot(matches(RegExp('gratis|kostenlos|Sprechzeit'))));
       }
@@ -206,7 +212,7 @@ void main() {
 
       final now = DateTime(2026, 12, 18, 15, 20);
       final used = day(left: 0, resets: DateTime(2026, 12, 19));
-      final at = await desk.usedUp(day: used, now: now, tutor: 'Emma');
+      final at = await desk.usedUp(minutes: used, now: now, tutor: 'Emma');
       expect(at, DateTime(2026, 12, 19, 15, 20));
       expect(phone.pending?.title, 'Emma');
       expect(
@@ -215,7 +221,7 @@ void main() {
       );
       // Seen used up again later that day: the same reminder stays.
       final later = await desk.usedUp(
-        day: used,
+        minutes: used,
         now: now.add(const Duration(hours: 3)),
         tutor: 'Emma',
       );
@@ -226,12 +232,12 @@ void main() {
       expect(phone.pending, isNull);
       expect(marks.reminderAt, isNull);
 
-      await desk.usedUp(day: used, now: now, tutor: 'Emma', help: true);
+      await desk.usedUp(minutes: used, now: now, tutor: 'Emma', help: true);
       expect(phone.pending?.body, contains("Your 10 minutes are back."));
       await desk.turnOff();
       expect(phone.pending, isNull);
       expect(desk.on, isFalse);
-      expect(await desk.usedUp(day: used, now: now, tutor: 'Emma'), isNull);
+      expect(await desk.usedUp(minutes: used, now: now, tutor: 'Emma'), isNull);
     });
   });
 
@@ -353,7 +359,7 @@ void main() {
       await frames(tester, 1200);
       expect(memory.marks.filledDay, TodayProgress.dayOf(DateTime.now()));
       expect(find.text('10'), findsOneWidget);
-      expect(memory.fillDueOn(DateTime.now()), isFalse);
+      expect(memory.fillDue(day(), DateTime.now()), isFalse);
     });
 
     testWidgets('after a call its last words rest, then the number rolls on '

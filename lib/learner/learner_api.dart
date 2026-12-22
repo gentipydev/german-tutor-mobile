@@ -14,6 +14,7 @@ import '../settings/learner_settings.dart';
 import '../settings/settings_store.dart';
 import '../tutors/tutor.dart';
 import 'learner_profile.dart';
+import 'phone_zone.dart';
 import 'voice_consent.dart';
 
 export '../data/api_client.dart' show ApiException, ApiFailure;
@@ -43,6 +44,7 @@ class LearnerApi implements SettingsSource, KeptSettings {
     ApiClient? api,
     this.data,
     String? Function()? userId,
+    this.zone = phoneZone,
   }) : api =
            api ??
            ApiClient(
@@ -64,6 +66,9 @@ class LearnerApi implements SettingsSource, KeptSettings {
 
   /// The signed-in learner's id, whose profile this is.
   final String? Function() _userId;
+
+  /// The phone's timezone ("Europe/Berlin"), null when it can't say.
+  final Future<String?> Function() zone;
 
   /// How long each call may take.
   final Duration timeout;
@@ -96,7 +101,7 @@ class LearnerApi implements SettingsSource, KeptSettings {
           data!
               .refresh(user)
               .then(
-                (_) {},
+                (me) => _tellZone(user, me),
                 onError: (Object e) {
                   debugPrint('LearnerApi: refreshing the profile failed: $e');
                 },
@@ -105,7 +110,26 @@ class LearnerApi implements SettingsSource, KeptSettings {
         return _status(kept);
       }
     }
-    return _status(await _read());
+    final me = await _read();
+    if (user != null) unawaited(_tellZone(user, me));
+    return _status(me);
+  }
+
+  /// Tells the backend the phone's timezone when the profile ([me]) has
+  /// another or none (2026-12-22): the learner's week, and their minutes,
+  /// begin on their own Monday. What is left is asked again then. Behind the
+  /// launch; never throws.
+  Future<void> _tellZone(String user, Map<String, dynamic>? me) async {
+    // (A backend that doesn't say one isn't told one.)
+    if (me == null || !me.containsKey('timezone')) return;
+    try {
+      final here = await zone();
+      if (here == null || here == me['timezone'] || _userId() != user) return;
+      await data!.change(user, {'timezone': here});
+      if (_userId() == user) await data!.refreshAllowance(user);
+    } catch (e) {
+      debugPrint('LearnerApi: the timezone wasn\'t saved: $e');
+    }
   }
 
   static ({
@@ -209,7 +233,7 @@ class LearnerApi implements SettingsSource, KeptSettings {
     return user == null ? null : data!.allowance(user);
   }
 
-  /// What the phone remembers of the learner's daily minutes (the gift
+  /// What the phone remembers of the learner's live minutes (the gift
   /// said, the day they lit up, the reminder); null while no one is signed
   /// in. Without the phone's store, this run's alone.
   MinutesMarks? get minutesMarks {
@@ -221,7 +245,7 @@ class LearnerApi implements SettingsSource, KeptSettings {
 
   final _memoryMarks = <String, MinutesMarks>{};
 
-  /// Asks the backend what is left of today (after each call); never throws.
+  /// Asks the backend what is left (after each call); never throws.
   Future<LiveAllowance?> refreshAllowance() async {
     final user = _user;
     return user == null ? null : data!.refreshAllowance(user);

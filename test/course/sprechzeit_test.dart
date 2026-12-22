@@ -234,7 +234,7 @@ void main() {
       expect(page.session.missions, [false]);
     });
 
-    testWidgets('what is left today is the offer under the tutor, not a '
+    testWidgets('what is left is the offer under the tutor, not a '
         'line under the orb', (tester) async {
       final left = LiveAllowance.fromJson(
         allowanceJson(resets: '2999-01-01T00:00:00Z'),
@@ -242,11 +242,11 @@ void main() {
       await openTutorPage(tester, allowance: left);
       expect(find.text('6'), findsOneWidget);
       expect(find.text('deine Minuten mit Nico'), findsOneWidget);
-      expect(find.text('für heute · morgen wieder 10'), findsOneWidget);
+      expect(find.text('diese Woche · ab Montag wieder 10'), findsOneWidget);
       expect(find.textContaining('Heute noch'), findsNothing);
     });
 
-    testWidgets('a day used up: no Sprechzeit, a quiet orb, back tomorrow', (
+    testWidgets('used up: no Sprechzeit, a quiet orb, back on Monday', (
       tester,
     ) async {
       final none = LiveAllowance.fromJson(
@@ -255,7 +255,7 @@ void main() {
       await openTutorPage(tester, allowance: none, offer: offer());
       expect(find.text('Sprechzeit: Beim Bäcker · 4 Min.'), findsNothing);
       expect(find.text('Frei sprechen'), findsNothing);
-      expect(find.text('morgen wieder da'), findsOneWidget);
+      expect(find.text('am Montag wieder da'), findsOneWidget);
       expect(tester.widget<TutorOrb>(orb).state, OrbState.resting);
     });
 
@@ -477,12 +477,12 @@ void main() {
       expect(find.textContaining('Live mit Nico'), findsOneWidget);
     });
 
-    testWidgets('a day used up, or no network: said calmly, not a button', (
+    testWidgets('minutes used up, or no network: said calmly, not a button', (
       tester,
     ) async {
       final none = LiveAllowance.fromJson(allowanceJson(used: 600, left: 0))!;
       var taps = await cards(tester, allowance: none);
-      expect(find.text(LiveAllowance.usedUp), findsOneWidget);
+      expect(find.text(none.usedUpLine), findsOneWidget);
       await tester.tap(find.text('Sprechzeit · 4 Min.'));
       expect(taps, isEmpty);
       taps = await cards(tester, offline: true);

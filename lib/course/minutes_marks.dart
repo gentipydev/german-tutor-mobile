@@ -1,16 +1,17 @@
+import 'allowance.dart';
 import 'today.dart';
 
-/// What this phone remembers of a learner's daily minutes (2026-12-18,
+/// What this phone remembers of a learner's minutes (2026-12-18,
 /// "deine 10 Minuten"), so each moment of the offer plays once: the tutor
-/// gives them in words the first time ([giftHeard]); a new day's minutes
-/// light up once that day ([filledDay]); and whether the learner asked to
+/// gives them in words the first time ([giftHeard]); a new week's minutes
+/// light up once ([filledDay]); and whether the learner asked to
 /// be told when they're back ([reminderOn]). The learner's own, kept on the
 /// phone (wiped with them), never sent.
 abstract interface class MinutesMarks {
   /// The tutor has said the gift line to this learner.
   bool get giftHeard;
 
-  /// The day ("2026-12-18") a day's minutes last lit up; null: never.
+  /// The day ("2026-12-18") new minutes last lit up; null: never.
   String? get filledDay;
 
   /// The learner asked for the reminder when the minutes are back.
@@ -70,10 +71,14 @@ class MinutesMemory {
   /// The minutes left as last shown in this run; null: not shown yet.
   int? shown;
 
-  /// Whether [now]'s day still wants its minutes to light up.
-  bool fillDueOn(DateTime now) => marks.filledDay != TodayProgress.dayOf(now);
+  /// Whether the [minutes] a learner has at [now] have yet to light up:
+  /// they came after the last ones that did.
+  bool fillDue(LiveAllowance minutes, DateTime now) {
+    final filled = marks.filledDay;
+    return filled == null || filled.compareTo(minutes.cameOn(now)) < 0;
+  }
 
-  /// [now]'s day has had its minutes light up.
+  /// The minutes there are at [now] have lit up.
   void filledOn(DateTime now) =>
       marks.markFilled(TodayProgress.dayOf(now)).ignore();
 }

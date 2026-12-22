@@ -91,7 +91,7 @@ class SettingsScreen extends StatefulWidget {
   final CheatSheetPrefs? cheatSheet;
   final CheatSheetSource? cheatSheetSource;
 
-  /// The reminder that the day's minutes are back (2026-12-18): on or off
+  /// The reminder that the learner's minutes are back (2026-12-18): on or off
   /// ("Erinnerung"); on asks the phone first. On the device. Null: no row
   /// (calls without limits).
   final ReminderDesk? reminder;
@@ -144,8 +144,6 @@ class SettingsScreen extends StatefulWidget {
   static const cheatSheetEn = 'Cheat sheet in a conversation';
   static const reminderLabel = 'Erinnerung an deine Minuten';
   static const reminderEn = 'A reminder when your minutes are back';
-  static const reminderOnHint = 'Am nächsten Tag, wenn sie wieder da sind';
-  static const reminderOnEn = 'The next day, when they are back';
   static const privacy = 'Datenschutz';
   static const privacyEn = 'Privacy';
   static const voiceLabel = 'Stimme an OpenAI';
@@ -1141,8 +1139,8 @@ class _SettingsScreenState extends State<SettingsScreen>
         SettingOption(
           text: SettingsScreen.on,
           hint: help
-              ? SettingsScreen.reminderOnEn
-              : SettingsScreen.reminderOnHint,
+              ? MinutesWords.remindWhenEn(desk.period)
+              : MinutesWords.remindWhen(desk.period),
           selected: now,
           onPressed: () => unawaited(_setReminder(desk, true, help)),
         ),

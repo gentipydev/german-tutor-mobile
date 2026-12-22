@@ -469,7 +469,7 @@ void main() {
         await shot(tester, 'offer');
       });
 
-      testWidgets('used up for today, $name', (tester) async {
+      testWidgets('used up, $name', (tester) async {
         await openStage(tester, allowance: minutes(used: 600, left: 0));
         await shot(tester, 'used_up');
       });
