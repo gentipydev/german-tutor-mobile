@@ -10,9 +10,11 @@ import '../course/allowance.dart';
 import '../course/course_desk.dart';
 import '../course/minutes_marks.dart';
 import '../course/minutes_reminder.dart';
+import '../course/tutor_calls.dart';
 import '../course/sprechzeit.dart';
 import '../course/today.dart';
 import '../live/expression_director.dart';
+import '../live/gpt_live_client.dart' show LiveTutorCall;
 import '../live/live_tutor_session.dart';
 import '../live/mic_access.dart';
 import '../notebook/notebook_models.dart';
@@ -154,8 +156,22 @@ class LiveTutorScreen extends StatefulWidget {
     this.titleOf,
     this.minutes,
     this.reminder,
+    this.calls,
+    this.tutorCall,
+    this.onTutorCallTaken,
     this.lineVoice,
   });
+
+  /// The next call the learner agrees on with the tutor in a conversation;
+  /// null: the tutor offers none.
+  final TutorCalls? calls;
+
+  /// The notification of that call was tapped: the conversation starts by
+  /// itself, whatever of this page shows. A new object for each tap.
+  final Object? tutorCall;
+
+  /// The page has taken [tutorCall] on.
+  final VoidCallback? onTutorCallTaken;
 
   /// Whether the learner lets their voice go to OpenAI (`VoiceConsent`), read
   /// each time a conversation is to start: without it a card asks them first
@@ -631,6 +647,11 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// When the reminder comes, once set in this run.
   DateTime? _remindAt;
 
+  /// A tapped call waits this long for the app to be all the way back.
+  static const _callPatience = 25;
+  static const _callAgain = Duration(milliseconds: 200);
+  Timer? _tutorCallTimer;
+
   // ---- The Spickzettel ---------------------------------------------------------
 
   /// What the Spickzettel holds in the call that is starting or running;
@@ -670,6 +691,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     super.initState();
     _session.topic = widget.topic;
     _session.mission = widget.mission && widget.topic != null;
+    if (widget.calls != null) _session.onTutorCall = _onTutorCall;
     _director.addListener(_onDirector);
     _session.addListener(_onSession);
     _lifecycle = AppLifecycleListener(
@@ -749,11 +771,14 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
         },
       );
     }
+    if (widget.tutorCall != null) _takeTutorCall();
     _syncInviting();
     // Used up, with the reminder on: it is set (once) for the day they're
     // back.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _syncReminder();
+      if (!mounted) return;
+      _syncReminder();
+      _syncCall();
     });
   }
 
@@ -762,11 +787,18 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     super.didUpdateWidget(oldWidget);
     // (A wish for the menu that comes once the page is in opens nothing.)
     if (widget.menuOnOpen && !oldWidget.menuOnOpen) widget.onMenuTaken?.call();
+    final tapped = widget.tutorCall;
+    if (tapped != null && !identical(tapped, oldWidget.tutorCall)) {
+      _takeTutorCall();
+    }
     if (widget.allowance != oldWidget.allowance) {
       // The minutes came, or changed (after a call): their moments.
       if (!_minutesDecided) _decideMinutes(inPortrait: _inHub, late: true);
       _maybeFill();
       _syncReminder();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _syncCall(); // (its toast can't come while building)
+      });
     }
   }
 
@@ -1016,7 +1048,10 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     if (minutes == null || memory == null) return;
     _minutesDecided = true;
     final now = DateTime.now();
-    if (widget.startOnOpen || widget.topic != null || minutes.usedUpAt(now)) {
+    if (widget.startOnOpen ||
+        widget.tutorCall != null ||
+        widget.topic != null ||
+        minutes.usedUpAt(now)) {
       return;
     }
     final script = _tutor.lines.minutes;
@@ -1245,6 +1280,125 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
               setState(() => _remindAt = at);
             }
           }),
+    );
+  }
+
+  // ---- The call agreed with the tutor --------------------------------------------
+
+  /// The learner and the tutor agreed on their next call, or cancelled it:
+  /// the phone sets it, and says so while they talk. It may not notify: then
+  /// it says where to allow that, because the tutor has promised.
+  Future<void> _onTutorCall(LiveTutorCall event) async {
+    final calls = widget.calls;
+    if (calls == null) return;
+    final at = event.at;
+    if (at == null) {
+      await calls.cancel();
+      _sayCall(CallWords.cancelled, CallWords.cancelledEn);
+      return;
+    }
+    final known = calls.pending(DateTime.now())?.at;
+    final set = await calls.agree(
+      AgreedCall(
+        at: at,
+        tutor: _tutor.name,
+        question: event.question,
+        questionEn: event.questionEn,
+      ),
+      help: widget.help,
+    );
+    // Its question came: nothing new for the learner.
+    if (event.question != null || !mounted) return;
+    if (!set) {
+      _sayCall(
+        MinutesWords.remindOff,
+        null,
+        message: MinutesWords.remindOffHow,
+        messageEn: MinutesWords.remindOffHowEn,
+      );
+    } else if (known == null || !known.isAtSameMomentAs(at)) {
+      final now = DateTime.now();
+      _sayCall(
+        CallWords.agreed(_tutor.name, at, now),
+        CallWords.agreedEn(_tutor.name, at, now),
+      );
+    }
+  }
+
+  void _sayCall(
+    String title,
+    String? titleEn, {
+    String? message,
+    String? messageEn,
+  }) {
+    if (!mounted) return;
+    final under = [
+      ?message,
+      if (widget.help) ?titleEn,
+      if (widget.help) ?messageEn,
+    ].join('\n');
+    _toast?.dismiss();
+    _toast = showToast(
+      context,
+      title: title,
+      message: under.isEmpty ? null : under,
+    );
+    setState(() {});
+  }
+
+  /// The minutes are used up before the agreed call: it moves to when they
+  /// are back.
+  Future<void> _syncCall() async {
+    final calls = widget.calls;
+    final minutes = _minutes;
+    if (calls == null || minutes == null || !_inviting) return;
+    final now = DateTime.now();
+    final moved = await calls.fit(minutes, now, help: widget.help);
+    if (moved == null) return;
+    _sayCall(
+      CallWords.moved,
+      null,
+      message: CallWords.movedTo(moved.tutor, moved.at, now),
+      messageEn: CallWords.movedToEn(moved.tutor, moved.at, now),
+    );
+  }
+
+  /// The agreed call's notification was tapped: the page clears itself (a
+  /// card, the menu), then the conversation starts, as from a tap on the orb.
+  /// Not with one running already, nor without minutes: the page says so.
+  void _takeTutorCall() {
+    widget.onTutorCallTaken?.call();
+    if (!_pagesOffered || _usedUp) return;
+    _menuTimer?.cancel();
+    _tutorCallTimer?.cancel();
+    var waited = 0;
+    void start() {
+      if (!mounted || !_inviting) return;
+      final app = WidgetsBinding.instance.lifecycleState;
+      final back = app == null || app == AppLifecycleState.resumed;
+      if (!back || _inHub) {
+        if (_inHub && _hubWanted) _closeHub();
+        if (++waited > _callPatience) return;
+        _tutorCallTimer = Timer(_callAgain, start);
+        return;
+      }
+      _letGo();
+      _freeNext = true;
+      _onOrb();
+    }
+
+    _tutorCallTimer = Timer(_carryTime, start);
+  }
+
+  /// The agreed call, said under the orb where nothing else is.
+  (String, String)? get _agreedLine {
+    if (widget.offer != null && !_usedUp) return null;
+    final now = DateTime.now();
+    final call = widget.calls?.pending(now);
+    if (call == null) return null;
+    return (
+      CallWords.agreed(call.tutor, call.at, now),
+      CallWords.agreedEn(call.tutor, call.at, now),
     );
   }
 
@@ -1657,6 +1811,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     _lit.value = 1;
     // A call with minutes to spend: the reminder isn't needed any more.
     if (!_usedUp) unawaited(widget.reminder?.callStarts());
+    if (!_usedUp) unawaited(widget.calls?.callStarts(DateTime.now()));
     final offer = widget.offer;
     if (_session.topic == null && offer != null && !_freeNext) {
       _session
@@ -2082,6 +2237,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// the minutes is the offer's, under the tutor, since 2026-12-18.)
   (String, String)? get _idleLine {
     if (_endLine case final line?) return line;
+    if (_agreedLine case final line?) return line;
     if (_reminding case final line?) return line;
     if (widget.offer case final offer? when !_usedUp) {
       return (offer.line, offer.lineEn);
@@ -2136,6 +2292,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     _drawn.dispose();
     _grow.dispose();
     _startTimer?.cancel();
+    _tutorCallTimer?.cancel();
     _menuTimer?.cancel();
     _carryTimer?.cancel();
     _comfortTimer?.cancel();

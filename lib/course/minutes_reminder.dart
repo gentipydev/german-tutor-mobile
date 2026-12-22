@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
@@ -30,7 +32,7 @@ abstract final class ReminderTime {
   }
 }
 
-/// What the reminder needs of the phone: to ask whether it may notify, to
+/// What a reminder needs of the phone: to ask whether it may notify, to
 /// set the one reminder, and to take it back.
 abstract interface class Reminders {
   /// Asks the system whether the app may notify (its own question, once);
@@ -48,17 +50,35 @@ abstract interface class Reminders {
   Future<void> cancel();
 }
 
+/// The notification of the call agreed with the tutor (`TutorCalls`): as a
+/// reminder, and a tap on it is heard.
+abstract interface class CallAlerts implements Reminders {
+  /// It was tapped while the app runs (also in the background).
+  Stream<void> get taps;
+
+  /// Whether a tap on it opened the app. True at most once.
+  Future<bool> openedBy();
+}
+
 /// [Reminders] as the phone's local notifications: one notification, set
 /// at an absolute time (in UTC, so no time zone data is needed), delivered
 /// roughly on time (Android's inexact alarms: no exact-alarm permission).
 class PhoneReminders implements Reminders {
-  PhoneReminders({FlutterLocalNotificationsPlugin? plugin})
-    : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
+  PhoneReminders() : this._(id, _channel);
 
-  final FlutterLocalNotificationsPlugin _plugin;
-  Future<bool>? _ready;
+  PhoneReminders._(this._id, this._details);
 
-  /// The reminder's id: there is only ever one.
+  /// The app has one plugin, set up once for all its notifications.
+  static final _plugin = FlutterLocalNotificationsPlugin();
+  static Future<bool>? _ready;
+
+  /// Which notification was tapped, by its id.
+  static final _tapped = StreamController<int>.broadcast();
+
+  final int _id;
+  final AndroidNotificationDetails _details;
+
+  /// The minutes' reminder: there is only ever one.
   static const id = 1018;
   static const _channel = AndroidNotificationDetails(
     'minutes_back',
@@ -83,6 +103,9 @@ class PhoneReminders implements Reminders {
             requestSoundPermission: false,
           ),
         ),
+        onDidReceiveNotificationResponse: (tap) {
+          if (tap.id case final id?) _tapped.add(id);
+        },
       );
       return true;
     } catch (e) {
@@ -124,11 +147,11 @@ class PhoneReminders implements Reminders {
     if (!await _init()) return;
     try {
       await _plugin.zonedSchedule(
-        id: id,
+        id: _id,
         scheduledDate: tz.TZDateTime.from(at.toUtc(), tz.UTC),
-        notificationDetails: const NotificationDetails(
-          android: _channel,
-          iOS: DarwinNotificationDetails(),
+        notificationDetails: NotificationDetails(
+          android: _details,
+          iOS: const DarwinNotificationDetails(),
         ),
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         title: title,
@@ -143,9 +166,46 @@ class PhoneReminders implements Reminders {
   Future<void> cancel() async {
     if (!await _init()) return;
     try {
-      await _plugin.cancel(id: id);
+      await _plugin.cancel(id: _id);
     } catch (e) {
       debugPrint('PhoneReminders: not taken back: $e');
+    }
+  }
+}
+
+/// [CallAlerts] as the phone's local notifications: a normal notification
+/// from the tutor, never made to look like a phone call.
+class PhoneCallAlerts extends PhoneReminders implements CallAlerts {
+  PhoneCallAlerts() : super._(id, _channel);
+
+  static const id = 1019;
+  static const _channel = AndroidNotificationDetails(
+    'tutor_call',
+    'Verabredete Gespräche',
+    channelDescription:
+        'Wenn ein Gespräch beginnt, das du mit deinem Tutor verabredet hast.',
+    importance: Importance.high,
+    priority: Priority.high,
+  );
+
+  static bool _openingTold = false;
+
+  @override
+  Stream<void> get taps =>
+      PhoneReminders._tapped.stream.where((tapped) => tapped == id);
+
+  @override
+  Future<bool> openedBy() async {
+    if (_openingTold || !await _init()) return false;
+    _openingTold = true;
+    try {
+      final how = await PhoneReminders._plugin
+          .getNotificationAppLaunchDetails();
+      return (how?.didNotificationLaunchApp ?? false) &&
+          how?.notificationResponse?.id == id;
+    } catch (e) {
+      debugPrint('PhoneCallAlerts: not known what opened the app: $e');
+      return false;
     }
   }
 }
@@ -173,6 +233,24 @@ class MemoryReminders implements Reminders {
 
   @override
   Future<void> cancel() async => pending = null;
+}
+
+/// [CallAlerts] for tests: a tap is an event on [tapped].
+class MemoryCallAlerts extends MemoryReminders implements CallAlerts {
+  MemoryCallAlerts({super.allowed, this.opened = false});
+
+  final tapped = StreamController<void>.broadcast();
+  bool opened;
+
+  @override
+  Stream<void> get taps => tapped.stream;
+
+  @override
+  Future<bool> openedBy() async {
+    final was = opened;
+    opened = false;
+    return was;
+  }
 }
 
 /// The reminder as the learner has it (2026-12-18): on or off (asked from

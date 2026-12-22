@@ -95,6 +95,15 @@ class LiveRefused extends LiveEvent {
   final LiveAllowance? allowance;
 }
 
+/// `tutor.call` (the backend's own): the learner and the tutor agreed on
+/// their next call ([at]; null: cancelled). It comes again with the question
+/// the tutor will open with, once that is written.
+class LiveTutorCall extends LiveEvent {
+  const LiveTutorCall(this.at, {this.question, this.questionEn});
+  final DateTime? at;
+  final String? question, questionEn;
+}
+
 /// `session.closed`, or the socket went away.
 class LiveClosed extends LiveEvent {
   const LiveClosed(this.reason);
@@ -133,6 +142,11 @@ class GptLiveClient {
   static Uri withMode(Uri uri, String? mode) => mode == null
       ? uri
       : uri.replace(queryParameters: {...uri.queryParameters, 'mode': mode});
+
+  /// [uri] saying that the app can set the tutor's next call
+  /// ([LiveTutorCall]): without it the tutor never offers one.
+  static Uri withCalls(Uri uri) =>
+      uri.replace(queryParameters: {...uri.queryParameters, 'can_call': '1'});
 
   /// [uri] asking for [tutor] by id (`?tutor=emma`): the backend then
   /// speaks with their voice and persona. Null asks for nobody.
@@ -462,6 +476,17 @@ class GptLiveClient {
       case 'call.end':
         _line = null;
         _tell(LiveCallEnd('${e['reason'] ?? 'limit'}'));
+      case 'tutor.call':
+        final at = e['at'];
+        final time = at == null ? null : DateTime.tryParse('$at');
+        if (at != null && time == null) return;
+        _events.add(
+          LiveTutorCall(
+            time,
+            question: e['question_de'] as String?,
+            questionEn: e['question_en'] as String?,
+          ),
+        );
       case 'call.refused':
         _line = null;
         _tell(

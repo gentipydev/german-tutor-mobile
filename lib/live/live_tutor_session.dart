@@ -179,6 +179,10 @@ class LiveTutorSession extends ChangeNotifier {
   /// takes it (once), with [topic].
   bool mission = false;
 
+  /// Hears of the next call the learner and the tutor agree on; null: the
+  /// app can't set one, and the tutor offers none.
+  void Function(LiveTutorCall call)? onTutorCall;
+
   /// The running call's limits, as the backend said them before anything
   /// else ([LiveLimits]); null for a call without limits (and before it
   /// said). Kept once it ends, for the recap.
@@ -412,6 +416,7 @@ class LiveTutorSession extends ChangeNotifier {
       mission = false;
       final client = _makeClient(token: token, tutor: tutor, topic: about);
       if (asMission) client.uri = GptLiveClient.withMode(client.uri, 'mission');
+      if (onTutorCall != null) client.uri = GptLiveClient.withCalls(client.uri);
       _client = client;
       _events = client.events.listen(_onEvent);
       await client.connect();
@@ -769,6 +774,8 @@ class LiveTutorSession extends ChangeNotifier {
         _ending = true;
         micLevel.value = 0;
         notifyListeners();
+      case LiveTutorCall():
+        onTutorCall?.call(e);
       case LiveRefused():
         refused = e;
         _ending = true;
