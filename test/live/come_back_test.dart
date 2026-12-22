@@ -318,6 +318,24 @@ void main() {
     s.dispose();
   });
 
+  test('an interruption only says so: the words are the backend\'s', () async {
+    backend.loud = true;
+    final s = await calling();
+    await until(() => s.tutorSpeaking);
+    await s.interrupt();
+    await until(() => backend.said(0, 'call.interrupt'));
+    // Nothing the app sends can steer him: a changed app could, too.
+    for (final event in backend.heard[0]) {
+      expect(event['type'], isNot('session.instructions.append'));
+      expect(event.keys, isNot(contains('content')));
+    }
+    final said = backend.heard[0].firstWhere(
+      (e) => e['type'] == 'call.interrupt',
+    );
+    expect(said.keys, everyElement(isIn(['type', 'event_id'])));
+    s.dispose();
+  });
+
   test('a connection that goes quiet is as good as gone', () async {
     final s = await calling();
     net.hold();

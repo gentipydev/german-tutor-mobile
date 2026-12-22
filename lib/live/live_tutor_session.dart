@@ -560,9 +560,7 @@ class LiveTutorSession extends ChangeNotifier {
     _dropOutput = true;
     await _playback?.flush();
     _afterFlush();
-    _client?.appendInstructions(
-      'The learner interrupted you. Stop talking now and listen.',
-    );
+    _client?.interrupt();
     // Accept his audio again shortly; by then he has stopped.
     Timer(const Duration(milliseconds: 1200), () => _dropOutput = false);
   }

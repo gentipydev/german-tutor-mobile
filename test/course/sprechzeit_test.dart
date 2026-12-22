@@ -47,7 +47,7 @@ class _Client extends GptLiveClient {
   @override
   void setMuted(bool muted) {}
   @override
-  void appendInstructions(String content, {String? delegationId}) {}
+  void interrupt() {}
   @override
   Future<void> dispose() async => _events.close();
 

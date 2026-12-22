@@ -302,12 +302,9 @@ class GptLiveClient {
     'type': muted ? 'session.input_audio.mute' : 'session.input_audio.unmute',
   });
 
-  /// Steers the conversation mid-session; it can also interrupt his speech.
-  void appendInstructions(String content, {String? delegationId}) => _send({
-    'type': 'session.instructions.append',
-    'delegation_id': delegationId,
-    'content': content,
-  });
+  /// The learner interrupted him. What he is told then is the backend's:
+  /// nothing the app sends steers the conversation.
+  void interrupt() => _send({'type': 'call.interrupt'});
 
   Future<void> close() async {
     final socket = _socket;
