@@ -434,7 +434,7 @@ void main() {
             'explanations_in': 'tr',
             'explanation_amount': 'often',
             'corrections': 'light',
-            'voice_consent': {'given': true, 'version': 1},
+            'voice_consent': {'given': true, 'version': 2},
           },
           topics: ['music', 'gardening'],
           dailyGoal: 25,
@@ -492,7 +492,7 @@ void main() {
         expect(_value(tester, row), choice);
         expect(page.backend.patches.last, {
           'preferences': {
-            'voice_consent': {'given': given, 'version': 1},
+            'voice_consent': {'given': given, 'version': 2},
           },
         });
       }
