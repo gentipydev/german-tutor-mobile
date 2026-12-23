@@ -18,6 +18,7 @@ import '../widgets/grammar/change_view.dart';
 import '../widgets/grammar/endings_view.dart';
 import '../widgets/grammar/grammar_card_view.dart';
 import '../widgets/grammar/grammar_example_view.dart';
+import '../widgets/grammar/place_view.dart';
 import '../widgets/grammar/sort_view.dart';
 import '../widgets/grammar/stage/rule_scene_view.dart';
 import '../widgets/topics/argue_view.dart';
@@ -227,6 +228,15 @@ abstract final class PieceViews {
       rule: s.rule,
       onAnswer: (right) => s.onAnswer(0, right),
     ),
+    'grammar.place@1': (s) => PlaceStepView(
+      step: s.step as PlaceStep,
+      help: s.help,
+      seed: s.seed,
+      cues: s.cues,
+      rule: s.rule,
+      explains: s.explains,
+      onAnswer: (right) => s.onAnswer(0, right),
+    ),
   });
 
   /// The page of [scene]'s step: its type's builder.
@@ -272,6 +282,7 @@ abstract final class PieceViews {
       'grammar.sort@1',
       'grammar.endings@1',
       'grammar.change@1',
+      'grammar.place@1',
     ])
       name: all[name]!,
   });

@@ -12,6 +12,7 @@ import 'package:german_tutor_mobile/screens/topics_screen.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/topics/topic_store.dart';
 import 'package:german_tutor_mobile/widgets/continue_button.dart';
+import 'package:german_tutor_mobile/widgets/grammar/place_play_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/sort_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/task_views.dart';
 import 'package:german_tutor_mobile/widgets/progress_dot.dart';
@@ -302,6 +303,11 @@ Future<List<Object>> playAsks(
       .lastOrNull;
   final asked = <Object>[];
   await frames(tester, 1200);
+  // (Wohin oder wo? has its picture to play with first: nothing is asked there.)
+  if (find.byType(PlacePlayView).evaluate().isNotEmpty) {
+    await _tap(tester, find.text('Weiter'));
+    await frames(tester, 1200);
+  }
   while (shown() != null) {
     final now = shown()!;
     expect(asked, isNot(contains(same(now))), reason: 'each once');
@@ -482,6 +488,16 @@ Future<void> answer(
     case ChangeStep(:final tap, :final from):
       final id = wrong ? from.words.firstWhere((w) => w.id != tap).id : tap;
       await _tap(tester, find.byKey(ValueKey('change-$id')));
+      await frames(tester, 900);
+    // (Wohin oder wo?, 2026-12-23: a picture to pick, or a word.)
+    case PlaceStep(:final answer, :final gap, :final picture):
+      final pick = wrong ? answer.other : answer;
+      await _tap(
+        tester,
+        picture
+            ? find.byKey(ValueKey('place-${pick.name}'))
+            : cardOf(gap.pillOf(pick)),
+      );
       await frames(tester, 900);
     case ArgueStep(:final sides, :final points):
       String de(String id) => points.firstWhere((p) => p.id == id).de;

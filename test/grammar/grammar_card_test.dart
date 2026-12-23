@@ -102,7 +102,8 @@ void main() {
         expect(card.scene!.frames.any((f) => f.show != null), isTrue);
         expect(card.pieces.first.type, 'grammar.scene');
       }
-      expect(stages.cards.expand((c) => c.practice), hasLength(12));
+      // (The catalog's sample delivery: at least one of every kind.)
+      expect(stages.cards.expand((c) => c.practice), hasLength(14));
       expect(
         stages.cards.expand((c) => c.practice).every((i) => i.step != null),
         isTrue,

@@ -27,6 +27,7 @@ import '../topics/topic_card.dart';
 import '../topics/topic_parts.dart';
 import 'answer_parts.dart';
 import 'grammar_example_view.dart';
+import 'place_play_view.dart';
 import 'practice_ring.dart';
 import 'read_aloud_switch.dart';
 import 'round_end.dart';
@@ -34,7 +35,7 @@ import 'showcase_foot.dart';
 import 'stage/rule_scene_view.dart' show ShowcaseController;
 import 'task_views.dart';
 
-enum _Phase { rule, exercises, done }
+enum _Phase { rule, play, exercises, done }
 
 /// One exercise of a round: a step to pick or build, or a task to write or say;
 /// what the learner's marks know it by (null: one of the card's own, from a set
@@ -115,6 +116,10 @@ class _Round {
 /// At A0 to A2 a rule that goes well is asked in harder and harder ways
 /// ([RuleStage]): picked, built, written, said aloud; the end of a round says
 /// what comes next time.
+///
+/// Where the learner's practice has a Wohin oder wo? ([PlaceStep]), its picture
+/// is there to play with before the first round of a visit ([PlacePlayView]):
+/// a page of its own, none of the round's six.
 ///
 /// A card from a set without scene or practice (an older backend's) shows the
 /// rule in words and its two examples, and asks its three or four exercises.
@@ -258,14 +263,34 @@ class _GrammarCardViewState extends State<GrammarCardView>
 
   /// Back from the exercises leads to the rule first.
   bool _back() {
-    if (_phase != _Phase.exercises || !widget.cues.active) return false;
+    if (!const {_Phase.exercises, _Phase.play}.contains(_phase) ||
+        !widget.cues.active) {
+      return false;
+    }
     setState(() => _phase = _Phase.rule);
     return true;
   }
 
+  /// The picture to play with: the first Wohin oder wo? of the learner's
+  /// practice; null: it has none.
+  late final PlaceStep? _toPlay = PracticeRound.poolOf(
+    widget.card.practice,
+    _level,
+  ).map((item) => item.step).whereType<PlaceStep>().firstOrNull;
+
+  /// It was there in this visit.
+  bool _played = false, _playEntered = false;
+
   void _practise() {
     _showcase.leave();
-    setState(_draw);
+    setState(() {
+      if (_go == 0 && !_played && _toPlay != null) {
+        _played = true;
+        _phase = _Phase.play;
+      } else {
+        _draw();
+      }
+    });
   }
 
   /// A new round.
@@ -362,6 +387,10 @@ class _GrammarCardViewState extends State<GrammarCardView>
       _Phase.rule => KeyedSubtree(
         key: const ValueKey('rule'),
         child: _rule(context),
+      ),
+      _Phase.play => KeyedSubtree(
+        key: const ValueKey('play'),
+        child: _play(context, _toPlay!),
       ),
       _Phase.exercises || _Phase.done => KeyedSubtree(
         key: ValueKey('round $_go'),
@@ -585,6 +614,40 @@ class _GrammarCardViewState extends State<GrammarCardView>
         ),
     ];
   }
+
+  // ---- The picture to play with ------------------------------------------------------
+
+  /// Under the rule's title, as a round's pages are; "Weiter" begins the round.
+  Widget _play(BuildContext context, PlaceStep step) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
+        child: GermanText(
+          widget.card.titleDe,
+          maxLines: 1,
+          style: context.text.labelMedium!.copyWith(
+            color: context.colors.onSurfaceVariant,
+          ),
+        ),
+      ),
+      Expanded(
+        child: PlacePlayView(
+          step: step,
+          help: widget.help,
+          rule: widget.card.key,
+          cues: StepCues(
+            active: widget.cues.active && _phase == _Phase.play,
+            entered: _playEntered,
+            onEntered: () => _playEntered = true,
+            onNext: () {
+              if (_phase == _Phase.play) setState(_draw);
+            },
+          ),
+        ),
+      ),
+    ],
+  );
 
   // ---- The exercises ---------------------------------------------------------------
 

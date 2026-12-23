@@ -84,6 +84,8 @@ const kinds = [
   Kind('rail', rule: 'word_order.verb_final', step: _rail, rail: true),
   Kind('parts', rule: 'plural.noun', step: _parts, parts: true),
   Kind('parts_two', rule: 'tense.participle', step: _partsTwo, parts: true),
+  Kind('place', rule: 'case.two_way_preposition', step: _place),
+  Kind('place_word', rule: 'case.two_way_preposition', step: _placeWord),
 ];
 
 /// The phones, text sizes and themes every kind has to stand on.
@@ -467,6 +469,73 @@ const _partsTwo = {
     'de': 'einkaufen: ge- steht in der Mitte.',
     'en': 'einkaufen: ge- goes in the middle.',
   },
+};
+const _place = {
+  'type': 'grammar.place',
+  'thing': 'mouse',
+  'place': 'table',
+  'relation': 'unter',
+  'into': {
+    'de': 'Die Maus läuft unter den Tisch.',
+    'en': 'The mouse runs under the table.',
+    'show': {
+      'sign': 'link',
+      'words': [
+        {'at': 3, 'word': 'unter'},
+        {'at': 4, 'word': 'de[n]'},
+      ],
+      'de': 'Wohin? Akkusativ: den Tisch',
+      'en': 'Where to? Accusative: den Tisch',
+    },
+  },
+  'inside': {
+    'de': 'Die Maus läuft unter dem Tisch.',
+    'en': 'The mouse is running around under the table.',
+    'show': {
+      'sign': 'link',
+      'words': [
+        {'at': 3, 'word': 'unter'},
+        {'at': 4, 'word': 'de[m]'},
+      ],
+      'de': 'Wo? Dativ: dem Tisch',
+      'en': 'Where? Dative: dem Tisch',
+    },
+  },
+  'ask': 'picture',
+  'answer': 'inside',
+};
+const _placeWord = {
+  'type': 'grammar.place',
+  'thing': 'cat',
+  'place': 'garden',
+  'relation': 'in',
+  'into': {
+    'de': 'Die Katze läuft in den Garten.',
+    'en': 'The cat runs into the garden.',
+    'show': {
+      'sign': 'link',
+      'words': [
+        {'at': 3, 'word': 'in'},
+        {'at': 4, 'word': 'de[n]'},
+      ],
+      'de': 'Wohin? Akkusativ: den Garten',
+      'en': 'Where to? Accusative: den Garten',
+    },
+  },
+  'inside': {
+    'de': 'Die Katze läuft im Garten.',
+    'en': 'The cat is running around in the garden.',
+    'show': {
+      'sign': 'light',
+      'words': [
+        {'at': 3, 'word': 'i[m]'},
+      ],
+      'de': 'Wo? Dativ: in dem Garten, im Garten',
+      'en': 'Where? Dative: in dem Garten, im Garten',
+    },
+  },
+  'ask': 'article',
+  'answer': 'into',
 };
 const _task = RuleTask(
   kind: TaskKind.word,

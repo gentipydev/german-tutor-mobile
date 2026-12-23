@@ -26,6 +26,7 @@ import 'package:german_tutor_mobile/review/review_scheduler.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/exercise/answer_pill.dart';
 import 'package:german_tutor_mobile/widgets/grammar/grammar_card_view.dart';
+import 'package:german_tutor_mobile/widgets/grammar/place_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/task_views.dart';
 import 'package:german_tutor_mobile/widgets/topics/choice_view.dart';
 import 'package:german_tutor_mobile/widgets/topics/single_step.dart';
@@ -92,7 +93,7 @@ Map<String, List<PracticeItem>> practiceAt(TopicLevel level) {
 /// No pill or card reaches over the edge of the page.
 void _inside(WidgetTester tester, String why) {
   final wide = tester.view.physicalSize.width / tester.view.devicePixelRatio;
-  for (final type in [AnswerPill, OptionCard]) {
+  for (final type in [AnswerPill, OptionCard, PlaceCard]) {
     for (final e in find.byType(type).evaluate()) {
       final box = e.renderObject! as RenderBox;
       final left = box.localToGlobal(Offset.zero).dx;
@@ -122,6 +123,7 @@ void deliveryTests(TopicLevel level) {
           BuildStep(:final show) ||
           ChoiceStep(:final show) => show,
           ChangeStep(:final to) => to.show,
+          PlaceStep(:final asked) => asked.show,
           _ => null,
         };
         expect(
@@ -131,6 +133,7 @@ void deliveryTests(TopicLevel level) {
             'build',
             'choice',
             'grammar.change',
+            'grammar.place',
           }.contains(item.kind),
           reason: item.info.id,
         );
@@ -399,6 +402,13 @@ Future<void> answerAtOnce(
       await tester.ensureVisible(word);
       await tester.tap(word);
       await tester.pump();
+    case PlaceStep(:final answer, :final gap, :final picture):
+      final pick = wrong ? answer.other : answer;
+      await tap(
+        picture
+            ? find.byKey(ValueKey('place-${pick.name}'))
+            : cardOf(gap.pillOf(pick)),
+      );
     default:
       fail('not an exercise of a card: $step');
   }

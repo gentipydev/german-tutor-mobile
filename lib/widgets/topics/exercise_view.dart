@@ -79,6 +79,14 @@ import 'word_drawings.dart';
 /// sentence is heard: its line plays by itself as the step is first shown,
 /// and the speaker on the paper ([HearButton]) plays it again as often as
 /// wanted, never at a cost.
+/// What a view that asks a gap of its own puts over the sentence, on its paper
+/// (Wohin oder wo?: the picture the word is for): how tall it is in a room,
+/// `width` wide, and itself.
+typedef ExerciseHead = ({
+  double Function(PageRoom room, double width) height,
+  WidgetBuilder build,
+});
+
 class ExerciseStepView extends StatefulWidget {
   const ExerciseStepView({
     super.key,
@@ -90,6 +98,7 @@ class ExerciseStepView extends StatefulWidget {
     this.tutor,
     this.rule,
     this.explains = true,
+    this.head,
   }) : assert(
          step is GapStep ||
              step is ArticleStep ||
@@ -121,6 +130,10 @@ class ExerciseStepView extends StatefulWidget {
   /// The learner is told why a wrong answer is wrong, and shown the forms of
   /// its word (A0 to A2).
   final bool explains;
+
+  /// Over the sentence, on its paper; null: only what its step brings (a
+  /// noun's drawing, a heard sentence's speaker).
+  final ExerciseHead? head;
 
   /// The three articles, in the order German grammar lists them.
   static const articles = ['der', 'die', 'das'];
@@ -496,7 +509,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
     _head = switch (widget.step) {
       ArticleStep() when _drawing != null => room.height < 400 ? 68 : 104,
       HearBuildStep() => 56,
-      _ => 0,
+      _ => widget.head?.height(room, inner).ceilToDouble() ?? 0,
     };
     final finished = _flow.layout([
       for (var i = 0; i < _slots; i++) _asked.words.elementAtOrNull(i),
@@ -1555,7 +1568,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
         ),
       ),
     ),
-    _ => null,
+    _ => widget.head?.build(context),
   };
 
   List<Widget> _over(BuildContext context, PageZones zones) {

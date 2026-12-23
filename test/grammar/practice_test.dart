@@ -36,6 +36,27 @@ Json _data(String type, int n) => switch (type) {
       for (var i = 0; i < 4; i++) {'de': 'w$n$i', 'column': i % 2},
     ],
   },
+  'grammar.place' => {
+    'thing': 'ball',
+    'place': 'table',
+    'relation': 'unter',
+    for (final (way, article) in const [('into', 'den'), ('inside', 'dem')])
+      way: {
+        'de': 'Ball $n rollt unter $article Tisch.',
+        'en': '$way $n',
+        'show': {
+          'sign': 'link',
+          'words': [
+            {'at': 3, 'word': 'unter'},
+            {'at': 4, 'word': article},
+          ],
+          'de': way == 'into' ? 'Akkusativ' : 'Dativ',
+          'en': '',
+        },
+      },
+    'ask': n.isEven ? 'picture' : 'article',
+    'answer': n % 3 == 0 ? 'into' : 'inside',
+  },
   'grammar.endings' => {
     'word': 'wort$n',
     'en': 'word',
@@ -246,6 +267,25 @@ void main() {
           expect(kinds[i], isNot(kinds[i - 1]), reason: '$kinds');
         }
       }
+    });
+
+    test('Wohin oder wo? is one of the longer kinds: one picture in a round, '
+        'and never a table to the round', () {
+      final all = _pool({..._rich, 'grammar.place': 3});
+      for (final item in all.where((i) => i.kind == 'grammar.place')) {
+        expect(item.step, isA<PlaceStep>());
+        expect(item.table, isFalse);
+        expect(item.answer, isNull);
+      }
+      var met = 0;
+      for (var seed = 0; seed < 60; seed++) {
+        final round = PracticeRound.draw(all, level: TopicLevel.a1, seed: seed);
+        expect(round, hasLength(6));
+        final places = round.where((i) => i.kind == 'grammar.place');
+        expect(places.length, lessThanOrEqualTo(1), reason: 'seed $seed');
+        met += places.length;
+      }
+      expect(met, greaterThan(10));
     });
 
     test('a rule without gaps gets its other kinds, each table once', () {

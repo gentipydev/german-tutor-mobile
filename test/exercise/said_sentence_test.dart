@@ -31,6 +31,8 @@ const says = {
   'rail': 'Er schläft, weil er krank ist.',
   'parts': 'Ich lese zwei Bücher.',
   'parts_two': 'Wir haben schon Brot eingekauft.',
+  'place': 'Die Maus läuft unter dem Tisch.',
+  'place_word': 'Die Katze läuft in den Garten.',
 };
 
 /// The kinds that say something.

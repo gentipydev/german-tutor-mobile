@@ -100,6 +100,11 @@ class RoundLine {
       en: to.en,
       show: to.show?.under(rule),
     ),
+    PlaceStep(:final asked) => RoundLine(
+      asked.de,
+      en: asked.en,
+      show: asked.show?.under(rule),
+    ),
     SortStep(:final columns, :final items, :final why) => RoundLine(
       [for (final c in columns) c.de].join(' · '),
       why: why,
