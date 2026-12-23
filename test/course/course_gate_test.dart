@@ -220,9 +220,8 @@ class _Talk extends LiveTutorSession {
   @override
   Future<void> start() async {
     starts++;
-    startedWith.add((topic, mission));
-    topic = null;
-    mission = false;
+    startedWith.add((request?.topic, request?.mission ?? false));
+    request = null;
   }
 }
 
@@ -1094,7 +1093,7 @@ void main() {
       await tester.tap(card);
       await _frames(tester, 2500);
       expect(find.byType(LiveTutorScreen), findsOneWidget);
-      expect(_tutorPage(tester).mission, isTrue);
+      expect(_tutorPage(tester).request?.mission, isTrue);
       expect(run.talks.last.startedWith, [('baecker', true)]);
       await tester.pump(const Duration(seconds: 3));
     });

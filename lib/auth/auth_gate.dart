@@ -32,6 +32,7 @@ import '../data/course_state_repository.dart';
 import '../grammar/grammar.dart';
 import '../learner/learner_api.dart';
 import '../learner/learner_profile.dart';
+import '../live/call_request.dart';
 import '../live/expression_director.dart';
 import '../live/live_tutor_session.dart';
 import '../live/mic_access.dart';
@@ -442,18 +443,15 @@ class _AuthGateState extends State<AuthGate> {
   /// mic is allowed now. Only for the switch that brings it about.
   bool _startOnOpen = false;
 
-  /// The topic the next conversation is about ("Diskutier es live" in
-  /// Themen), until a conversation has started with it.
-  String? _callTopic;
+  /// What the next conversation is, asked for on another page ("Diskutier es
+  /// live" in Themen, a unit's Sprechzeit, a feature's own), until a
+  /// conversation has started with it.
+  CallRequest? _call;
 
   /// The agreed call's notification was tapped: the tutor page starts the
   /// conversation, once it shows ([_answerTutor]).
   Object? _tutorCall;
   StreamSubscription<void>? _callTaps;
-
-  /// That conversation is the topic's Sprechzeit (the course): a role play
-  /// with one goal and a time limit.
-  bool _callMission = false;
 
   /// Probe shows: a unit's dialogue spoken with the tutor (the course).
   ProbeScript? _probe;
@@ -1027,8 +1025,7 @@ class _AuthGateState extends State<AuthGate> {
       _place = null;
       _probe = null;
       _sayAgain = null;
-      _callTopic = null;
-      _callMission = false;
+      _call = null;
       _tutorCall = Object();
     });
   }
@@ -1395,27 +1392,26 @@ class _AuthGateState extends State<AuthGate> {
   /// closed), and starts the usual conversation by itself, about [topic]
   /// (the backend adds one line about it to his instructions).
   void _discuss(Topic topic) {
-    if (!_topics || !mounted) return;
-    _sendKept();
-    _nico.handedOverPlace = null;
-    setState(() {
-      _topics = false;
-      _callTopic = topic.id;
-      _startOnOpen = true;
-    });
-    _endHandOver();
+    if (_topics) _talk(CallRequest(topic: topic.id));
   }
 
   /// "Sprechzeit · 4 Min." on a unit's Fertig (the course): as "Diskutier
   /// es live", but the call is the unit's Sprechzeit (`mode=mission`).
   void _sprechzeit(Topic topic) {
-    if (!_topics || !mounted) return;
+    if (_topics) _talk(CallRequest(topic: topic.id, mission: true));
+  }
+
+  /// A conversation asked for on a page without the tutor: that page leaves,
+  /// the tutor page comes with him on his stage (the menu closed), and starts
+  /// it by itself. Not while signing out, and only with a session.
+  void _talk(CallRequest request) {
+    if (_leaving || _auth.session == null || !mounted) return;
     _sendKept();
     _nico.handedOverPlace = null;
     setState(() {
       _topics = false;
-      _callTopic = topic.id;
-      _callMission = true;
+      _place = null;
+      _call = request;
       _startOnOpen = true;
     });
     _endHandOver();
@@ -1502,8 +1498,7 @@ class _AuthGateState extends State<AuthGate> {
     _topicsAt = null;
     _topicsShow = null;
     _todaySeen = null;
-    _callTopic = null;
-    _callMission = false;
+    _call = null;
     _probe = null;
     _dropCourseState();
     final store = _topicsStore;
@@ -1895,7 +1890,7 @@ class _AuthGateState extends State<AuthGate> {
               !_menuOpened &&
               !_startOnOpen &&
               _tutorCall == null &&
-              _callTopic == null;
+              _call == null;
           page = LiveTutorScreen(
             key: ValueKey('tutor-${_tutor.id}'),
             presence: _nico,
@@ -1920,13 +1915,9 @@ class _AuthGateState extends State<AuthGate> {
             voiceAllowed: () => _learners.voiceConsent?.allows ?? false,
             onVoiceAllowed: _voiceAllowed,
             startOnOpen: _startOnOpen,
-            topic: _callTopic,
-            mission: _callMission,
-            onTopicTaken: () {
-              _callTopic = null;
-              _callMission = false;
-            },
-            offer: course && !_startOnOpen && _callTopic == null
+            request: _call,
+            onRequestTaken: () => _call = null,
+            offer: course && !_startOnOpen && _call == null
                 ? _offerFor(user)
                 : null,
             allowance: _allowance,

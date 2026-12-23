@@ -9,6 +9,7 @@ import '../auth/auth_service.dart';
 import '../config/env.dart';
 import '../widgets/tutor_character.dart';
 import 'audio_route.dart';
+import 'call_request.dart';
 import 'expression_director.dart';
 import 'gpt_live_client.dart';
 import 'mic_gate.dart';
@@ -170,14 +171,15 @@ class LiveTutorSession extends ChangeNotifier {
   /// the voice is always theirs. Null leaves it to the learner's profile.
   final String? tutor;
 
-  /// The topic the next conversation is about: the learner comes from it in
-  /// Themen ("Diskutier es live"). The next [start] takes it (once).
-  String? topic;
+  /// What the next conversation is: about the topic the learner comes from in
+  /// Themen ("Diskutier es live"), its Sprechzeit, a feature's own. The next
+  /// [start] takes it (once); null: a free one.
+  CallRequest? request;
 
-  /// The next conversation is that topic's Sprechzeit (`?mode=mission`, the
-  /// course): a role play with one goal and a time limit. The next [start]
-  /// takes it (once), with [topic].
-  bool mission = false;
+  /// What this app can show in a call, by the feature's name, besides the next
+  /// call ([onTutorCall]): the tutor promises nothing that isn't here. A
+  /// feature adds its name once its part of the page is there.
+  static const shows = <String>{};
 
   /// Hears of the next call the learner and the tutor agree on; null: the
   /// app can't set one, and the tutor offers none.
@@ -425,12 +427,18 @@ class LiveTutorSession extends ChangeNotifier {
       _resetTimeline();
       _timingLog = Env.liveTimingLog;
 
-      final about = topic;
-      final asMission = mission && about != null;
-      topic = null;
-      mission = false;
-      final client = _makeClient(token: token, tutor: tutor, topic: about);
-      if (asMission) client.uri = GptLiveClient.withMode(client.uri, 'mission');
+      final asked = request;
+      request = null;
+      final client = _makeClient(
+        token: token,
+        tutor: tutor,
+        topic: asked?.topic,
+      );
+      client.uri = GptLiveClient.withRequest(
+        client.uri,
+        asked,
+        can: {...shows, if (onTutorCall != null) 'call'},
+      );
       if (onTutorCall != null) client.uri = GptLiveClient.withCalls(client.uri);
       _client = client;
       _events = client.events.listen(_onEvent);

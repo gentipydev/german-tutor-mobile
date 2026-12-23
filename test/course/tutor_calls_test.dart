@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/course/allowance.dart';
 import 'package:german_tutor_mobile/course/minutes_reminder.dart';
 import 'package:german_tutor_mobile/course/tutor_calls.dart';
+import 'package:german_tutor_mobile/live/call_request.dart';
 import 'package:german_tutor_mobile/live/gpt_live_client.dart';
 import 'package:german_tutor_mobile/live/live_tutor_session.dart';
 import 'package:german_tutor_mobile/live/mic_access.dart';
@@ -68,6 +69,7 @@ Future<_Page> _open(
   bool tapped = false,
   bool help = false,
   LiveAllowance? minutes,
+  CallRequest? request,
 }) async {
   final page = _Page()
     ..tapped.value = tapped ? Object() : null
@@ -93,6 +95,7 @@ Future<_Page> _open(
           calls: calls,
           allowance: page.minutes.value,
           tutorCall: page.tapped.value,
+          request: request,
           onTutorCallTaken: () => page.taken++,
           onSettings: () => true,
           session: (lipSync, director) =>
@@ -336,6 +339,19 @@ void main() {
       page.tapped.value = Object();
       await frames(tester, 3500);
       expect(page.session.starts, 1);
+    });
+
+    testWidgets('a tap starts the agreed call, not what was asked for before '
+        'and never begun', (tester) async {
+      final (calls, _) = _calls();
+      final page = await _open(
+        tester,
+        calls,
+        request: const CallRequest(play: 'exam', item: 'dtz.1'),
+      );
+      page.tapped.value = Object();
+      await frames(tester, 2500);
+      expect(page.session.requests, [null]);
     });
 
     testWidgets('a tap during a call changes nothing', (tester) async {

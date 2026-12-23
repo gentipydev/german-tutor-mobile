@@ -14,6 +14,7 @@ import '../course/tutor_calls.dart';
 import '../course/say_again.dart' show SayAgainRound;
 import '../course/sprechzeit.dart';
 import '../course/today.dart';
+import '../live/call_request.dart';
 import '../live/expression_director.dart';
 import '../live/gpt_live_client.dart' show LiveTutorCall;
 import '../live/live_tutor_session.dart';
@@ -134,8 +135,8 @@ class LiveTutorScreen extends StatefulWidget {
     this.voiceAllowed,
     this.onVoiceAllowed,
     this.startOnOpen = false,
-    this.topic,
-    this.onTopicTaken,
+    this.request,
+    this.onRequestTaken,
     this.help = false,
     this.today,
     this.moment,
@@ -145,7 +146,6 @@ class LiveTutorScreen extends StatefulWidget {
     this.onMenuTaken,
     this.cheatSheet,
     this.session,
-    this.mission = false,
     this.offer,
     this.allowance,
     this.missionSheet,
@@ -210,11 +210,6 @@ class LiveTutorScreen extends StatefulWidget {
 
   /// A topic's German title ("Beim Bäcker"), for the recap card.
   final String Function(String topic)? titleOf;
-
-  /// The conversation the page starts by itself ([startOnOpen], about
-  /// [topic]) is that unit's Sprechzeit (the course): a role play with one
-  /// goal and a time limit.
-  final bool mission;
 
   /// The course (A0–A2): the unit whose Sprechzeit is next, offered first on
   /// the orb stage ("Sprechzeit: Beim Bäcker · 4 Min."; a tap on the orb
@@ -328,12 +323,14 @@ class LiveTutorScreen extends StatefulWidget {
   /// the orb to talk, went to the mic page, and the mic is allowed now.
   final bool startOnOpen;
 
-  /// The topic the learner comes from in Themen ("Diskutier es live"): the
-  /// conversation the page starts by itself is about it ([startOnOpen]).
-  final String? topic;
+  /// What the conversation is that the learner asked for on the page they come
+  /// from: about a topic of Themen ("Diskutier es live"), a unit's Sprechzeit,
+  /// a feature's own. The page starts it by itself ([startOnOpen]), or else
+  /// with the next tap on the orb. Null: nothing was asked for.
+  final CallRequest? request;
 
-  /// That conversation has started with [topic]: it isn't the next one's.
-  final VoidCallback? onTopicTaken;
+  /// That conversation has started: [request] isn't the next one's.
+  final VoidCallback? onRequestTaken;
 
   /// The Spickzettel of a call: where its items come from, who it is for
   /// and what the device keeps about it (on or off). Null: none.
@@ -707,8 +704,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   @override
   void initState() {
     super.initState();
-    _session.topic = widget.topic;
-    _session.mission = widget.mission && widget.topic != null;
+    _session.request = widget.request;
     if (widget.calls != null) _session.onTutorCall = _onTutorCall;
     _director.addListener(_onDirector);
     _session.addListener(_onSession);
@@ -777,14 +773,14 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
           _autoStarted = true;
           _clearFailure();
           _ifVoiceAllowed(() {
-            if (widget.topic != null && widget.onMicNeeded != null) {
+            if (widget.request != null && widget.onMicNeeded != null) {
               // From Themen: the mic may not be allowed yet; the mic page
               // first, then.
               unawaited(_startIfMic());
               return;
             }
             _start();
-            _topicTaken();
+            _requestTaken();
           });
         },
       );
@@ -1092,7 +1088,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     final now = DateTime.now();
     if (widget.startOnOpen ||
         widget.tutorCall != null ||
-        widget.topic != null ||
+        widget.request != null ||
         minutes.usedUpAt(now)) {
       return;
     }
@@ -1425,6 +1421,8 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
         return;
       }
       _letGo();
+      // (Not what was asked for before, and left at the voice question.)
+      _session.request = null;
       _freeNext = true;
       _onOrb();
     }
@@ -1753,15 +1751,15 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     if (!mounted || !_inviting) return;
     if (permission == MicPermission.granted) {
       _start();
-      _topicTaken();
+      _requestTaken();
     } else {
       await _leaveFor(widget.onMicNeeded!);
     }
   }
 
-  /// A conversation started: the topic it came with is used.
-  void _topicTaken() {
-    if (widget.topic != null) widget.onTopicTaken?.call();
+  /// A conversation started: what was asked for is used.
+  void _requestTaken() {
+    if (widget.request != null) widget.onRequestTaken?.call();
   }
 
   /// Whether the topics', the notebook's and the settings' buttons show: no
@@ -1858,15 +1856,13 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     if (!_usedUp) unawaited(widget.reminder?.callStarts());
     if (!_usedUp) unawaited(widget.calls?.callStarts(DateTime.now()));
     final offer = widget.offer;
-    if (_session.topic == null && offer != null && !_freeNext) {
-      _session
-        ..topic = offer.topic.id
-        ..mission = true;
+    if (_session.request == null && offer != null && !_freeNext) {
+      _session.request = CallRequest(topic: offer.topic.id, mission: true);
     }
     _freeNext = false;
     _endLine = null;
     if (_recapFor != null) _closeRecap();
-    unawaited(_readSheet(_session.topic, mission: _session.mission));
+    unawaited(_readSheet(_session.request ?? const CallRequest()));
     _session.start();
   }
 
@@ -1880,8 +1876,9 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
 
   /// What the Spickzettel holds in the call that is starting, if it is on
   /// for this learner (their choice, else what the source says of them).
-  Future<void> _readSheet(String? topic, {bool mission = false}) async {
+  Future<void> _readSheet(CallRequest request) async {
     final call = ++_sheetCall;
+    final topic = request.topic;
     _plan = null;
     _sheet = false;
     final setup = widget.cheatSheet;
@@ -1896,12 +1893,12 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       if (setup.prefs.isOn(byDefault: setup.source.onByDefault(learner))) {
         plan = await setup.source.sheetFor(learner, topic: topic);
         // A Sprechzeit: the unit's three phrases first.
-        if (mission && topic != null && widget.missionSheet != null) {
+        if (request.mission && topic != null && widget.missionSheet != null) {
           plan = plan.withFirst(widget.missionSheet!(topic));
         }
         // A free conversation: the learner's own words and pattern, after
         // its first sentence.
-        if (topic == null) {
+        if (topic == null && request.play == null) {
           if (widget.personalSheet?.call() case final mine?
               when mine.isNotEmpty) {
             plan = plan.withOwn(mine);
@@ -2282,6 +2279,9 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// the minutes is the offer's, under the tutor, since 2026-12-18.)
   (String, String)? get _idleLine {
     if (_endLine case final line?) return line;
+    if (_session.request?.title case final title? when !_usedUp) {
+      return (title.de, title.en);
+    }
     if (_agreedLine case final line?) return line;
     if (_reminding case final line?) return line;
     if (widget.offer case final offer? when !_usedUp) {

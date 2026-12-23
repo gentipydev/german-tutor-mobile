@@ -16,6 +16,7 @@ import 'package:german_tutor_mobile/course/minutes_reminder.dart';
 import 'package:german_tutor_mobile/course/say_again.dart';
 import 'package:german_tutor_mobile/course/sprechzeit.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
+import 'package:german_tutor_mobile/live/call_request.dart';
 import 'package:german_tutor_mobile/live/expression_director.dart';
 import 'package:german_tutor_mobile/live/gpt_live_client.dart';
 import 'package:german_tutor_mobile/live/live_tutor_session.dart';
@@ -62,6 +63,9 @@ class FakeSession extends LiveTutorSession {
   final asked = <String>[];
   int get starts => asked.where((a) => a == 'start').length;
 
+  /// What was asked for with each start; null: nothing, a free conversation.
+  final requests = <CallRequest?>[];
+
   /// What each start was about; null: a free conversation.
   final topics = <String?>[];
 
@@ -78,10 +82,10 @@ class FakeSession extends LiveTutorSession {
   @override
   Future<void> start() async {
     asked.add('start');
-    topics.add(topic);
-    missions.add(mission);
-    topic = null;
-    mission = false;
+    requests.add(request);
+    topics.add(request?.topic);
+    missions.add(request?.mission ?? false);
+    request = null;
     status = LiveStatus.connecting;
     notifyListeners();
   }
@@ -206,6 +210,7 @@ Future<TutorPage> openTutorPage(
   bool reduceMotion = false,
   bool micPage = true,
   String? topic,
+  CallRequest? request,
   bool startOnOpen = false,
   bool withCheatSheet = true,
   CheatSheetSource source = const LevelCheatSheet(),
@@ -288,10 +293,13 @@ Future<TutorPage> openTutorPage(
           page.yeses++;
           page.voiceAllowed = true;
         },
-        onTopicTaken: onTopicTaken,
-        topic: topic,
+        onRequestTaken: onTopicTaken,
+        request:
+            request ??
+            (topic == null
+                ? null
+                : CallRequest(topic: topic, mission: mission)),
         startOnOpen: startOnOpen,
-        mission: mission,
         offer: offer,
         allowance: allowance,
         missionSheet: missionSheet,

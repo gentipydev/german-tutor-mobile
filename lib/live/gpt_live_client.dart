@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 
 import '../config/env.dart';
 import '../course/allowance.dart';
+import 'call_request.dart';
 
 /// Events from a GPT-Live session that the demo uses. Names and fields
 /// follow OpenAI's Live WebSocket guide (`wss://…/v1/live/sessions`).
@@ -170,9 +171,31 @@ class GptLiveClient {
       : uri.replace(queryParameters: {...uri.queryParameters, 'mode': mode});
 
   /// [uri] saying that the app can set the tutor's next call
-  /// ([LiveTutorCall]): without it the tutor never offers one.
+  /// ([LiveTutorCall]): without it the tutor never offers one. (How the first
+  /// app with it said so; a newer backend reads it in [withRequest]'s `can`.)
   static Uri withCalls(Uri uri) =>
       uri.replace(queryParameters: {...uri.queryParameters, 'can_call': '1'});
+
+  /// [uri] asking for [request], a conversation of the learner's choice; null:
+  /// a free one. [can]: what this app can show in a call, one name for each
+  /// thing (`?can=call,help`): the tutor promises nothing else. (A backend
+  /// that doesn't know one of these leaves it out.)
+  static Uri withRequest(
+    Uri uri,
+    CallRequest? request, {
+    Set<String> can = const {},
+  }) {
+    final asked = {
+      'topic': ?request?.topic,
+      if (request?.topic != null && request!.mission) 'mode': 'mission',
+      'play': ?request?.play,
+      if (request?.play != null) 'item': ?request?.item,
+      if (can.isNotEmpty) 'can': (can.toList()..sort()).join(','),
+    };
+    return asked.isEmpty
+        ? uri
+        : uri.replace(queryParameters: {...uri.queryParameters, ...asked});
+  }
 
   /// [uri] asking for [tutor] by id (`?tutor=emma`): the backend then
   /// speaks with their voice and persona. Null asks for nobody.

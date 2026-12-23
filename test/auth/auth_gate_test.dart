@@ -267,7 +267,7 @@ class _Talk extends LiveTutorSession {
   @override
   Future<void> start() async {
     starts++;
-    startedWith.add(topic);
+    startedWith.add(request?.topic);
   }
 
   /// A conversation that just ended.

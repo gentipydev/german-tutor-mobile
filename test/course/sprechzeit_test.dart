@@ -13,6 +13,7 @@ import 'package:german_tutor_mobile/cheatsheet/cheat_sheet_items.dart';
 import 'package:german_tutor_mobile/course/allowance.dart';
 import 'package:german_tutor_mobile/course/sprechzeit.dart';
 import 'package:german_tutor_mobile/course/station.dart';
+import 'package:german_tutor_mobile/live/call_request.dart';
 import 'package:german_tutor_mobile/live/expression_director.dart';
 import 'package:german_tutor_mobile/live/gpt_live_client.dart';
 import 'package:german_tutor_mobile/live/live_tutor_session.dart';
@@ -110,6 +111,41 @@ void main() {
       expect(uri.queryParameters, {'topic': 'baecker', 'mode': 'mission'});
       expect(GptLiveClient.withMode(uri, null), uri);
     });
+
+    test('any conversation asked for is in the address, and what this app can '
+        'show', () {
+      final bare = Uri.parse('ws://x/v1/live?tutor=emma');
+      Map<String, String> asked(CallRequest? request, [Set<String>? can]) =>
+          GptLiveClient.withRequest(
+            bare,
+            request,
+            can: can ?? const {},
+          ).queryParameters;
+      expect(GptLiveClient.withRequest(bare, null), bare);
+      expect(GptLiveClient.withRequest(bare, const CallRequest()), bare);
+      expect(asked(const CallRequest(topic: 'baecker')), {
+        'tutor': 'emma',
+        'topic': 'baecker',
+      });
+      expect(asked(const CallRequest(topic: 'baecker', mission: true)), {
+        'tutor': 'emma',
+        'topic': 'baecker',
+        'mode': 'mission',
+      });
+      expect(asked(const CallRequest(play: 'exam', item: 'dtz.1')), {
+        'tutor': 'emma',
+        'play': 'exam',
+        'item': 'dtz.1',
+      });
+      expect(asked(null, {'help', 'call'}), {
+        'tutor': 'emma',
+        'can': 'call,help',
+      });
+      // A Sprechzeit of nothing, one thing of nothing: a free conversation.
+      expect(asked(const CallRequest(mission: true, item: 'x')), {
+        'tutor': 'emma',
+      });
+    });
   });
 
   group('the conversation', () {
@@ -134,11 +170,23 @@ void main() {
 
     test('a mission is asked for once, with its topic', () async {
       final s = session()
-        ..topic = 'baecker'
-        ..mission = true;
+        ..request = const CallRequest(topic: 'baecker', mission: true);
       await s.start();
       expect(client.uri.queryParameters['mode'], 'mission');
-      expect(s.mission, isFalse);
+      expect(s.request, isNull);
+      // (Nothing here sets the tutor's next call.)
+      expect(client.uri.queryParameters, isNot(contains('can')));
+      await s.stop();
+      s
+        ..request = const CallRequest(play: 'appointments', item: '7')
+        ..onTutorCall = (_) {};
+      final next = client = _Client();
+      await s.start();
+      expect(next.uri.queryParameters, containsPair('play', 'appointments'));
+      expect(next.uri.queryParameters, containsPair('item', '7'));
+      expect(next.uri.queryParameters, containsPair('can', 'call'));
+      expect(next.uri.queryParameters, containsPair('can_call', '1'));
+      expect(next.uri.queryParameters, isNot(contains('mode')));
       await s.stop();
       s.dispose();
     });
