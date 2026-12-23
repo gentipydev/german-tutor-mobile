@@ -103,7 +103,7 @@ final Finder _sentence = find.byWidgetPredicate(
 );
 RailPainter painter(WidgetTester tester) =>
     tester.widget<CustomPaint>(_sentence).painter! as RailPainter;
-List<double> lefts(WidgetTester tester) => painter(tester).row.lefts;
+List<double> lefts(WidgetTester tester) => painter(tester).row.at;
 
 /// The other words where they belong with [place] open, or closed up.
 List<double> closed(WidgetTester tester) => painter(tester).rail.closed.lefts;

@@ -80,6 +80,7 @@ class AnswerPill extends StatefulWidget {
     this.hand,
     this.held = false,
     this.english,
+    this.drawn,
   });
 
   final String text;
@@ -105,6 +106,10 @@ class AnswerPill extends StatefulWidget {
 
   /// Its English, small under it.
   final String? english;
+
+  /// What stands on it instead of its letters, in their ink: [text] is what is
+  /// read out then.
+  final Widget Function(Color ink)? drawn;
 
   /// Beside its word: among the answers, and in the sentence; there [snug]
   /// where two would else miss each other's line by a hair.
@@ -178,6 +183,7 @@ class _AnswerPillState extends State<AnswerPill> {
         duration: change,
         curve: AppMotion.settle,
         builder: (context, ink, _) => switch (_was) {
+          _ when widget.drawn != null => widget.drawn!(ink!),
           final was? => TurningWord(
             key: ValueKey(widget.text),
             from: was,
@@ -333,7 +339,8 @@ class PillRows {
   /// Their words as large as they can be ([ExerciseMetrics.pillText], but not
   /// larger than [largest]): smaller only where they would be taller than
   /// [most] in all, or one wider than the zone; and two or three, where a
-  /// little smaller they stand in one row.
+  /// little smaller they stand in one row. [least]: so wide each of them is,
+  /// also with a single letter on it.
   factory PillRows.of(
     List<String> texts, {
     required TextTheme text,
@@ -342,6 +349,7 @@ class PillRows {
     required double most,
     List<String?>? english,
     double largest = double.infinity,
+    double least = 0,
   }) {
     late PillRows rows;
     if (texts.length <= 3) {
@@ -354,6 +362,7 @@ class PillRows {
           scaler: scaler,
           width: width,
           english: english,
+          least: least,
         );
         if (rows.pills.every((p) => p.top == 0 && p.left >= -0.5)) return rows;
       }
@@ -370,6 +379,7 @@ class PillRows {
         scaler: scaler,
         width: width,
         english: english,
+        least: least,
       );
       final fits = rows.pills.every((p) => p.left >= -0.5);
       if (fits && rows.height <= most) break;
@@ -383,6 +393,7 @@ class PillRows {
     required TextTheme text,
     required TextScaler scaler,
     required double width,
+    required double least,
     List<String?>? english,
   }) {
     // (The smaller ones stand closer.)
@@ -413,7 +424,11 @@ class PillRows {
       }
       height = math.max(height, high);
       widths.add(
-        (wide + 2 * (tight ? AnswerPill.seated : AnswerPill.padding))
+        math
+            .max(
+              least,
+              wide + 2 * (tight ? AnswerPill.seated : AnswerPill.padding),
+            )
             .ceilToDouble(),
       );
     }

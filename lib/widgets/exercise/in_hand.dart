@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import 'with_paper.dart';
@@ -271,6 +272,61 @@ class Sprung {
 
   bool standsAt(Offset goal) =>
       (at - goal).distance < 0.05 && speed.distance < 2;
+}
+
+/// Some numbers at once, each on the app's one spring towards its own goal:
+/// from where it is, and as fast as it is.
+class SprungRow extends ChangeNotifier {
+  SprungRow(TickerProvider vsync) {
+    _ticker = vsync.createTicker(_tick);
+  }
+
+  late final Ticker _ticker;
+  Duration _last = Duration.zero;
+  List<double> _to = const [];
+  var _now = <Sprung>[];
+
+  /// Where each of them is.
+  List<double> get at => [for (final one in _now) one.at.dx];
+  bool get moving => _ticker.isActive;
+
+  /// They are [there] at once.
+  void stand(List<double> there) {
+    _ticker.stop();
+    _to = there;
+    _now = [for (final at in there) Sprung()..stand(Offset(at, 0))];
+    notifyListeners();
+  }
+
+  /// They set off to [goals].
+  void go(List<double> goals) {
+    if (listEquals(goals, _to)) return;
+    assert(goals.length == _now.length);
+    _to = goals;
+    if (_ticker.isActive) return;
+    _last = Duration.zero;
+    _ticker.start();
+  }
+
+  void _tick(Duration now) {
+    final dt = (now - _last).inMicroseconds / Duration.microsecondsPerSecond;
+    _last = now;
+    if (dt <= 0) return;
+    var stands = true;
+    for (final (i, one) in _now.indexed) {
+      final to = Offset(_to[i], 0);
+      one.goOn(dt, to);
+      stands = stands && one.standsAt(to);
+    }
+    if (stands) return stand(_to);
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
+  }
 }
 
 /// The places a tile can be let go at, and which of them draws it now. None

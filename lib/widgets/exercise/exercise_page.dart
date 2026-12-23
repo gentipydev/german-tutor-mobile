@@ -59,7 +59,8 @@ class PageZones {
 
   /// [paper] and [answers]: how tall they are; [answered]: the paper once it is
   /// answered, if it grows then; [reason]: the most that can come to stand
-  /// under it. [stay]: the answers are still there then (a sort's columns).
+  /// under it, and [told]: before that, with the answers still there (why a part
+  /// of a word is wrong). [stay]: they are still there then (a sort's columns).
   /// [coming]: they aren't there yet, so there is more to see of the paper.
   /// [whole]: they are about what stands on the paper, so all of it must be in
   /// sight with them; if need be it takes the task's place, and so does the
@@ -74,6 +75,7 @@ class PageZones {
     required double paper,
     double? answered,
     double reason = 0,
+    double told = 0,
     double answers = 0,
     bool stay = false,
     bool coming = false,
@@ -89,6 +91,7 @@ class PageZones {
         lead +
         (answered ?? paper) +
         (reason == 0 ? 0 : ExerciseMetrics.under + reason);
+    final open = paper + (told == 0 ? 0 : ExerciseMetrics.under + told);
     final taken = answers == 0 ? 0.0 : between + answers + last;
     final crowded = room.height - taken < math.min(lead + paper, _least);
     final height = crowded && room.last && answers > 0
@@ -105,7 +108,7 @@ class PageZones {
           over,
           // (What is left with it open, and then; where there is nothing left
           // it scrolls anyway.)
-          for (final free in [openEnd - lead - paper, answeredEnd - all])
+          for (final free in [openEnd - lead - open, answeredEnd - all])
             if (free >= 0) free,
         ].reduce(math.min);
     final said = all + highest - lead;
@@ -113,7 +116,7 @@ class PageZones {
       highest,
       [
         lead + (height - lead) * middle - paper / 2,
-        openEnd - paper,
+        openEnd - open,
         answeredEnd - (said - highest),
       ].reduce(math.min),
     );
@@ -137,11 +140,11 @@ class PageZones {
       ),
       openEnd: coming ? math.max(0.0, height - Space.sm) : openEnd,
       answeredEnd: answeredEnd,
-      scrolls: highest + paper > openEnd + 0.5 || said > answeredEnd + 0.5,
+      scrolls: highest + open > openEnd + 0.5 || said > answeredEnd + 0.5,
       crowded:
           crowded ||
           whole &&
-              (lead + paper + math.max(taken, ExerciseMetrics.overKeys) >
+              (lead + open + math.max(taken, ExerciseMetrics.overKeys) >
                       room.height - spare ||
                   !stay && all > answeredEnd),
     );
@@ -197,6 +200,7 @@ class ExercisePage extends StatefulWidget {
     required this.foot,
     this.forms,
     this.reason,
+    this.tells = false,
     this.drop = 0,
     this.over,
     this.scroll,
@@ -223,9 +227,11 @@ class ExercisePage extends StatefulWidget {
   /// asked for (`FormStrip`).
   final Widget? forms;
 
-  /// What stands under the paper, on the sentence's left edge; [drop]: this
-  /// much lower (a wrong word stands there first).
+  /// What stands under the paper, on the sentence's left edge, once it is
+  /// answered; [tells]: before that, too. [drop]: this much lower (a wrong word
+  /// stands there first).
   final Widget? reason;
+  final bool tells;
   final double drop;
 
   /// The answers, and all that travels between the zones, from the room's top
@@ -253,17 +259,19 @@ class ExercisePage extends StatefulWidget {
 
   /// What is [to] down in the window of [scroll] comes to its top, or as far up
   /// as it goes.
-  static void bring(BuildContext context, ScrollController scroll, double to) {
+  static Future<void> bring(
+    BuildContext context,
+    ScrollController scroll,
+    double to,
+  ) async {
     if (!scroll.hasClients) return;
     final at = math.min(to, scroll.position.maxScrollExtent);
     if ((scroll.offset - at).abs() < 0.5) return;
     if (context.reduceMotion) return scroll.jumpTo(at);
-    unawaited(
-      scroll.animateTo(
-        at,
-        duration: ExerciseTiming.way,
-        curve: AppMotion.settle,
-      ),
+    await scroll.animateTo(
+      at,
+      duration: ExerciseTiming.way,
+      curve: AppMotion.settle,
     );
   }
 
@@ -299,14 +307,38 @@ class _ExercisePageState extends State<ExercisePage> {
       }
     }
     if (!widget.answered || old.answered) return;
+    if (widget.scroll case final scroll?
+        when scroll.hasClients && scroll.offset > 0 && !context.reduceMotion) {
+      _from = scroll.offset;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      // What it was about is on the paper, at the page's top; and a task that
-      // goes along with the paper makes room for what comes to stand under it.
+      // What it was about is on the paper, at the page's top.
       ExercisePage.bring(context, _whole, 0);
-      if (widget.scroll case final scroll? when _way == _Way.along) {
-        ExercisePage.bring(context, scroll, _lead);
-      }
+      _stands();
+    });
+  }
+
+  /// How far the paper was scrolled up as it was answered: its window is larger
+  /// now and may hold all of it. It comes down from there, and isn't at its
+  /// place at once.
+  double? _from;
+  final _sheet = GlobalKey();
+
+  /// The paper goes to where it stands once it is answered. (A task that goes
+  /// along with it makes room for what comes under it.)
+  void _stands() {
+    final scroll = widget.scroll;
+    if (scroll == null || !scroll.hasClients) return;
+    final more =
+        _sheet.currentContext!.size!.height - scroll.position.viewportDimension;
+    final to = _way == _Way.along ? _lead : scroll.offset;
+    ExercisePage.bring(
+      context,
+      scroll,
+      math.max(0, math.min(to, more)),
+    ).whenComplete(() {
+      if (mounted && _from != null) setState(() => _from = null);
     });
   }
 
@@ -562,6 +594,7 @@ class _ExercisePageState extends State<ExercisePage> {
         children: [
           ?task,
           Padding(
+            key: _sheet,
             padding: EdgeInsets.fromLTRB(
               zones.paper.left,
               zones.paper.top,
@@ -580,7 +613,8 @@ class _ExercisePageState extends State<ExercisePage> {
                     padding: const EdgeInsets.only(top: ExerciseMetrics.forms),
                     child: forms,
                   ),
-                if (widget.reason case final reason? when widget.answered)
+                if (widget.reason case final reason?
+                    when widget.answered || widget.tells)
                   Padding(
                     padding: EdgeInsets.fromLTRB(
                       ExerciseMetrics.inset,
@@ -596,6 +630,8 @@ class _ExercisePageState extends State<ExercisePage> {
               ],
             ),
           ),
+          if (_from case final from?)
+            SizedBox(height: zones.answeredEnd + from),
         ],
       ),
     );

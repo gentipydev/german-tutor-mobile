@@ -266,13 +266,19 @@ void main() {
         });
       }
 
-      for (final state in ['open', if (kind.rail) 'docks', 'answered']) {
+      for (final state in [
+        'open',
+        if (kind.rail) 'docks',
+        if (kind.name == 'parts_two') 'places',
+        'answered',
+      ]) {
         testWidgets('looks: $state', (tester) async {
           final shots = <ui.Image>[];
           for (final (:size, :scale, :dark) in looks) {
             await openKind(tester, kind, size: size, scale: scale, dark: dark);
             if (state == 'answered') await answerKind(tester, kind);
             if (state == 'docks') await showDocks(tester);
+            if (state == 'places') await showPlaces(tester, kind);
             final page = tester.renderObject<RenderRepaintBoundary>(
               find
                   .ancestor(
@@ -436,6 +442,41 @@ void main() {
       );
       expect(open.scrolls, isTrue);
       expect(open.paper.bottom, lessThanOrEqualTo(open.openEnd + 0.01));
+    });
+
+    test('what is told while there are answers still has its room over them, '
+        'or is there to be scrolled to', () {
+      PageZones told(PageRoom room, double told, {double answers = 160}) =>
+          PageZones.of(
+            room,
+            paper: 120,
+            answers: answers,
+            reason: 90,
+            told: told,
+            whole: true,
+          );
+      final free = told(room, 40);
+      expect(free.scrolls, isFalse);
+      expect(
+        free.paper.bottom + ExerciseMetrics.under + 40,
+        lessThanOrEqualTo(free.openEnd + 0.01),
+      );
+      // (With nothing to tell it is as it always was.)
+      expect(
+        told(room, 0).paper,
+        PageZones.of(
+          room,
+          paper: 120,
+          answers: 160,
+          reason: 90,
+          whole: true,
+        ).paper,
+      );
+      const small = PageRoom(320, 380);
+      expect(told(small, 0).scrolls, isFalse);
+      final tight = told(small, 60, answers: 220);
+      expect(tight.scrolls, isTrue);
+      expect(tight.answers.bottom, 380 - ExerciseMetrics.last);
     });
 
     test('with the keyboard up the paper comes down to it', () {

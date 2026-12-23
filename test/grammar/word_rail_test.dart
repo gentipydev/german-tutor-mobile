@@ -375,17 +375,17 @@ void main() {
 
   group('a row that slides', () {
     testWidgets('goes to its places and is there after 610 ms', (tester) async {
-      final row = SlidingRow(tester);
+      final row = SprungRow(tester);
       addTearDown(row.dispose);
       row.stand([0, 40, 90]);
       expect(row.moving, isFalse);
       row.go([0, 100, 150]);
       expect(row.moving, isTrue);
       await tester.pump();
-      var before = row.lefts;
+      var before = row.at;
       for (var t = 0; t < ExerciseTiming.way.inMilliseconds; t += 16) {
         await tester.pump(const Duration(milliseconds: 16));
-        final now = row.lefts;
+        final now = row.at;
         // (Never back, never past it, and the distance between the two stays.)
         expect(now[0], 0);
         expect(now[1], greaterThanOrEqualTo(before[1] - 0.001));
@@ -393,15 +393,15 @@ void main() {
         expect(now[2] - now[1], moreOrLessEquals(50, epsilon: 0.001));
         before = now;
       }
-      expect(row.lefts[1], moreOrLessEquals(100, epsilon: 0.3));
+      expect(row.at[1], moreOrLessEquals(100, epsilon: 0.3));
       await tester.pumpAndSettle();
-      expect(row.lefts, [0, 100, 150]);
+      expect(row.at, [0, 100, 150]);
       expect(row.moving, isFalse);
     });
 
     testWidgets('sent elsewhere on the way, it goes on from where it is and as '
         'fast as it is', (tester) async {
-      final row = SlidingRow(tester);
+      final row = SprungRow(tester);
       addTearDown(row.dispose);
       row.stand([0]);
       row.go([100]);
@@ -410,7 +410,7 @@ void main() {
       for (var i = 0; i < 40; i++) {
         if (i == 8) row.go([-40]);
         await tester.pump(const Duration(milliseconds: 16));
-        at.add(row.lefts.single);
+        at.add(row.at.single);
       }
       // No jump: from one frame to the next its speed changes only little.
       for (var i = 2; i < at.length; i++) {
@@ -420,11 +420,11 @@ void main() {
       // (It goes a little farther before it turns.)
       expect(at[8], greaterThan(at[7]));
       await tester.pumpAndSettle();
-      expect(row.lefts, [-40]);
+      expect(row.at, [-40]);
     });
 
     testWidgets('that is sent to where it is stays still', (tester) async {
-      final row = SlidingRow(tester);
+      final row = SprungRow(tester);
       addTearDown(row.dispose);
       row.stand([10, 20]);
       row.go([10, 20]);

@@ -134,6 +134,8 @@ class SentencePaper extends StatelessWidget {
     this.expecting,
     this.ring,
     this.sign,
+    this.pill,
+    this.over,
     this.speaker = SentenceSpeaker.none,
   });
 
@@ -160,8 +162,9 @@ class SentencePaper extends StatelessWidget {
   /// The light leaving the paper once (a sentence built right); null: none.
   final Animation<double>? ring;
 
-  /// What the rule shows in the answered sentence, behind its words.
-  final Widget? sign;
+  /// What the rule shows in the answered sentence, behind its words; and see
+  /// [FlowSentence].
+  final Widget? sign, pill, over;
 
   /// The room for the speaker that comes to stand in its corner.
   final SpeakerRoom speaker;
@@ -213,6 +216,8 @@ class SentencePaper extends StatelessWidget {
             curve: curve,
             expecting: expecting,
             sign: sign,
+            pill: pill,
+            over: over,
           ),
           if (meaning.isNotEmpty)
             Meaning(meaning, centred: flow.centred, beside: speaker.beside),

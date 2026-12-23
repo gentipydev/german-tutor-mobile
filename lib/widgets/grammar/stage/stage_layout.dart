@@ -14,7 +14,7 @@ class StageMeasure {
   final TextScaler scaler;
 
   final _widths = <String, double>{};
-  final _starts = <String, List<double>>{};
+  final _starts = <String, List<double>>{}, _places = <String, List<double>>{};
 
   double width(String text) => text.isEmpty
       ? 0
@@ -25,8 +25,31 @@ class StageMeasure {
     for (var i = 0; i <= word.length; i++) width(word.substring(0, i)),
   ])[at];
 
-  /// How tall a line of words is.
+  /// The same, to a hair: some pairs of letters, as "fe", stand closer together
+  /// than each of them alone. So a word can be put together out of pieces.
+  double placeOf(String word, int at) => at == word.length
+      ? width(word)
+      : (_places[word] ??= _painted(word, (p) {
+          double? left(int i) => p
+              .getBoxesForSelection(
+                TextSelection(baseOffset: i, extentOffset: i + 1),
+              )
+              .firstOrNull
+              ?.left;
+          return [
+            for (var i = 0; i < word.length; i++) left(i) ?? before(word, i),
+          ];
+        }))[at];
+
+  /// How tall a line of words is, and how far down it their letters stand.
+  /// (They are painted at whole points, wherever their style would have them.)
   late final double height = _painted('Ag', (p) => p.height);
+  late final double baseline = _painted(
+    'Ag',
+    (p) => p
+        .computeDistanceToActualBaseline(TextBaseline.alphabetic)
+        .roundToDouble(),
+  );
 
   /// What a space puts between two words.
   late final double space = math.max(4, width('a b') - width('a') - width('b'));

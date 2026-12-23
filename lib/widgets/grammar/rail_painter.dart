@@ -179,7 +179,7 @@ class RailPainter extends CustomPainter {
        );
 
   final WordRail rail;
-  final SlidingRow row;
+  final SprungRow row;
   final Animation<double> comes, drops, heads, solid, up, sign;
 
   /// False: the old sentence stands there.
@@ -199,7 +199,7 @@ class RailPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final lefts = row.lefts;
+    final lefts = row.at;
     _rails(canvas, lefts);
     // (The word may have its seat before the new one is all the way down.)
     void words(PlacedFrame frame) => ask.before != null && drops.value < 1

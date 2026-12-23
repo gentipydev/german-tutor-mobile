@@ -19,6 +19,7 @@ import 'package:german_tutor_mobile/grammar/loose_word.dart';
 import 'package:german_tutor_mobile/grammar/practice.dart';
 import 'package:german_tutor_mobile/grammar/rule_ask.dart';
 import 'package:german_tutor_mobile/grammar/rule_practice.dart';
+import 'package:german_tutor_mobile/grammar/word_parts.dart';
 import 'package:german_tutor_mobile/pieces/pieces.dart';
 import 'package:german_tutor_mobile/review/review_scheduler.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
@@ -35,6 +36,7 @@ import '../topics/topic_harness.dart';
 import 'deciding_word_fits.dart';
 import 'fake_grammar.dart';
 import 'loose_word_fits.dart';
+import 'word_parts_fits.dart';
 
 final Directory _folder = Directory(
   Platform.environment['DELIVERY'] ??
@@ -248,6 +250,17 @@ void deliveryTests(TopicLevel level) {
     // (A0 has few sentences that are long enough.)
     expect(asks.length, greaterThan(level == TopicLevel.a0 ? 2 : 50));
     await everyLooseWordFits(tester, asks, help: help);
+  }, skip: skipped != false);
+
+  testWidgets('and every word that can be built out of its parts', (
+    tester,
+  ) async {
+    final asks = [
+      for (final MapEntry(key: rule, value: items) in practiceAt(level).entries)
+        for (final item in items) ?WordParts.of(item.step!, rule: rule),
+    ];
+    expect(asks.length, greaterThan(20));
+    await everyWordFits(tester, asks, help: help);
   }, skip: skipped != false);
 
   testWidgets(

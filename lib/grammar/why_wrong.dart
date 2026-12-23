@@ -877,14 +877,25 @@ abstract final class WhyWrong {
         en: '“${a.chosen}” is just one: ${one.group(1)} ${a.chosen}.',
       );
     }
-    // (What is there to choose from is made up; what somebody writes may be a
-    // word of its own.)
-    return a.typed
+    // (What is there to choose from is made up, or a case of the noun; what
+    // somebody writes may be a word of its own.)
+    return a.typed ||
+            _declines(a.chosen, one.group(1)!, one.group(2)!, a.answer)
         ? null
         : (
             de: '„${a.chosen}“ gibt es nicht.',
             en: 'There is no “${a.chosen}”.',
           );
+  }
+
+  /// Whether [form] is a case of [article] [noun]: "des Apfels", "den Äpfeln".
+  static bool _declines(String form, String article, String noun, String many) {
+    if (form == '${many}n') return true;
+    // (Of "der Name" it isn't "des Names".)
+    final weak = article == 'der' && RegExp(r'[^es]e$').hasMatch(noun);
+    return article != 'die' &&
+        !weak &&
+        (form == '${noun}s' || form == '${noun}es');
   }
 
   static RuleReason? _comparison(AskedWord a) {

@@ -87,7 +87,7 @@ class _LooseWordViewState extends State<LooseWordView>
 
   /// The loose word's tile, in the page's room; and the others on their rail.
   late final _tile = TileBody(this);
-  late final _row = SlidingRow(this);
+  late final _row = SprungRow(this);
 
   /// The rail comes in; the new word drops into the old sentence.
   late final _comes = AnimationController(vsync: this, duration: _in);

@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
-import 'package:flutter/scheduler.dart';
 
 import '../../grammar/loose_word.dart';
 import '../../grammar/scene.dart';
@@ -487,60 +486,5 @@ class WordRail {
     if (behind == null || ahead == null || ahead == behind) return first;
     final stood = first.words[at];
     return stood.left + measure.width(stood.text) > width ? on(ahead) : first;
-  }
-}
-
-/// A row of things that slide along their line, each from where it is and as
-/// fast as it is, on the app's one spring.
-class SlidingRow extends ChangeNotifier {
-  SlidingRow(TickerProvider vsync) {
-    _ticker = vsync.createTicker(_tick);
-  }
-
-  late final Ticker _ticker;
-  Duration _last = Duration.zero;
-  List<double> _to = const [];
-  var _now = <Sprung>[];
-
-  /// Where each of them is.
-  List<double> get lefts => [for (final one in _now) one.at.dx];
-  bool get moving => _ticker.isActive;
-
-  /// They are at [lefts] at once.
-  void stand(List<double> lefts) {
-    _ticker.stop();
-    _to = lefts;
-    _now = [for (final left in lefts) Sprung()..stand(Offset(left, 0))];
-    notifyListeners();
-  }
-
-  /// They set off to [lefts].
-  void go(List<double> lefts) {
-    if (listEquals(lefts, _to)) return;
-    assert(lefts.length == _now.length);
-    _to = lefts;
-    if (_ticker.isActive) return;
-    _last = Duration.zero;
-    _ticker.start();
-  }
-
-  void _tick(Duration now) {
-    final dt = (now - _last).inMicroseconds / Duration.microsecondsPerSecond;
-    _last = now;
-    if (dt <= 0) return;
-    var stands = true;
-    for (final (i, one) in _now.indexed) {
-      final to = Offset(_to[i], 0);
-      one.goOn(dt, to);
-      stands = stands && one.standsAt(to);
-    }
-    if (stands) return stand(_to);
-    notifyListeners();
-  }
-
-  @override
-  void dispose() {
-    _ticker.dispose();
-    super.dispose();
   }
 }

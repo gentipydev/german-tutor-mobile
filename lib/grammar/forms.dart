@@ -349,6 +349,41 @@ abstract final class Nouns {
     // Languages: "Französisch".
     return noun == 'Deutsch' || noun.endsWith('isch') ? Gender.das : null;
   }
+
+  /// The nouns with two plurals: "Worte" and "Wörter".
+  static const _twoPlurals = {
+    'Album', 'Balkon', 'Ballon', 'Band', 'Bank', 'Bau', 'Block', 'Bogen', //
+    'Cent', 'Denkmal', 'Ding', 'Dollar', 'Dorn', 'Euro', 'General', 'Globus',
+    'Joghurt', 'Junge', 'Karton', 'Kasten', 'Kerl', 'Kiefer', 'Komma', 'Konto',
+    'Kragen', 'Kumpel', 'Laden', 'Land', 'Leiter', 'Lift', 'Mädel', 'Magen',
+    'Mann', 'Mutter', 'Onkel', 'Park', 'Pizza', 'Post', 'Schal', 'Scheck',
+    'Schild', 'See', 'Steuer', 'Stock', 'Strauß', 'Streik', 'Test', 'Thema',
+    'Tor', 'Tuch', 'Tunnel', 'Wagen', 'Wort', 'Zeh',
+  };
+
+  /// Words of their own that a wrong ending makes of a noun.
+  static const _ownWords = {
+    'Abends', 'Anfänger', 'Anrufer', 'Arbeiter', 'Ausländer', 'Bader', //
+    'Ballen', 'Banker', 'Besucher', 'Buchen', 'Busen', 'Drucker', 'Eisen',
+    'Empfänger', 'Fallen', 'Färben', 'Fischer', 'Fleischer', 'Glaser',
+    'Gründer', 'Hüter', 'Kämpfer', 'Käufer', 'Läufer', 'Mittags', 'Morgens',
+    'Musiker', 'Nachts', 'Parker', 'Planen', 'Planer', 'Posten', 'Poster',
+    'Raten', 'Raucher', 'Reisen', 'Rinden', 'Rocker', 'Schalen', 'Schiffer',
+    'Schläger', 'Schnitten', 'Schranken', 'Spieler', 'Städter', 'Stifter',
+    'Stürmer', 'Tags', 'Tänzer', 'Tester', 'Texter', 'Töpfer', 'Toren',
+    'Traumen', 'Träumer', 'Urlauber', 'Versucher', 'Vogeln', 'Vögeln',
+    'Winden', 'Zahler', 'Zählen', 'Zähler',
+  };
+
+  /// Whether [form], made of [noun] with a wrong ending, is certain to be no
+  /// plural: neither its second one, nor that of another word ("Buchen" are
+  /// beeches).
+  static bool isNoPlural(String form, String noun) {
+    bool ends(String word, String on) =>
+        word == on || word.endsWith(on.toLowerCase());
+    return !_twoPlurals.any((other) => ends(noun, other)) &&
+        !_ownWords.any((other) => ends(form, other));
+  }
 }
 
 /// The case a preposition takes; null for one of both ("in", "auf") or one
@@ -582,7 +617,8 @@ abstract final class Verbs {
     }
     return switch (ending) {
       'e' => of({Person.ich}),
-      'st' || 'est' => of({Person.du}),
+      // (Nobody's, where the vowel changes: "sprechst".)
+      'st' || 'est' => other == null ? of({Person.du}) : null,
       't' || 'et' => of({
         if (other == null && hissing) Person.du,
         if (other == null) Person.er,
@@ -636,6 +672,21 @@ abstract final class Verbs {
       sie: v,
     );
   }
+
+  /// The vowel that makes a past of [verb] where the present has its ä: "du
+  /// schläfst", "du schliefst". Null: its past has other letters, too.
+  static String? pastVowel(String verb) {
+    for (final prefix in _staying) {
+      if (!verb.startsWith(prefix)) continue;
+      if (_past[verb.substring(prefix.length)] case final vowel?) return vowel;
+    }
+    return null;
+  }
+
+  static const _past = {
+    'blasen': 'ie', 'braten': 'ie', 'fangen': 'i', 'halten': 'ie', //
+    'raten': 'ie', 'schlafen': 'ie',
+  };
 
   /// Whether the vowel of [verb] changes with du and er.
   static bool changes(String verb) =>
