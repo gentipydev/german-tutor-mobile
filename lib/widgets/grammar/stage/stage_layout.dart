@@ -14,13 +14,16 @@ class StageMeasure {
   final TextScaler scaler;
 
   final _widths = <String, double>{};
+  final _starts = <String, List<double>>{};
 
   double width(String text) => text.isEmpty
       ? 0
       : _widths.putIfAbsent(text, () => _painted(text, (p) => p.width));
 
   /// Where letter [at] of [word] starts, from the word's left edge.
-  double before(String word, int at) => width(word.substring(0, at));
+  double before(String word, int at) => (_starts[word] ??= [
+    for (var i = 0; i <= word.length; i++) width(word.substring(0, i)),
+  ])[at];
 
   /// How tall a line of words is.
   late final double height = _painted('Ag', (p) => p.height);
@@ -41,14 +44,45 @@ class StageMeasure {
   }
 }
 
+/// A letter at one moment: where it is, from its word's top left corner, how
+/// much of it shows, and how far it has the ink of the mark behind it.
+typedef StageLetter = ({Offset at, double seen, double lit});
+
+/// A soft mark behind some of a word's letters, from the word's left edge.
+/// [article]: in that article's colour; null: the accent's.
+typedef StageMark = ({
+  double left,
+  double right,
+  double strength,
+  String? article,
+});
+
 /// A word where it stands: its box, from the stage's top left corner.
 @immutable
 class PlacedWord {
-  const PlacedWord(this.word, this.rect, this.line);
+  const PlacedWord(
+    this.word,
+    this.rect,
+    this.line, {
+    this.up = 0,
+    this.letters,
+    this.marks,
+  });
 
   final SceneWord word;
+
+  /// Its place on its line, also while it is lifted off it.
   final Rect rect;
   final int line;
+
+  /// For a word caught in the air: how high it is, as a share of the whole
+  /// lift; negative over its line, positive under it.
+  final double up;
+
+  /// For a word caught on its way: its letters one by one, and its marks.
+  /// Null: it stands as it is written, marked as its sentence's sign says.
+  final List<StageLetter>? letters;
+  final List<StageMark>? marks;
 
   String get id => word.id;
   String get text => word.text;
@@ -57,7 +91,7 @@ class PlacedWord {
 /// A sentence where it stands.
 @immutable
 class PlacedFrame {
-  PlacedFrame(this.words, this.show, {List<List<int>>? whole})
+  PlacedFrame(this.words, this.show, {List<List<int>>? whole, this.pin})
     : whole =
           whole ??
           [
@@ -67,6 +101,10 @@ class PlacedFrame {
 
   final List<PlacedWord> words;
   final RuleShow? show;
+
+  /// The word (its id) that shall rather stay than move, when others have to
+  /// pass.
+  final String? pin;
 
   /// The sentence's words as it is read, by their parts in [words]
   /// ([SceneFrame.whole]): what a sign counts.
@@ -89,6 +127,10 @@ class PlacedFrame {
 /// state, the words before it ending where it begins ("Ich gehe", "Heute
 /// gehe": the verb doesn't move); where that would be too wide for a line,
 /// the pin is let go.
+///
+/// Where the states' words travel ([StageLayout.of], `clauses`), what follows
+/// a comma has a line of its own, and a main clause alone stands on that line
+/// from the start: "Ich bin müde." is where "weil ich müde bin." will be.
 @immutable
 class StageLayout {
   const StageLayout._(this.frames, this.size, this.pinned, this.heights);
@@ -96,7 +138,8 @@ class StageLayout {
   /// With [apart] the first state's words stand that much further from each
   /// other (the parts of a word too), and it holds no pin: each is a button
   /// there. [below]: the room under each line, where it isn't the signs' to
-  /// say.
+  /// say; [above]: some over the first one. [clauses]: a new line after a
+  /// comma.
   factory StageLayout.of(
     List<SceneFrame> frames, {
     required StageMeasure measure,
@@ -104,20 +147,25 @@ class StageLayout {
     String? pin,
     double apart = 0,
     double? below,
+    double above = 0,
+    bool clauses = false,
   }) {
     final under =
         below ??
-        (apart > 0 ? _underLine : underFor(frames.map((f) => f.show?.sign)));
+        (apart > 0 ? underLine : underFor(frames.map((f) => f.show?.sign)));
     final step = measure.height + under * measure.scaler.scale(1);
     double extra(int n) => n == 0 ? apart : 0;
     final lines = [
       for (final (n, f) in frames.indexed)
-        _lines(f, measure, maxWidth, extra(n)),
+        _lines(f, measure, maxWidth, extra(n), clauses: clauses),
     ];
+    final top = clauses
+        ? _topLines(frames, lines)
+        : List.filled(lines.length, 0);
 
     // Where the pinned word would have to stand for every state to fit.
     double? pinAt;
-    if (pin != null) {
+    if (pin != null && top.every((line) => line == 0)) {
       var before = 0.0, after = 0.0, first = true;
       for (final (n, f) in frames.indexed) {
         if (n == 0 && apart > 0) continue;
@@ -137,12 +185,13 @@ class StageLayout {
     final placed = <PlacedFrame>[];
     for (final (n, f) in frames.indexed) {
       final starts = lines[n];
-      rows = math.max(rows, starts.length);
+      rows = math.max(rows, top[n] + starts.length);
       final words = <PlacedWord>[];
-      for (final (line, from) in starts.indexed) {
-        final to = line + 1 < starts.length ? starts[line + 1] : f.words.length;
+      for (final (row, from) in starts.indexed) {
+        final line = top[n] + row;
+        final to = row + 1 < starts.length ? starts[row + 1] : f.words.length;
         var left = 0.0;
-        if (line == 0 && pinAt != null && (n > 0 || apart == 0)) {
+        if (row == 0 && pinAt != null && (n > 0 || apart == 0)) {
           left = pinAt - _before(f, f.indexOf(pin!), measure);
         }
         for (var i = from; i < to; i++) {
@@ -150,7 +199,7 @@ class StageLayout {
           words.add(
             PlacedWord(
               f.words[i],
-              Rect.fromLTWH(left, line * step, w, measure.height),
+              Rect.fromLTWH(left, above + line * step, w, measure.height),
               line,
             ),
           );
@@ -159,13 +208,16 @@ class StageLayout {
           left += _gap(f, i, measure, extra(n));
         }
       }
-      placed.add(PlacedFrame(words, f.show, whole: f.whole));
+      placed.add(PlacedFrame(words, f.show, whole: f.whole, pin: pin));
     }
     return StageLayout._(
       List.unmodifiable(placed),
-      Size(width.ceilToDouble(), (rows * step).ceilToDouble()),
+      Size(width.ceilToDouble(), (above + rows * step).ceilToDouble()),
       pinAt != null,
-      [for (final starts in lines) (starts.length * step).ceilToDouble()],
+      [
+        for (final (n, starts) in lines.indexed)
+          (above + (top[n] + starts.length) * step).ceilToDouble(),
+      ],
     );
   }
 
@@ -187,24 +239,51 @@ class StageLayout {
         (s) =>
             s == RuleSign.link || s == RuleSign.bracket || s == RuleSign.place,
       )
-      ? _underLine
+      ? underLine
       : 8;
-  static const _underLine = 22.0;
+
+  /// Enough for a line, a bracket or a tag, and for a word that passes under
+  /// the others.
+  static const underLine = 22.0;
+
+  /// The line each state begins on: 0; but among sentences of two clauses a
+  /// main clause alone begins where their second one does.
+  static List<int> _topLines(List<SceneFrame> frames, List<List<int>> lines) {
+    final second = [
+      for (final (n, f) in frames.indexed)
+        switch (f.words.indexWhere((w) => w.text.endsWith(','))) {
+          final comma when comma >= 0 && comma + 1 < f.words.length =>
+            lines[n].indexOf(comma + 1),
+          _ => null,
+        },
+    ];
+    final least = second.nonNulls.fold<int?>(
+      null,
+      (least, line) => least == null || line < least ? line : least,
+    );
+    return [for (final line in second) line == null ? least ?? 0 : 0];
+  }
 
   /// The word each line of [frame] starts with; what is written together
-  /// stays together.
+  /// stays together. [clauses]: what follows a comma has a line of its own.
   static List<int> _lines(
     SceneFrame frame,
     StageMeasure measure,
     double max,
-    double extra,
-  ) {
+    double extra, {
+    required bool clauses,
+  }) {
     final starts = [0];
     var width = 0.0;
     for (final parts in frame.whole) {
       final w = _width(frame, parts.first, parts.last + 1, measure, extra);
       final gap = measure.space + extra;
-      if (parts.first > starts.last && width + gap + w > max + 0.01) {
+      final clause =
+          clauses &&
+          parts.first > 0 &&
+          frame.words[parts.first - 1].text.endsWith(',');
+      if (parts.first > starts.last &&
+          (clause || width + gap + w > max + 0.01)) {
         starts.add(parts.first);
         width = w;
       } else {

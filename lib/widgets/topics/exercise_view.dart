@@ -15,7 +15,7 @@ import '../continue_button.dart';
 import '../grammar/rule_words.dart';
 import '../grammar/stage/answered_sentence.dart';
 import '../grammar/stage/stage_painter.dart';
-import '../grammar/stage/stage_pose.dart';
+import '../grammar/stage/stage_timing.dart';
 import '../placement/answer_card.dart';
 import '../placement/placement_metrics.dart';
 import '../placement/sentence_card.dart';

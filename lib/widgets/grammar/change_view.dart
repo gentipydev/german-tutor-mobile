@@ -16,9 +16,10 @@ import '../topics/step_cues.dart';
 import '../topics/topic_parts.dart';
 import 'answer_parts.dart';
 import 'stage/rule_scene_view.dart';
+import 'stage/stage_change.dart';
 import 'stage/stage_layout.dart';
 import 'stage/stage_painter.dart';
-import 'stage/stage_pose.dart';
+import 'stage/word_flight.dart';
 
 /// Satz umbauen (2026-12-21): a sentence on its paper, each of its words a
 /// button, and what to make of it above. The learner taps the word that
@@ -78,6 +79,12 @@ class _ChangeStepViewState extends State<ChangeStepView>
   /// up, 2 the new sentence; and the one they come from.
   int _state = 0, _from = 0;
   bool get _moving => _state > 0;
+
+  /// The words' way from the one to the other.
+  StageChange? _way;
+
+  /// The paper over the sentence.
+  static const _head = Space.lg + 2;
 
   /// A wrong word that had faded comes back before the sentence moves.
   bool _back = false;
@@ -149,8 +156,8 @@ class _ChangeStepViewState extends State<ChangeStepView>
     after(_right ? ChangeStepView._takeIn : ChangeStepView._takeInWrong, () {
       _go(1, ChangeStepView._closeUp);
       after(ChangeStepView._closeUp, () {
-        final frames = _layout!.frames;
-        _change(StageTiming.changeOf(frames[1], frames[2]));
+        final [_, from, to] = _layout!.frames;
+        _change(StageChange(from, to, _measure!).duration);
       });
     });
   }
@@ -160,6 +167,7 @@ class _ChangeStepViewState extends State<ChangeStepView>
     setState(() {
       _from = _state;
       _state = state;
+      _way = null;
     });
     if (long == Duration.zero) {
       _t.value = 1;
@@ -196,11 +204,13 @@ class _ChangeStepViewState extends State<ChangeStepView>
     }
     if (_layout == null || _width != width) {
       _width = width;
+      _way = null;
       final ChangeStep(:from, :to, :tap) = widget.step;
-      _layout = StageLayout.of(
+      _layout = FlightPlan.layOut(
         [from, from, to],
         measure: _measure!,
         maxWidth: width,
+        head: _head,
         apart: 2 * ChangeStepView.pad.dx,
         // (The verb that stays second doesn't move: the others do.)
         pin: from.indexOf(tap) == to.indexOf(tap) ? tap : null,
@@ -283,13 +293,18 @@ class _ChangeStepViewState extends State<ChangeStepView>
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
           Space.md + 2,
-          Space.lg + 2,
+          _head,
           Space.md + 2,
           Space.md,
         ),
         child: LayoutBuilder(
           builder: (context, constraints) {
             final layout = _lay(context, constraints.maxWidth);
+            final way = _way ??= StageChange(
+              layout.frames[_from],
+              layout.frames[_state],
+              _measure!,
+            );
             final colors = StageColors.of(context);
             final tag = context.text.labelMedium!.copyWith(height: 1.2);
             // The paper closes up with the words, so no empty line is left.
@@ -329,12 +344,7 @@ class _ChangeStepViewState extends State<ChangeStepView>
                                   animation: _t,
                                   builder: (context, _) => CustomPaint(
                                     painter: StagePainter(
-                                      pose: StagePose.between(
-                                        layout.frames[_from],
-                                        layout.frames[_state],
-                                        _t.value,
-                                        _measure!,
-                                      ),
+                                      pose: way.poseAt(_t.value),
                                       measure: _measure!,
                                       colors: colors,
                                       tag: tag,

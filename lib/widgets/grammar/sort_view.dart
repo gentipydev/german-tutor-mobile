@@ -21,9 +21,9 @@ import '../topics/topic_parts.dart';
 import 'answer_parts.dart';
 import 'rule_words.dart';
 import 'stage/rule_scene_view.dart';
+import 'stage/stage_change.dart';
 import 'stage/stage_layout.dart';
 import 'stage/stage_painter.dart';
-import 'stage/stage_pose.dart';
 
 /// Sortieren (2026-12-21): one word at a time stands on the paper, and under
 /// it two or three columns. The learner taps the one it belongs to: the word
@@ -185,6 +185,11 @@ class _Sheet {
         below: 0,
       );
       inRow[word] = layout;
+      turns[word] = StageChange(
+        layout.frames.length > 1 ? layout.frames.first : null,
+        layout.frames.last,
+        small,
+      );
       // (A word wider than its column is set smaller.)
       fits[word] = math.min(1, room / layout.size.width);
     }
@@ -249,6 +254,9 @@ class _Sheet {
   final StageMeasure big, small;
   final onPaper = <_Word, StageLayout>{};
   final inRow = <_Word, StageLayout>{};
+
+  /// How it turns into its finished form there.
+  final turns = <_Word, StageChange>{};
   final fits = <_Word, double>{};
   late final double rowHeight, meaning, head, height;
   late final Rect paper;
@@ -860,11 +868,8 @@ class _WordPainter extends CustomPainter {
       ..translate(origin.dx, origin.dy)
       ..scale(k);
     StagePainter(
-      pose: StagePose.between(
-        layout.frames.length > 1 ? layout.frames.first : null,
-        layout.frames.last,
+      pose: sheet.turns[word]!.poseAt(
         layout.frames.length > 1 ? word.turn.value : 1,
-        sheet.small,
       ),
       measure: sheet.small,
       colors: colors.withInk(ink),

@@ -12,9 +12,10 @@ import '../../topics/topic_models.dart';
 import '../continue_button.dart';
 import '../grammar/answer_parts.dart';
 import '../grammar/rule_words.dart';
+import '../grammar/stage/stage_change.dart';
 import '../grammar/stage/stage_layout.dart';
 import '../grammar/stage/stage_painter.dart';
-import '../grammar/stage/stage_pose.dart';
+import '../grammar/stage/stage_timing.dart';
 import '../notebook/notebook_parts.dart';
 import '../placement/answer_card.dart';
 import '../placement/placement_metrics.dart';
@@ -453,6 +454,7 @@ class _SignedReply extends StatelessWidget {
       );
       // (The last line's room is the card's own.)
       final height = layout.size.height - below * scaler.scale(1);
+      final stands = StageChange(null, layout.frames.single, measure);
       final colors = StageColors.of(context);
       return ReplyCard(
         text: text,
@@ -477,12 +479,7 @@ class _SignedReply extends StatelessWidget {
           builder: (context, _) => CustomPaint(
             size: Size(layout.size.width, height),
             painter: StagePainter(
-              pose: StagePose.between(
-                null,
-                layout.frames.single,
-                sign.value,
-                measure,
-              ),
+              pose: stands.poseAt(sign.value),
               measure: measure,
               colors: colors.withInk(ink),
               tag: context.text.labelMedium!.copyWith(height: 1.2),

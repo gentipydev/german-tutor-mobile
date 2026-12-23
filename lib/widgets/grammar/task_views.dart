@@ -20,7 +20,7 @@ import 'answer_parts.dart';
 import 'rule_words.dart';
 import 'stage/rule_scene_view.dart';
 import 'stage/signed_sentence.dart';
-import 'stage/stage_pose.dart';
+import 'stage/stage_timing.dart';
 
 /// Schreiben (2026-12-21): a rule's word or sentence written by the learner,
 /// after they have picked it and built it. The sentence with its gap on its

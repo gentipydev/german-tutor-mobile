@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 import '../../../grammar/scene.dart';
 import '../../notebook/notebook_parts.dart';
 import '../../spoken_language.dart';
+import 'stage_change.dart';
 import 'stage_layout.dart';
 import 'stage_painter.dart';
-import 'stage_pose.dart';
 
 /// A finished sentence in which its rule shows itself as [sign] runs from 0 to
 /// 1: a line from one word to another, an ending that lights, "2" under the
@@ -46,6 +46,7 @@ class SignedSentence extends StatelessWidget {
             _ => _below,
           },
         );
+        final stands = StageChange(null, layout.frames.single, measure);
         final colors = StageColors.of(context);
         return Semantics(
           attributedLabel: german(text),
@@ -55,12 +56,7 @@ class SignedSentence extends StatelessWidget {
               builder: (context, _) => CustomPaint(
                 size: layout.size,
                 painter: StagePainter(
-                  pose: StagePose.between(
-                    null,
-                    layout.frames.single,
-                    sign.value,
-                    measure,
-                  ),
+                  pose: stands.poseAt(sign.value),
                   measure: measure,
                   colors: colors,
                   tag: Theme.of(context).textTheme.labelMedium!

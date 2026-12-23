@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/grammar/scene.dart';
+import 'package:german_tutor_mobile/widgets/grammar/stage/stage_change.dart';
 import 'package:german_tutor_mobile/widgets/grammar/stage/stage_layout.dart';
 import 'package:german_tutor_mobile/widgets/grammar/stage/stage_pose.dart';
 import 'package:german_tutor_mobile/grammar/word_change.dart';
@@ -284,9 +285,19 @@ void main() {
   });
 
   group('from one state to the next', () {
-    StagePose pose(RuleScene s, int a, int b, double t) {
-      final layout = lay(s);
-      return StagePose.between(layout.frames[a], layout.frames[b], t, measure);
+    StageChange change(RuleScene s, int a, int b, {double width = 306}) {
+      final layout = lay(s, width: width);
+      return StageChange(layout.frames[a], layout.frames[b], measure);
+    }
+
+    /// Where each word's first letter is.
+    Map<String, Offset> placesIn(StagePose p) {
+      final out = <String, Offset>{};
+      for (final l in [...p.letters, for (final f in p.flying) ...f.letters]) {
+        final at = out[l.word];
+        if (at == null || l.at.dx < at.dx) out[l.word] = l.at;
+      }
+      return out;
     }
 
     String read(StagePose p) =>
@@ -296,88 +307,75 @@ void main() {
 
     test('it starts as it was and ends as it will be', () {
       for (final MapEntry(key: name, value: s) in allScenes().entries) {
-        final layout = lay(s, width: 1000);
         for (var i = 1; i < s.frames.length; i++) {
-          final a = layout.frames[i - 1], b = layout.frames[i];
-          final end = StagePose.between(a, b, 1, measure);
+          final way = change(s, i - 1, i, width: 1000);
+          final end = way.poseAt(1);
           expect(
             read(end),
             s.frames[i].text.replaceAll(' ', ''),
             reason: '$name $i',
           );
           expect(end.letters.every((l) => l.opacity == 1), isTrue);
-          for (final w in b.words) {
-            expect(
-              StagePose.placesAt(a, b, 1)[w.id],
-              w.rect.topLeft,
-              reason: name,
-            );
-            final before = a[w.id];
-            if (before == null) continue;
-            expect(StagePose.placesAt(a, b, 0)[w.id], before.rect.topLeft);
-          }
+          expect(end.flying, isEmpty);
+          expect(placesIn(end), {
+            for (final w in way.to.words) w.id: w.rect.topLeft,
+          }, reason: name);
+          expect(placesIn(way.poseAt(0)), {
+            for (final w in way.from!.words) w.id: w.rect.topLeft,
+          }, reason: name);
         }
       }
     });
 
-    test('words that trade places pass over and under each other', () {
-      final s = scene('a1_verb_second');
-      final layout = lay(s);
-      final a = layout.frames[0], b = layout.frames[1];
-      expect(StagePose.trades(a, b), isTrue);
-      expect(StageTiming.changeOf(a, b), StageTiming.trade);
+    test('words that trade places are carried over and under the others', () {
+      final way = change(scene('a1_verb_second'), 0, 1);
       var over = 0.0, under = 0.0;
       for (var t = 0.0; t <= 1; t += 0.02) {
-        final at = StagePose.placesAt(a, b, t);
-        over = [over, at['heute']!.dy].reduce((x, y) => x < y ? x : y);
-        under = [under, at['ich']!.dy].reduce((x, y) => x > y ? x : y);
+        final at = placesIn(way.poseAt(t));
+        over = [over, at['ich']!.dy].reduce((x, y) => x < y ? x : y);
+        under = [under, at['heute']!.dy].reduce((x, y) => x > y ? x : y);
         // The verb doesn't move at all.
-        expect(at['gehe'], a['gehe']!.rect.topLeft);
+        expect(
+          (at['gehe']! - way.from!['gehe']!.rect.topLeft).distance,
+          lessThan(0.001),
+        );
         // What only makes room stays on its line.
         expect(at['kino']!.dy, 0);
       }
-      expect(over, lessThan(-10));
-      expect(under, greaterThan(10));
-      expect(over, greaterThanOrEqualTo(-StagePose.lift));
-      expect(under, lessThanOrEqualTo(StagePose.lift));
+      expect(over, closeTo(-26, 0.1));
+      expect(under, closeTo(26, 0.1));
     });
 
     test('an ending rolls inside its mark; the stem doesn\'t move', () {
-      final s = scene('a0_ending');
-      final layout = lay(s);
-      expect(StagePose.trades(layout.frames[0], layout.frames[1]), isFalse);
+      final way = change(scene('a0_ending'), 0, 1);
+      expect(way.plan!.flights, isEmpty);
       final stem = {
         for (var t = 0.0; t <= 1; t += 0.05)
-          pose(s, 0, 1, t).letters.firstWhere((l) => l.text == 'lern').at,
+          way.poseAt(t).letters.firstWhere((l) => l.text == 'lern').at,
       };
       expect(stem, hasLength(1));
       // Its mark is there all along, from "e" to "st".
       for (var t = 0.0; t <= 1; t += 0.05) {
-        expect(
-          pose(s, 0, 1, t).marks.where((m) => m.strength == 1),
-          hasLength(2),
-        );
+        expect(way.poseAt(t).marks.where((m) => m.strength == 1), hasLength(2));
       }
     });
 
     test('a part of a word travels to its place by itself', () {
-      final s = scene('a1_separable');
-      final layout = lay(s);
-      final a = layout.frames[0], b = layout.frames[1];
-      final from = a['an']!.rect.left, to = b['an']!.rect.left;
-      final half = StagePose.placesAt(a, b, 0.2)['an']!.dx;
+      final way = change(scene('a1_separable'), 0, 1);
+      final from = way.from!['an']!.rect.left, to = way.to['an']!.rect.left;
+      final half = placesIn(way.poseAt(0.3))['an']!.dx;
       expect(
         half,
         inExclusiveRange(from < to ? from : to, from < to ? to : from),
       );
-      expect(pose(s, 0, 1, 1).lines.single.points, isFalse);
+      expect(way.poseAt(1).lines.single.points, isFalse);
     });
 
     test('the sign comes once the words stand: word, line, word', () {
-      final s = scene('a2_dative');
-      final early = pose(s, 0, 1, 0.3);
+      final way = change(scene('a2_dative'), 0, 1);
+      final early = way.poseAt(0.3);
       expect(early.lines, isEmpty);
-      final late = pose(s, 0, 1, 1);
+      final late = way.poseAt(1);
       expect(late.lines.single.drawn, 1);
       expect(late.lines.single.points, isTrue);
       expect(late.marks, hasLength(2));
@@ -386,33 +384,32 @@ void main() {
     });
 
     test('the first state only gets its sign: its words stand already', () {
-      final layout = lay(scene('a1_accusative'));
+      final stands = StageChange(
+        null,
+        lay(scene('a1_accusative')).frames[0],
+        measure,
+      );
       for (final t in [0.0, 0.5, 1.0]) {
-        final p = StagePose.between(null, layout.frames[0], t, measure);
+        final p = stands.poseAt(t);
         expect(read(p), 'IchsehedenHund.');
         expect(p.letters.every((l) => l.opacity == 1), isTrue);
       }
-      expect(
-        StagePose.between(null, layout.frames[0], 0, measure).marks,
-        isEmpty,
-      );
+      expect(stands.poseAt(0).marks, isEmpty);
     });
 
     test('caught on the way, the next change starts from there', () {
-      final layout = lay(scene('a1_verb_second'));
-      final a = layout.frames[0], b = layout.frames[1];
-      final caught = StagePose.caughtAt(a, b, 0.2);
-      final at = StagePose.placesAt(a, b, 0.2);
-      for (final w in caught.words) {
-        expect(w.rect.topLeft, at[w.id]);
+      final way = change(scene('a1_verb_second'), 0, 1);
+      final at = placesIn(way.poseAt(0.3));
+      final back = StageChange(way.caughtAt(0.3), way.from!, measure);
+      for (final MapEntry(key: id, value: place) in placesIn(
+        back.poseAt(0),
+      ).entries) {
+        expect((place - at[id]!).distance, lessThan(0.1), reason: id);
       }
-      final back = StagePose.placesAt(caught, a, 0);
-      expect(back['heute'], at['heute']);
     });
 
     test('an article\'s colour flows into the next', () {
-      final s = scene('a1_article');
-      final marks = pose(s, 0, 1, 0.3).marks;
+      final marks = change(scene('a1_article'), 0, 1).poseAt(0.3).marks;
       expect(marks, hasLength(2));
       for (final m in marks) {
         expect(m.before, 'der');
