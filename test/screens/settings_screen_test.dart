@@ -479,6 +479,9 @@ void main() {
       expect(option(SettingsScreen.voiceAllowed).selected, isFalse);
       expect(option(SettingsScreen.voiceDenied).selected, isFalse);
       expect(option(SettingsScreen.voiceAllowed).hint, Tutors.nico.voiceGoesTo);
+      // (A yes said here counts as the card's, so it names the age too.)
+      expect(Tutors.nico.voiceGoesTo, contains('Ab 16 Jahren'));
+      expect(Tutors.nico.voiceGoesToEn, contains('age 16'));
       expect(
         option(SettingsScreen.voiceDenied).hint,
         SettingsScreen.voiceDeniedMeans,
