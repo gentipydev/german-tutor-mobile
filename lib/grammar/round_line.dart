@@ -73,6 +73,9 @@ class RoundLine {
     _ => throw ArgumentError('neither a step nor a task'),
   };
 
+  /// The sentence that [step] is about, as it is right.
+  static String sentenceOf(TopicStep step) => _ofStep(step, '').text;
+
   static RoundLine _ofStep(TopicStep step, String rule) => switch (step) {
     GapStep(:final sentence, :final options) => RoundLine(
       StepsV1.filled(sentence, options.take(1)),

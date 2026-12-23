@@ -28,6 +28,7 @@ import '../topics/topic_parts.dart';
 import 'answer_parts.dart';
 import 'grammar_example_view.dart';
 import 'practice_ring.dart';
+import 'read_aloud_switch.dart';
 import 'round_end.dart';
 import 'showcase_foot.dart';
 import 'stage/rule_scene_view.dart' show ShowcaseController;
@@ -589,45 +590,66 @@ class _GrammarCardViewState extends State<GrammarCardView>
 
   /// The round: its title and its dots, and under them its exercises one after
   /// the other, then its end.
-  Widget _pages(BuildContext context, _Round round) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      // (It stays as the exercises change under it: the pill moves on.)
-      Padding(
-        padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
-        child: Row(
-          children: [
-            Expanded(
-              child: GermanText(
-                widget.card.titleDe,
-                maxLines: 1,
-                style: context.text.labelMedium?.copyWith(
-                  color: context.colors.onSurfaceVariant,
+  Widget _pages(BuildContext context, _Round round) {
+    final title = context.text.labelMedium!.copyWith(
+      color: context.colors.onSurfaceVariant,
+    );
+    final speaks = ReadAloudSwitch.stands;
+    final pages = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // (It stays as the exercises change under it: the pill moves on.)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
+          child: Row(
+            children: [
+              Expanded(
+                child: GermanText(
+                  widget.card.titleDe,
+                  maxLines: 1,
+                  style: title,
                 ),
               ),
-            ),
-            // (In the end they have opened into their sentences.)
-            if (round.full < round.asked.length)
-              Semantics(
-                attributedLabel: round.over
-                    ? null
-                    : german('Übung ${round.at + 1} von ${round.asked.length}'),
-                child: ProgressDots(key: round.dots, marks: round.marks),
-              ),
-          ],
+              // (In the end they have opened into their sentences.)
+              if (round.full < round.asked.length)
+                Semantics(
+                  attributedLabel: round.over
+                      ? null
+                      : german(
+                          'Übung ${round.at + 1} von ${round.asked.length}',
+                        ),
+                  child: ProgressDots(key: round.dots, marks: round.marks),
+                ),
+              if (speaks) const SizedBox(width: ReadAloudSwitch.room),
+            ],
+          ),
         ),
-      ),
-      Expanded(
-        child: TurningPages(
-          at: round.at,
-          dotOf: (page) => round.placesOfDots()[page],
-          onFolded: () => setState(() => round.full = round.at),
-          builder: (context, page) =>
-              page < round.asked.length ? _page(round, page) : _end(round),
+        Expanded(
+          child: TurningPages(
+            at: round.at,
+            dotOf: (page) => round.placesOfDots()[page],
+            onFolded: () => setState(() => round.full = round.at),
+            builder: (context, page) =>
+                page < round.asked.length ? _page(round, page) : _end(round),
+          ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+    if (!speaks) return pages;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        pages,
+        ReadAloudSwitch(
+          line:
+              MediaQuery.textScalerOf(context).scale(title.fontSize!) *
+              title.height!,
+          help: widget.help,
+          shown: !round.over,
+        ),
+      ],
+    );
+  }
 
   /// The page of one exercise, by the way it is asked.
   Widget _page(_Round round, int at) {

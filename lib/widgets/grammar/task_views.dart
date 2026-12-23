@@ -18,6 +18,7 @@ import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
 import '../exercise/form_strip.dart';
 import '../exercise/in_hand.dart';
+import '../exercise/said_sentence.dart';
 import '../exercise/set_sentence.dart';
 import '../exercise/turning_word.dart';
 import '../notebook/notebook_parts.dart';
@@ -378,6 +379,9 @@ class _WriteTaskViewState extends State<WriteTaskView>
   late TaskSheet _sheet;
   (double, TextScaler)? _answeredFor;
 
+  /// What can be heard of it once it is answered; null: nothing.
+  late final String? _says = SaidSentence.of(_task.full);
+
   PageZones _lay(BuildContext context, PageRoom room) {
     final scaler = MediaQuery.textScalerOf(context);
     final text = context.text;
@@ -406,6 +410,7 @@ class _WriteTaskViewState extends State<WriteTaskView>
             scaler: scaler,
             width: width,
             seed: widget.seed,
+            speaks: _says != null,
             writes: true,
             most: most,
             last: room.last,
@@ -492,7 +497,13 @@ class _WriteTaskViewState extends State<WriteTaskView>
               stands: _stands,
               // (Of two orders that may both be right none is.)
               sage: _right || _stands && _result == Recall.notYet,
+              says: _says,
             ),
+          ),
+          said: SaidSentence.maybe(
+            _says,
+            stands: _ruled,
+            active: widget.cues.active,
           ),
           forms: switch (_forms) {
             final row? => FormStrip(
@@ -766,6 +777,9 @@ class _SayTaskViewState extends State<SayTaskView>
   final _scroll = ScrollController();
   bool _begun = false, _shown = false, _answered = false;
 
+  /// What can be heard of it, once the learner has said it; null: nothing.
+  late final String? _says = SaidSentence.of(widget.task.full);
+
   // The layout, made for one size and text scale.
   (PageRoom, TextScaler, bool)? _laidFor;
   late TaskSheet _sheet;
@@ -836,6 +850,7 @@ class _SayTaskViewState extends State<SayTaskView>
       scaler: scaler,
       width: inner,
       seed: widget.seed,
+      speaks: _says != null,
     );
     _rows = PillRows.of(
       [for (final (_, de, _) in SayTaskView.answers) de],
@@ -885,7 +900,13 @@ class _SayTaskViewState extends State<SayTaskView>
           height: zones.paper.height,
           done: _shown,
           sign: _sign,
+          says: _says,
         ),
+      ),
+      said: SaidSentence.maybe(
+        _says,
+        stands: _shown,
+        active: widget.cues.active,
       ),
       reason: PageReason.says(task.show, null)
           ? PageReason(shown: _shown, help: widget.help, show: task.show)
@@ -940,6 +961,7 @@ class TaskSheet {
     required TextScaler scaler,
     required double width,
     required int seed,
+    bool speaks = false,
     bool writes = false,
     double most = double.infinity,
     bool last = false,
@@ -951,6 +973,7 @@ class TaskSheet {
       width: width,
       size: size,
       seed: seed,
+      speaks: speaks,
       writes: writes,
       tight: tight,
     );
@@ -993,6 +1016,7 @@ class TaskSheet {
     required this.width,
     required double size,
     required int seed,
+    required bool speaks,
     required bool writes,
     required bool tight,
   }) : edge = tight ? Space.sm : SentencePaper.top,
@@ -1038,11 +1062,21 @@ class TaskSheet {
     final done = flow?.height ?? whole!.height;
     // (Its room is kept from the start, so what it means doesn't move.)
     sentence = tight ? set + 4 : math.max(set, done);
+    speaker = SentenceSpeaker.roomOn(
+      speaks: speaks,
+      meaning: task.en,
+      last:
+          (flow?.layout([task.answer]).runs.last.rect ??
+                  whole!.frame.words.last.rect)
+              .right,
+      width: width,
+    );
     final meaning = Meaning.heightOf(
       task.en,
       text: text,
       scaler: scaler,
       width: width,
+      beside: speaker.beside,
     );
     final words = mixed.isEmpty
         ? 0.0
@@ -1062,16 +1096,18 @@ class TaskSheet {
     this.lines = gap ? 1 : answer.computeLineMetrics().length.clamp(1, 3);
     final line = answer.preferredLineHeight;
     answer.dispose();
-    _around = frame + meaning;
+    _around = frame + meaning + speaker.under;
+    // (While it is written the paper has other things to hold.)
     open =
         (frame +
                 sentence +
                 meaning +
                 words +
-                (writes ? gapOver + this.lines * line + 2 * around : 0))
+                (writes
+                    ? gapOver + this.lines * line + 2 * around
+                    : speaker.under))
             .ceilToDouble();
-    answered = (frame + math.max(done, tight ? 0 : sentence) + meaning)
-        .ceilToDouble();
+    answered = (_around + math.max(done, tight ? 0 : sentence)).ceilToDouble();
   }
 
   /// Whole sentences, set as the finished one is.
@@ -1120,9 +1156,11 @@ class TaskSheet {
 
   final RuleTask task;
 
-  /// A line's room; and what stands around the finished sentence.
+  /// A line's room; and what stands around the finished sentence, the room for
+  /// its speaker with it.
   final double width;
   late final double _around;
+  late final SpeakerRoom speaker;
 
   /// The paper's edge over and under what stands on it; over the words to use
   /// and the place to write in; and over and under what is written there.
@@ -1199,6 +1237,7 @@ class TaskPaper extends StatelessWidget {
     this.becomes = kAlwaysDismissedAnimation,
     this.stands = true,
     this.sage = false,
+    this.says,
   });
 
   final RuleTask task;
@@ -1226,6 +1265,9 @@ class TaskPaper extends StatelessWidget {
   /// What is right stands there by now; [sage]: and is shown to be right, a
   /// whole sentence by its paper.
   final bool stands, sage;
+
+  /// The finished sentence, as it can be heard; null: it can't.
+  final String? says;
 
   @override
   Widget build(BuildContext context) {
@@ -1281,7 +1323,8 @@ class TaskPaper extends StatelessWidget {
                       ),
               ),
             ),
-            if (task.en.isNotEmpty) Meaning(task.en),
+            if (task.en.isNotEmpty)
+              Meaning(task.en, beside: sheet.speaker.beside),
             if (!done) ...[
               if (sheet.mixed.isNotEmpty) ...[
                 SizedBox(height: sheet.gapOver),
@@ -1308,15 +1351,25 @@ class TaskPaper extends StatelessWidget {
       return SizedBox(
         width: double.infinity,
         height: mending.words,
-        child: MendingSentence(
-          mending.change,
-          progress: becomes,
-          says: stands ? task.full : mending.wrong,
+        child: Heard(
+          mending.change.to,
+          says: says,
+          show: task.show,
+          child: MendingSentence(
+            mending.change,
+            progress: becomes,
+            says: stands ? task.full : mending.wrong,
+          ),
         ),
       );
     }
     if (sheet.whole case final whole?) {
-      return SentenceWords(whole, sign: sign);
+      return Heard(
+        whole.frame,
+        says: says,
+        show: task.show,
+        child: SentenceWords(whole, sign: sign),
+      );
     }
     final flow = sheet.flow!, word = mine ?? task.answer;
     final move = context.motion(ExerciseTiming.way);
@@ -1344,6 +1397,10 @@ class TaskPaper extends StatelessWidget {
         move: move,
         onTap: null,
       ),
+      over: switch (says) {
+        final says? => SaidMark.on(flow, [task.answer], says, show: task.show),
+        null => null,
+      },
       sign: signed == null || mine != null
           ? null
           : AnimatedBuilder(

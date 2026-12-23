@@ -28,26 +28,8 @@ class AnsweredSentence {
     required this.flow,
     required List<String> fills,
   }) {
-    // The sentence's words as the sign counts them, letter by letter: a card
-    // can hold several, and one can be a card and what is written after it.
-    final words = <List<_Letters>>[];
-    final runs = flow.layout(fills).runs;
-    for (final run in runs) {
-      var open = run.glued;
-      for (final m in RegExp(r'\s+|\S+').allMatches(run.text)) {
-        if (m.group(0)!.trim().isEmpty) {
-          open = false;
-          continue;
-        }
-        final letters = _Letters(run, m.start, m.end);
-        if (open && words.isNotEmpty) {
-          words.last.add(letters);
-        } else {
-          words.add([letters]);
-        }
-        open = true;
-      }
-    }
+    // The sentence's words as the sign counts them, letter by letter.
+    final FlowLayout(:runs, read: words) = flow.layout(fills);
     final cardRuns = [
       for (final run in runs)
         if (run.card) run,
@@ -69,7 +51,7 @@ class AnsweredSentence {
           final a = (start + r.from).clamp(from, to) - from;
           final b = (start + r.to).clamp(from, to) - from;
           if (a >= b) continue;
-          final at = _rectOf(letters, a, b);
+          final at = flow.boxOf(letters, a, b);
           (letters.run.card ? cards : lit).add(at);
           // (A line hangs from the pill's edge, not from its letters.)
           final hangs = letters.run.card
@@ -111,35 +93,10 @@ class AnsweredSentence {
   /// The letters that light in a card.
   final List<Rect> underlined = [];
 
-  Rect _rectOf(_Letters letters, int from, int to) {
-    final run = letters.run;
-    final measure = run.card ? flow.bold : flow.plain;
-    // A pill's word stands in its middle; the sentence's own where it is.
-    final left = run.card
-        ? run.rect.center.dx - measure.width(run.text) / 2
-        : run.rect.left;
-    final middle = run.rect.center.dy, half = measure.height / 2;
-    return Rect.fromLTRB(
-      left + measure.before(run.text, letters.from + from),
-      middle - half,
-      left + measure.before(run.text, letters.from + to),
-      middle + half,
-    );
-  }
-
   /// The sign at [t] of its time (0–1): marks behind the sentence's words,
   /// lines and tags under them.
   StagePose poseAt(double t) =>
       StagePose.over(show, words, t, left: 0, right: flow.width);
-}
-
-class _Letters {
-  const _Letters(this.run, this.from, this.to);
-
-  final FlowRun run;
-  final int from, to;
-
-  String get text => run.text.substring(from, to);
 }
 
 /// The thin lines under the letters a sign lights in the sentence's cards,

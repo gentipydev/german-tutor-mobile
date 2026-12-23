@@ -3,11 +3,13 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../course/read_aloud.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../notebook/notebook_parts.dart';
 import 'exercise_metrics.dart';
 import 'page_turn.dart';
+import 'said_sentence.dart';
 
 /// The room an exercise has for its paper and its answers: between the task and
 /// the foot; where that is too little, the task scrolls away with the paper and
@@ -170,8 +172,12 @@ class PageZones {
 /// button. The page owns these zones ([PageZones]), a view only fills them.
 /// What moves from one zone to another ([over]) lies above them all.
 ///
+/// Once it is answered, a small speaker in the paper's corner says the finished
+/// sentence ([said]), where the phone has a German voice.
+///
 /// In a round ([PageTurn]) it comes up from where its answers are, and once it
-/// is done its paper folds into its dot.
+/// is done its paper folds into its dot. There the sentence is also read out by
+/// itself, if the learner wants that ([ReadAloud]).
 class ExercisePage extends StatefulWidget {
   const ExercisePage({
     super.key,
@@ -190,6 +196,7 @@ class ExercisePage extends StatefulWidget {
     this.carrying = false,
     this.onStay,
     this.keepsBelow = false,
+    this.said,
   });
 
   /// What to do, and its English for A0 and A1.
@@ -233,6 +240,10 @@ class ExercisePage extends StatefulWidget {
   /// sort's columns. In a round that folds into the page's dot.
   final bool keepsBelow;
 
+  /// What can be heard of it; null: nothing. The paper has kept the room for
+  /// its speaker ([SentenceSpeaker.roomOn]).
+  final SaidSentence? said;
+
   @override
   State<ExercisePage> createState() => _ExercisePageState();
 }
@@ -241,9 +252,29 @@ class _ExercisePageState extends State<ExercisePage> {
   /// A page that is longer than its room.
   final _whole = ScrollController();
 
+  /// Whether finished sentences are read out by themselves.
+  final _aloud = ReadAloud.current;
+
+  /// It is about to be read out.
+  Timer? _reads;
+
+  @override
+  void initState() {
+    super.initState();
+    _aloud.addListener(_turned);
+  }
+
   @override
   void didUpdateWidget(ExercisePage old) {
     super.didUpdateWidget(old);
+    if (widget.said case final said?) {
+      if (!said.active) {
+        _hush();
+      } else if (said.stands && !(old.said?.stands ?? false)) {
+        // (First what is to be seen: the rule draws itself in the sentence.)
+        _readOut(context.motion(ExerciseTiming.reads));
+      }
+    }
     if (!widget.answered || old.answered) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -252,6 +283,30 @@ class _ExercisePageState extends State<ExercisePage> {
       _bring(_whole, 0);
       if (_way == _Way.along) _bring(widget.scroll, _lead);
     });
+  }
+
+  /// Reading out was turned on or off: that counts for the sentence that stands
+  /// there, too.
+  void _turned() {
+    final said = widget.said;
+    if (said == null || !said.stands || !said.active) return;
+    _aloud.value ? _readOut(Duration.zero) : _hush();
+  }
+
+  void _readOut(Duration after) {
+    // (Only a round's header has the switch for it.)
+    if (!_aloud.value || PageTurn.maybeOf(context) == null) return;
+    _reads?.cancel();
+    _reads = Timer(after, () {
+      final text = widget.said!.text;
+      // (Not from the start again, if the learner had it said meanwhile.)
+      if (!SaidSentence.isSaid(text)) SaidSentence.say(text);
+    });
+  }
+
+  void _hush() {
+    _reads?.cancel();
+    if (widget.said case final said?) SaidSentence.hush(said.text);
   }
 
   /// How tall the task is that stands over the paper in its window.
@@ -273,6 +328,8 @@ class _ExercisePageState extends State<ExercisePage> {
 
   @override
   void dispose() {
+    _aloud.removeListener(_turned);
+    _hush();
     _whole.dispose();
     super.dispose();
   }
@@ -450,6 +507,33 @@ class _ExercisePageState extends State<ExercisePage> {
     ];
   }
 
+  /// The [paper], and in its corner the speaker, once the sentence stands.
+  Widget _heard(BuildContext context, Widget paper) => switch (widget.said) {
+    SaidSentence(:final text, :final stands) => Stack(
+      fit: StackFit.passthrough,
+      clipBehavior: Clip.none,
+      children: [
+        paper,
+        Positioned(
+          right: SentenceSpeaker.fromRight - OrbSize.minTapTarget / 2,
+          bottom: SentenceSpeaker.fromBottom - OrbSize.minTapTarget / 2,
+          child: IgnorePointer(
+            ignoring: !stands,
+            child: ExcludeSemantics(
+              excluding: !stands,
+              child: AnimatedOpacity(
+                opacity: stands ? 1 : 0,
+                duration: context.motion(ExerciseTiming.words),
+                child: SentenceSpeaker(text, help: widget.help),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+    null => paper,
+  };
+
   Widget _window(
     BuildContext context,
     PageZones zones,
@@ -475,7 +559,7 @@ class _ExercisePageState extends State<ExercisePage> {
               children: [
                 RepaintBoundary(
                   key: widget.keepsBelow ? null : turn?.leaf,
-                  child: widget.paper(context, zones),
+                  child: _heard(context, widget.paper(context, zones)),
                 ),
                 if (widget.forms case final forms? when widget.answered)
                   Padding(

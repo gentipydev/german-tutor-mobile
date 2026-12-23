@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../../course/unit_sound.dart';
+import '../exercise/exercise_metrics.dart';
+
 /// What a training tells each of its steps (each keeps its state for the
 /// visit; since 2026-12-18 the learner moves between them by "Weiter", the
 /// pill's dots and Fertig's flag, never by a swipe):
@@ -107,7 +110,11 @@ mixin StepTimers<T extends StatefulWidget> on State<T> {
   void goOnAfter(Duration d, VoidCallback next) {
     if (_stays || MediaQuery.accessibleNavigationOf(context)) return;
     _goesOn = Timer(d, () {
-      if (mounted && stepActive) next();
+      if (!mounted || !stepActive) return;
+      // (A sentence that is being read out is heard to its end.)
+      UnitSound.current.playing.value is String
+          ? goOnAfter(ExerciseTiming.heard, next)
+          : next();
     });
   }
 

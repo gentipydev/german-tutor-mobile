@@ -16,6 +16,7 @@ import '../spoken_language.dart';
 import 'exercise_flow.dart';
 import 'exercise_metrics.dart';
 import 'in_hand.dart';
+import 'said_sentence.dart';
 
 /// The paper of an exercise, as wide as the page. [sage]: what stands on it is
 /// right; [ring]: the light that leaves it once for the learner's own answer.
@@ -84,27 +85,35 @@ class PagePaper extends StatelessWidget {
 
 /// What a sentence means, on its paper under it, for A0 and A1.
 class Meaning extends StatelessWidget {
-  const Meaning(this.en, {super.key, this.textAlign});
+  const Meaning(this.en, {super.key, this.centred = false, this.beside = 0});
 
   final String en;
-  final TextAlign? textAlign;
+  final bool centred;
+
+  /// What stays free on its right, for the speaker ([SpeakerRoom]).
+  final double beside;
 
   static double heightOf(
     String en, {
     required TextTheme text,
     required TextScaler scaler,
     required double width,
+    bool centred = false,
+    double beside = 0,
   }) => en.isEmpty
       ? 0
       : ExerciseMetrics.heightOf(
           '“$en”',
           text.bodySmall,
           scaler: scaler,
-          width: width,
+          width: width - (centred ? 2 * beside : beside),
         );
 
   @override
-  Widget build(BuildContext context) => HelpLine('“$en”', textAlign: textAlign);
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.only(left: centred ? beside : 0, right: beside),
+    child: HelpLine('“$en”', textAlign: centred ? TextAlign.center : null),
+  );
 }
 
 /// A sentence with gaps on its paper: its own words, the places of the ones
@@ -125,6 +134,7 @@ class SentencePaper extends StatelessWidget {
     this.expecting,
     this.ring,
     this.sign,
+    this.speaker = SentenceSpeaker.none,
   });
 
   final ExerciseFlow flow;
@@ -153,6 +163,9 @@ class SentencePaper extends StatelessWidget {
   /// What the rule shows in the answered sentence, behind its words.
   final Widget? sign;
 
+  /// The room for the speaker that comes to stand in its corner.
+  final SpeakerRoom speaker;
+
   static const top = 14.0, bottom = 14.0;
 
   static double heightOf(
@@ -161,6 +174,7 @@ class SentencePaper extends StatelessWidget {
     required TextTheme text,
     required TextScaler scaler,
     double head = 0,
+    SpeakerRoom speaker = SentenceSpeaker.none,
   }) =>
       (top +
               head +
@@ -170,7 +184,10 @@ class SentencePaper extends StatelessWidget {
                 text: text,
                 scaler: scaler,
                 width: flow.width,
+                centred: flow.centred,
+                beside: speaker.beside,
               ) +
+              speaker.under +
               bottom)
           .ceilToDouble();
 
@@ -198,7 +215,8 @@ class SentencePaper extends StatelessWidget {
             sign: sign,
           ),
           if (meaning.isNotEmpty)
-            Meaning(meaning, textAlign: flow.centred ? TextAlign.center : null),
+            Meaning(meaning, centred: flow.centred, beside: speaker.beside),
+          SizedBox(height: speaker.under),
         ],
       ),
     ),
@@ -219,6 +237,7 @@ class FlowSentence extends StatelessWidget {
     this.expecting,
     this.sign,
     this.pill,
+    this.over,
   });
 
   final ExerciseFlow flow;
@@ -228,6 +247,9 @@ class FlowSentence extends StatelessWidget {
   final Curve curve;
   final ValueListenable<bool>? expecting;
   final Widget? sign, pill;
+
+  /// Over all of it.
+  final Widget? over;
 
   @override
   Widget build(BuildContext context) {
@@ -298,6 +320,7 @@ class FlowSentence extends StatelessWidget {
                 curve: curve,
                 child: pill,
               ),
+            if (over case final over?) Positioned.fill(child: over),
           ],
         ),
       ),

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../../course/unit_clips.dart';
 import '../../grammar/form_row.dart';
+import '../../grammar/round_line.dart';
 import '../../grammar/scene.dart';
 import '../../grammar/why_wrong.dart';
 import '../../placement/placement_items.dart';
@@ -19,6 +20,7 @@ import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
 import '../exercise/form_strip.dart';
 import '../exercise/in_hand.dart';
+import '../exercise/said_sentence.dart';
 import '../exercise/turning_word.dart';
 import '../exercise/with_paper.dart';
 import '../grammar/stage/answered_sentence.dart';
@@ -348,6 +350,18 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
   bool _ruled = false;
   AnsweredSentence? _signed;
 
+  /// What can be heard of it once it is answered; null: nothing. (A heard one
+  /// has its own speaker.)
+  late final String? _says = widget.step is HearBuildStep
+      ? null
+      : SaidSentence.of(RoundLine.sentenceOf(widget.step));
+  SpeakerRoom _speaker = SentenceSpeaker.none;
+
+  /// The finished sentence stands there.
+  bool get _stands =>
+      _ruled ||
+      _judged && _outcome == _Outcome.right && _show == null && _note == null;
+
   /// What the sentence means, for A0 and A1.
   String get _meaning => !widget.help
       ? ''
@@ -484,12 +498,22 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       HearBuildStep() => 56,
       _ => 0,
     };
+    final finished = _flow.layout([
+      for (var i = 0; i < _slots; i++) _asked.words.elementAtOrNull(i),
+    ]);
+    _speaker = SentenceSpeaker.roomOn(
+      speaks: _says != null,
+      meaning: _meaning,
+      last: finished.runs.last.rect.right,
+      width: inner,
+    );
     final paper = SentencePaper.heightOf(
       _flow,
       meaning: _meaning,
       text: text,
       scaler: scaler,
       head: _head,
+      speaker: _speaker,
     );
     _rows = PillRows.of(
       [for (final card in _cards) card.text],
@@ -1436,6 +1460,11 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
             )
           : null,
       over: _over,
+      said: SaidSentence.maybe(
+        _says,
+        stands: _stands,
+        active: widget.cues.active,
+      ),
       foot: PageFoot(
         step: _judged
             ? FootStep.next
@@ -1467,6 +1496,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       headHeight: _head,
       expecting: _wordUp,
       ring: _shines() ? _ring : null,
+      speaker: _speaker,
       sign: signed == null
           ? null
           : AnimatedBuilder(
@@ -1552,27 +1582,41 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
         if (_under(card)) _pill(card),
       for (final card in over) _pill(card),
       if (signed != null && signed.underlined.isNotEmpty)
-        Positioned(
-          left: _wordsAt.dx,
-          top: _wordsAt.dy,
-          width: _flow.width,
-          height: _flow.height,
-          child: IgnorePointer(
-            child: WithPaper(
-              scroll: _scroll,
-              window: _windowFrom(_wordsAt),
-              child: CustomPaint(
-                painter: CardUnderlinePainter(
-                  sentence: signed,
-                  t: _sign,
-                  color: context.colors.primary,
-                ),
-              ),
+        _overWords(
+          CustomPaint(
+            painter: CardUnderlinePainter(
+              sentence: signed,
+              t: _sign,
+              color: context.colors.primary,
             ),
+          ),
+        ),
+      if (_says case final says? when _stands)
+        _overWords(
+          SaidMark.on(
+            _flow,
+            [for (final card in _fill) card!.says],
+            says,
+            show: _show,
           ),
         ),
     ];
   }
+
+  /// Something that lies over the sentence, and over the pills in it.
+  Widget _overWords(Widget child) => Positioned(
+    left: _wordsAt.dx,
+    top: _wordsAt.dy,
+    width: _flow.width,
+    height: _flow.height,
+    child: IgnorePointer(
+      child: WithPaper(
+        scroll: _scroll,
+        window: _windowFrom(_wordsAt),
+        child: child,
+      ),
+    ),
+  );
 
   /// On a paper longer than its window, what stands on it shows only as far as
   /// that does: the window, for something put [at] there.

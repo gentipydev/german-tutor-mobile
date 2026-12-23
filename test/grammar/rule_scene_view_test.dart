@@ -586,8 +586,9 @@ void main() {
     await tester.tap(speaker);
     await tester.pump();
     expect(sound.played.last, 'Du wohnst in Köln.');
-    // On to the exercises.
+    // On to the exercises. (In a moment: a page is left within a build, too.)
     controller.leave();
+    await tester.pump();
     expect(sound.playing.value, isNull);
     await tester.tap(speaker);
     await tester.pump();

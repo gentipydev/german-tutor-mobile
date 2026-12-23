@@ -8,6 +8,7 @@ import 'auth/auth_gate.dart';
 import 'auth/auth_service.dart';
 import 'backend/backend_wake.dart';
 import 'config/env.dart';
+import 'course/read_aloud.dart';
 import 'course/unit_clips.dart';
 import 'course/unit_sound.dart';
 import 'data/api_client.dart';
@@ -40,6 +41,7 @@ Future<void> main() async {
   final sound = AppUnitSound();
   UnitSound.current = sound;
   unawaited(sound.prepare());
+  ReadAloud.current = ReadAloud(DeviceChoiceStore());
   runApp(TutorApp(choice: await TutorChoice.load(), data: data));
 }
 

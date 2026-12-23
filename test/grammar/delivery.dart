@@ -2,6 +2,9 @@
 // meets it: every exercise opens and is answered on a small phone at large
 // text, and every rule is played for a whole round at every level it has.
 //
+// The phone has a German voice there, as most have: every paper has room for its
+// speaker, and a round its switch.
+//
 // It reads the content repo's checkout beside this one (or DELIVERY, a
 // folder), and is skipped where there is none. A test file per level, so they
 // can run side by side: delivery_a0_test.dart, delivery_a1_test.dart,
@@ -25,6 +28,7 @@ import 'package:german_tutor_mobile/widgets/topics/single_step.dart';
 import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
 
 import '../course/course_harness.dart';
+import '../course/fake_sound.dart';
 import '../topics/topic_harness.dart';
 import 'fake_grammar.dart';
 
@@ -116,6 +120,7 @@ void deliveryTests(TopicLevel level) {
 
   testWidgets('every exercise fits a small phone at large text, open and '
       'answered', (tester) async {
+    useSound(sound: FakeUnitSound(canSay: true));
     var n = 0;
     for (final MapEntry(key: rule, value: items) in practiceAt(level).entries) {
       for (final item in items) {
@@ -154,6 +159,7 @@ void deliveryTests(TopicLevel level) {
 
   testWidgets('what is made of them to build, to write and to say fits there, '
       'too', (tester) async {
+    useSound(sound: FakeUnitSound(canSay: true));
     var n = 0;
     for (final MapEntry(key: rule, value: items) in practiceAt(level).entries) {
       for (final (i, item) in items.indexed) {
@@ -221,6 +227,7 @@ void deliveryTests(TopicLevel level) {
   testWidgets(
     'a whole round of every rule',
     (tester) async {
+      useSound(sound: FakeUnitSound(canSay: true));
       for (final MapEntry(key: rule, value: items) in practiceAt(
         level,
       ).entries) {

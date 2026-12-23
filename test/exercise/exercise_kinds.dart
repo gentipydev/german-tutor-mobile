@@ -67,7 +67,7 @@ const looks = [
 ];
 
 /// [kind] as it is asked, everything in its place; something to write with
-/// the keyboard up.
+/// the keyboard up. [sound]: the phone has a German voice.
 Future<void> openKind(
   WidgetTester tester,
   Kind kind, {
@@ -75,15 +75,17 @@ Future<void> openKind(
   double scale = 1,
   bool dark = false,
   bool reduceMotion = false,
+  bool help = true,
   StepCues? cues,
+  FakeUnitSound? sound,
 }) async {
-  useSound();
+  useSound(sound: sound);
   final on = cues ?? StepCues.alone();
   final task = kind.task;
   final view = switch (task) {
     null => SingleStepView(
       step: kind.exercise,
-      help: true,
+      help: help,
       seed: 3,
       rule: kind.rule,
       cues: on,
@@ -91,7 +93,7 @@ Future<void> openKind(
     ),
     _ when kind.say => SayTaskView(
       task: task,
-      help: true,
+      help: help,
       seed: 3,
       cues: on,
       onRecall: (_) {},
@@ -99,7 +101,7 @@ Future<void> openKind(
     _ => WriteTaskView(
       task: task,
       rule: kind.rule!,
-      help: true,
+      help: help,
       seed: 3,
       cues: on,
       onAnswer: (_) {},

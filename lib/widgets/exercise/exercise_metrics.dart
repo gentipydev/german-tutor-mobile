@@ -125,6 +125,12 @@ abstract final class ExerciseTiming {
   /// Words that come in where nothing else is by then.
   static const words = AppMotion.enter;
 
+  /// A finished sentence is read out this long after it stands, where the
+  /// learner wants that: once its sign is drawn. The page waits until it is
+  /// said, and this much longer.
+  static const reads = Duration(milliseconds: 500);
+  static const heard = Duration(milliseconds: 350);
+
   /// "Weiter" in a round, from the tap until the next exercise stands: the
   /// finished paper folds into its dot, and behind it, this long after, the next
   /// one comes up. What else was on the page goes at once.

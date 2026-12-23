@@ -10,6 +10,7 @@ import '../../../grammar/scene.dart';
 import '../../../grammar/showcase.dart';
 import '../../../theme/app_tokens.dart';
 import '../../../theme/theme_context.dart';
+import '../../exercise/said_sentence.dart';
 import '../../notebook/notebook_parts.dart';
 import '../../speech_bubble.dart';
 import '../../spoken_language.dart';
@@ -107,8 +108,6 @@ class RuleSceneView extends StatefulWidget {
 
   static const showEnglish = 'Englisch zeigen';
   static const showEnglishEn = 'Show the English';
-  static const listen = 'Satz anhören';
-  static const listenEn = 'Listen to the sentence';
 
   @override
   State<RuleSceneView> createState() => _RuleSceneViewState();
@@ -159,9 +158,6 @@ class _RuleSceneViewState extends State<RuleSceneView>
   bool _landed = false, _turned = false;
   int? _ringAt, _dips;
   bool _english = false;
-
-  /// What the phone's voice says for it.
-  String? _said;
 
   List<SceneFrame> get _frames => widget.scene.frames;
 
@@ -653,7 +649,11 @@ class _RuleSceneViewState extends State<RuleSceneView>
             if (_hasEnglish)
               Positioned(left: 2, bottom: 4, child: _enButton(context)),
             if (UnitSound.current.canSay)
-              Positioned(right: 2, bottom: 4, child: _speaker(context)),
+              Positioned(
+                right: 2,
+                bottom: 4,
+                child: SentenceSpeaker(_frames[_at].text, help: widget.help),
+              ),
           ],
         ),
       ),
@@ -737,7 +737,7 @@ class _RuleSceneViewState extends State<RuleSceneView>
     },
   );
 
-  Widget _enButton(BuildContext context) => _CornerButton(
+  Widget _enButton(BuildContext context) => CornerButton(
     label:
         german(RuleSceneView.showEnglish) +
         english(', ${RuleSceneView.showEnglishEn}'),
@@ -757,37 +757,10 @@ class _RuleSceneViewState extends State<RuleSceneView>
     ),
   );
 
-  Widget _speaker(BuildContext context) => ValueListenableBuilder(
-    valueListenable: UnitSound.current.playing,
-    builder: (context, playing, _) {
-      final speaks = playing != null && playing == _said;
-      return _CornerButton(
-        label: widget.help
-            ? german(RuleSceneView.listen) +
-                  english(', ${RuleSceneView.listenEn}')
-            : german(RuleSceneView.listen),
-        onTap: () {
-          if (speaks) return _hush();
-          final text = _said = _frames[_at].text;
-          unawaited(UnitSound.current.say(text));
-        },
-        child: Icon(
-          speaks ? Icons.volume_up_rounded : Icons.volume_up_outlined,
-          size: 20,
-          color: speaks
-              ? context.colors.primary
-              : context.colors.onSurfaceVariant,
-        ),
-      );
-    },
-  );
-
-  /// The voice stops, if it is this sentence's.
+  /// The voice stops, if it says a sentence of this scene.
   void _hush() {
-    final said = _said;
-    _said = null;
-    if (said != null && UnitSound.current.playing.value == said) {
-      unawaited(UnitSound.current.stop());
+    for (final frame in _frames) {
+      SaidSentence.hush(frame.text);
     }
   }
 
@@ -963,38 +936,6 @@ class _Beside extends CustomClipper<Rect> {
 
   @override
   bool shouldReclip(_Beside old) => false;
-}
-
-/// A small quiet button in a corner of the paper.
-class _CornerButton extends StatelessWidget {
-  const _CornerButton({
-    required this.label,
-    required this.onTap,
-    required this.child,
-    this.toggled,
-  });
-
-  final AttributedString label;
-  final VoidCallback onTap;
-  final bool? toggled;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    button: true,
-    toggled: toggled,
-    attributedLabel: label,
-    onTap: onTap,
-    excludeSemantics: true,
-    child: Pressable(
-      onTap: onTap,
-      child: SizedBox.square(
-        dimension: OrbSize.minTapTarget,
-        child: Center(child: child),
-      ),
-    ),
-  );
 }
 
 /// A state's few words: why it is so, and for A0–A1 the same in English and
