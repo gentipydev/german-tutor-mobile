@@ -249,6 +249,25 @@ void main() {
     expect(heard.last.at, isNull);
   });
 
+  test('it comes after the learner has hung up: nobody is told, and nothing '
+      'breaks', () async {
+    final client = GptLiveClient(
+      uri: Uri.parse('ws://localhost/v1/live'),
+      token: 't',
+      tutor: 'nico',
+    );
+    final heard = <LiveEvent>[];
+    client.events.listen(heard.add);
+    await client.dispose();
+    expect(
+      () => client.debugReceive(
+        '{"type":"tutor.call","at":"2026-12-23T17:00:00+00:00"}',
+      ),
+      returnsNormally,
+    );
+    expect(heard, isEmpty);
+  });
+
   group('the tutor page', () {
     // (The page goes by the real clock.)
     final at = DateTime.now().add(const Duration(days: 2));

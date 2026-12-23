@@ -502,7 +502,7 @@ class GptLiveClient {
         final at = e['at'];
         final time = at == null ? null : DateTime.tryParse('$at');
         if (at != null && time == null) return;
-        _events.add(
+        _tell(
           LiveTutorCall(
             time,
             question: e['question_de'] as String?,
