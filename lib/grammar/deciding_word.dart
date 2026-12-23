@@ -163,7 +163,7 @@ class _Line {
       if (i != lit) {
         if (words.isPreposition(i) && !words.endsAt(i)) {
           if (_takes(i, kase)) return null;
-        } else if (_casesAt(i) case final cases when cases.isNotEmpty) {
+        } else if (words.casesAt(i) case final cases when cases.isNotEmpty) {
           others.add(cases);
         } else {
           continue;
@@ -222,37 +222,6 @@ class _Line {
     'ins': Case.accusative,
   };
 
-  /// The cases the phrase or the pronoun at [i] may stand in, with no
-  /// preposition before it; empty: there is none.
-  Set<Case> _casesAt(int i) {
-    if (words.isPronoun(i)) {
-      final word = bare[i].toLowerCase();
-      final cases = {
-        for (final row in Pronouns.rows) ...Pronouns.casesOf(word, row),
-      };
-      if (cases.isNotEmpty) return cases;
-      return word == 'sich'
-          ? const {Case.accusative, Case.dative}
-          : const {Case.nominative};
-    }
-    const either = {Case.nominative, Case.accusative};
-    // ("heute Abend")
-    if (words.isOneOf(i - 1, _days)) return const {};
-    final end = words.phraseEnd(i);
-    if (end == null) {
-      const some = {'was', 'viel', 'mehr', 'etwas', 'nichts'};
-      return words.isOneOf(i, some) ? either : const {};
-    }
-    final gender = Nouns.genderOf(bare[end - 1]);
-    return switch (Determiner.parse(bare[i])) {
-      final article? => {
-        for (final place in article.places)
-          if (gender == null || place.gender == gender) place.kase,
-      },
-      null => either,
-    };
-  }
-
   bool _has(String verb) => bare.any((w) => Verbs.known(w)?.verb == verb);
 
   // ---- Verbs -------------------------------------------------------------------
@@ -269,15 +238,10 @@ class _Line {
           yield i;
         }
       }
-    } else if (_prefixes.contains(bare[to - 1])) {
+    } else if (words.isPrefix(to - 1)) {
       yield to - 1;
     }
   }
-
-  static const _prefixes = {
-    'ab', 'an', 'auf', 'aus', 'ein', 'fern', 'her', 'hin', 'los', 'mit', //
-    'nach', 'vor', 'weg', 'weh', 'zu', 'zurück',
-  };
 
   /// Whether the word at [i] is a verb at the end of its part of the sentence:
   /// "kann … schwimmen", "hat … gefragt".
@@ -310,7 +274,7 @@ class _Line {
     }
     final last = to - 1;
     if (last != lit &&
-        (_prefixes.contains(bare[last]) || last != by && _verbAtEnd(last))) {
+        (words.isPrefix(last) || last != by && _verbAtEnd(last))) {
       return null;
     }
     return pronoun ? {by} : words.phraseAround(by);
@@ -417,7 +381,7 @@ class _Line {
   /// What says when: "gestern Abend", "letzte Woche", "als Kind". Null where it
   /// is something else that decides, or where more than that speaks of time.
   Set<int>? when() {
-    if (!_days.contains(bare[by].toLowerCase()) &&
+    if (!words.isOneOf(by, SentenceReading.days) &&
         !words.isOneOf(by, _then) &&
         !_isTime(by)) {
       return null;
@@ -425,13 +389,13 @@ class _Line {
     final right = {
       ...words.phraseAround(by),
       if (by > 0 && _whichTime.hasMatch(bare[by - 1])) by - 1,
-      if (words.isOneOf(by, _days) && _isTime(by + 1)) by + 1,
-      if (words.isOneOf(by - 1, _days)) by - 1,
+      if (words.isOneOf(by, SentenceReading.days) && _isTime(by + 1)) by + 1,
+      if (words.isOneOf(by - 1, SentenceReading.days)) by - 1,
     };
     for (var i = 0; i < bare.length; i++) {
       if (right.contains(i)) continue;
       if (_isTime(i) ||
-          words.isOneOf(i, _days) ||
+          words.isOneOf(i, SentenceReading.days) ||
           words.isOneOf(i, _then) ||
           words.isOneOf(i, _howOften)) {
         return null;
@@ -440,7 +404,6 @@ class _Line {
     return right;
   }
 
-  static const _days = {'gestern', 'heute', 'morgen', 'vorgestern'};
   static const _then = {'bald', 'damals', 'früher', 'jetzt', 'später'};
   static const _howOften = {'eher', 'immer', 'manchmal', 'nie', 'oft'};
   static final _whichTime = RegExp(r'^([Ll]etzt|[Nn]ächst|[Vv]orig)e[nrs]?$');

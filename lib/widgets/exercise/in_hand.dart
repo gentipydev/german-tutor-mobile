@@ -248,6 +248,31 @@ class TileBody {
   }
 }
 
+/// Something on the app's one spring ([TileBody.spring]), towards a goal that
+/// may move at every moment: a simulation would begin again each time, and
+/// never get anywhere.
+class Sprung {
+  Offset at = Offset.zero, speed = Offset.zero;
+
+  static final _fast = math.sqrt(TileBody.spring.stiffness);
+
+  void stand(Offset there) {
+    at = there;
+    speed = Offset.zero;
+  }
+
+  /// [dt] seconds later.
+  void goOn(double dt, Offset goal) {
+    final off = at - goal, pull = speed + off * _fast;
+    final left = math.exp(-_fast * dt);
+    at = goal + (off + pull * dt) * left;
+    speed = (pull - (off + pull * dt) * _fast) * left;
+  }
+
+  bool standsAt(Offset goal) =>
+      (at - goal).distance < 0.05 && speed.distance < 2;
+}
+
 /// The places a tile can be let go at, and which of them draws it now. None
 /// draws it where it lay ([rest]) nor right beside that, however near they are
 /// to each other on a small phone.

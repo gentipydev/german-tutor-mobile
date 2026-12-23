@@ -63,7 +63,7 @@ class PageZones {
   /// [coming]: they aren't there yet, so there is more to see of the paper.
   /// [whole]: they are about what stands on the paper, so all of it must be in
   /// sight with them; if need be it takes the task's place, and so does the
-  /// reason where there are none. [over]: a word that is lifted goes this far
+  /// reason once they are gone. [over]: a word that is lifted goes this far
   /// past the paper's upper edge; that room gives way where the page would have
   /// to scroll only for it. [middle]: how far down the paper's own middle is.
   /// [keyboard]: how far the keyboard is up (0–1): the paper comes down to it,
@@ -143,7 +143,7 @@ class PageZones {
           whole &&
               (lead + paper + math.max(taken, ExerciseMetrics.overKeys) >
                       room.height - spare ||
-                  answers == 0 && all > answeredEnd),
+                  !stay && all > answeredEnd),
     );
   }
 
@@ -251,6 +251,22 @@ class ExercisePage extends StatefulWidget {
   /// its speaker ([SentenceSpeaker.roomOn]).
   final SaidSentence? said;
 
+  /// What is [to] down in the window of [scroll] comes to its top, or as far up
+  /// as it goes.
+  static void bring(BuildContext context, ScrollController scroll, double to) {
+    if (!scroll.hasClients) return;
+    final at = math.min(to, scroll.position.maxScrollExtent);
+    if ((scroll.offset - at).abs() < 0.5) return;
+    if (context.reduceMotion) return scroll.jumpTo(at);
+    unawaited(
+      scroll.animateTo(
+        at,
+        duration: ExerciseTiming.way,
+        curve: AppMotion.settle,
+      ),
+    );
+  }
+
   @override
   State<ExercisePage> createState() => _ExercisePageState();
 }
@@ -287,8 +303,10 @@ class _ExercisePageState extends State<ExercisePage> {
       if (!mounted) return;
       // What it was about is on the paper, at the page's top; and a task that
       // goes along with the paper makes room for what comes to stand under it.
-      _bring(_whole, 0);
-      if (_way == _Way.along) _bring(widget.scroll, _lead);
+      ExercisePage.bring(context, _whole, 0);
+      if (widget.scroll case final scroll? when _way == _Way.along) {
+        ExercisePage.bring(context, scroll, _lead);
+      }
     });
   }
 
@@ -318,20 +336,6 @@ class _ExercisePageState extends State<ExercisePage> {
 
   /// How tall the task is that stands over the paper in its window.
   double _lead = 0;
-
-  void _bring(ScrollController? scroll, double to) {
-    if (scroll == null || !scroll.hasClients) return;
-    final at = math.min(to, scroll.position.maxScrollExtent);
-    if ((scroll.offset - at).abs() < 0.5) return;
-    if (context.reduceMotion) return scroll.jumpTo(at);
-    unawaited(
-      scroll.animateTo(
-        at,
-        duration: ExerciseTiming.way,
-        curve: AppMotion.settle,
-      ),
-    );
-  }
 
   @override
   void dispose() {
@@ -396,7 +400,10 @@ class _ExercisePageState extends State<ExercisePage> {
                 // (The keyboard is gone and the task has its place again: the
                 // paper is at its window's top.)
                 WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (mounted) _bring(widget.scroll, 0);
+                  if (!mounted) return;
+                  if (widget.scroll case final scroll?) {
+                    ExercisePage.bring(context, scroll, 0);
+                  }
                 });
               }
             }

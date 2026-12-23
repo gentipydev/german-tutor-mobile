@@ -36,6 +36,13 @@ class SentenceReading {
     'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun', //
     'zehn', 'elf', 'zwölf', 'fünfzehn', 'dreißig', 'viele',
   };
+
+  /// What of a verb may stand alone at the end: "Ich rufe dich an."
+  static const prefixes = {
+    'ab', 'an', 'auf', 'aus', 'ein', 'fern', 'her', 'hin', 'los', 'mit', //
+    'nach', 'vor', 'weg', 'weh', 'zu', 'zurück',
+  };
+  static const days = {'gestern', 'heute', 'morgen', 'vorgestern'};
   static const _measures = {'glas', 'tasse', 'flasche', 'stück', 'kilo'};
   static const _asks = {
     'wer', 'was', 'wann', 'wo', 'wohin', 'woher', 'warum', 'wie', 'wen', //
@@ -50,6 +57,10 @@ class SentenceReading {
   /// word.
   bool isSubject(int i) => isOneOf(i, _subjects);
   bool asks(int i) => isOneOf(i, _asks);
+
+  /// (Not "Weg", the noun.)
+  bool isPrefix(int i) =>
+      i >= 0 && i < bare.length && prefixes.contains(bare[i]);
 
   /// Whether the word at [i] is a pronoun and stands alone: "ihr" does in "Mögt
   /// ihr den Tee?", not in "ihr Bruder".
@@ -155,4 +166,35 @@ class SentenceReading {
   bool isVerb(int i) =>
       i >= 0 &&
       (Verbs.known(bare[i]) != null || i == 1 && (isSubject(0) || asks(0)));
+
+  /// The cases the phrase or the pronoun at [i] may stand in, with no
+  /// preposition before it; empty: there is none.
+  Set<Case> casesAt(int i) {
+    if (isPronoun(i)) {
+      final word = bare[i].toLowerCase();
+      final cases = {
+        for (final row in Pronouns.rows) ...Pronouns.casesOf(word, row),
+      };
+      if (cases.isNotEmpty) return cases;
+      return word == 'sich'
+          ? const {Case.accusative, Case.dative}
+          : const {Case.nominative};
+    }
+    const either = {Case.nominative, Case.accusative};
+    // ("heute Abend")
+    if (isOneOf(i - 1, days)) return const {};
+    final end = phraseEnd(i);
+    if (end == null) {
+      const some = {'was', 'viel', 'mehr', 'etwas', 'nichts'};
+      return isOneOf(i, some) ? either : const {};
+    }
+    final gender = Nouns.genderOf(bare[end - 1]);
+    return switch (Determiner.parse(bare[i])) {
+      final article? => {
+        for (final place in article.places)
+          if (gender == null || place.gender == gender) place.kase,
+      },
+      null => either,
+    };
+  }
 }

@@ -28,7 +28,7 @@ class Thread extends ChangeNotifier {
   /// it, which comes after.
   Offset _place = Offset.zero;
   Offset? _to;
-  final _off = _Sprung(), _middle = _Sprung();
+  final _off = Sprung(), _middle = Sprung();
 
   /// Whether a finger has it.
   bool get held => _held;
@@ -170,29 +170,4 @@ class Thread extends ChangeNotifier {
     );
     return Bow.lerp(under, over, up);
   }
-}
-
-/// Something on the app's one spring (`TileBody.spring`), towards a goal that
-/// may move at every moment: a simulation would begin again each time, and
-/// never get anywhere.
-class _Sprung {
-  Offset at = Offset.zero, speed = Offset.zero;
-
-  static final _fast = math.sqrt(TileBody.spring.stiffness);
-
-  void stand(Offset there) {
-    at = there;
-    speed = Offset.zero;
-  }
-
-  /// [dt] seconds later.
-  void goOn(double dt, Offset goal) {
-    final off = at - goal, pull = speed + off * _fast;
-    final left = math.exp(-_fast * dt);
-    at = goal + (off + pull * dt) * left;
-    speed = (pull - (off + pull * dt) * _fast) * left;
-  }
-
-  bool standsAt(Offset goal) =>
-      (at - goal).distance < 0.05 && speed.distance < 2;
 }

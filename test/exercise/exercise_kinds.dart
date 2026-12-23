@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/grammar/deciding_word.dart';
+import 'package:german_tutor_mobile/grammar/loose_word.dart';
 import 'package:german_tutor_mobile/grammar/rule_task.dart';
 import 'package:german_tutor_mobile/pieces/pieces.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
@@ -11,6 +12,7 @@ import 'package:german_tutor_mobile/theme/theme_context.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/course/course_page.dart';
 import 'package:german_tutor_mobile/widgets/grammar/deciding_word_view.dart';
+import 'package:german_tutor_mobile/widgets/grammar/loose_word_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/task_views.dart';
 import 'package:german_tutor_mobile/widgets/progress_dot.dart';
 import 'package:german_tutor_mobile/widgets/topics/single_step.dart';
@@ -29,6 +31,7 @@ class Kind {
     this.rule,
     this.say = false,
     this.why = false,
+    this.rail = false,
   });
 
   final String name;
@@ -37,8 +40,12 @@ class Kind {
   final String? rule;
   final bool say;
 
-  /// It is asked which word decides: one touches the words on the paper.
-  final bool why;
+  /// It is asked which word decides: one touches the words on the paper; or
+  /// where one word of it belongs.
+  final bool why, rail;
+
+  /// What one touches is on the paper.
+  bool get onPaper => why || rail;
 
   bool get write => task != null && !say;
 
@@ -65,6 +72,7 @@ const kinds = [
   Kind('write', rule: 'case.accusative', task: _task),
   Kind('say', rule: 'case.accusative', task: _task, say: true),
   Kind('why', rule: 'case.dative_verb', step: _why, why: true),
+  Kind('rail', rule: 'word_order.verb_final', step: _rail, rail: true),
 ];
 
 /// The phones, text sizes and themes every kind has to stand on.
@@ -99,6 +107,13 @@ Future<void> openKind(
     _ when kind.why => DecidingWordView(
       ask: DecidingWord.of(kind.exercise, rule: kind.rule!)!,
       help: help,
+      cues: on,
+      onAnswer: (_) {},
+    ),
+    _ when kind.rail => LooseWordView(
+      ask: LooseWord.of(kind.exercise, rule: kind.rule!)!,
+      help: help,
+      explains: true,
       cues: on,
       onAnswer: (_) {},
     ),
@@ -201,11 +216,20 @@ Future<void> answerKind(WidgetTester tester, Kind kind) async {
     keyboard(tester, 0);
   } else if (kind.why) {
     await tester.tapAt(centreOf(tester, 0));
+  } else if (kind.rail) {
+    await showDocks(tester);
+    await tester.tap(find.byKey(const ValueKey('dock-3')));
   } else {
     await answer(tester, kind.exercise, wrong: true);
   }
   // (Until what was wrong has become right, and its sign stands.)
   await frames(tester, 3600);
+}
+
+/// The loose word shows its places.
+Future<void> showDocks(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('loose')));
+  await frames(tester, 900);
 }
 
 /// The middle of the word at [place] in a sentence whose words are touched.
@@ -336,6 +360,21 @@ const _why = {
     ],
     'de': 'helfen + Dativ',
     'en': 'helfen takes the dative',
+  },
+};
+const _rail = {
+  'type': 'gap',
+  'sentence': 'Er schläft, weil er krank ___.',
+  'options': ['ist', 'hat', 'sind'],
+  'en': 'He’s sleeping because he’s ill.',
+  'show': {
+    'sign': 'place',
+    'words': [
+      {'at': 2, 'word': 'weil', 'tag': '0'},
+      {'at': 5, 'word': 'ist', 'tag': 'Ende'},
+    ],
+    'de': 'weil: Das Verb steht am Ende.',
+    'en': 'After weil the verb goes to the end.',
   },
 };
 const _task = RuleTask(

@@ -19,6 +19,7 @@ import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart';
 import 'package:german_tutor_mobile/widgets/exercise/set_sentence.dart';
 import 'package:german_tutor_mobile/widgets/grammar/answer_parts.dart';
 import 'package:german_tutor_mobile/widgets/grammar/deciding_word_view.dart';
+import 'package:german_tutor_mobile/widgets/grammar/rail_painter.dart';
 import 'package:german_tutor_mobile/widgets/grammar/stage/stage_painter.dart';
 import 'package:german_tutor_mobile/widgets/grammar/task_views.dart';
 import 'package:german_tutor_mobile/widgets/placement/answer_card.dart';
@@ -46,6 +47,7 @@ double lettersOf(WidgetTester tester) {
   )) {
     final painter = paint.painter;
     if (painter is StagePainter) return painter.measure.style.fontSize!;
+    if (painter is RailPainter) return painter.rail.size;
     // (A table's rows and the words to sort: their files' own painters.)
     final name = '${painter.runtimeType}';
     if (name == '_RowsPainter') {
@@ -69,8 +71,13 @@ List<Rect> answersOf(WidgetTester tester) => [
     if ((e.widget as AnswerPill).onTap != null) _rectOf(e),
   for (final e in find.byType(OptionCard).evaluate())
     if ((e.widget as OptionCard).onTap != null) _rectOf(e),
+  // (A dock that doesn't show takes no taps.)
   for (final e in find.byType(Pressable).evaluate())
-    if (e.findAncestorWidgetOfExactType<OptionCard>() == null) _rectOf(e),
+    if (e.findAncestorWidgetOfExactType<OptionCard>() == null &&
+        !e.findAncestorWidgetOfExactType<IgnorePointer>()!.ignoring)
+      _rectOf(e),
+  // (The word that is loose.)
+  for (final e in find.byKey(const ValueKey('loose')).evaluate()) _rectOf(e),
   // (The words of a sentence on its paper.)
   for (var i = 0; find.byKey(ValueKey('word-$i')).evaluate().isNotEmpty; i++)
     if (find.byType(DecidingWordView).evaluate().isNotEmpty)
@@ -173,13 +180,18 @@ void main() {
             final lowest = answers
                 .map((r) => r.bottom)
                 .reduce((a, b) => a > b ? a : b);
-            if (kind.why) {
+            if (kind.onPaper) {
               // What one touches is on the paper: just above the middle.
               if (scale == 1) {
                 final paper = tester.getRect(find.byType(PagePaper));
                 final task = tester.getRect(find.byType(PageTask));
                 final middle = (task.bottom + foot.top) / 2;
-                expect(paper.center.dy, inInclusiveRange(middle - 40, middle));
+                // (A small phone has its loose word and its rule under it.)
+                final over = kind.rail && size.height < 600 ? 60 : 40;
+                expect(
+                  paper.center.dy,
+                  inInclusiveRange(middle - over, middle),
+                );
               }
             } else {
               expect(lowest, greaterThan(low * 2 / 3));
@@ -240,19 +252,27 @@ void main() {
 
           await openKind(tester, kind, dark: dark);
           // (A sentence to say has none before it is said; one whose words are
-          // touched, only the ring at its thread's end.)
-          expect(look(), kind.say || kind.why ? 0 : greaterThan(0));
+          // touched, only the ring at its thread's end; and a loose word's tile
+          // is drawn, but its docks have one.)
+          expect(look(), kind.say || kind.onPaper ? 0 : greaterThan(0));
+          if (kind.rail) {
+            await showDocks(tester);
+            expect(look(), 4);
+            await tester.tap(find.byKey(const ValueKey('loose')));
+            await frames(tester, 900);
+          }
           await answerKind(tester, kind);
           look();
         });
       }
 
-      for (final state in ['open', 'answered']) {
+      for (final state in ['open', if (kind.rail) 'docks', 'answered']) {
         testWidgets('looks: $state', (tester) async {
           final shots = <ui.Image>[];
           for (final (:size, :scale, :dark) in looks) {
             await openKind(tester, kind, size: size, scale: scale, dark: dark);
             if (state == 'answered') await answerKind(tester, kind);
+            if (state == 'docks') await showDocks(tester);
             final page = tester.renderObject<RenderRepaintBoundary>(
               find
                   .ancestor(

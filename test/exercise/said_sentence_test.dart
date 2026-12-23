@@ -28,6 +28,7 @@ const says = {
   'write': 'Ich habe einen Bruder.',
   'say': 'Ich habe einen Bruder.',
   'why': 'Ich helfe meinem Bruder.',
+  'rail': 'Er schläft, weil er krank ist.',
 };
 
 /// The kinds that say something.
