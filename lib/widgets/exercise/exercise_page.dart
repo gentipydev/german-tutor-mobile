@@ -169,6 +169,8 @@ class ExercisePage extends StatefulWidget {
     this.drop = 0,
     this.over,
     this.scroll,
+    this.carrying = false,
+    this.onStay,
   });
 
   /// What to do, and its English for A0 and A1.
@@ -197,6 +199,12 @@ class ExercisePage extends StatefulWidget {
 
   /// Where the window is scrolled to, for what travels with the paper.
   final ScrollController? scroll;
+
+  /// Something is in the learner's hand, which may take it anywhere.
+  final bool carrying;
+
+  /// A finger came down on the answered paper, or on what stands under it.
+  final VoidCallback? onStay;
 
   @override
   State<ExercisePage> createState() => _ExercisePageState();
@@ -246,10 +254,21 @@ class _ExercisePageState extends State<ExercisePage> {
   (Size, TextScaler)? _foundFor;
   _Way _way = _Way.whole;
 
+  void _touched(PointerDownEvent event, PageZones zones) {
+    final scroll = widget.scroll;
+    final up = scroll != null && scroll.hasClients ? scroll.offset : 0.0;
+    if (widget.answered && event.localPosition.dy >= zones.paper.top - up) {
+      widget.onStay?.call();
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
+    // (The foot lies under what is carried over it.)
+    verticalDirection: VerticalDirection.up,
     children: [
+      widget.foot,
       Expanded(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -288,20 +307,26 @@ class _ExercisePageState extends State<ExercisePage> {
             final its = room(_way);
             _lead = its.lead;
             final zones = widget.zones(context, its);
-            final stack = Stack(
-              // (A page that is too long for its room keeps to it; else the
-              // light that leaves the paper may go where it wants.)
-              clipBehavior: zones.scrolls ? Clip.hardEdge : Clip.none,
-              children: [
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  top: 0,
-                  height: widget.answered ? zones.answeredEnd : zones.openEnd,
-                  child: _window(context, zones, along ? task(_way) : null),
-                ),
-                ...?widget.over?.call(context, zones),
-              ],
+            final stack = Listener(
+              behavior: HitTestBehavior.translucent,
+              onPointerDown: (event) => _touched(event, zones),
+              child: Stack(
+                // (A page that is too long for its room keeps to it; else the
+                // light that leaves the paper may go where it wants.)
+                clipBehavior: zones.scrolls && !widget.carrying
+                    ? Clip.hardEdge
+                    : Clip.none,
+                children: [
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: 0,
+                    height: widget.answered ? zones.answeredEnd : zones.openEnd,
+                    child: _window(context, zones, along ? task(_way) : null),
+                  ),
+                  ...?widget.over?.call(context, zones),
+                ],
+              ),
             );
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -327,7 +352,6 @@ class _ExercisePageState extends State<ExercisePage> {
           },
         ),
       ),
-      widget.foot,
     ],
   );
 
@@ -392,65 +416,6 @@ class _ExercisePageState extends State<ExercisePage> {
 /// Where the task stands: over the room, as big as the text is set; smaller
 /// there, where that leaves the answers no room; or on the way with the paper.
 enum _Way { whole, small, along }
-
-/// Something that lies above the paper's window but belongs on the paper: it
-/// goes along as the paper scrolls, and shows only as far as the window does.
-class WithPaper extends StatelessWidget {
-  const WithPaper({
-    super.key,
-    required this.scroll,
-    required this.child,
-    this.from = 0,
-    this.window,
-  });
-
-  /// Null: it isn't on the paper (yet).
-  final ScrollController? scroll;
-
-  /// How far the paper was scrolled where the child was put.
-  final double from;
-
-  /// The window, from the child's top left corner; null: all of it shows.
-  final Rect? window;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final scroll = this.scroll;
-    return ListenableBuilder(
-      listenable: scroll ?? kAlwaysDismissedAnimation,
-      builder: (context, child) {
-        final by = scroll == null || !scroll.hasClients
-            ? 0.0
-            : from - scroll.offset;
-        return Transform.translate(
-          offset: Offset(0, by),
-          child: ClipRect(
-            clipper: switch (window) {
-              final window? => _Window(window.shift(Offset(0, -by))),
-              null => null,
-            },
-            clipBehavior: window == null ? Clip.none : Clip.hardEdge,
-            child: child,
-          ),
-        );
-      },
-      child: child,
-    );
-  }
-}
-
-class _Window extends CustomClipper<Rect> {
-  const _Window(this.rect);
-
-  final Rect rect;
-
-  @override
-  Rect getClip(Size size) => rect;
-
-  @override
-  bool shouldReclip(_Window old) => old.rect != rect;
-}
 
 /// What to do, 18 pt and bold, and under it the English for A0 and A1. [small]:
 /// large text makes it only a little larger, where the answers need the room.

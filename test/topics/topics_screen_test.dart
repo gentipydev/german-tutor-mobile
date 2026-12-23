@@ -136,6 +136,7 @@ Future<void> _answer(
         await tap(cardOf(tile));
         await frames(tester, 300);
       }
+      await tap(pruefen());
       await frames(tester, 2600);
       if (wrong || note != null) await tap(find.byType(ContinueButton));
     }(),

@@ -60,10 +60,14 @@ class InnerBack {
 /// A step's timers, kept to its page: [after] waits while the step isn't
 /// shown and runs a beat after it is again (a dialogue resumes where it
 /// stopped); [afterIfStill] runs only if the step is still shown then (it
-/// never moves the learner on from a step they have left).
+/// never moves the learner on from a step they have left). [goOnAfter] is how
+/// a page goes on by itself after a right answer, unless the learner wants to
+/// [stay].
 mixin StepTimers<T extends StatefulWidget> on State<T> {
   final _timers = <Timer>[];
   final _parked = <VoidCallback>[];
+  Timer? _goesOn;
+  bool _stays = false;
 
   /// Whether the step is the page shown now.
   bool get stepActive;
@@ -92,6 +96,21 @@ mixin StepTimers<T extends StatefulWidget> on State<T> {
     );
   }
 
+  /// The page goes on by itself then, if it is still shown. (Not with a screen
+  /// reader: it would be turned while the answer is still being read out.)
+  void goOnAfter(Duration d, VoidCallback next) {
+    if (_stays || MediaQuery.accessibleNavigationOf(context)) return;
+    _goesOn = Timer(d, () {
+      if (mounted && stepActive) next();
+    });
+  }
+
+  /// The learner touches what is there to be read: the page waits for them.
+  void stay() {
+    _stays = true;
+    _goesOn?.cancel();
+  }
+
   /// The step is shown again: what waited runs, a beat later, in order.
   void resumeTimers() {
     if (_parked.isEmpty) return;
@@ -110,6 +129,7 @@ mixin StepTimers<T extends StatefulWidget> on State<T> {
     }
     _timers.clear();
     _parked.clear();
+    _goesOn?.cancel();
   }
 
   @override

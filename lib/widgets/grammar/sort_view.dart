@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../grammar/scene.dart';
 import '../../grammar/word_change.dart';
@@ -14,6 +13,8 @@ import '../exercise/answer_pill.dart';
 import '../exercise/exercise_metrics.dart';
 import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
+import '../exercise/in_hand.dart';
+import '../exercise/with_paper.dart';
 import '../notebook/notebook_parts.dart';
 import '../placement/answer_card.dart';
 import '../spoken_language.dart';
@@ -28,11 +29,13 @@ import 'stage/stage_change.dart';
 import 'stage/stage_layout.dart';
 import 'stage/stage_painter.dart';
 
-/// Sortieren (2026-12-21): one word at a time stands on the paper, and where
-/// the thumb is, two or three columns. The learner taps the one it belongs to: the word
-/// glides down into it and turns into its finished form there ("Kind",
-/// "Kinder"), and the next one comes up. At the end the full columns stand
-/// as a small overview, and on the paper, what decides.
+/// Sortieren (2026-12-21): one word at a time stands on the paper, on a tile,
+/// and where the thumb is, two or three columns. The learner carries it into
+/// the one it belongs to, throws it there or taps that column ([InHand]): the
+/// word flies into its row and turns into its finished form there ("Kind",
+/// "Kinder"). The next one is on the paper at once, and can be sorted while
+/// others still fly. At the end the full columns stand as a small overview,
+/// and on the paper, what decides.
 ///
 /// Right: its row turns sage (in a column of der, die or das, that article's
 /// colour). Wrong: the word stops at the column's door, then goes to the
@@ -64,21 +67,16 @@ class SortStepView extends StatefulWidget {
   State<SortStepView> createState() => _SortStepViewState();
 }
 
-/// Words where they stand: each one's top left corner, and their size.
-typedef _Stand = ({List<Offset> at, double size});
+/// A word's letters: each of its words' top left corner, from the middle of the
+/// tile it stands on, and their size.
+typedef _Letters = ({List<Offset> at, double size});
 
 /// One word to sort, and its way.
 class _Word {
   _Word(this.item, TickerProvider vsync)
-    : rise = AnimationController(vsync: vsync, duration: AppMotion.enter),
-      door = AnimationController(
-        vsync: vsync,
-        duration: const Duration(milliseconds: 380),
-      ),
-      home = AnimationController(
-        vsync: vsync,
-        duration: const Duration(milliseconds: 460),
-      ),
+    : body = TileBody(vsync),
+      rise = AnimationController(vsync: vsync, duration: AppMotion.enter),
+      lift = AnimationController(vsync: vsync, duration: AppMotion.quick),
       fill = AnimationController(
         vsync: vsync,
         duration: const Duration(milliseconds: 240),
@@ -90,30 +88,31 @@ class _Word {
 
   final SortItem item;
 
-  /// Up onto the paper; to a wrong column's door; into its own; its row's
-  /// fill; into its finished form.
-  final AnimationController rise, door, home, fill, turn;
-  List<AnimationController> get _all => [rise, door, home, fill, turn];
-  Listenable get moves => Listenable.merge(_all);
+  /// Its tile: on the paper as it was scrolled then ([from]), in the hand, on
+  /// its way, and at last the row itself.
+  final TileBody body;
+  double from = 0;
 
-  /// The column it was sent to first, if that was the wrong one.
-  int? at;
+  /// Up onto the paper; into the hand; its row's fill; into its finished form.
+  final AnimationController rise, lift, fill, turn;
+  late final Listenable moves = Listenable.merge([
+    body.moves,
+    rise,
+    lift,
+    fill,
+    turn,
+  ]);
 
-  /// Its row in its own column, once it is on its way there.
+  /// Its row in its own column, once it is sorted; whether it has got there.
   int? row;
-  bool right = false;
+  bool right = false, there = false;
 
   /// Its states in the column: as it comes, and what it turns into.
   late final List<SceneFrame> frames = _framesOf(item);
 
-  void stand() {
-    for (final c in _all) {
-      c.value = 1;
-    }
-  }
-
   void dispose() {
-    for (final c in _all) {
+    body.dispose();
+    for (final c in [rise, lift, fill, turn]) {
       c.dispose();
     }
   }
@@ -231,7 +230,8 @@ class _Sheet {
         inRow[word]!.size.height * fits[word]! + 2 * (tight ? 3 : _rowPad),
     ].reduce(math.max);
 
-    // On the paper: all of them as large as each other.
+    // On the paper: all of them as large as each other, on their tiles.
+    final most = inner - 2 * (_tile.width - _over);
     for (final size in [...ExerciseMetrics.sentence, 18.0, 16.0, 14.0, 12.0]) {
       if (size > largest) continue;
       big = StageMeasure(
@@ -244,11 +244,11 @@ class _Sheet {
         onPaper[word] = StageLayout.of(
           word.frames.take(1).toList(),
           measure: big,
-          maxWidth: inner,
+          maxWidth: most,
           below: 0,
         );
       }
-      if (onPaper.values.any((l) => l.size.width > inner + 0.5)) continue;
+      if (onPaper.values.any((l) => l.size.width > most + 0.5)) continue;
       if (size <= ExerciseMetrics.sentence.last) break;
       if (onPaper.values.every(
         (l) => l.frames.first.words.last.line < ExerciseMetrics.lines,
@@ -256,13 +256,14 @@ class _Sheet {
         break;
       }
     }
-    letters = onPaper.values.map((l) => l.size.height).reduce(math.max);
+    final letters = onPaper.values.map((l) => l.size.height).reduce(math.max);
     double tall(String t, TextStyle? style) =>
         ExerciseMetrics.heightOf(t, style, scaler: scaler, width: inner);
-    meaning = !help
-        ? 0
+    final meaning = !help
+        ? 0.0
         : [for (final w in words) tall(w.item.en, text.bodySmall)]
               .reduce(math.max);
+    under = meaning == 0 ? 0 : meaning + between;
     final why = step.why;
     final whyHeight = why == null
         ? 0.0
@@ -272,7 +273,7 @@ class _Sheet {
               ) +
               (help ? tall(why.en, text.bodySmall) + 4 : 0);
     _paperHeight =
-        (math.max(letters + meaning, whyHeight) +
+        (math.max(letters + 2 * _tile.height + under, whyHeight) +
                 SentencePaper.top +
                 SentencePaper.bottom)
             .ceilToDouble();
@@ -297,6 +298,7 @@ class _Sheet {
           _height,
         ),
     ];
+    magnet = Magnet(columns, rest: _middle);
   }
 
   /// How big the words in the columns may be, and the one on the paper then.
@@ -313,6 +315,14 @@ class _Sheet {
   static const _gap = 8.0, _inset = 5.0, _pad = 7.0;
   static const _rowPad = 7.0, _rowGap = 5.0;
 
+  /// A word's tile on the paper is this much wider and higher than its
+  /// letters, at each side; a long one's may reach this far into the paper's
+  /// edge.
+  static const _tile = Size(18, 7), _over = 12.0;
+
+  /// Between a word's tile and its English.
+  static const between = 5.0;
+
   final SortStep step;
   final StageMeasure small;
   late StageMeasure big;
@@ -322,21 +332,36 @@ class _Sheet {
   /// How it turns into its finished form there.
   final turns = <_Word, StageChange>{};
   final fits = <_Word, double>{};
-  late final double rowHeight, letters, meaning, head;
+  late final double rowHeight, head;
+
+  /// The room for a word's English under it.
+  late final double under;
   late final double _paperHeight, _height;
   late final PageZones zones;
   Rect get paper => zones.paper;
   late final List<Rect> columns;
 
-  /// A word on the paper, in its middle.
-  _Stand paperStand(_Word word) {
-    final layout = onPaper[word]!;
-    final origin = Offset(
-      paper.center.dx - layout.size.width / 2,
-      paper.center.dy - meaning / 2 - layout.size.height / 2,
-    );
+  /// Which column draws a word in the hand.
+  late final Magnet magnet;
+
+  /// The middle of the word on the paper.
+  Offset get _middle => paper.center - Offset(0, under / 2);
+
+  /// Its tile there.
+  Rect tileOf(_Word word) => Rect.fromCenter(
+    center: _middle,
+    width: onPaper[word]!.size.width + 2 * _tile.width,
+    height: onPaper[word]!.size.height + 2 * _tile.height,
+  );
+
+  /// Its letters there.
+  _Letters lettersOnPaper(_Word word) {
+    final StageLayout(:size, :frames) = onPaper[word]!;
     return (
-      at: [for (final w in layout.frames.first.words) origin + w.rect.topLeft],
+      at: [
+        for (final w in frames.first.words)
+          w.rect.topLeft - size.center(Offset.zero),
+      ],
       size: big.style.fontSize!,
     );
   }
@@ -349,37 +374,31 @@ class _Sheet {
     rowHeight,
   );
 
-  /// The top left corner of a word's letters in its row.
-  Offset originIn(Rect row, _Word word) => Offset(
-    row.left + _pad,
-    row.center.dy - inRow[word]!.size.height * fits[word]! / 2,
-  );
+  /// At the door of column [column]: just above it, or on its name where there
+  /// is no room over that.
+  Rect doorOf(int column) {
+    final box = rowOf(column, 0);
+    final low = math.min(paper.bottom, zones.openEnd) + 3;
+    return Rect.fromLTWH(
+      box.left,
+      math.max(low, columns[column].top - 7 - rowHeight),
+      box.width,
+      rowHeight,
+    );
+  }
 
-  _Stand _smallAt(_Word word, Offset origin) => (
-    at: [
-      for (final w in inRow[word]!.frames.first.words)
-        origin + w.rect.topLeft * fits[word]!,
-    ],
-    size: small.style.fontSize! * fits[word]!,
-  );
-
-  _Stand rowStand(_Word word) =>
-      _smallAt(word, originIn(rowOf(word.item.column, word.row!), word));
-
-  /// At the door of column [column]: just above it.
-  _Stand doorStand(_Word word, int column) {
+  /// A word's letters in its row.
+  _Letters lettersInRow(_Word word) {
     final layout = inRow[word]!, k = fits[word]!;
-    final box = columns[column];
-    // (As wide as its first state is.)
-    final wide = layout.frames.first.words
-        .map((w) => w.rect.right)
-        .reduce(math.max);
-    final low = layout.frames.first.words
-        .map((w) => w.rect.bottom)
-        .reduce(math.max);
-    return _smallAt(
-      word,
-      Offset(box.center.dx - wide * k / 2, box.top - 7 - low * k),
+    final corner = Offset(
+      _pad + _inset - columns.first.width / 2,
+      -layout.size.height * k / 2,
+    );
+    return (
+      at: [
+        for (final w in layout.frames.first.words) corner + w.rect.topLeft * k,
+      ],
+      size: small.style.fontSize! * k,
     );
   }
 }
@@ -402,8 +421,19 @@ class _SortStepViewState extends State<SortStepView>
 
   /// The word on the paper; as many as there are once all are sorted.
   int _at = 0;
-  bool _begun = false, _ready = false, _done = false;
+
+  /// [_ready]: an answer counts. [_done]: all are sorted. [_told]: and stand in
+  /// their columns, so the paper can say what decides.
+  bool _begun = false, _ready = false, _done = false, _told = false;
   final _scroll = ScrollController();
+
+  /// The word in the learner's hand, and where it was picked up; the column
+  /// that draws it now, and whether it has been carried at all.
+  _Word? _held;
+  Offset _heldAt = Offset.zero;
+  int? _opens;
+  bool _carried = false;
+  late final _hand = InFinger(onTake: _take, onMove: _carry, onLet: _let);
 
   _Sheet? _sheet;
   (PageRoom, TextScaler)? _sheetFor;
@@ -435,7 +465,10 @@ class _SortStepViewState extends State<SortStepView>
       _ready = true;
     } else {
       unawaited(_in.forward());
-      after(const Duration(milliseconds: 240), _rises);
+      after(const Duration(milliseconds: 240), () {
+        unawaited(_words.first.rise.forward());
+        after(AppMotion.enter * TopicTiming.ready, () => _ready = true);
+      });
     }
     widget.cues.onEntered();
   }
@@ -452,74 +485,163 @@ class _SortStepViewState extends State<SortStepView>
     super.dispose();
   }
 
-  /// The word whose turn it is comes up onto the paper.
-  void _rises() {
-    unawaited(_words[_at].rise.forward());
-    after(AppMotion.enter * TopicTiming.ready, () {
-      setState(() => _ready = true);
+  double get _offset => _scroll.hasClients ? _scroll.offset : 0;
+
+  // ---- In the hand ----------------------------------------------------------
+
+  void _take() {
+    if (_done || _held != null || _words[_at].rise.value == 0) return;
+    final word = _words[_at];
+    InHand.felt();
+    setState(() {
+      _leavesPaper(word);
+      word.body.hold();
+      _held = word;
+      _heldAt = word.body.at;
+      _carried = false;
+    });
+    _lifts(word, 1);
+  }
+
+  void _carry(Offset way) {
+    final word = _held;
+    if (word == null) return;
+    word.body.follow(_heldAt + way);
+    // (A finger that only taps is drawn to nothing.)
+    if (!_carried && way.distance < InHand.slop) return;
+    _carried = true;
+    final near = _sheet!.magnet.nearest(word.body.at, now: _opens);
+    if (near == _opens) return;
+    setState(() => _opens = near);
+    if (near != null) InHand.felt();
+  }
+
+  /// The word is let go: over a column, or thrown at one; else it goes back
+  /// onto the paper.
+  void _let([Offset? speed]) {
+    final word = _held;
+    if (word == null) return;
+    int? column;
+    if (speed != null && _ready) {
+      // (Thrown back up, it isn't for the column it is over.)
+      final back = speed.dy <= -InHand.flick && -speed.dy > speed.dx.abs();
+      column = _opens == null
+          ? InHand.thrownTo(
+              [for (final c in _sheet!.columns) c.center],
+              word.body.at,
+              speed,
+            )
+          : back
+          ? null
+          : _opens;
+    }
+    if (column != null) return _sort(column, speed: speed);
+    setState(() {
+      _putDown();
+      word.from = _offset;
+      final place = _sheet!.tileOf(word).shift(Offset(0, -_offset));
+      context.reduceMotion
+          ? word.body.stand(place)
+          : word.body.go(place, speed: speed ?? Offset.zero);
     });
   }
 
-  /// The word on the paper goes to [column]; null: "Weiß nicht".
-  void _sort(int? column) {
+  /// Nothing is in the hand any more.
+  void _putDown() {
+    if (_held case final word?) _lifts(word, 0);
+    _held = _opens = null;
+  }
+
+  void _lifts(_Word word, double to) => context.reduceMotion
+      ? word.lift.value = to
+      : unawaited(word.lift.animateTo(to));
+
+  /// It was on the paper, and went along with it: it is where it is seen now.
+  void _leavesPaper(_Word word) {
+    word.body.shift(Offset(0, word.from - _offset));
+    word.from = _offset;
+  }
+
+  // ---- Answers --------------------------------------------------------------
+
+  /// The word on the paper goes to [column], let go with [speed]; null: "Weiß
+  /// nicht". The next one has its place at once.
+  void _sort(int? column, {Offset? speed}) {
     if (!_ready || _done) return;
     final word = _words[_at];
     final right = column == word.item.column;
     final reduce = context.reduceMotion;
     setState(() {
+      if (!identical(word, _held)) _leavesPaper(word);
+      _putDown();
       _ready = false;
       word
         ..right = right
-        ..at = right ? null : column
         ..row = _count[word.item.column]++;
+      _at++;
+      _done = _at == _words.length;
     });
-    if (right) unawaited(HapticFeedback.lightImpact());
-    if (reduce) {
-      word.stand();
-      return _next();
+    // (Sooner than that, a second tap is a slip.)
+    after(InHand.slip, () => _ready = true);
+    if (_done) {
+      widget.onAnswer(_words.every((w) => w.right));
+    } else if (reduce) {
+      _words[_at].rise.value = 1;
+    } else {
+      final next = _words[_at];
+      after(_clears, () => unawaited(next.rise.forward()));
     }
-    if (word.at == null) return _goesHome(word);
-    unawaited(word.door.forward());
-    after(word.door.duration! + const Duration(milliseconds: 260), () {
-      setState(() {});
-      _goesHome(word);
-    });
+    if (right || column == null || reduce) {
+      _goesHome(word, speed: speed);
+    } else {
+      word.body.go(
+        _sheet!.doorOf(column),
+        speed: speed,
+        onDock: () => after(_atTheDoor, () => _goesHome(word)),
+      );
+    }
   }
 
-  void _goesHome(_Word word) {
-    unawaited(word.home.forward());
-    final long = word.home.duration!;
-    after(long * 0.8, () {
-      unawaited(word.fill.forward());
-      if (word.item.then == null) return _next();
-      after(long * 0.2, () => unawaited(word.turn.forward()));
-      after(long * 0.2 + const Duration(milliseconds: 420), _next);
-    });
+  /// The word that leaves is off the paper's middle by then; a wrong one waits
+  /// this long at the door.
+  static const _clears = Duration(milliseconds: 90),
+      _atTheDoor = Duration(milliseconds: 260);
+
+  /// Into its own column.
+  void _goesHome(_Word word, {Offset? speed}) {
+    if (word.there) return;
+    final row = _sheet!.rowOf(word.item.column, word.row!);
+    if (context.reduceMotion) {
+      word.body.stand(row);
+      return _stands(word);
+    }
+    word.body.go(row, speed: speed, onDock: () => _stands(word));
   }
 
-  void _next() {
-    setState(() => _at++);
-    if (_at < _words.length) {
-      if (context.reduceMotion) {
-        setState(() {
-          _words[_at].rise.value = 1;
-          _ready = true;
-        });
-      } else {
-        _rises();
-      }
+  /// It is in its row: that fills, and the word turns into its finished form.
+  void _stands(_Word word) {
+    if (word.there) return;
+    final all = _words.every((w) => w.right);
+    setState(() {
+      word.there = true;
+      _told = _words.every((w) => w.there);
+    });
+    if (_told && all) {
+      InHand.right();
+    } else if (word.right) {
+      InHand.docked();
+    }
+    if (context.reduceMotion) {
+      word.fill.value = word.turn.value = 1;
+      if (_told) _check.value = 1;
       return;
     }
-    setState(() => _done = true);
-    final all = _words.every((w) => w.right);
-    widget.onAnswer(all);
-    if (context.reduceMotion) {
-      _check.value = 1;
-    } else {
-      unawaited(_check.forward());
-      if (all) {
-        after(TopicTiming.ringAfter, () => unawaited(_ring.forward(from: 0)));
-      }
+    unawaited(word.fill.forward());
+    unawaited(word.turn.forward());
+    if (!_told) return;
+    unawaited(_check.forward());
+    if (all) {
+      after(TopicTiming.ringAfter, () => unawaited(_ring.forward(from: 0)));
     }
   }
 
@@ -535,8 +657,32 @@ class _SortStepViewState extends State<SortStepView>
         room: room,
         help: widget.help,
       );
+      _settle();
     }
     return _sheet!.zones;
+  }
+
+  /// The page was measured anew: everyone is where they belong at once. (What
+  /// was in the hand is on the paper again.)
+  void _settle() {
+    final sheet = _sheet!, flying = <_Word>[];
+    if (_held case final word?) {
+      word.lift.value = 0;
+      _held = _opens = null;
+    }
+    for (final word in _words) {
+      word.from = 0;
+      if (word.row case final row?) {
+        word.body.stand(sheet.rowOf(word.item.column, row));
+        if (!word.there) flying.add(word);
+      } else {
+        word.body.stand(sheet.tileOf(word));
+      }
+    }
+    if (flying.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) flying.forEach(_goesHome);
+    });
   }
 
   @override
@@ -547,6 +693,7 @@ class _SortStepViewState extends State<SortStepView>
     answered: _done,
     zones: _lay,
     scroll: _scroll,
+    carrying: _held != null,
     paper: (context, zones) => RiseIn(
       progress: _in,
       index: 0,
@@ -576,45 +723,65 @@ class _SortStepViewState extends State<SortStepView>
             child: _column(context, sheet, c),
           ),
         ),
-      for (final (i, word) in _words.indexed)
-        if (i <= _at)
-          Positioned.fill(
-            child: IgnorePointer(
-              child: ExcludeSemantics(
-                child: RepaintBoundary(
-                  child: CustomPaint(
-                    painter: _WordPainter(
-                      word: word,
-                      sheet: sheet,
-                      scroll: _scroll,
-                      colors: StageColors.of(context),
-                      look: _lookOf(word, scheme, tutor),
-                      waiting: !_begun,
-                    ),
+      for (final word in _layers)
+        Positioned.fill(
+          key: ObjectKey(word),
+          child: IgnorePointer(
+            child: ExcludeSemantics(
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  painter: _WordPainter(
+                    word: word,
+                    sheet: sheet,
+                    scroll: _scroll,
+                    colors: StageColors.of(context),
+                    look: _lookOf(word, scheme, tutor),
+                    held: identical(word, _held),
+                    waiting: !_begun,
                   ),
                 ),
               ),
             ),
           ),
-      // The columns' names, over the words on their way in under them.
-      for (final (c, rect) in sheet.columns.indexed)
-        Positioned(
-          left: rect.left,
-          top: rect.top,
-          width: rect.width,
-          height: sheet.head,
-          child: IgnorePointer(
-            child: ExcludeSemantics(
-              child: RiseIn(
-                progress: _in,
-                index: c + 1,
-                count: _rising,
-                child: _name(context, c),
-              ),
-            ),
-          ),
         ),
+      // What a finger finds of the word on the paper.
+      if (!_done) _grip(sheet, _words[_at]),
     ];
+  }
+
+  /// The words that are there, the last ones above the others: what stands in
+  /// its row, what is on the paper, what flies, what is in the hand.
+  List<_Word> get _layers {
+    final sorted = _words.take(_at);
+    return [
+      for (final word in sorted)
+        if (!word.body.moving) word,
+      if (!_done && _held == null) _words[_at],
+      for (final word in sorted)
+        if (word.body.moving) word,
+      ?_held,
+    ];
+  }
+
+  Widget _grip(_Sheet sheet, _Word word) {
+    final place = sheet
+        .tileOf(word)
+        .inflate(Space.md)
+        .intersect(sheet.zones.paper);
+    return Positioned.fromRect(
+      key: const ValueKey('word'),
+      rect: place,
+      child: WithPaper(
+        scroll: _scroll,
+        window: Rect.fromLTRB(
+          0,
+          0,
+          sheet.zones.room.width,
+          sheet.zones.openEnd,
+        ).shift(-place.topLeft),
+        child: Grip(hand: _hand, onTap: _let, child: const SizedBox.expand()),
+      ),
+    );
   }
 
   /// How a sorted word's row looks: filled when it was right, an outline
@@ -649,8 +816,8 @@ class _SortStepViewState extends State<SortStepView>
 
   Widget _paper(BuildContext context, _Sheet sheet) {
     final why = widget.step.why;
-    final word = _at < _words.length ? _words[_at] : null;
-    final gone = word == null || word.row != null;
+    final word = _done ? null : _words[_at];
+    final help = widget.help ? word?.item.en ?? '' : '';
     return PagePaper(
       height: sheet.paper.height,
       ring: _ring,
@@ -660,57 +827,58 @@ class _SortStepViewState extends State<SortStepView>
           fit: StackFit.expand,
           children: [
             // The word itself is drawn over everything, on its way; here is
-            // what it means, and what a screen reader says.
+            // what a screen reader says, and what it means.
             if (word != null)
               Semantics(
                 key: ValueKey(_at),
                 container: true,
                 liveRegion: true,
-                attributedLabel: widget.help && word.item.en.isNotEmpty
-                    ? german(word.item.de) + english(', ${word.item.en}')
-                    : german(word.item.de),
-                excludeSemantics: true,
-                child: !widget.help || word.item.en.isEmpty
+                attributedLabel: help.isEmpty
+                    ? german(word.item.de)
+                    : german(word.item.de) + english(', $help'),
+                child: const SizedBox.expand(),
+              ),
+            ExcludeSemantics(
+              child: AnimatedSwitcher(
+                duration: context.motion(AppMotion.quick),
+                child: word == null || help.isEmpty
                     ? const SizedBox.expand()
                     : Stack(
+                        key: ValueKey(_at),
+                        fit: StackFit.expand,
                         children: [
                           Positioned(
                             left: ExerciseMetrics.inset,
                             right: ExerciseMetrics.inset,
-                            // (Under its own last line.)
                             top:
-                                (sheet.paper.height -
-                                    sheet.meaning +
-                                    sheet.onPaper[word]!.size.height) /
-                                2,
-                            child: AnimatedOpacity(
-                              opacity: gone ? 0 : 1,
-                              duration: context.motion(AppMotion.quick),
-                              child: FadeTransition(
-                                opacity: word.rise,
-                                child: HelpLine(
-                                  word.item.en,
-                                  textAlign: TextAlign.center,
-                                ),
+                                sheet.tileOf(word).bottom -
+                                sheet.paper.top +
+                                _Sheet.between,
+                            child: FadeTransition(
+                              opacity: word.rise,
+                              child: HelpLine(
+                                help,
+                                textAlign: TextAlign.center,
                               ),
                             ),
                           ),
                         ],
                       ),
               ),
+            ),
             Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: ExerciseMetrics.inset,
               ),
               child: Center(
                 child: why == null
-                    ? _done
+                    ? _told
                           ? ExcludeSemantics(
                               child: TopicCheck(progress: _check, size: 30),
                             )
                           : null
                     : AnswerWords(
-                        shown: _done,
+                        shown: _told,
                         child: RuleWords(
                           de: why.de,
                           en: why.en,
@@ -734,39 +902,47 @@ class _SortStepViewState extends State<SortStepView>
       scheme: context.colors,
       tutor: context.tutorColors,
     );
-    final open = _ready && !_done;
     final words = [
       for (final w in _words)
         if (w.item.column == c && w.row != null) w.item.then ?? w.item.de,
     ];
+    final round = BorderRadius.circular(16);
     return Semantics(
       container: true,
       button: !_done,
-      enabled: open,
+      enabled: !_done,
       attributedLabel: german(
         words.isEmpty ? column.de : '${column.de}: ${words.join(', ')}',
       ),
-      onTap: open ? () => _sort(c) : null,
+      onTap: _done ? null : () => _sort(c),
       excludeSemantics: true,
       child: Pressable(
         key: ValueKey('column-$c'),
-        onTap: open ? () => _sort(c) : null,
-        child: DecoratedBox(
+        onTap: _done ? null : () => _sort(c),
+        // (It lights up for the word that is let go into it.)
+        child: AnimatedContainer(
+          duration: context.motion(AppMotion.quick),
           decoration: BoxDecoration(
-            color: look.fill,
-            borderRadius: BorderRadius.circular(16),
+            color: _opens == c
+                ? Color.alphaBlend(
+                    context.colors.primary.withValues(alpha: 0.12),
+                    look.fill,
+                  )
+                : look.fill,
+            borderRadius: round,
           ),
-          position: DecorationPosition.background,
-          child: DecoratedBox(
-            position: DecorationPosition.foreground,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: look.edge,
-                width: _done ? Hairline.shape : Hairline.state,
-              ),
+          foregroundDecoration: BoxDecoration(
+            borderRadius: round,
+            border: Border.all(
+              color: look.edge,
+              width: _done ? Hairline.shape : Hairline.state,
             ),
-            child: const SizedBox.expand(),
+          ),
+          alignment: Alignment.topCenter,
+          child: SizedBox(
+            height: sheet.head,
+            width: double.infinity,
+            child: _name(context, c),
           ),
         ),
       ),
@@ -797,8 +973,9 @@ class _SortStepViewState extends State<SortStepView>
   }
 }
 
-/// One word on its way: up onto the paper, down to a column, into its row
-/// and into its finished form.
+/// One word on its tile: up onto the paper, in the hand, on its way to a
+/// column; there the tile is its row, and the word turns into its finished
+/// form.
 class _WordPainter extends CustomPainter {
   _WordPainter({
     required this.word,
@@ -806,8 +983,10 @@ class _WordPainter extends CustomPainter {
     required this.scroll,
     required this.colors,
     required this.look,
+    required this.held,
     required this.waiting,
-  }) : row = word.row,
+  }) : sorted = word.row != null,
+       there = word.there,
        super(repaint: Listenable.merge([word.moves, scroll]));
 
   final _Word word;
@@ -817,106 +996,108 @@ class _WordPainter extends CustomPainter {
   final ScrollController scroll;
   final StageColors colors;
   final ({Color? fill, Color edge, double edgeWidth, Color ink}) look;
-  final bool waiting;
-  final int? row;
+  final bool held, waiting, sorted, there;
+
+  /// The corners of a row, and at most those of a tile on the paper.
+  static const _row = 10.0, _round = 26.0;
 
   static double _settle(double t) =>
       AppMotion.settle.transform(t.clamp(0.0, 1.0)).clamp(0.0, 1.0);
 
-  static _Stand _between(_Stand a, _Stand b, double p) => (
-    at: [
-      for (var i = 0; i < a.at.length; i++) Offset.lerp(a.at[i], b.at[i], p)!,
-    ],
-    size: a.size + (b.size - a.size) * p,
-  );
-
   @override
   void paint(Canvas canvas, Size size) {
     if (waiting || word.rise.value <= 0) return;
-    final stand = sheet.paperStand(word);
-    final up = scroll.hasClients ? Offset(0, scroll.offset) : Offset.zero;
-    final paper = (at: [for (final o in stand.at) o - up], size: stand.size);
-    if (row == null) {
-      final p = _settle(word.rise.value);
-      canvas.save();
-      if (sheet.zones.scrolls) {
-        canvas.clipRect(Offset.zero & Size(size.width, sheet.zones.openEnd));
-      }
-      _draw(
-        canvas,
-        paper,
-        colors.ink.withValues(alpha: colors.ink.a * LaidText.step(p)),
-        Offset(0, AppMotion.enterRise * (1 - p)),
-      );
-      canvas.restore();
-      return;
+    final came = _settle(word.rise.value), shown = LaidText.step(came);
+    final lit = _settle(word.fill.value), up = word.lift.value;
+    // How far the tile has turned into its row.
+    final p = sorted ? word.body.grown.clamp(0.0, 1.0) : 0.0;
+    final onPaper = !sorted && !held;
+    canvas.save();
+    if (onPaper && sheet.zones.scrolls) {
+      canvas.clipRect(Offset.zero & Size(size.width, sheet.zones.openEnd));
     }
-    final place = sheet.rowOf(word.item.column, row!);
-    final lit = _settle(word.fill.value);
-    if (lit > 0) {
-      final box = RRect.fromRectAndRadius(place, const Radius.circular(10));
-      if (look.fill case final fill?) {
-        canvas.drawRRect(
-          box,
-          Paint()..color = fill.withValues(alpha: fill.a * lit),
-        );
-      }
-      canvas.drawRRect(
-        box.deflate(look.edgeWidth / 2),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = look.edgeWidth
-          ..color = look.edge.withValues(alpha: look.edge.a * lit),
-      );
-    }
-    final ink = Color.lerp(colors.ink, look.ink, lit)!;
-    if (word.home.value < 1) {
-      final from = word.at == null
-          ? paper
-          : _between(
-              paper,
-              sheet.doorStand(word, word.at!),
-              _settle(word.door.value),
-            );
-      _draw(
-        canvas,
-        _between(from, sheet.rowStand(word), _settle(word.home.value)),
-        ink,
-      );
-      return;
-    }
-    // In its row: what it is, or on its way to what it becomes.
-    final layout = sheet.inRow[word]!, k = sheet.fits[word]!;
-    final origin = sheet.originIn(place, word);
+    final along = onPaper && scroll.hasClients ? word.from - scroll.offset : 0;
+    final Offset(:dx, :dy) = word.body.at;
     canvas
-      ..save()
-      ..translate(origin.dx, origin.dy)
-      ..scale(k);
-    StagePainter(
-      pose: sheet.turns[word]!.poseAt(
-        layout.frames.length > 1 ? word.turn.value : 1,
-      ),
-      measure: sheet.small,
-      colors: colors.withInk(ink),
-      tag: const TextStyle(),
-    ).paint(canvas, layout.size);
+      ..translate(dx, dy + along + AppMotion.enterRise * (1 - came))
+      ..scale(1 + (InHand.lift - 1) * up);
+    final tile = Rect.fromCenter(
+      center: Offset.zero,
+      width: word.body.size.width,
+      height: word.body.size.height,
+    );
+    final round = math.min(tile.height / 2, _round);
+    final radius = round + (_row - round) * p;
+    StagePainter.paintShadow(
+      canvas,
+      tile,
+      colors,
+      strength: up * shown,
+      radius: radius,
+    );
+    StagePainter.paintTile(
+      canvas,
+      tile,
+      colors,
+      solid: shown * (1 - lit),
+      radius: radius,
+      edge: 0.8,
+    );
+    if (lit > 0) _paintRow(canvas, tile, radius, lit);
+    _paintLetters(canvas, p, lit, shown);
     canvas.restore();
   }
 
-  void _draw(
-    Canvas canvas,
-    _Stand stand,
-    Color ink, [
-    Offset by = Offset.zero,
-  ]) {
+  void _paintRow(Canvas canvas, Rect row, double radius, double lit) {
+    final box = RRect.fromRectAndRadius(row, Radius.circular(radius));
+    if (look.fill case final fill?) {
+      canvas.drawRRect(
+        box,
+        Paint()..color = fill.withValues(alpha: fill.a * lit),
+      );
+    }
+    canvas.drawRRect(
+      box.deflate(look.edgeWidth / 2),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = look.edgeWidth
+        ..color = look.edge.withValues(alpha: look.edge.a * lit),
+    );
+  }
+
+  void _paintLetters(Canvas canvas, double p, double lit, double shown) {
+    final a = sheet.lettersOnPaper(word), b = sheet.lettersInRow(word);
+    final size = a.size + (b.size - a.size) * p;
+    final ink = Color.lerp(colors.ink, look.ink, LaidText.step(lit))!;
+    if (there) {
+      // What it is, or on its way to what it becomes.
+      final layout = sheet.inRow[word]!;
+      final k = size / sheet.small.style.fontSize!;
+      final first = layout.frames.first.words.first.rect.topLeft;
+      final corner = Offset.lerp(a.at.first, b.at.first, p)! - first * k;
+      canvas
+        ..translate(corner.dx, corner.dy)
+        ..scale(k);
+      StagePainter(
+        pose: sheet.turns[word]!.poseAt(
+          layout.frames.length > 1 ? word.turn.value : 1,
+        ),
+        measure: sheet.small,
+        colors: colors.withInk(ink),
+        tag: const TextStyle(),
+      ).paint(canvas, layout.size);
+      return;
+    }
     // (Laid out once, as large as on the paper; it is drawn smaller.)
-    final big = sheet.big, k = stand.size / big.style.fontSize!;
-    final style = big.style.copyWith(color: ink);
+    final big = sheet.big, k = size / big.style.fontSize!;
+    final style = big.style.copyWith(
+      color: ink.withValues(alpha: ink.a * shown),
+    );
     for (final (i, w) in word.frames.first.words.indexed) {
-      final at = stand.at[i] + by;
+      final Offset(:dx, :dy) = Offset.lerp(a.at[i], b.at[i], p)!;
       canvas
         ..save()
-        ..translate(at.dx, at.dy)
+        ..translate(dx, dy)
         ..scale(k);
       LaidText.shared.of(w.text, style, big.scaler).paint(canvas, Offset.zero);
       canvas.restore();
@@ -925,7 +1106,9 @@ class _WordPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_WordPainter old) =>
-      old.row != row ||
+      old.sorted != sorted ||
+      old.there != there ||
+      old.held != held ||
       old.waiting != waiting ||
       !identical(old.sheet, sheet) ||
       old.colors != colors ||

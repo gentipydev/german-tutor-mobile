@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../grammar/why_wrong.dart';
 import '../../theme/app_tokens.dart';
@@ -12,6 +11,7 @@ import '../exercise/answer_pill.dart';
 import '../exercise/exercise_metrics.dart';
 import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
+import '../exercise/in_hand.dart';
 import '../exercise/set_sentence.dart';
 import '../grammar/answer_parts.dart';
 import '../grammar/stage/stage_timing.dart';
@@ -175,7 +175,7 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
       _shown = math.max(0, option);
     });
     widget.onAnswer(right);
-    if (right) unawaited(HapticFeedback.lightImpact());
+    if (right) InHand.right();
     if (reduce) {
       setState(() {
         _judged = _landed = true;
@@ -209,12 +209,13 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
   }
 
   /// After a right answer the page goes on by itself, once what the rule says
-  /// ([at] this moment) can have been read. A note is there to be read: then
+  /// ([at] this moment) can have been read, unless a finger stays on the paper
+  /// ([stay]). A note is there to be read: then
   /// "Weiter" waits for the learner.
   void _goesOn(Duration at) {
     if (_picked != 0 || widget.step.note != null) return;
     final show = widget.step.show;
-    afterIfStill(
+    goOnAfter(
       show == null
           ? at + TopicTiming.onAfterRight
           : at + TopicTiming.reading(show.de, widget.help ? show.en : ''),
@@ -362,6 +363,7 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
       answered: _picked != null,
       zones: _lay,
       scroll: _scroll,
+      onStay: stay,
       paper: _paper,
       reason: !_wrong && !says
           ? null

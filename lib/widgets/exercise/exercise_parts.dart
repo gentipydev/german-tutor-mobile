@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -14,6 +15,7 @@ import '../speech_bubble.dart';
 import '../spoken_language.dart';
 import 'exercise_flow.dart';
 import 'exercise_metrics.dart';
+import 'in_hand.dart';
 
 /// The paper of an exercise, as wide as the page. [sage]: what stands on it is
 /// right; [ring]: the light that leaves it once for the learner's own answer.
@@ -306,25 +308,36 @@ class EmptyPlace extends StatelessWidget {
   /// holds 3:1 on the paper.
   static const _fill = 0.08, _held = 0.18, edge = 0.68, _heldEdge = 0.8;
 
+  /// Its fill and its line in [accent], as far as a word is [held] (0–1), when
+  /// this much of it shows.
+  static ({Color fill, Color line}) look(
+    Color accent,
+    double held, {
+    double shown = 1,
+  }) => (
+    fill: accent.withValues(alpha: (_fill + (_held - _fill) * held) * shown),
+    line: accent.withValues(alpha: (edge + (_heldEdge - edge) * held) * shown),
+  );
+
   @override
   Widget build(BuildContext context) {
-    final color = context.colors.primary;
+    final accent = context.colors.primary;
     Widget place(bool held) => TweenAnimationBuilder<double>(
       tween: Tween(end: held ? 1 : 0),
       duration: context.motion(AppMotion.quick),
-      builder: (context, held, child) => DecoratedBox(
-        decoration: ShapeDecoration(
-          color: color.withValues(alpha: _fill + (_held - _fill) * held),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(radius ?? 999),
-            side: BorderSide(
-              color: color.withValues(alpha: edge + (_heldEdge - edge) * held),
-              width: Hairline.state,
+      builder: (context, held, child) {
+        final (:fill, :line) = look(accent, held);
+        return DecoratedBox(
+          decoration: ShapeDecoration(
+            color: fill,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(radius ?? 999),
+              side: BorderSide(color: line, width: Hairline.state),
             ),
           ),
-        ),
-        child: child,
-      ),
+          child: child,
+        );
+      },
       child: const SizedBox.expand(),
     );
     return switch (expecting) {
@@ -459,14 +472,17 @@ enum FootStep {
 }
 
 /// The foot: one place at the page's lower edge, for one button at a time.
-class PageFoot extends StatelessWidget {
+///
+/// Where "Prüfen" was there is "Weiter" a moment later: a second tap that was
+/// a slip doesn't go on past the answer.
+class PageFoot extends StatefulWidget {
   const PageFoot({
     super.key,
     required this.step,
     required this.onNext,
     this.onUnsure,
     this.onCheck,
-    this.check = '',
+    this.check = checks,
     this.quiet = false,
   });
 
@@ -480,7 +496,33 @@ class PageFoot extends StatelessWidget {
   /// There is nothing new to check: it is there, but pale.
   final bool quiet;
 
-  static const unsure = 'Weiß nicht';
+  static const unsure = 'Weiß nicht', checks = 'Prüfen';
+
+  @override
+  State<PageFoot> createState() => _PageFootState();
+}
+
+class _PageFootState extends State<PageFoot> {
+  Timer? _slip;
+
+  @override
+  void didUpdateWidget(PageFoot old) {
+    super.didUpdateWidget(old);
+    if (old.step == FootStep.check && widget.step == FootStep.next) {
+      _slip = Timer(InHand.slip, () {});
+    }
+  }
+
+  @override
+  void dispose() {
+    _slip?.cancel();
+    super.dispose();
+  }
+
+  void _next() {
+    if (_slip?.isActive ?? false) return;
+    widget.onNext();
+  }
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -496,25 +538,25 @@ class PageFoot extends StatelessWidget {
         switchInCurve: const Interval(0.3, 1, curve: Curves.easeOut),
         switchOutCurve: const Interval(0.6, 1, curve: Curves.easeIn),
         child: KeyedSubtree(
-          key: ValueKey(step),
+          key: ValueKey(widget.step),
           child: Center(child: _now),
         ),
       ),
     ),
   );
 
-  Widget get _now => switch (step) {
+  Widget get _now => switch (widget.step) {
     FootStep.none => const SizedBox.shrink(),
-    FootStep.unsure => UnsureButton(onPressed: onUnsure!),
+    FootStep.unsure => UnsureButton(onPressed: widget.onUnsure!),
     FootStep.check => AnimatedOpacity(
-      opacity: quiet ? 0.45 : 1,
+      opacity: widget.quiet ? 0.45 : 1,
       duration: AppMotion.quick,
       child: IgnorePointer(
-        ignoring: quiet,
-        child: ContinueButton(onPressed: onCheck!, text: check),
+        ignoring: widget.quiet,
+        child: ContinueButton(onPressed: widget.onCheck!, text: widget.check),
       ),
     ),
-    FootStep.next => ContinueButton(onPressed: onNext),
+    FootStep.next => ContinueButton(onPressed: _next),
   };
 }
 

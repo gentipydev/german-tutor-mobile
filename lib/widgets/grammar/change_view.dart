@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../grammar/scene.dart';
 import '../../theme/app_tokens.dart';
@@ -12,6 +11,7 @@ import '../exercise/answer_pill.dart';
 import '../exercise/exercise_metrics.dart';
 import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
+import '../exercise/in_hand.dart';
 import '../placement/answer_card.dart';
 import '../spoken_language.dart';
 import '../topics/step_cues.dart';
@@ -162,7 +162,7 @@ class _ChangeStepViewState extends State<ChangeStepView>
     widget.onAnswer(_right);
     final reduce = context.reduceMotion;
     if (_right) {
-      unawaited(HapticFeedback.lightImpact());
+      InHand.right();
       if (!reduce) unawaited(_ring.forward(from: 0));
     }
     final long = _change.duration;
@@ -182,11 +182,11 @@ class _ChangeStepViewState extends State<ChangeStepView>
   }
 
   /// After a right answer the page goes on by itself, once what is said from
-  /// [at] on can have been read.
+  /// [at] on can have been read, unless a finger stays on the paper ([stay]).
   void _goesOn(Duration at) {
     if (!_right) return;
     final to = widget.step.to;
-    afterIfStill(
+    goOnAfter(
       at +
           TopicTiming.reading(
             to.show?.de ?? '',
@@ -270,6 +270,7 @@ class _ChangeStepViewState extends State<ChangeStepView>
       answered: _moved,
       zones: _lay,
       scroll: _scroll,
+      onStay: stay,
       paper: _paper,
       reason: PageReason.says(show, null)
           ? PageReason(shown: _stands, help: widget.help, show: show)

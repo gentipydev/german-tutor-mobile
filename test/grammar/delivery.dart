@@ -286,7 +286,9 @@ Future<void> answerAtOnce(
     case BuildStep(:final tiles):
       for (final tile in wrong ? tiles.reversed : tiles) {
         await tap(cardOf(tile));
+        await tester.pump(const Duration(milliseconds: 300));
       }
+      await tap(pruefen());
     case ChoiceStep(:final options):
       await tap(replyOf(options[wrong ? 1 : 0]));
     case SortStep(:final items, :final columns):
@@ -296,12 +298,15 @@ Future<void> answerAtOnce(
             ? (now.column + 1) % columns.length
             : now.column;
         await tap(find.byKey(ValueKey('column-$c')));
+        // (Sooner, it would be a slip.)
+        await tester.pump(const Duration(milliseconds: 300));
       }
     case EndingsStep(:final rows, :final offer):
       for (final (n, row) in rows.indexed) {
         final i = offer.indexOf(row.ending);
         final pick = wrong && n == 0 ? (i + 1) % offer.length : i;
         await tap(find.byKey(ValueKey('ending-$pick')));
+        await tester.pump(const Duration(milliseconds: 300));
       }
     case ChangeStep(:final from, :final tap):
       final id = wrong ? from.words.firstWhere((w) => w.id != tap).id : tap;

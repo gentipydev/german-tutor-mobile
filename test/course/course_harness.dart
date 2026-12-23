@@ -413,7 +413,8 @@ Future<void> answer(
         await _tap(tester, cardOf(tile));
         await frames(tester, 300);
       }
-      await frames(tester, 1000);
+      await _tap(tester, pruefen());
+      await frames(tester, 900);
     case MatchStep(:final pairs):
       for (final (i, p) in pairs.indexed) {
         await _tap(tester, replyOf(p.de));
@@ -445,7 +446,8 @@ Future<void> answer(
         await _tap(tester, cardOf(tile));
         await frames(tester, 300);
       }
-      await frames(tester, 1000);
+      await _tap(tester, pruefen());
+      await frames(tester, 900);
     // (Grammatik, since phase 4: only with its card on the phone. Its
     // exercises are a round drawn for the learner since 2026-12-21: what is
     // shown is what is answered.)

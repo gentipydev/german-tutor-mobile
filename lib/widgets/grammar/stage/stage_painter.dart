@@ -36,7 +36,7 @@ class StageColors {
         for (final a in const ['der', 'die', 'das']) a: tutor.ofArticle(a),
       },
       paper: SpeechBubble.fillFor(scheme),
-      shadows: _lifted(dark: scheme.brightness == Brightness.dark),
+      shadows: lifted(scheme),
     );
   }
 
@@ -45,18 +45,22 @@ class StageColors {
   /// Under a word in the air: the paper's own kind, deeper.
   final List<BoxShadow> shadows;
 
-  static List<BoxShadow> _lifted({required bool dark}) => [
-    BoxShadow(
-      color: Colors.black.withValues(alpha: dark ? 0.5 : 0.14),
-      blurRadius: 22,
-      offset: const Offset(0, 9),
-    ),
-    BoxShadow(
-      color: Colors.black.withValues(alpha: dark ? 0.3 : 0.07),
-      blurRadius: 5,
-      offset: const Offset(0, 2),
-    ),
-  ];
+  /// Under whatever is lifted, in the air or in the hand: [strength] of it.
+  static List<BoxShadow> lifted(ColorScheme scheme, [double strength = 1]) {
+    final dark = scheme.brightness == Brightness.dark;
+    return [
+      BoxShadow(
+        color: Colors.black.withValues(alpha: (dark ? 0.5 : 0.14) * strength),
+        blurRadius: 22,
+        offset: const Offset(0, 9),
+      ),
+      BoxShadow(
+        color: Colors.black.withValues(alpha: (dark ? 0.3 : 0.07) * strength),
+        blurRadius: 5,
+        offset: const Offset(0, 2),
+      ),
+    ];
+  }
 
   /// Each article's fill, its ink, and the tone its lines have.
   final Map<String, ({Color fill, Color ink, Color edge})> articles;

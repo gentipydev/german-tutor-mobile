@@ -463,6 +463,7 @@ void main() {
         await tester.tap(cardOf(tile));
         await frames(tester, 300);
       }
+      await tester.tap(pruefen());
       await frames(tester, 2200);
     }
 

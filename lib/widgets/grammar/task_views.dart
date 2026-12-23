@@ -15,6 +15,7 @@ import '../exercise/exercise_flow.dart';
 import '../exercise/exercise_metrics.dart';
 import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
+import '../exercise/in_hand.dart';
 import '../exercise/set_sentence.dart';
 import '../notebook/notebook_parts.dart';
 import '../placement/answer_card.dart';
@@ -62,7 +63,7 @@ class WriteTaskView extends StatefulWidget {
   /// Known; nearly (a slip first, or never sure whether it was right); or not.
   final ValueChanged<Recall> onAnswer;
 
-  static const check = 'Prüfen';
+  static const check = PageFoot.checks;
 
   /// After two tries of which neither is known to be right or wrong: the word
   /// that was meant; the same words in another order.
@@ -235,7 +236,7 @@ class _WriteTaskViewState extends State<WriteTaskView>
       unawaited(_ends.forward());
     }
     if (right) {
-      unawaited(HapticFeedback.lightImpact());
+      InHand.right();
       if (!reduce) unawaited(_ring.forward(from: 0));
     }
     final at = reduce
@@ -253,7 +254,7 @@ class _WriteTaskViewState extends State<WriteTaskView>
     });
     if (right) {
       final show = _task.show;
-      afterIfStill(
+      goOnAfter(
         at +
             TopicTiming.reading(
               show?.de ?? '',
@@ -371,6 +372,8 @@ class _WriteTaskViewState extends State<WriteTaskView>
           answered: !open || _look != null,
           zones: _lay,
           scroll: _scroll,
+          // (A finger that corrects a word keeps nothing back.)
+          onStay: open ? null : stay,
           paper: (context, zones) => RiseIn(
             progress: _in,
             index: 0,
