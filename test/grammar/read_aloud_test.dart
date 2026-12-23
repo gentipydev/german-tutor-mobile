@@ -1,12 +1,14 @@
 // In a round every finished sentence can be read out by itself (2026-12-23): a
 // small speaker in the header turns that on and off. The page waits for the
 // voice, and the voice stops when the learner goes on.
+import 'dart:convert';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/grammar/round_line.dart';
+import 'package:german_tutor_mobile/grammar/rule_ask.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/ambient_backdrop.dart';
@@ -162,13 +164,21 @@ void main() {
       final sound = useSound(sound: FakeUnitSound(canSay: true));
       useReadAloud(on: true);
       await begin(tester, mixed());
-      final steps = await playAsks(tester, wrong: {0, 2, 4});
+      // (Wrong ones among them: the sentence to change, the one to build and a
+      // table.)
+      final steps = await playAsks(tester, wrong: {0, 1, 4});
       await frames(tester, 2000);
       expect(steps, hasLength(6));
-      expect(sound.played, [
+      // (One of them is asked as a Warum?: its sentence is read out as well.)
+      final asked = [
         for (final step in steps)
+          step is RuleAsk ? step.step! : step as TopicStep,
+      ];
+      expect(steps.whereType<RuleAsk>(), hasLength(1));
+      expect(sound.played, [
+        for (final step in asked)
           if (step is! SortStep && step is! EndingsStep)
-            RoundLine.sentenceOf(step as TopicStep),
+            RoundLine.sentenceOf(step),
       ]);
       expect(sound.played, hasLength(4));
     });
@@ -210,9 +220,21 @@ void main() {
               : began = clock.now(),
         );
         final own = kinds.firstWhere((k) => k.name == kind);
+        // (Another sentence of the same kind after it: a round never asks
+        // about the same one twice.)
+        final (word, other) = const {
+          'gap': ('Bus', 'Zug'),
+          'article': ('Schwester', 'Lampe'),
+          'build': ('Schwester', 'Tochter'),
+          'choice': ('Kino', 'Theater'),
+          'change': ('Tee', 'Saft'),
+        }[kind]!;
+        final next = jsonDecode(
+          jsonEncode(own.step).replaceAll(word, other),
+        ) as Map<String, dynamic>;
         await begin(tester, [
           item('test.aloud', own.step!['type']! as String, own.step!),
-          item('test.after', own.step!['type']! as String, own.step!),
+          item('test.after', own.step!['type']! as String, next),
         ]);
         final step = asked(tester);
         await answer(tester, step);

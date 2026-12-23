@@ -8,7 +8,6 @@ import '../../grammar/practice.dart';
 import '../../grammar/round_line.dart';
 import '../../grammar/rule_ask.dart';
 import '../../grammar/rule_practice.dart';
-import '../../grammar/rule_task.dart';
 import '../../grammar/scene.dart';
 import '../../pieces/piece_views.dart';
 import '../../review/review_scheduler.dart' show Recall;
@@ -21,7 +20,6 @@ import '../notebook/notebook_parts.dart';
 import '../notebook/practice_section.dart';
 import '../progress_dot.dart';
 import '../spoken_language.dart';
-import '../topics/single_step.dart';
 import '../topics/step_cues.dart';
 import '../topics/topic_card.dart';
 import '../topics/topic_parts.dart';
@@ -31,29 +29,18 @@ import 'place_play_view.dart';
 import 'practice_ring.dart';
 import 'read_aloud_switch.dart';
 import 'round_end.dart';
+import 'rule_ask_view.dart';
 import 'showcase_foot.dart';
 import 'stage/rule_scene_view.dart' show ShowcaseController;
-import 'task_views.dart';
 
 enum _Phase { rule, play, exercises, done }
 
-/// One exercise of a round: a step to pick or build, or a task to write or say;
-/// what the learner's marks know it by (null: one of the card's own, from a set
-/// without practice).
-class _Asked {
-  const _Asked(this.stage, {this.step, this.task, this.mark});
-
-  final RuleStage stage;
-  final TopicStep? step;
-  final RuleTask? task;
-  final String? mark;
-}
-
-/// One round: what it asks, and how it has gone so far.
+/// One round: what it asks, each in its way ([RuleAsk]), and how it has gone so
+/// far.
 class _Round {
   _Round(this.asked, {required this.go, required this.before});
 
-  final List<_Asked> asked;
+  final List<RuleAsk> asked;
 
   /// Which one it is of this visit.
   final int go;
@@ -116,6 +103,11 @@ class _Round {
 /// At A0 to A2 a rule that goes well is asked in harder and harder ways
 /// ([RuleStage]): picked, built, written, said aloud; the end of a round says
 /// what comes next time.
+///
+/// Since 2026-12-23 a round has the new ways among its six, wherever its rule
+/// has an exercise for them: a line to the word that decides (Warum?), a word
+/// put in its place (Satzbahn), a word built out of its parts (Wortbau).
+/// [RuleAsk] says which, `RuleAskView` draws it; the review asks the same way.
 ///
 /// Where the learner's practice has a Wohin oder wo? ([PlaceStep]), its picture
 /// is there to play with before the first round of a visit ([PlacePlayView]):
@@ -308,20 +300,10 @@ class _GrammarCardViewState extends State<GrammarCardView>
       seed: widget.seed + 7 * _go + 101 * _marks.times,
     );
     _round = _Round(
+      // (A card from a set without practice asks its own, as they are.)
       asks.isEmpty
-          ? [
-              for (final step in widget.card.exercises)
-                _Asked(RuleStage.choose, step: step),
-            ]
-          : [
-              for (final ask in asks)
-                _Asked(
-                  ask.stage,
-                  step: ask.step,
-                  task: ask.task,
-                  mark: ask.item.mark,
-                ),
-            ],
+          ? [for (final step in widget.card.exercises) RuleAsk.plain(step)]
+          : asks,
       go: _go,
       before: _share,
     );
@@ -714,12 +696,15 @@ class _GrammarCardViewState extends State<GrammarCardView>
     );
   }
 
-  /// The page of one exercise, by the way it is asked.
-  Widget _page(_Round round, int at) {
-    final asked = round.asked[at];
-    final seed = widget.seed + 31 * at + 7 * round.go;
-    final rule = widget.card.key;
-    final cues = StepCues(
+  /// The page of one exercise: whichever its way says ([RuleAskView]). In a
+  /// round only what was known counts as right, as for a written sentence.
+  Widget _page(_Round round, int at) => RuleAskView(
+    ask: round.asked[at],
+    rule: widget.card.key,
+    help: widget.help,
+    seed: widget.seed + 31 * at + 7 * round.go,
+    explains: _beginner,
+    cues: StepCues(
       active:
           widget.cues.active && _phase == _Phase.exercises && at == round.at,
       entered: _entered.contains(at),
@@ -728,34 +713,9 @@ class _GrammarCardViewState extends State<GrammarCardView>
       onNext: () {
         if (at == round.at) _next(round);
       },
-    );
-    return switch (asked) {
-      _Asked(:final task?, stage: RuleStage.say) => SayTaskView(
-        task: task,
-        help: widget.help,
-        seed: seed,
-        cues: cues,
-        onRecall: (recall) => _answered(round, at, recall == Recall.knew),
-      ),
-      _Asked(:final task?) => WriteTaskView(
-        task: task,
-        rule: rule,
-        help: widget.help,
-        seed: seed,
-        cues: cues,
-        onAnswer: (recall) => _answered(round, at, recall == Recall.knew),
-      ),
-      _ => SingleStepView(
-        step: asked.step!,
-        help: widget.help,
-        seed: seed,
-        cues: cues,
-        rule: rule,
-        explains: _beginner,
-        onAnswer: (right) => _answered(round, at, right),
-      ),
-    };
-  }
+    ),
+    onRecall: (recall) => _answered(round, at, recall == Recall.knew),
+  );
 
   // ---- Geübt -------------------------------------------------------------------------
 

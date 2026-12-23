@@ -6,6 +6,7 @@ import '../course/station.dart';
 import '../course/unit_clips.dart';
 import '../data/course_state_repository.dart';
 import '../grammar/grammar.dart';
+import '../grammar/loose_word.dart';
 import '../grammar/path.dart';
 import '../grammar/practice.dart';
 import '../grammar/rule_ask.dart';
@@ -335,6 +336,8 @@ class NotebookWordCard extends ReviewItem {
 /// form beside theirs ("Was ist richtig?"), never labelled as theirs. At A0 to
 /// A2 ([varied], 2026-12-21) it is asked another way each time: which one is
 /// right, then built from its words, written, said aloud ([OwnSentence]).
+/// Where only a word's place was wrong, that word is put where it belongs
+/// instead of the sentence being built (Satzbahn, 2026-12-23).
 class MistakeCard extends ReviewItem {
   MistakeCard({
     required this.patternKey,
@@ -349,6 +352,9 @@ class MistakeCard extends ReviewItem {
 
   late final _own = OwnSentence(rule: patternKey, said: said, correct: correct);
 
+  /// The word that stood in the wrong place; null: it was another mistake.
+  late final LooseWord? _loose = LooseWord.ofOwn(said: said, correct: correct);
+
   @override
   String get key => 'fix:$patternKey/${_hash('$said|$correct')}';
 
@@ -362,7 +368,7 @@ class MistakeCard extends ReviewItem {
   late final List<ReviewKind> kinds = [
     ReviewKind.choose,
     if (varied) ...[
-      if (_own.build != null) ReviewKind.build,
+      if (_own.build != null || _loose != null) ReviewKind.build,
       if (_own.task case final task?) ...[
         if (task.writable) ReviewKind.write,
         ReviewKind.say,
@@ -372,7 +378,10 @@ class MistakeCard extends ReviewItem {
 
   @override
   Object stepFor(ReviewKind kind, int seed) => switch (kind) {
-    ReviewKind.build => _own.build!,
+    ReviewKind.build => switch (_loose) {
+      final loose? => RuleAsk.ownPlace(loose),
+      null => _own.build!,
+    },
     ReviewKind.write => RuleAsk.own(RuleStage.write, _own.task!),
     ReviewKind.say => RuleAsk.own(RuleStage.say, _own.task!),
     _ => ChoiceStep(
@@ -386,7 +395,9 @@ class MistakeCard extends ReviewItem {
 /// A rule the learner has been through on its grammar card (A0 to A2,
 /// 2026-12-21): recalled days later, each time with another of its
 /// exercises at their level ([PracticeRound.one]), asked the way the rule has
-/// come to ([RuleStage]).
+/// come to ([RuleStage]). Every second time in one of the new ways, where the
+/// rule has an exercise for it ([AskWay], 2026-12-23): Warum? where it is
+/// picked, Satzbahn or Wortbau where it is built.
 class RuleCard extends ReviewItem {
   RuleCard({
     required this.card,
@@ -442,7 +453,8 @@ class RuleCard extends ReviewItem {
         };
 
   /// The exercise asked with [seed]: as [kind] where there is one to ask so,
-  /// else as near to it as there is.
+  /// else as near to it as there is. With an odd [seed] in a new way that
+  /// stands for [kind], where one of its exercises can be asked so.
   RuleAsk askedWith(ReviewKind kind, int seed) => _asked[seed] ??= () {
     final way = switch (kind) {
       ReviewKind.build => RuleStage.build,
@@ -450,6 +462,28 @@ class RuleCard extends ReviewItem {
       ReviewKind.say => RuleStage.say,
       _ => RuleStage.choose,
     };
+    final asked = [for (final ask in _asked.values) ask.item];
+    if (seed.isOdd) {
+      // (Satzbahn one time and Wortbau the other, where a rule has both.)
+      final news = [
+        for (final w in AskWay.values)
+          if (w.stage == way) w,
+      ];
+      for (final w in seed % 4 == 1 ? news : news.reversed) {
+        final fits = [
+          for (final item in _pool)
+            if (RuleAsk.so(item, w, rule: pattern) != null) item,
+        ];
+        if (fits.isEmpty) continue;
+        final item = PracticeRound.one(
+          fits,
+          marks: marks,
+          seed: seed,
+          without: asked,
+        );
+        return RuleAsk.so(item, w, rule: pattern)!;
+      }
+    }
     RuleAsk? so(PracticeItem item) => RuleAsk.of(item, way, rule: pattern);
     final fits = [
       for (final item in _pool)
@@ -459,7 +493,7 @@ class RuleCard extends ReviewItem {
       fits.isEmpty ? _pool : fits,
       marks: marks,
       seed: seed,
-      without: [for (final ask in _asked.values) ask.item],
+      without: asked,
     );
     return so(item) ?? RuleAsk.near(item, way, rule: pattern)!;
   }();

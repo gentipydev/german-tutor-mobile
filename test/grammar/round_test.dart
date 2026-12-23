@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/grammar/practice.dart';
+import 'package:german_tutor_mobile/grammar/rule_ask.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/ambient_backdrop.dart';
@@ -17,6 +18,7 @@ import 'package:german_tutor_mobile/widgets/exercise/exercise_page.dart';
 import 'package:german_tutor_mobile/widgets/exercise/page_turn.dart';
 import 'package:german_tutor_mobile/widgets/grammar/grammar_card_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/round_end.dart';
+import 'package:german_tutor_mobile/widgets/grammar/rule_ask_view.dart';
 import 'package:german_tutor_mobile/widgets/notebook/notebook_parts.dart';
 import 'package:german_tutor_mobile/widgets/progress_dot.dart';
 import 'package:german_tutor_mobile/widgets/topics/single_step.dart';
@@ -82,15 +84,21 @@ Future<(FakeGrammarLearner, List<String>)> begin(
   return (who, log);
 }
 
-/// The exercise that is asked now.
-TopicStep asked(WidgetTester tester) => tester
-    .widgetList<SingleStepView>(find.byType(SingleStepView))
+/// What is asked now, and how (as usual, or in one of the new ways).
+RuleAsk askNow(WidgetTester tester) => tester
+    .widgetList<RuleAskView>(find.byType(RuleAskView))
     .firstWhere((view) => view.cues.active)
-    .step;
+    .ask;
+
+/// The exercise that is asked now.
+TopicStep asked(WidgetTester tester) => askNow(tester).step!;
 
 /// Answers it, and waits until the learner can go on.
 Future<void> answerNow(WidgetTester tester, {bool wrong = false}) async {
-  await answer(tester, asked(tester), wrong: wrong);
+  final ask = askNow(tester);
+  await (ask.way == AskWay.usual
+      ? answer(tester, ask.step!, wrong: wrong)
+      : answerSo(tester, ask, wrong: wrong));
   await until(tester, find.text('Weiter'));
 }
 
@@ -225,9 +233,10 @@ void main() {
         (const Size(320, 568), 1.6),
       ]) {
         await begin(tester, mixed(), size: size, textScale: scale);
-        final seen = <Type>{};
+        final seen = <Type>{}, ways = <AskWay>[];
         for (var i = 0; i < 6; i++) {
           seen.add(asked(tester).runtimeType);
+          ways.add(askNow(tester).way);
           await answerNow(tester, wrong: i.isOdd);
           await next(tester);
           for (var t = 0; t < 700; t += 50) {
@@ -236,6 +245,9 @@ void main() {
           }
         }
         expect(seen, hasLength(6));
+        // (One of them as a Warum?, and not the first.)
+        expect(ways.where((w) => w == AskWay.why), hasLength(1));
+        expect(ways.first, AskWay.usual);
         expect(find.byType(RoundEnd), findsOneWidget);
         await tester.pumpWidget(const SizedBox());
         await frames(tester, 500);
@@ -534,9 +546,13 @@ void main() {
         );
         final steps = await playAsks(tester, wrong: {1, 3});
         await frames(tester, 1500);
-        // One sentence is open, and a table.
+        // One sentence is open, and a table. (Since 2026-12-23 a round has one
+        // table at most while there is anything else, so the second one of
+        // these six comes last; and one of the six is asked as a Warum?. The
+        // sentence that is open is that one, which stands near the table.)
+        final why = steps.indexWhere((s) => s is RuleAsk);
         for (final i in [
-          steps.indexWhere((s) => s is ChangeStep),
+          scale == 1 ? why : steps.indexWhere((s) => s is ChangeStep),
           if (scale == 1) steps.indexWhere((s) => s is SortStep),
         ]) {
           await tester.ensureVisible(papers().at(i));
@@ -547,10 +563,8 @@ void main() {
           await frames(tester, 1200);
         }
         if (scale == 1) {
-          tester
-              .state<ScrollableState>(find.byType(Scrollable))
-              .position
-              .jumpTo(0);
+          await tester.ensureVisible(papers().at(why));
+          await tester.pump();
         }
         await frames(tester, 1500);
         await expectLater(

@@ -540,20 +540,72 @@ void main() {
         expect(by[RuleStage.write], greaterThanOrEqualTo(6), reason: rule);
         expect(by[RuleStage.say], greaterThanOrEqualTo(6), reason: rule);
         if (by[RuleStage.build]! < 4) thin.add('$rule ${level.code}');
-        // A full round at every stage.
+        // A full round at every stage (2026-12-23: with the new ways in it):
+        // six exercises, never the same sentence twice.
         for (final stage in RuleStage.values) {
-          final asks = RuleAsk.round(
-            items,
-            rule: rule,
-            level: level,
-            stage: stage,
-            seed: 3,
-          );
-          expect(asks, hasLength(6), reason: '$rule $stage');
-          expect(
-            asks.map((a) => a.stage.index),
-            orderedEquals([...asks.map((a) => a.stage.index)]..sort()),
-          );
+          for (final seed in [3, 4, 5, 6]) {
+            final asks = RuleAsk.round(
+              items,
+              rule: rule,
+              level: level,
+              stage: stage,
+              seed: seed,
+            );
+            final why = '$rule ${level.code} ${stage.name} $seed';
+            expect(asks, hasLength(6), reason: why);
+            expect({for (final a in asks) a.item.mark}, hasLength(6));
+            expect(
+              {for (final a in asks) a.item.sentence},
+              hasLength(6),
+              reason: why,
+            );
+            // One Warum? at most, two of Satzbahn and Wortbau, one whole
+            // table and one picture; and no new way twice in a row.
+            int count(bool Function(RuleAsk) of) => asks.where(of).length;
+            expect(count((a) => a.way == AskWay.why), lessThanOrEqualTo(1));
+            expect(
+              count((a) => a.way == AskWay.rail || a.way == AskWay.parts),
+              lessThanOrEqualTo(2),
+              reason: why,
+            );
+            expect(count((a) => a.item.table), lessThanOrEqualTo(1));
+            expect(count((a) => a.item.picture), lessThanOrEqualTo(1));
+            for (var i = 1; i < asks.length; i++) {
+              if (asks[i].way == AskWay.usual) continue;
+              expect(asks[i].way, isNot(asks[i - 1].way), reason: why);
+            }
+            // The first is asked as usual wherever the rule is still picked.
+            if (stage == RuleStage.choose) {
+              expect(asks.first.way, AskWay.usual, reason: why);
+            }
+            // From the easier ways to the harder; only a pick may stand
+            // between two of the same new way.
+            for (var i = 1; i < asks.length; i++) {
+              expect(
+                asks[i].stage.index >= asks[i - 1].stage.index ||
+                    asks[i].way == AskWay.usual && i + 1 < asks.length,
+                isTrue,
+                reason: why,
+              );
+            }
+            // A new way wherever the rule has an exercise for it.
+            bool can(AskWay way) =>
+                items.any((i) => RuleAsk.so(i, way, rule: rule) != null);
+            if (stage != RuleStage.choose) {
+              expect(
+                count((a) => a.way == AskWay.why),
+                can(AskWay.why) ? 1 : 0,
+                reason: why,
+              );
+              expect(
+                count((a) => a.way == AskWay.rail || a.way == AskWay.parts),
+                can(AskWay.rail) || can(AskWay.parts)
+                    ? greaterThanOrEqualTo(1)
+                    : 0,
+                reason: why,
+              );
+            }
+          }
         }
       }
     }

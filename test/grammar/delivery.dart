@@ -305,47 +305,63 @@ void deliveryTests(TopicLevel level) {
     await everyWordKeepsApart(tester, sorts);
   }, skip: skipped != false);
 
-  testWidgets(
-    'a whole round of every rule',
-    (tester) async {
-      useSound(sound: FakeUnitSound(canSay: true));
-      for (final MapEntry(key: rule, value: items) in practiceAt(
-        level,
-      ).entries) {
-        final card = cards[rule]!;
-        final who = FakeGrammarLearner();
-        final log = <String>[];
-        await show(
-          tester,
-          page(
-            GrammarCardView(
-              key: ValueKey(rule),
-              card: card.practising(items),
-              help: help,
-              level: level,
-              seed: rule.length,
-              learner: who,
-              cues: StepCues.alone(onNext: () => log.add('next')),
-              onDone: () => log.add('done'),
+  // (2026-12-23: with the new ways in it, at every stage a rule can have come
+  // to. A test for each stage, so that they can run side by side.)
+  for (final stage in RuleStage.values) {
+    testWidgets(
+      'a whole round of every rule, ${stage.name}',
+      (tester) async {
+        useSound(sound: FakeUnitSound(canSay: true));
+        final ways = <AskWay>{};
+        for (final MapEntry(key: rule, value: items) in practiceAt(
+          level,
+        ).entries) {
+          final card = cards[rule]!;
+          final who = FakeGrammarLearner()
+            ..practice[rule] = RulePractice(stage: stage);
+          final log = <String>[];
+          await show(
+            tester,
+            page(
+              GrammarCardView(
+                key: ValueKey('$rule ${stage.name}'),
+                card: card.practising(items),
+                help: help,
+                level: level,
+                seed: rule.length,
+                learner: who,
+                cues: StepCues.alone(onNext: () => log.add('next')),
+                onDone: () => log.add('done'),
+              ),
             ),
-          ),
-        );
-        await until(tester, find.text('Üben'));
-        await tester.tap(find.text('Üben'));
-        await tester.pump();
-        final asked = await playRound(tester, wrong: {1});
-        expect(asked, hasLength(6), reason: rule);
-        expect(log, ['done'], reason: rule);
-        expect(who.marksOf(rule).right, hasLength(5), reason: rule);
-        expect(who.marksOf(rule).missed, hasLength(1), reason: rule);
-        expect(tester.takeException(), isNull, reason: rule);
-        await tester.pumpWidget(const SizedBox());
-        await frames(tester, 300);
-      }
-    },
-    skip: skipped != false,
-    timeout: const Timeout(Duration(minutes: 5)),
-  );
+          );
+          await until(tester, find.text('Üben'));
+          await tester.tap(find.text('Üben'));
+          await tester.pump();
+          final asked = await playAsks(tester, wrong: {1});
+          final why = '$rule ${stage.name}';
+          expect(asked, hasLength(6), reason: why);
+          expect(log, ['done'], reason: why);
+          expect(who.marksOf(rule).right, hasLength(5), reason: why);
+          expect(who.marksOf(rule).missed, hasLength(1), reason: why);
+          expect(tester.takeException(), isNull, reason: why);
+          ways.addAll(asked.whereType<RuleAsk>().map((a) => a.way));
+          await tester.pumpWidget(const SizedBox());
+          await frames(tester, 300);
+        }
+        // Each new way is met in some rule's round: a line to the word that
+        // decides at every stage; a word to place or to build from the second
+        // stage on, at the levels that have such sentences.
+        expect(ways, contains(AskWay.why));
+        if (stage != RuleStage.choose) {
+          expect(ways, contains(AskWay.parts));
+          if (level != TopicLevel.a0) expect(ways, contains(AskWay.rail));
+        }
+      },
+      skip: skipped != false,
+      timeout: const Timeout(Duration(minutes: 5)),
+    );
+  }
 }
 
 /// Answers [step] with reduce motion on: everything stands at once.
