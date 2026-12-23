@@ -507,6 +507,8 @@ void main() {
       if (!brief) {
         await replies(OnboardingLine.levelB1);
         await frames(1800);
+        await tester.tap(_chip('Türkçe'));
+        await frames(2800);
         await tester.tap(_chip('Leben & Alltag'));
         await frames(500);
         await tester.tap(find.text('Weiter'));
@@ -537,6 +539,7 @@ void main() {
           cefrLevel: CefrLevel.b1,
           goals: [if (!brief) LearningGoal.dailyLife],
           learningStyles: [if (!brief) LearningStyle.clearExplanations],
+          nativeLanguage: brief ? null : 'tr',
         ),
       ]);
       expect(_face(tester).mood, TutorMood.attentive);

@@ -19,6 +19,7 @@ import '../tutors/tutor_texts.dart';
 import '../widgets/ambient_backdrop.dart';
 import '../widgets/answer_chip.dart';
 import '../widgets/app_toast.dart';
+import '../widgets/exam_date.dart';
 import '../widgets/notebook/notebook_parts.dart';
 import '../widgets/rise.dart';
 import '../widgets/settings/settings_parts.dart';
@@ -141,6 +142,20 @@ class SettingsScreen extends StatefulWidget {
     CefrLevel.b2 => 'Fluent & confident',
     CefrLevel.c1 => 'Advanced',
   };
+  static const nativeLabel = 'Muttersprache';
+  static const nativeLabelEn = 'Native language';
+  static const nativeUnset = 'Keine Angabe';
+  static const nativeUnsetEn = 'Not given';
+  static const examLabel = 'Prüfung';
+  static const examLabelEn = 'Exam';
+  static const noExam = 'Keine Prüfung';
+  static const noExamEn = 'No exam';
+  static const examDateLabel = 'Prüfungstermin';
+  static const examDateLabelEn = 'Exam date';
+  static const noExamDate = 'Weiß noch nicht';
+  static const noExamDateEn = 'Not sure yet';
+  static const pickExamDate = 'Datum wählen';
+  static const pickExamDateEn = 'Pick a date';
   static const cheatSheetEn = 'Cheat sheet in a conversation';
   static const reminderLabel = 'Erinnerung an deine Minuten';
   static const reminderEn = 'A reminder when your minutes are back';
@@ -976,6 +991,7 @@ class _SettingsScreenState extends State<SettingsScreen>
           children: [
             SettingsCard(
               children: [
+                _native(settings),
                 _languages(settings),
                 choices(
                   Setting.explanationAmount,
@@ -1002,6 +1018,8 @@ class _SettingsScreenState extends State<SettingsScreen>
             SettingsCard(
               children: [
                 _level(settings),
+                _exam(settings),
+                if (settings[Setting.exam] != null) _examDate(settings),
                 _dailyGoal(settings),
                 if (widget.reminder case final desk?) _reminder(desk, help),
               ],
@@ -1221,6 +1239,120 @@ class _SettingsScreenState extends State<SettingsScreen>
           ),
       ]),
     );
+  }
+
+  /// Their native language: the tutor explains in it on "Automatisch".
+  SettingRow _native(LearnerSettings settings) {
+    final help = settings.help;
+    final now = settings[Setting.nativeLanguage] as String?;
+    final picked = now == null ? null : ExplanationLanguage.of(now);
+    final unsetEn = help ? SettingsScreen.nativeUnsetEn : null;
+    String? inEnglish(ExplanationLanguage language) =>
+        help && language.own != language.english ? language.english : null;
+    void set(String? code) => _set(Setting.nativeLanguage, code, 'native');
+    return _row(
+      'native',
+      label: SettingsScreen.nativeLabel,
+      help: help ? SettingsScreen.nativeLabelEn : null,
+      value: picked?.own ?? SettingsScreen.nativeUnset,
+      valueLocale: picked?.locale,
+      valueHelp: picked == null ? unsetEn : inEnglish(picked),
+      choices: _options([
+        SettingOption(
+          text: SettingsScreen.nativeUnset,
+          hint: unsetEn,
+          selected: now == null,
+          onPressed: () => set(null),
+        ),
+        for (final language in [
+          ...ExplanationLanguage.offered,
+          // One the backend keeps that isn't offered stays choosable.
+          if (picked != null && !ExplanationLanguage.offered.contains(picked))
+            picked,
+        ])
+          SettingOption(
+            text: language.own,
+            locale: language.locale,
+            hint: inEnglish(language),
+            selected: now == language.code,
+            onPressed: () => set(language.code),
+          ),
+      ]),
+    );
+  }
+
+  /// The exam they prepare for. Without one its day goes too: the daily plan
+  /// follows the day.
+  SettingRow _exam(LearnerSettings settings) {
+    final help = settings.help;
+    final now = settings[Setting.exam] as String?;
+    final picked = TargetExam.byWire(now);
+    String? inEnglish(TargetExam exam) =>
+        help && exam.english != exam.label ? exam.english : null;
+    return _row(
+      'exam',
+      label: SettingsScreen.examLabel,
+      help: help ? SettingsScreen.examLabelEn : null,
+      // One the backend has that isn't offered here: as it says it.
+      value: picked?.label ?? now ?? SettingsScreen.noExam,
+      valueHelp: picked != null
+          ? inEnglish(picked)
+          : help && now == null
+          ? SettingsScreen.noExamEn
+          : null,
+      choices: _options([
+        for (final exam in TargetExam.values)
+          SettingOption(
+            text: exam.label,
+            hint: inEnglish(exam),
+            selected: picked == exam,
+            onPressed: () => _set(Setting.exam, exam.wire, 'exam'),
+          ),
+        SettingOption(
+          text: SettingsScreen.noExam,
+          hint: help ? SettingsScreen.noExamEn : null,
+          selected: now == null,
+          onPressed: () {
+            _set(Setting.exam, null, 'exam');
+            _set(Setting.examDate, null, 'exam');
+          },
+        ),
+      ]),
+    );
+  }
+
+  /// The exam's day, from the calendar.
+  SettingRow _examDate(LearnerSettings settings) {
+    final help = settings.help;
+    final now = settings.examDate;
+    return _row(
+      'examDate',
+      label: SettingsScreen.examDateLabel,
+      help: help ? SettingsScreen.examDateLabelEn : null,
+      value: now == null ? SettingsScreen.noExamDate : ExamDate.label(now),
+      valueHelp: help && now == null ? SettingsScreen.noExamDateEn : null,
+      choices: _options([
+        SettingOption(
+          text: SettingsScreen.pickExamDate,
+          hint: help ? SettingsScreen.pickExamDateEn : null,
+          selected: now != null,
+          onPressed: () => unawaited(_pickExamDate(now)),
+        ),
+        SettingOption(
+          text: SettingsScreen.noExamDate,
+          hint: help ? SettingsScreen.noExamDateEn : null,
+          selected: now == null,
+          onPressed: () => _set(Setting.examDate, null, 'examDate'),
+        ),
+      ]),
+    );
+  }
+
+  Future<void> _pickExamDate(DateTime? now) async {
+    if (_busy) return;
+    final day = await ExamDate.pick(context, current: now);
+    if (day == null || !mounted) return;
+    _set(Setting.examDate, TargetExam.wireDay(day), 'examDate');
   }
 
   /// Their level: the one row that changes what the whole app shows (the

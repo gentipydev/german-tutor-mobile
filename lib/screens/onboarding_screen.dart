@@ -7,12 +7,14 @@ import 'package:flutter/material.dart';
 import '../learner/learner_profile.dart';
 import '../live/viseme_track.dart';
 import '../live/voice_clip.dart';
+import '../settings/learner_settings.dart';
 import '../theme/app_tokens.dart';
 import '../theme/theme_context.dart';
 import '../tutors/tutor_lines.dart';
 import '../widgets/ambient_backdrop.dart';
 import '../widgets/answer_chip.dart';
 import '../widgets/continue_button.dart';
+import '../widgets/exam_date.dart';
 import '../widgets/progress_dot.dart';
 import '../widgets/rise.dart';
 import '../widgets/speech_bubble.dart';
@@ -48,7 +50,7 @@ import 'spoken_progress.dart';
 /// English under it (he doesn't know their level yet; its answers are German
 /// only). Two answers come in on "Darf", and he turns curious for
 /// "kennenlernen?":
-/// - "Klar, gerne!": all three questions;
+/// - "Klar, gerne!": all the questions;
 /// - "Nur kurz mein Niveau": only the first; the level is all the tutor
 ///   needs to pitch his German, and the last thing he asks here
 ///   ([OnboardingScript.levelClosings]).
@@ -65,6 +67,14 @@ import 'spoken_progress.dart';
 /// 2. "Wofür möchtest du Deutsch vor allem nutzen?": any number, then
 ///    "Weiter";
 /// 3. "Wie lernst du am liebsten?": any number, then "Weiter".
+///
+/// Since 2026-12-22 there are more, each with one answer and, as the bridge,
+/// only a nod or a brow flash for it before the page goes on: after the level
+/// "Was ist deine Muttersprache?"; and after the goals, for a learner who
+/// picked the exam, "Welche Prüfung möchtest du machen?" and, if they know
+/// which, "Wann ist deine Prüfung?", where a calendar opens or they say they
+/// don't know yet. There are no recordings of these three yet, so he asks
+/// them without a word ([OnboardingLine.voiced]).
 ///
 /// Each answer tapped gets his reaction at once, a brow flash or a nod, in
 /// turn, unless his last gesture began less than 1.5 s before (then only his
@@ -107,7 +117,7 @@ import 'spoken_progress.dart';
 ///   shows whole, its words waiting in a faint ink, each lit as it's heard;
 ///   cut short, or without his voice, they're all lit at once; the English
 ///   under them is never dimmed;
-/// - on the full path, three progress dots at the top say where the learner
+/// - on the full path, progress dots (four; five with an exam) at the top say where the learner
 ///   is ([ProgressDots]): the question they're on a short pill, which slides
 ///   on as they answer, the answered ones filled; they leave with the
 ///   closing line's words. The brief path (one question) has none;
@@ -167,27 +177,57 @@ enum _Offer {
   final String label;
 }
 
-/// The page's steps: the bridge, then the three questions.
+/// "Andere Sprache": none of those offered.
+enum _OtherLanguage { other }
+
+/// "Weiß noch nicht": which exam.
+enum _ExamUnsure { unsure }
+
+/// The answers to when the exam is.
+enum _When {
+  /// Opens the calendar; picked, it says the day.
+  pick('Datum wählen', 'Pick a date'),
+  unsure('Weiß noch nicht', 'Not sure yet');
+
+  const _When(this.label, this.english);
+
+  final String label, english;
+}
+
+/// The page's steps: the bridge, then the questions.
 enum _Step {
   bridge,
   level,
+  native,
   goals,
+  exam,
+  examDate,
   style;
 
   /// What he asks.
   OnboardingLine questionIn(OnboardingScript script) => switch (this) {
     bridge => script.bridge,
     level => script.level,
+    native => script.native,
     goals => script.goals,
+    exam => script.exam,
+    examDate => script.examDate,
     style => script.style,
   };
 
   /// Any number of answers, then "Weiter".
   bool get multi => this == goals || this == style;
 
-  List<Enum> get answers => switch (this) {
+  /// One answer, which gets no words of his: the page goes on from it.
+  bool get wordless =>
+      this == bridge || this == native || this == exam || this == examDate;
+
+  List<Object> get answers => switch (this) {
     bridge => _Offer.values,
     level => CefrLevel.values,
+    native => const [...ExplanationLanguage.offered, _OtherLanguage.other],
+    exam => const [...TargetExam.values, _ExamUnsure.unsure],
+    examDate => _When.values,
     goals => LearningGoal.values,
     style => LearningStyle.values,
   };
@@ -290,8 +330,18 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   /// The progress dots coming in, or going with the last words.
   static const _dotsInTime = Duration(milliseconds: 450);
 
-  /// The steps the progress dots stand for, on the full path.
-  static const _dotted = [_Step.level, _Step.goals, _Step.style];
+  /// The steps the progress dots stand for, on the full path: the exam's two
+  /// questions share one, there as soon as the goal is picked.
+  List<_Step> get _dotted => [
+    _Step.level,
+    _Step.native,
+    _Step.goals,
+    if (_goals.contains(LearningGoal.exam)) _Step.exam,
+    _Step.style,
+  ];
+
+  /// The dot's step for [step].
+  static _Step _dotOf(_Step step) => step == _Step.examDate ? _Step.exam : step;
 
   /// What each tap gets besides his glance at it: a brow flash or a nod, in
   /// turn ([TapReactions]).
@@ -362,6 +412,11 @@ class _OnboardingScreenState extends State<OnboardingScreen>
 
   _Offer? _offer;
   CefrLevel? _level;
+  Object? _native; // an ExplanationLanguage, or _OtherLanguage
+  Object? _exam; // a TargetExam, or _ExamUnsure
+  _When? _when;
+  DateTime? _examDate;
+  bool _calendar = false; // it is open
   final _goals = <LearningGoal>[];
   final _styles = <LearningStyle>[];
   Timer? _nextTimer;
@@ -453,6 +508,15 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     cefrLevel: _level!,
     goals: _goals,
     learningStyles: _styles,
+    nativeLanguage: switch (_native) {
+      final ExplanationLanguage language => language.code,
+      _ => null,
+    },
+    exam: switch (_exam) {
+      final TargetExam exam => exam,
+      _ => null,
+    },
+    examDate: _examDate,
   );
 
   @override
@@ -550,18 +614,26 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   }
 
   /// The step after the one that's running: the bridge leads to the level,
-  /// and the level to the goals, unless the learner only wanted to give their
-  /// level. Null: it's the last, and his reply to it wraps up.
+  /// and the level to the other questions, unless the learner only wanted to
+  /// give their level; the exam's come only for those who learn for one. Null: it's the last, and his reply to it wraps up.
   _Step? get _next => switch (_step) {
     _Step.bridge => _Step.level,
-    _Step.level => _offer == _Offer.brief ? null : _Step.goals,
-    _Step.goals => _Step.style,
+    _Step.level => _offer == _Offer.brief ? null : _Step.native,
+    _Step.native => _Step.goals,
+    _Step.goals =>
+      _goals.contains(LearningGoal.exam) ? _Step.exam : _Step.style,
+    _Step.exam => _exam is TargetExam ? _Step.examDate : _Step.style,
+    _Step.examDate => _Step.style,
     _Step.style => null,
   };
 
-  /// What he says to the step's answer. (The bridge's only gets a nod.)
+  /// What he says to the step's answer. (A wordless one's only gets a
+  /// gesture.)
   OnboardingLine get _replyToAnswer => switch (_step) {
-    _Step.bridge => throw StateError('no spoken reply to the bridge'),
+    _Step.bridge ||
+    _Step.native ||
+    _Step.exam ||
+    _Step.examDate => throw StateError('no spoken reply to ${_step.name}'),
     _Step.level =>
       (_next == null ? _script.levelClosings : _script.levelReplies)[_level!]!,
     _Step.goals => _script.goalsReplies[_level!]!,
@@ -588,7 +660,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       if (_carried == null) _base = TutorMood.attentive;
     });
     // The full path's questions get their progress dots.
-    if (_offer == _Offer.full && _dotted.contains(step)) {
+    if (_offer == _Offer.full && _dotted.contains(_dotOf(step))) {
       if (context.reduceMotion) {
         _dotsIn.value = 1;
       } else if (_dotsIn.value == 0) {
@@ -670,6 +742,17 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   Future<void> _speak(_Step step) async {
     final run = _run;
     final line = step.questionIn(_script);
+    if (!line.voiced) {
+      // Asked without a word: curious, then as after any question.
+      if (!_answered) {
+        _setFace(() {
+          _carried = null;
+          _base = TutorMood.asking;
+        });
+      }
+      _saidIt();
+      return;
+    }
     var loaded = _loaded[line];
     if (loaded == null) {
       loaded = await _load(line).timeout(_loadPatience, onTimeout: () => false);
@@ -849,20 +932,28 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     _perform(gesture);
   }
 
-  bool _picked(Enum answer) =>
+  bool _picked(Object answer) =>
       answer == _offer ||
       answer == _level ||
+      answer == _native ||
+      answer == _exam ||
+      answer == _when ||
       _goals.contains(answer) ||
       _styles.contains(answer);
 
   /// An answer is tapped: picked (or, for the later questions, unpicked),
   /// and he reacts. A level is the whole answer: he takes it in and replies.
-  void _pick(Enum answer) {
+  void _pick(Object answer) {
     final step = _step;
     if (_leaving || _words != step.questionIn(_script)) return;
     // The same one-answer pick again, while the page is going on from it.
     final goingOn = _reply != null || _nextTimer?.isActive == true;
     if (!step.multi && _picked(answer) && goingOn) return;
+    if (_calendar) return;
+    if (answer == _When.pick && _examDate == null) {
+      unawaited(_askDate());
+      return;
+    }
     _answered = true;
     if (!step.multi) {
       _said ? _stopVoice() : _hush();
@@ -880,6 +971,13 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           _offer = offer;
         case final CefrLevel level:
           _level = level;
+        case ExplanationLanguage() || _OtherLanguage():
+          _native = answer;
+        case TargetExam() || _ExamUnsure():
+          _exam = answer;
+        case final _When said:
+          _when = said;
+          if (said == _When.unsure) _examDate = null;
         case final LearningGoal goal:
           if (!_goals.remove(goal)) _goals.add(goal);
         case final LearningStyle style:
@@ -892,7 +990,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     }
     // His reaction: a brow flash or a nod ("Klar, gerne!", "Nur kurz…" nod).
     _react(_taps.next(yes: answer is _Offer).first);
-    if (step == _Step.bridge) {
+    if (step.wordless) {
       _stopLookingDown();
       // A glance at it (the touch let go of), then his eyes on the learner:
       // nothing takes them back down as the page goes on.
@@ -910,6 +1008,27 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       _syncContinue();
       _nextLookDown();
     }
+  }
+
+  /// "Datum wählen": the calendar. A day picked is the answer; closed, the
+  /// question stays open.
+  Future<void> _askDate() async {
+    final run = _run;
+    _calendar = true;
+    _nextTimer?.cancel();
+    _said ? _stopVoice() : _hush();
+    _stopLookingDown();
+    _look.tapped();
+    final day = await ExamDate.pick(context);
+    _calendar = false;
+    if (!mounted || run != _run) return;
+    if (day == null) {
+      // What they had said before still holds.
+      _when == null ? _nextLookDown() : _pick(_when!);
+      return;
+    }
+    _examDate = day;
+    _pick(_When.pick);
   }
 
   /// The question is answered: he takes it in without a word, his eyes
@@ -1213,7 +1332,8 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   Widget? _dots() {
     if (_offer != _Offer.full) return null;
     final answered = _reply != null || _movedOn;
-    final on = _dotted.indexOf(_step) + (answered ? 1 : 0);
+    final dotted = _dotted;
+    final on = dotted.indexOf(_dotOf(_step)) + (answered ? 1 : 0);
     return IgnorePointer(
       child: Padding(
         padding: const EdgeInsets.only(
@@ -1228,7 +1348,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             rise: -4,
             child: ProgressDots(
               marks: [
-                for (var i = 0; i < _dotted.length; i++)
+                for (var i = 0; i < dotted.length; i++)
                   i < on
                       ? StepMark.done
                       : i == on
@@ -1269,8 +1389,27 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       ? null
       : english;
 
-  Widget _answer(_Step step, int i, Enum answer) => _AnswerIn(
-    progress: step == _Step.bridge ? _offerIn[i] : _answerIn[i],
+  /// One of a question's answers of which only one holds.
+  Widget _single(
+    Object answer,
+    String text, {
+    String? english,
+    Locale? locale,
+  }) => AnswerChip(
+    text: text,
+    // Not where it says the same ("telc B1").
+    hint: english == null || english == text ? null : _beginners(english),
+    locale: locale,
+    exclusive: true,
+    selected: _picked(answer),
+    onPressed: () => _pick(answer),
+  );
+
+  Widget _answer(_Step step, int i, Object answer) => _AnswerIn(
+    // (Of many answers, those past the last span come in with it.)
+    progress: step == _Step.bridge
+        ? _offerIn[i]
+        : _answerIn[math.min(i, _answerIn.length - 1)],
     ready: _readyShare,
     child: switch (answer) {
       final _Offer offer => AnswerChip(
@@ -1287,6 +1426,28 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         selected: _picked(level),
         onPressed: () => _pick(level),
       ),
+      // By its own name: a learner finds their language by it.
+      final ExplanationLanguage language => _single(
+        language,
+        language.own,
+        locale: language.locale,
+      ),
+      _OtherLanguage.other => _single(
+        answer,
+        'Andere Sprache',
+        english: 'Another language',
+      ),
+      final TargetExam exam => _single(exam, exam.label, english: exam.english),
+      _ExamUnsure.unsure => _single(
+        answer,
+        _When.unsure.label,
+        english: _When.unsure.english,
+      ),
+      _When.pick when _examDate != null => _single(
+        answer,
+        ExamDate.label(_examDate!),
+      ),
+      final _When said => _single(said, said.label, english: said.english),
       final LearningGoal goal => AnswerChip(
         text: goal.label,
         hint: _beginners(goal.english),
