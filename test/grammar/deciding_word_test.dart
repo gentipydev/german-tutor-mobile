@@ -149,6 +149,17 @@ void main() {
       asked('question.word', line('Wo ist Paul? Im Garten.', ['Garten', 'Wo'])),
       ('Welches Wort ist die Antwort auf „Wo“?', 'Which word answers “Wo”?'),
     );
+    // (All of the question word, though only half of it is lit.)
+    expect(
+      asked(
+        'question.word',
+        line('Wie viele Katzen habt ihr? Drei.', ['Drei', 'viele']),
+      ),
+      (
+        'Welches Wort ist die Antwort auf „Wie viele“?',
+        'Which word answers “Wie viele”?',
+      ),
+    );
     expect(
       asked(
         'tense.war_hatte',
@@ -271,6 +282,28 @@ void main() {
         ]),
         'Einen Apfel',
       );
+      // All of a short answer, but not of a whole sentence.
+      expect(
+        right('question.word', 'Wer ruft an? Familie Berger.', [
+          'Berger',
+          'Wer',
+        ]),
+        'Familie Berger',
+      );
+      expect(
+        right('question.word', 'Wie oft kochst du? Einmal pro Tag.', [
+          'Einmal',
+          'oft',
+        ]),
+        'Einmal pro Tag',
+      );
+      expect(
+        right('question.word', 'Wer ist da? Hier ist Familie Berger.', [
+          'Berger',
+          'Wer',
+        ]),
+        'Berger',
+      );
     });
 
     test('of a time, all of it', () {
@@ -370,6 +403,30 @@ void main() {
       'conjugation.ending',
       'Kühe fressen viel mehr als Ziegen.',
       ['Kühe', 'fress[en]'],
+    );
+    never(
+      'a sentence in which every word is an answer',
+      'reflexive.pronoun',
+      'Sie hat sich rasiert.',
+      ['Sie', 'sich'],
+    );
+    never(
+      'a line that stays within the question',
+      'question.word',
+      'Wie viel Geld kostet das? Zehn Euro.',
+      ['Geld', 'viel'],
+    );
+    never(
+      'somebody who is called by name',
+      'pronoun.subject',
+      'Guten Morgen, Herr Berger! Suchen Sie den Hut?',
+      ['Suchen', 'Sie'],
+    );
+    never(
+      'and at the very beginning',
+      'pronoun.subject',
+      'Jonas, wo wohnst du jetzt?',
+      ['wohnst', 'du'],
     );
     never(
       '"alle" that says who as well',

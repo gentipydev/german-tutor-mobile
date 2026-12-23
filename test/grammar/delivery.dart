@@ -1,6 +1,7 @@
-// The real delivery (the content repo's `delivery/grammar/`), as a learner
-// meets it: every exercise opens and is answered on a small phone at large
-// text, and every rule is played for a whole round at every level it has.
+// The real delivery (the content repo's `delivery/grammar/`) and our own
+// practice (the backend's `content/practice/`), as a learner meets them: every
+// exercise opens and is answered on a small phone at large text, and every rule
+// is played for a whole round at every level it has.
 //
 // The phone has a German voice there, as most have: every paper has room for its
 // speaker, and a round its switch.
@@ -47,13 +48,25 @@ final Object skipped = _folder.existsSync()
     ? false
     : 'the content repo\'s checkout isn\'t beside this one';
 
-/// The delivery's exercises for [level], by their rule: as the backend
-/// serves them in the set `grammar.v2`.
+/// Our own practice, a file to a rule; there only where the backend's checkout
+/// is beside this one.
+final Directory _own = Directory('../german-tutor-backend/content/practice');
+
+/// The exercises for [level], the delivery's and our own, by their rule: as the
+/// backend serves them in the set `grammar.v2`.
 Map<String, List<PracticeItem>> practiceAt(TopicLevel level) {
   final out = <String, List<PracticeItem>>{};
-  final file = File('${_folder.path}/grammar-${level.code}.jsonl');
-  for (final line in file.readAsLinesSync()) {
+  final own = [
+    if (_own.existsSync())
+      for (final file in _own.listSync().whereType<File>())
+        if (file.path.endsWith('.jsonl')) file,
+  ]..sort((a, b) => a.path.compareTo(b.path));
+  for (final line in [
+    ...File('${_folder.path}/grammar-${level.code}.jsonl').readAsLinesSync(),
+    for (final file in own) ...file.readAsLinesSync(),
+  ]) {
     final json = jsonDecode(line) as Json;
+    if (json['level'] != level.code) continue;
     final item = PracticeItem.maybe({
       ...json['data'] as Json,
       'id': json['external_id'],

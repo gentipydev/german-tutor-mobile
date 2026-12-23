@@ -86,8 +86,8 @@ class DecidingWord {
       'question.word' => (
         line.answer(),
         (
-          'Welches Wort ist die Antwort auf „$lit“?',
-          'Which word answers “$lit”?',
+          'Welches Wort ist die Antwort auf „${line.question()}“?',
+          'Which word answers “${line.question()}”?',
         ),
       ),
       _ when rule.startsWith('case.accusative') => (
@@ -107,16 +107,19 @@ class DecidingWord {
       // say what a single word could answer.)
       _ => (null, _dative),
     };
-    return right == null
-        ? null
-        : DecidingWord._(
-            sentence: text,
-            en: en,
-            show: show,
-            right: Set.unmodifiable(right),
-            asks: de,
-            asksEn: enOf,
-          );
+    // ("Sie hat sich rasiert.": where every word is an answer, there is nothing
+    // to find.)
+    if (right == null || {...right, ...line.shown}.length >= words.all.length) {
+      return null;
+    }
+    return DecidingWord._(
+      sentence: text,
+      en: en,
+      show: show,
+      right: Set.unmodifiable(right),
+      asks: de,
+      asksEn: enOf,
+    );
   }
 
   static const _dative = (
@@ -141,6 +144,9 @@ class _Line {
 
   /// The word that decides, and the first of those it decides about.
   late final int by = show.words.first.at, lit = show.words[1].at;
+
+  /// All the words that are lit.
+  Set<int> get shown => {for (final word in show.words.skip(1)) word.at};
 
   List<String> get bare => words.bare;
 
@@ -320,11 +326,22 @@ class _Line {
     return verb == null ? null : {by, ...verb};
   }
 
-  /// What "er" stands for. (And "er" goes with its verb.)
-  Set<int>? stoodFor() => switch (_verbOf(lit)) {
-    final verb? => {...words.phraseAround(by), ...verb},
-    null => null,
-  };
+  /// What "er" stands for. (And "er" goes with its verb.) Null where the line
+  /// comes from that verb and somebody is called by name, too: "Hallo, Tim!
+  /// Hast du Zeit?"
+  Set<int>? stoodFor() {
+    final (:from, :to) = words.clauseAround(lit);
+    if (by >= from && by < to) {
+      for (var i = 0; i < bare.length; i++) {
+        final elsewhere = i < from || i >= to;
+        if (elsewhere && (words.isNoun(i) || i == 0 && !words.isPronoun(i))) {
+          return null;
+        }
+      }
+    }
+    final verb = _verbOf(lit);
+    return verb == null ? null : {...words.phraseAround(by), ...verb};
+  }
 
   /// The verb of the subject at [at]: "habe … rasiert", "ausruhen" with "will"
   /// before it. None for an imperative: that is itself the verb. Null: it isn't
@@ -372,9 +389,29 @@ class _Line {
     };
   }
 
-  /// The words that answer a question, with all that belongs to them: "Um neun
-  /// Uhr."
-  Set<int> answer() => words.phraseAround(by);
+  /// The words that answer a question: all of a short answer ("Um neun Uhr.",
+  /// "Einmal pro Tag."), and what belongs together in a whole sentence ("Das
+  /// ist Anna."). Null where the line stays within the question: "Wie viel Geld
+  /// hast du?"
+  Set<int>? answer() {
+    final (:from, :to) = words.clauseAround(by);
+    if (lit >= from && lit < to) return null;
+    final all = {for (var i = from; i < to; i++) i};
+    final short = all.every(
+      (i) =>
+          words.isNoun(i) ||
+          words.isDeterminer(i) ||
+          words.isPreposition(i) ||
+          words.isOneOf(i, const {'pro'}),
+    );
+    return short ? all : words.phraseAround(by);
+  }
+
+  /// All of the question word that the lit one is part of: "Wie viele".
+  String question() => [
+    if (words.isOneOf(lit - 1, const {'wie'})) bare[lit - 1],
+    bare[lit],
+  ].join(' ');
 
   // ---- Time --------------------------------------------------------------------
 

@@ -150,6 +150,7 @@ final _verbs = [
   'bin bist ist sind seid sind', 'war warst war waren wart waren', //
   'habe hast hat haben habt haben',
   'hatte hattest hatte hatten hattet hatten',
+  'hätte hättest hätte hätten hättet hätten',
   'kann kannst kann können könnt können',
   'konnte konntest konnte konnten konntet konnten',
   'könnte könntest könnte könnten könntet könnten',
@@ -200,18 +201,19 @@ const _nouns = {
   'der':
       'Abend Anwalt Anzug Apfel Arzt Bericht Brief Bruder Bus Bäcker Fehler '
       'Film Fisch Flug Fluss Freund Hund Hut Kaffee Käse Kühlschrank Lehrer '
-      'Löffel Monat Mond Ofen Park Plan Regenschirm Schirm Schreibtisch Sommer '
-      'Spiegel Tag Taxifahrer Tee Tisch Traum Vater Wagen Weg Wein Winter '
-      'Zucker Zug',
+      'Löffel Monat Mond Ofen Park Parkplatz Plan Regenschirm Salat Schirm '
+      'Schreibtisch Sommer Spiegel Supermarkt Tag Taxifahrer Tee Tisch Traum '
+      'Vater Wagen Weg Wein Winter Zucker Zug',
   'die':
       'Adresse Antwort Arbeit Familie Feier Flasche Frage Frau Freundin '
       'Gitarre Hilfe Hochzeit Karte Katze Küche Lösung Milch Mutter Oma Pause '
       'Person Pizza Polizei Post Schuld Schule Schwester Sprache Stadt Suppe '
       'Tasse Toilette Tür Türkei Wahrheit Wand Wäsche Wohnung Zeit',
   'das':
-      'Auto Bett Bier Boot Brot Buch Doppelzimmer Fahrrad Flugzeug Fenster '
+      'Auto Bett Bier Boot Brot Buch Doppelzimmer Ei Fahrrad Flugzeug Fenster '
       'Französisch Geld Geschenk Gesicht Glas Handtuch Handy Haus Hotel Kind '
-      'Land Lied Messer Picknick Problem Rad Salz Spiel Wasser Wort Zimmer',
+      'Land Lied Messer Picknick Problem Rad Restaurant Salz Spiel Wasser Wort '
+      'Zimmer',
 };
 
 /// Where the sentence alone says the case, what stands in the nominative; all
@@ -327,8 +329,15 @@ String? _faultOf(FormRow row, String rule, GapStep step, String chosen) {
     if (row.cells.map((c) => c.label).join(' ') != _cases.join(' ')) {
       return 'labels';
     }
-    // (Each of these is one case only.)
-    return forms.where((f) => f == answer).length == 1 ? null : 'two cases';
+    // (Where it is two cases, the exercise's own rule names the one.)
+    final named = [
+      for (final (i, kase) in _cases.indexed)
+        if (step.show!.de.contains(kase)) i,
+    ];
+    return forms.where((f) => f == answer).length == 1 ||
+            named.length == 1 && named.single == row.right
+        ? null
+        : 'two cases';
   }
   if (one == null) return 'whose gender is $noun?';
   final gender = _genders.indexOf(one), kase = _caseOf(rule, step, noun);

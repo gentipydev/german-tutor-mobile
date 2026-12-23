@@ -523,6 +523,16 @@ void main() {
     expect(Determiner.parse('heute'), isNull);
   });
 
+  /// Wrong answers of our own about which nothing is certain: another word, or
+  /// an order that is wrong in more than one way.
+  const unsaid = {
+    'lang', 'weit', 'Zeit', 'Stunde', 'gut', 'viel', //
+    'Es ist zehn halb.',
+    'Gibt hier ein Café es?',
+    'Ich habe Angst, ich trotzdem fliege morgen.',
+    'Ich bitte könnte die Speisekarte haben?',
+  };
+
   test('over the real delivery: every wrong answer is explained, but for words '
       'and prefixes', () {
     var said = 0;
@@ -561,7 +571,8 @@ void main() {
                 rule.startsWith('word_choice') ||
                     rule == 'separable.prefix' ||
                     chosen == 'auf' ||
-                    chosen == 'eigener',
+                    chosen == 'eigener' ||
+                    unsaid.contains(chosen),
                 isTrue,
                 reason: '${item.info.id}: $chosen',
               );
