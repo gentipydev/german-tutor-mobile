@@ -10,6 +10,8 @@ import 'package:flutter/widgets.dart';
 ///   it is; its talk and its timers wait while it isn't.
 /// - [entered]: its entrance has played in this visit already. A step built
 ///   again shows itself complete, and never plays it twice.
+/// - [brought]: the page comes in as a whole (a round's, `TurningPages`): its
+///   parts stand in it from the start, instead of coming in one by one.
 /// - [onEntered]: say so as it plays.
 /// - [onNext]: go on to the next step ("Weiter", or by itself after a right
 ///   answer).
@@ -22,6 +24,7 @@ class StepCues {
     required this.entered,
     required this.onEntered,
     required this.onNext,
+    this.brought = false,
     this.onModal,
     this.back,
   });
@@ -35,7 +38,10 @@ class StepCues {
     back: back,
   );
 
-  final bool active, entered;
+  final bool active, entered, brought;
+
+  /// Its parts are in their places from the start.
+  bool get stands => entered || brought;
   final VoidCallback onEntered, onNext;
   final ValueChanged<bool>? onModal;
   final InnerBack? back;

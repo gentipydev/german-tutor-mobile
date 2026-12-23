@@ -190,6 +190,17 @@ class RuleShow {
     this.end = LineEnd.none,
   });
 
+  /// A noun with its [article], both in the colour of that.
+  factory RuleShow.ofNoun(String article, String noun) => RuleShow(
+    sign: RuleSign.article,
+    words: [
+      for (final (i, word) in sentenceWords('$article $noun').indexed)
+        ShownWord(at: i, word: bareWord(word), article: article),
+    ],
+    de: '',
+    en: '',
+  );
+
   factory RuleShow.fromJson(Map<String, dynamic> json) {
     final sign = RuleSign.fromWire(json['sign']);
     final words = json['words'], de = json['de'];

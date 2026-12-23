@@ -7,6 +7,7 @@ import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../notebook/notebook_parts.dart';
 import 'exercise_metrics.dart';
+import 'page_turn.dart';
 
 /// The room an exercise has for its paper and its answers: between the task and
 /// the foot; where that is too little, the task scrolls away with the paper and
@@ -168,6 +169,9 @@ class PageZones {
 /// reason; the answers, where the thumb is; and the foot, one place for one
 /// button. The page owns these zones ([PageZones]), a view only fills them.
 /// What moves from one zone to another ([over]) lies above them all.
+///
+/// In a round ([PageTurn]) it comes up from where its answers are, and once it
+/// is done its paper folds into its dot.
 class ExercisePage extends StatefulWidget {
   const ExercisePage({
     super.key,
@@ -185,6 +189,7 @@ class ExercisePage extends StatefulWidget {
     this.scroll,
     this.carrying = false,
     this.onStay,
+    this.keepsBelow = false,
   });
 
   /// What to do, and its English for A0 and A1.
@@ -223,6 +228,10 @@ class ExercisePage extends StatefulWidget {
 
   /// A finger came down on the answered paper, or on what stands under it.
   final VoidCallback? onStay;
+
+  /// What it is about is in the answers' zone in the end, not on the paper: a
+  /// sort's columns. In a round that folds into the page's dot.
+  final bool keepsBelow;
 
   @override
   State<ExercisePage> createState() => _ExercisePageState();
@@ -280,13 +289,19 @@ class _ExercisePageState extends State<ExercisePage> {
     }
   }
 
+  /// How far under its place a round's page begins to come up: where its
+  /// answers are, but not from further than that.
+  static const _leastWay = 96.0, _mostWay = 260.0;
+  static double _wayOf(PageZones zones) =>
+      (zones.answers.top - zones.paper.top).clamp(_leastWay, _mostWay);
+
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     // (The foot lies under what is carried over it.)
     verticalDirection: VerticalDirection.up,
     children: [
-      widget.foot,
+      _inSight(widget.foot, begin: 0.5, end: 1),
       Expanded(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -325,6 +340,7 @@ class _ExercisePageState extends State<ExercisePage> {
             final its = room(_way);
             _lead = its.lead;
             final zones = widget.zones(context, its);
+            final turn = PageTurn.maybeOf(context);
             final stack = Listener(
               behavior: HitTestBehavior.translucent,
               onPointerDown: (event) => _touched(event, zones),
@@ -334,22 +350,31 @@ class _ExercisePageState extends State<ExercisePage> {
                 clipBehavior: zones.scrolls && !widget.carrying
                     ? Clip.hardEdge
                     : Clip.none,
-                children: [
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    top: 0,
-                    height: widget.answered ? zones.answeredEnd : zones.openEnd,
-                    child: _window(context, zones, along ? task(_way) : null),
-                  ),
-                  ...?widget.over?.call(context, zones),
-                ],
+                children: turn == null
+                    ? _parts(context, zones, along ? task(_way) : null)
+                    : [
+                        Positioned.fill(
+                          child: ComesUp(
+                            turn: turn,
+                            from: _wayOf(zones),
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: _parts(
+                                context,
+                                zones,
+                                along ? task(_way) : null,
+                                turn: turn,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
               ),
             );
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (!along) task(_way),
+                if (!along) _inSight(task(_way), begin: 0.3, end: 0.8),
                 Expanded(
                   child: zones.room.height <= its.height + 0.5
                       ? stack
@@ -373,7 +398,64 @@ class _ExercisePageState extends State<ExercisePage> {
     ],
   );
 
-  Widget _window(BuildContext context, PageZones zones, PageTask? task) {
+  Widget _inSight(Widget child, {required double begin, required double end}) =>
+      switch (PageTurn.maybeOf(context)) {
+        final turn? => ComesInSight(
+          turn: turn,
+          begin: begin,
+          end: end,
+          child: child,
+        ),
+        null => child,
+      };
+
+  /// The window with the paper, and over it all that travels.
+  List<Widget> _parts(
+    BuildContext context,
+    PageZones zones,
+    PageTask? task, {
+    PageTurn? turn,
+  }) {
+    final window = _window(context, zones, task, turn);
+    final over = widget.over?.call(context, zones) ?? const <Widget>[];
+    return [
+      Positioned(
+        left: 0,
+        right: 0,
+        top: 0,
+        height: widget.answered ? zones.answeredEnd : zones.openEnd,
+        child: turn == null ? window : ComesInSight(turn: turn, child: window),
+      ),
+      if (turn == null)
+        ...over
+      else
+        Positioned.fill(
+          child: ComesInSight(
+            turn: turn,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                if (widget.keepsBelow)
+                  Positioned.fromRect(
+                    rect: zones.answers,
+                    child: IgnorePointer(
+                      child: SizedBox.expand(key: turn.leaf),
+                    ),
+                  ),
+                ...over,
+              ],
+            ),
+          ),
+        ),
+    ];
+  }
+
+  Widget _window(
+    BuildContext context,
+    PageZones zones,
+    PageTask? task,
+    PageTurn? turn,
+  ) {
     final column = SingleChildScrollView(
       controller: widget.scroll,
       physics: zones.scrolls ? null : const NeverScrollableScrollPhysics(),
@@ -391,7 +473,10 @@ class _ExercisePageState extends State<ExercisePage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                RepaintBoundary(child: widget.paper(context, zones)),
+                RepaintBoundary(
+                  key: widget.keepsBelow ? null : turn?.leaf,
+                  child: widget.paper(context, zones),
+                ),
                 if (widget.forms case final forms? when widget.answered)
                   Padding(
                     padding: const EdgeInsets.only(top: ExerciseMetrics.forms),

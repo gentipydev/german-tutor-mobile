@@ -162,9 +162,13 @@ class SectionHeading extends StatelessWidget {
 
 /// der, die or das, each in its own soft colour (never red).
 class ArticleChip extends StatelessWidget {
-  const ArticleChip(this.article, {super.key});
+  const ArticleChip(this.article, {super.key, this.text});
 
   final String article;
+
+  /// What it says; null: the article itself. (Another form of it, or a word
+  /// like it: "den", "dieser".)
+  final String? text;
 
   @override
   Widget build(BuildContext context) {
@@ -182,7 +186,7 @@ class ArticleChip extends StatelessWidget {
         ),
       ),
       child: GermanText(
-        article,
+        text ?? article,
         style: context.text.labelMedium?.copyWith(color: ink),
       ),
     );

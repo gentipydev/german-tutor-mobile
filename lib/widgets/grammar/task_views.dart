@@ -170,7 +170,7 @@ class _WriteTaskViewState extends State<WriteTaskView>
   void _begin() {
     if (_begun || !widget.cues.active) return;
     _begun = true;
-    if (context.reduceMotion || widget.cues.entered) {
+    if (context.reduceMotion || widget.cues.stands) {
       _in.value = 1;
     } else {
       unawaited(_in.forward());
@@ -787,7 +787,7 @@ class _SayTaskViewState extends State<SayTaskView>
   void _begin() {
     if (_begun || !widget.cues.active) return;
     _begun = true;
-    if (context.reduceMotion || widget.cues.entered) {
+    if (context.reduceMotion || widget.cues.stands) {
       _in.value = 1;
     } else {
       unawaited(_in.forward());

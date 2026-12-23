@@ -187,15 +187,7 @@ class ExerciseStepView extends StatefulWidget {
   /// exercises), or a noun in its article's colour; null: nothing.
   static RuleShow? showOf(TopicStep step) => switch (step) {
     GapStep(:final show) || BuildStep(:final show) => show,
-    ArticleStep(:final noun, :final article) => RuleShow(
-      sign: RuleSign.article,
-      words: [
-        for (final (i, word) in sentenceWords('$article $noun').indexed)
-          ShownWord(at: i, word: bareWord(word), article: article),
-      ],
-      de: '',
-      en: '',
-    ),
+    ArticleStep(:final noun, :final article) => RuleShow.ofNoun(article, noun),
     _ => null,
   };
 
@@ -417,10 +409,15 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
   void _begin() {
     if (_begun || !widget.cues.active) return;
     _begun = true;
-    if (context.reduceMotion || widget.cues.entered) {
+    if (context.reduceMotion || widget.cues.stands) {
       _dealt.value = 1;
-      _draws.value = 1;
       _open = true;
+      // (A page that is brought in for the first time draws its noun.)
+      if (context.reduceMotion || widget.cues.entered || _drawing == null) {
+        _draws.value = 1;
+      } else {
+        unawaited(_draws.forward());
+      }
     } else {
       unawaited(_dealt.forward());
       if (_drawing != null) unawaited(_draws.forward());

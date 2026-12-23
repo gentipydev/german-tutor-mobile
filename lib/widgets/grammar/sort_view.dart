@@ -459,7 +459,7 @@ class _SortStepViewState extends State<SortStepView>
   void _begin() {
     if (_begun || !widget.cues.active) return;
     _begun = true;
-    if (context.reduceMotion || widget.cues.entered) {
+    if (context.reduceMotion || widget.cues.stands) {
       _in.value = 1;
       _words.first.rise.value = 1;
       _ready = true;
@@ -694,6 +694,7 @@ class _SortStepViewState extends State<SortStepView>
     zones: _lay,
     scroll: _scroll,
     carrying: _held != null,
+    keepsBelow: true,
     paper: (context, zones) => RiseIn(
       progress: _in,
       index: 0,
@@ -958,7 +959,7 @@ class _SortStepViewState extends State<SortStepView>
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: switch (column.article) {
-            final article? => ArticleChip(article),
+            final article? => ArticleChip(article, text: column.de),
             null => Text(
               column.de,
               maxLines: 1,

@@ -124,4 +124,16 @@ abstract final class ExerciseTiming {
 
   /// Words that come in where nothing else is by then.
   static const words = AppMotion.enter;
+
+  /// "Weiter" in a round, from the tap until the next exercise stands: the
+  /// finished paper folds into its dot, and behind it, this long after, the next
+  /// one comes up. What else was on the page goes at once.
+  static const turn = Duration(milliseconds: 600);
+  static const fold = Duration(milliseconds: 460);
+  static const comesAfter = Duration(milliseconds: 140);
+  static const leaves = Duration(milliseconds: 150);
+
+  /// The new page takes a touch this long after the tap, in any case: the second
+  /// tap of a double tap on "Weiter" is no answer.
+  static const touch = Duration(milliseconds: 350);
 }

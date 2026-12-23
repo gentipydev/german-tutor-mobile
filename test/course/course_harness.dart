@@ -283,18 +283,23 @@ Future<List<Object>> playAsks(
   WidgetTester tester, {
   Set<int> wrong = const {},
 }) async {
-  // (The one that comes is over the one that leaves.)
-  Object? shown() => switch (tester
+  // (The one that goes folds into its dot over the one that comes.)
+  Object? shown() => tester
       .widgetList(
         find.byWidgetPredicate(
           (w) => w is SingleStepView || w is WriteTaskView || w is SayTaskView,
         ),
       )
-      .lastOrNull) {
-    SingleStepView(:final step) => step,
-    WriteTaskView(:final task) || SayTaskView(:final task) => task,
-    _ => null,
-  };
+      .map(
+        (w) => switch (w) {
+          SingleStepView(:final step, :final cues) when cues.active => step,
+          WriteTaskView(:final task, :final cues) ||
+          SayTaskView(:final task, :final cues) when cues.active => task,
+          _ => null,
+        },
+      )
+      .nonNulls
+      .lastOrNull;
   final asked = <Object>[];
   await frames(tester, 1200);
   while (shown() != null) {

@@ -9,6 +9,7 @@ import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/ambient_backdrop.dart';
 import 'package:german_tutor_mobile/widgets/grammar/endings_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/stage/stage_painter.dart';
+import 'package:german_tutor_mobile/widgets/notebook/notebook_parts.dart';
 
 import '../course/course_harness.dart';
 import '../topics/topic_harness.dart';
@@ -199,6 +200,33 @@ void main() {
       expect(log.answers, {0: false});
       await frames(tester, 1500);
       expect(find.text('Weiß nicht').hitTestable(), findsNothing);
+    });
+
+    testWidgets('a column is called what the exercise calls it, in the colour '
+        'of its article', (tester) async {
+      await open(
+        tester,
+        Pieces.parse({
+          ..._articles,
+          'prompt': 'Ich brauche …: den, die oder das?',
+          'columns': const [
+            {'de': 'den', 'article': 'der'},
+            {'de': 'die', 'article': 'die'},
+            {'de': 'das', 'article': 'das'},
+          ],
+        }),
+      );
+      expect(
+        [
+          for (final chip in tester.widgetList<ArticleChip>(
+            find.byType(ArticleChip),
+          ))
+            (chip.article, chip.text),
+        ],
+        [('der', 'den'), ('die', 'die'), ('das', 'das')],
+      );
+      expect(find.text('den'), findsOneWidget);
+      expect(find.text('der'), findsNothing);
     });
 
     testWidgets('with reduce motion a word stands in its column at once', (

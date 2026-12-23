@@ -342,7 +342,7 @@ class _EndingsStepViewState extends State<EndingsStepView>
   void _begin() {
     if (_begun || !widget.cues.active) return;
     _begun = true;
-    if (context.reduceMotion || widget.cues.entered) {
+    if (context.reduceMotion || widget.cues.stands) {
       _in.value = _lines.first.open.value = 1;
     } else {
       unawaited(_in.forward());
