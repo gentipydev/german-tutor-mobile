@@ -75,6 +75,7 @@ const kinds = [
   Kind('hear_build'),
   Kind('choice', rule: 'word_order.verb_second', step: _choice),
   Kind('sort', step: _sort),
+  Kind('deck', step: _deck),
   Kind('endings', step: _endings),
   Kind('change', rule: 'word_order.verb_second', step: _change),
   Kind('write', rule: 'case.accusative', task: _task),
@@ -346,6 +347,27 @@ const _sort = {
     {'de': 'Krankenhaus', 'en': 'hospital', 'column': 2},
     {'de': 'Bett', 'en': 'bed', 'column': 2},
   ],
+};
+const _deck = {
+  'type': 'grammar.sort',
+  'prompt': 'Welches Wort hilft im Perfekt?',
+  'en': 'Which word helps to make the perfect?',
+  'columns': [
+    {'de': 'haben'},
+    {'de': 'sein'},
+  ],
+  'items': [
+    {'de': 'tanzen', 'en': 'to dance', 'then': 'hat getanzt', 'column': 0},
+    {'de': 'lachen', 'en': 'to laugh', 'then': 'hat gelacht', 'column': 0},
+    {'de': 'malen', 'en': 'to paint', 'then': 'hat gemalt', 'column': 0},
+    {'de': 'wandern', 'en': 'to hike', 'then': 'ist gewandert', 'column': 1},
+    {'de': 'reisen', 'en': 'to travel', 'then': 'ist gereist', 'column': 1},
+    {'de': 'klettern', 'en': 'to climb', 'then': 'ist geklettert', 'column': 1},
+  ],
+  'why': {
+    'de': 'Von hier nach dort: mit sein',
+    'en': 'From here to there: with sein',
+  },
 };
 const _endings = {
   'type': 'grammar.endings',

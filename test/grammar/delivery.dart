@@ -34,6 +34,7 @@ import '../course/course_harness.dart';
 import '../course/fake_sound.dart';
 import '../topics/topic_harness.dart';
 import 'deciding_word_fits.dart';
+import 'deck_fits.dart';
 import 'fake_grammar.dart';
 import 'loose_word_fits.dart';
 import 'word_parts_fits.dart';
@@ -261,6 +262,31 @@ void deliveryTests(TopicLevel level) {
     ];
     expect(asks.length, greaterThan(20));
     await everyWordFits(tester, asks, help: help);
+  }, skip: skipped != false);
+
+  testWidgets('and every deck of cards, from the first to the last one', (
+    tester,
+  ) async {
+    final decks = [
+      for (final items in practiceAt(level).values)
+        for (final item in items)
+          if (item.step case final SortStep sort when sort.columns.length == 2)
+            sort,
+    ];
+    expect(decks.length, greaterThan(5));
+    await everyDeckFits(tester, decks, help: help);
+  }, skip: skipped != false);
+
+  testWidgets('and no word of a sort runs into another one on its way', (
+    tester,
+  ) async {
+    final sorts = [
+      for (final items in practiceAt(level).values)
+        for (final item in items)
+          if (item.step case final SortStep sort) sort,
+    ];
+    expect(sorts.length, greaterThan(5));
+    await everyWordKeepsApart(tester, sorts);
   }, skip: skipped != false);
 
   testWidgets(

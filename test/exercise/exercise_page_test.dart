@@ -56,7 +56,7 @@ double lettersOf(WidgetTester tester) {
     if (name == '_SheetPainter') {
       return (painter as dynamic).sheet.set.size as double;
     }
-    if (name == '_WordPainter') {
+    if (name == 'SortWordPainter') {
       return (painter as dynamic).sheet.big.style.fontSize as double;
     }
   }
@@ -222,6 +222,30 @@ void main() {
         });
       }
 
+      testWidgets('a phone that is turned has it all again, however much of '
+          'the page it shows', (tester) async {
+        for (final scale in [1.0, 1.6]) {
+          for (final answered in [false, true]) {
+            await openKind(tester, kind, scale: scale);
+            if (answered) await answerKind(tester, kind);
+            for (final size in const [
+              Size(844, 390),
+              Size(390, 844),
+              Size(568, 320),
+              Size(320, 568),
+            ]) {
+              tester.view.physicalSize = size * 3;
+              keyboard(tester, 0);
+              await tester.pump();
+              expect(tester.takeException(), isNull, reason: '$size, $scale');
+              await frames(tester, 300);
+            }
+            await tester.pumpWidget(const SizedBox());
+            await frames(tester, 300);
+          }
+        }
+      });
+
       for (final dark in [false, true]) {
         testWidgets('every edge can be seen, ${dark ? 'dark' : 'light'}', (
           tester,
@@ -304,8 +328,11 @@ void main() {
 
   testWidgets('the paper stays where it is as an answer lands', (tester) async {
     for (final kind in kinds) {
-      // (A choice's card becomes the paper, and a written line's place goes.)
-      if (const ['choice', 'write', 'say'].contains(kind.name)) continue;
+      // (A choice's card becomes the paper, a written line's place goes, and a
+      // deck of cards has a paper only once it is sorted.)
+      if (const ['choice', 'write', 'say', 'deck'].contains(kind.name)) {
+        continue;
+      }
       await openKind(tester, kind);
       final before = tester.getRect(find.byType(PagePaper));
       await answerKind(tester, kind);

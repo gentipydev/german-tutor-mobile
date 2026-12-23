@@ -39,23 +39,26 @@ const _build = {
   'tiles': ['kann', 'schon', 'gut', 'schwimmen'],
   'en': 'My sister can already swim well.',
 };
+
+/// (A sort into two columns is a deck of cards: `deck_view_test.dart`.)
 const _eight = {
   'type': 'grammar.sort',
-  'prompt': 'Regelmäßig oder nicht?',
-  'prompt_en': 'Regular or not?',
+  'prompt': 'Wie endet der Plural?',
+  'en': 'How does the plural end?',
   'columns': [
-    {'de': 'regelmäßig'},
-    {'de': 'unregelmäßig'},
+    {'de': 'mit -e'},
+    {'de': 'mit -n'},
+    {'de': 'mit -s'},
   ],
   'items': [
-    {'de': 'kaufen', 'en': 'to buy', 'column': 0},
-    {'de': 'lernen', 'en': 'to learn', 'column': 0},
-    {'de': 'spielen', 'en': 'to play', 'column': 0},
-    {'de': 'wohnen', 'en': 'to live', 'column': 0},
-    {'de': 'gehen', 'en': 'to go', 'column': 1},
-    {'de': 'trinken', 'en': 'to drink', 'column': 1},
-    {'de': 'essen', 'en': 'to eat', 'column': 1},
-    {'de': 'fahren', 'en': 'to drive', 'column': 1},
+    {'de': 'Hund', 'en': 'dog', 'then': 'Hunde', 'column': 0},
+    {'de': 'Tisch', 'en': 'table', 'then': 'Tische', 'column': 0},
+    {'de': 'Brief', 'en': 'letter', 'then': 'Briefe', 'column': 0},
+    {'de': 'Blume', 'en': 'flower', 'then': 'Blumen', 'column': 1},
+    {'de': 'Lampe', 'en': 'lamp', 'then': 'Lampen', 'column': 1},
+    {'de': 'Tasse', 'en': 'cup', 'then': 'Tassen', 'column': 1},
+    {'de': 'Auto', 'en': 'car', 'then': 'Autos', 'column': 2},
+    {'de': 'Foto', 'en': 'photo', 'then': 'Fotos', 'column': 2},
   ],
 };
 const _endings = {
@@ -189,10 +192,11 @@ void main() {
       expect(log.answers, {0: true});
       expect(_weiter, findsOneWidget);
       await frames(tester, 1500);
-      expect(
-        said(tester).where((s) => s.contains(': ')).map((s) => s.length),
-        everyElement(greaterThan('regelmäßig: '.length + 20)),
-      );
+      final columns = said(tester).where((s) => s.contains(': ')).toList();
+      expect(columns, hasLength(3));
+      for (final item in step.items) {
+        expect(columns[item.column], contains(item.then!));
+      }
       expect(tester.takeException(), isNull);
     });
 
@@ -212,7 +216,7 @@ void main() {
         final second = sortedNow(tester);
         expect(second, isNot(first));
         for (var t = 0; t < 240; t += 40) {
-          await tester.tap(column(t ~/ 40 % 2));
+          await tester.tap(column(t ~/ 40 % 3));
           await tester.pump(const Duration(milliseconds: 40));
           expect(sortedNow(tester), second);
         }
@@ -303,17 +307,13 @@ void main() {
       tester,
     ) async {
       await open(tester, _eight);
-      for (final c in [0, 1]) {
+      for (final c in [0, 1, 2]) {
         final now = sortedNow(tester);
         final word = tester.getCenter(find.byKey(const ValueKey('word')));
         final way = tester.getCenter(column(c)) - word;
         await tester.flingFrom(word, way * (60 / way.distance), 800);
         await tester.pump();
-        expect(
-          said(tester).where((s) => s.contains(': $now')),
-          hasLength(1),
-          reason: 'It is in a column.',
-        );
+        expect(sortedNow(tester), isNot(now), reason: 'It is in a column.');
         await frames(tester, 1800);
       }
       expect(tester.takeException(), isNull);
@@ -324,7 +324,12 @@ void main() {
       await open(tester, _eight);
       final now = sortedNow(tester);
       final word = tester.getCenter(find.byKey(const ValueKey('word')));
-      await tester.flingFrom(word, const Offset(0, 40), 800);
+      final between = Offset(
+        tester.getRect(column(1)).left - 4,
+        tester.getCenter(column(1)).dy,
+      );
+      final way = between - word;
+      await tester.flingFrom(word, way * (40 / way.distance), 800);
       await frames(tester, 900);
       expect(sortedNow(tester), now);
     });
@@ -369,8 +374,10 @@ void main() {
       final now = sortedNow(tester);
       final word = tester.getCenter(find.byKey(const ValueKey('word')));
       var finger = await carry(tester, word, const Offset(-30, 40));
-      dynamic tile() =>
-          tilesOf(tester, '_WordPainter').firstWhere((p) => p.word.row == null);
+      dynamic tile() => tilesOf(
+        tester,
+        'SortWordPainter',
+      ).firstWhere((p) => p.word.row == null);
       final Offset held = tile().word.body.at as Offset;
       await letGo(tester, finger);
       await frames(tester, 1200);
@@ -609,7 +616,7 @@ void main() {
             final step = Pieces.parse(_eight) as SortStep;
             final now = sortedNow(tester);
             final c = step.items.firstWhere((i) => i.de == now).column;
-            await tester.tap(column(1 - c));
+            await tester.tap(column((c + 1) % 3));
           case _:
             await tester.tap(ending(1));
         }

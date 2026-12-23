@@ -146,7 +146,7 @@ class PageZones {
           whole &&
               (lead + open + math.max(taken, ExerciseMetrics.overKeys) >
                       room.height - spare ||
-                  !stay && all > answeredEnd),
+                  all > answeredEnd),
     );
   }
 
@@ -280,8 +280,9 @@ class ExercisePage extends StatefulWidget {
 }
 
 class _ExercisePageState extends State<ExercisePage> {
-  /// A page that is longer than its room.
-  final _whole = ScrollController();
+  /// A page that is longer than its room; and what is in it, which stays the
+  /// same as it becomes that (on a phone that is turned).
+  final _whole = ScrollController(), _zoned = GlobalKey();
 
   /// Whether finished sentences are read out by themselves.
   final _aloud = ReadAloud.current;
@@ -445,6 +446,7 @@ class _ExercisePageState extends State<ExercisePage> {
             final zones = widget.zones(context, its);
             final turn = PageTurn.maybeOf(context);
             final stack = Listener(
+              key: _zoned,
               behavior: HitTestBehavior.translucent,
               onPointerDown: (event) => _touched(event, zones),
               child: Stack(

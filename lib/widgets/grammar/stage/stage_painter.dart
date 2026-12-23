@@ -236,9 +236,10 @@ class StagePainter extends CustomPainter {
     StageColors colors, {
     double strength = 1,
     double radius = tileRadius,
+    List<BoxShadow>? shadows,
   }) {
     if (strength <= 0) return;
-    for (final s in colors.shadows) {
+    for (final s in shadows ?? colors.shadows) {
       canvas.drawRRect(
         RRect.fromRectAndRadius(tile, Radius.circular(radius)).shift(s.offset),
         s.toPaint()..color = s.color.withValues(alpha: s.color.a * strength),
