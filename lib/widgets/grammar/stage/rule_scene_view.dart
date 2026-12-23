@@ -10,9 +10,11 @@ import '../../notebook/notebook_parts.dart';
 import '../../speech_bubble.dart';
 import '../../spoken_language.dart';
 import '../rule_words.dart';
+import 'stage_change.dart';
 import 'stage_layout.dart';
 import 'stage_painter.dart';
-import 'stage_pose.dart';
+import 'stage_timing.dart';
+import 'word_flight.dart';
 
 /// A grammar rule as a sentence to play with (2026-12-21): the sentence on
 /// its paper, and under it a chip for each of its states.
@@ -67,8 +69,8 @@ class _RuleSceneViewState extends State<RuleSceneView>
   /// The state shown, or on its way.
   int _at = 0;
 
-  /// Where the change on its way started; null: the sentence stood.
-  PlacedFrame? _from;
+  /// How the stage got (or is getting) to that state, as [_t] runs.
+  StageChange? _change;
   bool _begun = false;
 
   StageMeasure? _measure;
@@ -76,6 +78,9 @@ class _RuleSceneViewState extends State<RuleSceneView>
   double? _width;
 
   List<SceneFrame> get _frames => widget.scene.frames;
+
+  /// The paper over the sentence.
+  static const _head = Space.lg + 2;
 
   @override
   void didChangeDependencies() {
@@ -89,7 +94,7 @@ class _RuleSceneViewState extends State<RuleSceneView>
     if (!identical(old.scene, widget.scene)) {
       _next?.cancel();
       _layout = null;
-      _from = null;
+      _change = null;
       _at = 0;
       _begun = false;
       _t.value = 0;
@@ -135,7 +140,7 @@ class _RuleSceneViewState extends State<RuleSceneView>
     if (i == _at) {
       // Again: its sign comes in once more.
       if (context.reduceMotion || _t.isAnimating) return;
-      _from = null;
+      setState(() => _change = null);
       _t.duration = StageTiming.sign;
       unawaited(_t.forward(from: 0));
       return;
@@ -147,28 +152,30 @@ class _RuleSceneViewState extends State<RuleSceneView>
     final layout = _layout;
     if (context.reduceMotion || layout == null) {
       setState(() {
-        _from = null;
+        _change = null;
         _at = i;
         _t.value = 1;
       });
       return;
     }
-    final here = layout.frames[_at];
+    // From where the words are now, if they are still on their way.
+    final change = StageChange(
+      _changeIn(layout).caughtAt(_t.value),
+      layout.frames[i],
+      _measure!,
+    );
     setState(() {
-      // From where the words are now, if they are still on their way.
-      _from = switch (_from) {
-        final from? when _t.isAnimating => StagePose.caughtAt(
-          from,
-          here,
-          _t.value,
-        ),
-        _ => here,
-      };
+      _change = change;
       _at = i;
     });
-    _t.duration = StageTiming.changeOf(_from!, layout.frames[i]);
+    _t.duration = change.duration;
     unawaited(_t.forward(from: 0));
   }
+
+  /// The change that runs, or ran last; where none did, only the sign of the
+  /// state that stands comes in.
+  StageChange _changeIn(StageLayout layout) =>
+      _change ??= StageChange(null, layout.frames[_at], _measure!);
 
   StageLayout _lay(BuildContext context, double width) {
     final style = RuleSceneView.styleOf(context.text);
@@ -180,11 +187,12 @@ class _RuleSceneViewState extends State<RuleSceneView>
     }
     if (_layout == null || _width != width) {
       _width = width;
-      _from = null;
-      _layout = StageLayout.of(
+      _change = null;
+      _layout = FlightPlan.layOut(
         _frames,
         measure: _measure!,
         maxWidth: width,
+        head: _head,
         pin: widget.scene.pin,
       );
     }
@@ -224,7 +232,7 @@ class _RuleSceneViewState extends State<RuleSceneView>
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
           Space.md + 2,
-          Space.lg + 2,
+          _head,
           Space.md + 2,
           Space.md,
         ),
@@ -238,6 +246,7 @@ class _RuleSceneViewState extends State<RuleSceneView>
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final layout = _lay(context, constraints.maxWidth);
+                    final change = _changeIn(layout);
                     final colors = StageColors.of(context);
                     final tag = context.text.labelMedium!.copyWith(height: 1.2);
                     return Center(
@@ -248,12 +257,7 @@ class _RuleSceneViewState extends State<RuleSceneView>
                           builder: (context, _) => CustomPaint(
                             size: layout.size,
                             painter: StagePainter(
-                              pose: StagePose.between(
-                                _from,
-                                layout.frames[_at],
-                                _t.value,
-                                _measure!,
-                              ),
+                              pose: change.poseAt(_t.value),
                               measure: _measure!,
                               colors: colors,
                               tag: tag,

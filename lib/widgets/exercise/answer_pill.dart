@@ -1,0 +1,389 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../theme/app_tokens.dart';
+import '../../theme/theme_context.dart';
+import '../../theme/tutor_colors.dart';
+import '../light.dart';
+import '../placement/answer_card.dart';
+import '../speech_bubble.dart';
+import '../spoken_language.dart';
+import 'exercise_metrics.dart';
+
+/// Everything on an exercise's page that can be tapped looks the same: the
+/// paper's fill, and a thin edge in the primary ([CardLook.offered]).
+typedef ExerciseLook = ({Color fill, Color edge, Color ink});
+
+/// The fill, edge and ink of something that looks like [look]. Every edge
+/// holds 3:1 on the page and on the paper (exercise_page_test.dart).
+ExerciseLook exerciseLook(
+  CardLook look, {
+  required ColorScheme scheme,
+  required TutorColors tutor,
+  String? article,
+}) {
+  final paper = SpeechBubble.fillFor(scheme);
+  if (article != null) {
+    final (:fill, :ink, :edge) = tutor.ofArticle(article);
+    return (fill: fill, edge: edge, ink: ink);
+  }
+  Color over(Color color) => Color.alphaBlend(color, paper);
+  final dark = scheme.brightness == Brightness.dark;
+  return switch (look) {
+    CardLook.idle || CardLook.offered || CardLook.dimmed => (
+      fill: paper,
+      edge: scheme.primary.withValues(alpha: 0.8),
+      ink: scheme.onSurface,
+    ),
+    CardLook.chosen => (
+      fill: over(scheme.primary.withValues(alpha: dark ? 0.18 : 0.12)),
+      edge: scheme.primary.withValues(alpha: 0.8),
+      ink: scheme.primary,
+    ),
+    CardLook.right || CardLook.reveal => (
+      fill: over(tutor.success.withValues(alpha: dark ? 0.22 : 0.16)),
+      edge: tutor.success.withValues(alpha: 0.8),
+      ink: tutor.onSuccessContainer,
+    ),
+    CardLook.struck => (
+      fill: paper,
+      edge: scheme.onSurfaceVariant.withValues(alpha: 0.8),
+      ink: scheme.onSurfaceVariant,
+    ),
+  };
+}
+
+/// A word to put into the sentence, or an answer of a word or two: a pill.
+///
+/// It fills the box it is given. In the sentence ([inset] over 0) it is drawn
+/// that much lower at its top and bottom edge than its box, which a finger
+/// still finds. Its letters change their size with it ([style], over [move]).
+class AnswerPill extends StatefulWidget {
+  const AnswerPill({
+    super.key,
+    required this.text,
+    required this.style,
+    required this.onTap,
+    this.look = CardLook.offered,
+    this.article,
+    this.inset = 0,
+    this.move = Duration.zero,
+    this.ring,
+    this.onPress,
+    this.english,
+  });
+
+  final String text;
+  final TextStyle style;
+  final CardLook look;
+
+  /// der, die or das: it has that article's colour, and keeps it.
+  final String? article;
+  final double inset;
+  final Duration move;
+
+  /// The ring of light leaving it once as this runs 0 → 1; null: none.
+  final Animation<double>? ring;
+
+  /// Null: it takes no taps.
+  final VoidCallback? onTap;
+
+  /// A finger came down on it (true) or left it (false).
+  final ValueChanged<bool>? onPress;
+
+  /// Its English, small under it.
+  final String? english;
+
+  /// Beside its word: among the answers, and in the sentence; there [snug]
+  /// where two would else miss each other's line by a hair.
+  static const padding = 20.0, seated = 14.0, snug = 10.0;
+
+  /// A wrong word that stands under the sentence is this much smaller.
+  static const struck = 0.86;
+
+  /// How much shows of one that isn't in the running any more.
+  static const dimmed = 0.42;
+
+  static const _change = Duration(milliseconds: 300);
+
+  @override
+  State<AnswerPill> createState() => _AnswerPillState();
+}
+
+class _AnswerPillState extends State<AnswerPill> {
+  bool _down = false;
+
+  void _press(bool down) {
+    if (_down == down) return;
+    setState(() => _down = down);
+    widget.onPress?.call(down);
+    if (down) HapticFeedback.selectionClick();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final look = exerciseLook(
+      widget.look,
+      scheme: context.colors,
+      tutor: context.tutorColors,
+      article: widget.look == CardLook.struck ? null : widget.article,
+    );
+    final struck = widget.look == CardLook.struck;
+    final change = context.motion(AnswerPill._change);
+    final hint = widget.english;
+    final words = AnimatedDefaultTextStyle(
+      duration: widget.move,
+      curve: AppMotion.settle,
+      style: widget.style,
+      child: TweenAnimationBuilder<Color?>(
+        tween: ColorTween(end: look.ink),
+        duration: change,
+        curve: AppMotion.settle,
+        builder: (context, ink, _) => Text(
+          widget.text,
+          maxLines: 1,
+          softWrap: false,
+          style: TextStyle(
+            color: ink,
+            decoration: struck ? TextDecoration.lineThrough : null,
+            decorationColor: ink,
+            decorationThickness: 1.6,
+          ),
+        ),
+      ),
+    );
+    final pill = LayoutBuilder(
+      builder: (context, constraints) {
+        final radius = math.max(
+          0.0,
+          (constraints.maxHeight - 2 * widget.inset) / 2,
+        );
+        return AnimatedPadding(
+          duration: widget.move,
+          curve: AppMotion.settle,
+          padding: EdgeInsets.symmetric(vertical: widget.inset),
+          child: LightRing(
+            progress: widget.ring ?? kAlwaysDismissedAnimation,
+            color: context.tutorColors.success,
+            radius: radius,
+            child: AnimatedContainer(
+              duration: change,
+              curve: AppMotion.settle,
+              decoration: BoxDecoration(
+                color: look.fill,
+                borderRadius: BorderRadius.circular(radius),
+              ),
+              foregroundDecoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(radius),
+                border: Border.all(color: look.edge, width: Hairline.state),
+              ),
+              // (Its word is as wide as its box says, give or take a hair, and
+              // while both are on their way.)
+              child: Center(
+                child: OverflowBox(
+                  maxWidth: double.infinity,
+                  maxHeight: double.infinity,
+                  child: hint == null
+                      ? words
+                      : Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            words,
+                            Text(
+                              hint,
+                              maxLines: 1,
+                              style: context.text.bodySmall?.copyWith(
+                                height: 1.25,
+                                color: context.colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    return Semantics(
+      container: true,
+      button: true,
+      enabled: widget.onTap != null,
+      attributedLabel: switch (widget.english) {
+        final en? => german(widget.text) + english(', $en'),
+        null => german(widget.text.replaceAll('\u00A0', ' ')),
+      },
+      onTap: widget.onTap,
+      excludeSemantics: true,
+      child: Listener(
+        onPointerDown: widget.onTap == null ? null : (_) => _press(true),
+        onPointerUp: (_) => _press(false),
+        onPointerCancel: (_) => _press(false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          excludeFromSemantics: true,
+          child: AnimatedScale(
+            scale: _down
+                ? 0.97
+                : struck
+                ? AnswerPill.struck
+                : 1,
+            duration: struck ? change : context.motion(AppMotion.quick),
+            curve: struck ? AppMotion.settle : Curves.easeOutCubic,
+            child: AnimatedOpacity(
+              opacity: widget.look == CardLook.dimmed ? AnswerPill.dimmed : 1,
+              duration: change,
+              curve: AppMotion.settle,
+              child: pill,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Where the pills stand among the answers, from their zone's top left corner:
+/// in as few rows as they need, each in the middle and all about as wide, so
+/// none is left alone in the last one.
+@immutable
+class PillRows {
+  const PillRows._(this.size, this.pills, this.height);
+
+  /// Their words as large as they can be ([ExerciseMetrics.pillText], but not
+  /// larger than [largest]): smaller only where they would be taller than
+  /// [most] in all, or one wider than the zone; and two or three, where a
+  /// little smaller they stand in one row.
+  factory PillRows.of(
+    List<String> texts, {
+    required TextTheme text,
+    required TextScaler scaler,
+    required double width,
+    required double most,
+    List<String?>? english,
+    double largest = double.infinity,
+  }) {
+    late PillRows rows;
+    if (texts.length <= 3) {
+      for (final size in ExerciseMetrics.pillText) {
+        if (size > largest || scaler.scale(size) < 16) continue;
+        rows = PillRows._at(
+          size,
+          texts,
+          text: text,
+          scaler: scaler,
+          width: width,
+          english: english,
+        );
+        if (rows.pills.every((p) => p.top == 0 && p.left >= -0.5)) return rows;
+      }
+    }
+    for (final size in ExerciseMetrics.withLarge(
+      ExerciseMetrics.pillText,
+      scaler,
+    )) {
+      if (size > largest) continue;
+      rows = PillRows._at(
+        size,
+        texts,
+        text: text,
+        scaler: scaler,
+        width: width,
+        english: english,
+      );
+      final fits = rows.pills.every((p) => p.left >= -0.5);
+      if (fits && rows.height <= most) break;
+    }
+    return rows;
+  }
+
+  factory PillRows._at(
+    double size,
+    List<String> texts, {
+    required TextTheme text,
+    required TextScaler scaler,
+    required double width,
+    List<String?>? english,
+  }) {
+    // (The smaller ones stand closer.)
+    final tight = size < ExerciseMetrics.pillText.first;
+    final gap = tight ? Space.sm : ExerciseMetrics.between;
+    Size measure(String s, TextStyle style) {
+      final painter = TextPainter(
+        text: TextSpan(text: s, style: style),
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      final size = painter.size;
+      painter.dispose();
+      return size;
+    }
+
+    final style = ExerciseMetrics.answerStyle(text, size);
+    var height = 0.0;
+    final widths = <double>[];
+    for (final (i, s) in texts.indexed) {
+      final word = measure(s, style);
+      var wide = word.width, high = word.height + Space.sm;
+      if (english?[i] case final en?) {
+        final small = measure(en, text.bodySmall!.copyWith(height: 1.25));
+        wide = math.max(wide, small.width);
+        high += small.height;
+      }
+      height = math.max(height, high);
+      widths.add(
+        (wide + 2 * (tight ? AnswerPill.seated : AnswerPill.padding))
+            .ceilToDouble(),
+      );
+    }
+    height = math
+        .max(tight ? ExerciseMetrics.touch : ExerciseMetrics.pill, height)
+        .ceilToDouble();
+
+    List<List<int>> rowsIn(double room) {
+      final rows = <List<int>>[[]];
+      var line = 0.0;
+      for (final (i, w) in widths.indexed) {
+        if (rows.last.isNotEmpty && line + gap + w > room) {
+          rows.add([]);
+          line = 0;
+        }
+        line += (rows.last.isEmpty ? 0 : gap) + w;
+        rows.last.add(i);
+      }
+      return rows;
+    }
+
+    var rows = rowsIn(width);
+    if (rows.length > 1) {
+      for (var room = width - 8; room > 0; room -= 8) {
+        final narrower = rowsIn(room);
+        if (narrower.length > rows.length) break;
+        rows = narrower;
+      }
+    }
+    final pills = List.filled(texts.length, Rect.zero);
+    var top = 0.0;
+    for (final row in rows) {
+      final all =
+          row.fold(0.0, (sum, i) => sum + widths[i]) + gap * (row.length - 1);
+      var left = (width - all) / 2;
+      for (final i in row) {
+        pills[i] = Rect.fromLTWH(left, top, widths[i], height);
+        left += widths[i] + gap;
+      }
+      top += height + gap;
+    }
+    return PillRows._(size, List.unmodifiable(pills), top - gap);
+  }
+
+  /// How big their words are.
+  final double size;
+  final List<Rect> pills;
+  final double height;
+}

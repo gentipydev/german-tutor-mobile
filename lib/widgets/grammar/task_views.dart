@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,24 +9,28 @@ import '../../review/review_scheduler.dart' show Recall;
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../../topics/topic_models.dart';
-import '../answer_chip.dart';
 import '../continue_button.dart';
-import '../light.dart';
+import '../exercise/answer_pill.dart';
+import '../exercise/exercise_flow.dart';
+import '../exercise/exercise_metrics.dart';
+import '../exercise/exercise_page.dart';
+import '../exercise/exercise_parts.dart';
+import '../exercise/set_sentence.dart';
 import '../notebook/notebook_parts.dart';
-import '../speech_bubble.dart';
+import '../placement/answer_card.dart';
 import '../spoken_language.dart';
 import '../topics/step_cues.dart';
 import '../topics/topic_parts.dart';
 import 'answer_parts.dart';
-import 'rule_words.dart';
-import 'stage/rule_scene_view.dart';
-import 'stage/signed_sentence.dart';
-import 'stage/stage_pose.dart';
+import 'stage/answered_sentence.dart';
+import 'stage/stage_painter.dart';
+import 'stage/stage_timing.dart';
 
 /// Schreiben (2026-12-21): a rule's word or sentence written by the learner,
 /// after they have picked it and built it. The sentence with its gap on its
-/// paper, the word's plain form beside the gap, and what it means; a line to
-/// write on, and ä ö ü ß for a keyboard that hides them.
+/// paper, the word's plain form beside the gap, what it means, and the place to
+/// write in; right over the keyboard, ä ö ü ß for one that hides them, and
+/// "Prüfen". The paper comes down to the keyboard as that comes up.
 ///
 /// Right: the finished sentence shows its rule and the page goes on by itself.
 /// A slip, or a word that isn't known to be wrong, gets a second try with a
@@ -80,10 +85,22 @@ class _WriteTaskViewState extends State<WriteTaskView>
     vsync: this,
     duration: StageTiming.sign,
   );
+
+  /// What helps with the second try comes in under the paper; and the paper
+  /// becomes the answered one.
+  late final _looks = AnimationController(
+    vsync: this,
+    duration: ExerciseTiming.words,
+  );
+  late final _ends = AnimationController(
+    vsync: this,
+    duration: ExerciseTiming.way,
+  );
+  final _scroll = ScrollController();
   final _text = TextEditingController();
   final _focus = FocusNode();
   final _help = GlobalKey();
-  bool _begun = false, _waiting = false;
+  bool _begun = false, _ruled = false;
 
   /// What was tried first, where that isn't known to be right or wrong, and what
   /// helps with the second try.
@@ -141,9 +158,10 @@ class _WriteTaskViewState extends State<WriteTaskView>
 
   @override
   void dispose() {
-    _in.dispose();
-    _ring.dispose();
-    _sign.dispose();
+    for (final c in [_in, _ring, _sign, _looks, _ends]) {
+      c.dispose();
+    }
+    _scroll.dispose();
     _text.dispose();
     _focus.dispose();
     super.dispose();
@@ -172,6 +190,13 @@ class _WriteTaskViewState extends State<WriteTaskView>
           _first = how;
           _look = _task.look(typed);
         });
+        if (context.reduceMotion) {
+          _looks.value = 1;
+        } else {
+          unawaited(_looks.forward());
+          // (Again once the page has made room for it.)
+          after(ExerciseTiming.words, _showHelp);
+        }
         _focus.requestFocus();
         _showHelp();
       case Written.other || Written.unsure:
@@ -204,13 +229,22 @@ class _WriteTaskViewState extends State<WriteTaskView>
     widget.onAnswer(result);
     final reduce = context.reduceMotion;
     final right = result != Recall.notYet && unclear == null;
+    if (reduce) {
+      _ends.value = 1;
+    } else {
+      unawaited(_ends.forward());
+    }
     if (right) {
       unawaited(HapticFeedback.lightImpact());
       if (!reduce) unawaited(_ring.forward(from: 0));
     }
-    final at = reduce ? Duration.zero : TopicTiming.ruleAfter;
+    final at = reduce
+        ? Duration.zero
+        : right
+        ? ExerciseTiming.rule
+        : ExerciseTiming.ruleAfterWrong;
     after(at, () {
-      setState(() => _waiting = true);
+      setState(() => _ruled = true);
       if (reduce) {
         _sign.value = 1;
       } else {
@@ -243,261 +277,318 @@ class _WriteTaskViewState extends State<WriteTaskView>
     _focus.requestFocus();
   }
 
+  // ---- The page -------------------------------------------------------------
+
+  /// What a keyboard without suggestions takes: the paper is set for the room
+  /// there is with it from the start, so it doesn't change as that comes. (For
+  /// a taller one it does.)
+  static double _keyboardOn(double height) => height < 700 ? 216 : 291;
+
+  // The sentence on its paper, by width, text scale, and the room it has.
+  final _sheets = <(double, TextScaler, int, bool), TaskSheet>{};
+  late TaskSheet _sheet;
+  (double, TextScaler)? _answeredFor;
+
+  PageZones _lay(BuildContext context, PageRoom room) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final text = context.text;
+    final width =
+        room.width - 2 * ExerciseMetrics.side - 2 * ExerciseMetrics.inset;
+    // (The keyboard's place is taken off the page already: a page is told
+    // nothing of it.)
+    final view = View.of(context), dots = view.devicePixelRatio;
+    final up = view.viewInsets.bottom / dots;
+    final spare = math.max(
+      0.0,
+      _keyboardOn(view.physicalSize.height / dots) -
+          up -
+          view.padding.bottom / dots,
+    );
+    // (Answered, it stays as it is while the keyboard goes.)
+    if (_result == null || _answeredFor != (width, scaler)) {
+      final most =
+          room.height - spare - (room.last ? 0 : ExerciseMetrics.overKeys);
+      _answeredFor = (width, scaler);
+      if (_sheets.length > 24) _sheets.clear();
+      _sheet = _sheets[(width, scaler, (most / 4).floor(), room.last)] ??=
+          TaskSheet.of(
+            _task,
+            text: text,
+            scaler: scaler,
+            width: width,
+            seed: widget.seed,
+            writes: true,
+            most: most,
+            last: room.last,
+          );
+    }
+    final open = _result == null;
+    double tall(String s, TextStyle? style) =>
+        ExerciseMetrics.heightOf(s, style, scaler: scaler, width: width);
+    final ends = AppMotion.settle.transform(_ends.value);
+    final look = _look;
+    return PageZones.of(
+      room,
+      whole: open,
+      spare: spare,
+      paper: _sheet.open + (_sheet.answered - _sheet.open) * ends,
+      reason: open
+          ? look == null
+                ? 0
+                : AppMotion.settle.transform(_looks.value) *
+                      (tall(look.de, ExerciseMetrics.reasonStyle(text)) +
+                          (widget.help ? tall(look.en, text.bodySmall) : 0))
+          : ends *
+                (2 * ExerciseMetrics.touch +
+                    PageReason.heightOf(
+                      show: _task.show,
+                      why: _why,
+                      help: widget.help,
+                      text: text,
+                      scaler: scaler,
+                      width: width,
+                    )),
+      keyboard: (up / 240).clamp(0.0, 1.0),
+    );
+  }
+
+  bool get _right =>
+      _result != null && _result != Recall.notYet && _unclear == null;
+
   @override
   Widget build(BuildContext context) {
     final change = _task.kind == TaskKind.change;
     final open = _result == null;
-    final page = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.only(bottom: Space.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+    // (A line to write on needs one, wherever the page stands.)
+    return Material(
+      type: MaterialType.transparency,
+      child: AnimatedBuilder(
+        animation: Listenable.merge([_looks, _ends]),
+        builder: (context, _) => ExercisePage(
+          task: change ? _task.asksDe : _task.kind.de,
+          taskEn: change ? _task.asksEn : _task.kind.en,
+          help: widget.help,
+          answered: !open || _look != null,
+          zones: _lay,
+          scroll: _scroll,
+          paper: (context, zones) => RiseIn(
+            progress: _in,
+            index: 0,
+            count: 2,
+            child: TaskPaper(
+              task: _task,
+              sheet: _sheet,
+              height: zones.paper.height,
+              done: !open,
+              right: _right ? _ring : null,
+              known: _right,
+              sign: _sign,
+              place: _place(context),
+            ),
+          ),
+          reason: open ? _looking(context) : _written(context),
+          foot: open
+              ? RiseIn(progress: _in, index: 1, count: 2, child: _foot())
+              : PageFoot(step: FootStep.next, onNext: widget.cues.onNext),
+        ),
+      ),
+    );
+  }
+
+  /// Where the learner writes.
+  Widget _place(BuildContext context) {
+    final color = context.colors.primary;
+    OutlineInputBorder line(double alpha) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(TaskSheet.round),
+      borderSide: BorderSide(
+        color: color.withValues(alpha: alpha),
+        width: Hairline.state,
+      ),
+    );
+    return Semantics(
+      attributedLabel: german(
+        _task.kind == TaskKind.word ? 'Das fehlende Wort' : 'Der Satz',
+      ),
+      child: TextField(
+        controller: _text,
+        focusNode: _focus,
+        // (No help from the keyboard: it would write the answer.)
+        autocorrect: false,
+        enableSuggestions: false,
+        smartQuotesType: SmartQuotesType.disabled,
+        smartDashesType: SmartDashesType.disabled,
+        textCapitalization: _task.kind == TaskKind.word
+            ? TextCapitalization.none
+            : TextCapitalization.sentences,
+        textInputAction: TextInputAction.done,
+        minLines: _sheet.lines,
+        maxLines: _sheet.lines,
+        maxLength: 120,
+        buildCounter: (
+          _, {
+          required currentLength,
+          required isFocused,
+          maxLength,
+        }) => null,
+        keyboardType: TextInputType.text,
+        onSubmitted: (_) => _check(),
+        // (The keyboard stays until it is right or answered.)
+        onEditingComplete: () {},
+        style: _sheet.bold.copyWith(color: context.colors.onSurface),
+        decoration: InputDecoration(
+          filled: true,
+          fillColor: color.withValues(alpha: 0.06),
+          isDense: true,
+          contentPadding: EdgeInsets.symmetric(
+            horizontal: TaskSheet.beside,
+            vertical: _sheet.around,
+          ),
+          border: line(EmptyPlace.edge),
+          enabledBorder: line(EmptyPlace.edge),
+          focusedBorder: line(1),
+        ),
+      ),
+    );
+  }
+
+  /// What helps with the second try, right under the paper.
+  Widget? _looking(BuildContext context) => switch (_look) {
+    final look? => FadeTransition(
+      key: _help,
+      opacity: _looks,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            liveRegion: true,
+            child: GermanText(
+              look.de,
+              style: ExerciseMetrics.reasonStyle(context.text)
+                  .copyWith(color: context.colors.onSurface),
+            ),
+          ),
+          if (widget.help) HelpLine(look.en),
+        ],
+      ),
+    ),
+    null => null,
+  };
+
+  /// Right over the keyboard: its missing letters, and one button: the way out
+  /// while nothing is written, "Prüfen" from the first letter on.
+  Widget _foot() {
+    // (A small phone has no room for two rows over its keyboard.)
+    final small = MediaQuery.sizeOf(context).width < 360;
+    final side = small ? Space.sm : Space.md;
+    final row = ValueListenableBuilder(
+      valueListenable: _text,
+      builder: (context, value, _) {
+        final typed = value.text.trim();
+        return OverflowBar(
+          alignment: MainAxisAlignment.spaceBetween,
+          overflowAlignment: OverflowBarAlignment.center,
+          children: [
+            _LetterKeys(onLetter: _put),
+            // (One place, as wide as the wider one.)
+            Stack(
+              alignment: Alignment.center,
               children: [
-                StepHeading(
-                  change ? _task.asksDe : _task.kind.de,
-                  english: change ? _task.asksEn : _task.kind.en,
-                  help: widget.help,
+                _Quiet(
+                  quiet: typed.isNotEmpty,
+                  gone: true,
+                  child: UnsureButton(onPressed: () => _end(Recall.notYet)),
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    Space.lg,
-                    Space.sm,
-                    Space.lg,
-                    0,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      RiseIn(
-                        progress: _in,
-                        index: 0,
-                        count: 3,
-                        child: TaskPaper(
-                          task: _task,
-                          done: !open,
-                          right:
-                              !open &&
-                                  _result != Recall.notYet &&
-                                  _unclear == null
-                              ? _ring
-                              : null,
-                          sign: _sign,
-                          seed: widget.seed,
-                        ),
-                      ),
-                      const SizedBox(height: Space.md),
-                      if (open) ..._writing(context) else ..._written(context),
-                    ],
+                _Quiet(
+                  quiet: typed.isEmpty || typed == _tried,
+                  gone: typed.isEmpty,
+                  child: ContinueButton(
+                    onPressed: _check,
+                    text: WriteTaskView.check,
                   ),
                 ),
               ],
             ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.only(bottom: Space.md, top: Space.xs),
-          child: Center(
-            child: open
-                ? ValueListenableBuilder(
-                    valueListenable: _text,
-                    builder: (context, value, _) => _Quiet(
-                      quiet: switch (value.text.trim()) {
-                        final typed => typed.isEmpty || typed == _tried,
-                      },
-                      child: ContinueButton(
-                        onPressed: _check,
-                        text: WriteTaskView.check,
-                      ),
-                    ),
-                  )
-                : _Quiet(
-                    quiet: !_waiting,
-                    gone: true,
-                    child: ContinueButton(onPressed: widget.cues.onNext),
-                  ),
-          ),
-        ),
-      ],
-    );
-    // (A line to write on needs one, wherever the page stands.)
-    return Material(type: MaterialType.transparency, child: page);
-  }
-
-  List<Widget> _writing(BuildContext context) {
-    final scheme = context.colors;
-    final line = UnderlineInputBorder(
-      borderSide: BorderSide(
-        color: scheme.primary.withValues(alpha: 0.45),
-        width: Hairline.state,
-      ),
-    );
-    return [
-      RiseIn(
-        progress: _in,
-        index: 1,
-        count: 3,
-        child: Semantics(
-          attributedLabel: german(
-            _task.kind == TaskKind.word ? 'Das fehlende Wort' : 'Der Satz',
-          ),
-          child: TextField(
-            controller: _text,
-            focusNode: _focus,
-            textAlign: TextAlign.center,
-            // (No help from the keyboard: it would write the answer.)
-            autocorrect: false,
-            enableSuggestions: false,
-            smartQuotesType: SmartQuotesType.disabled,
-            smartDashesType: SmartDashesType.disabled,
-            textCapitalization: _task.kind == TaskKind.word
-                ? TextCapitalization.none
-                : TextCapitalization.sentences,
-            textInputAction: TextInputAction.done,
-            maxLines: _task.kind == TaskKind.word ? 1 : null,
-            maxLength: 120,
-            buildCounter: (
-              _, {
-              required currentLength,
-              required isFocused,
-              maxLength,
-            }) => null,
-            keyboardType: TextInputType.text,
-            onSubmitted: (_) => _check(),
-            // (The keyboard stays until it is right or answered.)
-            onEditingComplete: () {},
-            style: TaskPaper.styleOf(context.text)
-                .copyWith(color: scheme.onSurface),
-            decoration: InputDecoration(
-              filled: false,
-              isDense: true,
-              contentPadding: const EdgeInsets.symmetric(vertical: Space.sm),
-              border: line,
-              enabledBorder: line,
-              focusedBorder: line.copyWith(
-                borderSide: BorderSide(
-                  color: scheme.primary,
-                  width: Hairline.state,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-      const SizedBox(height: Space.sm),
-      RiseIn(
-        progress: _in,
-        index: 2,
-        count: 3,
-        child: Column(
-          children: [
-            // (Right under the line: with a keyboard up, a small phone shows
-            // little more.)
-            if (_look case final look?)
-              Padding(
-                key: _help,
-                padding: const EdgeInsets.only(bottom: Space.sm),
-                child: Column(
-                  children: [
-                    Semantics(
-                      liveRegion: true,
-                      child: GermanText(
-                        look.de,
-                        textAlign: TextAlign.center,
-                        style: context.text.bodyMedium?.copyWith(
-                          color: scheme.onSurface,
-                        ),
-                      ),
-                    ),
-                    if (widget.help)
-                      HelpLine(look.en, textAlign: TextAlign.center),
-                  ],
-                ),
-              ),
-            _LetterKeys(onLetter: _put),
-            UnsureButton(shown: true, onPressed: () => _end(Recall.notYet)),
           ],
-        ),
-      ),
-    ];
+        );
+      },
+    );
+    return Padding(
+      padding: EdgeInsets.fromLTRB(side, 0, side, side),
+      child: small
+          ? MediaQuery.withClampedTextScaling(maxScaleFactor: 1.2, child: row)
+          : row,
+    );
   }
 
-  /// Under the finished sentence: what was written, struck through, where it
-  /// wasn't right (a word with the right one beside it); then why. Where that
+  /// Under the finished sentence, which has the right word on its pill: what
+  /// was written, struck through, where it wasn't right; then why. Where that
   /// isn't known, only the word that was meant, or that orders differ.
-  List<Widget> _written(BuildContext context) {
+  Widget? _written(BuildContext context) {
     final wrong = _result == Recall.notYet;
     final typed = _text.text.trim(), word = _task.kind == TaskKind.word;
-    final style = TaskPaper.styleOf(context.text);
+    final style = ExerciseMetrics.reasonStyle(context.text);
     final (String, String)? unclear = switch (_unclear) {
       Written.unsure when word => (WriteTaskView.meant, WriteTaskView.meantEn),
       Written.other => (WriteTaskView.orders, WriteTaskView.ordersEn),
       _ => null,
     };
-    return [
+    final parts = [
       if (unclear case (final de, final en))
         Semantics(
           liveRegion: true,
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               GermanText(
                 de,
-                textAlign: TextAlign.center,
-                style: context.text.bodyMedium?.copyWith(
-                  color: context.colors.onSurface,
-                ),
+                style: style.copyWith(color: context.colors.onSurface),
               ),
-              if (widget.help) HelpLine(en, textAlign: TextAlign.center),
-              const SizedBox(height: Space.sm),
-              if (word) _Right(text: _task.answer, style: style),
+              if (widget.help) HelpLine(en),
+              if (word) ...[
+                const SizedBox(height: Space.sm),
+                _Right(text: _task.answer),
+              ],
             ],
           ),
         ),
-      if (wrong && (word || typed.isNotEmpty))
+      if (wrong && typed.isNotEmpty)
         Semantics(
           liveRegion: true,
-          child: Wrap(
-            alignment: WrapAlignment.center,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: Space.sm,
-            runSpacing: Space.xs,
-            children: [
-              if (typed.isNotEmpty)
-                GermanText(
-                  typed,
-                  textAlign: TextAlign.center,
-                  style: style.copyWith(
-                    color: context.colors.onSurfaceVariant.withValues(
-                      alpha: 0.8,
-                    ),
-                    decoration: TextDecoration.lineThrough,
-                    fontSize: 16,
-                  ),
-                ),
-              if (word) _Right(text: _task.answer, style: style),
-            ],
+          child: GermanText(
+            typed,
+            style: style.copyWith(
+              color: context.colors.onSurfaceVariant,
+              decoration: TextDecoration.lineThrough,
+              decorationColor: context.colors.onSurfaceVariant,
+            ),
           ),
         ),
-      if (AnswerReason.says(_task.show, _why))
-        Padding(
-          padding: EdgeInsets.only(
-            top: wrong || unclear != null ? Space.md : Space.xs,
-          ),
-          child: AnswerWords(
-            shown: _waiting,
-            child: AnswerReason(show: _task.show, why: _why, help: widget.help),
-          ),
+      if (PageReason.says(_task.show, _why))
+        PageReason(
+          shown: _ruled,
+          help: widget.help,
+          show: _task.show,
+          why: _why,
         ),
     ];
+    return parts.isEmpty
+        ? null
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (i, part) in parts.indexed) ...[
+                if (i > 0) const SizedBox(height: Space.sm),
+                part,
+              ],
+            ],
+          );
   }
 }
 
 /// Laut sagen (2026-12-21): the last way a rule is asked. The learner says the
 /// whole sentence aloud from its gap, or changes one in speaking; "Zeigen"
 /// brings the finished sentence with its rule, and they say themselves how it
-/// went, as on a recall card. Nothing listens.
+/// went, as on a recall card: where the thumb is. Nothing listens.
 class SayTaskView extends StatefulWidget {
   const SayTaskView({
     super.key,
@@ -545,12 +636,25 @@ class SayTaskView extends StatefulWidget {
 
 class _SayTaskViewState extends State<SayTaskView>
     with TickerProviderStateMixin {
-  late final _in = AnimationController(vsync: this, duration: RiseIn.total(2));
+  late final _in = AnimationController(vsync: this, duration: RiseIn.total(1));
   late final _sign = AnimationController(
     vsync: this,
     duration: StageTiming.sign,
   );
+
+  /// The three answers come in.
+  late final _asks = AnimationController(
+    vsync: this,
+    duration: RiseIn.total(SayTaskView.answers.length),
+  );
+  final _scroll = ScrollController();
   bool _begun = false, _shown = false, _answered = false;
+
+  // The layout, made for one size and text scale.
+  (PageRoom, TextScaler, bool)? _laidFor;
+  late TaskSheet _sheet;
+  late PillRows _rows;
+  late PageZones _zones;
 
   @override
   void didChangeDependencies() {
@@ -579,6 +683,8 @@ class _SayTaskViewState extends State<SayTaskView>
   void dispose() {
     _in.dispose();
     _sign.dispose();
+    _asks.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -587,9 +693,10 @@ class _SayTaskViewState extends State<SayTaskView>
     unawaited(HapticFeedback.selectionClick());
     setState(() => _shown = true);
     if (context.reduceMotion) {
-      _sign.value = 1;
+      _sign.value = _asks.value = 1;
     } else {
       unawaited(_sign.forward());
+      unawaited(_asks.forward());
     }
   }
 
@@ -600,162 +707,367 @@ class _SayTaskViewState extends State<SayTaskView>
     widget.cues.onNext();
   }
 
+  PageZones _lay(BuildContext context, PageRoom room) {
+    final scaler = MediaQuery.textScalerOf(context);
+    if (_laidFor == (room, scaler, _shown)) return _zones;
+    _laidFor = (room, scaler, _shown);
+    final text = context.text;
+    final width = room.width - 2 * ExerciseMetrics.side;
+    final inner = width - 2 * ExerciseMetrics.inset;
+    _sheet = TaskSheet.of(
+      widget.task,
+      text: text,
+      scaler: scaler,
+      width: inner,
+      seed: widget.seed,
+    );
+    _rows = PillRows.of(
+      [for (final (_, de, _) in SayTaskView.answers) de],
+      english: widget.help
+          ? [for (final (_, _, en) in SayTaskView.answers) en]
+          : null,
+      text: text,
+      scaler: scaler,
+      width: width,
+      most: math.max(room.height / 3, room.height - _sheet.open - 28),
+    );
+    return _zones = PageZones.of(
+      room,
+      paper: _sheet.open,
+      answers: _rows.height,
+      stay: true,
+      coming: !_shown,
+      whole: true,
+      reason: PageReason.heightOf(
+        show: widget.task.show,
+        help: widget.help,
+        text: text,
+        scaler: scaler,
+        width: inner,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final task = widget.task;
     final (de, en) = SayTaskView.headingOf(task);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        StepHeading(de, english: en, help: widget.help),
-        Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(
-              Space.lg,
-              Space.sm,
-              Space.lg,
-              Space.md,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                RiseIn(
-                  progress: _in,
-                  index: 0,
-                  count: 2,
-                  child: TaskPaper(
-                    task: task,
-                    done: _shown,
-                    sign: _sign,
-                    seed: widget.seed,
-                  ),
+    return ExercisePage(
+      task: de,
+      taskEn: en,
+      help: widget.help,
+      answered: _shown,
+      zones: _lay,
+      scroll: _scroll,
+      paper: (context, zones) => RiseIn(
+        progress: _in,
+        index: 0,
+        count: 1,
+        child: TaskPaper(
+          task: task,
+          sheet: _sheet,
+          height: zones.paper.height,
+          done: _shown,
+          sign: _sign,
+        ),
+      ),
+      reason: PageReason.says(task.show, null)
+          ? PageReason(shown: _shown, help: widget.help, show: task.show)
+          : null,
+      over: (context, zones) => [
+        if (_shown)
+          for (final (i, (recall, de, en)) in SayTaskView.answers.indexed)
+            Positioned.fromRect(
+              rect: _rows.pills[i].shift(zones.answers.topLeft),
+              child: RiseIn(
+                progress: _asks,
+                index: i,
+                count: SayTaskView.answers.length,
+                child: AnswerPill(
+                  text: de,
+                  english: widget.help ? en : null,
+                  style: ExerciseMetrics.answerStyle(context.text, _rows.size),
+                  onTap: _answered ? null : () => _answer(recall),
                 ),
-                if (AnswerReason.says(task.show, null))
-                  Padding(
-                    padding: const EdgeInsets.only(top: Space.md),
-                    child: AnswerWords(
-                      shown: _shown,
-                      child: AnswerReason(show: task.show, help: widget.help),
-                    ),
-                  ),
-              ],
+              ),
             ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            Space.md,
-            Space.xs,
-            Space.md,
-            Space.md,
-          ),
-          child: AnimatedSwitcher(
-            duration: context.motion(AppMotion.standard),
-            child: _shown
-                ? Wrap(
-                    key: const ValueKey('answers'),
-                    alignment: WrapAlignment.center,
-                    children: [
-                      for (final (recall, de, en) in SayTaskView.answers)
-                        AnswerChip(
-                          text: de,
-                          hint: widget.help ? en : null,
-                          selected: false,
-                          onPressed: _answered ? null : () => _answer(recall),
-                        ),
-                    ],
-                  )
-                : Center(
-                    key: const ValueKey('show'),
-                    child: ContinueButton(
-                      text: SayTaskView.show,
-                      onPressed: _show,
-                    ),
-                  ),
-          ),
-        ),
       ],
+      // (The three answers are the way on.)
+      foot: PageFoot(
+        step: _shown ? FootStep.none : FootStep.check,
+        check: SayTaskView.show,
+        onCheck: _show,
+        onNext: widget.cues.onNext,
+      ),
     );
   }
 }
 
-/// A task's sentence on its paper: with its gap and the word's plain form as a
-/// textbook has them ("Ich habe ______ (ein) Bruder."), the words to use under
-/// it, and what it means; [done], the finished sentence with its rule.
+/// How a task's sentence stands on its paper: as large as it can be at two
+/// lines, both with its gap and finished, and the room for all that stands
+/// there with it.
+class TaskSheet {
+  factory TaskSheet.of(
+    RuleTask task, {
+    required TextTheme text,
+    required TextScaler scaler,
+    required double width,
+    required int seed,
+    bool writes = false,
+    double most = double.infinity,
+    bool last = false,
+  }) {
+    TaskSheet at(double size, {bool tight = false}) => TaskSheet._(
+      task,
+      text: text,
+      scaler: scaler,
+      width: width,
+      size: size,
+      seed: seed,
+      writes: writes,
+      tight: tight,
+    );
+    const sizes = ExerciseMetrics.sentence;
+    for (final size in sizes) {
+      final sheet = at(size);
+      if (!sheet._fits || sheet.open > most) continue;
+      if (size == sizes.last || sheet._lines <= ExerciseMetrics.lines) {
+        return sheet;
+      }
+    }
+    // Over a keyboard: without the room its finished sentence will need; and
+    // where there is no more to be had, a little smaller.
+    for (final size in [
+      ...sizes,
+      if (last) ...ExerciseMetrics.belowLeast(scaler),
+    ]) {
+      final sheet = at(size, tight: true);
+      if (sheet._fits && sheet.open <= most) return sheet;
+    }
+    late TaskSheet sheet;
+    final least = last ? ExerciseMetrics.belowLeast(scaler) : const <double>[];
+    for (final size in [
+      least.isEmpty ? sizes.last : least.last,
+      18.0,
+      16.0,
+      14.0,
+      12.0,
+    ]) {
+      sheet = at(size, tight: most.isFinite);
+      if (sheet._fits) break;
+    }
+    return sheet;
+  }
+
+  TaskSheet._(
+    this.task, {
+    required TextTheme text,
+    required TextScaler scaler,
+    required double width,
+    required double size,
+    required int seed,
+    required bool writes,
+    required bool tight,
+  }) : edge = tight ? Space.sm : SentencePaper.top,
+       gapOver = tight ? Space.xs : Space.sm,
+       around = tight ? 5 : 8,
+       bold = ExerciseMetrics.answerStyle(text, size),
+       mixed = task.words.isEmpty ? '' : task.mixed(seed).join('  ·  ') {
+    TextStyle given(double size) => ExerciseMetrics.givenStyle(text, size);
+    // (What the learner makes themselves stands in bold: a word on its pill,
+    // else the sentence.)
+    final gap = task.kind == TaskKind.word;
+    if (gap) {
+      flow = ExerciseFlow.of(
+        task.shown,
+        [task.answer],
+        plain: given,
+        bold: (size) => ExerciseMetrics.answerStyle(text, size),
+        scaler: scaler,
+        width: width,
+        sizes: [size],
+        hangs: hangsUnder(task.show),
+      );
+      whole = null;
+    } else {
+      flow = null;
+      whole = SetSentence.one(
+        task.full,
+        show: task.show,
+        style: (size) => ExerciseMetrics.answerStyle(text, size),
+        scaler: scaler,
+        width: width,
+        sizes: [size],
+      );
+    }
+    this.given = given(size);
+    final painter = TextPainter(
+      text: span(line: const Color(0xFF000000), ink: const Color(0xFF000000)),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+    )..layout(maxWidth: width);
+    final lines = painter.computeLineMetrics();
+    _fits =
+        painter.minIntrinsicWidth <= width + 0.5 &&
+        (flow == null || flow!.size == size) &&
+        (whole == null || whole!.size == size);
+    _lines = math.max(lines.length, flow?.lines ?? whole!.lines);
+    final set = painter.height;
+    painter.dispose();
+    final done = flow?.height ?? whole!.height;
+    // (Its room is kept from the start, so what it means doesn't move.)
+    sentence = tight ? set + 4 : math.max(set, done);
+    final meaning = Meaning.heightOf(
+      task.en,
+      text: text,
+      scaler: scaler,
+      width: width,
+    );
+    final words = mixed.isEmpty
+        ? 0.0
+        : gapOver +
+              ExerciseMetrics.heightOf(
+                mixed,
+                text.bodyMedium,
+                scaler: scaler,
+                width: width,
+              );
+    final frame = 2 * edge;
+    final answer = TextPainter(
+      text: TextSpan(text: task.answer, style: bold),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+    )..layout(maxWidth: width - 2 * beside - 4);
+    this.lines = gap ? 1 : answer.computeLineMetrics().length.clamp(1, 3);
+    final line = answer.preferredLineHeight;
+    answer.dispose();
+    open =
+        (frame +
+                sentence +
+                meaning +
+                words +
+                (writes ? gapOver + this.lines * line + 2 * around : 0))
+            .ceilToDouble();
+    answered = (frame + math.max(done, tight ? 0 : sentence) + meaning)
+        .ceilToDouble();
+  }
+
+  /// Around what is written in its place, and that place's corners.
+  static const beside = 12.0, round = 14.0;
+
+  final RuleTask task;
+
+  /// The paper's edge over and under what stands on it; over the words to use
+  /// and the place to write in; and over and under what is written there.
+  final double edge, gapOver, around;
+  final TextStyle bold;
+  late final TextStyle given;
+  final String mixed;
+
+  /// The finished sentence: with the missing word on its pill, or whole.
+  late final ExerciseFlow? flow;
+  late final SetSentence? whole;
+  late final bool _fits;
+  late final int _lines;
+
+  /// The room of the sentence; of the paper while the task is open, and then.
+  late final double sentence, open, answered;
+
+  /// How many the place to write in has.
+  late final int lines;
+
+  /// The sentence with its gap and the word's plain form after it, as a
+  /// textbook has them ("Ich habe ______ (ein) Bruder.").
+  TextSpan span({required Color line, required Color ink}) {
+    final parts = task.shown.split('___');
+    return TextSpan(
+      style: given,
+      children: parts.length == 1
+          ? [TextSpan(text: task.shown)]
+          : [
+              TextSpan(text: parts.first),
+              // (A thin line; right up to the mark that ends the sentence.)
+              TextSpan(
+                text: RegExp('^[.,!?]').hasMatch(parts.last) && task.cue == null
+                    ? '______'
+                    : '______\u2005',
+                style: TextStyle(
+                  color: line,
+                  letterSpacing: -0.5,
+                  fontWeight: FontWeight.w300,
+                ),
+              ),
+              if (task.cue case final cue?)
+                TextSpan(
+                  text: '($cue)',
+                  style: TextStyle(
+                    fontSize: given.fontSize! * 0.78,
+                    color: ink,
+                  ),
+                ),
+              TextSpan(text: parts.sublist(1).join()),
+            ],
+    );
+  }
+}
+
+/// A task's sentence on its paper: with its gap and the word's plain form,
+/// what it means, the words to use, and the [place] to write in; [done], the
+/// finished sentence with its rule.
 class TaskPaper extends StatelessWidget {
   const TaskPaper({
     super.key,
     required this.task,
+    required this.sheet,
+    required this.height,
     required this.done,
     required this.sign,
-    required this.seed,
     this.right,
+    this.known = false,
+    this.place,
   });
 
   final RuleTask task;
+  final TaskSheet sheet;
+  final double height;
   final bool done;
   final Animation<double> sign;
-  final int seed;
 
   /// The learner wrote it right: the paper turns sage, and light leaves it as
   /// this runs.
   final Animation<double>? right;
-
-  static TextStyle styleOf(TextTheme text) =>
-      RuleSceneView.styleOf(text).copyWith(fontSize: 19);
+  final bool known;
+  final Widget? place;
 
   @override
   Widget build(BuildContext context) {
     final scheme = context.colors;
-    final style = styleOf(context.text).copyWith(color: scheme.onSurface);
     final said = task.shown.replaceFirst('___', '…');
-    final right = this.right, sage = context.tutorColors.success;
-    final paper = SpeechBubble.fillFor(scheme);
-    return LightRing(
-      progress: right ?? kAlwaysDismissedAnimation,
-      color: sage,
-      radius: 20,
-      child: AnimatedContainer(
-        duration: context.motion(AppMotion.standard),
-        decoration: BoxDecoration(
-          color: right == null
-              ? paper
-              : Color.alphaBlend(sage.withValues(alpha: 0.10), paper),
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: SpeechBubble.shadowsFor(scheme),
+    return PagePaper(
+      height: height,
+      sage: right != null,
+      ring: right,
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: ExerciseMetrics.inset,
+          vertical: sheet.edge,
         ),
-        foregroundDecoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: right == null
-                ? sage.withValues(alpha: 0)
-                : sage.withValues(alpha: 0.8),
-            width: Hairline.state,
-          ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            Space.md + 2,
-            Space.md + 2,
-            Space.md + 2,
-            Space.md,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              AnimatedSwitcher(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(minHeight: sheet.sentence),
+              child: AnimatedSwitcher(
                 duration: context.motion(AppMotion.standard),
                 layoutBuilder: (current, before) => Stack(
                   alignment: Alignment.topLeft,
                   children: [...before, ?current],
                 ),
                 child: done
-                    ? SignedSentence(
+                    ? KeyedSubtree(
                         key: const ValueKey('done'),
-                        text: task.full,
-                        show: task.show,
-                        sign: sign,
-                        style: style,
+                        child: _finished(context),
                       )
                     : Semantics(
                         key: const ValueKey('open'),
@@ -763,83 +1075,107 @@ class TaskPaper extends StatelessWidget {
                           task.cue == null ? said : '$said (${task.cue})',
                         ),
                         excludeSemantics: true,
-                        child: Text.rich(_open(context, scheme), style: style),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: Text.rich(
+                            sheet.span(
+                              line: scheme.primary,
+                              ink: scheme.onSurfaceVariant,
+                            ),
+                            style: TextStyle(color: scheme.onSurface),
+                          ),
+                        ),
                       ),
               ),
-              if (task.words.isNotEmpty && !done) ...[
-                const SizedBox(height: Space.sm),
+            ),
+            if (task.en.isNotEmpty) Meaning(task.en),
+            if (!done) ...[
+              if (sheet.mixed.isNotEmpty) ...[
+                SizedBox(height: sheet.gapOver),
                 GermanText(
-                  task.mixed(seed).join('  ·  '),
+                  sheet.mixed,
                   style: context.text.bodyMedium?.copyWith(
                     color: scheme.primary,
                   ),
                 ),
               ],
-              if (task.en.isNotEmpty) ...[
-                const SizedBox(height: Space.sm),
-                HelpLine('“${task.en}”'),
+              if (place case final place?) ...[
+                SizedBox(height: sheet.gapOver),
+                place,
               ],
             ],
-          ),
+          ],
         ),
       ),
     );
   }
 
-  /// The sentence with its gap, the plain form after it.
-  TextSpan _open(BuildContext context, ColorScheme scheme) {
-    final parts = task.shown.split('___');
-    if (parts.length == 1) return TextSpan(text: task.shown);
-    return TextSpan(
-      children: [
-        TextSpan(text: parts.first),
-        // (A thin line; right up to the mark that ends the sentence.)
-        TextSpan(
-          text: RegExp('^[.,!?]').hasMatch(parts.last) && task.cue == null
-              ? '______'
-              : '______\u2005',
-          style: TextStyle(
-            color: scheme.primary,
-            letterSpacing: -0.5,
-            fontWeight: FontWeight.w300,
-          ),
-        ),
-        if (task.cue case final cue?)
-          TextSpan(
-            text: '($cue)',
-            style: TextStyle(fontSize: 15, color: scheme.onSurfaceVariant),
-          ),
-        TextSpan(text: parts.sublist(1).join()),
-      ],
+  Widget _finished(BuildContext context) {
+    if (sheet.whole case final whole?) {
+      return SentenceWords(whole, sign: sign);
+    }
+    final flow = sheet.flow!;
+    final signed = switch (task.show) {
+      final show? => AnsweredSentence.maybe(
+        show: show,
+        flow: flow,
+        fills: [task.answer],
+      ),
+      null => null,
+    };
+    return FlowSentence(
+      flow: flow,
+      fills: [task.answer],
+      empty: const [false],
+      pill: AnswerPill(
+        text: task.answer,
+        style: sheet.bold,
+        look: known ? CardLook.right : CardLook.reveal,
+        onTap: null,
+      ),
+      sign: signed == null
+          ? null
+          : AnimatedBuilder(
+              animation: sign,
+              builder: (context, _) => CustomPaint(
+                painter: StagePainter(
+                  pose: signed.poseAt(sign.value),
+                  measure: flow.plain,
+                  colors: StageColors.of(context),
+                  tag: context.text.labelMedium!.copyWith(height: 1.2),
+                  words: false,
+                ),
+              ),
+            ),
     );
   }
 }
 
-/// The right answer, in sage, as a right card has it.
+/// The word that was meant, in sage, as a right pill has it.
 class _Right extends StatelessWidget {
-  const _Right({required this.text, required this.style});
+  const _Right({required this.text});
 
   final String text;
-  final TextStyle style;
 
   @override
   Widget build(BuildContext context) {
-    final sage = context.tutorColors.success;
+    final look = exerciseLook(
+      CardLook.right,
+      scheme: context.colors,
+      tutor: context.tutorColors,
+    );
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: sage.withValues(alpha: 0.14),
+        color: look.fill,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: sage.withValues(alpha: 0.8),
-          width: Hairline.state,
-        ),
+        border: Border.all(color: look.edge, width: Hairline.state),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
         child: GermanText(
           text,
-          textAlign: TextAlign.center,
-          style: style.copyWith(color: context.colors.onSurface),
+          style: ExerciseMetrics.ruleStyle(context.text)
+              .copyWith(color: look.ink),
         ),
       ),
     );
@@ -855,47 +1191,52 @@ class _LetterKeys extends StatelessWidget {
   static const letters = ['ä', 'ö', 'ü', 'ß'];
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisAlignment: MainAxisAlignment.center,
-    children: [
-      for (final letter in letters)
-        Semantics(
-          button: true,
-          attributedLabel: german(letter),
-          onTap: () => onLetter(letter),
-          excludeSemantics: true,
-          child: Pressable(
+  Widget build(BuildContext context) {
+    final look = exerciseLook(
+      CardLook.offered,
+      scheme: context.colors,
+      tutor: context.tutorColors,
+    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final letter in letters)
+          Semantics(
+            button: true,
+            attributedLabel: german(letter),
             onTap: () => onLetter(letter),
-            child: Container(
-              width: 44,
-              height: 44,
-              alignment: Alignment.center,
+            excludeSemantics: true,
+            child: Pressable(
+              onTap: () => onLetter(letter),
               child: Container(
-                width: 38,
-                height: 34,
+                width: 40,
+                height: ExerciseMetrics.touch,
                 alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(11),
-                  border: Border.all(
-                    color: context.colors.onSurface.withValues(alpha: 0.14),
-                    width: Hairline.shape,
+                child: Container(
+                  width: 34,
+                  height: 36,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: look.fill,
+                    borderRadius: BorderRadius.circular(11),
+                    border: Border.all(color: look.edge, width: Hairline.state),
                   ),
-                ),
-                child: Text(
-                  letter,
-                  textScaler: MediaQuery.textScalerOf(context)
-                      .clamp(maxScaleFactor: 1.4),
-                  style: context.text.bodyLarge?.copyWith(
-                    color: context.colors.onSurface,
-                    height: 1.1,
+                  child: Text(
+                    letter,
+                    textScaler: MediaQuery.textScalerOf(context)
+                        .clamp(maxScaleFactor: 1.4),
+                    style: context.text.bodyLarge?.copyWith(
+                      color: look.ink,
+                      height: 1.1,
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-    ],
-  );
+      ],
+    );
+  }
 }
 
 /// A button that isn't of use yet: pale, or ([gone]) not there.

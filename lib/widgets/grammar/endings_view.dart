@@ -4,27 +4,27 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../placement/placement_items.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../../topics/topic_models.dart';
-import '../light.dart';
+import '../exercise/answer_pill.dart';
+import '../exercise/exercise_metrics.dart';
+import '../exercise/exercise_page.dart';
+import '../exercise/exercise_parts.dart';
 import '../placement/answer_card.dart';
-import '../placement/placement_metrics.dart';
-import '../speech_bubble.dart';
 import '../spoken_language.dart';
 import '../topics/step_cues.dart';
 import '../topics/topic_parts.dart';
-import 'answer_parts.dart';
-import 'rule_words.dart';
+import 'stage/laid_text.dart';
 import 'stage/stage_layout.dart';
 import 'stage/stage_painter.dart';
 
 /// Endungen (2026-12-21): a small table on its paper, the same word beside
-/// "ich", "du", "er", and under it the endings to choose from. Row by row
-/// the learner picks one: it flies up and docks onto the stem, and the next
-/// row opens. At the end the whole table stands, its endings one under the
-/// other, with what decides under it.
+/// "ich", "du", "er", and where the thumb is, the endings to choose from. Row
+/// by row the learner picks one: it flies up and docks onto the stem, and the
+/// next row opens. At the end the whole table stands, its endings one under
+/// the other; those that are the same light up together, once; and under it
+/// stands what decides.
 ///
 /// Right: the ending keeps a sage mark. Wrong: it docks, then rolls over
 /// into the right one, which keeps the accent's mark: the rows to look at
@@ -63,19 +63,54 @@ class EndingsStepView extends StatefulWidget {
   State<EndingsStepView> createState() => _EndingsStepViewState();
 }
 
-/// The table's measures: where every row, chip and letter stands.
+/// The table's measures: where every row, pill and letter stands. The rows
+/// from the paper's top left corner, the pills from the room's.
 class _Table {
-  _Table(
+  /// Its letters as large as they can be, its rows as far apart.
+  factory _Table.of(
+    EndingsStep step, {
+    required TextTheme text,
+    required TextScaler scaler,
+    required PageRoom room,
+    required bool help,
+  }) {
+    late _Table table;
+    for (final way in _ways) {
+      for (final air in [16.0, 10.0, 5.0]) {
+        table = _Table._(
+          step,
+          text: text,
+          scaler: scaler,
+          room: room,
+          help: help,
+          size: way.size,
+          beside: way.beside,
+          between: way.between,
+          air: air,
+        );
+        if (table._fits == null) break;
+        if (!table.zones.scrolls) break;
+      }
+      if (table._fits != null) break;
+    }
+    return table;
+  }
+
+  _Table._(
     this.step, {
     required TextTheme text,
     required TextScaler scaler,
-    required double width,
-    required double screenWidth,
-  }) : measure = StageMeasure(style: styleOf(text), scaler: scaler),
-       who = StageMeasure(style: whoStyleOf(text), scaler: scaler) {
-    final s = scaler.scale(1);
-    rowHeight = (measure.height + 13 * s).ceilToDouble();
-    head = 52 * s;
+    required PageRoom room,
+    required bool help,
+    required double size,
+    required double beside,
+    required double between,
+    required double air,
+  }) : measure = StageMeasure(style: styleOf(text, size), scaler: scaler),
+       who = StageMeasure(style: whoStyleOf(text, beside), scaler: scaler) {
+    final s = math.min(scaler.scale(1), 1.4);
+    rowHeight = (measure.height + air * s).ceilToDouble();
+    head = (measure.height + (air + 8) * s).ceilToDouble();
     final whoWidth = [for (final r in step.rows) who.width(r.who)]
         .reduce(math.max);
     final formWidth = [
@@ -85,72 +120,70 @@ class _Table {
       for (final r in step.rows)
         measure.width(r.before) + slotOf(r) + measure.width(r.after),
     ].reduce(math.max);
-    final table = whoWidth + _between + formWidth;
-    this.width = math.max(width, table + 2 * _pad);
-    left = (this.width - table) / 2;
-    formLeft = left + whoWidth + _between;
-    paper = Rect.fromLTWH(
-      0,
-      0,
-      this.width,
-      head + rowHeight * step.rows.length + _pad * 0.6,
+    final width = room.width - 2 * ExerciseMetrics.side;
+    final table = whoWidth + between + formWidth;
+    _fits = table <= width - 2 * (between < 22 ? 12 : ExerciseMetrics.inset)
+        ? table
+        : null;
+    left = (width - table) / 2;
+    formLeft = left + whoWidth + between;
+    final paper = (head + rowHeight * step.rows.length + 12).ceilToDouble();
+    pills = PillRows.of(
+      step.offer,
+      text: text,
+      scaler: scaler,
+      width: width,
+      most: math.max(
+        room.height / 3,
+        room.height - paper - ExerciseMetrics.between - ExerciseMetrics.last,
+      ),
     );
-
-    // The chips, in lines of as many as fit, each line in the middle.
-    final sizes = [
-      for (final o in step.offer)
-        PlacementMetrics.card(
-          PlacementOption(o),
-          PlacementKind.gap,
-          text: text,
-          scaler: scaler,
-          screenWidth: screenWidth,
-        ),
-    ];
-    final lines = <List<int>>[[]];
-    var line = 0.0;
-    for (final (i, size) in sizes.indexed) {
-      if (lines.last.isNotEmpty && line + _gap + size.width > this.width) {
-        lines.add([]);
-        line = 0;
-      }
-      line += (lines.last.isEmpty ? 0 : _gap) + size.width;
-      lines.last.add(i);
-    }
-    var top = paper.bottom + Space.lg;
-    chips = List.filled(sizes.length, Rect.zero);
-    for (final line in lines) {
-      final total =
-          line.fold(0.0, (w, i) => w + sizes[i].width) +
-          _gap * (line.length - 1);
-      var x = (this.width - total) / 2;
-      for (final i in line) {
-        chips[i] = Offset(x, top) & sizes[i];
-        x += sizes[i].width + _gap;
-      }
-      top += sizes[line.first].height + _gap;
-    }
-    chipsBottom = top - _gap;
-    height = chipsBottom + Space.xs + PlacementMetrics.tapHeight * s;
+    zones = PageZones.of(
+      room,
+      paper: paper,
+      answers: pills.height,
+      reason: PageReason.heightOf(
+        decides: step.why,
+        help: help,
+        text: text,
+        scaler: scaler,
+        width: width - 2 * ExerciseMetrics.inset,
+      ),
+    );
   }
 
-  static const _pad = 20.0, _between = 22.0, _gap = 8.0;
+  /// How large the letters may be, who is beside them, and how far apart: the
+  /// smallest only where a row would be wider than the paper.
+  static const _ways = [
+    (size: 22.0, beside: 17.0, between: 22.0),
+    (size: 20.0, beside: 16.0, between: 22.0),
+    (size: 20.0, beside: 15.0, between: 14.0),
+    (size: 18.0, beside: 14.0, between: 14.0),
+    (size: 16.0, beside: 13.0, between: 12.0),
+    (size: 14.0, beside: 12.0, between: 12.0),
+    (size: 12.0, beside: 11.0, between: 10.0),
+    (size: 10.0, beside: 10.0, between: 8.0),
+  ];
 
-  static TextStyle styleOf(TextTheme text) =>
-      text.titleMedium!.copyWith(fontSize: 18, height: 1.35);
-  static TextStyle whoStyleOf(TextTheme text) =>
-      text.bodyMedium!.copyWith(height: 1.35);
+  static TextStyle styleOf(TextTheme text, double size) =>
+      text.titleMedium!.copyWith(fontSize: size, height: 1.35);
+  static TextStyle whoStyleOf(TextTheme text, double size) =>
+      text.bodyMedium!.copyWith(fontSize: size, height: 1.35);
 
   final EndingsStep step;
   final StageMeasure measure, who;
-  late final double rowHeight, head, width, height, left, formLeft;
-  late final double chipsBottom;
-  late final Rect paper;
-  late final List<Rect> chips;
+  late final double rowHeight, head, left, formLeft;
+
+  /// Null: a row is wider than the paper.
+  late final double? _fits;
+  late final PillRows pills;
+  late final PageZones zones;
+
+  Rect pillAt(int i) => pills.pills[i].shift(zones.answers.topLeft);
 
   /// An open slot's width in [row]: roomier for a whole form.
   double slotOf(EndingRow row) => math.max(
-    34 * measure.scaler.scale(1),
+    1.5 * measure.scaler.scale(measure.style.fontSize!),
     math.min(measure.width(row.ending) + 12, 64),
   );
 
@@ -164,7 +197,7 @@ class _Table {
 
 class _EndingsStepViewState extends State<EndingsStepView>
     with TickerProviderStateMixin, StepTimers {
-  static const _fly = Duration(milliseconds: 460);
+  static const _fly = ExerciseTiming.way;
   static const _mending = Duration(milliseconds: 620);
 
   late final _rows = widget.step.rows;
@@ -183,6 +216,22 @@ class _EndingsStepViewState extends State<EndingsStepView>
   late final _dock = AnimationController(vsync: this, duration: _fly);
   late final _mend = AnimationController(vsync: this, duration: _mending);
 
+  /// The rows whose endings are the same, once more together, one group after
+  /// the other, as the table is full.
+  late final _groups = <List<int>>[
+    for (final ending in {for (final r in _rows) r.ending})
+      [
+        for (final (i, r) in _rows.indexed)
+          if (r.ending == ending) i,
+      ],
+  ].where((rows) => rows.length > 1).toList();
+  late final _alike = AnimationController(
+    vsync: this,
+    duration: _together * math.max(1, _groups.length),
+  );
+  static const _together = Duration(milliseconds: 640);
+  final _scroll = ScrollController();
+
   /// Each row's mark, once its ending stands.
   late final _marks = [
     for (final _ in _rows)
@@ -195,11 +244,11 @@ class _EndingsStepViewState extends State<EndingsStepView>
   /// The row to fill now, and what is on its way there.
   int get _row => _right.length;
   int? _picked;
-  bool _begun = false, _waiting = false, _busy = false;
+  bool _begun = false, _busy = false;
   bool get _full => _row == _rows.length;
 
   _Table? _table;
-  (double, TextScaler)? _tableFor;
+  (PageRoom, TextScaler)? _tableFor;
 
   @override
   bool get stepActive => widget.cues.active;
@@ -234,9 +283,10 @@ class _EndingsStepViewState extends State<EndingsStepView>
 
   @override
   void dispose() {
-    for (final c in [_in, _ring, _open, _dock, _mend, ..._marks]) {
+    for (final c in [_in, _ring, _open, _dock, _mend, _alike, ..._marks]) {
       c.dispose();
     }
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -289,6 +339,7 @@ class _EndingsStepViewState extends State<EndingsStepView>
     }
     if (!_full) {
       if (!reduce) unawaited(_open.forward());
+      _reveal(_row);
       return;
     }
     final all = !_right.contains(false);
@@ -296,199 +347,167 @@ class _EndingsStepViewState extends State<EndingsStepView>
     if (all && !reduce) {
       after(TopicTiming.ringAfter, () => unawaited(_ring.forward(from: 0)));
     }
-    after(
-      reduce ? Duration.zero : AppMotion.standard,
-      () => setState(() => _waiting = true),
-    );
+    // (The table is there to be looked at, from its top.)
+    if (_groups.isNotEmpty && !reduce) {
+      after(TopicTiming.ringAfter, () => unawaited(_alike.forward()));
+    }
   }
 
-  _Table _lay(BuildContext context, double width) {
+  /// On a table that is longer than its window: row [i] comes into sight, and
+  /// the one after it.
+  void _reveal(int i) {
+    final table = _table;
+    if (table == null || !table.zones.scrolls || !_scroll.hasClients) return;
+    final at = _scroll.position;
+    final top = table.zones.paper.top + table.rowTop(i);
+    final low = top + table.rowHeight * 2 - at.viewportDimension;
+    final to = math
+        .max(at.pixels, math.min(low, top))
+        .clamp(0.0, at.maxScrollExtent)
+        .toDouble();
+    if ((to - at.pixels).abs() < 1) return;
+    if (context.reduceMotion) {
+      at.jumpTo(to);
+    } else {
+      unawaited(
+        at.animateTo(to, duration: ExerciseTiming.way, curve: AppMotion.settle),
+      );
+    }
+  }
+
+  PageZones _lay(BuildContext context, PageRoom room) {
     final scaler = MediaQuery.textScalerOf(context);
-    if (_table == null || _tableFor != (width, scaler)) {
-      _tableFor = (width, scaler);
-      _table = _Table(
+    if (_table == null || _tableFor != (room, scaler)) {
+      _tableFor = (room, scaler);
+      _table = _Table.of(
         widget.step,
         text: context.text,
         scaler: scaler,
-        width: width,
-        screenWidth: width + 2 * Space.lg,
+        room: room,
+        help: widget.help,
       );
     }
-    return _table!;
+    return _table!.zones;
   }
 
   @override
   Widget build(BuildContext context) {
     final (de, en) = EndingsStepView.headingOf(widget.step);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        StepHeading(de, english: en, help: widget.help),
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final table = _lay(context, constraints.maxWidth);
-                final free = constraints.maxHeight - table.height;
-                return Padding(
-                  padding: EdgeInsets.only(
-                    top: free > 0 ? math.min(Space.lg, free * 0.3) : 0,
-                  ),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.topCenter,
-                    child: SizedBox(
-                      width: table.width,
-                      height: table.height,
-                      child: _stack(context, table),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        ),
-        WaitingButton(shown: _waiting, onPressed: widget.cues.onNext),
-      ],
+    return ExercisePage(
+      task: de,
+      taskEn: en,
+      help: widget.help,
+      answered: _full,
+      zones: _lay,
+      scroll: _scroll,
+      paper: (context, zones) => RiseIn(
+        progress: _in,
+        index: 0,
+        count: widget.step.offer.length + 1,
+        child: _paper(context, _table!),
+      ),
+      reason: switch (widget.step.why) {
+        final why? => PageReason(shown: _full, help: widget.help, decides: why),
+        null => null,
+      },
+      over: (context, zones) => _over(context, _table!),
+      foot: PageFoot(
+        step: _full ? FootStep.next : FootStep.unsure,
+        onUnsure: () => unawaited(_pick(null)),
+        onNext: widget.cues.onNext,
+      ),
     );
   }
 
-  Widget _stack(BuildContext context, _Table table) {
+  Widget _paper(BuildContext context, _Table table) {
     final scheme = context.colors;
-    final count = table.chips.length + 2;
-    final why = widget.step.why;
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Positioned.fromRect(
-          rect: table.paper,
-          child: RiseIn(
-            progress: _in,
-            index: 0,
-            count: count,
-            child: LightRing(
-              progress: _ring,
-              color: context.tutorColors.success,
-              radius: 20,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: SpeechBubble.fillFor(scheme),
-                  borderRadius: BorderRadius.circular(20),
-                  boxShadow: SpeechBubble.shadowsFor(scheme),
-                ),
-                child: Stack(
-                  children: [
-                    Positioned(
-                      left: _Table._pad,
-                      right: _Table._pad,
-                      top: 0,
-                      height: table.head,
-                      child: _title(context),
-                    ),
-                    Positioned.fill(
-                      child: ExcludeSemantics(
-                        child: CustomPaint(
-                          painter: _RowsPainter(
-                            table: table,
-                            right: _right,
-                            picked: switch (_picked) {
-                              final i? => widget.step.offer[i],
-                              null => null,
-                            },
-                            busy: _busy,
-                            open: _open,
-                            dock: _dock,
-                            mend: _mend,
-                            marks: _marks,
-                            colors: StageColors.of(context),
-                            muted: scheme.onSurfaceVariant,
-                            sage: context.tutorColors.successContainer,
-                            onSage: context.tutorColors.onSuccessContainer,
-                          ),
-                        ),
-                      ),
-                    ),
-                    for (var i = 0; i < _rows.length; i++)
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        top: table.rowTop(i),
-                        height: table.rowHeight,
-                        child: _said(i),
-                      ),
-                  ],
-                ),
-              ),
+    return PagePaper(
+      height: table.zones.paper.height,
+      ring: _ring,
+      child: SizedBox(
+        height: table.zones.paper.height,
+        child: Stack(
+          children: [
+            Positioned(
+              left: ExerciseMetrics.inset,
+              right: ExerciseMetrics.inset,
+              top: 0,
+              height: table.head,
+              child: _title(context, table),
             ),
-          ),
-        ),
-        for (final (i, rect) in table.chips.indexed)
-          Positioned.fromRect(
-            rect: rect,
-            child: RiseIn(
-              progress: _in,
-              index: i + 1,
-              count: count,
-              child: _chip(i, rect.size),
-            ),
-          ),
-        Positioned(
-          left: 0,
-          right: 0,
-          top: table.chipsBottom + Space.xs,
-          child: RiseIn(
-            progress: _in,
-            index: count - 1,
-            count: count,
-            child: Center(
-              child: UnsureButton(
-                shown: !_full,
-                onPressed: () => unawaited(_pick(null)),
-              ),
-            ),
-          ),
-        ),
-        if (why != null)
-          Positioned(
-            left: 0,
-            right: 0,
-            top: table.paper.bottom + Space.md,
-            child: AnswerWords(
-              shown: _full,
-              child: RuleWords(
-                de: why.de,
-                en: why.en,
-                help: widget.help,
-                large: true,
-              ),
-            ),
-          ),
-        // The letters on their way, over everything.
-        if (_picked case final picked?)
-          Positioned.fill(
-            child: IgnorePointer(
+            Positioned.fill(
               child: ExcludeSemantics(
                 child: CustomPaint(
-                  painter: _FlightPainter(
+                  painter: _RowsPainter(
                     table: table,
-                    text: widget.step.offer[picked],
-                    from: table.chips[picked].center,
-                    row: _row,
+                    right: _right,
+                    picked: switch (_picked) {
+                      final i? => widget.step.offer[i],
+                      null => null,
+                    },
+                    busy: _busy,
+                    open: _open,
                     dock: _dock,
-                    ink: scheme.onSurface,
-                    chip: PlacementMetrics.wordStyle(context.text),
+                    mend: _mend,
+                    marks: _marks,
+                    groups: _groups,
+                    alike: _alike,
+                    colors: StageColors.of(context),
+                    muted: scheme.onSurfaceVariant,
+                    sage: context.tutorColors.successContainer,
+                    onSage: context.tutorColors.onSuccessContainer,
                   ),
                 ),
               ),
             ),
-          ),
-      ],
+            for (var i = 0; i < _rows.length; i++)
+              Positioned(
+                left: 0,
+                right: 0,
+                top: table.rowTop(i),
+                height: table.rowHeight,
+                child: _said(i),
+              ),
+          ],
+        ),
+      ),
     );
   }
 
-  Widget _title(BuildContext context) {
-    final style = PlacementMetrics.wordStyle(context.text);
+  List<Widget> _over(BuildContext context, _Table table) => [
+    for (var i = 0; i < widget.step.offer.length; i++)
+      Positioned.fromRect(
+        rect: table.pillAt(i),
+        child: RiseIn(
+          progress: _in,
+          index: i + 1,
+          count: widget.step.offer.length + 1,
+          child: _pill(i, table),
+        ),
+      ),
+    // The letters on their way, over everything.
+    if (_picked case final picked?)
+      Positioned.fill(
+        child: IgnorePointer(
+          child: ExcludeSemantics(
+            child: CustomPaint(
+              painter: _FlightPainter(
+                table: table,
+                text: widget.step.offer[picked],
+                from: table.pillAt(picked).center,
+                row: _row,
+                dock: _dock,
+                scroll: _scroll,
+                ink: context.colors.onSurface,
+              ),
+            ),
+          ),
+        ),
+      ),
+  ];
+
+  Widget _title(BuildContext context, _Table table) {
+    final style = table.measure.style;
     return Semantics(
       container: true,
       attributedLabel: widget.help
@@ -535,19 +554,18 @@ class _EndingsStepViewState extends State<EndingsStepView>
     );
   }
 
-  Widget _chip(int i, Size size) => AnimatedOpacity(
+  Widget _pill(int i, _Table table) => AnimatedOpacity(
     opacity: _full ? 0 : 1,
     duration: context.motion(TopicTiming.away),
     child: IgnorePointer(
       ignoring: _full,
       child: ExcludeSemantics(
         excluding: _full,
-        child: PlacementCard(
+        child: AnswerPill(
           key: ValueKey('ending-$i'),
-          option: PlacementOption(widget.step.offer[i]),
-          kind: PlacementKind.gap,
-          size: size,
-          look: _picked == i ? CardLook.chosen : CardLook.idle,
+          text: widget.step.offer[i],
+          style: ExerciseMetrics.answerStyle(context.text, table.pills.size),
+          look: _picked == i ? CardLook.chosen : CardLook.offered,
           onTap: _busy || _full ? null : () => unawaited(_pick(i)),
         ),
       ),
@@ -566,12 +584,14 @@ class _RowsPainter extends CustomPainter {
     required this.dock,
     required this.mend,
     required this.marks,
+    required this.groups,
+    required this.alike,
     required this.colors,
     required this.muted,
     required this.sage,
     required this.onSage,
   }) : right = List.of(right),
-       super(repaint: Listenable.merge([open, dock, mend, ...marks]));
+       super(repaint: Listenable.merge([open, dock, mend, alike, ...marks]));
 
   final _Table table;
 
@@ -583,6 +603,10 @@ class _RowsPainter extends CustomPainter {
   final bool busy;
   final Animation<double> open, dock, mend;
   final List<Animation<double>> marks;
+
+  /// Rows with the same ending, and their moment together.
+  final List<List<int>> groups;
+  final Animation<double> alike;
   final StageColors colors;
   final Color muted, sage, onSage;
 
@@ -663,7 +687,7 @@ class _RowsPainter extends CustomPainter {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = Hairline.state
-          ..color = colors.line.withValues(alpha: 0.45 * shown),
+          ..color = colors.line.withValues(alpha: EmptyPlace.edge * shown),
       );
   }
 
@@ -672,7 +696,18 @@ class _RowsPainter extends CustomPainter {
     final lit = _settle(marks[i].value);
     final left = table.endingLeft(i), width = measure.width(row.ending);
     final fill = right[i] ? sage : colors.mark;
-    _mark(canvas, left, top, width, fill.withValues(alpha: fill.a * lit));
+    // Together with the others that are the same: a line around it, and it
+    // swells a little.
+    final together = _together(i);
+    _mark(
+      canvas,
+      left,
+      top,
+      width,
+      fill.withValues(alpha: fill.a * lit),
+      swell: 2.5 * together,
+      line: colors.line.withValues(alpha: 0.8 * together),
+    );
     _text(
       canvas,
       row.ending,
@@ -725,19 +760,42 @@ class _RowsPainter extends CustomPainter {
     _text(canvas, row.after, measure, Offset(left + width, top), ink);
   }
 
-  void _mark(Canvas canvas, double left, double top, double width, Color c) =>
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTRB(
-            left - StagePainter.reach,
-            top,
-            left + width + StagePainter.reach,
-            top + table.measure.height,
-          ),
-          const Radius.circular(6),
-        ),
-        Paint()..color = c,
-      );
+  /// How brightly row [i] shines with those that have its ending.
+  double _together(int i) {
+    final n = groups.indexWhere((rows) => rows.contains(i));
+    if (n < 0 || alike.value <= 0 || alike.value >= 1) return 0;
+    final t = alike.value * groups.length - n;
+    return t <= 0 || t >= 1 ? 0 : math.sin(math.pi * t);
+  }
+
+  void _mark(
+    Canvas canvas,
+    double left,
+    double top,
+    double width,
+    Color fill, {
+    double swell = 0,
+    Color? line,
+  }) {
+    final box = RRect.fromRectAndRadius(
+      Rect.fromLTRB(
+        left - StagePainter.reach,
+        top,
+        left + width + StagePainter.reach,
+        top + table.measure.height,
+      ).inflate(swell).translate(swell, 0),
+      const Radius.circular(6),
+    );
+    canvas.drawRRect(box, Paint()..color = fill);
+    if (line == null || line.a == 0) return;
+    canvas.drawRRect(
+      box,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = Hairline.state
+        ..color = line,
+    );
+  }
 
   static void _text(
     Canvas canvas,
@@ -747,18 +805,15 @@ class _RowsPainter extends CustomPainter {
     Color color,
   ) {
     if (text.isEmpty) return;
-    final painter = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: measure.style.copyWith(color: color),
-      ),
-      textDirection: TextDirection.ltr,
-      textScaler: measure.scaler,
-      maxLines: 1,
-    )..layout();
-    painter
-      ..paint(canvas, at)
-      ..dispose();
+    LaidText.shared
+        .of(
+          text,
+          measure.style.copyWith(
+            color: color.withValues(alpha: LaidText.step(color.a)),
+          ),
+          measure.scaler,
+        )
+        .paint(canvas, at);
   }
 
   @override
@@ -778,48 +833,55 @@ class _FlightPainter extends CustomPainter {
     required this.from,
     required this.row,
     required this.dock,
+    required this.scroll,
     required this.ink,
-    required this.chip,
-  }) : super(repaint: dock);
+  }) : super(repaint: Listenable.merge([dock, scroll]));
 
   final _Table table;
   final String text;
 
-  /// The middle of its chip.
+  /// The middle of its pill.
   final Offset from;
   final int row;
   final Animation<double> dock;
-  final Color ink;
 
-  /// Its style on the chip.
-  final TextStyle chip;
+  /// How far the table is scrolled.
+  final ScrollController scroll;
+  final Color ink;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (dock.value >= 1 || row >= table.step.rows.length) return;
     final p = AppMotion.settle.transform(dock.value);
     final measure = table.measure;
-    final to = Offset(
-      table.endingLeft(row) + measure.width(text) / 2,
-      table.textTop(row) + measure.height / 2,
-    );
-    final style = TextStyle.lerp(chip, measure.style, p)!;
-    final painter = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: style.copyWith(color: ink),
-      ),
-      textDirection: TextDirection.ltr,
-      textScaler: measure.scaler,
-      maxLines: 1,
-    )..layout();
+    final to =
+        table.zones.paper.topLeft +
+        Offset(
+          table.endingLeft(row) + measure.width(text) / 2,
+          table.textTop(row) +
+              measure.height / 2 -
+              (scroll.hasClients ? scroll.offset : 0),
+        );
     final at = Offset.lerp(from, to, p)!;
-    painter
-      ..paint(canvas, at - Offset(painter.width / 2, painter.height / 2))
-      ..dispose();
+    // (Laid out once, as it stands in its row; drawn as large as it is.)
+    final start = table.pills.size / measure.style.fontSize!;
+    final laid = LaidText.shared.of(
+      text,
+      measure.style.copyWith(color: ink),
+      measure.scaler,
+    );
+    canvas
+      ..save()
+      ..translate(at.dx, at.dy)
+      ..scale(start + (1 - start) * p);
+    laid.paint(canvas, Offset(-laid.width / 2, -laid.height / 2));
+    canvas.restore();
   }
 
   @override
   bool shouldRepaint(_FlightPainter old) =>
-      old.text != text || old.row != row || old.ink != ink;
+      old.text != text ||
+      old.row != row ||
+      old.ink != ink ||
+      !identical(old.table, table);
 }

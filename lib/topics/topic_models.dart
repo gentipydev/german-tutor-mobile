@@ -1028,19 +1028,10 @@ class BuildStep extends TopicStep {
 
 /// der, die or das for a noun.
 class ArticleStep extends TopicStep {
-  const ArticleStep({
-    required this.noun,
-    required this.article,
-    this.en = '',
-    this.coloured = false,
-  });
+  const ArticleStep({required this.noun, required this.article, this.en = ''});
 
   final String noun, article;
   final String en;
-
-  /// Answered, the noun and its article take the article's colour (on a
-  /// grammar card, where the colours are what the rule is about).
-  final bool coloured;
 
   @override
   int get questions => 1;

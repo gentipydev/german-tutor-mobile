@@ -3,9 +3,6 @@ import 'package:flutter/services.dart';
 
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
-import '../continue_button.dart';
-import '../placement/placement_metrics.dart';
-import '../spoken_language.dart';
 
 /// Something to tap that gives a little under the finger, as the answer
 /// cards do. What it is, its child draws (and says to a screen reader).
@@ -68,55 +65,6 @@ class OneThenNext extends StatelessWidget {
   );
 }
 
-/// "Weiß nicht", the quiet way out of an exercise; gone once it's answered.
-class UnsureButton extends StatelessWidget {
-  const UnsureButton({super.key, required this.shown, required this.onPressed});
-
-  final bool shown;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) => _Shown(
-    shown: shown,
-    child: TextButton(
-      onPressed: onPressed,
-      style: TextButton.styleFrom(
-        foregroundColor: context.colors.onSurfaceVariant,
-        minimumSize: const Size(0, PlacementMetrics.tapHeight),
-      ),
-      child: Semantics(
-        attributedLabel: german(PlacementMetrics.unsureText),
-        excludeSemantics: true,
-        child: const Text(PlacementMetrics.unsureText),
-      ),
-    ),
-  );
-}
-
-/// "Weiter" at the foot of an exercise, in a room of its own from the start:
-/// there once there is something to go on from.
-class WaitingButton extends StatelessWidget {
-  const WaitingButton({
-    super.key,
-    required this.shown,
-    required this.onPressed,
-  });
-
-  final bool shown;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: Space.md, top: Space.xs),
-    child: Center(
-      child: _Shown(
-        shown: shown,
-        child: ContinueButton(onPressed: onPressed),
-      ),
-    ),
-  );
-}
-
 /// The few words that say why, coming in where nothing else is by then.
 class AnswerWords extends StatelessWidget {
   const AnswerWords({super.key, required this.shown, required this.child});
@@ -134,23 +82,6 @@ class AnswerWords extends StatelessWidget {
         curve: const Interval(0.3, 1, curve: Curves.easeOut),
         child: Semantics(liveRegion: shown, child: child),
       ),
-    ),
-  );
-}
-
-class _Shown extends StatelessWidget {
-  const _Shown({required this.shown, required this.child});
-
-  final bool shown;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => AnimatedOpacity(
-    opacity: shown ? 1 : 0,
-    duration: context.motion(AppMotion.standard),
-    child: IgnorePointer(
-      ignoring: !shown,
-      child: ExcludeSemantics(excluding: !shown, child: child),
     ),
   );
 }

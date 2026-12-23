@@ -50,16 +50,7 @@ void main() {
     return done.firsts;
   }
 
-  double continueOpacity(WidgetTester tester) => tester
-      .widget<AnimatedOpacity>(
-        find
-            .ancestor(
-              of: find.byType(ContinueButton),
-              matching: find.byType(AnimatedOpacity),
-            )
-            .first,
-      )
-      .opacity;
+  final weiter = find.byType(ContinueButton).hitTestable();
 
   Rect rectOf(WidgetTester tester, String text) => tester.getRect(cardOf(text));
 
@@ -72,12 +63,14 @@ void main() {
     await tester.pump();
     expect(lookOf(tester, 'hätte'), CardLook.chosen);
     expect(lookOf(tester, 'hat'), CardLook.dimmed);
+    expect(weiter, findsNothing);
     await frames(tester, 500);
     // In the gap now, higher up.
     expect(rectOf(tester, 'hätte').top, lessThan(before.top - 40));
     expect(lookOf(tester, 'hätte'), CardLook.right);
     expect(haptics, contains('HapticFeedbackType.lightImpact'));
-    expect(continueOpacity(tester), 0);
+    // (The way on is there from the moment it is judged.)
+    expect(weiter, findsOneWidget);
     expect(done, isEmpty);
     await frames(tester, 1200);
     expect(done, [true]);
@@ -93,11 +86,22 @@ void main() {
     expect(lookOf(tester, 'hat'), CardLook.struck);
     expect(lookOf(tester, 'hätte'), CardLook.reveal);
     expect(haptics, isNot(contains('HapticFeedbackType.lightImpact')));
-    expect(continueOpacity(tester), 1);
+    expect(weiter, findsOneWidget);
     await frames(tester, 2000);
     expect(done, isEmpty); // it waits
     await tester.tap(find.byType(ContinueButton));
     expect(done, [false]);
+  });
+
+  testWidgets('"Weiter" while the word still moves goes on at once', (
+    tester,
+  ) async {
+    final done = await open(tester, gap);
+    await tester.tap(cardOf('hätte'));
+    await tester.pump();
+    await frames(tester, 420);
+    await tester.tap(find.byType(ContinueButton));
+    expect(done, [true]);
   });
 
   testWidgets('"Weiß nicht" is always there; the right word lights up in the '
@@ -125,7 +129,10 @@ void main() {
     expect(find.text('“the pretzel”'), findsOneWidget);
     await tester.tap(cardOf('die'));
     await tester.pump();
+    // (Its drawing draws itself again in the article's colour first.)
     await frames(tester, 1700);
+    expect(done, isEmpty);
+    await frames(tester, 500);
     expect(done, [true]);
   });
 
@@ -142,7 +149,7 @@ void main() {
     await tester.tap(cardOf('gern'));
     await tester.pump();
     await frames(tester, 400);
-    expect(lookOf(tester, 'gern'), CardLook.idle);
+    expect(lookOf(tester, 'gern'), CardLook.offered);
     for (final tile in ['hätte', 'gern']) {
       await tester.tap(cardOf(tile));
       await tester.pump();

@@ -8,6 +8,7 @@ import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/theme/app_tokens.dart';
 import 'package:german_tutor_mobile/widgets/ambient_backdrop.dart';
 import 'package:german_tutor_mobile/widgets/answer_chip.dart';
+import 'package:german_tutor_mobile/widgets/grammar/stage/laid_text.dart';
 import 'package:german_tutor_mobile/widgets/grammar/stage/rule_scene_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/stage/stage_painter.dart';
 
@@ -92,6 +93,48 @@ void main() {
     await frames(tester, 2500);
     expect(lit(tester), 'ich');
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a tap in the middle: the words go on from where they are', (
+    tester,
+  ) async {
+    await open(tester, pure.scene('a1_verb_second'), play: false);
+    await tester.tap(find.text('Heute'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    final was = painterOf(tester).pose.flying;
+    expect(was, hasLength(2));
+    await tester.tap(find.text('Ich'));
+    await tester.pump();
+    final now = painterOf(tester).pose.flying;
+    expect(now, hasLength(2));
+    for (final f in was) {
+      final same = now.singleWhere(
+        (o) => o.letters.first.word == f.letters.first.word,
+      );
+      expect((same.tile.topLeft - f.tile.topLeft).distance, lessThan(0.5));
+      expect(same.solid, closeTo(f.solid, 0.05));
+    }
+    await frames(tester, 2000);
+    expect(painterOf(tester).pose.flying, isEmpty);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('a change seen once lays out no text when it comes again', (
+    tester,
+  ) async {
+    await open(tester, pure.scene('a1_verb_second'), play: false);
+    Future<int> thereAndBack() async {
+      final before = LaidText.shared.laidOut;
+      for (final chip in ['Heute', 'Ich']) {
+        await tester.tap(find.widgetWithText(AnswerChip, chip));
+        await frames(tester, 2000);
+      }
+      return LaidText.shared.laidOut - before;
+    }
+
+    await thereAndBack();
+    expect(await thereAndBack(), 0);
   });
 
   testWidgets('it waits until its page is shown', (tester) async {

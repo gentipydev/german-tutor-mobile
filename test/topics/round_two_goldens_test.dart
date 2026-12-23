@@ -113,7 +113,7 @@ void main() {
         theme: theme,
       );
       await frames(tester, 1000);
-      await tester.tap(find.text(step.options[1]));
+      await tester.tap(replyOf(step.options[1]));
       await tester.pump();
       await frames(tester, 1200);
       await golden(tester, 'choice_$name');

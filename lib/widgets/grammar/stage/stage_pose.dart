@@ -4,13 +4,13 @@ import 'package:flutter/animation.dart';
 import 'package:flutter/painting.dart';
 
 import '../../../grammar/scene.dart';
-import '../../../grammar/word_change.dart';
 import '../../../theme/app_tokens.dart';
 import 'stage_layout.dart';
 
-/// Letters of a word on the stage: where, how much of them shows, and how far
-/// they have taken the ink of the mark behind them.
+/// Letters of a word on the stage: of which one (its id), where, how much of
+/// them shows, and how far they have taken the ink of the mark behind them.
 typedef PosedLetters = ({
+  String word,
   String text,
   Offset at,
   double opacity,
@@ -35,38 +35,14 @@ typedef PosedLine = ({Path path, double drawn, double opacity, bool points});
 /// What stands under a word in its place ("2", "Ende"), centred on [at].
 typedef PosedTag = ({String text, Offset at, double opacity});
 
-/// How long a change takes, and what happens when in it: first what goes and
-/// the words that travel, then the letters and words that come, and with
-/// them in place the sign: one thing after another, never all at once.
-abstract final class StageTiming {
-  /// From one state to the next: letters that roll and words that make room.
-  static const change = Duration(milliseconds: 1300);
-
-  /// The same where words trade places: a journey to follow with the eyes.
-  static const trade = Duration(milliseconds: 1900);
-
-  /// How long the change from [a] to [b] takes.
-  static Duration changeOf(PlacedFrame a, PlacedFrame b) =>
-      StagePose.trades(a, b) ? trade : change;
-
-  /// A state's sign alone, as the stage first shows it.
-  static const sign = Duration(milliseconds: 750);
-
-  static const _go = Interval(0, 0.2, curve: Curves.easeOut);
-  static const _travel = Interval(0, 0.82, curve: AppMotion.settle);
-  static const _come = Interval(0.12, 0.62, curve: AppMotion.settle);
-
-  /// The part of a change its sign takes.
-  static const signFrom = 0.45;
-
-  static double go(double t) => _go.transform(t);
-  static double travel(double t) => _travel.transform(t).clamp(0.0, 1.0);
-  static double come(double t) => _come.transform(t).clamp(0.0, 1.0);
-
-  /// How far the sign is, 0–1, at [t] of a change.
-  static double signAt(double t) =>
-      ((t - signFrom) / (1 - signFrom)).clamp(0.0, 1.0);
-}
+/// Words in the air, over all the others: the small tile they stand on, how
+/// [solid] it is by now (0–1), and what stands on it.
+typedef PosedFlight = ({
+  Rect tile,
+  double solid,
+  List<PosedMark> marks,
+  List<PosedLetters> letters,
+});
 
 /// A word a sign is about, over a sentence that others draw: the boxes of
 /// its letters that light, and [box] around them, from which its line hangs.
@@ -113,161 +89,22 @@ extension SignTiming on RuleShow {
   ).transform(t.clamp(0.0, 1.0));
 }
 
-/// Everything on the stage at one moment between two states: pure geometry,
-/// for the painter to draw and the tests to read.
+/// Everything on the stage at one moment: pure geometry, for the painter to
+/// draw and the tests to read. (How it comes about: `StageChange`.)
 class StagePose {
-  StagePose._(this.letters, this.marks, this.lines, this.tags);
+  const StagePose({
+    this.letters = const [],
+    this.marks = const [],
+    this.lines = const [],
+    this.tags = const [],
+    this.flying = const [],
+  });
 
   final List<PosedLetters> letters;
   final List<PosedMark> marks;
   final List<PosedLine> lines;
   final List<PosedTag> tags;
-
-  /// How high a word is lifted (or dipped) as it passes the others: more the
-  /// farther it goes.
-  static const lift = 22.0, leastLift = 11.0;
-
-  /// How far letters roll.
-  static double rollOf(StageMeasure measure) => measure.height * 0.55;
-
-  /// The stage at [t] (0–1) of the way from [a] to [b]. Without [a] the
-  /// sentence stands already and only its sign comes in.
-  factory StagePose.between(
-    PlacedFrame? a,
-    PlacedFrame b,
-    double t,
-    StageMeasure measure,
-  ) {
-    final still = a == null || t >= 1;
-    final from = still ? b : a;
-    final travel = still ? 1.0 : StageTiming.travel(t);
-    final go = still ? 1.0 : StageTiming.go(t);
-    final come = still ? 1.0 : StageTiming.come(t);
-    final sign = a == null ? t : StageTiming.signAt(t);
-    final places = placesAt(from, b, still ? 1 : t);
-
-    final now = _Signs(b, measure, places);
-    final then = still ? null : _Signs(from, measure, places);
-
-    final letters = <PosedLetters>[];
-    // What only the state before has: it steps down and out.
-    if (!still) {
-      for (final w in from.words) {
-        if (b[w.id] != null || go >= 1) continue;
-        letters.add((
-          text: w.text,
-          at: w.rect.topLeft + Offset(0, 6 * go),
-          opacity: 1 - go,
-          lit: 0,
-          article: null,
-        ));
-      }
-    }
-    for (final w in b.words) {
-      final old = from[w.id];
-      final at = places[w.id]!;
-      final lit = now.litOf(w.id, sign, keeps: then);
-      void add(String text, int start, Offset offset, double opacity) {
-        // Cut where what lights begins and ends, for its ink.
-        var cut = 0;
-        for (final (:from, :to, :lit) in lit.cuts(start, text.length)) {
-          if (to <= from) continue;
-          letters.add((
-            text: text.substring(from, to),
-            at: offset + Offset(measure.before(text, from), 0),
-            opacity: opacity,
-            lit: lit,
-            article: now.articleOf(w.id),
-          ));
-          cut = to;
-        }
-        assert(cut == text.length);
-      }
-
-      if (old == null) {
-        // New here: up into its place.
-        add(w.text, 0, at + Offset(0, AppMotion.enterRise * (1 - come)), come);
-      } else if (old.text == w.text || still) {
-        add(w.text, 0, at, 1);
-      } else {
-        final change = WordChange.of(old.text, w.text);
-        final roll = rollOf(measure);
-        for (final run in change.kept) {
-          final x = _lerp(
-            measure.before(old.text, run.from),
-            measure.before(w.text, run.to),
-            travel,
-          );
-          final was = old.text.substring(run.from, run.from + run.length);
-          final is_ = w.text.substring(run.to, run.to + run.length);
-          // A capital that comes or goes ("heute" → "Heute"): the one letter
-          // turns into the other where it stands.
-          final turns = was != is_;
-          if (turns) {
-            letters.add((
-              text: was.substring(0, 1),
-              at: at + Offset(x, 0),
-              opacity: 1 - come,
-              lit: 0,
-              article: null,
-            ));
-            add(is_.substring(0, 1), run.to, at + Offset(x, 0), come);
-          }
-          if (!turns || run.length > 1) {
-            final from = turns ? 1 : 0;
-            // (As wide as the letter before it is by now.)
-            final skip = _lerp(
-              measure.before(old.text, run.from + from) -
-                  measure.before(old.text, run.from),
-              measure.before(w.text, run.to + from) -
-                  measure.before(w.text, run.to),
-              travel,
-            );
-            add(
-              is_.substring(from),
-              run.to + from,
-              at + Offset(x + skip, 0),
-              1,
-            );
-          }
-        }
-        if (go < 1) {
-          for (final run in change.gone) {
-            letters.add((
-              text: old.text.substring(run.from, run.to),
-              at: at + Offset(measure.before(old.text, run.from), -roll * go),
-              opacity: 1 - go,
-              lit: then?.litOf(w.id, 1).at(run.from) ?? 0,
-              article: then?.articleOf(w.id),
-            ));
-          }
-        }
-        for (final run in change.come) {
-          add(
-            w.text.substring(run.from, run.to),
-            run.from,
-            at + Offset(measure.before(w.text, run.from), roll * (1 - come)),
-            come,
-          );
-        }
-      }
-    }
-    return StagePose._(
-      letters,
-      _joined([
-        if (then != null && go < 1) ...then.leaving(now, go),
-        ...now.marks(sign, then, travel),
-      ]),
-      [
-        if (then != null && go < 1) ...then.linesLeaving(now, go),
-        ...now.lines(sign, then),
-      ],
-      [
-        if (then != null && go < 1) ...then.tagsLeaving(now, go),
-        ...now.tags(sign, then),
-      ],
-    );
-  }
+  final List<PosedFlight> flying;
 
   /// Only the sign of [show] at [t] of its own time, over a sentence that
   /// others draw, whose [words] stand where they say. A line that has to go
@@ -310,32 +147,36 @@ class StagePose {
       opacity: 1,
       points: show.sign == RuleSign.link,
     );
-    return StagePose._(const [], marks, [
-      if (drawn > 0)
-        if (show.sign == RuleSign.link)
-          for (final to in words.skip(1))
+    return StagePose(
+      marks: marks,
+      lines: [
+        if (drawn > 0)
+          if (show.sign == RuleSign.link)
+            for (final to in words.skip(1))
+              line(
+                RuleLines.link(
+                  words.first.box,
+                  to.box,
+                  sameLine: words.first.line == to.line,
+                ),
+              )
+          else if (show.sign == RuleSign.bracket)
             line(
-              RuleLines.link(
+              RuleLines.bracket(
                 words.first.box,
-                to.box,
-                sameLine: words.first.line == to.line,
+                words.last.box,
+                sameLine: words.first.line == words.last.line,
+                left: left,
+                right: right,
               ),
-            )
-        else if (show.sign == RuleSign.bracket)
-          line(
-            RuleLines.bracket(
-              words.first.box,
-              words.last.box,
-              sameLine: words.first.line == words.last.line,
-              left: left,
-              right: right,
             ),
-          ),
-    ], tags);
+      ],
+      tags: tags,
+    );
   }
 
   /// The marks of a word's parts, side by side ("an" and "rufen"), as one.
-  static List<PosedMark> _joined(List<PosedMark> marks) {
+  static List<PosedMark> joined(List<PosedMark> marks) {
     final out = <PosedMark>[];
     for (final m in marks) {
       final last = out.lastOrNull;
@@ -358,95 +199,11 @@ class StagePose {
     }
     return out;
   }
-
-  /// Where each word of [b] is at [t] of the way from [a]: straight over
-  /// when it only makes room, in an arc when it trades places: over the
-  /// others on its way to the front, under them on its way back. (One that
-  /// others pass on both sides, and that keeps its place among them, goes
-  /// straight: "spiele" in "Ich spiele heute", "Heute spiele ich".)
-  static Map<String, Offset> placesAt(PlacedFrame a, PlacedFrame b, double t) {
-    final p = t >= 1 ? 1.0 : StageTiming.travel(t);
-    final out = <String, Offset>{};
-    for (final w in b.words) {
-      final old = a[w.id];
-      if (old == null || p >= 1) {
-        out[w.id] = w.rect.topLeft;
-        continue;
-      }
-      final way = w.rect.topLeft - old.rect.topLeft;
-      var at = old.rect.topLeft + way * p;
-      if (way.dx.abs() > 1 && way.dy.abs() < 1 && _trades(w.id, a, b)) {
-        final height = (way.dx.abs() * 0.22).clamp(leastLift, lift);
-        at += Offset(0, (way.dx < 0 ? -1 : 1) * height * math.sin(math.pi * p));
-      }
-      out[w.id] = at;
-    }
-    return out;
-  }
-
-  /// [b] as it stands at [t] of the way from [a]: what a change that comes in
-  /// the middle of another starts from.
-  static PlacedFrame caughtAt(PlacedFrame a, PlacedFrame b, double t) {
-    final places = placesAt(a, b, t);
-    return PlacedFrame([
-      for (final w in b.words)
-        PlacedWord(w.word, places[w.id]! & w.rect.size, w.line),
-    ], b.show);
-  }
-
-  /// Whether any word passes another on the way from [a] to [b].
-  static bool trades(PlacedFrame a, PlacedFrame b) =>
-      b.words.any((w) => a[w.id] != null && _trades(w.id, a, b));
-
-  /// Whether word [id] passes others on its way, more on one side than on
-  /// the other: it trades places.
-  static bool _trades(String id, PlacedFrame a, PlacedFrame b) {
-    final ia = a.indexOf(id), ib = b.indexOf(id);
-    var passed = 0;
-    for (final other in b.words) {
-      final ja = a.indexOf(other.id);
-      if (other.id == id || ja < 0) continue;
-      final before = ja < ia;
-      if (before != (b.indexOf(other.id) < ib)) passed += before ? 1 : -1;
-    }
-    return passed != 0;
-  }
-
-  static double _lerp(double a, double b, double t) => a + (b - a) * t;
 }
 
-/// How far each letter of a word has lit.
-class _Lit {
-  const _Lit(this.ranges, this.amount);
-
-  static const none = _Lit([], 0);
-
-  final List<({int from, int to})> ranges;
-  final double amount;
-
-  double at(int letter) =>
-      ranges.any((r) => letter >= r.from && letter < r.to) ? amount : 0;
-
-  /// The [length] letters from [start] on, cut where lighting changes; the
-  /// cuts counted from [start].
-  List<({int from, int to, double lit})> cuts(int start, int length) {
-    final edges = {0, length};
-    for (final r in ranges) {
-      for (final e in [r.from - start, r.to - start]) {
-        if (e > 0 && e < length) edges.add(e);
-      }
-    }
-    final sorted = edges.toList()..sort();
-    return [
-      for (var i = 0; i + 1 < sorted.length; i++)
-        (from: sorted[i], to: sorted[i + 1], lit: at(start + sorted[i])),
-    ];
-  }
-}
-
-/// A state's sign on its words, where they are now.
-class _Signs {
-  _Signs(this.frame, this.measure, this.places) : show = frame.show {
+/// A state's sign on its words, where they stand.
+class PlacedSign {
+  PlacedSign(this.frame, this.measure) : show = frame.show {
     if (show case final show?) {
       for (final (n, shown) in show.words.indexed) {
         if (shown.at >= frame.whole.length) continue;
@@ -480,7 +237,6 @@ class _Signs {
 
   final PlacedFrame frame;
   final StageMeasure measure;
-  final Map<String, Offset> places;
   final RuleShow? show;
 
   /// By a word's id: which of the sign's words it is (or is a part of), that
@@ -492,193 +248,95 @@ class _Signs {
 
   String? articleOf(String id) => _byId[id]?.$2.article;
 
-  List<({int from, int to})> _rangesOf(String id) => _byId[id]?.$3 ?? const [];
+  /// Whether letter [at] of word [id] lights.
+  bool lights(String id, int at) =>
+      _byId[id]?.$3.any((r) => at >= r.from && at < r.to) ?? false;
 
-  double _progress(int n, double sign) => show!.litAt(n, sign);
+  /// How far word [id] has lit at [t] of the sign's own time, 0–1.
+  double litAt(String id, double t) => switch (_byId[id]) {
+    (final n, _, _) => show!.litAt(n, t),
+    null => 0,
+  };
 
-  /// Whether word [id] was marked before in the same way: its mark stays and
-  /// moves with it, instead of going and coming.
-  bool _stays(String id, _Signs? then) {
-    final before = then?._byId[id], now = _byId[id];
-    if (before == null || now == null) return false;
-    return before.$3.length == now.$3.length;
-  }
-
-  _Lit litOf(String id, double sign, {_Signs? keeps}) {
-    final shown = _byId[id];
-    if (shown == null) return _Lit.none;
-    return _Lit(
-      _rangesOf(id),
-      _stays(id, keeps) ? 1 : _progress(shown.$1, sign),
-    );
-  }
-
-  /// The boxes of word [id]'s lit letters, the word being at [at].
-  List<Rect> _boxes(String id, Offset at) {
-    final word = frame[id]!;
-    return [
-      for (final r in _rangesOf(id))
-        Rect.fromLTRB(
-          at.dx + measure.before(word.text, r.from),
-          at.dy,
-          at.dx + measure.before(word.text, r.to),
-          at.dy + word.rect.height,
-        ),
-    ];
-  }
-
-  Offset _placeOf(String id) => places[id] ?? frame[id]!.rect.topLeft;
-
-  double _strength(int n) => show!.strengthOf(n);
-
-  List<PosedMark> marks(double sign, _Signs? then, double travel) {
-    final out = <PosedMark>[];
-    for (final MapEntry(key: id, value: (n, shown, _)) in _byId.entries) {
-      final boxes = _boxes(id, _placeOf(id));
-      if (_stays(id, then)) {
-        final (m, before, _) = then!._byId[id]!;
-        final old = then._boxes(id, _placeOf(id));
-        for (final (i, box) in boxes.indexed) {
-          out.add((
-            rect: Rect.lerp(old[i], box, travel)!,
-            strength: StagePose._lerp(then._strength(m), _strength(n), travel),
-            article: shown.article,
-            before: before.article,
-            turn: travel,
-          ));
-        }
-      } else {
-        final p = _progress(n, sign);
-        if (p <= 0) continue;
-        for (final box in boxes) {
-          out.add((
-            rect: box,
-            strength: p * _strength(n),
-            article: shown.article,
-            before: null,
-            turn: 1,
-          ));
-        }
-      }
-    }
-    return out;
-  }
-
-  /// This state's marks as it goes: those the next one doesn't keep.
-  Iterable<PosedMark> leaving(_Signs next, double go) sync* {
-    for (final MapEntry(key: id, value: (n, shown, _)) in _byId.entries) {
-      if (next._stays(id, this)) continue;
-      for (final box in _boxes(id, _placeOf(id))) {
-        yield (
-          rect: box,
-          strength: (1 - go) * _strength(n),
+  /// The marks behind word [id] once it has lit.
+  List<StageMark> marksOf(String id) => switch (_byId[id]) {
+    (final n, final shown, final ranges) => [
+      for (final r in ranges)
+        (
+          left: measure.before(frame[id]!.text, r.from),
+          right: measure.before(frame[id]!.text, r.to),
+          strength: show!.strengthOf(n),
           article: shown.article,
-          before: null,
-          turn: 1,
-        );
-      }
-    }
-  }
+        ),
+    ],
+    null => const [],
+  };
 
   // ---- Lines ---------------------------------------------------------------
 
   /// The box around what lights of the [n]th word.
-  Rect _target(int n) =>
-      [for (final id in _ids[n]) ..._boxes(id, _placeOf(id))]
-          .reduce((a, b) => a.expandToInclude(b));
+  Rect _target(int n) => [
+    for (final id in _ids[n])
+      for (final m in marksOf(id))
+        Rect.fromLTRB(
+          frame[id]!.rect.left + m.left,
+          frame[id]!.rect.top,
+          frame[id]!.rect.left + m.right,
+          frame[id]!.rect.bottom,
+        ),
+  ].reduce((a, b) => a.expandToInclude(b));
 
   int _lineOf(int n) => frame[_ids[n].first]!.line;
 
-  /// Whether the next state holds the same two words in a bracket: it then
-  /// only moves with them.
-  bool _sameBracket(_Signs? other) {
-    final a = show, b = other?.show;
-    if (a?.sign != RuleSign.bracket || b?.sign != RuleSign.bracket) {
-      return false;
-    }
-    return _ids[0].first == other!._ids[0].first &&
-        _ids[1].first == other._ids[1].first;
-  }
-
-  Iterable<Path> _paths() sync* {
-    final show = this.show;
-    if (show == null) return;
-    switch (show.sign) {
-      case RuleSign.link:
-        for (var n = 1; n < show.words.length; n++) {
-          yield RuleLines.link(
-            _target(0),
-            _target(n),
-            sameLine: _lineOf(0) == _lineOf(n),
-          );
-        }
-      case RuleSign.bracket:
-        yield RuleLines.bracket(
+  late final List<Path> _paths = switch (show) {
+    RuleShow(sign: RuleSign.link, :final words) => [
+      for (var n = 1; n < words.length; n++)
+        RuleLines.link(
           _target(0),
-          _target(1),
-          sameLine: _lineOf(0) == _lineOf(1),
-          left: 0,
-          right: frame.words.map((w) => w.rect.right).reduce(math.max),
-        );
-      case RuleSign.light || RuleSign.article || RuleSign.place:
-    }
-  }
-
-  List<PosedLine> lines(double sign, _Signs? then) {
-    final drawn = _sameBracket(then) ? 1.0 : SignTiming.drawnAt(sign);
-    if (drawn <= 0) return const [];
-    return [
-      for (final path in _paths())
-        (
-          path: path,
-          drawn: drawn,
-          opacity: 1,
-          points: show!.sign == RuleSign.link,
+          _target(n),
+          sameLine: _lineOf(0) == _lineOf(n),
         ),
-    ];
-  }
+    ],
+    RuleShow(sign: RuleSign.bracket) => [
+      RuleLines.bracket(
+        _target(0),
+        _target(1),
+        sameLine: _lineOf(0) == _lineOf(1),
+        left: 0,
+        right: frame.words.map((w) => w.rect.right).reduce(math.max),
+      ),
+    ],
+    _ => const [],
+  };
 
-  Iterable<PosedLine> linesLeaving(_Signs next, double go) sync* {
-    if (next._sameBracket(this)) return;
-    for (final path in _paths()) {
-      yield (
-        path: path,
-        drawn: 1,
-        opacity: 1 - go,
-        points: show!.sign == RuleSign.link,
-      );
-    }
+  /// Its lines at [t] of its own time.
+  List<PosedLine> linesAt(double t) {
+    final drawn = SignTiming.drawnAt(t);
+    return [
+      if (drawn > 0)
+        for (final path in _paths)
+          (
+            path: path,
+            drawn: drawn,
+            opacity: 1,
+            points: show!.sign == RuleSign.link,
+          ),
+    ];
   }
 
   // ---- Tags ----------------------------------------------------------------
 
-  Offset _under(String id) {
-    final word = frame[id]!;
-    return _placeOf(id) + Offset(word.rect.width / 2, word.rect.height + 2);
-  }
-
-  bool _sameTag(String id, _Signs? other) {
-    final tag = _byId[id]?.$2.tag;
-    return tag != null && other?._byId[id]?.$2.tag == tag;
-  }
-
-  Iterable<PosedTag> tags(double sign, _Signs? then) sync* {
-    for (final MapEntry(key: id, value: (n, shown, _)) in _byId.entries) {
-      final tag = shown.tag;
-      if (tag == null) continue;
-      final p = _sameTag(id, then) ? 1.0 : _progress(n, sign);
-      if (p <= 0) continue;
-      yield (text: tag, at: _under(id) + Offset(0, 4 * (1 - p)), opacity: p);
-    }
-  }
-
-  Iterable<PosedTag> tagsLeaving(_Signs next, double go) sync* {
-    for (final MapEntry(key: id, value: (_, shown, _)) in _byId.entries) {
-      final tag = shown.tag;
-      if (tag == null || next._sameTag(id, this)) continue;
-      yield (text: tag, at: _under(id), opacity: 1 - go);
-    }
-  }
+  /// Its tags at [t] of its own time.
+  List<PosedTag> tagsAt(double t) => [
+    for (final MapEntry(key: id, value: (n, shown, _)) in _byId.entries)
+      if (shown.tag case final tag?)
+        if (show!.litAt(n, t) case final p when p > 0)
+          (
+            text: tag,
+            at: frame[id]!.rect.bottomCenter + Offset(0, 2 + 4 * (1 - p)),
+            opacity: p,
+          ),
+  ];
 }
 
 /// The two lines a rule is drawn with, from the boxes of the words they join.

@@ -1,6 +1,8 @@
 // The rule showing itself in an answered exercise (2026-12-21): its marks and
 // lines stand exactly on the words as the page draws them, it says why, and
 // the page goes on once that can have been read.
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/grammar/scene.dart';
@@ -8,10 +10,12 @@ import 'package:german_tutor_mobile/pieces/pieces.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/ambient_backdrop.dart';
-import 'package:german_tutor_mobile/widgets/grammar/rule_words.dart';
+import 'package:german_tutor_mobile/widgets/exercise/answer_pill.dart';
+import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart';
 import 'package:german_tutor_mobile/widgets/grammar/stage/answered_sentence.dart';
 import 'package:german_tutor_mobile/widgets/grammar/stage/stage_painter.dart';
 import 'package:german_tutor_mobile/widgets/placement/answer_card.dart';
+import 'package:german_tutor_mobile/widgets/topics/choice_view.dart';
 import 'package:german_tutor_mobile/widgets/topics/single_step.dart';
 import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
 
@@ -123,16 +127,17 @@ bool hasSign(WidgetTester tester) => tester
     );
 
 /// The words that say why, as far as they show.
-double shownWhy(WidgetTester tester) => tester
-    .widget<AnimatedOpacity>(
-      find
-          .ancestor(
-            of: find.byType(RuleWords),
-            matching: find.byType(AnimatedOpacity),
-          )
-          .first,
-    )
-    .opacity;
+double shownWhy(WidgetTester tester) {
+  final reason = find.byType(PageReason);
+  if (reason.evaluate().isEmpty) return 0;
+  return tester
+      .widget<AnimatedOpacity>(
+        find
+            .descendant(of: reason, matching: find.byType(AnimatedOpacity))
+            .first,
+      )
+      .opacity;
+}
 
 void main() {
   testWidgets('the mark stands on the sentence\'s own word, the line runs from '
@@ -165,7 +170,8 @@ void main() {
     expect(from.dx, closeTo(word.center.dx, 0.6));
     expect(from.dy, greaterThan(word.bottom));
     expect(to.dx, inExclusiveRange(text.center.dx, text.right));
-    expect(to.dy, greaterThan(card.bottom - PlacementCard.seatedInset));
+    final pill = tester.widget<AnswerPill>(cardOf('dem'));
+    expect(to.dy, greaterThan(card.bottom - pill.inset));
     final under = tester
         .widgetList<CustomPaint>(find.byType(CustomPaint))
         .map((p) => p.painter)
@@ -189,11 +195,9 @@ void main() {
     final step = Pieces.parse(_mit);
     final log = await open(tester, step);
     await answer(tester, step);
-    expect(find.text('Weiter').hitTestable(), findsNothing);
-    await frames(tester, 700);
     expect(find.text('Weiter').hitTestable(), findsOneWidget);
     // (31 letters to read: 2.7 s from when the rule begins to show.)
-    await frames(tester, 1500);
+    await frames(tester, 2200);
     expect(log.nexts, isEmpty);
     await frames(tester, 1200);
     expect(log.firsts, [true]);
@@ -240,60 +244,44 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('in the right one of three: marked where it stands, "2" under '
-      'it, and the others as tall from the start', (tester) async {
+  testWidgets('one of three: all as tall from the start; the one picked is the '
+      'paper then, marked where its words stand, "2" under it', (tester) async {
     final step = Pieces.parse(_zweite) as ChoiceStep;
     await open(tester, step);
-    final heights = [
-      for (final o in step.options) tester.getSize(replyOf(o)).height,
-    ];
-    expect(heights.toSet(), hasLength(1));
+    final cards = [for (final o in step.options) tester.getRect(replyOf(o))];
+    expect({for (final c in cards) c.height}, hasLength(1));
+    expect({for (final c in cards) c.width}, hasLength(1));
     await answer(tester, step);
     await frames(tester, 1500);
+    expect(find.byType(OptionCard).hitTestable(), findsNothing);
+    final paper = tester.getRect(find.byType(PagePaper));
+    expect(paper.bottom, lessThan(cards.map((c) => c.top).reduce(math.min)));
     final (painter, at) = signOf(tester);
-    final card = tester.getRect(replyOf(step.options.first));
-    expect(card.contains(at.center), isTrue);
+    expect(paper.contains(at.topLeft), isTrue);
     expect(painter.pose.tags.single.text, '2');
     final tag = painter.pose.tags.single.at + at.topLeft;
-    expect(tag.dy + 14, lessThan(card.bottom));
-    expect(replyLook(tester, step.options.first), CardLook.right);
-    expect(tester.getSize(replyOf(step.options.first)).height, heights.first);
+    expect(tag.dy + 14, lessThan(paper.bottom));
+    expect(tester.widget<PagePaper>(find.byType(PagePaper)).sage, isTrue);
   });
 
-  testWidgets('an article\'s noun takes its colour, with its article', (
-    tester,
-  ) async {
-    const step = ArticleStep(
-      noun: 'Schule',
-      article: 'die',
-      en: 'the school',
-      coloured: true,
-    );
+  testWidgets('der, die, das have their colours from the start; answered, the '
+      'noun takes its article\'s', (tester) async {
+    const step = ArticleStep(noun: 'Schule', article: 'die', en: 'the school');
     await open(tester, step);
-    expect(tester.widget<PlacementCard>(cardOf('die')).article, isNull);
+    for (final a in ['der', 'die', 'das']) {
+      expect(tester.widget<AnswerPill>(cardOf(a)).article, a);
+    }
+    expect(hasSign(tester), isFalse);
     await answer(tester, step);
     await frames(tester, 1200);
-    expect(tester.widget<PlacementCard>(cardOf('die')).article, 'die');
+    expect(tester.widget<AnswerPill>(cardOf('die')).article, 'die');
     final (painter, _) = signOf(tester);
     expect(painter.pose.marks.single.article, 'die');
-    // In a topic it stays as it was.
-    await tester.pumpWidget(const SizedBox());
-    const plain = ArticleStep(noun: 'Schule', article: 'die');
-    await open(tester, plain);
-    await answer(tester, plain);
-    await frames(tester, 1000);
-    expect(hasSign(tester), isFalse);
-    expect(tester.widget<PlacementCard>(cardOf('die')).article, isNull);
   });
 
   testWidgets('and after "Weiß nicht" and a wrong one as well: that is when '
       'it helps', (tester) async {
-    const step = ArticleStep(
-      noun: 'Haus',
-      article: 'das',
-      en: 'the house',
-      coloured: true,
-    );
+    const step = ArticleStep(noun: 'Haus', article: 'das', en: 'the house');
     for (final (picked, rule) in [
       ('Weiß nicht', null),
       ('Weiß nicht', 'gender.noun'),
@@ -316,8 +304,9 @@ void main() {
       await frames(tester, 1500);
       await tester.tap(find.text(picked).hitTestable());
       await frames(tester, 3500);
+      final (painter, _) = signOf(tester);
       expect(
-        tester.widget<PlacementCard>(cardOf('das')).article,
+        painter.pose.marks.single.article,
         'das',
         reason: '$picked, $rule',
       );

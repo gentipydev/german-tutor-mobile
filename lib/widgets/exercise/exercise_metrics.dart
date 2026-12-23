@@ -1,0 +1,118 @@
+import 'package:flutter/material.dart';
+
+import '../../grammar/scene.dart';
+import '../../theme/app_tokens.dart';
+
+/// The exercises' own sizes (2026-12-23). The placement check with Nico has
+/// its own (`PlacementMetrics`): what changes here changes nothing there.
+abstract final class ExerciseMetrics {
+  /// From the page's edge to the paper, and from the paper's edge to its
+  /// words.
+  static const side = Space.lg, inset = 20.0;
+
+  /// How big a sentence may be: the largest at which it needs at most
+  /// [lines] lines; the last one, whatever it needs then.
+  static const sentence = [26.0, 24.0, 22.0, 20.0];
+  static const lines = 2, mostLines = 3;
+
+  /// A word alone on its paper: what der, die or das belongs to.
+  static const noun = [36.0, 32.0, 28.0, 24.0, 20.0];
+
+  /// A pill to tap, and between two of them; the last row ends [last] over
+  /// the foot.
+  static const pill = 52.0, between = 12.0, last = 16.0;
+
+  /// The words on the pills, never larger than the sentence; smaller where
+  /// that would take the paper's room.
+  static const pillText = [20.0, 18.0, 16.0, 14.0];
+
+  /// A sentence to pick on its card, and the same.
+  static const cardText = [18.0, 17.0, 16.0, 15.0, 14.0];
+
+  /// [sizes], and with large text one more: that is as big on the screen then
+  /// as a 16 is without.
+  static List<double> withLarge(List<double> sizes, TextScaler scaler) =>
+      scaler.scale(1) < 1.3 ? sizes : [...sizes, 12.0];
+
+  /// With large text a sentence may be set smaller than that before every word
+  /// of it gets a line of its own: on the screen it is still larger than the
+  /// least is without.
+  static List<double> belowLeast(TextScaler scaler) => [
+    for (final size in const [18.0, 16.0, 14.0])
+      if (scaler.scale(size) >= sentence.last * 1.1) size,
+  ];
+
+  /// The least a finger needs.
+  static const touch = 48.0;
+
+  /// The foot's one button.
+  static const foot = 48.0;
+
+  /// Between the paper and what stands under it.
+  static const under = Space.md;
+
+  /// Between the paper and the row right over the keyboard.
+  static const overKeys = Space.sm;
+
+  static TextStyle taskStyle(TextTheme text) =>
+      text.titleMedium!.copyWith(fontSize: 18, height: 1.3);
+
+  /// What is given stands in plain weight.
+  static TextStyle givenStyle(TextTheme text, double size) => text.titleMedium!
+      .copyWith(fontSize: size, height: 1.35, fontWeight: FontWeight.w400);
+
+  /// What the learner puts in stands in bold.
+  static TextStyle answerStyle(TextTheme text, double size) =>
+      text.titleMedium!.copyWith(fontSize: size, height: 1.35);
+
+  static TextStyle cardStyle(TextTheme text, double size) =>
+      text.bodyLarge!.copyWith(fontSize: size, height: 1.35);
+
+  static TextStyle reasonStyle(TextTheme text) =>
+      text.bodyMedium!.copyWith(height: 1.4);
+  static TextStyle ruleStyle(TextTheme text) =>
+      text.labelLarge!.copyWith(height: 1.4);
+
+  /// How tall [text] is, [width] wide at most.
+  static double heightOf(
+    String text,
+    TextStyle? style, {
+    required TextScaler scaler,
+    required double width,
+  }) {
+    if (text.isEmpty) return 0;
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+    )..layout(maxWidth: width);
+    final height = painter.height;
+    painter.dispose();
+    return height;
+  }
+}
+
+/// Whether [show] draws something under its words: a line, a bracket, a tag.
+bool hangsUnder(RuleShow? show) => switch (show?.sign) {
+  null || RuleSign.light || RuleSign.article => false,
+  _ => true,
+};
+
+/// When things happen on an exercise's page: from a tap to the finished
+/// sentence with its sign it takes at most 1.6 s.
+abstract final class ExerciseTiming {
+  /// Something on its way to its place: the app's one spring from rest
+  /// (`AppMotion.settle`), nine tenths there after half of it.
+  static const way = Duration(milliseconds: 610);
+
+  /// An answer is taken in this long before it shows right or wrong.
+  static const takeIn = Duration(milliseconds: 360);
+
+  /// The rule begins to show itself this long after that: once the word that
+  /// is right stands.
+  static const rule = Duration(milliseconds: 280);
+  static const ruleAfterWrong = Duration(milliseconds: 480);
+
+  /// Words that come in where nothing else is by then.
+  static const words = AppMotion.enter;
+}

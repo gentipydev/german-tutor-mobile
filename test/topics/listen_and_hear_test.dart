@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/course/unit_clips.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/continue_button.dart';
-import 'package:german_tutor_mobile/widgets/placement/answer_card.dart';
 import 'package:german_tutor_mobile/widgets/spoken_text.dart';
 import 'package:german_tutor_mobile/widgets/topics/exercise_view.dart';
 import 'package:german_tutor_mobile/widgets/topics/hear_views.dart';
@@ -310,11 +309,7 @@ void main() {
       await tester.pump();
       expect(sound.played, hasLength(2));
       for (final tile in step.tiles) {
-        await tester.tap(
-          find.byWidgetPredicate(
-            (w) => w is PlacementCard && w.option?.text == tile,
-          ),
-        );
+        await tester.tap(cardOf(tile));
         await frames(tester, 300);
       }
       await frames(tester, 1000);
