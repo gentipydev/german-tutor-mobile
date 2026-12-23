@@ -14,6 +14,9 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_dotenv: ^6.0.2
+  # The exam date's calendar in German (lib/widgets/exam_date.dart).
+  flutter_localizations:
+    sdk: flutter
   flutter_local_notifications: ^23.2.0
   flutter_pcm_sound: ^3.3.3
   # Keychain (iOS) and Keystore (Android): the database's key and the

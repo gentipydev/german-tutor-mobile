@@ -12,6 +12,7 @@ import 'package:german_tutor_mobile/course/station.dart';
 import 'package:german_tutor_mobile/course/today.dart';
 import 'package:german_tutor_mobile/course/unit_clips.dart';
 import 'package:german_tutor_mobile/data/course_state_repository.dart';
+import 'package:german_tutor_mobile/learner/learner_patch.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/notebook/notebook_models.dart';
 import 'package:german_tutor_mobile/review/review_cards.dart';
@@ -291,6 +292,26 @@ void main() {
       expect(first(exam(30)), isA<MistakeCard>());
       expect(first(exam(200)), isNot(isA<MistakeCard>()));
       expect(first(exam(-5)), isNot(isA<MistakeCard>()));
+    });
+
+    test('an exam in six weeks, as onboarding saves it, is close', () {
+      PersonalOrder saved(int days) => PersonalOrder(
+        CourseLearner.fromMe(
+          LearnerPatch.applyPatch(
+            const {},
+            LearnerProfile(
+              cefrLevel: CefrLevel.a2,
+              goals: const [LearningGoal.exam],
+              learningStyles: const [],
+              exam: TargetExam.dtz,
+              examDate: testNow.add(Duration(days: days)),
+            ).toPatch(),
+          ),
+        ),
+        now: testNow,
+      );
+      expect(saved(42).examSoon, isTrue);
+      expect(saved(70).examSoon, isFalse);
     });
 
     test('grammar: what came up last; with an exam close, what comes up '

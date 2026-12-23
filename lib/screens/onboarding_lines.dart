@@ -61,6 +61,21 @@ class OnboardingLine {
     this.face = const [],
   });
 
+  /// A question he doesn't say: it has no recording (yet), so its words show
+  /// lit, for reading. A tutor who has a take of it brings their own line
+  /// (`OnboardingScript`).
+  const OnboardingLine.quiet({required this.text, this.hint})
+    : clip = '',
+      mouth = const VisemeTrack([]),
+      end = 0,
+      chipsAt = null,
+      askAt = null,
+      clearAt = null,
+      face = const [];
+
+  /// He says it: there is a recording.
+  bool get voiced => clip.isNotEmpty;
+
   final String text;
 
   /// The same in English, small, under it, for who may need it
@@ -1401,6 +1416,21 @@ class OnboardingLine {
     null || CefrLevel.a0 || CefrLevel.a1 => hint,
     _ => null,
   };
+
+  /// The questions no tutor has a take of yet (2026-12-22): the native
+  /// language, and for those with the exam goal which exam, and when.
+  static const native = OnboardingLine.quiet(
+    text: 'Was ist deine Muttersprache?',
+    hint: 'What is your native language?',
+  );
+  static const exam = OnboardingLine.quiet(
+    text: 'Welche Prüfung möchtest du machen?',
+    hint: 'Which exam would you like to take?',
+  );
+  static const examDate = OnboardingLine.quiet(
+    text: 'Wann ist deine Prüfung?',
+    hint: 'When is your exam?',
+  );
 
   /// What he asks: lines that wait for an answer.
   static const questions = [bridge, level, goals, style];

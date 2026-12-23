@@ -25,7 +25,7 @@ void main() {
       [
         'Leben & Alltag',
         'Beruf & Karriere',
-        'Prüfung (Goethe / telc)',
+        'Prüfung (DTZ / Goethe / telc)',
         'Reisen',
         'Einfach aus Neugier',
       ],
@@ -76,6 +76,37 @@ void main() {
       'goals': <String>[],
       'learningStyles': <String>[],
     });
+  });
+
+  test('the native language, the exam and its day: saved if they gave them, '
+      'the level with the exam that names one', () {
+    LearnerProfile with_(TargetExam? exam, DateTime? day) => LearnerProfile(
+      cefrLevel: CefrLevel.a2,
+      goals: const [LearningGoal.exam],
+      learningStyles: const [],
+      nativeLanguage: 'uk',
+      exam: exam,
+      examDate: day,
+    );
+    final telc = with_(TargetExam.telcB1, DateTime(2027, 2, 5));
+    expect(telc.toPatch(), {
+      'level': 'A2',
+      'goals': ['exam'],
+      'native_language': 'uk',
+      'exam': 'telc',
+      'target_level': 'B1',
+      'target_date': '2027-02-05',
+      'onboarded': true,
+    });
+    // The DTZ names no level, and takes back one an earlier exam left.
+    final dtz = with_(TargetExam.dtz, null).toPatch();
+    expect(dtz, containsPair('exam', 'dtz'));
+    expect(dtz, containsPair('target_level', null));
+    expect(dtz, isNot(contains('target_date')));
+    final unsure = with_(null, null).toPatch();
+    expect(unsure, isNot(contains('exam')));
+    expect(unsure, isNot(contains('target_level')));
+    expect(telc, isNot(with_(TargetExam.telcB1, DateTime(2027, 2, 6))));
   });
 
   test('the order picked is kept, and the profile can\'t change after', () {

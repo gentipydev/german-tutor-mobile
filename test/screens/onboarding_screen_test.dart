@@ -14,6 +14,7 @@ import 'package:german_tutor_mobile/screens/spoken_words.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/theme/app_tokens.dart';
 import 'package:german_tutor_mobile/widgets/answer_chip.dart';
+import 'package:german_tutor_mobile/widgets/exam_date.dart';
 import 'package:german_tutor_mobile/widgets/progress_dot.dart';
 import 'package:german_tutor_mobile/widgets/speech_bubble.dart';
 import 'package:german_tutor_mobile/widgets/spoken_text.dart';
@@ -337,10 +338,37 @@ Future<int> _answerLevel(
 }) async {
   await tester.tap(_chip(level));
   await tester.pump();
-  final start = await _untilShown(tester, now, OnboardingLine.goals.text);
+  final start = await _untilShown(tester, now, OnboardingLine.native.text);
   final beats =
       _takeInMs + _replyTo(level).end + late + _afterReplyMs + _clearMs;
   expect(start - now, inInclusiveRange(beats, beats + 60));
+  return _answerNative(tester, start);
+}
+
+/// Picks the native language once its question, up at [now], has settled, and
+/// waits for the goals to start; returns the time they did.
+Future<int> _answerNative(
+  WidgetTester tester,
+  int now, {
+  String own = 'Shqip',
+}) => _answerWordless(tester, now, own, OnboardingLine.goals.text);
+
+/// Picks [answer] to a question that gets no words of his, up at [now], and
+/// waits for [next] to show; returns the time it did.
+Future<int> _answerWordless(
+  WidgetTester tester,
+  int now,
+  String answer,
+  String next,
+) async {
+  final picked = await _until(tester, now, now + 1000);
+  await tester.tap(_chip(answer));
+  await tester.pump();
+  final start = await _untilShown(tester, picked, next);
+  expect(
+    start - picked,
+    inInclusiveRange(_nextMs + _clearMs, _nextMs + _clearMs + 50),
+  );
   return start;
 }
 
@@ -1001,7 +1029,7 @@ void main() {
       );
       expect(_face(tester).mood, TutorMood.attentive);
       expect(look.activeSource, isNot(TutorLookSource.event));
-      now = await _untilShown(tester, now, OnboardingLine.goals.text);
+      now = await _untilShown(tester, now, OnboardingLine.native.text);
       expect(find.text(reply.text), findsNothing);
       expect(voice.calls, ['load', 'play']); // it ended by itself
       for (final other in OnboardingLine.statements) {
@@ -1071,7 +1099,7 @@ void main() {
     expect(page.voice(_replyTo(c1)).calls, ['load']);
     now = await _until(tester, now, picked + _takeInMs + 10);
     expect(page.voice(_replyTo(c1)).calls, ['load', 'play']);
-    now = await _untilShown(tester, now, OnboardingLine.goals.text);
+    now = await _untilShown(tester, now, OnboardingLine.native.text);
     expect(page.voice(_replyTo(a0)).calls, ['load']);
     await _until(tester, now, now + 6000);
   });
@@ -1111,7 +1139,7 @@ void main() {
     now = await _untilShown(tester, now, _replyTo(b2).text);
     expect(find.text(_replyTo(a2).text), findsNothing);
     final end = picked + _takeInMs + _replyTo(b2).end;
-    now = await _untilShown(tester, now, OnboardingLine.goals.text);
+    now = await _untilShown(tester, now, OnboardingLine.native.text);
     expect(
       now - end,
       inInclusiveRange(_afterReplyMs + _clearMs, _afterReplyMs + _clearMs + 60),
@@ -1223,10 +1251,11 @@ void main() {
     expect(_face(tester).onTapReact, isFalse);
     await _tapAnywhere(tester);
     expect(_face(tester).mood, TutorMood.attentive);
-    now = await _untilShown(tester, now, OnboardingLine.goals.text);
+    now = await _untilShown(tester, now, OnboardingLine.native.text);
     expect(now - tapped, inInclusiveRange(_clearMs, _clearMs + 50));
     expect(_face(tester).onTapReact, isTrue);
-    // Nothing of the reply is left to come: the question runs as always.
+    // Nothing of the reply is left to come: the next questions run as always.
+    now = await _answerNative(tester, now);
     now = await _until(tester, now, now + _speakMs + 10);
     expect(page.voice(OnboardingLine.goals).calls, ['load', 'play']);
     now = await _until(tester, now, now + 5000);
@@ -1243,6 +1272,7 @@ void main() {
       taps: const [
         [TutorGesture.nod], // the bridge's
         [TutorGesture.nod], // the level's
+        [TutorGesture.nod], // the native language's
         [TutorGesture.nod],
         [TutorGesture.browFlash], // too soon: left out
         [TutorGesture.browFlash],
@@ -1411,19 +1441,19 @@ void main() {
     final voice = page.voice(line);
     final clip = start + _speakMs;
 
-    // One before he has started: he asks all the same.
+    // One before he has started: he asks all the same. (Only his glance: his
+    // nod to the last answer was less than 1.5 s ago.)
     now = await _until(tester, start, start + 400);
     final gestures = _gestures(tester);
     await tester.tap(_chip('Leben & Alltag'));
     await tester.pump();
     expect(_chipWidget(tester, 'Leben & Alltag').selected, isTrue);
     expect(_face(tester).mood, TutorMood.encouraging);
-    expect(gestures, [TutorGesture.nod]);
+    expect(gestures, isEmpty);
     now = await _until(tester, now, clip + 10);
     expect(voice.calls, ['load', 'play']);
 
-    // And as he asks: his voice and his mouth go on (only his glance this
-    // time: his nod was less than 1.5 s ago).
+    // And as he asks: his voice and his mouth go on.
     now = await _until(tester, now, clip + 900);
     page.presence.lipSync.set(viseme: TutorViseme.open, level: 0.6);
     await tester.tap(_chip('Reisen'));
@@ -1433,7 +1463,7 @@ void main() {
     expect(_face(tester).mood, TutorMood.encouraging);
     expect(gestures, [TutorGesture.nod]);
     // Unpicking is noticed too, the same way; picked, it isn't asked.
-    now = await _until(tester, now, clip + 1800);
+    now = await _until(tester, now, clip + 900 + _reactionGapMs + 50);
     await tester.tap(_chip('Reisen'));
     await tester.pump();
     expect(_chipWidget(tester, 'Reisen').selected, isFalse);
@@ -1729,6 +1759,7 @@ void main() {
           LearningStyle.vocabInContext,
           LearningStyle.freeSpeaking,
         ],
+        nativeLanguage: 'sq',
       ),
     ]);
     expect(page.presence.handedOverMood, TutorMood.attentive);
@@ -1757,7 +1788,8 @@ void main() {
     now = await _untilShown(tester, now, _replyTo(a0).text);
     now = await _until(tester, now, now + 50);
     await _tapAnywhere(tester);
-    now = await _untilShown(tester, now, OnboardingLine.goals.text);
+    now = await _untilShown(tester, now, OnboardingLine.native.text);
+    now = await _answerNative(tester, now);
     now = await _until(tester, now, now + 800);
     await tester.tap(_chip('Reisen'));
     now = await _until(tester, now, now + 400);
@@ -1990,7 +2022,7 @@ void main() {
     );
     slow.complete(true); // too late
     await tester.pump();
-    now = await _untilShown(tester, now, OnboardingLine.goals.text);
+    now = await _untilShown(tester, now, OnboardingLine.native.text);
     final beats = reply.end + _afterReplyMs + _clearMs;
     expect(now - clip, inInclusiveRange(beats, beats + 60));
     expect(page.voice(reply).calls, ['load']);
@@ -2023,7 +2055,7 @@ void main() {
     for (final line in OnboardingLine.all) {
       if (!loads[line.clip]!.isCompleted) load(line);
     }
-    now = await _untilShown(tester, now, OnboardingLine.goals.text);
+    now = await _untilShown(tester, now, OnboardingLine.native.text);
     await _until(tester, now, now + 7000);
   });
 
@@ -2380,7 +2412,11 @@ void main() {
       now,
       clip + _replyTo(b2).end + _afterReplyMs + 40,
     );
-    expect(find.text(OnboardingLine.goals.text), findsOneWidget);
+    expect(find.text(OnboardingLine.native.text), findsOneWidget);
+    expect(_opacity(tester, find.text(OnboardingLine.native.text)), 1);
+    expect(_opacity(tester, _chip('Andere Sprache')), 1);
+    await tester.tap(_chip('Andere Sprache'));
+    now = await _until(tester, now, now + _nextMs + 50);
     expect(_opacity(tester, find.text(OnboardingLine.goals.text)), 1);
     // "Weiter" and a tap ahead work the same.
     await tester.tap(_chip('Reisen'));
@@ -2546,7 +2582,7 @@ void main() {
     tester.semantics.tap(find.semantics.byLabel(_replyTo(a0).text));
     await tester.pump();
     expect(page.voice(_replyTo(a0)).calls, ['load', 'play', 'stop']);
-    now = await _untilShown(tester, now, OnboardingLine.goals.text);
+    now = await _untilShown(tester, now, OnboardingLine.native.text);
     await _until(tester, now, now + 7000);
     handle.dispose();
   });
@@ -2672,7 +2708,7 @@ void main() {
         tester,
         now,
         levelReply.text,
-        () => find.text(OnboardingLine.goals.text).evaluate().isNotEmpty,
+        () => find.text(OnboardingLine.native.text).evaluate().isNotEmpty,
         frames,
       );
       var came = _expectInAndOut(tester, frames);
@@ -2685,7 +2721,8 @@ void main() {
       expect(find.byType(SpeechBubble), findsNothing);
 
       // The goals: it comes as he starts to speak.
-      now = await _until(tester, q2, q2 + 800);
+      now = await _answerNative(tester, q2);
+      now = await _until(tester, now, now + 800);
       await tester.tap(_chip('Reisen'));
       now = await _until(tester, now, now + 400);
       final goalsReply = _goalsReplyTo(label);
@@ -2868,9 +2905,15 @@ void main() {
         await fits(OnboardingLine.level.text);
         // An A1 learner: English under the questions and every answer, the
         // tallest they get.
-        now = await _answerLevel(tester, now, level: 'A1 · Grundlagen');
+        await tester.tap(_chip('A1 · Grundlagen'));
+        await tester.pump();
+        now = await _untilShown(tester, now, OnboardingLine.native.text);
+        now = await _until(tester, now, now + 1000);
+        await fits(OnboardingLine.native.text);
+        now = await _answerNative(tester, now);
         now = await _until(tester, now, now + 1000);
         await fits(OnboardingLine.goals.text);
+        await tester.tap(_chip('Prüfung (DTZ / Goethe / telc)'));
         await tester.tap(_chip('Reisen'));
         now = await _until(tester, now, now + 400);
         final weiter = tester.getRect(_weiter);
@@ -2878,7 +2921,23 @@ void main() {
         expect(tester.getRect(find.byType(TutorCharacter)), nico);
         await tester.tap(_weiter);
         await tester.pump();
-        now = await _untilShown(tester, now, OnboardingLine.style.text);
+        now = await _untilShown(tester, now, OnboardingLine.exam.text);
+        now = await _until(tester, now, now + 1000);
+        await fits(OnboardingLine.exam.text);
+        now = await _answerWordless(
+          tester,
+          now,
+          'DTZ',
+          OnboardingLine.examDate.text,
+        );
+        now = await _until(tester, now, now + 1000);
+        await fits(OnboardingLine.examDate.text);
+        now = await _answerWordless(
+          tester,
+          now,
+          'Weiß noch nicht',
+          OnboardingLine.style.text,
+        );
         now = await _until(tester, now, now + 1000);
         await fits(OnboardingLine.style.text);
         await tester.tap(_chip('Frei sprechen'));
@@ -2956,7 +3015,8 @@ void main() {
           now = await _until(tester, now, now + 500);
           fits(_replyTo(label));
           await _tapAnywhere(tester);
-          now = await _untilShown(tester, now, OnboardingLine.goals.text);
+          now = await _untilShown(tester, now, OnboardingLine.native.text);
+          now = await _answerNative(tester, now);
           now = await _until(tester, now, now + 800);
           await tester.tap(_chip('Reisen'));
           now = await _until(tester, now, now + 400);
@@ -3117,16 +3177,143 @@ void main() {
     );
   });
 
+  group('native language and exam (2026-12-22)', () {
+    const examGoal = 'Prüfung (DTZ / Goethe / telc)';
+
+    /// To "Welche Prüfung?", up and settled.
+    Future<int> toExam(WidgetTester tester, {String own = 'Українська'}) async {
+      final q1 = await _toLevel(tester, 0);
+      var now = await _until(tester, q1, q1 + 1000);
+      await tester.tap(_chip('A2 · Einfache Sätze'));
+      await tester.pump();
+      now = await _untilShown(tester, now, OnboardingLine.native.text);
+      now = await _answerNative(tester, now, own: own);
+      now = await _until(tester, now, now + 800);
+      return _answerSeveral(
+        tester,
+        now,
+        examGoal,
+        _goalsReply,
+        OnboardingLine.exam.text,
+      );
+    }
+
+    /// The last question answered, from [now] on; who the learner is.
+    Future<LearnerProfile> finish(
+      WidgetTester tester,
+      _Page page,
+      int now,
+    ) async {
+      now = await _until(tester, now, now + 800);
+      await tester.tap(_chip('Frei sprechen'));
+      now = await _until(tester, now, now + 400);
+      await tester.tap(_weiter);
+      await _until(tester, now, now + 9000);
+      return page.done.single;
+    }
+
+    testWidgets('an exam and its day: asked after the goals, without a word, '
+        'the day from a German calendar; one dot for both', (tester) async {
+      final page = await _open(tester);
+      List<StepMark> marks() =>
+          tester.widget<ProgressDots>(find.byType(ProgressDots)).marks;
+      var now = await toExam(tester);
+      expect(marks(), hasLength(5));
+      expect(marks()[3], StepMark.current);
+      now = await _answerWordless(
+        tester,
+        now,
+        'telc B1',
+        OnboardingLine.examDate.text,
+      );
+      expect(marks()[3], StepMark.current);
+      now = await _until(tester, now, now + 1000);
+
+      // Closed again, nothing is answered.
+      await tester.tap(_chip('Datum wählen'));
+      now = await _until(tester, now, now + 500);
+      expect(find.text('Prüfungstermin'), findsOneWidget);
+      await tester.tap(find.text('Abbrechen'));
+      now = await _until(tester, now, now + 3000);
+      expect(find.text(OnboardingLine.examDate.text), findsOneWidget);
+      expect(_chipWidget(tester, 'Datum wählen').selected, isFalse);
+
+      // The first day of the next month.
+      await tester.tap(_chip('Datum wählen'));
+      now = await _until(tester, now, now + 500);
+      await tester.tap(find.byTooltip('Nächster Monat'));
+      now = await _until(tester, now, now + 500);
+      await tester.tap(find.text('1'));
+      now = await _until(tester, now, now + 100);
+      await tester.tap(find.text('OK'));
+      await tester.pump();
+      final today = DateTime.now();
+      final day = DateTime(today.year, today.month + 1);
+      now = await _until(tester, now, now + 400);
+      expect(_chipWidget(tester, ExamDate.label(day)).selected, isTrue);
+      now = await _untilShown(tester, now, OnboardingLine.style.text);
+      expect(marks()[4], StepMark.current);
+
+      final learner = await finish(tester, page, now);
+      expect(learner.nativeLanguage, 'uk');
+      expect(learner.exam, TargetExam.telcB1);
+      expect(learner.examDate, day);
+    });
+
+    testWidgets('closing the calendar after "Weiß noch nicht": that holds', (
+      tester,
+    ) async {
+      final page = await _open(tester);
+      var now = await toExam(tester);
+      now = await _answerWordless(
+        tester,
+        now,
+        'DTZ',
+        OnboardingLine.examDate.text,
+      );
+      now = await _until(tester, now, now + 1000);
+      await tester.tap(_chip('Weiß noch nicht'));
+      now = await _until(tester, now, now + 200);
+      await tester.tap(_chip('Datum wählen'));
+      now = await _until(tester, now, now + 1500);
+      expect(find.text('Prüfungstermin'), findsOneWidget);
+      await tester.tap(find.text('Abbrechen'));
+      await tester.pump();
+      now = await _untilShown(tester, now, OnboardingLine.style.text);
+      final learner = await finish(tester, page, now);
+      expect(learner.exam, TargetExam.dtz);
+      expect(learner.examDate, isNull);
+    });
+
+    testWidgets('no exam known yet: no question about its day; another '
+        'language: none is kept', (tester) async {
+      final page = await _open(tester);
+      var now = await toExam(tester, own: 'Andere Sprache');
+      now = await _answerWordless(
+        tester,
+        now,
+        'Weiß noch nicht',
+        OnboardingLine.style.text,
+      );
+      final learner = await finish(tester, page, now);
+      expect(learner.goals, [LearningGoal.exam]);
+      expect(learner.exam, isNull);
+      expect(learner.examDate, isNull);
+      expect(learner.nativeLanguage, isNull);
+    });
+  });
+
   group('progress dots (2026-12-12)', () {
     List<StepMark> marks(WidgetTester tester) =>
         tester.widget<ProgressDots>(find.byType(ProgressDots)).marks;
 
-    testWidgets('the full path: three, the question the learner is on a '
+    testWidgets('the full path: four, the question the learner is on a '
         'pill, which slides on as they answer', (tester) async {
       await _open(tester);
       var t = await _toLevel(tester, 0);
       expect(marks(tester), [
         StepMark.current,
+        StepMark.waiting,
         StepMark.waiting,
         StepMark.waiting,
       ]);
@@ -3139,8 +3326,9 @@ void main() {
           StepMark.done,
           StepMark.current,
           StepMark.waiting,
+          StepMark.waiting,
         ]);
-        t = await _untilShown(tester, t, OnboardingLine.goals.text);
+        t = await _untilShown(tester, t, OnboardingLine.native.text);
       }
       // At the top of the page, above his hair (the top of his box is empty:
       // his artboard is fitted in it, and his hair starts 16 units down).
