@@ -13,6 +13,7 @@ import '../speech_bubble.dart';
 import '../spoken_language.dart';
 import 'exercise_metrics.dart';
 import 'in_hand.dart';
+import 'turning_word.dart';
 
 /// Everything on an exercise's page that can be tapped looks the same: the
 /// paper's fill, and a thin edge in the primary ([CardLook.offered]).
@@ -62,8 +63,9 @@ ExerciseLook exerciseLook(
 /// It fills the box it is given. In the sentence ([inset] over 0) it is drawn
 /// that much lower at its top and bottom edge than its box, which a finger
 /// still finds. Its letters change their size with it ([style], over [move]).
-/// With a [hand] it can be carried as well as tapped, and is lifted while it
-/// is ([held]).
+/// Where it says another word than before, its letters turn into those of the
+/// new one ([TurningWord]). With a [hand] it can be carried as well as tapped,
+/// and is lifted while it is ([held]).
 class AnswerPill extends StatefulWidget {
   const AnswerPill({
     super.key,
@@ -123,6 +125,15 @@ class AnswerPill extends StatefulWidget {
 class _AnswerPillState extends State<AnswerPill> {
   bool _down = false;
 
+  /// What it said, while its letters turn into those of its new word.
+  String? _was;
+
+  @override
+  void didUpdateWidget(AnswerPill old) {
+    super.didUpdateWidget(old);
+    if (old.text != widget.text && !context.reduceMotion) _was = old.text;
+  }
+
   void _press(bool down) {
     if (_down == down) return;
     setState(() => _down = down);
@@ -166,17 +177,27 @@ class _AnswerPillState extends State<AnswerPill> {
         tween: ColorTween(end: look.ink),
         duration: change,
         curve: AppMotion.settle,
-        builder: (context, ink, _) => Text(
-          widget.text,
-          maxLines: 1,
-          softWrap: false,
-          style: TextStyle(
-            color: ink,
-            decoration: struck ? TextDecoration.lineThrough : null,
-            decorationColor: ink,
-            decorationThickness: 1.6,
+        builder: (context, ink, _) => switch (_was) {
+          final was? => TurningWord(
+            key: ValueKey(widget.text),
+            from: was,
+            to: widget.text,
+            style: widget.style,
+            ink: ink!,
+            onTurned: () => setState(() => _was = null),
           ),
-        ),
+          null => Text(
+            widget.text,
+            maxLines: 1,
+            softWrap: false,
+            style: TextStyle(
+              color: ink,
+              decoration: struck ? TextDecoration.lineThrough : null,
+              decorationColor: ink,
+              decorationThickness: 1.6,
+            ),
+          ),
+        },
       ),
     );
     final pill = LayoutBuilder(
@@ -209,26 +230,31 @@ class _AnswerPillState extends State<AnswerPill> {
                 ),
                 // (Its word is as wide as its box says, give or take a hair, and
                 // while both are on their way.)
-                child: Center(
-                  child: OverflowBox(
-                    maxWidth: double.infinity,
-                    maxHeight: double.infinity,
-                    child: hint == null
-                        ? words
-                        : Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              words,
-                              Text(
-                                hint,
-                                maxLines: 1,
-                                style: context.text.bodySmall?.copyWith(
-                                  height: 1.25,
-                                  color: context.colors.onSurfaceVariant,
+                // Letters roll on the pill, never past it.
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(radius),
+                  clipBehavior: _was == null ? Clip.none : Clip.antiAlias,
+                  child: Center(
+                    child: OverflowBox(
+                      maxWidth: double.infinity,
+                      maxHeight: double.infinity,
+                      child: hint == null
+                          ? words
+                          : Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                words,
+                                Text(
+                                  hint,
+                                  maxLines: 1,
+                                  style: context.text.bodySmall?.copyWith(
+                                    height: 1.25,
+                                    color: context.colors.onSurfaceVariant,
+                                  ),
                                 ),
-                              ),
-                            ],
-                          ),
+                              ],
+                            ),
+                    ),
                   ),
                 ),
               ),

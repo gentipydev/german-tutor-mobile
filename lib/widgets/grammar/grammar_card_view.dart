@@ -625,7 +625,8 @@ class _GrammarCardViewState extends State<GrammarCardView>
         help: widget.help,
         seed: seed,
         cues: cues,
-        rule: _beginner ? rule : null,
+        rule: rule,
+        explains: _beginner,
         onAnswer: (right) => _answered(asked, right),
       ),
     };

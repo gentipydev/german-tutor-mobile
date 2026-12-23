@@ -95,12 +95,6 @@ extension SignTiming on RuleShow {
   ).transform(t.clamp(0.0, 1.0));
 }
 
-/// How the line of a [sign] ends in an exercise: a link in a point, whatever
-/// the case. (By the case it ends on a rule's own stage, `PressChange`; here
-/// it will with step 4 of the grammar pages.)
-LineEnd _endOf(RuleSign sign) =>
-    sign == RuleSign.link ? LineEnd.point : LineEnd.none;
-
 /// Everything on the stage at one moment: pure geometry, for the painter to
 /// draw and the tests to read. (How it comes about: `StageChange`.)
 class StagePose {
@@ -153,13 +147,8 @@ class StagePose {
       }
     }
     final drawn = SignTiming.drawnAt(t);
-    PosedLine line(Path path) => (
-      path: path,
-      drawn: drawn,
-      opacity: 1,
-      end: _endOf(show.sign),
-      back: false,
-    );
+    PosedLine line(Path path) =>
+        (path: path, drawn: drawn, opacity: 1, end: show.end, back: false);
     return StagePose(
       marks: marks,
       lines: [
@@ -328,13 +317,7 @@ class PlacedSign {
     return [
       if (drawn > 0)
         for (final path in _paths)
-          (
-            path: path,
-            drawn: drawn,
-            opacity: 1,
-            end: _endOf(show!.sign),
-            back: false,
-          ),
+          (path: path, drawn: drawn, opacity: 1, end: show!.end, back: false),
     ];
   }
 

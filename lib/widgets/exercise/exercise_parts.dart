@@ -118,6 +118,7 @@ class SentencePaper extends StatelessWidget {
     required this.fills,
     required this.empty,
     required this.move,
+    this.curve = AppMotion.settle,
     required this.meaning,
     this.head,
     this.headHeight = 0,
@@ -134,6 +135,7 @@ class SentencePaper extends StatelessWidget {
   /// One per gap: whether it shows as empty.
   final List<bool> empty;
   final Duration move;
+  final Curve curve;
 
   /// What it means in English; empty: nothing stands there.
   final String meaning;
@@ -191,6 +193,7 @@ class SentencePaper extends StatelessWidget {
             fills: fills,
             empty: empty,
             move: move,
+            curve: curve,
             expecting: expecting,
             sign: sign,
           ),
@@ -203,8 +206,8 @@ class SentencePaper extends StatelessWidget {
 }
 
 /// The words of a sentence with gaps where they stand, and its gaps, without
-/// the learner's words ([SentencePaper]); or with [pill], the one that is right
-/// in its only gap.
+/// the learner's words ([SentencePaper]); or with [pill], the one in its only
+/// gap.
 class FlowSentence extends StatelessWidget {
   const FlowSentence({
     super.key,
@@ -212,6 +215,7 @@ class FlowSentence extends StatelessWidget {
     required this.fills,
     required this.empty,
     this.move = Duration.zero,
+    this.curve = AppMotion.settle,
     this.expecting,
     this.sign,
     this.pill,
@@ -221,6 +225,7 @@ class FlowSentence extends StatelessWidget {
   final List<String?> fills;
   final List<bool> empty;
   final Duration move;
+  final Curve curve;
   final ValueListenable<bool>? expecting;
   final Widget? sign, pill;
 
@@ -255,7 +260,7 @@ class FlowSentence extends StatelessWidget {
                 key: ValueKey('word-$i'),
                 rect: laid.words[i],
                 duration: move,
-                curve: AppMotion.settle,
+                curve: curve,
                 // Never wrapped by a rounding hair: it has its width.
                 child: OverflowBox(
                   maxWidth: double.infinity,
@@ -274,7 +279,7 @@ class FlowSentence extends StatelessWidget {
                 key: ValueKey('slot-$i'),
                 rect: laid.slots[i],
                 duration: move,
-                curve: AppMotion.settle,
+                curve: curve,
                 child: AnimatedOpacity(
                   opacity: empty[i] ? 1 : 0,
                   duration: move,
@@ -286,7 +291,13 @@ class FlowSentence extends StatelessWidget {
                 ),
               ),
             if (pill case final pill?)
-              Positioned.fromRect(rect: laid.slots.single, child: pill),
+              AnimatedPositioned.fromRect(
+                key: const ValueKey('pill'),
+                rect: laid.slots.single,
+                duration: move,
+                curve: curve,
+                child: pill,
+              ),
           ],
         ),
       ),
@@ -353,11 +364,13 @@ class EmptyPlace extends StatelessWidget {
 /// What stands under an answered exercise, on the sentence's left edge: after
 /// a wrong answer why it is wrong ([why]), then why the right one is right
 /// ([show], in the accent as the sign over it), and at B1 and above the longer
-/// [note].
+/// [note]. The reason for a wrong one can be there first ([told]), while the
+/// sentence still says it; everything has its room from the start.
 class PageReason extends StatelessWidget {
   const PageReason({
     super.key,
     required this.shown,
+    this.told,
     required this.help,
     this.show,
     this.why,
@@ -366,6 +379,9 @@ class PageReason extends StatelessWidget {
   });
 
   final bool shown, help;
+
+  /// Whether [why] shows; null: with the rest.
+  final bool? told;
   final RuleShow? show;
   final RuleReason? why;
 
@@ -415,25 +431,7 @@ class PageReason extends StatelessWidget {
     final ink = context.colors.onSurface;
     final reason = ExerciseMetrics.reasonStyle(context.text)
         .copyWith(color: ink);
-    final parts = [
-      if (why case final why?)
-        [
-          GermanText(why.de, style: reason),
-          if (help && why.en.isNotEmpty) HelpLine(why.en),
-        ],
-      if (_ruleOf(show, decides) case (final de, final en))
-        [
-          GermanText(
-            de,
-            style: ExerciseMetrics.ruleStyle(context.text)
-                .copyWith(color: context.colors.primary),
-          ),
-          // (Not twice the same: "sein: ihr seid" is both.)
-          if (help && en.isNotEmpty && en != de) HelpLine(en),
-        ],
-      if (note case final note?) [GermanText(note, style: reason)],
-    ];
-    return ExcludeSemantics(
+    Widget part(bool shown, List<Widget> words) => ExcludeSemantics(
       excluding: !shown,
       child: AnimatedOpacity(
         opacity: shown ? 1 : 0,
@@ -443,15 +441,37 @@ class PageReason extends StatelessWidget {
           liveRegion: shown,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final (i, part) in parts.indexed) ...[
-                if (i > 0) const SizedBox(height: Space.sm),
-                ...part,
-              ],
-            ],
+            children: words,
           ),
         ),
       ),
+    );
+    final parts = [
+      if (why case final why?)
+        part(told ?? shown, [
+          GermanText(why.de, style: reason),
+          if (help && why.en.isNotEmpty) HelpLine(why.en),
+        ]),
+      if (_ruleOf(show, decides) case (final de, final en))
+        part(shown, [
+          GermanText(
+            de,
+            style: ExerciseMetrics.ruleStyle(context.text)
+                .copyWith(color: context.colors.primary),
+          ),
+          // (Not twice the same: "sein: ihr seid" is both.)
+          if (help && en.isNotEmpty && en != de) HelpLine(en),
+        ]),
+      if (note case final note?) part(shown, [GermanText(note, style: reason)]),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final (i, part) in parts.indexed) ...[
+          if (i > 0) const SizedBox(height: Space.sm),
+          part,
+        ],
+      ],
     );
   }
 }

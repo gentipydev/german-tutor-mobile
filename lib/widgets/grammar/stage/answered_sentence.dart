@@ -31,7 +31,8 @@ class AnsweredSentence {
     // The sentence's words as the sign counts them, letter by letter: a card
     // can hold several, and one can be a card and what is written after it.
     final words = <List<_Letters>>[];
-    for (final run in flow.layout(fills).runs) {
+    final runs = flow.layout(fills).runs;
+    for (final run in runs) {
       var open = run.glued;
       for (final m in RegExp(r'\s+|\S+').allMatches(run.text)) {
         if (m.group(0)!.trim().isEmpty) {
@@ -47,8 +48,16 @@ class AnsweredSentence {
         open = true;
       }
     }
+    final cardRuns = [
+      for (final run in runs)
+        if (run.card) run,
+    ];
     for (final shown in show.words) {
       final word = words[shown.at];
+      slots.addAll([
+        for (final letters in word)
+          if (letters.run.card) cardRuns.indexOf(letters.run),
+      ]);
       final whole = word.map((l) => l.text).join();
       final start = whole.indexOf(shown.bare);
       final lit = <Rect>[], cards = <Rect>[];
@@ -95,6 +104,9 @@ class AnsweredSentence {
 
   /// The sign's words, in its order.
   final List<SignedWord> words = [];
+
+  /// The gaps whose cards hold any of them.
+  final Set<int> slots = {};
 
   /// The letters that light in a card.
   final List<Rect> underlined = [];

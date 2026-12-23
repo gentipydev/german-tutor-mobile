@@ -48,8 +48,9 @@ abstract final class ExerciseMetrics {
   /// The foot's one button.
   static const foot = 48.0;
 
-  /// Between the paper and what stands under it.
-  static const under = Space.md;
+  /// Between the paper and what stands under it; and over and under a word's
+  /// forms, where they stand between the two.
+  static const under = Space.md, forms = 12.0;
 
   /// Between the paper and the row right over the keyboard.
   static const overKeys = Space.sm;
@@ -112,6 +113,14 @@ abstract final class ExerciseTiming {
   /// is right stands.
   static const rule = Duration(milliseconds: 280);
   static const ruleAfterWrong = Duration(milliseconds: 480);
+
+  /// Something wrong stands this long with the reason under it before it
+  /// becomes right; and where there is none to read.
+  static const readsWhy = Duration(milliseconds: 900);
+  static const seesWrong = Duration(milliseconds: 260);
+
+  /// The reason comes in this long after the forms over it.
+  static const why = Duration(milliseconds: 120);
 
   /// Words that come in where nothing else is by then.
   static const words = AppMotion.enter;

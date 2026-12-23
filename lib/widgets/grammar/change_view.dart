@@ -38,11 +38,15 @@ class ChangeStepView extends StatefulWidget {
     required this.help,
     required this.cues,
     required this.onAnswer,
+    this.rule,
   });
 
   final ChangeStep step;
   final bool help;
   final StepCues cues;
+
+  /// The grammar rule it tests: how the line in the new sentence ends.
+  final String? rule;
 
   /// The learner answered: right at the first tap or not.
   final ValueChanged<bool> onAnswer;
@@ -63,6 +67,7 @@ class ChangeStepView extends StatefulWidget {
     required TextTheme text,
     required TextScaler scaler,
     required double width,
+    String? rule,
   }) {
     final ChangeStep(:from, :to, :tap) = step;
     late StageMeasure measure;
@@ -70,7 +75,7 @@ class ChangeStepView extends StatefulWidget {
     for (final size in [...ExerciseMetrics.sentence, 18.0, 16.0, 14.0, 12.0]) {
       measure = StageMeasure(style: styleOf(text, size), scaler: scaler);
       layout = FlightPlan.layOut(
-        [from, to],
+        [from.under(rule), to.under(rule)],
         measure: measure,
         maxWidth: width,
         head: SentencePaper.top,
@@ -211,6 +216,7 @@ class _ChangeStepViewState extends State<ChangeStepView>
       text: text,
       scaler: scaler,
       width: inner,
+      rule: widget.rule,
     );
     _measure = measure;
     _layout = layout;

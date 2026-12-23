@@ -389,11 +389,11 @@ const showcaseTable = <String, RuleCast>{
     picture: ThingPicture([ThingState('hourglass'), ThingState('brain'), ThingState('message-circle')]),
     states: [
       // warten: Ich warte auf dich.
-      StateCast(words: {1: 'warte', 2: 'auf', 3: 'dich'}, give: [(word: 'warten', at: [1])], lines: [CastLine(1, 2)], form: ['[warte]', '[auf]', 'dich']),
+      StateCast(words: {1: 'warte', 2: 'auf', 3: 'dich'}, give: [(word: 'warten', at: [1])], lines: [CastLine(1, 2, end: LineEnd.arrow)], form: ['[warte]', '[auf]', 'dich']),
       // denken: Ich denke an dich.
-      StateCast(words: {1: 'denke', 2: 'an', 3: 'dich'}, give: [(word: 'denken', at: [1])], lines: [CastLine(1, 2)], form: ['[denke]', '[an]', 'dich']),
+      StateCast(words: {1: 'denke', 2: 'an', 3: 'dich'}, give: [(word: 'denken', at: [1])], lines: [CastLine(1, 2, end: LineEnd.arrow)], form: ['[denke]', '[an]', 'dich']),
       // sprechen: Ich spreche mit dir.
-      StateCast(words: {1: 'spreche', 2: 'mit', 3: 'dir'}, give: [(word: 'sprechen', at: [1])], lines: [CastLine(1, 2)], form: ['[spreche]', '[mit]', 'dir']),
+      StateCast(words: {1: 'spreche', 2: 'mit', 3: 'dir'}, give: [(word: 'sprechen', at: [1])], lines: [CastLine(1, 2, end: LineEnd.point)], form: ['[spreche]', '[mit]', 'dir']),
     ],
   ),
   'question.word': RuleCast(

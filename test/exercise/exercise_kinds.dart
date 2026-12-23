@@ -181,7 +181,8 @@ Future<void> answerKind(WidgetTester tester, Kind kind) async {
   } else {
     await answer(tester, kind.exercise, wrong: true);
   }
-  await frames(tester, 2600);
+  // (Until what was wrong has become right, and its sign stands.)
+  await frames(tester, 3600);
 }
 
 const _gap = {

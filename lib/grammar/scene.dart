@@ -84,9 +84,38 @@ enum RuleSign {
   }
 }
 
-/// How a line ends at the word it leads to: in an arrow for an accusative, in
-/// a point for a dative, in nothing where no case is meant (2026-12-23).
-enum LineEnd { none, point, arrow }
+/// How a line ends at the word it leads to (2026-12-23), the same wherever a
+/// rule is shown: in an arrow at an accusative (it goes there), in a point at a
+/// dative (it rests there), in nothing where no case is meant.
+enum LineEnd {
+  none,
+  point,
+  arrow;
+
+  /// The end of a line [rule] draws: at the case its [reason] names, else at the
+  /// rule's own. Only the rules of the cases have one: from a subject to its
+  /// verb, from a noun to its adjective a line has no mark at its end, whatever
+  /// is said about it. (Null: a scene shown without its rule, as the catalog's
+  /// examples are. Then what is said has to do.)
+  static LineEnd of(String? rule, String reason) {
+    if (rule != null && !_ofRules.containsKey(rule)) return none;
+    if (reason.contains('Akkusativ')) return arrow;
+    if (reason.contains('Dativ')) return point;
+    return _ofRules[rule] ?? none;
+  }
+
+  /// (None of its own: such a rule has both, and the reason says which.)
+  static const _ofRules = {
+    'case.accusative': arrow,
+    'case.accusative_preposition': arrow,
+    'phrase.es_gibt': arrow,
+    'case.dative_preposition': point,
+    'case.dative_verb': point,
+    'case.pronoun': none,
+    'case.two_way_preposition': none,
+    'preposition.verb': none,
+  };
+}
 
 /// A word a sign is about.
 @immutable
@@ -158,6 +187,7 @@ class RuleShow {
     required this.words,
     required this.de,
     required this.en,
+    this.end = LineEnd.none,
   });
 
   factory RuleShow.fromJson(Map<String, dynamic> json) {
@@ -201,6 +231,21 @@ class RuleShow {
 
   /// Why, in a few words, in German and (for the help levels) in English.
   final String de, en;
+
+  /// How the line of a [RuleSign.link] ends; it is known once the rule is that
+  /// it is shown for ([under]).
+  final LineEnd end;
+
+  /// The same sign as [rule] shows it.
+  RuleShow under(String? rule) => sign != RuleSign.link
+      ? this
+      : RuleShow(
+          sign: sign,
+          words: words,
+          de: de,
+          en: en,
+          end: LineEnd.of(rule, de),
+        );
 
   /// Whether every word it names stands in [sentence] at that place, with
   /// what its sign needs (the catalog's rule `show_fits_the_sentence`).
@@ -304,6 +349,10 @@ class SceneFrame {
 
   /// The sentence, as it is read.
   final String text;
+
+  /// The same state as [rule] shows it ([RuleShow.under]).
+  SceneFrame under(String? rule) =>
+      SceneFrame(words: words, chip: chip, en: en, show: show?.under(rule));
 
   int indexOf(String id) => words.indexWhere((w) => w.id == id);
 

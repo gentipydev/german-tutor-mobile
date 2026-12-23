@@ -117,6 +117,13 @@ class PlacedFrame {
   };
 
   int indexOf(String id) => _byId[id] ?? -1;
+
+  /// The words (their ids) its sign is about.
+  Set<String> get signed => {
+    for (final shown in show?.words ?? const <ShownWord>[])
+      if (shown.at < whole.length)
+        for (final part in whole[shown.at]) words[part].id,
+  };
 }
 
 /// Every state of a scene laid out in one room, so that going from one to

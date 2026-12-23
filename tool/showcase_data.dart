@@ -61,6 +61,15 @@ void _approve(Map<String, Json> rules) {
       [1, line[1], line[2], 0],
     ];
   }
+
+  // A verb takes its preposition with a case, and the line to it ends by that
+  // one, as it does in this rule's exercises.
+  for (final f in frames('preposition.verb')) {
+    final [from, to, _, back] = (f['line'] as List).single as List;
+    f['line'] = [
+      [from, to, '${f['why']}'.contains('Akkusativ') ? 'arrow' : 'point', back],
+    ];
+  }
 }
 
 /// Whose colour the light takes where the key doesn't say it.

@@ -59,7 +59,9 @@ class PageZones {
   /// under it. [stay]: the answers are still there then (a sort's columns).
   /// [coming]: they aren't there yet, so there is more to see of the paper.
   /// [whole]: they are about what stands on the paper, so all of it must be in
-  /// sight with them; if need be it takes the task's place.
+  /// sight with them; if need be it takes the task's place. [over]: a word that
+  /// is lifted goes this far past the paper's upper edge; that room gives way
+  /// where the page would have to scroll only for it.
   /// [keyboard]: how far the keyboard is up (0–1): the paper comes down to it,
   /// with the [reason] under it, if there is one; [spare]: what it will still
   /// take of the room.
@@ -72,36 +74,47 @@ class PageZones {
     bool stay = false,
     bool coming = false,
     bool whole = false,
+    double over = 0,
     double keyboard = 0,
     double spare = 0,
   }) {
     const last = ExerciseMetrics.last, between = ExerciseMetrics.between;
     final lead = room.lead;
-    final said =
+    final all =
         lead +
         (answered ?? paper) +
         (reason == 0 ? 0 : ExerciseMetrics.under + reason);
     final taken = answers == 0 ? 0.0 : between + answers + last;
     final crowded = room.height - taken < math.min(lead + paper, _least);
     final height = crowded && room.last && answers > 0
-        ? math.max(lead + paper + taken, said + (stay ? taken : 0))
+        ? over + math.max(lead + paper + taken, all + (stay ? taken : 0))
         : room.height;
     final answersTop = answers == 0
         ? height
         : math.max(0.0, height - last - answers);
     final openEnd = math.max(0.0, height - taken);
     final answeredEnd = stay ? openEnd : math.max(0.0, height - Space.sm);
+    final highest =
+        lead +
+        [
+          over,
+          // (What is left with it open, and then; where there is nothing left
+          // it scrolls anyway.)
+          for (final free in [openEnd - lead - paper, answeredEnd - all])
+            if (free >= 0) free,
+        ].reduce(math.min);
+    final said = all + highest - lead;
     final top = math.max(
-      lead,
+      highest,
       [
         lead + (height - lead) / 3 - paper / 2,
         openEnd - paper,
-        answeredEnd - (said - lead),
+        answeredEnd - (said - highest),
       ].reduce(math.min),
     );
     final low = math.max(
-      lead,
-      openEnd - ExerciseMetrics.overKeys - (said - lead),
+      highest,
+      openEnd - ExerciseMetrics.overKeys - (said - highest),
     );
     return PageZones._(
       room: Size(room.width, height),
@@ -119,7 +132,7 @@ class PageZones {
       ),
       openEnd: coming ? math.max(0.0, height - Space.sm) : openEnd,
       answeredEnd: answeredEnd,
-      scrolls: lead + paper > openEnd + 0.5 || said > answeredEnd + 0.5,
+      scrolls: highest + paper > openEnd + 0.5 || said > answeredEnd + 0.5,
       crowded:
           crowded ||
           whole &&
@@ -165,6 +178,7 @@ class ExercisePage extends StatefulWidget {
     required this.answered,
     required this.paper,
     required this.foot,
+    this.forms,
     this.reason,
     this.drop = 0,
     this.over,
@@ -185,6 +199,10 @@ class ExercisePage extends StatefulWidget {
   final bool answered;
 
   final Widget Function(BuildContext context, PageZones zones) paper;
+
+  /// Right under the paper and as wide as it: the forms of the word that is
+  /// asked for (`FormStrip`).
+  final Widget? forms;
 
   /// What stands under the paper, on the sentence's left edge; [drop]: this
   /// much lower (a wrong word stands there first).
@@ -374,11 +392,19 @@ class _ExercisePageState extends State<ExercisePage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 RepaintBoundary(child: widget.paper(context, zones)),
+                if (widget.forms case final forms? when widget.answered)
+                  Padding(
+                    padding: const EdgeInsets.only(top: ExerciseMetrics.forms),
+                    child: forms,
+                  ),
                 if (widget.reason case final reason? when widget.answered)
                   Padding(
                     padding: EdgeInsets.fromLTRB(
                       ExerciseMetrics.inset,
-                      ExerciseMetrics.under + widget.drop,
+                      (widget.forms == null
+                              ? ExerciseMetrics.under
+                              : ExerciseMetrics.forms) +
+                          widget.drop,
                       ExerciseMetrics.inset,
                       Space.sm,
                     ),

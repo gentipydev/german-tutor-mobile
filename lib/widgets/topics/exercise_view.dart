@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../course/unit_clips.dart';
+import '../../grammar/form_row.dart';
 import '../../grammar/scene.dart';
 import '../../grammar/why_wrong.dart';
 import '../../placement/placement_items.dart';
@@ -15,11 +17,15 @@ import '../exercise/exercise_flow.dart';
 import '../exercise/exercise_metrics.dart';
 import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
+import '../exercise/form_strip.dart';
 import '../exercise/in_hand.dart';
+import '../exercise/turning_word.dart';
 import '../exercise/with_paper.dart';
 import '../grammar/stage/answered_sentence.dart';
+import '../grammar/stage/stage_layout.dart';
 import '../grammar/stage/stage_painter.dart';
 import '../grammar/stage/stage_timing.dart';
+import '../grammar/stage/word_flight.dart';
 import '../placement/answer_card.dart';
 import 'hear_views.dart';
 import 'step_cues.dart';
@@ -38,12 +44,19 @@ import 'word_drawings.dart';
 ///
 /// Right: the word turns sage and sends one ring of light (a built sentence
 /// turns sage tile by tile), and the page goes on by itself, unless a finger
-/// stays on the paper. Wrong: a gap's wrong word steps down out of the
-/// sentence, struck through, and the right one takes its place; a build's
-/// tiles go into the right order, one that doesn't belong ([BuildStep.others])
-/// steps down like a gap's; "Weiter" waits until the learner has read it. With
-/// reduce motion every change is instant, and a word can still be carried; the
-/// pauses stay.
+/// stays on the paper.
+///
+/// Wrong (2026-12-23): the sentence stands as the learner made it, and under
+/// it why that is wrong. Then it becomes right in front of them. A word that
+/// is another form of the right one stays in its place and its letters turn,
+/// while in the row of its forms ([FormStrip]) the marker goes from the
+/// learner's to the right one. Another word steps down out of the sentence,
+/// struck through, and the right one takes its place. Of a built sentence the
+/// tiles that stand wrong are lifted, carried and set down ([FlightPlan]).
+/// "Weiter" is there all along, and waits until the learner has read it.
+///
+/// With reduce motion every change is instant, and a word can still be
+/// carried; the pauses stay.
 ///
 /// der, die or das: the noun stands large on the paper, under its line drawing
 /// where there is one, and the three pills have their articles' colours. Once
@@ -58,7 +71,7 @@ import 'word_drawings.dart';
 /// lights, and a few words under it say why. The page goes on by itself once
 /// they can have been read; "Weiter" is there from the moment the answer is
 /// judged. For a learner of A0 to A2 a wrong answer is told first why it is
-/// wrong ([rule], [WhyWrong]).
+/// wrong ([explains], [WhyWrong]).
 ///
 /// Hör und bau ([HearBuildStep], the course, 2026-12-17) is a build whose
 /// sentence is heard: its line plays by itself as the step is first shown,
@@ -74,6 +87,7 @@ class ExerciseStepView extends StatefulWidget {
     required this.onAnswer,
     this.tutor,
     this.rule,
+    this.explains = true,
   }) : assert(
          step is GapStep ||
              step is ArticleStep ||
@@ -98,9 +112,13 @@ class ExerciseStepView extends StatefulWidget {
   /// The learner answered: right at the first try or not.
   final ValueChanged<bool> onAnswer;
 
-  /// The grammar rule it tests, for a learner who is told why a wrong answer
-  /// is wrong; null: nothing is said of it.
+  /// The grammar rule it tests: how the line in the answered sentence ends, and
+  /// which wrong word is another form of the right one; null: it tests none.
   final String? rule;
+
+  /// The learner is told why a wrong answer is wrong, and shown the forms of
+  /// its word (A0 to A2).
+  final bool explains;
 
   /// The three articles, in the order German grammar lists them.
   static const articles = ['der', 'die', 'das'];
@@ -201,6 +219,9 @@ class _Card {
   final String text;
   final bool correct;
 
+  /// What it says: the right form of its word, once it has turned into that.
+  late String says = text;
+
   /// A build tile's place in the right order; past the gaps: it has none.
   final int? order;
 
@@ -278,6 +299,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
   double _head = 0;
   late final List<_Card?> _fill = List.filled(_slots, null);
   Duration _flowMove = Duration.zero;
+  Curve _flowCurve = AppMotion.settle;
 
   /// The right word is still to come into its gap: the wrong one leaves it.
   bool _late = false;
@@ -300,12 +322,32 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
   _Outcome? _outcome;
   _Card? _chosen;
 
-  /// Why the learner's answer is wrong, where that can be said.
+  /// Why the learner's answer is wrong, where that can be said, and whether it
+  /// is by now; the forms of the word that is asked for, where there are some
+  /// to show.
   RuleReason? _why;
+  bool _told = false;
+  FormRow? _forms;
+
+  /// The learner's wrong word where it is another form of the right one, and
+  /// turns into it; and that one's own card.
+  ({_Card card, _Card instead})? _turns;
+
+  /// What was wrong is right now, or on its way there.
+  bool _mended = false;
+
+  /// How a built sentence's tiles get into the right order, on the paper as it
+  /// was scrolled then; null: they stand.
+  ({PlacedFrame from, PlacedFrame to, FlightPlan ways, double offset})? _plan;
+  late final _ordering = AnimationController(
+    vsync: this,
+    duration: StageTiming.change * StageTiming.landed,
+  )..addListener(_carryOn);
 
   /// What the rule shows in the answered sentence, and how far it is; null
   /// (or [_ruled] not yet): nothing.
-  late final RuleShow? _show = ExerciseStepView.showOf(widget.step);
+  late final RuleShow? _show = ExerciseStepView.showOf(widget.step)
+      ?.under(widget.rule);
   late final String? _note = ExerciseStepView.noteOf(widget.step);
   late final _sign = AnimationController(
     vsync: this,
@@ -404,7 +446,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
 
   @override
   void dispose() {
-    for (final c in [_dealt, _ring, _sign, _draws, _drawsAgain]) {
+    for (final c in [_dealt, _ring, _sign, _draws, _drawsAgain, _ordering]) {
       c.dispose();
     }
     for (final card in _cards) {
@@ -481,12 +523,13 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
         if (mounted) _wordUp.value = _held != null;
       });
     }
+    _plan = null;
     _reflow(Duration.zero);
     return _zones;
   }
 
   /// The room for the longest reason that can come under the paper, a struck
-  /// word over it.
+  /// word or the forms of the right one over it.
   double _mostReason(TextTheme text, TextScaler scaler, double width) {
     double tall(RuleReason? why) => PageReason.heightOf(
       show: _show,
@@ -497,11 +540,20 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       scaler: scaler,
       width: width,
     );
+    double forms(FormRow? row) => FormStrip.roomOf(
+      row,
+      text: text,
+      scaler: scaler,
+      width: width + 2 * ExerciseMetrics.inset,
+    );
     if (!_build) {
       return [
-        tall(null),
+        forms(_formsOf(null)) + tall(null),
         for (final card in _cards)
-          if (!card.correct) tall(_whyWord(card.text)) + _dropped,
+          if (!card.correct)
+            forms(_formsOf(card.text)) +
+                (_sameWord(card.text) ? 0 : _dropped) +
+                tall(_whyWord(card.text)),
       ].reduce(math.max);
     }
     // (Of all the wrong orders, those with two neighbours changed over.)
@@ -517,6 +569,12 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
             ...tiles.skip(i + 2),
           ]),
         ),
+      // (And a tile that doesn't belong, in each one's place.)
+      for (final other in _asked.words.skip(_slots))
+        for (var i = 0; i < tiles.length; i++)
+          forms(_formsOf(other, i)) +
+              (_sameWord(other, i) ? 0 : _dropped) +
+              tall(_whySentence([...tiles]..[i] = other)),
     ].reduce(math.max);
   }
 
@@ -529,20 +587,22 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
   /// Where gap [slot] is with [cards] in the sentence, on a paper that isn't
   /// scrolled: with the room to its neighbours, for a finger.
   Rect _placeOf(int slot, List<_Card?> cards) {
-    final at = _flow
-        .layout([for (final card in cards) card?.text])
-        .slots[slot]
-        .shift(
-          _zones.paper.topLeft +
-              Offset(ExerciseMetrics.inset, SentencePaper.top + _head),
-        );
-    return Rect.fromLTRB(
-      at.left,
-      at.top - _reach,
-      at.right,
-      at.bottom + _reach,
-    );
+    final laid = _flow.layout([for (final card in cards) card?.says]);
+    return _touchOf(laid.slots[slot].shift(_wordsAt));
   }
+
+  /// Where the sentence's first line begins, on a paper that isn't scrolled.
+  Offset get _wordsAt =>
+      _zones.paper.topLeft +
+      Offset(ExerciseMetrics.inset, SentencePaper.top + _head);
+
+  /// A seated [pill], with what a finger finds of it.
+  Rect _touchOf(Rect pill) => Rect.fromLTRB(
+    pill.left,
+    pill.top - _reach,
+    pill.right,
+    pill.bottom + _reach,
+  );
 
   /// The same as the sentence stands now, in the room.
   Rect _slotRect(int slot) => _placeOf(slot, _now).shift(Offset(0, -_offset));
@@ -567,6 +627,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
     VoidCallback? onDock,
   }) {
     _flowMove = move;
+    _flowCurve = AppMotion.settle;
     final now = _now;
     for (final card in _cards) {
       if (identical(card, _held) || card.look == CardLook.struck) continue;
@@ -816,7 +877,14 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       _why = _build
           ? _whySentence([for (final tile in _built) tile.text])
           : _whyWord(card!.text);
+      _turns = _turnsOf(card!);
+      _forms = switch (_turns) {
+        (:final card, :final instead) => _formsOf(card.text, instead.order),
+        null when _build => null,
+        null => _formsOf(card.text),
+      };
     }
+    if (_outcome == _Outcome.unsure && !_build) _forms = _formsOf(null);
     widget.onAnswer(_outcome == _Outcome.right);
     setState(() {
       // The cards not picked fade back where they are, all alike.
@@ -846,9 +914,9 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
     _build ? _react() : after(ExerciseTiming.takeIn, _react);
   }
 
-  /// Why [word] is wrong in the gap; null: not certain, or not asked.
+  /// Why [word] is wrong in the gap; null: not certain, or not told.
   RuleReason? _whyWord(String word) => switch (widget.rule) {
-    final rule? => WhyWrong.word(
+    final rule? when widget.explains => WhyWrong.word(
       rule: rule,
       answer: _asked.words.first,
       chosen: word,
@@ -856,19 +924,85 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       options: _asked.words,
       show: _show,
     ),
-    null => null,
+    _ => null,
   };
 
   /// The same for a sentence built of [tiles].
   RuleReason? _whySentence(List<String> tiles) => switch (widget.rule) {
-    final rule? => WhyWrong.sentence(
+    final rule? when widget.explains => WhyWrong.sentence(
       rule: rule,
       right: StepsV1.filled(_asked.sentence, _asked.words),
       chosen: StepsV1.filled(_asked.sentence, tiles),
       show: _show,
     ),
-    null => null,
+    _ => null,
   };
+
+  /// The sentence with a gap for the word that is asked for: a gap's own, or
+  /// a built one's with its other words where they belong, open at [slot].
+  String _gapped(int? slot) {
+    if (slot == null) return _asked.sentence;
+    var at = 0;
+    return _asked.sentence.replaceAllMapped(PlacementItem.slot, (gap) {
+      final i = at++;
+      return i == slot ? gap[0]! : _asked.words[i];
+    });
+  }
+
+  /// The words that can stand for the right one: a gap's others, or the tiles
+  /// that don't belong.
+  Iterable<String> get _wrongOnes => _asked.words.skip(_build ? _slots : 1);
+
+  /// The forms to show under the sentence where [word] was picked (null: "Weiß
+  /// nicht"), in a built one instead of the tile for [slot]; null: none.
+  FormRow? _formsOf(String? word, [int? slot]) {
+    if (!widget.explains) return null;
+    final answer = _asked.words[slot ?? 0];
+    if (_article) return FormRow.articles(answer: answer, chosen: word);
+    return switch (widget.rule) {
+      final rule? => FormRow.of(
+        rule: rule,
+        answer: answer,
+        chosen: word,
+        sentence: _gapped(slot),
+        options: _wrongOnes,
+        show: _show,
+      ),
+      null => null,
+    };
+  }
+
+  /// Whether [word] is another form of the right one: of a gap's, or of the
+  /// tile for [slot].
+  bool _sameWord(String word, [int? slot]) =>
+      _article ||
+      switch (widget.rule) {
+        final rule? => FormRow.sameWord(
+          rule: rule,
+          answer: _asked.words[slot ?? 0],
+          chosen: word,
+          sentence: _gapped(slot),
+          options: _wrongOnes,
+          show: _show,
+        ),
+        null => false,
+      };
+
+  /// Which word turns into which; null: none. [card]: the one in the gap.
+  ({_Card card, _Card instead})? _turnsOf(_Card card) {
+    if (!_build) {
+      return _sameWord(card.text) ? (card: card, instead: _correct) : null;
+    }
+    // (One tile that doesn't belong, for the only one that is missing.)
+    final wrong = _built.where((tile) => tile.order! >= _slots).toList();
+    if (wrong.length != 1) return null;
+    final missing = _cards.firstWhere(
+      (tile) => tile.order! < _slots && !_fill.contains(tile),
+    );
+    return _sameWord(wrong.single.text, missing.order)
+        ? (card: wrong.single, instead: missing)
+        : null;
+  }
 
   void _react() {
     final outcome = _outcome!;
@@ -876,26 +1010,40 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
     setState(() {
       // (The way on is there as soon as it is judged.)
       _judged = true;
-      outcome == _Outcome.right ? _isRight(reduce) : _comesRight(reduce);
-      // The rest leave; what was picked and what was right stay.
+      if (outcome == _Outcome.right) _isRight(reduce);
+      if (outcome == _Outcome.unsure) _comesRight();
+      // The rest leave. (A word that is still to come stays only where its way
+      // is free: it would go right over what is said under the sentence.)
+      final waits =
+          outcome == _Outcome.wrong && !_build && _turns == null && !_tells
+          ? _correct
+          : null;
       for (final other in _cards) {
-        final stays =
-            other.look == CardLook.struck ||
-            (_build ? _belongs(other) : other.correct);
-        if (stays) continue;
+        if (_fill.contains(other) || identical(other, waits)) continue;
         other
           ..opacity = 0
           ..gone = true;
       }
     });
-    if (_article) {
-      reduce ? _drawsAgain.value = 1 : unawaited(_drawsAgain.forward());
-    }
-    if (outcome != _Outcome.right) {
-      if (_show != null || _why != null || _note != null) {
+    if (_article && outcome != _Outcome.wrong) _drawAgain();
+    switch (outcome) {
+      case _Outcome.right:
+        break;
+      case _Outcome.unsure:
         _rule(reduce ? Duration.zero : ExerciseTiming.ruleAfterWrong);
-      }
-      return;
+        return;
+      case _Outcome.wrong:
+        if (_why != null) {
+          after(
+            _forms == null || reduce ? Duration.zero : ExerciseTiming.why,
+            () => setState(() => _told = true),
+          );
+        }
+        after(
+          _tells ? ExerciseTiming.readsWhy : ExerciseTiming.seesWrong,
+          _mend,
+        );
+        return;
     }
     InHand.right();
     if (!reduce) {
@@ -916,6 +1064,17 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
     }, widget.cues.onNext);
   }
 
+  /// Whether something is said, or shown, about what was wrong.
+  bool get _tells => _why != null || _forms != null;
+
+  void _drawAgain() {
+    if (context.reduceMotion) {
+      _drawsAgain.value = 1;
+    } else {
+      unawaited(_drawsAgain.forward());
+    }
+  }
+
   /// Right: the word turns sage, a built sentence from its first tile to its
   /// last.
   void _isRight(bool reduce) {
@@ -934,42 +1093,251 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
     }
   }
 
-  /// Wrong, or not known: what is right comes into the sentence.
-  void _comesRight(bool reduce) {
+  /// Not known: what is right comes into the sentence.
+  void _comesRight() {
+    _mended = true;
     if (_build) {
-      // The tiles go into the right order.
-      final tiles = _cards.where(_belongs).toList()
-        ..sort((a, b) => a.order!.compareTo(b.order!));
-      for (final (i, tile) in _fill.indexed.toList()) {
-        if (tile != null && !_belongs(tile)) _strike(tile, i);
-      }
-      for (final (i, tile) in tiles.indexed) {
-        _fill[i] = tile;
+      _fill.setAll(0, _rightOrder());
+      for (final tile in _built) {
         tile.look = CardLook.reveal;
       }
-      _reflow(_motion(ExerciseTiming.way));
-      return;
+    } else {
+      _fill[0] = _last = _correct..look = CardLook.reveal;
     }
-    // The right word takes the gap, alone: a wrong one steps down out of the
-    // sentence first, and stays under it, struck through.
-    final correct = _correct, wrong = _chosen;
-    if (wrong != null) _strike(wrong, 0);
-    _fill[0] = correct;
-    correct.look = CardLook.reveal;
-    _last = correct;
-    _late = wrong != null && !reduce;
     _reflow(_motion(ExerciseTiming.way));
-    if (!_late) return;
+  }
+
+  // ---- What was wrong becomes right -----------------------------------------
+
+  void _mend() {
+    if (_article) _drawAgain();
+    final before = List.of(_fill), from = _build ? _frameOf(before) : null;
+    if (_turns case (:final card, :final instead)) card.says = instead.text;
+    final right = _build ? _rightOrder() : null;
+    setState(() => _mended = true);
+    final stands = right != null && !listEquals(right, before)
+        ? _reorder(from!, right)
+        : _turns != null
+        ? _turn()
+        : _swap();
+    _rule(context.reduceMotion ? Duration.zero : stands);
+  }
+
+  /// What is right by now is sage.
+  void _sage() {
+    _plan = null;
+    for (final card in _built) {
+      card.look = CardLook.reveal;
+    }
+  }
+
+  /// The learner's word turns into the right form, where it is; once that can
+  /// be read, it is sage.
+  Duration _turn() {
+    final reduce = context.reduceMotion;
+    setState(() {
+      _reflow(_motion(ExerciseTiming.way));
+      if (reduce) _sage();
+    });
+    if (!reduce) after(TurningWord.reads, () => setState(_sage));
+    return TurningWord.reads;
+  }
+
+  /// The learner's word steps down out of the sentence and stays under it,
+  /// struck through; then the right one takes the gap, alone.
+  Duration _swap() {
+    final correct = _correct, reduce = context.reduceMotion;
+    final flies = correct.opacity > 0;
+    setState(() {
+      _strike(_chosen!, 0);
+      _fill[0] = _last = correct..look = CardLook.reveal;
+      if (reduce) correct.opacity = 1;
+      _late = !reduce;
+      _reflow(_motion(ExerciseTiming.way));
+    });
+    if (reduce) return Duration.zero;
     after(TopicTiming.swap, () {
       setState(() {
         _late = false;
+        if (!flies) _riseInto(0);
         _reflow(_motion(ExerciseTiming.way));
       });
     });
+    return ExerciseTiming.ruleAfterWrong;
   }
 
-  /// Whether [tile] has a place in the built sentence.
-  bool _belongs(_Card tile) => tile.order! < _slots;
+  /// The word for [slot] comes up into it, from right under it.
+  void _riseInto(int slot) {
+    final card = _fill[slot]!..opacity = 1, at = _slotRect(slot);
+    card.body.stand(at.shift(const Offset(0, 20)));
+    _send(card, at, ExerciseTiming.way);
+  }
+
+  /// The tiles of a built sentence that stood wrong ([from]) are lifted,
+  /// carried and set down, so that it is [right]; the others make room. One
+  /// that doesn't belong steps down out of the sentence, and the one that is
+  /// missing comes in.
+  Duration _reorder(PlacedFrame from, List<_Card> right) {
+    final before = List.of(_fill);
+    for (final (i, tile) in before.indexed) {
+      if (!_belongs(tile!)) _strike(tile, i);
+    }
+    _fill.setAll(0, right);
+    if (context.reduceMotion) {
+      setState(() {
+        for (final tile in right) {
+          tile.opacity = 1;
+        }
+        _sage();
+        _reflow(Duration.zero);
+      });
+      return Duration.zero;
+    }
+    // (What the rule is about gets its place: rather it is carried than what
+    // is in its way.)
+    final about = _show == null
+        ? null
+        : AnsweredSentence.maybe(
+            show: _show,
+            flow: _flow,
+            fills: [for (final tile in right) tile.says],
+          );
+    final to = _frameOf(right);
+    final ways = FlightPlan.of(
+      from,
+      to,
+      _flow.bold,
+      carry: {for (final slot in about?.slots ?? const {}) _idOf(right[slot])},
+    );
+    final flight = ways.flights.isNotEmpty;
+    // (What has no way of its own leaves, and comes in at its new place.)
+    final comes = [
+      for (final (i, tile) in right.indexed)
+        if (!before.contains(tile) || ways.fading.contains(_idOf(tile))) i,
+    ];
+    final alone = comes.isNotEmpty && !flight && ways.fading.isEmpty;
+    setState(() {
+      _plan = (from: from, to: to, ways: ways, offset: _offset);
+      _flowMove = _ordering.duration!;
+      _flowCurve = _MakesRoom(flight: flight);
+      for (final (i, tile) in right.indexed) {
+        tile
+          ..to = _slotRect(i)
+          ..from = _offset
+          ..move = Duration.zero;
+        if (comes.contains(i)) tile.opacity = 0;
+      }
+    });
+    unawaited(_ordering.forward(from: 0));
+    if (comes.isNotEmpty) {
+      after(
+        alone
+            ? TopicTiming.swap
+            : StageTiming.change * StageTiming.comeFrom(flight: flight),
+        () => setState(() => comes.forEach(_riseInto)),
+      );
+    }
+    final stands = alone
+        ? ExerciseTiming.ruleAfterWrong
+        : StageTiming.change *
+              (comes.isEmpty
+                  ? StageTiming.landed
+                  : StageTiming.came(flight: flight));
+    after(stands, () => setState(_sage));
+    return stands;
+  }
+
+  /// The tiles as they belong. What says the right word already stays, of two
+  /// tiles with the same one, too.
+  List<_Card> _rightOrder() {
+    final words = _asked.words.take(_slots).toList();
+    final open = _cards.where(_belongs).toList()
+      ..sort((a, b) => a.order!.compareTo(b.order!));
+    final stay = [
+      for (final (i, tile) in _fill.indexed)
+        tile != null && tile.says == words[i] && open.remove(tile)
+            ? tile
+            : null,
+    ];
+    return [
+      for (final (i, tile) in stay.indexed)
+        tile ??
+            open.removeAt(open.indexWhere((other) => other.says == words[i])),
+    ];
+  }
+
+  static String _idOf(_Card tile) => '${tile.index}';
+
+  /// The built sentence with [tiles] in it as a state of the stage, for their
+  /// ways: each tile is a word, as wide as its pill.
+  PlacedFrame _frameOf(List<_Card?> tiles) {
+    final laid = _flow.layout([for (final tile in tiles) tile!.says]);
+    final lines = [
+      for (final run in laid.runs)
+        if (run.card) run.line,
+    ];
+    return PlacedFrame([
+      for (final (i, tile) in tiles.indexed)
+        PlacedWord(SceneWord(_idOf(tile!), tile.says), laid.slots[i], lines[i]),
+    ], null);
+  }
+
+  /// How far the change of the stage is that carries the tiles.
+  double get _wayAt => _ordering.value * StageTiming.landed;
+
+  /// The tiles are where they are by now on their ways.
+  void _carryOn() {
+    final plan = _plan;
+    if (plan == null) return;
+    final (:from, :to, :ways, :offset) = plan;
+    final slide = StageTiming.slide(_wayAt, flight: ways.flights.isNotEmpty);
+    final paper = _wordsAt - Offset(0, offset);
+    for (final word in to.words) {
+      final was = from[word.id];
+      if (was == null || ways.fading.contains(word.id)) continue;
+      final tile = _cards[int.parse(word.id)];
+      final at = switch (ways[word.id]) {
+        null => Offset.lerp(was.rect.topLeft, word.rect.topLeft, slide)!,
+        _ =>
+          FlightPlan.placeAt(word.id, _wayAt, from, to) -
+              Offset(0, _upOf(tile) * FlightPlan.liftOf(_flow.bold)),
+      };
+      // (One that turns meanwhile gets the width of its new word.)
+      final size = Size.lerp(was.rect.size, word.rect.size, slide)!;
+      tile.body.stand(_touchOf((at + paper) & size));
+    }
+  }
+
+  /// How high [tile] is on its way through the air, as a share of the whole
+  /// lift; negative under its line.
+  double _upOf(_Card tile) => switch (_plan) {
+    (:final from, :final ways, to: _, offset: _) => switch (ways[_idOf(tile)]) {
+      final flight? => -FlightPlan.upAt(flight, _wayAt, from),
+      null => 0,
+    },
+    null => 0,
+  };
+
+  /// Whether [tile] has a place in the built sentence: its own, or that of the
+  /// one it turns into.
+  bool _belongs(_Card tile) => switch (_turns) {
+    (:final card, :final instead) =>
+      identical(tile, card) ||
+          tile.order! < _slots && !identical(tile, instead),
+    null => tile.order! < _slots,
+  };
+
+  /// Whether a wrong word stands under the sentence in the end: what is said
+  /// there has its place under that.
+  bool get _parks =>
+      _outcome == _Outcome.wrong &&
+      _turns == null &&
+      (!_build ||
+          _cards.any(
+            (tile) =>
+                !_belongs(tile) &&
+                (tile.look == CardLook.struck || _fill.contains(tile)),
+          ));
 
   /// A wrong word steps down out of [slot] and stays under the paper, struck
   /// through.
@@ -1009,20 +1377,20 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       : _signed ??= AnsweredSentence.maybe(
           show: _show,
           flow: _flow,
-          fills: [for (final card in _fill) card!.text],
+          fills: [for (final card in _fill) card!.says],
         );
 
   /// The colour a word has: of der, die and das its own, from the start; in a
   /// sentence, its rule's, once that shows itself.
   String? _articleOf(_Card card) => _article
-      ? card.text
+      ? card.says
       : !_ruled || _show == null || !_fill.contains(card)
       ? null
       : _show.words
             .where(
               (w) =>
                   w.article != null &&
-                  sentenceWords(card.text).contains(w.bare),
+                  sentenceWords(card.says).contains(w.bare),
             )
             .firstOrNull
             ?.article;
@@ -1051,10 +1419,19 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       carrying: _held != null,
       onStay: stay,
       paper: _paper,
-      drop: _cards.any((c) => c.look == CardLook.struck) ? _dropped : 0,
+      forms: switch (_forms) {
+        final row? => FormStrip(
+          row,
+          shown: _outcome == _Outcome.wrong ? _judged : _ruled,
+          mended: _mended,
+        ),
+        null => null,
+      },
+      drop: _parks ? _dropped : 0,
       reason: PageReason.says(_show, _why, _note)
           ? PageReason(
               shown: _ruled,
+              told: _told,
               help: widget.help,
               show: _show,
               why: _why,
@@ -1081,11 +1458,13 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
     final signed = _signedNow, now = _now;
     return SentencePaper(
       flow: _flow,
-      fills: [for (final card in now) card?.text],
+      fills: [for (final card in now) card?.says],
       empty: [
-        for (final card in now) card == null || _late || identical(card, _held),
+        for (final card in now)
+          card == null || _late || card.opacity == 0 || identical(card, _held),
       ],
       move: _flowMove,
+      curve: _flowCurve,
       meaning: _meaning,
       head: _headOf(context),
       headHeight: _head,
@@ -1154,28 +1533,37 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
 
   List<Widget> _over(BuildContext context, PageZones zones) {
     final signed = _signedNow;
-    final over = [
+    // (The right word's own card isn't needed once the learner's has become
+    // it.)
+    final cards = [
       for (final card in _cards)
-        if (!_under(card) && !identical(card, _last)) card,
-      if (_last case final last? when !_under(last)) last,
+        if (!_mended || !identical(card, _turns?.instead)) card,
+    ];
+    // (Over those that stand: the one that moved last, and what is in the air.)
+    int height(_Card card) => _plan?.ways[_idOf(card)] != null
+        ? 2
+        : identical(card, _last)
+        ? 1
+        : 0;
+    final over = [
+      for (var h = 0; h < 3; h++)
+        for (final card in cards)
+          if (!_under(card) && height(card) == h) card,
     ];
     return [
-      for (final card in _cards)
+      for (final card in cards)
         if (_under(card)) _pill(card),
       for (final card in over) _pill(card),
       if (signed != null && signed.underlined.isNotEmpty)
         Positioned(
-          left: zones.paper.left + ExerciseMetrics.inset,
-          top: zones.paper.top + SentencePaper.top + _head,
+          left: _wordsAt.dx,
+          top: _wordsAt.dy,
           width: _flow.width,
           height: _flow.height,
           child: IgnorePointer(
             child: WithPaper(
               scroll: _scroll,
-              window: _windowFrom(
-                zones.paper.topLeft +
-                    Offset(ExerciseMetrics.inset, SentencePaper.top + _head),
-              ),
+              window: _windowFrom(_wordsAt),
               child: CustomPaint(
                 painter: CardUnderlinePainter(
                   sentence: signed,
@@ -1220,17 +1608,28 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
             opacity: card.opacity,
             duration: _motion(card.gone ? TopicTiming.away : TopicTiming.aside),
             child: RepaintBoundary(
-              child: AnswerPill(
-                text: card.text,
-                style: ExerciseMetrics.answerStyle(context.text, size),
-                look: card.look,
-                article: _articleOf(card),
-                inset: seated ? _reach : 0,
-                move: card.move,
-                ring: _shines(card) ? _ring : null,
-                onTap: tappable ? () => _tap(card) : null,
-                hand: _handOn(card),
-                held: held,
+              child: ListenableBuilder(
+                listenable: _plan?.ways[_idOf(card)] == null
+                    ? kAlwaysDismissedAnimation
+                    : _ordering,
+                builder: (context, _) {
+                  // (In the air a tile is no higher than its word: it passes
+                  // over the others without covering theirs.)
+                  final up = _upOf(card).abs();
+                  final slim = (_flow.slotHeight - _flow.bold.height) / 2;
+                  return AnswerPill(
+                    text: card.says,
+                    style: ExerciseMetrics.answerStyle(context.text, size),
+                    look: card.look,
+                    article: _articleOf(card),
+                    inset: (seated ? _reach : 0) + slim * up,
+                    move: card.move,
+                    ring: _shines(card) ? _ring : null,
+                    onTap: tappable ? () => _tap(card) : null,
+                    hand: _handOn(card),
+                    held: held || up > 0.5,
+                  );
+                },
               ),
             ),
           ),
@@ -1238,4 +1637,15 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       ),
     );
   }
+}
+
+/// How the sentence's own words make room while its tiles go their ways.
+class _MakesRoom extends Curve {
+  const _MakesRoom({required this.flight});
+
+  final bool flight;
+
+  @override
+  double transformInternal(double t) =>
+      StageTiming.slide(t * StageTiming.landed, flight: flight);
 }

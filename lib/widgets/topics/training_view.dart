@@ -618,6 +618,7 @@ class _TrainingViewState extends State<TrainingView>
         grammar: widget.grammar,
         level: _detail.topic.level,
         rule: _ruleOf(i),
+        explains: _unit,
         onAnswer: (q, right) => _answer(i, q, right),
         onDone: () => _heard(i),
       ),

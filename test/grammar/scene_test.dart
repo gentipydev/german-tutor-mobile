@@ -285,8 +285,19 @@ void main() {
   });
 
   group('from one state to the next', () {
-    StageChange change(RuleScene s, int a, int b, {double width = 306}) {
-      final layout = lay(s, width: width);
+    StageChange change(
+      RuleScene s,
+      int a,
+      int b, {
+      double width = 306,
+      String? rule,
+    }) {
+      final layout = StageLayout.of(
+        [for (final frame in s.frames) frame.under(rule)],
+        measure: measure,
+        maxWidth: width,
+        pin: s.pin,
+      );
       return StageChange(layout.frames[a], layout.frames[b], measure);
     }
 
@@ -372,7 +383,7 @@ void main() {
     });
 
     test('the sign comes once the words stand: word, line, word', () {
-      final way = change(scene('a2_dative'), 0, 1);
+      final way = change(scene('a2_dative'), 0, 1, rule: 'case.dative_verb');
       final early = way.poseAt(0.3);
       expect(early.lines, isEmpty);
       final late = way.poseAt(1);

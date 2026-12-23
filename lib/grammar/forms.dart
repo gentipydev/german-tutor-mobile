@@ -117,6 +117,22 @@ class Determiner {
     'euer': 'ihr',
   };
 
+  /// How it is written at [place]: "kein" before a der-word in the accusative is
+  /// "keinen".
+  String at(Place place) {
+    final (stem, endings) = switch (base) {
+      'der' => ('', _definite),
+      'dieser' ||
+      'jeder' ||
+      'welcher' => (base.substring(0, base.length - 2), _strong),
+      _ => (base, _mixed),
+    };
+    final ending = endings.entries
+        .firstWhere((e) => e.value.contains((place.kase, place.gender)))
+        .key;
+    return base == 'euer' && ending.isNotEmpty ? 'eur$ending' : '$stem$ending';
+  }
+
   static Determiner? parse(String word) {
     final w = word.toLowerCase();
     Set<Place> places(List<(Case, Gender)> all) => {
@@ -574,6 +590,51 @@ abstract final class Verbs {
       }),
       _ => null,
     };
+  }
+
+  /// The forms of [verb] in [tense] that are certain, with whom each goes: all of
+  /// a verb that follows no ending; of another, in the present, the one that is
+  /// its infinitive, and with ich.
+  static Iterable<({String form, Set<Person> persons})> formsOf(
+    String verb,
+    Tense tense,
+  ) sync* {
+    final own = [
+      for (final MapEntry(key: form, value: of) in _known.entries)
+        if (of.verb == verb && of.tense == tense)
+          (form: form, persons: of.persons),
+    ];
+    if (own.isNotEmpty) {
+      yield* own;
+    } else if (tense == Tense.present && verb.endsWith('en')) {
+      final v = plain(verb);
+      yield (form: v, persons: _wir);
+      yield (form: v.substring(0, v.length - 1), persons: const {Person.ich});
+    }
+  }
+
+  /// How one asks of du, ihr and Sie with [verb]: "sprich", "sprecht",
+  /// "sprechen"; null for one that has forms of its own.
+  static ({String du, String ihr, String sie})? requestOf(String verb) {
+    final v = plain(verb.toLowerCase());
+    if (_known.values.any((of) => of.verb == v) || !v.endsWith('en')) {
+      return null;
+    }
+    final stem = v.substring(0, v.length - 2), changed = _changedStem(v);
+    // ("arbeite", "arbeitet": the ending needs its e.)
+    final soft = RegExp(r'([td]|[^aeiouäöülrh][mn])$').hasMatch(stem);
+    return (
+      // ("sprechen: sprich"; but "fahren: fahr".)
+      du:
+          changed != null &&
+              RegExp('i[^aeiou]*\$|ie[^aeiou]*\$').hasMatch(changed)
+          ? changed
+          : soft
+          ? '${stem}e'
+          : stem,
+      ihr: soft ? '${stem}et' : '${stem}t',
+      sie: v,
+    );
   }
 
   /// Whether the vowel of [verb] changes with du and er.

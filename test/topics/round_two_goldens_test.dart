@@ -115,7 +115,8 @@ void main() {
       await frames(tester, 1000);
       await tester.tap(replyOf(step.options[1]));
       await tester.pump();
-      await frames(tester, 1200);
+      // (It stands there for a moment first.)
+      await frames(tester, 2600);
       await golden(tester, 'choice_$name');
     });
 

@@ -78,8 +78,8 @@ class StateCast {
     this.light,
   });
 
-  /// The general rule, for a [frame] without an entry of its own.
-  factory StateCast.general(SceneFrame frame) {
+  /// The general rule, for a [frame] of [rule]'s without an entry of its own.
+  factory StateCast.general(SceneFrame frame, {String? rule}) {
     final sentence = [for (final w in sentenceWords(frame.text)) bareWord(w)];
     final give = _giveOf(sentenceWords(frame.chip), sentence);
     final given = {for (final g in give) ...g.at};
@@ -91,7 +91,7 @@ class StateCast {
           CastLine(
             shown.first.at,
             to.at,
-            end: show!.sign == RuleSign.link ? _endOf(show.de) : LineEnd.none,
+            end: show!.under(rule).end,
             bracket: show.sign == RuleSign.bracket,
             back: given.contains(to.at) && !given.contains(shown.first.at),
           ),
@@ -205,13 +205,6 @@ class StateCast {
   static final _articleForms = RegExp(
     r'^(d(er|ie|as|en|em|es)|k?ein(e|en|em|er|es)?)$',
   );
-
-  /// How a line ends, by the case its reason names.
-  static LineEnd _endOf(String reason) => reason.contains('Akkusativ')
-      ? LineEnd.arrow
-      : reason.contains('Dativ')
-      ? LineEnd.point
-      : LineEnd.none;
 }
 
 /// What the keys of a rule do, one after the other, and the picture over its
@@ -231,7 +224,9 @@ class RuleCast {
     final entry = showcaseTable[rule];
     if (entry == null || entry.states.length != scene.frames.length) {
       return RuleCast(
-        states: [for (final f in scene.frames) StateCast.general(f)],
+        states: [
+          for (final f in scene.frames) StateCast.general(f, rule: rule),
+        ],
       );
     }
     final fits = [
@@ -245,7 +240,7 @@ class RuleCast {
     return RuleCast(
       states: [
         for (final (i, f) in scene.frames.indexed)
-          fits[i] ? entry.states[i] : StateCast.general(f),
+          fits[i] ? entry.states[i] : StateCast.general(f, rule: rule),
       ],
       byColumn: entry.byColumn,
       plainTiles: entry.plainTiles,

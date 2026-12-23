@@ -49,6 +49,7 @@ class PieceScene {
     this.grammar,
     this.level,
     this.rule,
+    this.explains = true,
   });
 
   final TopicStep step;
@@ -81,9 +82,11 @@ class PieceScene {
   /// The level a grammar card practises at (the topic's); null: by [help].
   final TopicLevel? level;
 
-  /// The grammar rule the step tests, where the learner is told why a wrong
-  /// answer is wrong (A0 to A2).
+  /// The grammar rule the step tests.
   final String? rule;
+
+  /// The learner is told why a wrong answer is wrong (A0 to A2).
+  final bool explains;
 }
 
 typedef PieceBuilder = Widget Function(PieceScene scene);
@@ -221,6 +224,7 @@ abstract final class PieceViews {
       step: s.step as ChangeStep,
       help: s.help,
       cues: s.cues,
+      rule: s.rule,
       onAnswer: (right) => s.onAnswer(0, right),
     ),
   });
@@ -279,6 +283,7 @@ abstract final class PieceViews {
     seed: s.seed,
     cues: s.cues,
     rule: s.rule,
+    explains: s.explains,
     onAnswer: (right) => s.onAnswer(0, right),
   );
 
@@ -291,6 +296,7 @@ abstract final class PieceViews {
     cues: s.cues,
     tutor: s.tutor,
     rule: s.rule,
+    explains: s.explains,
     onAnswer: (right) => s.onAnswer(0, right),
   );
 }

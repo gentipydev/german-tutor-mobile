@@ -354,6 +354,51 @@ void main() {
       expect(zones.answers.top, greaterThanOrEqualTo(zones.paper.bottom));
     });
 
+    test('what is lifted has its room over the paper, where the page has none '
+        'to spare', () {
+      final free = PageZones.of(room, paper: 120, answers: 52, reason: 60);
+      final same = PageZones.of(
+        room,
+        paper: 120,
+        answers: 52,
+        reason: 60,
+        over: 16,
+      );
+      expect(same.paper, free.paper);
+      const small = PageRoom(320, 380, lead: 60, last: true);
+      final tight = PageZones.of(
+        small,
+        paper: 150,
+        answers: 52,
+        reason: 400,
+        over: 16,
+      );
+      expect(tight.paper.top, 76);
+      expect(tight.scrolls, isTrue);
+      // (It would fit but for that: then it doesn't scroll for it.)
+      PageZones just(double over) => PageZones.of(
+        const PageRoom(320, 380),
+        paper: 150,
+        answers: 52,
+        reason: 202,
+        over: over,
+      );
+      expect(just(0).scrolls, isFalse);
+      expect(just(16).scrolls, isFalse);
+      expect(just(16).paper.top, inInclusiveRange(0, 10));
+      // Nor is the paper cut off for it before there is an answer.
+      final open = PageZones.of(
+        const PageRoom(320, 380),
+        paper: 60,
+        answered: 150,
+        answers: 280,
+        reason: 400,
+        over: 34,
+      );
+      expect(open.scrolls, isTrue);
+      expect(open.paper.bottom, lessThanOrEqualTo(open.openEnd + 0.01));
+    });
+
     test('with the keyboard up the paper comes down to it', () {
       final up = PageZones.of(room, paper: 160, keyboard: 1);
       expect(up.paper.bottom, closeTo(640 - ExerciseMetrics.overKeys, 0.01));

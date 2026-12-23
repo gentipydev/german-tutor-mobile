@@ -244,6 +244,7 @@ void main() {
           words: [(1, 'sehe'), (2, 'd[en]')],
           de: 'Im Akkusativ wird aus der den.',
         ),
+        rule: 'case.accusative',
       );
       expect(s.lines, [const CastLine(1, 2, end: LineEnd.arrow, back: true)]);
       expect(s.lines.single.cause, 2);
@@ -255,6 +256,7 @@ void main() {
           words: [(2, 'mit'), (3, 'd[em]')],
           de: 'mit + Dativ',
         ),
+        rule: 'case.dative_preposition',
       );
       expect(t.lines, [const CastLine(2, 3, end: LineEnd.point)]);
       expect(t.lines.single.cause, 2);
