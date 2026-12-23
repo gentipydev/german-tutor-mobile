@@ -56,6 +56,7 @@ Future<TutorPresence> _open(
   Size size = const Size(440, 956),
   double textScale = 1,
   bool reduceMotion = false,
+  ThemeData? theme,
 }) async {
   tester.view.physicalSize = size * 3;
   tester.view.devicePixelRatio = 3;
@@ -66,7 +67,7 @@ Future<TutorPresence> _open(
   presence.handedOverMood = TutorMood.attentive;
   await tester.pumpWidget(
     MaterialApp(
-      theme: AppTheme.light,
+      theme: theme ?? AppTheme.light,
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(
           disableAnimations: reduceMotion,
@@ -365,4 +366,31 @@ void main() {
       closeTo(tester.getSize(text).width, 0.01),
     );
   });
+
+  // How it looks (2026-12-23): the grammar exercises were built from its cards
+  // and have a page of their own since. Whatever changes there, this doesn't.
+  for (final (name, id, theme, tap) in [
+    ('gap_open_light', 'g_meiner', AppTheme.light, <String>[]),
+    ('gap_wrong_dark', 'g_meiner', AppTheme.dark, ['meine']),
+    ('build_light', 'b_morgen', AppTheme.light, ['fahre', 'ich']),
+  ]) {
+    testWidgets('looks: $name', (tester) async {
+      final presence = await _open(
+        tester,
+        id,
+        size: const Size(390, 844),
+        theme: theme,
+      );
+      for (final word in tap) {
+        await _tap(tester, word);
+        await _for(tester, presence, 600);
+      }
+      await _for(tester, presence, 1500);
+      await expectLater(
+        find.byType(PlacementScreen),
+        matchesGoldenFile('goldens/placement_$name.png'),
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
 }
