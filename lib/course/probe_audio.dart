@@ -14,6 +14,47 @@ import '../live/voice_clip.dart';
 /// phone only.
 typedef Take = ({String play});
 
+/// Listens for the end of a take: a pause after the learner spoke, or a long
+/// wait with nothing heard. Fed the mic's pieces as they come.
+class TakeEar {
+  /// A pause this long after the learner spoke ends their take.
+  static const pause = Duration(milliseconds: 1200);
+
+  /// The longest take, and how long the orb waits for a first sound.
+  static const longest = Duration(seconds: 15);
+  static const waitsFor = Duration(seconds: 8);
+
+  /// Mic loudness (RMS) from which it counts as speech.
+  static const speech = 0.035;
+
+  Duration _quiet = Duration.zero,
+      _spoken = Duration.zero,
+      _heardFor = Duration.zero;
+
+  /// A new take begins.
+  void reset() => _quiet = _spoken = _heardFor = Duration.zero;
+
+  /// Whether the learner said something in this take.
+  bool get heard => _spoken > const Duration(milliseconds: 250);
+
+  /// The next piece of the mic; true: the take is over.
+  bool hear(MicChunk chunk) {
+    _heardFor += chunk.length;
+    if (chunk.rms >= speech) {
+      _spoken += chunk.length;
+      _quiet = Duration.zero;
+    } else {
+      _quiet += chunk.length;
+    }
+    final nothing = _spoken == Duration.zero && _heardFor >= waitsFor;
+    return (heard && _quiet >= pause) || nothing;
+  }
+
+  /// How far the orb follows this piece (0–1).
+  static double levelOf(MicChunk chunk) =>
+      ((chunk.rms - 0.01) * 8).clamp(0.0, 1.0);
+}
+
 /// The learner's takes in Probe (the course, phase 3): each line they say,
 /// recorded on the phone so they can hear it beside the model. A take never
 /// leaves the phone and is deleted when the scene ends ([discard]).

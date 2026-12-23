@@ -27,6 +27,7 @@ class RecapCard extends StatelessWidget {
     required this.onDone,
     required this.onClose,
     this.maxHeight = double.infinity,
+    this.onSayAgain,
   });
 
   /// "Sprechzeit · Beim Bäcker".
@@ -39,6 +40,13 @@ class RecapCard extends StatelessWidget {
 
   /// Stays on the tutor page.
   final VoidCallback onClose;
+
+  /// The conversation's sentences are ready to be said again
+  /// (`SayAgainScreen`): then that is the main way on, and [done] stands
+  /// quietly beside it. Null: there are none (yet).
+  final VoidCallback? onSayAgain;
+
+  static const sayAgain = 'Noch einmal sagen';
 
   /// A [body] that would make it taller scrolls.
   final double maxHeight;
@@ -60,12 +68,27 @@ class RecapCard extends StatelessWidget {
       ],
     ),
     body: body,
-    actions: Semantics(
-      attributedLabel: german(done),
-      excludeSemantics: true,
-      button: true,
-      child: ContinueButton(text: done, onPressed: onDone),
-    ),
+    actions: switch (onSayAgain) {
+      null => _main(done, onDone),
+      // (Under each other where the two don't fit in one row.)
+      final again => OverflowBar(
+        alignment: MainAxisAlignment.end,
+        overflowAlignment: OverflowBarAlignment.end,
+        spacing: Space.xs,
+        overflowSpacing: Space.xs,
+        children: [
+          TextButton(onPressed: onDone, child: GermanText(done)),
+          _main(sayAgain, again),
+        ],
+      ),
+    },
+  );
+
+  static Widget _main(String text, VoidCallback onPressed) => Semantics(
+    attributedLabel: german(text),
+    excludeSemantics: true,
+    button: true,
+    child: ContinueButton(text: text, onPressed: onPressed),
   );
 }
 

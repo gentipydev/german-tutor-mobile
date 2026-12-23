@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:german_tutor_mobile/course/say_again.dart';
 import 'package:german_tutor_mobile/course/sprechzeit.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/live/gpt_live_client.dart';
@@ -71,6 +74,12 @@ void main() {
     Size size = const Size(402, 874),
     double textScale = 1,
     bool Function(String id)? onOpen,
+    Future<SayAgainRound?> Function(
+      String id, {
+      required bool Function() wanted,
+    })?
+    sayAgain,
+    bool Function(SayAgainRound round)? onSayAgain,
   }) async {
     final page = await openTutorPage(
       tester,
@@ -80,6 +89,8 @@ void main() {
       textScale: textScale,
       onConversation: read,
       onOpenConversation: onOpen ?? (_) => true,
+      sayAgain: sayAgain,
+      onSayAgain: onSayAgain,
     );
     page.session.limits = LiveLimits(
       sessionId: 'c1',
@@ -351,6 +362,95 @@ void main() {
     final figure = tester.getRect(find.byType(TutorCharacter));
     final chin = figure.top + TutorPlacement.faceIn(figure.size).bottom;
     expect(tester.getRect(card).top, greaterThan(chin));
+  });
+
+  const round = SayAgainRound(
+    talk: 'c1',
+    sentences: [RoundSentence(ord: 0, sentence: 'Heute gehe ich ins Kino.')],
+  );
+  final again = find.text(RecapCard.sayAgain);
+
+  testWidgets('"Noch einmal sagen" joins the card once the sentences are '
+      'ready, and leads to them', (tester) async {
+    answers = [_talk(ReviewStatus.reviewing), _talk(ReviewStatus.done)];
+    final looked = <String>[], opened = <SayAgainRound>[];
+    final reading = Completer<SayAgainRound?>();
+    await talked(
+      tester,
+      sayAgain: (id, {required wanted}) {
+        looked.add(id);
+        return reading.future;
+      },
+      onSayAgain: (round) {
+        opened.add(round);
+        return true;
+      },
+    );
+    await frames(tester, 1200);
+    expect(looked, isEmpty); // the review isn't written yet
+    await frames(tester, 2500);
+    expect(looked, ['c1']);
+    expect(again, findsNothing);
+    reading.complete(round);
+    await frames(tester, 300);
+    expect(again.hitTestable(), findsOneWidget);
+    expect(find.text(TalkRecap.more).hitTestable(), findsOneWidget);
+    await tester.tap(again);
+    await frames(tester, 2000);
+    expect(opened, [round]);
+  });
+
+  testWidgets('no sentences: the card is as before', (tester) async {
+    answers = [_talk(ReviewStatus.done)];
+    await talked(
+      tester,
+      sayAgain: (id, {required wanted}) async => null,
+      onSayAgain: (_) => true,
+    );
+    await frames(tester, 2000);
+    expect(again, findsNothing);
+    expect(find.text(TalkRecap.more), findsOneWidget);
+  });
+
+  testWidgets('the card is closed first: nobody waits for them any more', (
+    tester,
+  ) async {
+    answers = [_talk(ReviewStatus.done)];
+    final reading = Completer<SayAgainRound?>();
+    late bool Function() still;
+    await talked(
+      tester,
+      sayAgain: (id, {required wanted}) {
+        still = wanted;
+        return reading.future;
+      },
+      onSayAgain: (_) => true,
+    );
+    await frames(tester, 1500);
+    expect(still(), isTrue);
+    await tester.tap(find.byTooltip('Schließen'));
+    await frames(tester, 300);
+    expect(still(), isFalse);
+    reading.complete(round);
+    await frames(tester, 500);
+    expect(card, findsNothing);
+  });
+
+  testWidgets('a small phone, large text: both buttons are in reach', (
+    tester,
+  ) async {
+    answers = [_talk(ReviewStatus.done)];
+    await talked(
+      tester,
+      size: const Size(375, 667),
+      textScale: 1.6,
+      sayAgain: (id, {required wanted}) async => round,
+      onSayAgain: (_) => true,
+    );
+    await frames(tester, 1500);
+    expect(tester.takeException(), isNull);
+    expect(again.hitTestable(), findsOneWidget);
+    expect(find.text(TalkRecap.more).hitTestable(), findsOneWidget);
   });
 
   test('one of each rule, the most frequent first', () {
