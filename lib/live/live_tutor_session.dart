@@ -217,6 +217,17 @@ class LiveTutorSession extends ChangeNotifier {
   Stream<LiveWord> get words => _words.stream;
   final _words = StreamController<LiveWord>.broadcast();
 
+  /// What features have of their own in a call ([LiveOwn]), for the page that
+  /// shows it. One may still come while the call ends.
+  Stream<LiveOwn> get own => _own.stream;
+  final _own = StreamController<LiveOwn>.broadcast();
+
+  /// Tells the backend something of a feature's (`call.help`), while a call
+  /// runs; nothing without one. On the way back to a call that lost its
+  /// connection it is lost.
+  void sendOwn(String type, [Map<String, Object?> data = const {}]) =>
+      _client?.sendOwn(type, data);
+
   /// The backend is ending the call ([LiveCallEnd]): the learner's sound
   /// isn't sent any more, and what the tutor still says plays to its end.
   bool _ending = false;
@@ -769,6 +780,8 @@ class LiveTutorSession extends ChangeNotifier {
         debugPrint('LiveTutorSession: the backend says: $code: $message');
       case LiveWord():
         _words.add(e);
+      case LiveOwn():
+        _own.add(e);
       case LiveLimits():
         limits = e;
         _callClock
@@ -1234,6 +1247,7 @@ class LiveTutorSession extends ChangeNotifier {
     _disposed = true;
     ScreenAwake.release(this);
     _words.close();
+    _own.close();
     _teardown().whenComplete(() {
       _recorderMade?.dispose();
       glow.dispose();

@@ -116,6 +116,20 @@ class LiveWord extends LiveEvent {
   String get full => article == null ? lemma : '$article $lemma';
 }
 
+/// Any other event of the backend's own (`tutor.…`, `exam.…`, `call.…`): a
+/// feature's, by its [type] and with what it says ([data], unchecked: whoever
+/// takes it reads it with care). One may still come after hanging up.
+class LiveOwn extends LiveEvent {
+  const LiveOwn(this.type, this.data);
+  final String type;
+  final Map<String, dynamic> data;
+
+  static bool names(String type) =>
+      type.startsWith('tutor.') ||
+      type.startsWith('exam.') ||
+      type.startsWith('call.');
+}
+
 /// `session.closed`, or the socket went away.
 class LiveClosed extends LiveEvent {
   const LiveClosed(this.reason);
@@ -366,6 +380,14 @@ class GptLiveClient {
   /// nothing the app sends steers the conversation.
   void interrupt() => _send({'type': 'call.interrupt'});
 
+  /// One of the app's own events for the backend (`call.help`), with ids,
+  /// numbers and yes or no in [data]. The backend passes none on to the tutor:
+  /// it decides itself what he is told ([interrupt]).
+  void sendOwn(String type, [Map<String, Object?> data = const {}]) {
+    assert(LiveOwn.names(type), type);
+    _send({...data, 'type': type});
+  }
+
   Future<void> close() async {
     _alive?.cancel();
     final socket = _socket;
@@ -517,6 +539,9 @@ class GptLiveClient {
             LiveAllowance.fromJson(e['allowance']),
           ),
         );
+      // (The backend's `tutor.correction` too: nothing here takes it.)
+      case final own when LiveOwn.names(own):
+        _tell(LiveOwn(own, e));
       default:
         if (kDebugMode) debugPrint('GPT-Live: $type');
     }
