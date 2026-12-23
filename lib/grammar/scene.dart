@@ -84,6 +84,10 @@ enum RuleSign {
   }
 }
 
+/// How a line ends at the word it leads to: in an arrow for an accusative, in
+/// a point for a dative, in nothing where no case is meant (2026-12-23).
+enum LineEnd { none, point, arrow }
+
 /// A word a sign is about.
 @immutable
 class ShownWord {

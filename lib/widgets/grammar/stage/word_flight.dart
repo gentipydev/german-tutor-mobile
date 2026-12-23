@@ -272,7 +272,6 @@ class FlightPlan {
 
   /// Of [ids], as they stand in the new sentence, the heaviest run that keeps
   /// its order from the old one ([placeOf]).
-  @visibleForTesting
   static Set<String> heaviestRun(
     List<String> ids, {
     required int Function(String id) placeOf,

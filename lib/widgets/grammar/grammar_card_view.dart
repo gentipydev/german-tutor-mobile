@@ -8,6 +8,7 @@ import '../../grammar/practice.dart';
 import '../../grammar/rule_ask.dart';
 import '../../grammar/rule_practice.dart';
 import '../../grammar/rule_task.dart';
+import '../../grammar/scene.dart';
 import '../../pieces/piece_views.dart';
 import '../../review/review_scheduler.dart' show Recall;
 import '../../theme/app_tokens.dart';
@@ -26,6 +27,8 @@ import '../topics/topic_parts.dart';
 import 'answer_parts.dart';
 import 'grammar_example_view.dart';
 import 'practice_ring.dart';
+import 'showcase_foot.dart';
+import 'stage/rule_scene_view.dart' show ShowcaseController;
 import 'task_views.dart';
 
 enum _Phase { rule, exercises, done }
@@ -43,20 +46,24 @@ class _Asked {
 }
 
 /// A grammar card (the course, phase 4; the stage and the rounds since
-/// 2026-12-21): the rule as a sentence to play with, the rule in words, and
-/// something from the learner's own conversations when they have it ("Aus
-/// deinen Gesprächen"). Then "Üben": a round of six exercises at their level,
-/// drawn anew each time ([PracticeRound]), one at a time in the training's
-/// own views, each showing its rule once it's answered. At the end a quiet
-/// "Geübt" in the ring of how much of the rule is practised. No score: the
-/// exercises count for the card alone.
+/// 2026-12-21): the rule as a sentence to press, one key for each of its
+/// states (`RuleSceneView`). The rule in words is one tap away ("Regel
+/// lesen"), with something from the learner's own conversations when they have
+/// it ("Aus deinen Gesprächen").
+///
+/// Then "Üben": a round of six exercises at their level, drawn anew each time
+/// ([PracticeRound]), one at a time in the training's own views, each showing
+/// its rule once it's answered. It works from the start, and fills with the
+/// accent once every key was pressed. At the end a quiet "Geübt" in the ring
+/// of how much of the rule is practised. No score: the exercises count for the
+/// card alone.
 ///
 /// At A0 to A2 a rule that goes well is asked in harder and harder ways
 /// ([RuleStage]): picked, built, written, said aloud; the end of a round says
 /// what comes next time.
 ///
-/// A card from a set without scene or practice (an older backend's) shows its
-/// two examples, and asks its three or four exercises.
+/// A card from a set without scene or practice (an older backend's) shows the
+/// rule in words and its two examples, and asks its three or four exercises.
 ///
 /// Fill the page with it: a unit's Grammatik station, or the Grammatik
 /// page. [cues] says when it is shown and how to go on from it.
@@ -93,6 +100,8 @@ class GrammarCardView extends StatefulWidget {
   final String doneText;
 
   static const practise = 'Üben';
+  static const read = 'Regel lesen';
+  static const readEn = 'Read the rule';
   static const practised = 'Geübt';
   static const own = 'Aus deinen Gesprächen';
   static const ownEn = 'From your conversations';
@@ -156,6 +165,9 @@ class _GrammarCardViewState extends State<GrammarCardView>
   late final double _opened = _share;
   double _before = 0;
 
+  /// What the showcase has shown.
+  final _showcase = ShowcaseController();
+
   @override
   void initState() {
     super.initState();
@@ -181,6 +193,7 @@ class _GrammarCardViewState extends State<GrammarCardView>
   @override
   void dispose() {
     widget.cues.back?.remove(_back);
+    _showcase.dispose();
     _in.dispose();
     _check.dispose();
     super.dispose();
@@ -204,7 +217,13 @@ class _GrammarCardViewState extends State<GrammarCardView>
     return true;
   }
 
-  void _practise() => setState(() {
+  void _practise() {
+    _showcase.leave();
+    setState(_draw);
+  }
+
+  /// A new round.
+  void _draw() {
     _phase = _Phase.exercises;
     _at = 0;
     _go++;
@@ -235,7 +254,7 @@ class _GrammarCardViewState extends State<GrammarCardView>
                 mark: ask.item.mark,
               ),
           ];
-  });
+  }
 
   /// How the rule is asked now.
   RuleStage get _stage =>
@@ -302,33 +321,130 @@ class _GrammarCardViewState extends State<GrammarCardView>
 
   // ---- The rule --------------------------------------------------------------------
 
-  Widget _rule(BuildContext context) {
-    final card = widget.card;
-    final own = widget.learner?.ownExample(card.key);
-    Widget rise(int i, Widget child) =>
-        RiseIn(progress: _in, index: i, count: 5, child: child);
+  Widget _rule(BuildContext context) => switch (widget.card.scene) {
+    final scene? => _showcasePage(context, scene),
+    null => _plainRule(context),
+  };
+
+  Widget _rise(int i, Widget child) =>
+      RiseIn(progress: _in, index: i, count: 5, child: child);
+
+  /// Its title, and the ring of what is practised. (No English under it: that
+  /// is behind the page's "EN".)
+  Widget _heading(BuildContext context, {required bool help}) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Expanded(
+        child: StepHeading(widget.card.titleDe, english: 'Grammar', help: help),
+      ),
+      if (_opened > 0)
+        Padding(
+          padding: const EdgeInsets.only(right: Space.lg),
+          child: widget.card.practice.isEmpty
+              ? PractisedMark(help: widget.help)
+              : PracticeRing(share: _opened),
+        ),
+    ],
+  );
+
+  /// The rule to press: the sentence and its keys have the page, and its foot
+  /// stands under the thumb.
+  Widget _showcasePage(BuildContext context, RuleScene scene) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _heading(context, help: false),
+      Expanded(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+          child: _rise(
+            0,
+            PieceViews.part(
+              'grammar.scene',
+              scene,
+              PartScene(
+                rule: widget.card.key,
+                help: widget.help,
+                play: _begun,
+                delay: RiseIn.total(1),
+                // (Back from a round, too: it has been pressed.)
+                filled: _opened > 0 || _go > 0,
+                showcase: _showcase,
+              ),
+            ),
+          ),
+        ),
+      ),
+      _rise(
+        1,
+        ListenableBuilder(
+          listenable: _showcase,
+          builder: (context, _) => ShowcaseFoot(
+            filled: _opened > 0 || _go > 0 || _showcase.allSeen,
+            help: widget.help,
+            onPractise: _practise,
+            onRead: () => _read(context),
+          ),
+        ),
+      ),
+    ],
+  );
+
+  /// The rule in words, on a card from below.
+  void _read(BuildContext context) {
+    final own = widget.learner?.ownExample(widget.card.key);
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (context) => SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(
+              Space.lg,
+              Space.xs,
+              Space.lg,
+              Space.lg,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _words(context),
+                if (own != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: Space.md),
+                    child: _own(context, own),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Something the learner said themselves, and how it is right.
+  Widget _own(BuildContext context, OwnExample own) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      SectionHeading(
+        GrammarCardView.own,
+        help: widget.help ? GrammarCardView.ownEn : null,
+      ),
+      SaidAndCorrect(
+        said: own.said,
+        correct: own.correct,
+        ink: context.colors.onSurfaceVariant,
+      ),
+    ],
+  );
+
+  /// A card without a scene: the rule in words, and its examples.
+  Widget _plainRule(BuildContext context) {
+    final own = widget.learner?.ownExample(widget.card.key);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: StepHeading(
-                card.titleDe,
-                english: 'Grammar',
-                help: widget.help,
-              ),
-            ),
-            if (_opened > 0)
-              Padding(
-                padding: const EdgeInsets.only(right: Space.lg),
-                child: card.practice.isEmpty
-                    ? PractisedMark(help: widget.help)
-                    : PracticeRing(share: _opened),
-              ),
-          ],
-        ),
+        _heading(context, help: widget.help),
         Expanded(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(
@@ -340,48 +456,15 @@ class _GrammarCardViewState extends State<GrammarCardView>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // The sentence first: it shows what the words then say.
-                if (card.scene case final scene?) ...[
-                  rise(
-                    0,
-                    PieceViews.part(
-                      'grammar.scene',
-                      scene,
-                      PartScene(
-                        help: widget.help,
-                        play: _begun,
-                        delay: RiseIn.total(3),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: Space.md),
-                  rise(1, _words(context)),
-                ] else ...[
-                  rise(0, _words(context)),
-                  const SizedBox(height: Space.md),
-                  ..._examples(rise),
-                ],
+                _rise(0, _words(context)),
+                const SizedBox(height: Space.md),
+                ..._examples(_rise),
                 if (own != null)
-                  rise(
+                  _rise(
                     3,
                     Padding(
-                      padding: EdgeInsets.only(
-                        top: card.scene == null ? Space.xs : Space.md,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SectionHeading(
-                            GrammarCardView.own,
-                            help: widget.help ? GrammarCardView.ownEn : null,
-                          ),
-                          SaidAndCorrect(
-                            said: own.said,
-                            correct: own.correct,
-                            ink: context.colors.onSurfaceVariant,
-                          ),
-                        ],
-                      ),
+                      padding: const EdgeInsets.only(top: Space.xs),
+                      child: _own(context, own),
                     ),
                   ),
               ],
@@ -391,7 +474,7 @@ class _GrammarCardViewState extends State<GrammarCardView>
         Padding(
           padding: const EdgeInsets.only(bottom: Space.md, top: Space.xs),
           child: Center(
-            child: rise(
+            child: _rise(
               4,
               ContinueButton(
                 onPressed: _practise,

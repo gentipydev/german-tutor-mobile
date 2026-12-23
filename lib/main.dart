@@ -12,12 +12,14 @@ import 'course/unit_clips.dart';
 import 'course/unit_sound.dart';
 import 'data/api_client.dart';
 import 'data/app_data.dart';
+import 'licenses.dart';
 import 'theme/app_theme.dart';
 import 'theme/theme_mode_scope.dart';
 import 'tutors/tutor_choice.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  addLicenses();
   await RiveNative.init();
   await Env.load();
   // One connection pool for every call to the backend.

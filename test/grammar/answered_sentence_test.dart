@@ -159,7 +159,7 @@ void main() {
     // The line: from under "mit" to under "em" in its card.
     final line = painter.pose.lines.single;
     expect(line.drawn, 1);
-    expect(line.points, isTrue);
+    expect(line.end, LineEnd.point);
     final metric = line.path.computeMetrics().single;
     final from = metric.getTangentForOffset(0)!.position + at.topLeft;
     final to = metric.getTangentForOffset(metric.length)!.position + at.topLeft;

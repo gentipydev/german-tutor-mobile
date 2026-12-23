@@ -282,6 +282,77 @@ class SettingRow extends StatelessWidget {
   }
 }
 
+/// A row of the settings that leads to a page of its own: its name, with its
+/// English for A0–A1, and a chevron that points there.
+class SettingLink extends StatelessWidget {
+  const SettingLink({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.help,
+  });
+
+  /// Its name, in German.
+  final String label;
+
+  /// [label] in English, for A0–A1; null: none.
+  final String? help;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    button: true,
+    onTap: onTap,
+    attributedLabel: switch (help) {
+      final help? => german(label) + english(', $help'),
+      null => german(label),
+    },
+    excludeSemantics: true,
+    child: _Pressable(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(
+          SettingRow.inset,
+          SettingRow._padV,
+          Space.sm + 4,
+          SettingRow._padV,
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minHeight: SettingRow.minHeight - 2 * SettingRow._padV,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      label,
+                      style: context.text.bodyMedium?.copyWith(
+                        color: context.colors.onSurface,
+                      ),
+                    ),
+                    if (help case final help?) HelpLine(help),
+                  ],
+                ),
+              ),
+              const SizedBox(width: Space.sm),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 22,
+                color: context.colors.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 /// One of a setting's choices, in its open row, on a line of its own: its
 /// words (German, or a language's name in itself, read in its own voice)
 /// with their English under them for A0–A1. The one picked has a check

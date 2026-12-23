@@ -368,7 +368,7 @@ void main() {
         half,
         inExclusiveRange(from < to ? from : to, from < to ? to : from),
       );
-      expect(way.poseAt(1).lines.single.points, isFalse);
+      expect(way.poseAt(1).lines.single.end, LineEnd.none);
     });
 
     test('the sign comes once the words stand: word, line, word', () {
@@ -377,7 +377,7 @@ void main() {
       expect(early.lines, isEmpty);
       final late = way.poseAt(1);
       expect(late.lines.single.drawn, 1);
-      expect(late.lines.single.points, isTrue);
+      expect(late.lines.single.end, LineEnd.point);
       expect(late.marks, hasLength(2));
       // The word that decides is marked softer than what it decides.
       expect(late.marks.first.strength, lessThan(late.marks.last.strength));

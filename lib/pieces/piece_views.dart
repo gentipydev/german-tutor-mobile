@@ -95,6 +95,9 @@ class PartScene {
     required this.help,
     this.play = true,
     this.delay = Duration.zero,
+    this.rule,
+    this.filled = false,
+    this.showcase,
   });
 
   /// English help lines (A0 and A1).
@@ -105,6 +108,15 @@ class PartScene {
 
   /// How long after [play] it starts (an example waits for the one before).
   final Duration delay;
+
+  /// The card's key; null: a part shown by itself.
+  final String? rule;
+
+  /// The learner has practised the card: its scene has been played with.
+  final bool filled;
+
+  /// How the card knows what its scene has shown.
+  final ShowcaseController? showcase;
 }
 
 typedef PartBuilder = Widget Function(Object part, PartScene scene);
@@ -228,9 +240,12 @@ abstract final class PieceViews {
     ),
     'grammar.scene@1': (part, s) => RuleSceneView(
       scene: part as RuleScene,
+      rule: s.rule,
       help: s.help,
       play: s.play,
       delay: s.delay,
+      filled: s.filled,
+      controller: s.showcase,
     ),
   });
 
