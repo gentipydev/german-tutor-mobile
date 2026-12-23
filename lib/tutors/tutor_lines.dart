@@ -124,10 +124,16 @@ class OnboardingScript {
     required this.goalsReplies,
     required this.closing,
     required this.levelClosings,
+    this.native = OnboardingLine.native,
+    this.exam = OnboardingLine.exam,
+    this.examDate = OnboardingLine.examDate,
   });
 
   /// The questions.
   final OnboardingLine bridge, level, goals, style;
+
+  /// The questions that may have no recording ([OnboardingLine.voiced]).
+  final OnboardingLine native, exam, examDate;
 
   /// What they say to each level, and to the goals at each level.
   final Map<CefrLevel, OnboardingLine> levelReplies, goalsReplies;
@@ -146,15 +152,18 @@ class OnboardingScript {
     ...closings,
   ];
 
-  /// Every line, in the order they may be needed: the order they're loaded
-  /// in.
+  /// Every line with a recording, in the order they may be needed: the order
+  /// they're loaded in.
   List<OnboardingLine> get all => [
     bridge,
     level,
     ...levelReplies.values,
     ...levelClosings.values,
+    if (native.voiced) native,
     goals,
     ...{...goalsReplies.values},
+    if (exam.voiced) exam,
+    if (examDate.voiced) examDate,
     style,
     closing,
   ];

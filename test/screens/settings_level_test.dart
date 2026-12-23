@@ -197,7 +197,7 @@ void main() {
         )
         .map((r) => r.label)
         .toList();
-    expect(rows, [_label, 'Pro Tag']);
+    expect(rows, [_label, 'Prüfung', 'Pro Tag']);
     expect(
       tester.getRect(_row(_label)).bottom,
       lessThanOrEqualTo(tester.getRect(_row('Pro Tag')).top),
