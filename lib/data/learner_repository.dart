@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../course/allowance.dart';
 import '../course/course_switches.dart';
 import '../course/minutes_marks.dart';
+import '../course/tutor_calls.dart';
 import '../learner/learner_patch.dart';
 import 'api_client.dart';
 import 'app_data.dart';
@@ -36,6 +37,7 @@ class LearnerRepository {
   static const bootstrapKey = 'bootstrap';
   static const allowanceKey = 'allowance';
   static const minutesKey = 'minutes.local';
+  static const callKey = 'call.local';
   static const mePath = '/v1/me';
   static const bootstrapPath = '/v1/bootstrap';
   static const allowancePath = '/v1/me/allowance';
@@ -120,6 +122,9 @@ class LearnerRepository {
   /// kept with their other documents, never sent.
   MinutesMarks minutesMarks(String user) =>
       _KeptMinutes(() => _data.docsFor(user));
+
+  /// The call [user] agreed on with their tutor: kept the same way.
+  CallMarks callMarks(String user) => _KeptCall(() => _data.docsFor(user));
 
   /// Asks the backend what is left (after a call); the allowance
   /// as the phone then has it. Never throws: the phone's copy stays.
@@ -268,6 +273,22 @@ class LearnerRepository {
   void _changed() {
     if (!_changes.isClosed) _changes.add(null);
   }
+}
+
+/// [CallMarks] in the learner's own documents ([LearnerRepository.callKey]).
+class _KeptCall implements CallMarks {
+  _KeptCall(this._docs);
+
+  final DocStore? Function() _docs;
+
+  @override
+  AgreedCall? get agreed => AgreedCall.fromJson(
+    _docs()?.peek(LearnerRepository.callKey)?.json['call'],
+  );
+
+  @override
+  Future<void> setAgreed(AgreedCall? call) async =>
+      _docs()?.write(LearnerRepository.callKey, {'call': call?.toJson()});
 }
 
 /// [MinutesMarks] in the learner's own documents ([LearnerRepository.minutesKey]).

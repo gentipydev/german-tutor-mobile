@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import '../course/allowance.dart';
 import '../course/minutes_reminder.dart';
+import '../course/tutor_calls.dart';
 import '../cheatsheet/cheat_sheet_setup.dart';
 import '../learner/learner_profile.dart';
 import '../settings/learner_settings.dart';
@@ -76,6 +77,7 @@ class SettingsScreen extends StatefulWidget {
     this.cheatSheet,
     this.cheatSheetSource,
     this.reminder,
+    this.calls,
   });
 
   final TutorPresence presence;
@@ -96,6 +98,10 @@ class SettingsScreen extends StatefulWidget {
   /// ("Erinnerung"); on asks the phone first. On the device. Null: no row
   /// (calls without limits).
   final ReminderDesk? reminder;
+
+  /// The call agreed with the tutor: a row while one is still to come, where
+  /// it can be cancelled.
+  final TutorCalls? calls;
 
   /// The page has cleared itself away and handed the tutor over
   /// ([TutorPresence.handedOverMood]): back to the tutor page.
@@ -157,6 +163,10 @@ class SettingsScreen extends StatefulWidget {
   static const pickExamDate = 'Datum wählen';
   static const pickExamDateEn = 'Pick a date';
   static const cheatSheetEn = 'Cheat sheet in a conversation';
+  static const callLabel = 'Nächstes Gespräch';
+  static const callEn = 'Your next conversation';
+  static const callOff = 'Absagen';
+  static const callOffEn = 'Cancel it';
   static const reminderLabel = 'Erinnerung an deine Minuten';
   static const reminderEn = 'A reminder when your minutes are back';
   static const privacy = 'Datenschutz';
@@ -1021,6 +1031,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                 _exam(settings),
                 if (settings[Setting.exam] != null) _examDate(settings),
                 _dailyGoal(settings),
+                if (widget.calls?.pending(DateTime.now()) case final call?)
+                  _nextCall(call, help),
                 if (widget.reminder case final desk?) _reminder(desk, help),
               ],
             ),
@@ -1137,6 +1149,42 @@ class _SettingsScreenState extends State<SettingsScreen>
         ),
       ]),
     );
+  }
+
+  /// "Nächstes Gespräch · morgen um 18:00", and "Absagen".
+  SettingRow _nextCall(AgreedCall call, bool help) {
+    final now = DateTime.now();
+    final when = CallWords.when(call.at, now);
+    final whenEn = help ? CallWords.whenEn(call.at, now) : null;
+    return _row(
+      'call',
+      label: SettingsScreen.callLabel,
+      help: help ? SettingsScreen.callEn : null,
+      value: when,
+      valueHelp: whenEn,
+      choices: _options([
+        SettingOption(
+          text: when,
+          hint: whenEn,
+          selected: true,
+          onPressed: () => _closeSoon('call'),
+        ),
+        SettingOption(
+          text: SettingsScreen.callOff,
+          hint: help ? SettingsScreen.callOffEn : null,
+          selected: false,
+          onPressed: () => unawaited(_cancelCall()),
+        ),
+      ]),
+    );
+  }
+
+  Future<void> _cancelCall() async {
+    if (_busy) return;
+    await widget.calls?.cancel();
+    if (!mounted) return;
+    setState(() {}); // the row goes
+    _nod();
   }
 
   /// "Erinnerung an deine Minuten": on or off. On asks the phone whether

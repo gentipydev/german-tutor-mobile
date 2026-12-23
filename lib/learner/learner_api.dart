@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import '../auth/auth_service.dart';
 import '../course/allowance.dart';
 import '../course/minutes_marks.dart';
+import '../course/tutor_calls.dart';
 import '../course/course_switches.dart';
 import '../data/api_client.dart';
 import '../data/learner_repository.dart';
@@ -244,6 +245,16 @@ class LearnerApi implements SettingsSource, KeptSettings {
   }
 
   final _memoryMarks = <String, MinutesMarks>{};
+
+  /// Where the phone keeps the call agreed with the tutor; null while no one
+  /// is signed in.
+  CallMarks? get callMarks {
+    final user = _user;
+    if (user == null) return null;
+    return data?.callMarks(user) ?? (_memoryCalls[user] ??= MemoryCallMarks());
+  }
+
+  final _memoryCalls = <String, CallMarks>{};
 
   /// Asks the backend what is left (after each call); never throws.
   Future<LiveAllowance?> refreshAllowance() async {

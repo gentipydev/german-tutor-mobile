@@ -341,6 +341,7 @@ class _Run {
   final listener = _Listener();
   final talks = <_Talk>[];
   final reminders = _Reminders();
+  final callAlerts = MemoryCallAlerts();
 
   /// What was asked about sentences to say again.
   final sayAgain = <String>[];
@@ -372,13 +373,14 @@ Future<_Run> _start(
   Map<String, String> levels = const {},
   Set<String> offered = const {},
   bool backendDown = false,
+  bool byCall = false,
   AppData Function(_Auth auth)? data,
 }) async {
   tester.view.physicalSize = const Size(440, 956) * 3;
   tester.view.devicePixelRatio = 3;
   tester.view.padding = const FakeViewPadding(top: 62 * 3, bottom: 34 * 3);
   addTearDown(tester.view.reset);
-  final run = _Run(_Auth(signedIn: signedIn));
+  final run = _Run(_Auth(signedIn: signedIn))..callAlerts.opened = byCall;
   // With the phone's data, the gate's own profile, notebook and topics.
   final appData = data?.call(run.auth);
   await tester.pumpWidget(
@@ -457,6 +459,7 @@ Future<_Run> _start(
           mic: run.mic,
           micListener: () => run.listener,
           reminders: run.reminders,
+          callAlerts: run.callAlerts,
           cheatSheetStore: run.phone,
           tutorSession: (lipSync, director) {
             final talk = _Talk(lipSync, director);
@@ -563,6 +566,58 @@ Future<void> _signOut(WidgetTester tester, {bool open = true}) async {
 }
 
 void main() {
+  group('the agreed call\'s notification', () {
+    testWidgets('opened the app: the conversation starts by itself', (
+      tester,
+    ) async {
+      final run = await _start(tester, signedIn: 'mia', byCall: true);
+      run.mic.now = MicPermission.granted;
+      await _launch(tester);
+      await _frames(tester, 1500);
+      expect(run.talks.last.starts, 1);
+    });
+
+    testWidgets('tapped with the notebook open: the tutor page comes and '
+        'starts it', (tester) async {
+      final run = await _start(tester, signedIn: 'mia');
+      run.mic.now = MicPermission.granted;
+      await _launch(tester);
+      await _fromMenu(tester, 'Notizbuch');
+      await _frames(tester, 1500);
+      expect(find.byType(NotebookScreen), findsOneWidget);
+      run.callAlerts.tapped.add(null);
+      await _frames(tester, 3000);
+      expect(find.byType(NotebookScreen), findsNothing);
+      expect(run.talks.last.starts, 1);
+    });
+
+    testWidgets('tapped with the sentences to say again open: they go, and it '
+        'starts', (tester) async {
+      useSound(sound: FakeUnitSound(canSay: true));
+      final run = await _start(tester, signedIn: 'mia');
+      run.mic.now = MicPermission.granted;
+      await _launch(tester);
+      run.talks.single.talked('talk-mia');
+      await _frames(tester, 1500);
+      await tester.tap(find.text(RecapCard.sayAgain));
+      await _frames(tester, 2000);
+      expect(find.byType(SayAgainScreen), findsOneWidget);
+      run.callAlerts.tapped.add(null);
+      await _frames(tester, 3000);
+      expect(find.byType(SayAgainScreen), findsNothing);
+      expect(run.talks.last.starts, 1);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('nobody signed in: nothing', (tester) async {
+      final run = await _start(tester, byCall: true);
+      await _launch(tester);
+      run.callAlerts.tapped.add(null);
+      await _frames(tester, 500);
+      expect(run.talks, isEmpty);
+    });
+  });
+
   setUp(() {
     dotenv.loadFromString(envString: 'ONBOARDING_ALWAYS=false');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger

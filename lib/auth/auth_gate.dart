@@ -10,6 +10,7 @@ import 'package:sensors_plus/sensors_plus.dart' show AccelerometerEvent;
 import '../course/allowance.dart';
 import '../course/minutes_marks.dart';
 import '../course/minutes_reminder.dart';
+import '../course/tutor_calls.dart';
 import '../course/probe.dart';
 import '../course/probe_audio.dart';
 import '../course/say_again.dart';
@@ -252,6 +253,7 @@ class GateHooks {
     this.today = const RulesToday(),
     this.courseStateFor,
     this.reminders,
+    this.callAlerts,
     this.sayAgainFor,
   });
 
@@ -303,6 +305,9 @@ class GateHooks {
   /// Where the reminder that the minutes are back is set (tests: a
   /// stand-in); null: the phone's notifications.
   final Reminders? reminders;
+
+  /// The same for the call agreed with the tutor.
+  final CallAlerts? callAlerts;
 
   /// The sentences to say again after a call (tests); null: the backend's.
   final SayAgainSource Function(String ownerId)? sayAgainFor;
@@ -441,6 +446,11 @@ class _AuthGateState extends State<AuthGate> {
   /// Themen), until a conversation has started with it.
   String? _callTopic;
 
+  /// The agreed call's notification was tapped: the tutor page starts the
+  /// conversation, once it shows ([_answerTutor]).
+  Object? _tutorCall;
+  StreamSubscription<void>? _callTaps;
+
   /// That conversation is the topic's Sprechzeit (the course): a role play
   /// with one goal and a time limit.
   bool _callMission = false;
@@ -492,6 +502,12 @@ class _AuthGateState extends State<AuthGate> {
       }
     });
     _learnerChanges = _learners.changes.listen((_) => _learnerChanged());
+    _callTaps = _callAlerts.taps.listen((_) => _answerTutor());
+    unawaited(
+      _callAlerts.openedBy().then((opened) {
+        if (opened) _answerTutor();
+      }),
+    );
     if (_auth.session case final session?) {
       _claim(session.user.id);
     }
@@ -978,6 +994,44 @@ class _AuthGateState extends State<AuthGate> {
     ),
     _ => null,
   };
+
+  /// The calls the learner agrees on with the tutor, one object per learner
+  /// for the app run.
+  late final CallAlerts _callAlerts =
+      widget.hooks.callAlerts ?? PhoneCallAlerts();
+  final _calls = <String, TutorCalls>{};
+  TutorCalls? _callsFor(String? user) => switch (_learners.callMarks) {
+    final marks? when user != null => _calls[user] ??= TutorCalls(
+      alerts: _callAlerts,
+      marks: marks,
+    ),
+    _ => null,
+  };
+
+  /// The agreed call's notification was tapped: whatever page the learner
+  /// had open goes, and the tutor page starts the conversation. Nothing for
+  /// someone who isn't signed in (any more).
+  void _answerTutor() {
+    if (!mounted || _leaving || _auth.session == null) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    if (_topics || _place != null) _sendKept();
+    if (_topics ||
+        _place != null ||
+        _notebook ||
+        _settings ||
+        _sayAgain != null) {
+      _nico.handedOverPlace = null;
+    }
+    setState(() {
+      _topics = _notebook = _settings = false;
+      _place = null;
+      _probe = null;
+      _sayAgain = null;
+      _callTopic = null;
+      _callMission = false;
+      _tutorCall = Object();
+    });
+  }
 
   /// The profile on the phone changed: a level set in the settings is the
   /// learner's level from now (not while onboarding's answers are still to
@@ -1554,6 +1608,8 @@ class _AuthGateState extends State<AuthGate> {
   /// of their minutes.
   Future<void> _release() async {
     unawaited(_reminders.cancel());
+    unawaited(_callAlerts.cancel());
+    _tutorCall = null;
     try {
       await widget.data?.release();
     } catch (e) {
@@ -1621,6 +1677,7 @@ class _AuthGateState extends State<AuthGate> {
   @override
   void dispose() {
     unawaited(_sessions?.cancel());
+    unawaited(_callTaps?.cancel());
     _waitTimer?.cancel();
     _learners.close();
     _notebookStore?.dispose();
@@ -1757,6 +1814,7 @@ class _AuthGateState extends State<AuthGate> {
             cheatSheet: _cheatSheetFor(_settingsStore!.ownerId),
             cheatSheetSource: const LevelCheatSheet(),
             reminder: _reminder,
+            calls: _callsFor(session?.user.id),
             onClose: _closeSettings,
             onSwitchTutor: choice == null ? null : _openChoice,
             onSignOut: _signOut,
@@ -1833,7 +1891,11 @@ class _AuthGateState extends State<AuthGate> {
           final user = session?.user.id;
           final course = _course && user != null;
           final menu =
-              course && !_menuOpened && !_startOnOpen && _callTopic == null;
+              course &&
+              !_menuOpened &&
+              !_startOnOpen &&
+              _tutorCall == null &&
+              _callTopic == null;
           page = LiveTutorScreen(
             key: ValueKey('tutor-${_tutor.id}'),
             presence: _nico,
@@ -1870,6 +1932,9 @@ class _AuthGateState extends State<AuthGate> {
             allowance: _allowance,
             minutes: user == null ? null : _minutesFor(user),
             reminder: _reminder,
+            calls: _callsFor(user),
+            tutorCall: _tutorCall,
+            onTutorCallTaken: () => _tutorCall = null,
             missionSheet: (topic) => switch (_topicsStore?.topicOf(topic)) {
               final unit? => SprechzeitOffer.sheetItems(
                 unit,
