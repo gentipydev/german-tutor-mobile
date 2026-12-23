@@ -124,6 +124,22 @@ void main() {
       },
     );
 
+    test('a word finds its drawing by its dictionary form', () {
+      expect(WordDrawings.of('Brötchen'), 'roll');
+      expect(WordDrawings.of('bezahlen'), 'pay');
+      expect(WordDrawings.of('Nachbar'), isNull);
+      // Tomorrow is no sunrise, and a menu no bank card.
+      expect(WordDrawings.of('Morgen'), 'sunrise');
+      expect(WordDrawings.of('morgen'), isNull);
+      expect(WordDrawings.of('Karte'), isNull);
+      // Every other drawing is some word's.
+      expect(
+        WordDrawings.ids.toSet().difference(WordDrawings.ofWords.toSet()),
+        {'card', 'prescription', 'counter', 'order', 'search'},
+      );
+      expect(WordDrawings.ofWords, everyElement(predicate(WordDrawings.knows)));
+    });
+
     test('a drawing the app doesn\'t know draws nothing', () {
       expect(WordDrawings.strokes('not_drawn_yet'), isNull);
       expect(WordDrawings.knows(null), isFalse);
