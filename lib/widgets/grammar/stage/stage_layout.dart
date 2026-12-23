@@ -133,31 +133,23 @@ class PlacedFrame {
 /// from the start: "Ich bin müde." is where "weil ich müde bin." will be.
 @immutable
 class StageLayout {
-  const StageLayout._(this.frames, this.size, this.pinned, this.heights);
+  const StageLayout._(this.frames, this.size, this.pinned);
 
-  /// With [apart] the first state's words stand that much further from each
-  /// other (the parts of a word too), and it holds no pin: each is a button
-  /// there. [below]: the room under each line, where it isn't the signs' to
-  /// say; [above]: some over the first one. [clauses]: a new line after a
-  /// comma.
+  /// [below]: the room under each line, where it isn't the signs' to say;
+  /// [above]: some over the first one. [clauses]: a new line after a comma.
   factory StageLayout.of(
     List<SceneFrame> frames, {
     required StageMeasure measure,
     required double maxWidth,
     String? pin,
-    double apart = 0,
     double? below,
     double above = 0,
     bool clauses = false,
   }) {
-    final under =
-        below ??
-        (apart > 0 ? underLine : underFor(frames.map((f) => f.show?.sign)));
+    final under = below ?? underFor(frames.map((f) => f.show?.sign));
     final step = measure.height + under * measure.scaler.scale(1);
-    double extra(int n) => n == 0 ? apart : 0;
     final lines = [
-      for (final (n, f) in frames.indexed)
-        _lines(f, measure, maxWidth, extra(n), clauses: clauses),
+      for (final f in frames) _lines(f, measure, maxWidth, clauses: clauses),
     ];
     final top = clauses
         ? _topLines(frames, lines)
@@ -168,7 +160,6 @@ class StageLayout {
     if (pin != null && top.every((line) => line == 0)) {
       var before = 0.0, after = 0.0, first = true;
       for (final (n, f) in frames.indexed) {
-        if (n == 0 && apart > 0) continue;
         final at = f.indexOf(pin);
         final last = lines[n].length > 1 ? lines[n][1] : f.words.length;
         if (at < 0 || at >= last) {
@@ -191,8 +182,13 @@ class StageLayout {
         final line = top[n] + row;
         final to = row + 1 < starts.length ? starts[row + 1] : f.words.length;
         var left = 0.0;
-        if (row == 0 && pinAt != null && (n > 0 || apart == 0)) {
+        if (pinAt != null) {
+          // (The lines under the pinned one begin where it does, if they can.)
           left = pinAt - _before(f, f.indexOf(pin!), measure);
+          if (row > 0) {
+            final room = maxWidth - _width(f, from, to, measure);
+            left = math.max(0, math.min(left, room));
+          }
         }
         for (var i = from; i < to; i++) {
           final w = measure.width(f.words[i].text);
@@ -205,7 +201,7 @@ class StageLayout {
           );
           left += w;
           width = math.max(width, left);
-          left += _gap(f, i, measure, extra(n));
+          left += _gap(f, i, measure);
         }
       }
       placed.add(PlacedFrame(words, f.show, whole: f.whole, pin: pin));
@@ -214,17 +210,10 @@ class StageLayout {
       List.unmodifiable(placed),
       Size(width.ceilToDouble(), (above + rows * step).ceilToDouble()),
       pinAt != null,
-      [
-        for (final (n, starts) in lines.indexed)
-          (above + (top[n] + starts.length) * step).ceilToDouble(),
-      ],
     );
   }
 
   final List<PlacedFrame> frames;
-
-  /// The height each state needs by itself.
-  final List<double> heights;
 
   /// The room every state fits in.
   final Size size;
@@ -269,15 +258,14 @@ class StageLayout {
   static List<int> _lines(
     SceneFrame frame,
     StageMeasure measure,
-    double max,
-    double extra, {
+    double max, {
     required bool clauses,
   }) {
     final starts = [0];
     var width = 0.0;
     for (final parts in frame.whole) {
-      final w = _width(frame, parts.first, parts.last + 1, measure, extra);
-      final gap = measure.space + extra;
+      final w = _width(frame, parts.first, parts.last + 1, measure);
+      final gap = measure.space;
       final clause =
           clauses &&
           parts.first > 0 &&
@@ -294,25 +282,15 @@ class StageLayout {
   }
 
   /// Between word [i] and the one after it.
-  static double _gap(
-    SceneFrame f,
-    int i,
-    StageMeasure measure, [
-    double extra = 0,
-  ]) => (f.words[i].joins ? 0 : measure.space) + extra;
+  static double _gap(SceneFrame f, int i, StageMeasure measure) =>
+      f.words[i].joins ? 0 : measure.space;
 
   /// The width of words [from] to [to] (not included), side by side.
-  static double _width(
-    SceneFrame f,
-    int from,
-    int to,
-    StageMeasure measure, [
-    double extra = 0,
-  ]) {
+  static double _width(SceneFrame f, int from, int to, StageMeasure measure) {
     var width = 0.0;
     for (var i = from; i < to; i++) {
       width += measure.width(f.words[i].text);
-      if (i + 1 < to) width += _gap(f, i, measure, extra);
+      if (i + 1 < to) width += _gap(f, i, measure);
     }
     return width;
   }

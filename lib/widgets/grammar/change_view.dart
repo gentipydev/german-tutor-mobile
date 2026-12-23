@@ -8,24 +8,24 @@ import '../../grammar/scene.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../../topics/topic_models.dart';
-import '../light.dart';
+import '../exercise/answer_pill.dart';
+import '../exercise/exercise_metrics.dart';
+import '../exercise/exercise_page.dart';
+import '../exercise/exercise_parts.dart';
 import '../placement/answer_card.dart';
-import '../speech_bubble.dart';
 import '../spoken_language.dart';
 import '../topics/step_cues.dart';
 import '../topics/topic_parts.dart';
-import 'answer_parts.dart';
-import 'stage/rule_scene_view.dart';
 import 'stage/stage_change.dart';
 import 'stage/stage_layout.dart';
 import 'stage/stage_painter.dart';
 import 'stage/word_flight.dart';
 
-/// Satz umbauen (2026-12-21): a sentence on its paper, each of its words a
-/// button, and what to make of it above. The learner taps the word that
-/// moves; the words close up into their sentence, then travel to where they
-/// stand in the new one (the stage's motion), the rule's sign comes in, and a
-/// few words under it say why.
+/// Satz umbauen (2026-12-21): a sentence on its paper, what to make of it
+/// above, and its words where the thumb is. The learner taps the word that
+/// moves; the words on the paper travel to where they stand in the new
+/// sentence (the stage's motion), the rule's sign comes in, and a few words
+/// under it say why.
 ///
 /// Right: the word turns sage, a ring of light leaves it, and the page goes
 /// on by itself once the words can have been read. Wrong: the word fades, the
@@ -47,22 +47,45 @@ class ChangeStepView extends StatefulWidget {
   /// The learner answered: right at the first tap or not.
   final ValueChanged<bool> onAnswer;
 
-  /// A word to tap: its pill reaches this far past its letters, and a finger
-  /// a little further.
-  static const pad = Offset(7, 5);
-  static const _reach = Offset(9, 11);
+  /// How its sentence is set, [size] big.
+  static TextStyle styleOf(TextTheme text, [double size = 24]) =>
+      ExerciseMetrics.givenStyle(text, size);
 
-  /// A pick is taken in for this long before the sentence moves; a wrong one
-  /// longer, so the right word can be seen.
-  static const _takeIn = Duration(milliseconds: 520);
-  static const _takeInWrong = Duration(milliseconds: 1100);
+  /// How long a pick is seen before the sentence moves, which takes [change]:
+  /// from the tap to the sign it is at most 1.6 s.
+  static Duration holdFor(Duration change) =>
+      Duration(milliseconds: (1600 - change.inMilliseconds).clamp(60, 300));
 
-  /// The words close up over this long, before they travel.
-  static const _closeUp = Duration(milliseconds: 420);
-
-  /// A little smaller than on a rule's stage: whole sentences, set apart.
-  static TextStyle styleOf(TextTheme text) =>
-      RuleSceneView.styleOf(text).copyWith(fontSize: 19);
+  /// Both its sentences on a paper with lines [width] long: as large as they
+  /// can be at two lines.
+  static ({StageMeasure measure, StageLayout layout}) layOut(
+    ChangeStep step, {
+    required TextTheme text,
+    required TextScaler scaler,
+    required double width,
+  }) {
+    final ChangeStep(:from, :to, :tap) = step;
+    late StageMeasure measure;
+    late StageLayout layout;
+    for (final size in [...ExerciseMetrics.sentence, 18.0, 16.0, 14.0, 12.0]) {
+      measure = StageMeasure(style: styleOf(text, size), scaler: scaler);
+      layout = FlightPlan.layOut(
+        [from, to],
+        measure: measure,
+        maxWidth: width,
+        head: SentencePaper.top,
+        // (The verb that stays second doesn't move: the others do.)
+        pin: from.indexOf(tap) == to.indexOf(tap) ? tap : null,
+      );
+      if (layout.size.width > width + 0.5) continue;
+      if (size <= ExerciseMetrics.sentence.last) break;
+      final lines = layout.frames
+          .map((f) => f.words.last.line + 1)
+          .reduce(math.max);
+      if (lines <= ExerciseMetrics.lines) break;
+    }
+    return (measure: measure, layout: layout);
+  }
 
   @override
   State<ChangeStepView> createState() => _ChangeStepViewState();
@@ -70,32 +93,30 @@ class ChangeStepView extends StatefulWidget {
 
 class _ChangeStepViewState extends State<ChangeStepView>
     with TickerProviderStateMixin, StepTimers {
-  late final _in = AnimationController(vsync: this, duration: RiseIn.total(3));
+  late final _words = widget.step.from.words;
+  late final _in = AnimationController(
+    vsync: this,
+    duration: RiseIn.total(_words.length + 1),
+  );
   late final _ring = AnimationController(vsync: this, duration: AppMotion.ring);
   late final _t = AnimationController(vsync: this);
-  bool _begun = false, _waiting = false;
+  final _scroll = ScrollController();
+  bool _begun = false;
 
-  /// The state the words are in, or on their way to: 0 set apart, 1 closed
-  /// up, 2 the new sentence; and the one they come from.
-  int _state = 0, _from = 0;
-  bool get _moving => _state > 0;
-
-  /// The words' way from the one to the other.
-  StageChange? _way;
-
-  /// The paper over the sentence.
-  static const _head = Space.lg + 2;
-
-  /// A wrong word that had faded comes back before the sentence moves.
-  bool _back = false;
+  /// The sentence is on its way into the new one; and that can be read.
+  bool _moved = false, _stands = false;
 
   /// The word tapped; '' for "Weiß nicht"; null while open.
   String? _picked;
   bool get _right => _picked == widget.step.tap;
 
-  StageMeasure? _measure;
-  StageLayout? _layout;
-  double? _width;
+  // The layout, made for one size and text scale.
+  (PageRoom, TextScaler)? _laidFor;
+  late StageMeasure _measure;
+  late StageLayout _layout;
+  late StageChange _from, _change;
+  late PillRows _rows;
+  late PageZones _zones;
 
   @override
   bool get stepActive => widget.cues.active;
@@ -128,9 +149,10 @@ class _ChangeStepViewState extends State<ChangeStepView>
 
   @override
   void dispose() {
-    _in.dispose();
-    _ring.dispose();
-    _t.dispose();
+    for (final c in [_in, _ring, _t]) {
+      c.dispose();
+    }
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -143,327 +165,211 @@ class _ChangeStepViewState extends State<ChangeStepView>
       unawaited(HapticFeedback.lightImpact());
       if (!reduce) unawaited(_ring.forward(from: 0));
     }
+    final long = _change.duration;
     if (reduce) {
-      after(AppMotion.standard, () => _change(Duration.zero));
-      return;
-    }
-    if (!_right) {
-      after(
-        ChangeStepView._takeInWrong - AppMotion.standard,
-        () => setState(() => _back = true),
-      );
-    }
-    after(_right ? ChangeStepView._takeIn : ChangeStepView._takeInWrong, () {
-      _go(1, ChangeStepView._closeUp);
-      after(ChangeStepView._closeUp, () {
-        final [_, from, to] = _layout!.frames;
-        _change(StageChange(from, to, _measure!).duration);
-      });
-    });
-  }
-
-  /// The words go to [state], in [long].
-  void _go(int state, Duration long) {
-    setState(() {
-      _from = _state;
-      _state = state;
-      _way = null;
-    });
-    if (long == Duration.zero) {
       _t.value = 1;
-    } else {
+      setState(() => _moved = _stands = true);
+      return _goesOn(Duration.zero);
+    }
+    final hold = ChangeStepView.holdFor(long);
+    after(hold, () {
+      setState(() => _moved = true);
       _t.duration = long;
       unawaited(_t.forward(from: 0));
-    }
+    });
+    after(hold + long * 0.6, () => setState(() => _stands = true));
+    _goesOn(hold + long);
   }
 
-  /// The sentence becomes the new one, in [long].
-  void _change(Duration long) {
-    _go(2, long);
-    after(long * 0.6, () => setState(() => _waiting = true));
-    if (_right) {
-      final to = widget.step.to;
-      afterIfStill(
-        long +
-            TopicTiming.reading(
-              to.show?.de ?? '',
-              widget.help ? '${to.show?.en ?? ''}${to.en}' : '',
-            ),
-        widget.cues.onNext,
-      );
-    }
+  /// After a right answer the page goes on by itself, once what is said from
+  /// [at] on can have been read.
+  void _goesOn(Duration at) {
+    if (!_right) return;
+    final to = widget.step.to;
+    afterIfStill(
+      at +
+          TopicTiming.reading(
+            to.show?.de ?? '',
+            widget.help ? '${to.show?.en ?? ''}${to.en}' : '',
+          ),
+      widget.cues.onNext,
+    );
   }
 
-  StageLayout _lay(BuildContext context, double width) {
-    final style = ChangeStepView.styleOf(context.text);
+  String get _meaning => widget.help ? widget.step.to.en : '';
+
+  PageZones _lay(BuildContext context, PageRoom room) {
     final scaler = MediaQuery.textScalerOf(context);
-    final measure = _measure;
-    if (measure == null || measure.style != style || measure.scaler != scaler) {
-      _measure = StageMeasure(style: style, scaler: scaler);
-      _layout = null;
-    }
-    if (_layout == null || _width != width) {
-      _width = width;
-      _way = null;
-      final ChangeStep(:from, :to, :tap) = widget.step;
-      _layout = FlightPlan.layOut(
-        [from, from, to],
-        measure: _measure!,
-        maxWidth: width,
-        head: _head,
-        apart: 2 * ChangeStepView.pad.dx,
-        // (The verb that stays second doesn't move: the others do.)
-        pin: from.indexOf(tap) == to.indexOf(tap) ? tap : null,
-      );
-    }
-    return _layout!;
+    if (_laidFor == (room, scaler)) return _zones;
+    _laidFor = (room, scaler);
+    final text = context.text;
+    final to = widget.step.to;
+    final width = room.width - 2 * ExerciseMetrics.side;
+    final inner = width - 2 * ExerciseMetrics.inset;
+    final (:measure, :layout) = ChangeStepView.layOut(
+      widget.step,
+      text: text,
+      scaler: scaler,
+      width: inner,
+    );
+    _measure = measure;
+    _layout = layout;
+    final [first, last] = _layout.frames;
+    _from = StageChange(null, first, _measure);
+    _change = StageChange(first, last, _measure);
+    final paper =
+        (SentencePaper.top +
+                _layout.size.height +
+                Meaning.heightOf(
+                  _meaning,
+                  text: text,
+                  scaler: scaler,
+                  width: inner,
+                ) +
+                SentencePaper.bottom)
+            .ceilToDouble();
+    _rows = PillRows.of(
+      [for (final word in _words) bareWord(word.text)],
+      text: text,
+      scaler: scaler,
+      width: width,
+      largest: _measure.style.fontSize!,
+      most: math.max(
+        room.height / 2,
+        room.height - paper - ExerciseMetrics.between - ExerciseMetrics.last,
+      ),
+    );
+    return _zones = PageZones.of(
+      room,
+      paper: paper,
+      answers: _rows.height,
+      reason: PageReason.heightOf(
+        show: to.show,
+        help: widget.help,
+        text: text,
+        scaler: scaler,
+        width: inner,
+      ),
+    );
   }
 
   CardLook _lookOf(String id) {
     final picked = _picked;
-    if (picked == null) return CardLook.idle;
+    if (picked == null) return CardLook.offered;
     if (id == widget.step.tap) return _right ? CardLook.right : CardLook.reveal;
-    return id == picked ? CardLook.dimmed : CardLook.idle;
+    return id == picked ? CardLook.dimmed : CardLook.offered;
   }
 
   @override
   Widget build(BuildContext context) {
-    final to = widget.step.to;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        StepHeading(
-          widget.step.prompt,
-          english: widget.step.promptEn,
-          help: widget.help,
-        ),
-        Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(
-              Space.lg,
-              Space.md,
-              Space.lg,
-              Space.lg,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                RiseIn(progress: _in, index: 0, count: 3, child: _paper()),
-                const SizedBox(height: Space.md),
-                // Its place under the paper is the words' that say why.
-                Stack(
-                  alignment: Alignment.topCenter,
-                  children: [
-                    RiseIn(
-                      progress: _in,
-                      index: 2,
-                      count: 3,
-                      child: UnsureButton(
-                        shown: _picked == null,
-                        onPressed: () => _pick(''),
-                      ),
-                    ),
-                    AnswerWords(
-                      shown: _waiting,
-                      child: SceneWords(
-                        frame: to,
-                        help: widget.help,
-                        large: true,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+    final show = widget.step.to.show;
+    return ExercisePage(
+      task: widget.step.prompt,
+      taskEn: widget.step.promptEn,
+      help: widget.help,
+      answered: _moved,
+      zones: _lay,
+      scroll: _scroll,
+      paper: _paper,
+      reason: PageReason.says(show, null)
+          ? PageReason(shown: _stands, help: widget.help, show: show)
+          : null,
+      over: _over,
+      foot: PageFoot(
+        step: _picked == null ? FootStep.unsure : FootStep.next,
+        onUnsure: () => _pick(''),
+        onNext: widget.cues.onNext,
+      ),
+    );
+  }
+
+  Widget _paper(BuildContext context, PageZones zones) {
+    final way = _moved ? _change : _from;
+    final colors = StageColors.of(context);
+    final tag = context.text.labelMedium!.copyWith(height: 1.2);
+    return RiseIn(
+      progress: _in,
+      index: 0,
+      count: _words.length + 1,
+      child: PagePaper(
+        height: zones.paper.height,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            ExerciseMetrics.inset,
+            SentencePaper.top,
+            ExerciseMetrics.inset,
+            SentencePaper.bottom,
           ),
-        ),
-        WaitingButton(shown: _waiting, onPressed: widget.cues.onNext),
-      ],
-    );
-  }
-
-  Widget _paper() {
-    final scheme = context.colors;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: SpeechBubble.fillFor(scheme),
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: SpeechBubble.shadowsFor(scheme),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          Space.md + 2,
-          _head,
-          Space.md + 2,
-          Space.md,
-        ),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final layout = _lay(context, constraints.maxWidth);
-            final way = _way ??= StageChange(
-              layout.frames[_from],
-              layout.frames[_state],
-              _measure!,
-            );
-            final colors = StageColors.of(context);
-            final tag = context.text.labelMedium!.copyWith(height: 1.2);
-            // The paper closes up with the words, so no empty line is left.
-            final height = switch (_state) {
-              0 => layout.heights[0],
-              1 => math.max(layout.heights[1], layout.heights[2]),
-              _ => layout.heights[2],
-            };
-            return Center(
-              heightFactor: 1,
-              child: AnimatedContainer(
-                duration: _moving
-                    ? _t.duration ?? Duration.zero
-                    : Duration.zero,
-                curve: AppMotion.settle,
-                width: layout.size.width,
-                height: height,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    for (final word in layout.frames.first.words)
-                      _pill(context, word),
-                    if (_moving)
-                      Positioned(
-                        left: 0,
-                        top: 0,
-                        width: layout.size.width,
-                        height: layout.size.height,
-                        child: IgnorePointer(
-                          child: Semantics(
-                            container: true,
-                            liveRegion: true,
-                            attributedLabel: german(widget.step.to.text),
-                            child: ExcludeSemantics(
-                              child: RepaintBoundary(
-                                child: AnimatedBuilder(
-                                  animation: _t,
-                                  builder: (context, _) => CustomPaint(
-                                    painter: StagePainter(
-                                      pose: way.poseAt(_t.value),
-                                      measure: _measure!,
-                                      colors: colors,
-                                      tag: tag,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(
+                container: true,
+                liveRegion: true,
+                attributedLabel: german(
+                  (_moved ? widget.step.to : widget.step.from).text,
                 ),
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  /// A word to tap, in its pill. As the sentence moves the pill goes, and
-  /// the letters are the stage's.
-  Widget _pill(BuildContext context, PlacedWord word) {
-    final scheme = context.colors;
-    final look = _lookOf(word.id);
-    final colors = PlacementCard.colorsFor(
-      look,
-      scheme: scheme,
-      tutor: context.tutorColors,
-    );
-    const pad = ChangeStepView.pad, reach = ChangeStepView._reach;
-    final height = word.rect.height + 2 * pad.dy;
-    final open = _picked == null;
-    final tap = open ? () => _pick(word.id) : null;
-    final change = context.motion(AppMotion.standard);
-    return Positioned.fromRect(
-      key: ValueKey('change-${word.id}'),
-      rect: Rect.fromLTRB(
-        word.rect.left - reach.dx,
-        word.rect.top - reach.dy,
-        word.rect.right + reach.dx,
-        word.rect.bottom + reach.dy,
-      ),
-      child: IgnorePointer(
-        ignoring: !open,
-        child: ExcludeSemantics(
-          excluding: _moving,
-          child: Semantics(
-            container: true,
-            button: true,
-            enabled: open,
-            attributedLabel: german(bareWord(word.text)),
-            onTap: tap,
-            excludeSemantics: true,
-            child: Pressable(
-              onTap: tap,
-              child: Stack(
-                alignment: Alignment.center,
-                clipBehavior: Clip.none,
-                children: [
-                  AnimatedOpacity(
-                    opacity: _moving
-                        ? 0
-                        : look == CardLook.dimmed
-                        ? 0.42
-                        : 1,
-                    duration: change,
-                    child: LightRing(
-                      progress: look == CardLook.right
-                          ? _ring
-                          : kAlwaysDismissedAnimation,
-                      color: context.tutorColors.success,
-                      radius: height / 2,
-                      child: AnimatedContainer(
-                        duration: change,
-                        curve: AppMotion.settle,
-                        width: word.rect.width + 2 * pad.dx,
-                        height: height,
-                        decoration: BoxDecoration(
-                          color: colors.fill,
-                          borderRadius: BorderRadius.circular(height / 2),
-                        ),
-                        foregroundDecoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(height / 2),
-                          border: Border.all(
-                            // (While it is open it reads as a button.)
-                            color: open
-                                ? scheme.primary.withValues(alpha: 0.45)
-                                : colors.edge,
-                            width: open ? Hairline.state : colors.edgeWidth,
-                          ),
-                        ),
-                      ),
+                excludeSemantics: true,
+                child: AnimatedBuilder(
+                  animation: _t,
+                  builder: (context, _) => CustomPaint(
+                    size: Size.fromHeight(_layout.size.height),
+                    painter: StagePainter(
+                      pose: way.poseAt(_moved ? _t.value : 1),
+                      measure: _measure,
+                      colors: colors,
+                      tag: tag,
                     ),
                   ),
-                  if (!_moving)
-                    AnimatedOpacity(
-                      opacity: look == CardLook.dimmed && !_back ? 0.42 : 1,
-                      duration: change,
-                      child: OverflowBox(
-                        maxWidth: double.infinity,
-                        child: Text(
-                          word.text,
-                          maxLines: 1,
-                          softWrap: false,
-                          textScaler: _measure!.scaler,
-                          style: _measure!.style.copyWith(
-                            color: scheme.onSurface,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
+                ),
               ),
-            ),
+              // (What the new sentence means; its room is kept for it.)
+              if (_meaning.isNotEmpty)
+                ExcludeSemantics(
+                  excluding: !_stands,
+                  child: AnimatedOpacity(
+                    opacity: _stands ? 1 : 0,
+                    duration: context.motion(ExerciseTiming.words),
+                    child: Meaning(_meaning),
+                  ),
+                ),
+            ],
           ),
         ),
       ),
     );
   }
+
+  List<Widget> _over(BuildContext context, PageZones zones) => [
+    for (final (i, word) in _words.indexed)
+      Positioned.fromRect(
+        rect: _rows.pills[i].shift(zones.answers.topLeft),
+        child: RiseIn(
+          progress: _in,
+          index: i + 1,
+          count: _words.length + 1,
+          child: IgnorePointer(
+            ignoring: _picked != null,
+            child: ExcludeSemantics(
+              excluding: _picked != null,
+              // (The word that moved stays until it stands in the sentence.)
+              child: AnimatedOpacity(
+                opacity: (word.id == widget.step.tap ? _stands : _moved)
+                    ? 0
+                    : 1,
+                duration: context.motion(TopicTiming.away),
+                child: AnswerPill(
+                  key: ValueKey('change-${word.id}'),
+                  text: bareWord(word.text),
+                  style: ExerciseMetrics.answerStyle(context.text, _rows.size),
+                  look: _lookOf(word.id),
+                  ring: _right && word.id == widget.step.tap ? _ring : null,
+                  onTap: _picked == null ? () => _pick(word.id) : null,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+  ];
 }

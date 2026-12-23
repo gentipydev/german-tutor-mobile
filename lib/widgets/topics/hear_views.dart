@@ -12,6 +12,7 @@ import '../../theme/theme_context.dart';
 import '../../topics/topic_models.dart';
 import '../answer_chip.dart';
 import '../continue_button.dart';
+import '../exercise/answer_pill.dart';
 import '../light.dart';
 import '../notebook/notebook_parts.dart';
 import '../placement/answer_card.dart';
@@ -33,6 +34,7 @@ class HearButton extends StatelessWidget {
     required this.onTap,
     this.size = HearButton.side,
     this.breath,
+    this.look,
   });
 
   final bool playing;
@@ -41,6 +43,10 @@ class HearButton extends StatelessWidget {
 
   /// The ring's breath while it plays (0 → 1, repeating); null: none.
   final Animation<double>? breath;
+
+  /// How it looks on an exercise's page, as all that can be tapped there;
+  /// null: glass.
+  final ExerciseLook? look;
 
   static const side = 64.0;
   static const label = 'Anhören';
@@ -82,9 +88,12 @@ class HearButton extends StatelessWidget {
                 width: size,
                 height: size,
                 decoration: BoxDecoration(
-                  color: glass.fill,
+                  color: look?.fill ?? glass.fill,
                   shape: BoxShape.circle,
-                  border: Border.all(color: glass.edge, width: glass.edgeWidth),
+                  border: Border.all(
+                    color: look?.edge ?? glass.edge,
+                    width: look == null ? glass.edgeWidth : Hairline.state,
+                  ),
                 ),
                 child: Icon(
                   playing ? Icons.volume_up_rounded : Icons.volume_up_outlined,

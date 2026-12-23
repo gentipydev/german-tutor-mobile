@@ -182,12 +182,7 @@ abstract final class PieceViews {
       cues: s.cues,
       onAnswer: s.onAnswer,
     ),
-    'choice@1': (s) => ChoiceStepView(
-      step: s.step as ChoiceStep,
-      seed: s.seed,
-      cues: s.cues,
-      onAnswer: (right) => s.onAnswer(0, right),
-    ),
+    'choice@1': _choice,
     'argue@1': (s) => ArgueStepView(
       step: s.step as ArgueStep,
       seed: s.seed,
@@ -247,15 +242,7 @@ abstract final class PieceViews {
   /// can be asked outside a training are drawn there (a grammar card, the
   /// review, the level check). `SingleStepView` shows these.
   static final Map<String, PieceBuilder> single = Map.unmodifiable({
-    'choice@1': (s) => ChoiceStepView(
-      step: s.step as ChoiceStep,
-      seed: s.seed,
-      cues: s.cues,
-      help: s.help,
-      promptAsHeading: true,
-      rule: s.rule,
-      onAnswer: (right) => s.onAnswer(0, right),
-    ),
+    'choice@1': _choice,
     'hear_pick@1': all['hear_pick@1']!,
     'hear_word@1': all['hear_word@1']!,
     'gap@1': _exercise,
@@ -269,6 +256,16 @@ abstract final class PieceViews {
     ])
       name: all[name]!,
   });
+
+  /// The right sentence of three.
+  static Widget _choice(PieceScene s) => ChoiceStepView(
+    step: s.step as ChoiceStep,
+    help: s.help,
+    seed: s.seed,
+    cues: s.cues,
+    rule: s.rule,
+    onAnswer: (right) => s.onAnswer(0, right),
+  );
 
   /// One sentence, one answer: a gap, a sentence to build (heard or not),
   /// an article.

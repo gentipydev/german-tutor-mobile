@@ -11,49 +11,53 @@ import '../../placement/placement_items.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../../topics/topic_models.dart';
-import '../continue_button.dart';
-import '../grammar/rule_words.dart';
+import '../exercise/answer_pill.dart';
+import '../exercise/exercise_flow.dart';
+import '../exercise/exercise_metrics.dart';
+import '../exercise/exercise_page.dart';
+import '../exercise/exercise_parts.dart';
 import '../grammar/stage/answered_sentence.dart';
 import '../grammar/stage/stage_painter.dart';
 import '../grammar/stage/stage_timing.dart';
 import '../placement/answer_card.dart';
-import '../placement/placement_metrics.dart';
-import '../placement/sentence_card.dart';
-import '../placement/sentence_flow.dart';
-import '../notebook/notebook_parts.dart';
 import 'hear_views.dart';
 import 'step_cues.dart';
-import 'topic_card_layout.dart';
 import 'topic_parts.dart';
+import 'word_drawings.dart';
 
-/// A gap, der/die/das, or a sentence to build: the placement check's gap and
-/// build cards (`PlacementScreen`), without a tutor.
+/// A gap, der/die/das, or a sentence to build, on the exercises' page
+/// ([ExercisePage]).
 ///
-/// The sentence on its paper at the top ([SentenceCard], [SentenceFlow]),
-/// the words rising in under it, "Weiß nicht" under them. A tapped word
-/// flies into its slot; a build's tiles go in as they're tapped (and back
-/// out with another tap). Right: the word turns sage and sends one ring of
-/// light (a built sentence turns sage tile by tile), and the page goes on by
-/// itself. Wrong: a gap's wrong word steps down out of the sentence, struck
-/// through, and the right one takes its place; a build's tiles go into the
-/// right order, one that doesn't belong ([BuildStep.others]) steps down like a
-/// gap's; "Weiter" waits until the learner has read it. With reduce
-/// motion every change is instant; the pauses stay.
+/// The sentence stands on its paper ([SentencePaper], [ExerciseFlow]), the
+/// words to pick from are where the thumb is. A tapped word flies into its
+/// gap; a build's tiles go in as they're tapped (and back out with another
+/// tap). Right: the word turns sage and sends one ring of light (a built
+/// sentence turns sage tile by tile), and the page goes on by itself. Wrong: a
+/// gap's wrong word steps down out of the sentence, struck through, and the
+/// right one takes its place; a build's tiles go into the right order, one
+/// that doesn't belong ([BuildStep.others]) steps down like a gap's; "Weiter"
+/// waits until the learner has read it. With reduce motion every change is
+/// instant; the pauses stay.
+///
+/// der, die or das: the noun stands large on the paper, under its line drawing
+/// where there is one, and the three pills have their articles' colours. Once
+/// it is answered the drawing draws itself again, in the noun's colour.
 ///
 /// Its cards come in the first time its step is shown; its answer counts as
-/// it's given ([onAnswer]); a step of a preparation (B1–C2) says what it
+/// it's given ([onAnswer]). A step of a preparation (B1–C2) says what it
 /// practises above it and, once answered, why ([GapStep.note]).
 ///
 /// On a grammar card (2026-12-21) the rule then shows itself in the answered
 /// sentence ([showOf]): a thin line runs from "mit" to "dem", an ending
 /// lights, and a few words under it say why. The page goes on by itself once
-/// they can have been read; "Weiter" is there at once. For a learner of A0 to
-/// A2 a wrong answer is told first why it is wrong ([rule], [WhyWrong]).
+/// they can have been read; "Weiter" is there from the moment the answer is
+/// judged. For a learner of A0 to A2 a wrong answer is told first why it is
+/// wrong ([rule], [WhyWrong]).
 ///
 /// Hör und bau ([HearBuildStep], the course, 2026-12-17) is a build whose
 /// sentence is heard: its line plays by itself as the step is first shown,
-/// and the speaker under the heading ([HearButton]) plays it again as often
-/// as wanted, never at a cost.
+/// and the speaker on the paper ([HearButton]) plays it again as often as
+/// wanted, never at a cost.
 class ExerciseStepView extends StatefulWidget {
   const ExerciseStepView({
     super.key,
@@ -95,41 +99,36 @@ class ExerciseStepView extends StatefulWidget {
   /// The three articles, in the order German grammar lists them.
   static const articles = ['der', 'die', 'das'];
 
-  /// The step as one of the placement check's items, so its sentence and
-  /// cards are drawn and measured exactly as there.
-  static PlacementItem itemOf(TopicStep step) => switch (step) {
-    GapStep(:final sentence, :final options) => PlacementItem(
-      id: 'topic-gap',
-      band: PlacementBand.a1,
-      kind: PlacementKind.gap,
-      sentence: sentence,
-      options: [for (final o in options) PlacementOption(o)],
-    ),
-    ArticleStep(:final noun, :final article) => PlacementItem(
-      id: 'topic-article',
-      band: PlacementBand.a1,
-      kind: PlacementKind.gap,
-      sentence: '${PlacementItem.slot} $noun',
-      options: [
-        PlacementOption(article),
-        for (final a in articles)
-          if (a != article) PlacementOption(a),
-      ],
-    ),
-    BuildStep(:final sentence, :final tiles) ||
-    HearBuildStep(:final sentence, :final tiles) => PlacementItem(
-      id: 'topic-build',
-      band: PlacementBand.a1,
-      kind: PlacementKind.build,
-      sentence: sentence,
-      options: [
-        for (final t in tiles) PlacementOption(t),
-        if (step case BuildStep(:final others))
-          for (final t in others) PlacementOption(t),
-      ],
-    ),
-    _ => throw ArgumentError.value(step, 'step', 'not an exercise of words'),
-  };
+  /// The step's sentence with its gaps (`___`) and the words for them, the
+  /// right ones first.
+  static ({String sentence, List<String> words}) wordsOf(TopicStep step) =>
+      switch (step) {
+        GapStep(:final sentence, :final options) => (
+          sentence: sentence,
+          words: options,
+        ),
+        ArticleStep(:final noun, :final article) => (
+          sentence: '${PlacementItem.slot} $noun',
+          words: [
+            article,
+            for (final a in articles)
+              if (a != article) a,
+          ],
+        ),
+        BuildStep(:final sentence, :final tiles, :final others) => (
+          sentence: sentence,
+          words: [...tiles, ...others],
+        ),
+        HearBuildStep(:final sentence, :final tiles) => (
+          sentence: sentence,
+          words: tiles,
+        ),
+        _ => throw ArgumentError.value(
+          step,
+          'step',
+          'not an exercise of words',
+        ),
+      };
 
   /// The line a [HearBuildStep] plays; null for any other.
   static UnitClip? clipOf(TopicStep step, {String? tutor}) => switch (step) {
@@ -161,10 +160,10 @@ class ExerciseStepView extends StatefulWidget {
   };
 
   /// What its rule shows in the answered sentence (a grammar card's
-  /// exercises); null: nothing.
+  /// exercises), or a noun in its article's colour; null: nothing.
   static RuleShow? showOf(TopicStep step) => switch (step) {
     GapStep(:final show) || BuildStep(:final show) => show,
-    ArticleStep(coloured: true, :final noun, :final article) => RuleShow(
+    ArticleStep(:final noun, :final article) => RuleShow(
       sign: RuleSign.article,
       words: [
         for (final (i, word) in sentenceWords('$article $noun').indexed)
@@ -182,34 +181,34 @@ class ExerciseStepView extends StatefulWidget {
 
 enum _Outcome { right, wrong, unsure }
 
-/// One card on the page.
+/// One word on the page.
 class _Card {
   _Card({
     required this.index,
-    required this.option,
+    required this.text,
     required this.correct,
     this.order,
   });
 
   final int index;
-
-  /// Null: "Weiß nicht".
-  final PlacementOption? option;
+  final String text;
   final bool correct;
 
-  /// A build tile's place in the right order; past the slots: it has none.
+  /// A build tile's place in the right order; past the gaps: it has none.
   final int? order;
 
-  Rect slot = Rect.zero;
-  Size size = Size.zero;
-  Rect? to; // where it's going now; null: its slot
+  /// Among the answers.
+  Rect home = Rect.zero;
+
+  /// Where it's going now; null: home. On the paper as it was scrolled when
+  /// it left ([from]).
+  Rect? to;
+  double from = 0;
   Duration move = Duration.zero;
   double opacity = 1;
-  CardLook look = CardLook.idle;
+  CardLook look = CardLook.offered;
   bool gone = false;
-  int? placed; // a build tile in this slot
-
-  bool get unsure => option == null;
+  int? placed; // a build tile in this gap
 }
 
 class _ExerciseStepViewState extends State<ExerciseStepView>
@@ -227,17 +226,16 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
     if (_clip case final clip?) unawaited(toggle(clip));
   }
 
-  /// Between the sentence and a wrong word parked under it.
-  static const _parkGap = 4.0;
+  /// Between the paper and a wrong word that stands under it.
+  static const _parkGap = 6.0;
 
-  /// Under each line of a sentence whose rule draws a line or a tag there.
-  static const _signRoom = 14.0;
-
-  /// Room kept at the bottom for "Weiter", and for the note if there is one.
-  double _footer = ContinueButton.height + Space.md;
-
-  late final PlacementItem _item = ExerciseStepView.itemOf(widget.step);
-  bool get _build => _item.kind == PlacementKind.build;
+  late final _asked = ExerciseStepView.wordsOf(widget.step);
+  late final bool _build = switch (widget.step) {
+    BuildStep() || HearBuildStep() => true,
+    _ => false,
+  };
+  bool get _article => widget.step is ArticleStep;
+  late final int _slots = PlacementItem.slot.allMatches(_asked.sentence).length;
 
   late final List<_Card> _cards = _deal();
   late final _dealt = AnimationController(
@@ -246,19 +244,32 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
   );
   late final _ring = AnimationController(vsync: this, duration: AppMotion.ring);
   final _wordDown = ValueNotifier<bool>(false);
+  final _scroll = ScrollController();
+
+  /// A noun's drawing: as it comes in, and in its article's colour.
+  late final String? _drawing = switch (widget.step) {
+    ArticleStep(:final noun) => WordDrawings.of(noun),
+    _ => null,
+  };
+  late final _draws = AnimationController(
+    vsync: this,
+    duration: WordDrawings.drawTime(_drawing),
+  );
+  late final _drawsAgain = AnimationController(vsync: this, duration: _redraw);
+  static const _redraw = Duration(milliseconds: 1100);
 
   // The layout, made for one size and text scale.
-  Size? _laidFor;
+  PageRoom? _laidFor;
   TextScaler? _scaledFor;
-  late SentenceFlow _flow;
-  late OptionLayout _layout;
+  late ExerciseFlow _flow;
+  late PillRows _rows;
+  late PageZones _zones;
+  double _head = 0;
   late final List<_Card?> _fill = List.filled(_slots, null);
   late final List<bool> _empty = List.filled(_slots, true);
   Duration _flowMove = Duration.zero;
 
-  int get _slots => PlacementItem.slot.allMatches(_item.sentence!).length;
-
-  bool _open = false, _answered = false, _waiting = false, _begun = false;
+  bool _open = false, _answered = false, _judged = false, _begun = false;
   _Outcome? _outcome;
   _Card? _chosen;
 
@@ -268,6 +279,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
   /// What the rule shows in the answered sentence, and how far it is; null
   /// (or [_ruled] not yet): nothing.
   late final RuleShow? _show = ExerciseStepView.showOf(widget.step);
+  late final String? _note = ExerciseStepView.noteOf(widget.step);
   late final _sign = AnimationController(
     vsync: this,
     duration: StageTiming.sign,
@@ -275,33 +287,38 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
   bool _ruled = false;
   AnsweredSentence? _signed;
 
+  /// What the sentence means, for A0 and A1.
+  String get _meaning => !widget.help
+      ? ''
+      : switch (widget.step) {
+          GapStep(:final en) ||
+          BuildStep(:final en) ||
+          HearBuildStep(:final en) ||
+          ArticleStep(:final en) => en,
+          _ => '',
+        };
+
   List<_Card> _deal() {
-    final random = math.Random(widget.seed);
-    final order = [for (var i = 0; i < _item.options.length; i++) i];
-    if (widget.step is! ArticleStep) {
+    final random = math.Random(widget.seed), words = _asked.words;
+    final order = [for (var i = 0; i < words.length; i++) i];
+    if (_article) {
+      // der, die, das: in their own order, wherever the right one is.
+      int place(int i) => ExerciseStepView.articles.indexOf(words[i]);
+      order.sort((a, b) => place(a).compareTo(place(b)));
+    } else {
       // A build's tiles never already in order.
       do {
         order.shuffle(random);
       } while (_build && order.indexed.every((e) => e.$1 == e.$2));
-    } else {
-      // der, die, das: in their own order, wherever the right one is.
-      order.sort(
-        (a, b) => ExerciseStepView.articles
-            .indexOf(_item.options[a].text)
-            .compareTo(
-              ExerciseStepView.articles.indexOf(_item.options[b].text),
-            ),
-      );
     }
     return [
       for (final (n, i) in order.indexed)
         _Card(
           index: n,
-          option: _item.options[i],
+          text: words[i],
           correct: i == 0,
           order: _build ? i : null,
         ),
-      _Card(index: order.length, option: null, correct: false),
     ];
   }
 
@@ -332,14 +349,13 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
     _begun = true;
     if (context.reduceMotion || widget.cues.entered) {
       _dealt.value = 1;
+      _draws.value = 1;
       _open = true;
     } else {
       unawaited(_dealt.forward());
-      _after(
-        Duration(
-          milliseconds: (TopicTiming.cardIn.inMilliseconds * TopicTiming.ready)
-              .round(),
-        ),
+      if (_drawing != null) unawaited(_draws.forward());
+      after(
+        TopicTiming.cardIn * TopicTiming.ready,
         () => setState(() => _open = true),
       );
     }
@@ -360,130 +376,187 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
 
   @override
   void dispose() {
-    _dealt.dispose();
-    _ring.dispose();
-    _sign.dispose();
+    for (final c in [_dealt, _ring, _sign, _draws, _drawsAgain]) {
+      c.dispose();
+    }
     _wordDown.dispose();
+    _scroll.dispose();
     super.dispose();
   }
-
-  void _after(Duration d, VoidCallback run) => after(d, run);
 
   Duration _motion(Duration d) => context.motion(d);
 
   // ---- Layout ---------------------------------------------------------------
 
-  void _lay(BuildContext context, Size size) {
+  PageZones _lay(BuildContext context, PageRoom room) {
     final scaler = MediaQuery.textScalerOf(context);
-    if (_laidFor == size && _scaledFor == scaler) return;
-    _laidFor = size;
+    if (_laidFor == room && _scaledFor == scaler) return _zones;
+    _laidFor = room;
     _scaledFor = scaler;
     final text = context.text;
-    _footer = ContinueButton.height + Space.md + _noteRoom(size.width);
-    _flow = SentenceFlow.of(
-      _item,
-      text: text,
+    final width = room.width - 2 * ExerciseMetrics.side;
+    final inner = width - 2 * ExerciseMetrics.inset;
+    _flow = ExerciseFlow.of(
+      _asked.sentence,
+      _asked.words,
+      plain: (size) => ExerciseMetrics.givenStyle(text, size),
+      bold: (size) => ExerciseMetrics.answerStyle(text, size),
       scaler: scaler,
-      screenWidth: size.width,
-      under: switch (_show?.sign) {
-        null || RuleSign.light || RuleSign.article => 0,
-        _ => _signRoom * scaler.scale(1),
-      },
+      width: inner,
+      sizes: _article ? ExerciseMetrics.noun : ExerciseMetrics.sentence,
+      lines: _article ? 1 : ExerciseMetrics.lines,
+      centred: _article,
+      hangs: hangsUnder(_show),
     );
     _signed = null;
-    final unsure = PlacementMetrics.unsure(text: text, scaler: scaler);
-    final options = _cards.where((c) => !c.unsure).toList();
-    final sizes = [
-      for (final c in options)
-        PlacementMetrics.card(
-          c.option!,
-          _item.kind,
-          text: text,
-          scaler: scaler,
-          screenWidth: size.width,
-        ),
-    ];
-    OptionLayout lay(double top) => TopicCardLayout.layout(
-      width: size.width,
-      top: top,
-      bottom: size.height - _footer,
-      prompt: _flow.reserve,
-      cards: sizes,
-      unsure: unsure,
+    _head = switch (widget.step) {
+      ArticleStep() when _drawing != null => room.height < 400 ? 68 : 104,
+      HearBuildStep() => 56,
+      _ => 0,
+    };
+    final paper = SentencePaper.heightOf(
+      _flow,
+      meaning: _meaning,
+      text: text,
+      scaler: scaler,
+      head: _head,
     );
-    _layout = lay(0);
-    // A little into the free room, not hugging the heading.
-    final free = size.height - _footer - _layout.unsure.bottom;
-    if (free > 0) _layout = lay(math.min(64, free * 0.3));
-    for (final (i, c) in options.indexed) {
-      c
-        ..slot = _layout.cards[i]
-        ..size = _layout.cards[i].size;
+    _rows = PillRows.of(
+      [for (final card in _cards) card.text],
+      text: text,
+      scaler: scaler,
+      width: width,
+      largest: _flow.size,
+      // (The paper has the first right to the room, up to a half of it.)
+      most: math.max(
+        room.height / 2,
+        room.height - paper - ExerciseMetrics.between - ExerciseMetrics.last,
+      ),
+    );
+    _zones = PageZones.of(
+      room,
+      paper: paper,
+      answers: _rows.height,
+      reason: _mostReason(text, scaler, inner),
+    );
+    for (final (i, card) in _cards.indexed) {
+      card.home = _rows.pills[i].shift(_zones.answers.topLeft);
     }
-    _cards.last
-      ..slot = _layout.unsure
-      ..size = _layout.unsure.size;
     // Seated words follow the new measure at once.
     _reflow(Duration.zero);
+    return _zones;
   }
 
-  /// The sentence's fillings as [SentenceFlow] takes them: each seated card's
-  /// width, unscaled.
-  List<double?> get _fills => [
-    for (final card in _fill)
-      card == null ? null : card.size.width / _layout.scale,
-  ];
-
-  /// The sentence's paper, as it is (or is on its way to be).
-  Rect get _sentence {
-    final paper = _flow.layout(_fills).size * _layout.scale;
-    final prompt = _layout.prompt;
-    return Rect.fromLTWH(
-      prompt.center.dx - paper.width / 2,
-      prompt.top,
-      paper.width,
-      paper.height,
+  /// The room for the longest reason that can come under the paper, a struck
+  /// word over it.
+  double _mostReason(TextTheme text, TextScaler scaler, double width) {
+    double tall(RuleReason? why) => PageReason.heightOf(
+      show: _show,
+      why: why,
+      note: _note,
+      help: widget.help,
+      text: text,
+      scaler: scaler,
+      width: width,
     );
+    if (!_build) {
+      return [
+        tall(null),
+        for (final card in _cards)
+          if (!card.correct) tall(_whyWord(card.text)) + _dropped,
+      ].reduce(math.max);
+    }
+    // (Of all the wrong orders, those with two neighbours changed over.)
+    final tiles = _asked.words.take(_slots).toList();
+    return [
+      tall(null),
+      for (var i = 0; i + 1 < tiles.length; i++)
+        tall(
+          _whySentence([
+            ...tiles.take(i),
+            tiles[i + 1],
+            tiles[i],
+            ...tiles.skip(i + 2),
+          ]),
+        ),
+    ].reduce(math.max);
   }
 
-  Rect _slotRect(int slot, Size size) {
+  /// How much lower the reason stands for a struck word over it.
+  double get _dropped =>
+      _parkGap + _flow.slotHeight * AnswerPill.struck - Space.xs;
+
+  double get _offset => _scroll.hasClients ? _scroll.offset : 0;
+
+  /// Where gap [slot] is in the room, as the paper is scrolled now: with the
+  /// room to its neighbours, for a finger.
+  Rect _slotRect(int slot) {
     final laid = _flow.layout(_fills);
-    final centre = _sentence.topLeft + laid.slots[slot].center * _layout.scale;
-    return Rect.fromCenter(
-      center: centre,
-      width: size.width,
-      height: size.height,
+    final at = laid.slots[slot].shift(
+      _zones.paper.topLeft +
+          Offset(ExerciseMetrics.inset, SentencePaper.top + _head - _offset),
+    );
+    return Rect.fromLTRB(
+      at.left,
+      at.top - _reach,
+      at.right,
+      at.bottom + _reach,
     );
   }
 
-  /// The sentence follows what sits in its slots, over [move], and every
-  /// seated card goes to where its slot will be.
+  /// How far a seated word's touch reaches past its pill.
+  double get _reach => (_flow.pitch - _flow.slotHeight) / 2;
+
+  List<String?> get _fills => [for (final card in _fill) card?.text];
+
+  /// The sentence follows what sits in its gaps, over [move], and every
+  /// seated word goes to where its gap will be.
   void _reflow(Duration move) {
     _flowMove = move;
     for (final (i, card) in _fill.indexed) {
       if (card == null) continue;
       card
-        ..to = _slotRect(i, card.size)
+        ..to = _slotRect(i)
+        ..from = _offset
         ..move = move;
+    }
+  }
+
+  /// On a paper that is longer than its window: gap [slot] comes into sight.
+  void _reveal(int slot) {
+    if (!_zones.scrolls || !_scroll.hasClients) return;
+    final at = _slotRect(slot).shift(Offset(0, _offset));
+    final window = _scroll.position.viewportDimension;
+    final low = math.min(at.top, math.max(0.0, at.bottom + Space.sm - window));
+    final double to = _offset
+        .clamp(low, at.top)
+        .clamp(0.0, _scroll.position.maxScrollExtent)
+        .toDouble();
+    if ((to - _offset).abs() < 1) return;
+    if (context.reduceMotion) {
+      _scroll.jumpTo(to);
+    } else {
+      unawaited(
+        _scroll.animateTo(
+          to,
+          duration: ExerciseTiming.way,
+          curve: AppMotion.settle,
+        ),
+      );
     }
   }
 
   // ---- Answers --------------------------------------------------------------
 
   List<_Card> get _built => [for (final c in _fill) ?c];
-  Iterable<_Card> get _options => _cards.where((c) => !c.unsure);
-  _Card get _correct => _options.firstWhere((c) => c.correct);
+  _Card get _correct => _cards.firstWhere((c) => c.correct);
 
   void _tap(_Card card) {
     if (!_open || _answered || card.gone) return;
-    if (_build && !card.unsure) {
-      _place(card);
-      return;
-    }
-    _answer(card);
+    _build ? _place(card) : _answer(card);
   }
 
-  /// A build tile: into the next slot, or back out of its slot.
+  /// A build tile: into the next gap, or back out of its gap.
   void _place(_Card card) {
     setState(() {
       if (card.placed != null) {
@@ -491,14 +564,14 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
         card
           ..placed = null
           ..to = null
-          ..move = _motion(TopicTiming.away)
-          ..look = CardLook.idle;
+          ..move = _motion(ExerciseTiming.way)
+          ..look = CardLook.offered;
         for (var i = 0; i < _slots; i++) {
           _fill[i] = i < left.length ? left[i] : null;
           _empty[i] = i >= left.length;
           if (i < left.length) left[i].placed = i;
         }
-        _reflow(_motion(TopicTiming.away));
+        _reflow(_motion(ExerciseTiming.way));
         return;
       }
       final at = _built.length;
@@ -508,30 +581,35 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
         ..look = CardLook.chosen;
       _fill[at] = card;
       _empty[at] = false;
-      _reflow(_motion(TopicTiming.toPlace));
+      _reflow(_motion(ExerciseTiming.way));
     });
+    if (card.placed case final at?) _reveal(math.min(at + 1, _slots - 1));
     if (_built.length == _slots) {
-      _after(_motion(const Duration(milliseconds: 350)), () {
+      after(_motion(const Duration(milliseconds: 350)), () {
         // Still full (a tile may have been sent back since)?
         final built = _built;
         if (built.length != _slots || _answered) return;
-        final right = [for (final tile in built) tile.order!];
-        final inOrder = right.indexed.every((e) => e.$1 == e.$2);
-        _answer(inOrder ? _correct : built.first, built: inOrder);
+        final right = built.indexed.every((e) => e.$2.order == e.$1);
+        _answer(right ? _correct : built.first, built: right);
       });
     }
   }
 
-  void _answer(_Card card, {bool? built}) {
+  /// The learner's answer; [card] null: "Weiß nicht".
+  void _answer(_Card? card, {bool? built}) {
     if (_answered) return;
     _answered = true;
-    _outcome = card.unsure
+    _outcome = card == null
         ? _Outcome.unsure
         : (built ?? card.correct)
         ? _Outcome.right
         : _Outcome.wrong;
     _chosen = card;
-    if (_outcome == _Outcome.wrong) _why = _whyWrong(card);
+    if (_outcome == _Outcome.wrong) {
+      _why = _build
+          ? _whySentence([for (final tile in _built) tile.text])
+          : _whyWord(card!.text);
+    }
     widget.onAnswer(_outcome == _Outcome.right);
     setState(() {
       // The cards not picked fade back where they are, all alike.
@@ -539,179 +617,176 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
         if (identical(other, card) || other.placed != null) continue;
         other.look = CardLook.dimmed;
       }
-      card.look = CardLook.chosen;
-      if (!card.unsure && !_build) {
+      if (card != null && !_build) {
         // Into the gap, which opens to its width.
+        card.look = CardLook.chosen;
         _fill[0] = card;
         _empty[0] = false;
-        _reflow(_motion(TopicTiming.toPlace));
+        _reflow(_motion(ExerciseTiming.way));
+        _reveal(0);
       }
     });
-    _after(TopicTiming.takeIn, _react);
+    // (A built sentence stands already.)
+    after(
+      _build ? ExerciseTiming.takeIn * 0.35 : ExerciseTiming.takeIn,
+      _react,
+    );
   }
 
-  /// Why what was picked, or built, is wrong; null: not certain, or not asked.
-  RuleReason? _whyWrong(_Card card) {
-    final rule = widget.rule;
-    if (rule == null) return null;
-    final sentence = _item.sentence!,
-        texts = [for (final option in _item.options) option.text];
-    return _build
-        ? WhyWrong.sentence(
-            rule: rule,
-            right: StepsV1.filled(sentence, texts),
-            chosen: StepsV1.filled(sentence, [
-              for (final tile in _built) tile.option!.text,
-            ]),
-            show: _show,
-          )
-        : WhyWrong.word(
-            rule: rule,
-            answer: texts.first,
-            chosen: card.option!.text,
-            sentence: sentence,
-            options: texts,
-            show: _show,
-          );
-  }
+  /// Why [word] is wrong in the gap; null: not certain, or not asked.
+  RuleReason? _whyWord(String word) => switch (widget.rule) {
+    final rule? => WhyWrong.word(
+      rule: rule,
+      answer: _asked.words.first,
+      chosen: word,
+      sentence: _asked.sentence,
+      options: _asked.words,
+      show: _show,
+    ),
+    null => null,
+  };
+
+  /// The same for a sentence built of [tiles].
+  RuleReason? _whySentence(List<String> tiles) => switch (widget.rule) {
+    final rule? => WhyWrong.sentence(
+      rule: rule,
+      right: StepsV1.filled(_asked.sentence, _asked.words),
+      chosen: StepsV1.filled(_asked.sentence, tiles),
+      show: _show,
+    ),
+    null => null,
+  };
 
   void _react() {
     final outcome = _outcome!;
-    final card = _chosen!;
     final reduce = context.reduceMotion;
     setState(() {
-      switch (outcome) {
-        case _Outcome.right:
-          if (_build) {
-            // Sage from the first tile to the last.
-            for (final (i, tile) in _built.indexed) {
-              if (reduce || i == 0) {
-                tile.look = CardLook.right;
-              } else {
-                _after(TopicTiming.ripple * i, () {
-                  setState(() => tile.look = CardLook.right);
-                });
-              }
-            }
-          } else {
-            card.look = CardLook.right;
-          }
-        case _Outcome.wrong || _Outcome.unsure:
-          if (_build) {
-            // The tiles go into the right order.
-            final tiles = _options.where(_belongs).toList()
-              ..sort((a, b) => a.order!.compareTo(b.order!));
-            for (final tile in _built) {
-              if (!_belongs(tile)) _strike(tile, tile.placed!);
-            }
-            for (final (i, tile) in tiles.indexed) {
-              _fill[i] = tile;
-              _empty[i] = false;
-              tile
-                ..look = CardLook.reveal
-                ..placed = i;
-            }
-            _reflow(_motion(TopicTiming.toPlace));
-          } else {
-            // The right word takes the gap, alone: a wrong one steps down out
-            // of the sentence first, and stays under it, struck through.
-            final correct = _correct;
-            _fill[0] = correct;
-            _flowMove = _motion(TopicTiming.toPlace);
-            correct.look = CardLook.reveal;
-            void land() {
-              _empty[0] = false;
-              _reflow(_motion(TopicTiming.toPlace));
-            }
-
-            if (card.unsure) {
-              land();
-            } else {
-              _strike(card, 0);
-              if (reduce) {
-                land();
-              } else {
-                _empty[0] = true;
-                _after(TopicTiming.swap, () => setState(land));
-              }
-            }
-          }
-      }
+      // (The way on is there as soon as it is judged.)
+      _judged = true;
+      outcome == _Outcome.right ? _isRight(reduce) : _comesRight(reduce);
       // The rest leave; what was picked and what was right stay.
       for (final other in _cards) {
         final stays =
-            !other.unsure &&
-            (_build
-                ? _belongs(other) || other.look == CardLook.struck
-                : other.correct || identical(other, card));
+            other.look == CardLook.struck ||
+            (_build ? _belongs(other) : other.correct);
         if (stays) continue;
         other
           ..opacity = 0
           ..gone = true;
       }
     });
-    if (outcome == _Outcome.right) {
-      unawaited(HapticFeedback.lightImpact());
-      if (!reduce) {
-        _after(TopicTiming.ringAfter, () => unawaited(_ring.forward(from: 0)));
+    if (_article) {
+      reduce ? _drawsAgain.value = 1 : unawaited(_drawsAgain.forward());
+    }
+    if (outcome != _Outcome.right) {
+      if (_show != null || _why != null || _note != null) {
+        _rule(reduce ? Duration.zero : ExerciseTiming.ruleAfterWrong);
       }
-      if (_show case final show?) {
-        // The rule shows itself; on by itself once it can have been read.
-        final at = reduce
-            ? Duration.zero
-            : TopicTiming.ruleAfter +
-                  TopicTiming.ripple * (_build ? _slots - 1 : 0);
-        _rule(at);
-        _after(at, () => setState(() => _waiting = true));
-        if (ExerciseStepView.noteOf(widget.step) == null) {
-          afterIfStill(
-            at + TopicTiming.reading(show.de, widget.help ? show.en : ''),
-            widget.cues.onNext,
-          );
-        }
-      } else if (ExerciseStepView.noteOf(widget.step) != null) {
-        // A note to read: "Weiter" waits for the learner.
-        _after(TopicTiming.takeIn, () => setState(() => _waiting = true));
+      return;
+    }
+    unawaited(HapticFeedback.lightImpact());
+    if (!reduce) {
+      after(TopicTiming.ringAfter, () => unawaited(_ring.forward(from: 0)));
+    }
+    final at = reduce ? Duration.zero : ExerciseTiming.rule;
+    if (_show != null || _note != null) _rule(at);
+    // (A note is there to be read: the page waits for the learner.)
+    if (_note != null) return;
+    // On by itself, if the learner is still here: once what the rule says can
+    // have been read.
+    afterIfStill(switch (_show) {
+      _ when _article =>
+        (_drawing == null ? at + StageTiming.sign : _redraw) + AppMotion.enter,
+      final show? =>
+        at + TopicTiming.reading(show.de, widget.help ? show.en : ''),
+      null => TopicTiming.onAfterRight,
+    }, widget.cues.onNext);
+  }
+
+  /// Right: the word turns sage, a built sentence from its first tile to its
+  /// last.
+  void _isRight(bool reduce) {
+    if (!_build) {
+      _chosen!.look = CardLook.right;
+      return;
+    }
+    for (final (i, tile) in _built.indexed) {
+      if (reduce || i == 0) {
+        tile.look = CardLook.right;
       } else {
-        // On by itself (only if the learner is still here), and "Weiter"
-        // for when they come back.
-        afterIfStill(TopicTiming.onAfterRight, widget.cues.onNext);
-        _after(TopicTiming.onAfterRight, () => setState(() => _waiting = true));
+        after(TopicTiming.ripple * i, () {
+          setState(() => tile.look = CardLook.right);
+        });
       }
+    }
+  }
+
+  /// Wrong, or not known: what is right comes into the sentence.
+  void _comesRight(bool reduce) {
+    if (_build) {
+      // The tiles go into the right order.
+      final tiles = _cards.where(_belongs).toList()
+        ..sort((a, b) => a.order!.compareTo(b.order!));
+      for (final tile in _built) {
+        if (!_belongs(tile)) _strike(tile, tile.placed!);
+      }
+      for (final (i, tile) in tiles.indexed) {
+        _fill[i] = tile;
+        _empty[i] = false;
+        tile
+          ..look = CardLook.reveal
+          ..placed = i;
+      }
+      _reflow(_motion(ExerciseTiming.way));
+      return;
+    }
+    // The right word takes the gap, alone: a wrong one steps down out of the
+    // sentence first, and stays under it, struck through.
+    final correct = _correct, wrong = _chosen;
+    if (wrong != null) _strike(wrong, 0);
+    _fill[0] = correct;
+    _flowMove = _motion(ExerciseTiming.way);
+    correct.look = CardLook.reveal;
+    void land() {
+      _empty[0] = false;
+      _reflow(_motion(ExerciseTiming.way));
+    }
+
+    if (wrong == null || reduce) {
+      land();
     } else {
-      // (der, die and das say it in colour, without a word.)
-      if (_show != null || _why != null) {
-        _rule(reduce ? Duration.zero : TopicTiming.ruleAfterWrong);
-      }
-      setState(() => _waiting = true);
+      _empty[0] = true;
+      after(TopicTiming.swap, () => setState(land));
     }
   }
 
   /// Whether [tile] has a place in the built sentence.
   bool _belongs(_Card tile) => tile.order! < _slots;
 
-  /// A wrong word steps down out of [slot] and stays under the sentence, struck
+  /// A wrong word steps down out of [slot] and stays under the paper, struck
   /// through.
   void _strike(_Card card, int slot) {
-    final gap = _slotRect(slot, card.size);
-    final shown = card.size.height * PlacementCard.struckScale;
-    final width = _laidFor!.width;
-    final side = TopicCardLayout.side + card.size.width / 2;
+    final gap = _slotRect(slot);
+    final paper = _zones.paper;
+    final side = gap.width / 2 * AnswerPill.struck;
+    final height = _flow.slotHeight;
     card
       ..look = CardLook.struck
+      ..placed = null
       ..move = _motion(TopicTiming.away)
+      ..from = _offset
       ..to = Rect.fromCenter(
         center: Offset(
-          gap.center.dx.clamp(side, math.max(side, width - side)),
-          _sentence.bottom + _parkGap + shown / 2,
+          gap.center.dx.clamp(paper.left + side, paper.right - side),
+          paper.bottom - _offset + _parkGap + height * AnswerPill.struck / 2,
         ),
-        width: card.size.width,
-        height: card.size.height,
+        width: gap.width,
+        height: height,
       );
   }
 
   /// In a while the rule shows itself in the sentence as it stands then.
-  void _rule(Duration at) => _after(at, () {
+  void _rule(Duration at) => after(at, () {
     setState(() => _ruled = true);
     if (context.reduceMotion) {
       _sign.value = 1;
@@ -721,60 +796,28 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
   });
 
   /// The answered sentence for the rule's sign, as it is laid out now.
-  AnsweredSentence? _signedNow(BuildContext context) => !_ruled || _show == null
+  AnsweredSentence? get _signedNow => !_ruled || _show == null
       ? null
       : _signed ??= AnsweredSentence.maybe(
           show: _show,
           flow: _flow,
-          laid: _flow.layout(_fills),
-          fills: [for (final card in _fill) card!.option!.text],
-          text: context.text,
+          fills: [for (final card in _fill) card!.text],
         );
 
-  /// The colour a seated card takes from its rule: its article's.
-  String? _articleOf(_Card card) =>
-      !_ruled || _show == null || !_fill.contains(card)
+  /// The colour a word has: of der, die and das its own, from the start; in a
+  /// sentence, its rule's, once that shows itself.
+  String? _articleOf(_Card card) => _article
+      ? card.text
+      : !_ruled || _show == null || !_fill.contains(card)
       ? null
       : _show.words
             .where(
               (w) =>
                   w.article != null &&
-                  sentenceWords(card.option!.text).contains(w.bare),
+                  sentenceWords(card.text).contains(w.bare),
             )
             .firstOrNull
             ?.article;
-
-  /// Where the words that say why begin: under the sentence, and under a
-  /// wrong word parked there.
-  double get _reasonTop {
-    final struck = _cards.where((c) => c.look == CardLook.struck).firstOrNull;
-    return struck == null
-        ? _sentence.bottom + Space.md
-        : struck.to!.center.dy +
-              struck.size.height * PlacementCard.struckScale / 2 +
-              Space.sm +
-              2;
-  }
-
-  void _leave() => widget.cues.onNext();
-
-  /// The note's room above "Weiter": its lines at this width, if it has one.
-  double _noteRoom(double width) {
-    final note = ExerciseStepView.noteOf(widget.step);
-    if (note == null) return 0;
-    final painter = TextPainter(
-      text: TextSpan(text: note, style: _noteStyle(context)),
-      textDirection: TextDirection.ltr,
-      textScaler: MediaQuery.textScalerOf(context),
-      maxLines: 4,
-    )..layout(maxWidth: width - 2 * Space.lg);
-    final height = painter.height + Space.sm;
-    painter.dispose();
-    return height;
-  }
-
-  TextStyle? _noteStyle(BuildContext context) => context.text.bodySmall
-      ?.copyWith(color: context.colors.onSurfaceVariant, height: 1.35);
 
   /// Whether the ring of light leaves [card] (or, null, the built
   /// sentence): the learner's own right answer.
@@ -790,181 +833,148 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
   @override
   Widget build(BuildContext context) {
     final (de, en) = ExerciseStepView.headingOf(widget.step);
-    final more = switch (widget.step) {
-      GapStep(:final en) ||
-      BuildStep(:final en) ||
-      HearBuildStep(:final en) ||
-      ArticleStep(:final en) => en,
-      _ => null,
-    };
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        StepHeading(de, english: en, help: widget.help, more: more),
-        if (_clip != null)
-          Center(
-            child: HearButton(
-              playing: hearing,
-              breath: breath,
-              onTap: _hear,
-              size: 56,
-            ),
-          ),
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              _lay(context, constraints.biggest);
-              final signed = _signedNow(context);
-              final colors = signed == null ? null : StageColors.of(context);
-              return Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned.fromRect(
-                    rect: _layout.prompt,
-                    child: IgnorePointer(
-                      child: SentenceCard(
-                        item: _item,
-                        flow: _flow,
-                        fills: _fills,
-                        empty: List.of(_empty),
-                        move: _flowMove,
-                        scale: _layout.scale,
-                        expecting: _wordDown,
-                        ring: _shines() ? _ring : null,
-                        sign: signed == null
-                            ? null
-                            : AnimatedBuilder(
-                                animation: _sign,
-                                builder: (context, _) => CustomPaint(
-                                  painter: StagePainter(
-                                    pose: signed.poseAt(_sign.value),
-                                    measure: signed.plain,
-                                    colors: colors!,
-                                    tag: context.text.labelMedium!.copyWith(
-                                      height: 1.2,
-                                    ),
-                                    words: false,
-                                  ),
-                                ),
-                              ),
-                      ),
-                    ),
-                  ),
-                  for (final card in _cards)
-                    if (_under(card)) _cardView(card),
-                  for (final card in _cards)
-                    if (!_under(card)) _cardView(card),
-                  if (signed != null && signed.underlined.isNotEmpty)
-                    Positioned.fromRect(
-                      rect: _sentence,
-                      child: IgnorePointer(
-                        child: FittedBox(
-                          fit: BoxFit.fill,
-                          child: CustomPaint(
-                            size: _sentence.size / _layout.scale,
-                            painter: CardUnderlinePainter(
-                              sentence: signed,
-                              t: _sign,
-                              color: colors!.line,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  if (AnswerReason.says(_show, _why))
-                    _reason(context, constraints.biggest),
-                  if (ExerciseStepView.noteOf(widget.step) case final note?)
-                    Positioned(
-                      left: Space.lg,
-                      right: Space.lg,
-                      bottom: Space.md + ContinueButton.height + Space.sm,
-                      child: AnimatedOpacity(
-                        opacity: _answered && _outcome != null ? 1 : 0,
-                        duration: _motion(AppMotion.enter),
-                        curve: AppMotion.settle,
-                        child: ExcludeSemantics(
-                          excluding: !_answered,
-                          child: GermanText(
-                            note,
-                            textAlign: TextAlign.center,
-                            style: _noteStyle(context),
-                          ),
-                        ),
-                      ),
-                    ),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: Space.md,
-                    child: Center(
-                      child: AnimatedOpacity(
-                        opacity: _waiting ? 1 : 0,
-                        duration: _motion(AppMotion.standard),
-                        child: IgnorePointer(
-                          ignoring: !_waiting,
-                          child: ExcludeSemantics(
-                            excluding: !_waiting,
-                            child: ContinueButton(onPressed: _leave),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-      ],
+    return ExercisePage(
+      task: de,
+      taskEn: en,
+      help: widget.help,
+      answered: _answered,
+      zones: _lay,
+      scroll: _scroll,
+      paper: _paper,
+      drop: _cards.any((c) => c.look == CardLook.struck) ? _dropped : 0,
+      reason: PageReason.says(_show, _why, _note)
+          ? PageReason(
+              shown: _ruled,
+              help: widget.help,
+              show: _show,
+              why: _why,
+              note: _note,
+            )
+          : null,
+      over: _over,
+      foot: PageFoot(
+        step: _judged
+            ? FootStep.next
+            : _answered
+            ? FootStep.none
+            : FootStep.unsure,
+        onUnsure: () => _open ? _answer(null) : null,
+        onNext: widget.cues.onNext,
+      ),
     );
   }
 
-  /// Why, in a few words, under the sentence: in the room the words to pick
-  /// from had, smaller where that isn't enough.
-  Widget _reason(BuildContext context, Size size) {
-    final top = _answered && _outcome != null ? _reasonTop : 0.0;
-    return Positioned(
-      top: top,
-      left: Space.lg,
-      right: Space.lg,
-      height: math.max(0, size.height - _footer - top),
-      child: IgnorePointer(
-        child: ExcludeSemantics(
-          excluding: !_ruled,
-          child: AnimatedOpacity(
-            opacity: _ruled ? 1 : 0,
-            duration: _motion(AppMotion.enter),
-            curve: AppMotion.settle,
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.topCenter,
-                child: SizedBox(
-                  width: size.width - 2 * Space.lg,
-                  child: Semantics(
-                    liveRegion: _ruled,
-                    child: AnswerReason(
-                      show: _show,
-                      why: _why,
-                      help: widget.help,
-                    ),
-                  ),
+  Widget _paper(BuildContext context, PageZones zones) {
+    final signed = _signedNow;
+    return SentencePaper(
+      flow: _flow,
+      fills: _fills,
+      empty: List.of(_empty),
+      move: _flowMove,
+      meaning: _meaning,
+      head: _headOf(context),
+      headHeight: _head,
+      expecting: _wordDown,
+      ring: _shines() ? _ring : null,
+      sign: signed == null
+          ? null
+          : AnimatedBuilder(
+              animation: _sign,
+              builder: (context, _) => CustomPaint(
+                painter: StagePainter(
+                  pose: signed.poseAt(_sign.value),
+                  measure: _flow.plain,
+                  colors: StageColors.of(context),
+                  tag: context.text.labelMedium!.copyWith(height: 1.2),
+                  words: false,
+                ),
+              ),
+            ),
+    );
+  }
+
+  /// What stands over the sentence on its paper: a heard one's speaker, a
+  /// noun's drawing.
+  Widget? _headOf(BuildContext context) => switch (widget.step) {
+    HearBuildStep() => Align(
+      alignment: Alignment.topLeft,
+      child: _clip == null
+          ? null
+          : HearButton(
+              playing: hearing,
+              breath: breath,
+              onTap: _hear,
+              size: ExerciseMetrics.touch,
+              look: exerciseLook(
+                hearing ? CardLook.chosen : CardLook.offered,
+                scheme: context.colors,
+                tutor: context.tutorColors,
+              ),
+            ),
+    ),
+    ArticleStep(:final article) when _drawing != null => Center(
+      child: SizedBox.square(
+        dimension: _head - Space.sm,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            // (The old lines leave as the new ones are drawn over them.)
+            FadeTransition(
+              opacity: ReverseAnimation(_drawsAgain),
+              child: WordDrawingView(drawing: _drawing, progress: _draws),
+            ),
+            if (_judged)
+              WordDrawingView(
+                drawing: _drawing,
+                progress: _drawsAgain,
+                color: context.tutorColors.ofArticle(article).edge,
+                stroke: 1.8,
+              ),
+          ],
+        ),
+      ),
+    ),
+    _ => null,
+  };
+
+  List<Widget> _over(BuildContext context, PageZones zones) {
+    final signed = _signedNow;
+    return [
+      for (final card in _cards)
+        if (_under(card)) _pill(card),
+      for (final card in _cards)
+        if (!_under(card)) _pill(card),
+      if (signed != null && signed.underlined.isNotEmpty)
+        Positioned(
+          left: zones.paper.left + ExerciseMetrics.inset,
+          top: zones.paper.top + SentencePaper.top + _head,
+          width: _flow.width,
+          height: _flow.height,
+          child: IgnorePointer(
+            child: WithPaper(
+              scroll: _scroll,
+              child: CustomPaint(
+                painter: CardUnderlinePainter(
+                  sentence: signed,
+                  t: _sign,
+                  color: context.colors.primary,
                 ),
               ),
             ),
           ),
         ),
-      ),
-    );
+    ];
   }
 
-  Widget _cardView(_Card card) {
+  Widget _pill(_Card card) {
     final seated = _fill.contains(card);
+    final onPaper = seated || card.look == CardLook.struck;
     final tappable = _open && !_answered && !card.gone;
+    final size = onPaper ? _flow.size : _rows.size;
+    final at = card.to ?? card.home;
     return AnimatedPositioned.fromRect(
       key: ValueKey('card-${card.index}'),
-      rect: card.to ?? card.slot,
+      rect: at,
       duration: card.move,
       curve: AppMotion.settle,
       child: RiseIn(
@@ -972,24 +982,35 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
         index: card.index,
         count: _cards.length,
         child: IgnorePointer(
-          ignoring: !tappable && !(seated && _build && !_answered),
+          ignoring: !tappable,
           child: AnimatedOpacity(
             opacity: card.opacity,
             duration: _motion(card.gone ? TopicTiming.away : TopicTiming.aside),
-            child: RepaintBoundary(
-              child: PlacementCard(
-                option: card.option,
-                kind: _item.kind,
-                size: card.size,
-                look: card.look,
-                scale: _layout.scale,
-                seated: seated,
-                ring: _shines(card) ? _ring : null,
-                article: _articleOf(card),
-                onTap: tappable ? () => _tap(card) : null,
-                onPress: card.unsure
-                    ? null
-                    : (down) => _wordDown.value = down && !seated,
+            child: WithPaper(
+              scroll: onPaper ? _scroll : null,
+              from: card.from,
+              // (On a paper longer than its window, no word stands beside it.)
+              window: onPaper && _zones.scrolls
+                  ? Rect.fromLTRB(
+                      -at.left,
+                      -at.top,
+                      _zones.room.width - at.left,
+                      (_answered ? _zones.answeredEnd : _zones.openEnd) -
+                          at.top,
+                    )
+                  : null,
+              child: RepaintBoundary(
+                child: AnswerPill(
+                  text: card.text,
+                  style: ExerciseMetrics.answerStyle(context.text, size),
+                  look: card.look,
+                  article: _articleOf(card),
+                  inset: seated ? _reach : 0,
+                  move: card.move,
+                  ring: _shines(card) ? _ring : null,
+                  onTap: tappable ? () => _tap(card) : null,
+                  onPress: (down) => _wordDown.value = down && !seated,
+                ),
               ),
             ),
           ),

@@ -24,10 +24,6 @@ abstract final class TopicTiming {
   static const away = Duration(milliseconds: 300);
   static const aside = Duration(milliseconds: 160);
 
-  /// A pick is taken in for this long before it shows right or wrong (the
-  /// word is in its slot by then).
-  static const takeIn = Duration(milliseconds: 420);
-
   /// A right answer's ring of light leaves it this long after it turns sage.
   static const ringAfter = Duration(milliseconds: 170);
 
@@ -40,11 +36,6 @@ abstract final class TopicTiming {
   /// After a right answer the page goes on by itself this long after; after a
   /// wrong one it waits for "Weiter", so the right one can be read.
   static const onAfterRight = Duration(milliseconds: 1100);
-
-  /// A rule shows itself in the answered sentence this long after a right
-  /// answer has turned sage, or (wrong) once the right word is in its place.
-  static const ruleAfter = Duration(milliseconds: 450);
-  static const ruleAfterWrong = Duration(milliseconds: 700);
 
   /// How long the few words that say why stay before the page goes on by
   /// itself: as long as it takes to read them. "Weiter" is there meanwhile.

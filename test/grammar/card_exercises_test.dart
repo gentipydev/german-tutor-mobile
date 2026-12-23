@@ -333,7 +333,7 @@ void main() {
         'in under it, and the page goes on by itself', (tester) async {
       final step = Pieces.parse(_heute) as ChangeStep;
       final log = await open(tester, step);
-      expect(stage(tester), isNull);
+      expect(stage(tester)!.pose.tags, isEmpty);
       expect(_said(tester), containsAll(['Ich', 'trinke', 'heute', 'Tee']));
       await tester.tap(_word('v'));
       await frames(tester, 520 + 420 + 100);
@@ -365,7 +365,7 @@ void main() {
       await tester.tap(_word('s'));
       await frames(tester, 400);
       expect(log.answers, {0: false});
-      expect(stage(tester), isNull);
+      expect(stage(tester)!.pose.tags, isEmpty);
       await frames(tester, 4000);
       expect(_said(tester), contains('Heute trinke ich Tee.'));
       await frames(tester, 9000);
@@ -408,7 +408,7 @@ void main() {
       final part = tester.getRect(_word('p')),
           rest = tester.getRect(_word('v'));
       expect(part.top, rest.top);
-      expect(part.right, closeTo(rest.left, 6));
+      expect(rest.left - part.right, inInclusiveRange(0, 12));
       await tester.tap(_word('p'));
       await frames(tester, 3500);
       expect(_said(tester), contains('Ich stehe auf.'));

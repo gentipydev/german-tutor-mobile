@@ -198,7 +198,6 @@ void main() {
           ),
           seed: 1,
           help: help,
-          promptAsHeading: true,
           cues: StepCues.alone(),
           onAnswer: (_) {},
         ),

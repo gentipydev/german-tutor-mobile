@@ -258,8 +258,7 @@ void main() {
       });
     }
 
-    test('in any sentence to change, with its words set apart first', () async {
-      final style = ChangeStepView.styleOf(_text), ink = TextInk(style);
+    test('in any sentence to change, as large as its paper sets it', () async {
       var n = 0;
       for (final (level, scale) in [
         (TopicLevel.a0, 1.0),
@@ -267,27 +266,24 @@ void main() {
         (TopicLevel.a2, 1.6),
         (TopicLevel.a2, 1.0),
       ]) {
-        final measure = _measure(scale, style);
         for (final item in practiceAt(level).values.expand((i) => i)) {
-          if (item.step case ChangeStep(:final from, :final to, :final tap)) {
-            for (final width in [_widths.first, _widths.last]) {
-              final [apart, was, will] = FlightPlan.layOut(
-                [from, from, to],
-                measure: measure,
-                maxWidth: width,
-                head: 26,
-                apart: 2 * ChangeStepView.pad.dx,
-                pin: from.indexOf(tap) == to.indexOf(tap) ? tap : null,
-              ).frames;
-              for (final (a, b) in [(apart, was), (was, will)]) {
-                final (part, who) = await worst(
-                  StageChange(a, b, measure),
-                  scale: scale,
-                  of: ink,
-                  moments: 50,
-                );
-                expect(part, lessThan(0.1), reason: '${to.text}: $who');
-              }
+          if (item.step case final ChangeStep step) {
+            // (The paper's line on a phone 390 wide, and on one 320 wide.)
+            for (final width in [302.0, 232.0]) {
+              final (:measure, :layout) = ChangeStepView.layOut(
+                step,
+                text: _text,
+                scaler: TextScaler.linear(scale),
+                width: width,
+              );
+              final [was, will] = layout.frames;
+              final (part, who) = await worst(
+                StageChange(was, will, measure),
+                scale: scale,
+                of: TextInk(measure.style),
+                moments: 50,
+              );
+              expect(part, lessThan(0.1), reason: '${step.to.text}: $who');
             }
             n++;
           }

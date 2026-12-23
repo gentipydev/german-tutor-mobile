@@ -130,16 +130,17 @@ void main() {
       expect(find.text('“I have a brother.”'), findsOneWidget);
       // The keyboard is there already; an empty line checks nothing.
       expect(tester.testTextInput.isVisible, isTrue);
-      await tester.tap(find.text(WriteTaskView.check), warnIfMissed: false);
+      expect(find.text(WriteTaskView.check).hitTestable(), findsNothing);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
       await frames(tester, 300);
       expect(answers, isEmpty);
       await type(tester, 'einen');
       expect(answers, [Recall.knew]);
       expect(tester.testTextInput.isVisible, isFalse);
       expect(find.text('Akkusativ: ein Bruder, einen Bruder'), findsOneWidget);
-      // (The sentence itself says it is right; the word isn't there twice.)
+      // (On its pill in the sentence, which says it is right; not there twice.)
       expect(tester.widget<TaskPaper>(find.byType(TaskPaper)).right, isNotNull);
-      expect(find.text('einen'), findsNothing);
+      expect(find.text('einen'), findsOneWidget);
       expect(log, isEmpty);
       await frames(tester, 4500);
       expect(log, ['next']);
@@ -174,7 +175,8 @@ void main() {
       await type(tester, 'meinen');
       expect(answers, [Recall.nearly]);
       expect(find.text(WriteTaskView.meant), findsOneWidget);
-      expect(find.text('einen'), findsOneWidget);
+      // (In the sentence, and after "Gesucht war".)
+      expect(find.text('einen'), findsNWidgets(2));
       expect(find.text('meinen'), findsNothing);
       expect(tester.widget<TaskPaper>(find.byType(TaskPaper)).right, isNull);
       // It waits to be read.
@@ -482,8 +484,13 @@ void main() {
         expect(log, [false]);
         expect(lookOf(tester, 'ein'), CardLook.struck);
         expect(lookOf(tester, 'einen'), CardLook.reveal);
-        double x(String tile) => tester.getCenter(cardOf(tile)).dx;
-        expect(x('habe') < x('einen') && x('einen') < x('Bruder'), isTrue);
+        // (In their order, over two lines if it takes them.)
+        double at(String tile) {
+          final Offset(:dx, :dy) = tester.getCenter(cardOf(tile));
+          return dx + 1000 * dy;
+        }
+
+        expect(at('habe') < at('einen') && at('einen') < at('Bruder'), isTrue);
         expect(find.text('„ein Bruder“ ist Nominativ.'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },

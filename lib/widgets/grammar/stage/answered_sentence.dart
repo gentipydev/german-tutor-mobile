@@ -1,33 +1,22 @@
 import 'package:flutter/material.dart';
 
 import '../../../grammar/scene.dart';
-import '../../placement/answer_card.dart';
-import '../../placement/placement_metrics.dart';
-import '../../placement/sentence_flow.dart';
-import 'stage_layout.dart';
+import '../../exercise/exercise_flow.dart';
 import 'stage_pose.dart';
 
 /// Where a rule's words stand in an answered sentence (2026-12-21): the
-/// sentence of a gap or a build as [SentenceFlow] lays it out, with the
-/// cards in its slots, and in it the letters a sign is about.
+/// sentence of a gap or a build as [ExerciseFlow] lays it out, with the
+/// learner's pills in its gaps, and in it the letters a sign is about.
 class AnsweredSentence {
   /// Null where the sign doesn't find its words: the sentence then simply
   /// stands.
   static AnsweredSentence? maybe({
     required RuleShow show,
-    required SentenceFlow flow,
-    required SentenceLayout laid,
+    required ExerciseFlow flow,
     required List<String> fills,
-    required TextTheme text,
   }) {
     try {
-      return AnsweredSentence._(
-        show: show,
-        flow: flow,
-        laid: laid,
-        fills: fills,
-        text: text,
-      );
+      return AnsweredSentence._(show: show, flow: flow, fills: fills);
     } catch (e) {
       debugPrint('AnsweredSentence: no sign ($e)');
       return null;
@@ -36,23 +25,13 @@ class AnsweredSentence {
 
   AnsweredSentence._({
     required this.show,
-    required SentenceFlow flow,
-    required SentenceLayout laid,
+    required this.flow,
     required List<String> fills,
-    required TextTheme text,
-  }) : plain = StageMeasure(
-         style: PlacementMetrics.sentenceStyle(text),
-         scaler: flow.scaler,
-       ),
-       _card = StageMeasure(
-         style: PlacementMetrics.wordStyle(text),
-         scaler: flow.scaler,
-       ),
-       right = laid.size.width - PlacementMetrics.sentencePadding.right {
+  }) {
     // The sentence's words as the sign counts them, letter by letter: a card
     // can hold several, and one can be a card and what is written after it.
     final words = <List<_Letters>>[];
-    for (final run in flow.runs(laid, fills)) {
+    for (final run in flow.layout(fills).runs) {
       var open = run.glued;
       for (final m in RegExp(r'\s+|\S+').allMatches(run.text)) {
         if (m.group(0)!.trim().isEmpty) {
@@ -83,13 +62,13 @@ class AnsweredSentence {
           if (a >= b) continue;
           final at = _rectOf(letters, a, b);
           (letters.run.card ? cards : lit).add(at);
-          // (A line hangs from the card's edge, not from its letters.)
+          // (A line hangs from the pill's edge, not from its letters.)
           final hangs = letters.run.card
               ? Rect.fromLTRB(
                   at.left,
-                  letters.run.rect.top + PlacementCard.seatedInset / 2,
+                  letters.run.rect.top,
                   at.right,
-                  letters.run.rect.bottom - PlacementCard.seatedInset / 2,
+                  letters.run.rect.bottom,
                 )
               : at;
           box = box?.expandToInclude(hangs) ?? hangs;
@@ -112,10 +91,7 @@ class AnsweredSentence {
       [for (final r in shown.lit) shown.bare.substring(r.from, r.to)].join();
 
   final RuleShow show;
-
-  /// How the sentence's own words are measured.
-  final StageMeasure plain;
-  final StageMeasure _card;
+  final ExerciseFlow flow;
 
   /// The sign's words, in its order.
   final List<SignedWord> words = [];
@@ -123,13 +99,10 @@ class AnsweredSentence {
   /// The letters that light in a card.
   final List<Rect> underlined = [];
 
-  /// Where the sentence's lines end.
-  final double right;
-
   Rect _rectOf(_Letters letters, int from, int to) {
     final run = letters.run;
-    final measure = run.card ? _card : plain;
-    // A card's word stands in its middle; the sentence's own where it is.
+    final measure = run.card ? flow.bold : flow.plain;
+    // A pill's word stands in its middle; the sentence's own where it is.
     final left = run.card
         ? run.rect.center.dx - measure.width(run.text) / 2
         : run.rect.left;
@@ -144,13 +117,8 @@ class AnsweredSentence {
 
   /// The sign at [t] of its time (0–1): marks behind the sentence's words,
   /// lines and tags under them.
-  StagePose poseAt(double t) => StagePose.over(
-    show,
-    words,
-    t,
-    left: PlacementMetrics.sentencePadding.left,
-    right: right,
-  );
+  StagePose poseAt(double t) =>
+      StagePose.over(show, words, t, left: 0, right: flow.width);
 }
 
 class _Letters {

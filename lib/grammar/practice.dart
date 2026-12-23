@@ -46,15 +46,7 @@ class PracticeItem {
   /// The step to ask; null when its data is incomplete.
   late final TopicStep? step = () {
     try {
-      final step = Pieces.parse(_json);
-      return step is ArticleStep
-          ? ArticleStep(
-              noun: step.noun,
-              article: step.article,
-              en: step.en,
-              coloured: true,
-            )
-          : step;
+      return Pieces.parse(_json);
     } catch (e) {
       debugPrint('PracticeItem: left out (${info.id}): $e');
       return null;

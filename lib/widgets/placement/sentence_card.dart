@@ -39,7 +39,6 @@ class SentenceCard extends StatelessWidget {
     this.breath,
     this.expecting,
     this.ring,
-    this.sign,
   });
 
   final PlacementItem item;
@@ -67,10 +66,6 @@ class SentenceCard extends StatelessWidget {
   /// The ring of light leaving the paper once as this runs 0 → 1 (a sentence
   /// built right); null: none.
   final Animation<double>? ring;
-
-  /// What a rule shows in the answered sentence (a grammar card's exercises),
-  /// on the paper, behind the words: as large as the paper is by then.
-  final Widget? sign;
 
   /// The paper's corners.
   static const radius = 20.0;
@@ -123,11 +118,6 @@ class SentenceCard extends StatelessWidget {
                 clipBehavior: Clip.none,
                 children: [
                   paper,
-                  if (sign case final sign?)
-                    Positioned.fromRect(
-                      rect: Offset(left, 0) & laid.size,
-                      child: sign,
-                    ),
                   for (final (i, word) in flow.words.indexed)
                     AnimatedPositioned.fromRect(
                       key: ValueKey('word-$i'),

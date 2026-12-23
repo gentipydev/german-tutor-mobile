@@ -82,41 +82,6 @@ void main() {
   group('the cards\' layout', () {
     const unsure = Size(96, 48);
 
-    test('words in a smile under their sentence, "Weiß nicht" under them', () {
-      final layout = TopicCardLayout.layout(
-        width: 390,
-        top: 0,
-        bottom: 600,
-        prompt: const Size(240, 80),
-        cards: const [Size(80, 48), Size(70, 48), Size(90, 48)],
-        unsure: unsure,
-      );
-      expect(layout.template, 'arc');
-      expect(layout.scale, 1);
-      expect(layout.prompt.center.dx, 195);
-      for (final c in layout.cards) {
-        expect(c.top, greaterThan(layout.prompt.bottom));
-        expect(c.left, greaterThanOrEqualTo(TopicCardLayout.side));
-        expect(c.right, lessThanOrEqualTo(390 - TopicCardLayout.side));
-      }
-      // The middle one a little lower: a smile.
-      expect(layout.cards[1].top, greaterThan(layout.cards[0].top));
-      expect(layout.unsure.top, greaterThan(layout.cards[1].bottom));
-      expect(layout.unsure.center.dx, 195);
-    });
-
-    test('too wide for one row: rows of two', () {
-      final layout = TopicCardLayout.layout(
-        width: 390,
-        top: 0,
-        bottom: 600,
-        cards: const [Size(150, 48), Size(140, 48), Size(130, 48)],
-        unsure: unsure,
-      );
-      expect(layout.template, 'brick');
-      expect(layout.cards[2].top, greaterThan(layout.cards[0].bottom));
-    });
-
     // (A dialogue's replies were a centred stack until 2026-12-18: now
     // they stand on the learner's side.)
     test('a dialogue\'s replies: one under the other on the learner\'s '
@@ -128,7 +93,6 @@ void main() {
         cards: const [Size(300, 48), Size(200, 72), Size(250, 48)],
         unsure: unsure,
       );
-      expect(layout.template, 'learner');
       expect(layout.scale, 1);
       expect(layout.cards.first.top, 100);
       for (var i = 1; i < 3; i++) {
@@ -159,20 +123,6 @@ void main() {
         expect(c.right, closeTo(366, 0.001));
       }
       expect(layout.cards.first.width, closeTo(300 * layout.scale, 0.01));
-    });
-
-    test('no room: shrunk alike, never past the bottom', () {
-      final layout = TopicCardLayout.layout(
-        width: 390,
-        top: 0,
-        bottom: 220,
-        prompt: const Size(300, 120),
-        cards: const [Size(120, 60), Size(120, 60), Size(120, 60)],
-        unsure: unsure,
-      );
-      expect(layout.scale, lessThan(1));
-      expect(layout.unsure.bottom, lessThanOrEqualTo(220));
-      expect(layout.prompt.width, closeTo(300 * layout.scale, 0.01));
     });
   });
 }

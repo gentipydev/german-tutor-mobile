@@ -17,8 +17,10 @@ import 'package:german_tutor_mobile/grammar/rule_practice.dart';
 import 'package:german_tutor_mobile/pieces/pieces.dart';
 import 'package:german_tutor_mobile/review/review_scheduler.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
+import 'package:german_tutor_mobile/widgets/exercise/answer_pill.dart';
 import 'package:german_tutor_mobile/widgets/grammar/grammar_card_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/task_views.dart';
+import 'package:german_tutor_mobile/widgets/topics/choice_view.dart';
 import 'package:german_tutor_mobile/widgets/topics/single_step.dart';
 import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
 
@@ -61,6 +63,19 @@ Map<String, List<PracticeItem>> practiceAt(TopicLevel level) {
     (out[rule] ??= []).add(item!);
   }
   return out;
+}
+
+/// No pill or card reaches over the edge of the page.
+void _inside(WidgetTester tester, String why) {
+  final wide = tester.view.physicalSize.width / tester.view.devicePixelRatio;
+  for (final type in [AnswerPill, OptionCard]) {
+    for (final e in find.byType(type).evaluate()) {
+      final box = e.renderObject! as RenderBox;
+      final left = box.localToGlobal(Offset.zero).dx;
+      expect(left, greaterThanOrEqualTo(0), reason: why);
+      expect(left + box.size.width, lessThanOrEqualTo(wide), reason: why);
+    }
+  }
 }
 
 void deliveryTests(TopicLevel level) {
@@ -125,9 +140,11 @@ void deliveryTests(TopicLevel level) {
         );
         await tester.pump();
         expect(tester.takeException(), isNull, reason: item.info.id);
+        _inside(tester, item.info.id);
         await answerAtOnce(tester, step, wrong: n % 3 == 0);
         expect(tester.takeException(), isNull, reason: item.info.id);
         expect(log.answers, {0: n % 3 != 0}, reason: item.info.id);
+        _inside(tester, item.info.id);
         n++;
       }
     }
@@ -186,11 +203,13 @@ void deliveryTests(TopicLevel level) {
           );
           await tester.pump();
           expect(tester.takeException(), isNull, reason: why);
+          _inside(tester, why);
           await (ask.step != null
               ? answerAtOnce(tester, ask.step!, wrong: wrong)
               : answerTask(tester, ask.task!, wrong: wrong));
           expect(tester.takeException(), isNull, reason: why);
           expect(answers, [!wrong], reason: why);
+          _inside(tester, why);
         }
       }
     }

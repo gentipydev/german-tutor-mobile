@@ -10,23 +10,26 @@ import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../../theme/tutor_colors.dart';
 import '../../topics/topic_models.dart';
-import '../light.dart';
+import '../exercise/answer_pill.dart';
+import '../exercise/exercise_metrics.dart';
+import '../exercise/exercise_page.dart';
+import '../exercise/exercise_parts.dart';
 import '../notebook/notebook_parts.dart';
 import '../placement/answer_card.dart';
-import '../speech_bubble.dart';
 import '../spoken_language.dart';
 import '../topics/step_cues.dart';
 import '../topics/topic_card.dart';
 import '../topics/topic_parts.dart';
 import 'answer_parts.dart';
 import 'rule_words.dart';
+import 'stage/laid_text.dart';
 import 'stage/rule_scene_view.dart';
 import 'stage/stage_change.dart';
 import 'stage/stage_layout.dart';
 import 'stage/stage_painter.dart';
 
-/// Sortieren (2026-12-21): one word at a time stands on the paper, and under
-/// it two or three columns. The learner taps the one it belongs to: the word
+/// Sortieren (2026-12-21): one word at a time stands on the paper, and where
+/// the thumb is, two or three columns. The learner taps the one it belongs to: the word
 /// glides down into it and turns into its finished form there ("Kind",
 /// "Kinder"), and the next one comes up. At the end the full columns stand
 /// as a small overview, and on the paper, what decides.
@@ -153,35 +156,65 @@ class _Word {
   }
 }
 
-/// The page's measures: the paper, the columns, every word's row.
+/// The page's measures: the paper, the columns, every word's row, from the
+/// room's top left corner.
 class _Sheet {
-  _Sheet(
+  /// The words on the paper as large as they can be, those in the columns as
+  /// the room allows.
+  factory _Sheet.of(
+    SortStep step,
+    List<_Word> words, {
+    required TextTheme text,
+    required TextScaler scaler,
+    required PageRoom room,
+    required bool help,
+  }) {
+    late _Sheet sheet;
+    for (final (size, largest) in _sizes) {
+      sheet = _Sheet._(
+        step,
+        words,
+        text: text,
+        scaler: scaler,
+        room: room,
+        help: help,
+        size: size,
+        largest: largest,
+      );
+      final fits =
+          sheet._height + sheet._paperHeight + ExerciseMetrics.last + _gap <=
+          room.height - room.lead;
+      final whole = sheet.fits.values.every((k) => k == 1);
+      if (fits && (whole || size <= 15)) break;
+    }
+    return sheet;
+  }
+
+  _Sheet._(
     this.step,
     List<_Word> words, {
     required TextTheme text,
     required TextScaler scaler,
-    required this.width,
+    required PageRoom room,
     required bool help,
-  }) : big = StageMeasure(style: RuleSceneView.styleOf(text), scaler: scaler),
-       small = StageMeasure(
-         style: RuleSceneView.styleOf(text).copyWith(fontSize: 15, height: 1.3),
+    required double size,
+    required double largest,
+  }) : small = StageMeasure(
+         style: RuleSceneView.styleOf(text)
+             .copyWith(fontSize: size, height: 1.3),
          scaler: scaler,
        ) {
-    final s = scaler.scale(1);
+    final s = scaler.scale(1), tight = size < 14;
+    final width = room.width - 2 * ExerciseMetrics.side;
+    final inner = width - 2 * ExerciseMetrics.inset;
     final count = step.columns.length;
     final column = (width - _gap * (count - 1)) / count;
-    final room = column - 2 * (_inset + _pad);
+    final wide = column - 2 * (_inset + _pad);
     for (final word in words) {
-      onPaper[word] = StageLayout.of(
-        word.frames.take(1).toList(),
-        measure: big,
-        maxWidth: double.infinity,
-        below: 0,
-      );
       final layout = StageLayout.of(
         word.frames,
         measure: small,
-        maxWidth: room,
+        maxWidth: wide,
         below: 0,
       );
       inRow[word] = layout;
@@ -191,91 +224,120 @@ class _Sheet {
         small,
       );
       // (A word wider than its column is set smaller.)
-      fits[word] = math.min(1, room / layout.size.width);
+      fits[word] = math.min(1, wide / layout.size.width);
     }
     rowHeight = [
       for (final word in words)
-        inRow[word]!.size.height * fits[word]! + 2 * _rowPad,
+        inRow[word]!.size.height * fits[word]! + 2 * (tight ? 3 : _rowPad),
     ].reduce(math.max);
 
-    double lines(String t, TextStyle? style) {
-      final painter = TextPainter(
-        text: TextSpan(text: t, style: style),
-        textDirection: TextDirection.ltr,
-        textAlign: TextAlign.center,
-        textScaler: scaler,
-      )..layout(maxWidth: width - 2 * _paperPad);
-      final height = painter.height;
-      painter.dispose();
-      return height;
+    // On the paper: all of them as large as each other.
+    for (final size in [...ExerciseMetrics.sentence, 18.0, 16.0, 14.0, 12.0]) {
+      if (size > largest) continue;
+      big = StageMeasure(
+        // (Set like the words in the columns, it only gets smaller there.)
+        style: RuleSceneView.styleOf(text)
+            .copyWith(fontSize: size, height: small.style.height),
+        scaler: scaler,
+      );
+      for (final word in words) {
+        onPaper[word] = StageLayout.of(
+          word.frames.take(1).toList(),
+          measure: big,
+          maxWidth: inner,
+          below: 0,
+        );
+      }
+      if (onPaper.values.any((l) => l.size.width > inner + 0.5)) continue;
+      if (size <= ExerciseMetrics.sentence.last) break;
+      if (onPaper.values.every(
+        (l) => l.frames.first.words.last.line < ExerciseMetrics.lines,
+      )) {
+        break;
+      }
     }
-
-    meaning = help ? 20 * s : 0;
+    letters = onPaper.values.map((l) => l.size.height).reduce(math.max);
+    double tall(String t, TextStyle? style) =>
+        ExerciseMetrics.heightOf(t, style, scaler: scaler, width: inner);
+    meaning = !help
+        ? 0
+        : [for (final w in words) tall(w.item.en, text.bodySmall)]
+              .reduce(math.max);
     final why = step.why;
     final whyHeight = why == null
         ? 0.0
-        : lines(
+        : tall(
                 why.de,
                 RuleWords.styleOf(text, large: true)?.copyWith(height: 1.4),
               ) +
-              (help ? lines(why.en, text.bodySmall) + 4 : 0);
-    paper = Rect.fromLTWH(
-      0,
-      0,
-      width,
-      math.max(big.height + meaning, whyHeight) + 2 * _paperPad,
-    );
-    head = 40 * s;
+              (help ? tall(why.en, text.bodySmall) + 4 : 0);
+    _paperHeight =
+        (math.max(letters + meaning, whyHeight) +
+                SentencePaper.top +
+                SentencePaper.bottom)
+            .ceilToDouble();
+    head = (tight ? 32 : 40) * math.min(s, 1.4);
     final rows = [
       for (var c = 0; c < count; c++)
         step.items.where((i) => i.column == c).length,
     ].reduce(math.max);
-    final top = paper.bottom + _door * s;
+    _height = (head + rows * (rowHeight + _rowGap) + _inset).ceilToDouble();
+    zones = PageZones.of(
+      room,
+      paper: _paperHeight,
+      answers: _height,
+      stay: true,
+    );
     columns = [
       for (var c = 0; c < count; c++)
         Rect.fromLTWH(
-          c * (column + _gap),
-          top,
+          zones.answers.left + c * (column + _gap),
+          zones.answers.top,
           column,
-          head + rows * (rowHeight + _rowGap) + _inset,
+          _height,
         ),
     ];
-    height = columns.first.bottom + Space.xs + 48 * s;
   }
 
-  static const _gap = 8.0, _inset = 5.0, _pad = 7.0, _paperPad = 18.0;
+  /// How big the words in the columns may be, and the one on the paper then.
+  static const _sizes = [
+    (17.0, 26.0),
+    (16.0, 26.0),
+    (15.0, 26.0),
+    (14.0, 24.0),
+    (13.0, 22.0),
+    (12.0, 20.0),
+    (11.0, 20.0),
+    (10.0, 20.0),
+  ];
+  static const _gap = 8.0, _inset = 5.0, _pad = 7.0;
   static const _rowPad = 7.0, _rowGap = 5.0;
 
-  /// Between the paper and the columns: where a word waits at the wrong one.
-  static const _door = 36.0;
-
   final SortStep step;
-  final double width;
-  final StageMeasure big, small;
+  final StageMeasure small;
+  late StageMeasure big;
   final onPaper = <_Word, StageLayout>{};
   final inRow = <_Word, StageLayout>{};
 
   /// How it turns into its finished form there.
   final turns = <_Word, StageChange>{};
   final fits = <_Word, double>{};
-  late final double rowHeight, meaning, head, height;
-  late final Rect paper;
+  late final double rowHeight, letters, meaning, head;
+  late final double _paperHeight, _height;
+  late final PageZones zones;
+  Rect get paper => zones.paper;
   late final List<Rect> columns;
 
   /// A word on the paper, in its middle.
   _Stand paperStand(_Word word) {
     final layout = onPaper[word]!;
-    // (Wider than the paper: smaller.)
-    final k = math.min(1.0, (width - 2 * _paperPad) / layout.size.width);
     final origin = Offset(
-      paper.center.dx - layout.size.width * k / 2,
-      paper.center.dy - (big.height * k + meaning) / 2,
+      paper.center.dx - layout.size.width / 2,
+      paper.center.dy - meaning / 2 - layout.size.height / 2,
     );
     return (
-      at: [
-        for (final w in layout.frames.first.words) origin + w.rect.topLeft * k,
-      ],
-      size: big.style.fontSize! * k,
+      at: [for (final w in layout.frames.first.words) origin + w.rect.topLeft],
+      size: big.style.fontSize!,
     );
   }
 
@@ -340,10 +402,11 @@ class _SortStepViewState extends State<SortStepView>
 
   /// The word on the paper; as many as there are once all are sorted.
   int _at = 0;
-  bool _begun = false, _ready = false, _done = false, _waiting = false;
+  bool _begun = false, _ready = false, _done = false;
+  final _scroll = ScrollController();
 
   _Sheet? _sheet;
-  (double, TextScaler)? _sheetFor;
+  (PageRoom, TextScaler)? _sheetFor;
 
   @override
   bool get stepActive => widget.cues.active;
@@ -385,6 +448,7 @@ class _SortStepViewState extends State<SortStepView>
     _in.dispose();
     _ring.dispose();
     _check.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -457,143 +521,100 @@ class _SortStepViewState extends State<SortStepView>
         after(TopicTiming.ringAfter, () => unawaited(_ring.forward(from: 0)));
       }
     }
-    after(
-      context.reduceMotion ? Duration.zero : AppMotion.enter,
-      () => setState(() => _waiting = true),
-    );
   }
 
-  _Sheet _lay(BuildContext context, double width) {
+  PageZones _lay(BuildContext context, PageRoom room) {
     final scaler = MediaQuery.textScalerOf(context);
-    if (_sheet == null || _sheetFor != (width, scaler)) {
-      _sheetFor = (width, scaler);
-      _sheet = _Sheet(
+    if (_sheet == null || _sheetFor != (room, scaler)) {
+      _sheetFor = (room, scaler);
+      _sheet = _Sheet.of(
         widget.step,
         _words,
         text: context.text,
         scaler: scaler,
-        width: width,
+        room: room,
         help: widget.help,
       );
     }
-    return _sheet!;
+    return _sheet!.zones;
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      StepHeading(
-        widget.step.prompt,
-        english: widget.step.en,
-        help: widget.help,
-      ),
-      Expanded(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final sheet = _lay(context, constraints.maxWidth);
-              final free = constraints.maxHeight - sheet.height;
-              return Padding(
-                padding: EdgeInsets.only(
-                  top: free > 0 ? math.min(Space.lg, free * 0.3) : 0,
-                ),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.topCenter,
-                  child: SizedBox(
-                    width: sheet.width,
-                    height: sheet.height,
-                    child: _stack(context, sheet),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-      ),
-      WaitingButton(shown: _waiting, onPressed: widget.cues.onNext),
-    ],
+  Widget build(BuildContext context) => ExercisePage(
+    task: widget.step.prompt,
+    taskEn: widget.step.en,
+    help: widget.help,
+    answered: _done,
+    zones: _lay,
+    scroll: _scroll,
+    paper: (context, zones) => RiseIn(
+      progress: _in,
+      index: 0,
+      count: _rising,
+      child: _paper(context, _sheet!),
+    ),
+    over: (context, zones) => _over(context, _sheet!),
+    foot: PageFoot(
+      step: _done ? FootStep.next : FootStep.unsure,
+      onUnsure: () => _sort(null),
+      onNext: widget.cues.onNext,
+    ),
   );
 
-  Widget _stack(BuildContext context, _Sheet sheet) {
+  static const _rising = 4;
+
+  List<Widget> _over(BuildContext context, _Sheet sheet) {
     final scheme = context.colors, tutor = context.tutorColors;
-    const count = 4;
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
+    return [
+      for (final (c, rect) in sheet.columns.indexed)
         Positioned.fromRect(
-          rect: sheet.paper,
+          rect: rect,
           child: RiseIn(
             progress: _in,
-            index: 0,
-            count: count,
-            child: _paper(context, sheet),
+            index: c + 1,
+            count: _rising,
+            child: _column(context, sheet, c),
           ),
         ),
-        for (final (c, rect) in sheet.columns.indexed)
-          Positioned.fromRect(
-            rect: rect,
-            child: RiseIn(
-              progress: _in,
-              index: c + 1,
-              count: count,
-              child: _column(context, sheet, c),
-            ),
-          ),
-        for (final (i, word) in _words.indexed)
-          if (i <= _at)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: ExcludeSemantics(
-                  child: RepaintBoundary(
-                    child: CustomPaint(
-                      painter: _WordPainter(
-                        word: word,
-                        sheet: sheet,
-                        colors: StageColors.of(context),
-                        look: _lookOf(word, scheme, tutor),
-                        waiting: !_begun,
-                      ),
+      for (final (i, word) in _words.indexed)
+        if (i <= _at)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: ExcludeSemantics(
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: _WordPainter(
+                      word: word,
+                      sheet: sheet,
+                      scroll: _scroll,
+                      colors: StageColors.of(context),
+                      look: _lookOf(word, scheme, tutor),
+                      waiting: !_begun,
                     ),
                   ),
                 ),
               ),
             ),
-        // The columns' names, over the words on their way in under them.
-        for (final (c, rect) in sheet.columns.indexed)
-          Positioned(
-            left: rect.left,
-            top: rect.top,
-            width: rect.width,
-            height: sheet.head,
-            child: IgnorePointer(
-              child: ExcludeSemantics(
-                child: RiseIn(
-                  progress: _in,
-                  index: c + 1,
-                  count: count,
-                  child: _name(context, c),
-                ),
+          ),
+      // The columns' names, over the words on their way in under them.
+      for (final (c, rect) in sheet.columns.indexed)
+        Positioned(
+          left: rect.left,
+          top: rect.top,
+          width: rect.width,
+          height: sheet.head,
+          child: IgnorePointer(
+            child: ExcludeSemantics(
+              child: RiseIn(
+                progress: _in,
+                index: c + 1,
+                count: _rising,
+                child: _name(context, c),
               ),
             ),
           ),
-        Positioned(
-          left: 0,
-          right: 0,
-          top: sheet.columns.first.bottom + Space.xs,
-          child: RiseIn(
-            progress: _in,
-            index: count - 1,
-            count: count,
-            child: Center(
-              child: UnsureButton(shown: !_done, onPressed: () => _sort(null)),
-            ),
-          ),
         ),
-      ],
-    );
+    ];
   }
 
   /// How a sorted word's row looks: filled when it was right, an outline
@@ -627,20 +648,14 @@ class _SortStepViewState extends State<SortStepView>
   }
 
   Widget _paper(BuildContext context, _Sheet sheet) {
-    final scheme = context.colors;
     final why = widget.step.why;
     final word = _at < _words.length ? _words[_at] : null;
     final gone = word == null || word.row != null;
-    return LightRing(
-      progress: _ring,
-      color: context.tutorColors.success,
-      radius: 20,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: SpeechBubble.fillFor(scheme),
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: SpeechBubble.shadowsFor(scheme),
-        ),
+    return PagePaper(
+      height: sheet.paper.height,
+      ring: _ring,
+      child: SizedBox(
+        height: sheet.paper.height,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -655,37 +670,38 @@ class _SortStepViewState extends State<SortStepView>
                     ? german(word.item.de) + english(', ${word.item.en}')
                     : german(word.item.de),
                 excludeSemantics: true,
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      left: _Sheet._paperPad,
-                      right: _Sheet._paperPad,
-                      bottom:
-                          (sheet.paper.height -
-                              sheet.big.height -
-                              sheet.meaning) /
-                          2,
-                    ),
-                    child: !widget.help || word.item.en.isEmpty
-                        ? null
-                        : AnimatedOpacity(
-                            opacity: gone ? 0 : 1,
-                            duration: context.motion(AppMotion.quick),
-                            child: FadeTransition(
-                              opacity: word.rise,
-                              child: HelpLine(
-                                word.item.en,
-                                maxLines: 1,
-                                textAlign: TextAlign.center,
+                child: !widget.help || word.item.en.isEmpty
+                    ? const SizedBox.expand()
+                    : Stack(
+                        children: [
+                          Positioned(
+                            left: ExerciseMetrics.inset,
+                            right: ExerciseMetrics.inset,
+                            // (Under its own last line.)
+                            top:
+                                (sheet.paper.height -
+                                    sheet.meaning +
+                                    sheet.onPaper[word]!.size.height) /
+                                2,
+                            child: AnimatedOpacity(
+                              opacity: gone ? 0 : 1,
+                              duration: context.motion(AppMotion.quick),
+                              child: FadeTransition(
+                                opacity: word.rise,
+                                child: HelpLine(
+                                  word.item.en,
+                                  textAlign: TextAlign.center,
+                                ),
                               ),
                             ),
                           ),
-                  ),
-                ),
+                        ],
+                      ),
               ),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: _Sheet._paperPad),
+              padding: const EdgeInsets.symmetric(
+                horizontal: ExerciseMetrics.inset,
+              ),
               child: Center(
                 child: why == null
                     ? _done
@@ -712,10 +728,10 @@ class _SortStepViewState extends State<SortStepView>
 
   Widget _column(BuildContext context, _Sheet sheet, int c) {
     final column = widget.step.columns[c];
-    final scheme = context.colors;
-    final glass = PlacementCard.colorsFor(
-      CardLook.idle,
-      scheme: scheme,
+    // (Once all are sorted there is nothing to tap: a quiet frame.)
+    final look = exerciseLook(
+      _done ? CardLook.struck : CardLook.offered,
+      scheme: context.colors,
       tutor: context.tutorColors,
     );
     final open = _ready && !_done;
@@ -737,7 +753,7 @@ class _SortStepViewState extends State<SortStepView>
         onTap: open ? () => _sort(c) : null,
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: glass.fill,
+            color: look.fill,
             borderRadius: BorderRadius.circular(16),
           ),
           position: DecorationPosition.background,
@@ -746,10 +762,8 @@ class _SortStepViewState extends State<SortStepView>
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: _done
-                    ? glass.edge
-                    : scheme.primary.withValues(alpha: 0.55),
-                width: _done ? glass.edgeWidth : Hairline.state,
+                color: look.edge,
+                width: _done ? Hairline.shape : Hairline.state,
               ),
             ),
             child: const SizedBox.expand(),
@@ -789,14 +803,18 @@ class _WordPainter extends CustomPainter {
   _WordPainter({
     required this.word,
     required this.sheet,
+    required this.scroll,
     required this.colors,
     required this.look,
     required this.waiting,
   }) : row = word.row,
-       super(repaint: word.moves);
+       super(repaint: Listenable.merge([word.moves, scroll]));
 
   final _Word word;
   final _Sheet sheet;
+
+  /// How far the paper is scrolled, on a page that is too long for its room.
+  final ScrollController scroll;
   final StageColors colors;
   final ({Color? fill, Color edge, double edgeWidth, Color ink}) look;
   final bool waiting;
@@ -815,15 +833,22 @@ class _WordPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (waiting || word.rise.value <= 0) return;
-    final paper = sheet.paperStand(word);
+    final stand = sheet.paperStand(word);
+    final up = scroll.hasClients ? Offset(0, scroll.offset) : Offset.zero;
+    final paper = (at: [for (final o in stand.at) o - up], size: stand.size);
     if (row == null) {
       final p = _settle(word.rise.value);
+      canvas.save();
+      if (sheet.zones.scrolls) {
+        canvas.clipRect(Offset.zero & Size(size.width, sheet.zones.openEnd));
+      }
       _draw(
         canvas,
         paper,
-        colors.ink.withValues(alpha: colors.ink.a * p),
+        colors.ink.withValues(alpha: colors.ink.a * LaidText.step(p)),
         Offset(0, AppMotion.enterRise * (1 - p)),
       );
+      canvas.restore();
       return;
     }
     final place = sheet.rowOf(word.item.column, row!);
@@ -884,21 +909,17 @@ class _WordPainter extends CustomPainter {
     Color ink, [
     Offset by = Offset.zero,
   ]) {
-    final style = sheet.big.style.copyWith(
-      fontSize: stand.size,
-      height: sheet.small.style.height,
-      color: ink,
-    );
+    // (Laid out once, as large as on the paper; it is drawn smaller.)
+    final big = sheet.big, k = stand.size / big.style.fontSize!;
+    final style = big.style.copyWith(color: ink);
     for (final (i, w) in word.frames.first.words.indexed) {
-      final painter = TextPainter(
-        text: TextSpan(text: w.text, style: style),
-        textDirection: TextDirection.ltr,
-        textScaler: sheet.big.scaler,
-        maxLines: 1,
-      )..layout();
-      painter
-        ..paint(canvas, stand.at[i] + by)
-        ..dispose();
+      final at = stand.at[i] + by;
+      canvas
+        ..save()
+        ..translate(at.dx, at.dy)
+        ..scale(k);
+      LaidText.shared.of(w.text, style, big.scaler).paint(canvas, Offset.zero);
+      canvas.restore();
     }
   }
 

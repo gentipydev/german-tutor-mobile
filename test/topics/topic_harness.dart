@@ -5,8 +5,11 @@ import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/ambient_backdrop.dart';
 import 'package:german_tutor_mobile/widgets/continue_button.dart';
+import 'package:german_tutor_mobile/widgets/exercise/answer_pill.dart';
+import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart';
 import 'package:german_tutor_mobile/widgets/placement/answer_card.dart';
 import 'package:german_tutor_mobile/widgets/progress_dot.dart';
+import 'package:german_tutor_mobile/widgets/topics/choice_view.dart';
 import 'package:german_tutor_mobile/widgets/topics/reply_card.dart';
 import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
 
@@ -92,17 +95,29 @@ List<String> recordHaptics(WidgetTester tester) {
   return haptics;
 }
 
-/// The placement card showing [text] (a word, "Weiß nicht" is null).
-Finder cardOf(String? text) =>
-    find.byWidgetPredicate((w) => w is PlacementCard && w.option?.text == text);
+/// What shows [text] to tap: an exercise's pill, or a reply's card in a
+/// dialogue; null: "Weiß nicht".
+Finder cardOf(String? text) => find.byWidgetPredicate(
+  (w) => switch (w) {
+    AnswerPill() => w.text == text,
+    UnsureButton() => text == null,
+    PlacementCard() => w.option?.text == text,
+    _ => false,
+  },
+);
 
 CardLook lookOf(WidgetTester tester, String? text) =>
-    tester.widget<PlacementCard>(cardOf(text)).look;
+    switch (tester.widget(cardOf(text))) {
+      final AnswerPill pill => pill.look,
+      final card => (card as PlacementCard).look,
+    };
 
 /// The reply card showing [text]; the last one if it shows twice (the chat
-/// line is the latest).
-Finder replyOf(String text) =>
-    find.byWidgetPredicate((w) => w is ReplyCard && w.text == text);
+/// line is the latest); in a choice, the card of the sentence to pick.
+Finder replyOf(String text) => find.byWidgetPredicate(
+  (w) =>
+      (w is ReplyCard && w.text == text) || (w is OptionCard && w.text == text),
+);
 
 CardLook replyLook(WidgetTester tester, String text) =>
     tester.widget<ReplyCard>(replyOf(text).last).look;

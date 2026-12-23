@@ -133,12 +133,6 @@ void main() {
       expect(round, isNot(contains(broken)));
     });
 
-    test('an article\'s takes its colour on a card', () {
-      final step = _item('article', 1).step! as ArticleStep;
-      expect(step.coloured, isTrue);
-      expect(step.noun, 'Wort1');
-    });
-
     test('its mark is six letters of its id, always the same', () {
       expect(PracticeItem.markOf('i.grammar-a0.gap.048a901d81'), '9l2vyp');
       expect(PracticeItem.markOf(''), hasLength(6));

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/continue_button.dart';
+import 'package:german_tutor_mobile/widgets/exercise/set_sentence.dart';
 import 'package:german_tutor_mobile/widgets/placement/answer_card.dart';
 import 'package:german_tutor_mobile/widgets/topics/argue_view.dart';
 import 'package:german_tutor_mobile/widgets/topics/choice_view.dart';
@@ -134,8 +135,8 @@ void main() {
 
   group('a choice of sentences', () {
     for (final (i, step) in choices.indexed) {
-      testWidgets('choice $i: what it practises above it; a wrong pick shows '
-          'the right one and why', (tester) async {
+      testWidgets('choice $i: a wrong pick goes up onto the paper, then the '
+          'right one takes its place, with why', (tester) async {
         final rec = StepRecorder();
         await show(
           tester,
@@ -149,14 +150,19 @@ void main() {
           ),
         );
         await frames(tester, 1000);
-        expect(find.text(step.skill!.heading), findsOneWidget);
+        // (The task is what to do; nothing else stands up there.)
         expect(find.text(step.prompt), findsOneWidget);
-        await tester.ensureVisible(find.text(step.options[2]));
-        await tester.tap(find.text(step.options[2]));
+        await tester.tap(replyOf(step.options[2]));
         await tester.pump();
-        await frames(tester, 600);
         expect(rec.answers, {0: false});
-        expect(look(tester, step.options[0]), CardLook.reveal);
+        await frames(tester, 2500);
+        expect(find.byType(OptionCard).hitTestable(), findsNothing);
+        expect(
+          tester
+              .widgetList<SentenceWords>(find.byType(SentenceWords))
+              .map((w) => w.sentence.text),
+          contains(step.options[0]),
+        );
         expect(find.text(step.note!), findsOneWidget);
         await tester.tap(find.byType(ContinueButton));
         expect(rec.firsts, [false]);
@@ -191,7 +197,7 @@ void main() {
               .first,
         )
         .opacity;
-    expect(note(), 0);
+    expect(find.text(gap.note!), findsNothing);
     await tester.tap(cardOf(gap.options.first));
     await tester.pump();
     await frames(tester, 3000);

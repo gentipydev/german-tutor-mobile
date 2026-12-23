@@ -152,14 +152,12 @@ class FlightPlan {
     required double maxWidth,
     required double head,
     String? pin,
-    double apart = 0,
   }) {
     StageLayout lay({double above = 0, double? below}) => StageLayout.of(
       frames,
       measure: measure,
       maxWidth: maxWidth,
       pin: pin,
-      apart: apart,
       above: above,
       below: below,
       clauses: true,
