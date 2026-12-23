@@ -27,6 +27,7 @@ const says = {
   'change': 'Heute trinke ich Tee.',
   'write': 'Ich habe einen Bruder.',
   'say': 'Ich habe einen Bruder.',
+  'why': 'Ich helfe meinem Bruder.',
 };
 
 /// The kinds that say something.

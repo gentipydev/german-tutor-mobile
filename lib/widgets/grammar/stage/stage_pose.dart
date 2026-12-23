@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/animation.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
 import '../../../grammar/scene.dart';
@@ -336,6 +337,32 @@ class PlacedSign {
   ];
 }
 
+/// A line from one word to another, as one curve with its two handles
+/// (2026-12-23): it can be bent into another one.
+@immutable
+class Bow {
+  const Bow(this.from, this.c1, this.c2, this.to);
+
+  final Offset from, c1, c2, to;
+
+  Path get path => Path()
+    ..moveTo(from.dx, from.dy)
+    ..cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, to.dx, to.dy);
+
+  /// Its middle.
+  Offset get middle => (from + (c1 + c2) * 3 + to) / 8;
+
+  /// The same line from its other end.
+  Bow get back => Bow(to, c2, c1, from);
+
+  static Bow lerp(Bow a, Bow b, double t) => Bow(
+    Offset.lerp(a.from, b.from, t)!,
+    Offset.lerp(a.c1, b.c1, t)!,
+    Offset.lerp(a.c2, b.c2, t)!,
+    Offset.lerp(a.to, b.to, t)!,
+  );
+}
+
 /// The two lines a rule is drawn with, from the boxes of the words they join.
 abstract final class RuleLines {
   /// Between a word and the line that starts under it.
@@ -353,38 +380,39 @@ abstract final class RuleLines {
     required bool sameLine,
     double deeper = 0,
     double clear = 1,
+  }) => bow(from, to, sameLine: sameLine, deeper: deeper, clear: clear).path;
+
+  /// The same as a curve.
+  static Bow bow(
+    Rect from,
+    Rect to, {
+    required bool sameLine,
+    double deeper = 0,
+    double clear = 1,
   }) {
     if (!sameLine) {
       final down = to.top > from.top;
       final a = down ? from.bottomCenter : from.topCenter;
       final b = down ? to.topCenter : to.bottomCenter;
       final middle = (a.dy + b.dy) / 2;
-      return Path()
-        ..moveTo(a.dx, a.dy + (down ? clear : -clear))
-        ..cubicTo(
-          a.dx,
-          middle + (down ? 6 : -6),
-          b.dx,
-          middle - (down ? 6 : -6),
-          b.dx,
-          b.dy - (down ? clear : -clear),
-        );
+      return Bow(
+        Offset(a.dx, a.dy + (down ? clear : -clear)),
+        Offset(a.dx, middle + (down ? 6 : -6)),
+        Offset(b.dx, middle - (down ? 6 : -6)),
+        Offset(b.dx, b.dy - (down ? clear : -clear)),
+      );
     }
     final a = from.bottomCenter + const Offset(0, gap);
     final b = to.bottomCenter + const Offset(0, gap);
     // One open curve, a little deeper the farther it goes.
     final way = b.dx - a.dx;
     final deep = (7 + way.abs() * 0.07).clamp(9.0, dip) * 4 / 3 + deeper;
-    return Path()
-      ..moveTo(a.dx, a.dy)
-      ..cubicTo(
-        a.dx + way * 0.22,
-        a.dy + deep,
-        b.dx - way * 0.22,
-        b.dy + deep,
-        b.dx,
-        b.dy,
-      );
+    return Bow(
+      a,
+      Offset(a.dx + way * 0.22, a.dy + deep),
+      Offset(b.dx - way * 0.22, b.dy + deep),
+      b,
+    );
   }
 
   /// From under [a] along to under [b], a small corner at each end. Over a

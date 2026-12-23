@@ -14,6 +14,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:german_tutor_mobile/grammar/deciding_word.dart';
 import 'package:german_tutor_mobile/grammar/practice.dart';
 import 'package:german_tutor_mobile/grammar/rule_ask.dart';
 import 'package:german_tutor_mobile/grammar/rule_practice.dart';
@@ -30,6 +31,7 @@ import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
 import '../course/course_harness.dart';
 import '../course/fake_sound.dart';
 import '../topics/topic_harness.dart';
+import 'deciding_word_fits.dart';
 import 'fake_grammar.dart';
 
 final Directory _folder = Directory(
@@ -222,6 +224,16 @@ void deliveryTests(TopicLevel level) {
     expect(n, greaterThan(150));
     await tester.pumpWidget(const SizedBox());
     await frames(tester, 200);
+  }, skip: skipped != false);
+
+  testWidgets('and the question which word decides, of every one it can be '
+      'made of', (tester) async {
+    final asks = [
+      for (final MapEntry(key: rule, value: items) in practiceAt(level).entries)
+        for (final item in items) ?DecidingWord.of(item.step!, rule: rule),
+    ];
+    expect(asks.length, greaterThan(20));
+    await everyOneFits(tester, asks, help: help);
   }, skip: skipped != false);
 
   testWidgets(

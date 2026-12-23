@@ -2,6 +2,7 @@
 // and the page around it: what exercise_page_test.dart measures and draws.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:german_tutor_mobile/grammar/deciding_word.dart';
 import 'package:german_tutor_mobile/grammar/rule_task.dart';
 import 'package:german_tutor_mobile/pieces/pieces.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
@@ -9,6 +10,7 @@ import 'package:german_tutor_mobile/theme/app_tokens.dart';
 import 'package:german_tutor_mobile/theme/theme_context.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/course/course_page.dart';
+import 'package:german_tutor_mobile/widgets/grammar/deciding_word_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/task_views.dart';
 import 'package:german_tutor_mobile/widgets/progress_dot.dart';
 import 'package:german_tutor_mobile/widgets/topics/single_step.dart';
@@ -20,13 +22,23 @@ import '../topics/topic_harness.dart';
 
 /// A kind of exercise: a step, or something to write or to say.
 class Kind {
-  const Kind(this.name, {this.step, this.task, this.rule, this.say = false});
+  const Kind(
+    this.name, {
+    this.step,
+    this.task,
+    this.rule,
+    this.say = false,
+    this.why = false,
+  });
 
   final String name;
   final Map<String, Object?>? step;
   final RuleTask? task;
   final String? rule;
   final bool say;
+
+  /// It is asked which word decides: one touches the words on the paper.
+  final bool why;
 
   bool get write => task != null && !say;
 
@@ -52,6 +64,7 @@ const kinds = [
   Kind('change', rule: 'word_order.verb_second', step: _change),
   Kind('write', rule: 'case.accusative', task: _task),
   Kind('say', rule: 'case.accusative', task: _task, say: true),
+  Kind('why', rule: 'case.dative_verb', step: _why, why: true),
 ];
 
 /// The phones, text sizes and themes every kind has to stand on.
@@ -83,6 +96,12 @@ Future<void> openKind(
   final on = cues ?? StepCues.alone();
   final task = kind.task;
   final view = switch (task) {
+    _ when kind.why => DecidingWordView(
+      ask: DecidingWord.of(kind.exercise, rule: kind.rule!)!,
+      help: help,
+      cues: on,
+      onAnswer: (_) {},
+    ),
     null => SingleStepView(
       step: kind.exercise,
       help: help,
@@ -180,12 +199,18 @@ Future<void> answerKind(WidgetTester tester, Kind kind) async {
     await tester.tap(find.text(WriteTaskView.check).hitTestable());
     await tester.pump();
     keyboard(tester, 0);
+  } else if (kind.why) {
+    await tester.tapAt(centreOf(tester, 0));
   } else {
     await answer(tester, kind.exercise, wrong: true);
   }
   // (Until what was wrong has become right, and its sign stands.)
   await frames(tester, 3600);
 }
+
+/// The middle of the word at [place] in a sentence whose words are touched.
+Offset centreOf(WidgetTester tester, int place) =>
+    tester.getCenter(find.byKey(ValueKey('word-$place')));
 
 const _gap = {
   'type': 'gap',
@@ -296,6 +321,21 @@ const _change = {
     ],
     'de': 'Das Verb steht auf Position 2.',
     'en': 'The verb stands in second place.',
+  },
+};
+const _why = {
+  'type': 'gap',
+  'sentence': 'Ich helfe ___ Bruder.',
+  'options': ['meinem', 'meinen', 'mein'],
+  'en': 'I’m helping my brother.',
+  'show': {
+    'sign': 'link',
+    'words': [
+      {'at': 1, 'word': 'helfe'},
+      {'at': 2, 'word': 'mein[em]'},
+    ],
+    'de': 'helfen + Dativ',
+    'en': 'helfen takes the dative',
   },
 };
 const _task = RuleTask(

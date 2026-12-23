@@ -19,6 +19,7 @@ import 'package:german_tutor_mobile/widgets/topics/single_step.dart';
 
 import '../course/course_harness.dart';
 import '../topics/topic_harness.dart';
+import 'finger.dart';
 
 const _gap = {
   'type': 'gap',
@@ -127,29 +128,6 @@ Future<StepRecorder> open(
   );
   await frames(tester, 1300);
   return log;
-}
-
-/// A finger on [at] that goes [by] in steps, one a frame.
-Future<TestGesture> carry(WidgetTester tester, Offset at, Offset by) async {
-  final finger = await tester.startGesture(at);
-  await tester.pump();
-  await move(tester, finger, by);
-  return finger;
-}
-
-Future<void> move(WidgetTester tester, TestGesture finger, Offset by) async {
-  const steps = 12;
-  for (var i = 0; i < steps; i++) {
-    await finger.moveBy(by / steps.toDouble());
-    await tester.pump(const Duration(milliseconds: 16));
-  }
-}
-
-/// It stays there a moment, so that it isn't thrown, and lets go.
-Future<void> letGo(WidgetTester tester, TestGesture finger) async {
-  await tester.pump(const Duration(milliseconds: 120));
-  await finger.up();
-  await tester.pump();
 }
 
 Rect rectOf(WidgetTester tester, String text) => tester.getRect(cardOf(text));

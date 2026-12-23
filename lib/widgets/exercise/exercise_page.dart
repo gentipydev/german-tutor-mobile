@@ -62,9 +62,10 @@ class PageZones {
   /// under it. [stay]: the answers are still there then (a sort's columns).
   /// [coming]: they aren't there yet, so there is more to see of the paper.
   /// [whole]: they are about what stands on the paper, so all of it must be in
-  /// sight with them; if need be it takes the task's place. [over]: a word that
-  /// is lifted goes this far past the paper's upper edge; that room gives way
-  /// where the page would have to scroll only for it.
+  /// sight with them; if need be it takes the task's place, and so does the
+  /// reason where there are none. [over]: a word that is lifted goes this far
+  /// past the paper's upper edge; that room gives way where the page would have
+  /// to scroll only for it. [middle]: how far down the paper's own middle is.
   /// [keyboard]: how far the keyboard is up (0–1): the paper comes down to it,
   /// with the [reason] under it, if there is one; [spare]: what it will still
   /// take of the room.
@@ -78,6 +79,7 @@ class PageZones {
     bool coming = false,
     bool whole = false,
     double over = 0,
+    double middle = third,
     double keyboard = 0,
     double spare = 0,
   }) {
@@ -110,7 +112,7 @@ class PageZones {
     final top = math.max(
       highest,
       [
-        lead + (height - lead) / 3 - paper / 2,
+        lead + (height - lead) * middle - paper / 2,
         openEnd - paper,
         answeredEnd - (said - highest),
       ].reduce(math.min),
@@ -139,10 +141,15 @@ class PageZones {
       crowded:
           crowded ||
           whole &&
-              lead + paper + math.max(taken, ExerciseMetrics.overKeys) >
-                  room.height - spare,
+              (lead + paper + math.max(taken, ExerciseMetrics.overKeys) >
+                      room.height - spare ||
+                  answers == 0 && all > answeredEnd),
     );
   }
+
+  /// Where a paper has its middle; and one that is itself what the learner
+  /// touches, just above the page's.
+  static const third = 1 / 3, inReach = 0.47;
 
   /// The least that must show of the paper over the answers.
   static const _least = 96.0;

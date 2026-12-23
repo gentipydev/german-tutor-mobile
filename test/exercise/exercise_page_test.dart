@@ -18,6 +18,7 @@ import 'package:german_tutor_mobile/widgets/exercise/exercise_page.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart';
 import 'package:german_tutor_mobile/widgets/exercise/set_sentence.dart';
 import 'package:german_tutor_mobile/widgets/grammar/answer_parts.dart';
+import 'package:german_tutor_mobile/widgets/grammar/deciding_word_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/stage/stage_painter.dart';
 import 'package:german_tutor_mobile/widgets/grammar/task_views.dart';
 import 'package:german_tutor_mobile/widgets/placement/answer_card.dart';
@@ -50,6 +51,9 @@ double lettersOf(WidgetTester tester) {
     if (name == '_RowsPainter') {
       return (painter as dynamic).table.measure.style.fontSize as double;
     }
+    if (name == '_SheetPainter') {
+      return (painter as dynamic).sheet.set.size as double;
+    }
     if (name == '_WordPainter') {
       return (painter as dynamic).sheet.big.style.fontSize as double;
     }
@@ -67,6 +71,10 @@ List<Rect> answersOf(WidgetTester tester) => [
     if ((e.widget as OptionCard).onTap != null) _rectOf(e),
   for (final e in find.byType(Pressable).evaluate())
     if (e.findAncestorWidgetOfExactType<OptionCard>() == null) _rectOf(e),
+  // (The words of a sentence on its paper.)
+  for (var i = 0; find.byKey(ValueKey('word-$i')).evaluate().isNotEmpty; i++)
+    if (find.byType(DecidingWordView).evaluate().isNotEmpty)
+      tester.getRect(find.byKey(ValueKey('word-$i'))),
 ];
 
 Rect _rectOf(Element e) {
@@ -165,7 +173,17 @@ void main() {
             final lowest = answers
                 .map((r) => r.bottom)
                 .reduce((a, b) => a > b ? a : b);
-            expect(lowest, greaterThan(low * 2 / 3));
+            if (kind.why) {
+              // What one touches is on the paper: just above the middle.
+              if (scale == 1) {
+                final paper = tester.getRect(find.byType(PagePaper));
+                final task = tester.getRect(find.byType(PageTask));
+                final middle = (task.bottom + foot.top) / 2;
+                expect(paper.center.dy, inInclusiveRange(middle - 40, middle));
+              }
+            } else {
+              expect(lowest, greaterThan(low * 2 / 3));
+            }
             for (final (i, a) in answers.indexed) {
               expect(a.left, greaterThanOrEqualTo(0));
               expect(a.right, lessThanOrEqualTo(size.width));
@@ -221,8 +239,9 @@ void main() {
           }
 
           await openKind(tester, kind, dark: dark);
-          // (A sentence to say has none before it is said.)
-          expect(look(), kind.say ? 0 : greaterThan(0));
+          // (A sentence to say has none before it is said; one whose words are
+          // touched, only the ring at its thread's end.)
+          expect(look(), kind.say || kind.why ? 0 : greaterThan(0));
           await answerKind(tester, kind);
           look();
         });

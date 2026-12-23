@@ -253,10 +253,11 @@ class TileBody {
 /// to each other on a small phone.
 @immutable
 class Magnet {
-  /// Wide places: a tile is at one as soon as its middle is over it.
-  Magnet(this.places, {Offset? rest})
+  /// Wide places: a tile is at one as soon as its middle is over it. [draws]:
+  /// from this far.
+  Magnet(this.places, {Offset? rest, double draws = InHand.magnet})
     : reach = [
-        InHand.magnet,
+        draws,
         if (rest != null)
           for (final place in places) _nearer * distance(place, rest),
       ].reduce(math.min);
