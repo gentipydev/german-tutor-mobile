@@ -244,7 +244,7 @@ class _Learners extends LearnerApi {
       'level': level,
       'topics': <String>[],
       'preferences': <String, dynamic>{
-        'voice_consent': {'given': true, 'version': 2},
+        'voice_consent': {'given': true, 'version': 3},
       },
       'automatic': LearnerPatch.automaticFor({'level': level}),
     };
