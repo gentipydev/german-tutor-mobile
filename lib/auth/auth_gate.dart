@@ -258,6 +258,7 @@ class GateHooks {
     this.courseStateFor,
     this.reminders,
     this.callAlerts,
+    this.appointmentAlerts,
     this.sayAgainFor,
     this.places,
   });
@@ -316,6 +317,9 @@ class GateHooks {
 
   /// The same for the call agreed with the tutor.
   final CallAlerts? callAlerts;
+
+  /// The notification that asks how an appointment was; null: the phone's.
+  final AppointmentAlerts? appointmentAlerts;
 
   /// The sentences to say again after a call (tests); null: the backend's.
   final SayAgainSource Function(String ownerId)? sayAgainFor;
@@ -1010,6 +1014,10 @@ class _AuthGateState extends State<AuthGate> {
   /// for the app run.
   late final CallAlerts _callAlerts =
       widget.hooks.callAlerts ?? PhoneCallAlerts();
+
+  /// The question how an appointment was goes with the learner, too.
+  late final AppointmentAlerts _appointmentAlerts =
+      widget.hooks.appointmentAlerts ?? PhoneAppointmentAlerts();
   final _calls = <String, TutorCalls>{};
   TutorCalls? _callsFor(String? user) => switch (_learners.callMarks) {
     final marks? when user != null => _calls[user] ??= TutorCalls(
@@ -1771,6 +1779,7 @@ class _AuthGateState extends State<AuthGate> {
   Future<void> _release() async {
     unawaited(_reminders.cancel());
     unawaited(_callAlerts.cancel());
+    unawaited(_appointmentAlerts.cancel());
     _tutorCall = null;
     try {
       await widget.data?.release();

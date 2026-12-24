@@ -22,6 +22,9 @@ enum HubDrawing {
   /// Three word tiles in a row, the middle one lifted into second place:
   /// Grammatik (the verb goes second).
   tiles,
+
+  /// A calendar's leaf, one of its days ticked: the learner's appointment.
+  calendar,
 }
 
 /// The menu's fine line drawings, hand-made strokes in a [box] of 120 × 80
@@ -177,6 +180,31 @@ abstract final class HubDrawings {
           ..lineTo(66.5, 51.5),
       ];
     }(),
+    HubDrawing.calendar => [
+      // The leaf, its two rings, the line under its head; then three days, and
+      // the tick on the fourth.
+      Path()..addRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(36, 18, 48, 48),
+          const Radius.circular(6),
+        ),
+      ),
+      for (final x in const [48.0, 72.0])
+        Path()
+          ..moveTo(x, 12)
+          ..lineTo(x, 23),
+      Path()
+        ..moveTo(36, 32)
+        ..lineTo(84, 32),
+      for (final (x, y) in const [(44.0, 42.0), (57.0, 42.0), (44.0, 55.0)])
+        Path()
+          ..moveTo(x, y)
+          ..lineTo(x + 6, y),
+      Path()
+        ..moveTo(59, 53)
+        ..lineTo(65, 59)
+        ..lineTo(76, 44),
+    ],
     HubDrawing.sliders => [
       for (final (y, knob) in const [
         (24.0, 70.0),

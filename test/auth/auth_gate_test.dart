@@ -342,6 +342,7 @@ class _Run {
   final talks = <_Talk>[];
   final reminders = _Reminders();
   final callAlerts = MemoryCallAlerts();
+  final appointmentAlerts = MemoryAppointmentAlerts();
 
   /// What was asked about sentences to say again.
   final sayAgain = <String>[];
@@ -460,6 +461,7 @@ Future<_Run> _start(
           micListener: () => run.listener,
           reminders: run.reminders,
           callAlerts: run.callAlerts,
+          appointmentAlerts: run.appointmentAlerts,
           cheatSheetStore: run.phone,
           tutorSession: (lipSync, director) {
             final talk = _Talk(lipSync, director);
@@ -1275,8 +1277,15 @@ void main() {
     await tester.tap(find.byTooltip('Zurück'));
     await _frames(tester, 1500);
     await tester.pump(const Duration(seconds: 2));
+    await run.appointmentAlerts.set(
+      at: DateTime(2026, 12, 28, 10),
+      title: 'Nico',
+      body: 'Wie war der Termin?',
+    );
     await _signOut(tester);
     await _frames(tester, 2200);
+    // (The question how their appointment was goes with them.)
+    expect(run.appointmentAlerts.pending, isNull);
     await _signInAs(tester, run, 'mia');
     await _openNotebook(tester);
     expect(_notes('mia'), findsOneWidget);
