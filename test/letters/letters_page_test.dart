@@ -88,7 +88,10 @@ void main() {
     final sheet = tester.getTopLeft(find.byType(TextField)).dy;
     for (final point in course['points']! as List) {
       expect(find.text('$point').hitTestable(), findsOneWidget);
-      expect(tester.getBottomLeft(find.text('$point')).dy, lessThan(sheet));
+      expect(
+        tester.getBottomLeft(find.text('$point')).dy,
+        lessThan(sheet - 12),
+      );
     }
     expect(find.text('34 Wörter'), findsOneWidget);
     await leave(tester);
@@ -303,7 +306,7 @@ void main() {
           await write(t);
           t.view.viewInsets = const FakeViewPadding(bottom: 253 * 3);
           await settle(t);
-          expect(t.getSize(find.byType(TextField)).height, greaterThan(20));
+          expect(t.getSize(find.byType(TextField)).height, greaterThan(48));
         },
       ),
       (

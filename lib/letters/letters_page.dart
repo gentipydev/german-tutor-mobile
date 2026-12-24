@@ -426,11 +426,14 @@ class _LettersPageState extends State<LettersPage> with WidgetsBindingObserver {
           // (With the keyboard, large text and a small phone the task and the
           // foot scroll, and there is always a place to write.)
           final room = box.maxHeight - 3 * Space.sm;
+          final tight = room < MediaQuery.textScalerOf(context).scale(200);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: room * 0.42),
+                constraints: BoxConstraints(
+                  maxHeight: room * (tight ? 0.3 : 0.46),
+                ),
                 child: _FoldedTask(
                   current.chosen!,
                   help: _help,
@@ -445,7 +448,7 @@ class _LettersPageState extends State<LettersPage> with WidgetsBindingObserver {
               Expanded(child: _field(context, readOnly: over)),
               const SizedBox(height: Space.sm),
               ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: room * 0.45),
+                constraints: BoxConstraints(maxHeight: room * 0.42),
                 child: SingleChildScrollView(
                   child: _foot(context, current, over: over),
                 ),
@@ -751,7 +754,7 @@ class _FoldedTask extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: Space.md,
-                vertical: Space.sm + 2,
+                vertical: Space.sm,
               ),
               child: Row(
                 children: [
