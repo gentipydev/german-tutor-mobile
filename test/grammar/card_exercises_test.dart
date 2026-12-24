@@ -9,6 +9,7 @@ import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/ambient_backdrop.dart';
 import 'package:german_tutor_mobile/widgets/grammar/endings_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/stage/stage_painter.dart';
+import 'package:german_tutor_mobile/widgets/notebook/notebook_parts.dart';
 
 import '../course/course_harness.dart';
 import '../topics/topic_harness.dart';
@@ -172,28 +173,60 @@ void main() {
       expect(_weiter, findsOneWidget);
     });
 
-    testWidgets('"Weiß nicht" shows the word its place; a tap too soon '
-        'changes nothing', (tester) async {
+    testWidgets('"Weiß nicht" shows the word its place; a second tap within '
+        '250 ms changes nothing, one after 300 ms counts', (tester) async {
       final step = Pieces.parse(_articles) as SortStep;
       final log = await open(tester, step);
       await until(tester, _column(0));
+      List<String> sorted() => [
+        for (final s in _said(tester))
+          if (RegExp(r'^(der|die|das): ').hasMatch(s)) ...s.split(', '),
+      ];
       await tester.tap(find.text('Weiß nicht').hitTestable());
-      // At once again, before the next word is there: not taken.
-      for (var c = 0; c < 3; c++) {
-        await tester.tap(_column(c), warnIfMissed: false);
-        await tester.pump(const Duration(milliseconds: 16));
+      // At once again, before the next word can be read: that was a slip.
+      for (var t = 0; t < 240; t += 40) {
+        await tester.tap(_column(t ~/ 40 % 3));
+        await tester.pump(const Duration(milliseconds: 40));
       }
-      await frames(tester, 1500);
-      expect(
-        _said(tester).where((s) => RegExp(r'^(der|die|das): ').hasMatch(s)),
-        hasLength(1),
-      );
-      for (var n = 1; n < 4; n++) {
+      expect(sorted(), hasLength(1));
+      // Now it can, though the first is still on its way.
+      await tester.pump(const Duration(milliseconds: 60));
+      await sort(tester, step);
+      expect(sorted(), hasLength(2));
+      for (var n = 2; n < 4; n++) {
+        await tester.pump(const Duration(milliseconds: 300));
         await sort(tester, step);
-        await frames(tester, 1500);
       }
       expect(log.answers, {0: false});
+      await frames(tester, 1500);
       expect(find.text('Weiß nicht').hitTestable(), findsNothing);
+    });
+
+    testWidgets('a column is called what the exercise calls it, in the colour '
+        'of its article', (tester) async {
+      await open(
+        tester,
+        Pieces.parse({
+          ..._articles,
+          'prompt': 'Ich brauche …: den, die oder das?',
+          'columns': const [
+            {'de': 'den', 'article': 'der'},
+            {'de': 'die', 'article': 'die'},
+            {'de': 'das', 'article': 'das'},
+          ],
+        }),
+      );
+      expect(
+        [
+          for (final chip in tester.widgetList<ArticleChip>(
+            find.byType(ArticleChip),
+          ))
+            (chip.article, chip.text),
+        ],
+        [('der', 'den'), ('die', 'die'), ('das', 'das')],
+      );
+      expect(find.text('den'), findsOneWidget);
+      expect(find.text('der'), findsNothing);
     });
 
     testWidgets('with reduce motion a word stands in its column at once', (
@@ -315,7 +348,7 @@ void main() {
       final log = await open(tester, step, reduceMotion: true);
       for (final i in [0, 1, 0, 3]) {
         await pick(tester, i);
-        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
       }
       expect(log.answers, {0: false});
       expect(_said(tester), contains('er, sie, es: lernt'));

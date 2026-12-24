@@ -18,6 +18,7 @@ import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/ambient_backdrop.dart';
 import 'package:german_tutor_mobile/widgets/course/course_page.dart';
+import 'package:german_tutor_mobile/widgets/exercise/answer_pill.dart';
 import 'package:german_tutor_mobile/widgets/grammar/grammar_card_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/task_views.dart';
 import 'package:german_tutor_mobile/widgets/placement/answer_card.dart';
@@ -265,9 +266,11 @@ void main() {
       await type(tester, 'ein');
       expect(answers, [Recall.notYet]);
       expect(find.text('„ein Bruder“ ist Nominativ.'), findsOneWidget);
-      expect(find.text('ein'), findsOneWidget); // struck through
-      expect(find.text('einen'), findsOneWidget);
+      // (It stands in the sentence, and turns into the right one.)
+      expect(cardOf('ein'), findsNothing);
+      expect(cardOf('einen'), findsOneWidget);
       await frames(tester, 6000);
+      expect(lookOf(tester, 'einen'), CardLook.reveal);
       expect(log, isEmpty);
       await tester.tap(find.text('Weiter'));
       expect(log, ['next']);
@@ -278,7 +281,7 @@ void main() {
       await tester.tap(find.text('Weiß nicht'));
       await frames(tester, 1500);
       expect(answers, [Recall.notYet]);
-      expect(find.text('einen'), findsOneWidget);
+      expect(lookOf(tester, 'einen'), CardLook.reveal);
     });
 
     testWidgets('ä ö ü ß go in where the learner is writing', (tester) async {
@@ -463,12 +466,13 @@ void main() {
         await tester.tap(cardOf(tile));
         await frames(tester, 300);
       }
+      await tester.tap(pruefen());
       await frames(tester, 2200);
     }
 
     testWidgets(
-      'left over, it leaves; put in, it steps down struck through and '
-      'the right one takes its place',
+      'left over, it leaves; put in, it turns into the right one, where it '
+      'stands',
       (tester) async {
         expect(build.sentence, 'Ich ___ ___ ___.');
         var log = await open(tester);
@@ -482,8 +486,13 @@ void main() {
         log = await open(tester);
         await put(tester, ['habe', 'ein', 'Bruder']);
         expect(log, [false]);
-        expect(lookOf(tester, 'ein'), CardLook.struck);
         expect(lookOf(tester, 'einen'), CardLook.reveal);
+        expect(
+          tester
+              .widgetList<AnswerPill>(find.byType(AnswerPill))
+              .where((pill) => pill.look == CardLook.struck),
+          isEmpty,
+        );
         // (In their order, over two lines if it takes them.)
         double at(String tile) {
           final Offset(:dx, :dy) = tester.getCenter(cardOf(tile));
@@ -650,6 +659,8 @@ void main() {
       for (final one in typed?.split(';') ?? const <String>[]) {
         await type(tester, one);
       }
+      // (What was wrong becomes right first.)
+      if (typed == 'ein') await frames(tester, 2000);
       await expectLater(
         find.byType(AmbientWash),
         matchesGoldenFile('goldens/$name.png'),

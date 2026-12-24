@@ -10,6 +10,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/grammar/scene.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
+import 'package:german_tutor_mobile/widgets/exercise/exercise_metrics.dart';
+import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart';
+import 'package:german_tutor_mobile/widgets/exercise/set_sentence.dart';
 import 'package:german_tutor_mobile/widgets/grammar/change_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/stage/laid_text.dart';
 import 'package:german_tutor_mobile/widgets/grammar/stage/rule_scene_view.dart';
@@ -291,6 +294,54 @@ void main() {
       }
       expect(n, greaterThan(70));
     }, skip: skipped);
+
+    test('in any wrong sentence that becomes the right one', () async {
+      var n = 0;
+      Future<void> look(String rule, TopicStep? step) async {
+        if (step is! ChoiceStep) return;
+        for (final (width, scale) in [
+          (302.0, 1.0),
+          (232.0, 1.0),
+          (232.0, 1.6),
+        ]) {
+          final set = SetSentence.all(
+            step.options,
+            show: step.show?.under(rule),
+            style: (size) => ExerciseMetrics.givenStyle(_text, size),
+            scaler: TextScaler.linear(scale),
+            width: width,
+            mends: true,
+            head: SentencePaper.top,
+          );
+          for (final wrong in set.skip(1).where((s) => s.mends)) {
+            final (part, who) = await worst(
+              wrong.into(set.first),
+              scale: scale,
+              of: TextInk(wrong.measure.style),
+              moments: 40,
+            );
+            expect(part, lessThan(0.1), reason: '${wrong.text} $width: $who');
+            n++;
+          }
+        }
+      }
+
+      for (final card in fixtureStages().cards) {
+        for (final step in card.exercises) {
+          await look(card.key, step);
+        }
+      }
+      expect(n, 3 * 40);
+      if (skipped != false) return;
+      for (final level in [TopicLevel.a0, TopicLevel.a1, TopicLevel.a2]) {
+        for (final MapEntry(:key, :value) in practiceAt(level).entries) {
+          for (final item in value) {
+            await look(key, item.step);
+          }
+        }
+      }
+      expect(n, greaterThan(3 * 150));
+    });
 
     test('nor when a tap comes in the middle of a change', () async {
       final measure = _measure();

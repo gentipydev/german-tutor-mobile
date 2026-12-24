@@ -19,6 +19,7 @@ class SingleStepView extends StatelessWidget {
     required this.onAnswer,
     this.tutor,
     this.rule,
+    this.explains = true,
   });
 
   final TopicStep step;
@@ -30,9 +31,11 @@ class SingleStepView extends StatelessWidget {
   /// Right at the first try or not.
   final ValueChanged<bool> onAnswer;
 
-  /// The grammar rule it tests, for a learner who is told why a wrong answer
-  /// is wrong.
+  /// The grammar rule it tests.
   final String? rule;
+
+  /// The learner is told why a wrong answer is wrong (A0 to A2).
+  final bool explains;
 
   /// Whether this shows [step]: its type has a page of its own in the
   /// piece registry ([PieceViews.single]).
@@ -50,6 +53,7 @@ class SingleStepView extends StatelessWidget {
           topic: '',
           tutor: tutor,
           rule: rule,
+          explains: explains,
           onAnswer: (_, right) => onAnswer(right),
           onDone: () {},
         ),

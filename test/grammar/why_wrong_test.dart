@@ -208,6 +208,31 @@ void main() {
       );
     });
 
+    test('that a plural doesn\'t exist is said only of what is no case of the '
+        'noun, either', () {
+      String? plural(String right, String chosen, String show) => word(
+        'plural.noun',
+        'Hier sind viele ___.',
+        right,
+        chosen,
+        show: show,
+      );
+      const child = 'das Kind, die Kinder: -er';
+      expect(plural('Kinder', 'Kinden', child), '„Kinden“ gibt es nicht.');
+      // Des Kinds, den Kindern.
+      expect(plural('Kinder', 'Kinds', child), isNull);
+      expect(plural('Kinder', 'Kindern', child), isNull);
+      expect(
+        plural('Uhren', 'Uhrs', 'die Uhr, die Uhren'),
+        '„Uhrs“ gibt es nicht.',
+      );
+      // Des Löwen.
+      expect(
+        plural('Löwen', 'Löwes', 'der Löwe, die Löwen'),
+        '„Löwes“ gibt es nicht.',
+      );
+    });
+
     test('nothing is said where it isn\'t certain', () {
       // A gender nobody has told it, a word that isn't a form it knows, a rule
       // about words.
@@ -498,6 +523,16 @@ void main() {
     expect(Determiner.parse('heute'), isNull);
   });
 
+  /// Wrong answers of our own about which nothing is certain: another word, or
+  /// an order that is wrong in more than one way.
+  const unsaid = {
+    'lang', 'weit', 'Zeit', 'Stunde', 'gut', 'viel', //
+    'Es ist zehn halb.',
+    'Gibt hier ein Café es?',
+    'Ich habe Angst, ich trotzdem fliege morgen.',
+    'Ich bitte könnte die Speisekarte haben?',
+  };
+
   test('over the real delivery: every wrong answer is explained, but for words '
       'and prefixes', () {
     var said = 0;
@@ -536,7 +571,8 @@ void main() {
                 rule.startsWith('word_choice') ||
                     rule == 'separable.prefix' ||
                     chosen == 'auf' ||
-                    chosen == 'eigener',
+                    chosen == 'eigener' ||
+                    unsaid.contains(chosen),
                 isTrue,
                 reason: '${item.info.id}: $chosen',
               );

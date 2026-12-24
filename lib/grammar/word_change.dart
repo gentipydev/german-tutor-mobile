@@ -27,13 +27,24 @@ class WordChange {
         const [],
       );
     }
-    final kept = _keptOf(before, after);
-    return WordChange._(
-      kept,
-      _between(before.length, [for (final k in kept) (k.from, k.length)]),
-      _between(after.length, [for (final k in kept) (k.to, k.length)]),
-    );
+    return WordChange._keeping(_keptOf(before, after), before, after);
   }
+
+  /// The same by the longest pieces the two words share, each of two letters
+  /// or more (or their first one): an ending is always new. "wohnst" →
+  /// "wohnt" keeps "wohn", and "st" makes room for "t"; "einkaufen" →
+  /// "eingekauft" keeps "ein" and "kauf". The showcase of a rule turns its
+  /// words like this, where the new ending is what there is to see.
+  factory WordChange.byPieces(String before, String after) => before == after
+      ? WordChange.of(before, after)
+      : WordChange._keeping(_piecesOf(before, after), before, after);
+
+  WordChange._keeping(List<KeptLetters> kept, String before, String after)
+    : this._(
+        kept,
+        _between(before.length, [for (final k in kept) (k.from, k.length)]),
+        _between(after.length, [for (final k in kept) (k.to, k.length)]),
+      );
 
   /// What stays, in order.
   final List<KeptLetters> kept;
@@ -87,6 +98,37 @@ class WordChange {
             (run.from == n - 1 && run.to == m - 1))
           run,
     ];
+  }
+
+  static List<KeptLetters> _piecesOf(String before, String after) {
+    final a = before.toLowerCase(), b = after.toLowerCase();
+    final out = <KeptLetters>[];
+    void look(int a0, int a1, int b0, int b1) {
+      var from = 0, to = 0, length = 0;
+      for (var i = a0; i < a1; i++) {
+        for (var j = b0; j < b1; j++) {
+          var n = 0;
+          while (i + n < a1 && j + n < b1 && a[i + n] == b[j + n]) {
+            n++;
+          }
+          if (n > length) (from, to, length) = (i, j, n);
+        }
+      }
+      final first = length == 1 && from == 0 && to == 0;
+      if (length < 2 && !first) return;
+      look(a0, from, b0, to);
+      out.add((from: from, to: to, length: length));
+      look(from + length, a1, to + length, b1);
+    }
+
+    look(0, a.length, 0, b.length);
+    final kept = out.fold(0, (n, k) => n + k.length);
+    final shorter = math.min(a.length, b.length);
+    // Half of the shorter word; or of a very short one its first letter.
+    final alike = kept >= 2
+        ? 2 * kept >= shorter
+        : kept == 1 && shorter <= 3 && out.first.from == 0;
+    return alike ? out : const [];
   }
 
   static List<LetterRange> _between(int length, List<(int, int)> kept) {

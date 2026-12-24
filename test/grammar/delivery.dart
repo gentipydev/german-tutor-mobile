@@ -1,6 +1,10 @@
-// The real delivery (the content repo's `delivery/grammar/`), as a learner
-// meets it: every exercise opens and is answered on a small phone at large
-// text, and every rule is played for a whole round at every level it has.
+// The real delivery (the content repo's `delivery/grammar/`) and our own
+// practice (the backend's `content/practice/`), as a learner meets them: every
+// exercise opens and is answered on a small phone at large text, and every rule
+// is played for a whole round at every level it has.
+//
+// The phone has a German voice there, as most have: every paper has room for its
+// speaker, and a round its switch.
 //
 // It reads the content repo's checkout beside this one (or DELIVERY, a
 // folder), and is skipped where there is none. A test file per level, so they
@@ -11,22 +15,31 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:german_tutor_mobile/grammar/deciding_word.dart';
+import 'package:german_tutor_mobile/grammar/loose_word.dart';
 import 'package:german_tutor_mobile/grammar/practice.dart';
 import 'package:german_tutor_mobile/grammar/rule_ask.dart';
 import 'package:german_tutor_mobile/grammar/rule_practice.dart';
+import 'package:german_tutor_mobile/grammar/word_parts.dart';
 import 'package:german_tutor_mobile/pieces/pieces.dart';
 import 'package:german_tutor_mobile/review/review_scheduler.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/exercise/answer_pill.dart';
 import 'package:german_tutor_mobile/widgets/grammar/grammar_card_view.dart';
+import 'package:german_tutor_mobile/widgets/grammar/place_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/task_views.dart';
 import 'package:german_tutor_mobile/widgets/topics/choice_view.dart';
 import 'package:german_tutor_mobile/widgets/topics/single_step.dart';
 import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
 
 import '../course/course_harness.dart';
+import '../course/fake_sound.dart';
 import '../topics/topic_harness.dart';
+import 'deciding_word_fits.dart';
+import 'deck_fits.dart';
 import 'fake_grammar.dart';
+import 'loose_word_fits.dart';
+import 'word_parts_fits.dart';
 
 final Directory _folder = Directory(
   Platform.environment['DELIVERY'] ??
@@ -36,13 +49,25 @@ final Object skipped = _folder.existsSync()
     ? false
     : 'the content repo\'s checkout isn\'t beside this one';
 
-/// The delivery's exercises for [level], by their rule: as the backend
-/// serves them in the set `grammar.v2`.
+/// Our own practice, a file to a rule; there only where the backend's checkout
+/// is beside this one.
+final Directory _own = Directory('../german-tutor-backend/content/practice');
+
+/// The exercises for [level], the delivery's and our own, by their rule: as the
+/// backend serves them in the set `grammar.v2`.
 Map<String, List<PracticeItem>> practiceAt(TopicLevel level) {
   final out = <String, List<PracticeItem>>{};
-  final file = File('${_folder.path}/grammar-${level.code}.jsonl');
-  for (final line in file.readAsLinesSync()) {
+  final own = [
+    if (_own.existsSync())
+      for (final file in _own.listSync().whereType<File>())
+        if (file.path.endsWith('.jsonl')) file,
+  ]..sort((a, b) => a.path.compareTo(b.path));
+  for (final line in [
+    ...File('${_folder.path}/grammar-${level.code}.jsonl').readAsLinesSync(),
+    for (final file in own) ...file.readAsLinesSync(),
+  ]) {
     final json = jsonDecode(line) as Json;
+    if (json['level'] != level.code) continue;
     final item = PracticeItem.maybe({
       ...json['data'] as Json,
       'id': json['external_id'],
@@ -68,7 +93,7 @@ Map<String, List<PracticeItem>> practiceAt(TopicLevel level) {
 /// No pill or card reaches over the edge of the page.
 void _inside(WidgetTester tester, String why) {
   final wide = tester.view.physicalSize.width / tester.view.devicePixelRatio;
-  for (final type in [AnswerPill, OptionCard]) {
+  for (final type in [AnswerPill, OptionCard, PlaceCard]) {
     for (final e in find.byType(type).evaluate()) {
       final box = e.renderObject! as RenderBox;
       final left = box.localToGlobal(Offset.zero).dx;
@@ -98,6 +123,7 @@ void deliveryTests(TopicLevel level) {
           BuildStep(:final show) ||
           ChoiceStep(:final show) => show,
           ChangeStep(:final to) => to.show,
+          PlaceStep(:final asked) => asked.show,
           _ => null,
         };
         expect(
@@ -107,6 +133,7 @@ void deliveryTests(TopicLevel level) {
             'build',
             'choice',
             'grammar.change',
+            'grammar.place',
           }.contains(item.kind),
           reason: item.info.id,
         );
@@ -116,6 +143,7 @@ void deliveryTests(TopicLevel level) {
 
   testWidgets('every exercise fits a small phone at large text, open and '
       'answered', (tester) async {
+    useSound(sound: FakeUnitSound(canSay: true));
     var n = 0;
     for (final MapEntry(key: rule, value: items) in practiceAt(level).entries) {
       for (final item in items) {
@@ -154,6 +182,7 @@ void deliveryTests(TopicLevel level) {
 
   testWidgets('what is made of them to build, to write and to say fits there, '
       'too', (tester) async {
+    useSound(sound: FakeUnitSound(canSay: true));
     var n = 0;
     for (final MapEntry(key: rule, value: items) in practiceAt(level).entries) {
       for (final (i, item) in items.indexed) {
@@ -218,46 +247,121 @@ void deliveryTests(TopicLevel level) {
     await frames(tester, 200);
   }, skip: skipped != false);
 
-  testWidgets(
-    'a whole round of every rule',
-    (tester) async {
-      for (final MapEntry(key: rule, value: items) in practiceAt(
-        level,
-      ).entries) {
-        final card = cards[rule]!;
-        final who = FakeGrammarLearner();
-        final log = <String>[];
-        await show(
-          tester,
-          page(
-            GrammarCardView(
-              key: ValueKey(rule),
-              card: card.practising(items),
-              help: help,
-              level: level,
-              seed: rule.length,
-              learner: who,
-              cues: StepCues.alone(onNext: () => log.add('next')),
-              onDone: () => log.add('done'),
+  testWidgets('and the question which word decides, of every one it can be '
+      'made of', (tester) async {
+    final asks = [
+      for (final MapEntry(key: rule, value: items) in practiceAt(level).entries)
+        for (final item in items) ?DecidingWord.of(item.step!, rule: rule),
+    ];
+    expect(asks.length, greaterThan(20));
+    await everyOneFits(tester, asks, help: help);
+  }, skip: skipped != false);
+
+  testWidgets('and one word of every sentence it can be loose in', (
+    tester,
+  ) async {
+    final asks = [
+      for (final MapEntry(key: rule, value: items) in practiceAt(level).entries)
+        for (final item in items) ?LooseWord.of(item.step!, rule: rule),
+    ];
+    // (A0 has few sentences that are long enough.)
+    expect(asks.length, greaterThan(level == TopicLevel.a0 ? 2 : 50));
+    await everyLooseWordFits(tester, asks, help: help);
+  }, skip: skipped != false);
+
+  testWidgets('and every word that can be built out of its parts', (
+    tester,
+  ) async {
+    final asks = [
+      for (final MapEntry(key: rule, value: items) in practiceAt(level).entries)
+        for (final item in items) ?WordParts.of(item.step!, rule: rule),
+    ];
+    expect(asks.length, greaterThan(20));
+    await everyWordFits(tester, asks, help: help);
+  }, skip: skipped != false);
+
+  testWidgets('and every deck of cards, from the first to the last one', (
+    tester,
+  ) async {
+    final decks = [
+      for (final items in practiceAt(level).values)
+        for (final item in items)
+          if (item.step case final SortStep sort when sort.columns.length == 2)
+            sort,
+    ];
+    expect(decks.length, greaterThan(5));
+    await everyDeckFits(tester, decks, help: help);
+  }, skip: skipped != false);
+
+  testWidgets('and no word of a sort runs into another one on its way', (
+    tester,
+  ) async {
+    final sorts = [
+      for (final items in practiceAt(level).values)
+        for (final item in items)
+          if (item.step case final SortStep sort) sort,
+    ];
+    expect(sorts.length, greaterThan(5));
+    await everyWordKeepsApart(tester, sorts);
+  }, skip: skipped != false);
+
+  // (2026-12-23: with the new ways in it, at every stage a rule can have come
+  // to. A test for each stage, so that they can run side by side.)
+  for (final stage in RuleStage.values) {
+    testWidgets(
+      'a whole round of every rule, ${stage.name}',
+      (tester) async {
+        useSound(sound: FakeUnitSound(canSay: true));
+        final ways = <AskWay>{};
+        for (final MapEntry(key: rule, value: items) in practiceAt(
+          level,
+        ).entries) {
+          final card = cards[rule]!;
+          final who = FakeGrammarLearner()
+            ..practice[rule] = RulePractice(stage: stage);
+          final log = <String>[];
+          await show(
+            tester,
+            page(
+              GrammarCardView(
+                key: ValueKey('$rule ${stage.name}'),
+                card: card.practising(items),
+                help: help,
+                level: level,
+                seed: rule.length,
+                learner: who,
+                cues: StepCues.alone(onNext: () => log.add('next')),
+                onDone: () => log.add('done'),
+              ),
             ),
-          ),
-        );
-        await until(tester, find.text('Üben'));
-        await tester.tap(find.text('Üben'));
-        await tester.pump();
-        final asked = await playRound(tester, wrong: {1});
-        expect(asked, hasLength(6), reason: rule);
-        expect(log, ['done'], reason: rule);
-        expect(who.marksOf(rule).right, hasLength(5), reason: rule);
-        expect(who.marksOf(rule).missed, hasLength(1), reason: rule);
-        expect(tester.takeException(), isNull, reason: rule);
-        await tester.pumpWidget(const SizedBox());
-        await frames(tester, 300);
-      }
-    },
-    skip: skipped != false,
-    timeout: const Timeout(Duration(minutes: 5)),
-  );
+          );
+          await until(tester, find.text('Üben'));
+          await tester.tap(find.text('Üben'));
+          await tester.pump();
+          final asked = await playAsks(tester, wrong: {1});
+          final why = '$rule ${stage.name}';
+          expect(asked, hasLength(6), reason: why);
+          expect(log, ['done'], reason: why);
+          expect(who.marksOf(rule).right, hasLength(5), reason: why);
+          expect(who.marksOf(rule).missed, hasLength(1), reason: why);
+          expect(tester.takeException(), isNull, reason: why);
+          ways.addAll(asked.whereType<RuleAsk>().map((a) => a.way));
+          await tester.pumpWidget(const SizedBox());
+          await frames(tester, 300);
+        }
+        // Each new way is met in some rule's round: a line to the word that
+        // decides at every stage; a word to place or to build from the second
+        // stage on, at the levels that have such sentences.
+        expect(ways, contains(AskWay.why));
+        if (stage != RuleStage.choose) {
+          expect(ways, contains(AskWay.parts));
+          if (level != TopicLevel.a0) expect(ways, contains(AskWay.rail));
+        }
+      },
+      skip: skipped != false,
+      timeout: const Timeout(Duration(minutes: 5)),
+    );
+  }
 }
 
 /// Answers [step] with reduce motion on: everything stands at once.
@@ -286,7 +390,9 @@ Future<void> answerAtOnce(
     case BuildStep(:final tiles):
       for (final tile in wrong ? tiles.reversed : tiles) {
         await tap(cardOf(tile));
+        await tester.pump(const Duration(milliseconds: 300));
       }
+      await tap(pruefen());
     case ChoiceStep(:final options):
       await tap(replyOf(options[wrong ? 1 : 0]));
     case SortStep(:final items, :final columns):
@@ -296,12 +402,15 @@ Future<void> answerAtOnce(
             ? (now.column + 1) % columns.length
             : now.column;
         await tap(find.byKey(ValueKey('column-$c')));
+        // (Sooner, it would be a slip.)
+        await tester.pump(const Duration(milliseconds: 300));
       }
     case EndingsStep(:final rows, :final offer):
       for (final (n, row) in rows.indexed) {
         final i = offer.indexOf(row.ending);
         final pick = wrong && n == 0 ? (i + 1) % offer.length : i;
         await tap(find.byKey(ValueKey('ending-$pick')));
+        await tester.pump(const Duration(milliseconds: 300));
       }
     case ChangeStep(:final from, :final tap):
       final id = wrong ? from.words.firstWhere((w) => w.id != tap).id : tap;
@@ -309,6 +418,13 @@ Future<void> answerAtOnce(
       await tester.ensureVisible(word);
       await tester.tap(word);
       await tester.pump();
+    case PlaceStep(:final answer, :final gap, :final picture):
+      final pick = wrong ? answer.other : answer;
+      await tap(
+        picture
+            ? find.byKey(ValueKey('place-${pick.name}'))
+            : cardOf(gap.pillOf(pick)),
+      );
     default:
       fail('not an exercise of a card: $step');
   }

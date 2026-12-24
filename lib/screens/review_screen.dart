@@ -6,7 +6,6 @@ import '../data/course_state_repository.dart';
 import '../grammar/grammar.dart';
 import '../grammar/grammar_learner.dart';
 import '../grammar/rule_ask.dart';
-import '../grammar/rule_practice.dart';
 import '../learner/learner_profile.dart';
 import '../review/review_cards.dart';
 import '../review/review_scheduler.dart';
@@ -17,12 +16,11 @@ import '../topics/topic_models.dart';
 import '../widgets/continue_button.dart';
 import '../widgets/course/course_page.dart';
 import '../widgets/grammar/grammar_card_view.dart';
-import '../widgets/grammar/task_views.dart';
+import '../widgets/grammar/rule_ask_view.dart';
 import '../widgets/light.dart';
 import '../widgets/notebook/notebook_parts.dart';
 import '../widgets/review/recall_card_view.dart';
 import '../widgets/spoken_language.dart';
-import '../widgets/topics/single_step.dart';
 import '../widgets/topics/step_cues.dart';
 import '../widgets/topics/topic_card.dart';
 import '../widgets/topics/topic_parts.dart';
@@ -231,6 +229,7 @@ class _ReviewScreenState extends State<ReviewScreen>
       onNext: () => _next(at),
     );
     final rule = widget.grammar?[turn.item.pattern];
+    // (How it is asked is the card's to say; which page that is, RuleAskView's.)
     final view = switch (turn.item.stepFor(turn.kind, seed)) {
       final RecallPrompt prompt => RecallCardView(
         prompt: prompt,
@@ -239,31 +238,20 @@ class _ReviewScreenState extends State<ReviewScreen>
         tutor: widget.tutor,
         onRecall: _answered,
       ),
-      RuleAsk(:final task?, stage: RuleStage.say) => SayTaskView(
-        task: task,
-        help: widget.help,
-        seed: seed,
-        cues: cues,
-        onRecall: _answered,
-      ),
-      RuleAsk(:final task?) => WriteTaskView(
-        task: task,
-        rule: turn.item.pattern!,
-        help: widget.help,
-        seed: seed,
-        cues: cues,
-        onAnswer: _answered,
-      ),
-      RuleAsk(:final step?) || final TopicStep step => SingleStepView(
-        step: step,
+      final Object other => RuleAskView(
+        ask: switch (other) {
+          final RuleAsk ask => ask,
+          final TopicStep step => RuleAsk.plain(step),
+          _ => throw StateError('no view for $other'),
+        },
+        rule: turn.item.pattern,
         help: widget.help,
         seed: seed,
         cues: cues,
         tutor: widget.tutor,
-        rule: _beginner ? turn.item.pattern : null,
-        onAnswer: (right) => _answered(right ? Recall.knew : Recall.notYet),
+        explains: _beginner,
+        onRecall: _answered,
       ),
-      final other => throw StateError('no view for $other'),
     };
     if (rule == null) return view;
     final shown = _answeredAt == at;

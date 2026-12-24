@@ -8,17 +8,21 @@ import 'auth/auth_gate.dart';
 import 'auth/auth_service.dart';
 import 'backend/backend_wake.dart';
 import 'config/env.dart';
+import 'course/read_aloud.dart';
 import 'course/unit_clips.dart';
 import 'course/unit_sound.dart';
 import 'data/api_client.dart';
 import 'data/app_data.dart';
+import 'licenses.dart';
 import 'places/places.dart';
 import 'theme/app_theme.dart';
+import 'theme/system_bars.dart';
 import 'theme/theme_mode_scope.dart';
 import 'tutors/tutor_choice.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  addLicenses();
   await RiveNative.init();
   await Env.load();
   // One connection pool for every call to the backend.
@@ -40,6 +44,7 @@ Future<void> main() async {
   final sound = AppUnitSound();
   UnitSound.current = sound;
   unawaited(sound.prepare());
+  ReadAloud.current = ReadAloud(DeviceChoiceStore());
   runApp(TutorApp(choice: await TutorChoice.load(), data: data));
 }
 
@@ -61,6 +66,8 @@ class TutorApp extends StatelessWidget {
         theme: AppTheme.light,
         darkTheme: AppTheme.dark,
         themeMode: mode,
+        // Clear system bars under every page, a sheet or a dialog too.
+        builder: SystemBars.wrap,
         home: AuthGate(choice: choice, data: data),
       ),
     );

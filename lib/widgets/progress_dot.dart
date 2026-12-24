@@ -128,6 +128,21 @@ class ProgressDots extends StatelessWidget {
   /// The end mark's key (tests, and the training's own use).
   static const endKey = ValueKey('progress-end');
 
+  /// Where each of [marks] stands in a row of dots that only shows, from its top
+  /// left corner.
+  static List<Rect> placesOf(List<StepMark> marks) {
+    final places = <Rect>[];
+    var left = 0.0;
+    for (final mark in marks) {
+      final wide = mark == StepMark.current
+          ? ProgressDot.pill
+          : ProgressDot.size;
+      places.add(Rect.fromLTWH(left, 0, wide, ProgressDot.size));
+      left += wide + gap;
+    }
+    return places;
+  }
+
   /// The gap for [count] tappable dots in [room] (the end mark's included
   /// when [withEnd]): [gap], or less where they wouldn't fit, never under
   /// [leastGap]. As wide as their widest moment (one of them the pill), so

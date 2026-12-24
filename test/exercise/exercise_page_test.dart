@@ -18,6 +18,8 @@ import 'package:german_tutor_mobile/widgets/exercise/exercise_page.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart';
 import 'package:german_tutor_mobile/widgets/exercise/set_sentence.dart';
 import 'package:german_tutor_mobile/widgets/grammar/answer_parts.dart';
+import 'package:german_tutor_mobile/widgets/grammar/deciding_word_view.dart';
+import 'package:german_tutor_mobile/widgets/grammar/rail_painter.dart';
 import 'package:german_tutor_mobile/widgets/grammar/stage/stage_painter.dart';
 import 'package:german_tutor_mobile/widgets/grammar/task_views.dart';
 import 'package:german_tutor_mobile/widgets/placement/answer_card.dart';
@@ -45,12 +47,16 @@ double lettersOf(WidgetTester tester) {
   )) {
     final painter = paint.painter;
     if (painter is StagePainter) return painter.measure.style.fontSize!;
+    if (painter is RailPainter) return painter.rail.size;
     // (A table's rows and the words to sort: their files' own painters.)
     final name = '${painter.runtimeType}';
     if (name == '_RowsPainter') {
       return (painter as dynamic).table.measure.style.fontSize as double;
     }
-    if (name == '_WordPainter') {
+    if (name == '_SheetPainter') {
+      return (painter as dynamic).sheet.set.size as double;
+    }
+    if (name == 'SortWordPainter') {
       return (painter as dynamic).sheet.big.style.fontSize as double;
     }
   }
@@ -65,8 +71,17 @@ List<Rect> answersOf(WidgetTester tester) => [
     if ((e.widget as AnswerPill).onTap != null) _rectOf(e),
   for (final e in find.byType(OptionCard).evaluate())
     if ((e.widget as OptionCard).onTap != null) _rectOf(e),
+  // (A dock that doesn't show takes no taps.)
   for (final e in find.byType(Pressable).evaluate())
-    if (e.findAncestorWidgetOfExactType<OptionCard>() == null) _rectOf(e),
+    if (e.findAncestorWidgetOfExactType<OptionCard>() == null &&
+        !e.findAncestorWidgetOfExactType<IgnorePointer>()!.ignoring)
+      _rectOf(e),
+  // (The word that is loose.)
+  for (final e in find.byKey(const ValueKey('loose')).evaluate()) _rectOf(e),
+  // (The words of a sentence on its paper.)
+  for (var i = 0; find.byKey(ValueKey('word-$i')).evaluate().isNotEmpty; i++)
+    if (find.byType(DecidingWordView).evaluate().isNotEmpty)
+      tester.getRect(find.byKey(ValueKey('word-$i'))),
 ];
 
 Rect _rectOf(Element e) {
@@ -165,7 +180,22 @@ void main() {
             final lowest = answers
                 .map((r) => r.bottom)
                 .reduce((a, b) => a > b ? a : b);
-            expect(lowest, greaterThan(low * 2 / 3));
+            if (kind.onPaper) {
+              // What one touches is on the paper: just above the middle.
+              if (scale == 1) {
+                final paper = tester.getRect(find.byType(PagePaper));
+                final task = tester.getRect(find.byType(PageTask));
+                final middle = (task.bottom + foot.top) / 2;
+                // (A small phone has its loose word and its rule under it.)
+                final over = kind.rail && size.height < 600 ? 60 : 40;
+                expect(
+                  paper.center.dy,
+                  inInclusiveRange(middle - over, middle),
+                );
+              }
+            } else {
+              expect(lowest, greaterThan(low * 2 / 3));
+            }
             for (final (i, a) in answers.indexed) {
               expect(a.left, greaterThanOrEqualTo(0));
               expect(a.right, lessThanOrEqualTo(size.width));
@@ -191,6 +221,30 @@ void main() {
           expect(said.top, greaterThan(tester.getRect(_header).bottom));
         });
       }
+
+      testWidgets('a phone that is turned has it all again, however much of '
+          'the page it shows', (tester) async {
+        for (final scale in [1.0, 1.6]) {
+          for (final answered in [false, true]) {
+            await openKind(tester, kind, scale: scale);
+            if (answered) await answerKind(tester, kind);
+            for (final size in const [
+              Size(844, 390),
+              Size(390, 844),
+              Size(568, 320),
+              Size(320, 568),
+            ]) {
+              tester.view.physicalSize = size * 3;
+              keyboard(tester, 0);
+              await tester.pump();
+              expect(tester.takeException(), isNull, reason: '$size, $scale');
+              await frames(tester, 300);
+            }
+            await tester.pumpWidget(const SizedBox());
+            await frames(tester, 300);
+          }
+        }
+      });
 
       for (final dark in [false, true]) {
         testWidgets('every edge can be seen, ${dark ? 'dark' : 'light'}', (
@@ -221,19 +275,34 @@ void main() {
           }
 
           await openKind(tester, kind, dark: dark);
-          // (A sentence to say has none before it is said.)
-          expect(look(), kind.say ? 0 : greaterThan(0));
+          // (A sentence to say has none before it is said; one whose words are
+          // touched, only the ring at its thread's end; and a loose word's tile
+          // is drawn, but its docks have one.)
+          expect(look(), kind.say || kind.onPaper ? 0 : greaterThan(0));
+          if (kind.rail) {
+            await showDocks(tester);
+            expect(look(), 4);
+            await tester.tap(find.byKey(const ValueKey('loose')));
+            await frames(tester, 900);
+          }
           await answerKind(tester, kind);
           look();
         });
       }
 
-      for (final state in ['open', 'answered']) {
+      for (final state in [
+        'open',
+        if (kind.rail) 'docks',
+        if (kind.name == 'parts_two') 'places',
+        'answered',
+      ]) {
         testWidgets('looks: $state', (tester) async {
           final shots = <ui.Image>[];
           for (final (:size, :scale, :dark) in looks) {
             await openKind(tester, kind, size: size, scale: scale, dark: dark);
             if (state == 'answered') await answerKind(tester, kind);
+            if (state == 'docks') await showDocks(tester);
+            if (state == 'places') await showPlaces(tester, kind);
             final page = tester.renderObject<RenderRepaintBoundary>(
               find
                   .ancestor(
@@ -259,8 +328,11 @@ void main() {
 
   testWidgets('the paper stays where it is as an answer lands', (tester) async {
     for (final kind in kinds) {
-      // (A choice's card becomes the paper, and a written line's place goes.)
-      if (const ['choice', 'write', 'say'].contains(kind.name)) continue;
+      // (A choice's card becomes the paper, a written line's place goes, and a
+      // deck of cards has a paper only once it is sorted.)
+      if (const ['choice', 'write', 'say', 'deck'].contains(kind.name)) {
+        continue;
+      }
       await openKind(tester, kind);
       final before = tester.getRect(find.byType(PagePaper));
       await answerKind(tester, kind);
@@ -352,6 +424,86 @@ void main() {
       expect(zones.crowded, isTrue);
       expect(zones.room.height, greaterThan(380));
       expect(zones.answers.top, greaterThanOrEqualTo(zones.paper.bottom));
+    });
+
+    test('what is lifted has its room over the paper, where the page has none '
+        'to spare', () {
+      final free = PageZones.of(room, paper: 120, answers: 52, reason: 60);
+      final same = PageZones.of(
+        room,
+        paper: 120,
+        answers: 52,
+        reason: 60,
+        over: 16,
+      );
+      expect(same.paper, free.paper);
+      const small = PageRoom(320, 380, lead: 60, last: true);
+      final tight = PageZones.of(
+        small,
+        paper: 150,
+        answers: 52,
+        reason: 400,
+        over: 16,
+      );
+      expect(tight.paper.top, 76);
+      expect(tight.scrolls, isTrue);
+      // (It would fit but for that: then it doesn't scroll for it.)
+      PageZones just(double over) => PageZones.of(
+        const PageRoom(320, 380),
+        paper: 150,
+        answers: 52,
+        reason: 202,
+        over: over,
+      );
+      expect(just(0).scrolls, isFalse);
+      expect(just(16).scrolls, isFalse);
+      expect(just(16).paper.top, inInclusiveRange(0, 10));
+      // Nor is the paper cut off for it before there is an answer.
+      final open = PageZones.of(
+        const PageRoom(320, 380),
+        paper: 60,
+        answered: 150,
+        answers: 280,
+        reason: 400,
+        over: 34,
+      );
+      expect(open.scrolls, isTrue);
+      expect(open.paper.bottom, lessThanOrEqualTo(open.openEnd + 0.01));
+    });
+
+    test('what is told while there are answers still has its room over them, '
+        'or is there to be scrolled to', () {
+      PageZones told(PageRoom room, double told, {double answers = 160}) =>
+          PageZones.of(
+            room,
+            paper: 120,
+            answers: answers,
+            reason: 90,
+            told: told,
+            whole: true,
+          );
+      final free = told(room, 40);
+      expect(free.scrolls, isFalse);
+      expect(
+        free.paper.bottom + ExerciseMetrics.under + 40,
+        lessThanOrEqualTo(free.openEnd + 0.01),
+      );
+      // (With nothing to tell it is as it always was.)
+      expect(
+        told(room, 0).paper,
+        PageZones.of(
+          room,
+          paper: 120,
+          answers: 160,
+          reason: 90,
+          whole: true,
+        ).paper,
+      );
+      const small = PageRoom(320, 380);
+      expect(told(small, 0).scrolls, isFalse);
+      final tight = told(small, 60, answers: 220);
+      expect(tight.scrolls, isTrue);
+      expect(tight.answers.bottom, 380 - ExerciseMetrics.last);
     });
 
     test('with the keyboard up the paper comes down to it', () {

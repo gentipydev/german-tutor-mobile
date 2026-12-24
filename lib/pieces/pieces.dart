@@ -382,6 +382,17 @@ abstract final class Pieces {
       onCards: true,
       says: 'The sentence is read in German; its words are buttons.',
     ),
+    // Wohin oder wo? (2026-12-23).
+    PieceType(
+      type: 'grammar.place',
+      parse: StepsV1.place,
+      holds: (s) => s is PlaceStep,
+      station: Station.grammar,
+      count: PieceCount.one,
+      needs: (drawings: 'required', audio: 'no'),
+      onCards: true,
+      says: 'The sentence is read in German; each picture is a button that says what happens in it, each word a button read in German.',
+    ),
   ];
 
   /// The types that are parts of a grammar card, not steps of a topic.

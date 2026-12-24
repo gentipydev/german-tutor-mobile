@@ -2,31 +2,58 @@
 // and the page around it: what exercise_page_test.dart measures and draws.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:german_tutor_mobile/grammar/deciding_word.dart';
+import 'package:german_tutor_mobile/grammar/loose_word.dart';
 import 'package:german_tutor_mobile/grammar/rule_task.dart';
+import 'package:german_tutor_mobile/grammar/word_parts.dart';
 import 'package:german_tutor_mobile/pieces/pieces.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/theme/app_tokens.dart';
 import 'package:german_tutor_mobile/theme/theme_context.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/course/course_page.dart';
+import 'package:german_tutor_mobile/widgets/grammar/deciding_word_view.dart';
+import 'package:german_tutor_mobile/widgets/grammar/loose_word_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/task_views.dart';
+import 'package:german_tutor_mobile/widgets/grammar/word_parts_view.dart';
 import 'package:german_tutor_mobile/widgets/progress_dot.dart';
 import 'package:german_tutor_mobile/widgets/topics/single_step.dart';
 import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
 
 import '../course/course_harness.dart';
 import '../course/fake_sound.dart';
+import '../grammar/word_parts_fits.dart' show placeOf, tileOf;
 import '../topics/topic_harness.dart';
 
 /// A kind of exercise: a step, or something to write or to say.
 class Kind {
-  const Kind(this.name, {this.step, this.task, this.rule, this.say = false});
+  const Kind(
+    this.name, {
+    this.step,
+    this.task,
+    this.rule,
+    this.say = false,
+    this.why = false,
+    this.rail = false,
+    this.parts = false,
+  });
 
   final String name;
   final Map<String, Object?>? step;
   final RuleTask? task;
   final String? rule;
   final bool say;
+
+  /// It is asked which word decides: one touches the words on the paper; or
+  /// where one word of it belongs.
+  final bool why, rail;
+
+  /// What one touches is on the paper.
+  bool get onPaper => why || rail;
+
+  /// Its word is built out of its parts.
+  final bool parts;
+  WordParts get word => WordParts.of(exercise, rule: rule!)!;
 
   bool get write => task != null && !say;
 
@@ -48,10 +75,17 @@ const kinds = [
   Kind('hear_build'),
   Kind('choice', rule: 'word_order.verb_second', step: _choice),
   Kind('sort', step: _sort),
+  Kind('deck', step: _deck),
   Kind('endings', step: _endings),
   Kind('change', rule: 'word_order.verb_second', step: _change),
   Kind('write', rule: 'case.accusative', task: _task),
   Kind('say', rule: 'case.accusative', task: _task, say: true),
+  Kind('why', rule: 'case.dative_verb', step: _why, why: true),
+  Kind('rail', rule: 'word_order.verb_final', step: _rail, rail: true),
+  Kind('parts', rule: 'plural.noun', step: _parts, parts: true),
+  Kind('parts_two', rule: 'tense.participle', step: _partsTwo, parts: true),
+  Kind('place', rule: 'case.two_way_preposition', step: _place),
+  Kind('place_word', rule: 'case.two_way_preposition', step: _placeWord),
 ];
 
 /// The phones, text sizes and themes every kind has to stand on.
@@ -67,7 +101,7 @@ const looks = [
 ];
 
 /// [kind] as it is asked, everything in its place; something to write with
-/// the keyboard up.
+/// the keyboard up. [sound]: the phone has a German voice.
 Future<void> openKind(
   WidgetTester tester,
   Kind kind, {
@@ -75,32 +109,55 @@ Future<void> openKind(
   double scale = 1,
   bool dark = false,
   bool reduceMotion = false,
+  bool help = true,
   StepCues? cues,
+  FakeUnitSound? sound,
 }) async {
-  useSound();
+  useSound(sound: sound);
   final on = cues ?? StepCues.alone();
   final task = kind.task;
   final view = switch (task) {
+    _ when kind.why => DecidingWordView(
+      ask: DecidingWord.of(kind.exercise, rule: kind.rule!)!,
+      help: help,
+      cues: on,
+      onAnswer: (_) {},
+    ),
+    _ when kind.rail => LooseWordView(
+      ask: LooseWord.of(kind.exercise, rule: kind.rule!)!,
+      help: help,
+      explains: true,
+      cues: on,
+      onAnswer: (_) {},
+    ),
+    _ when kind.parts => WordPartsView(
+      ask: kind.word,
+      seed: _seed,
+      help: help,
+      explains: true,
+      cues: on,
+      onAnswer: (_) {},
+    ),
     null => SingleStepView(
       step: kind.exercise,
-      help: true,
-      seed: 3,
+      help: help,
+      seed: _seed,
       rule: kind.rule,
       cues: on,
       onAnswer: (_) {},
     ),
     _ when kind.say => SayTaskView(
       task: task,
-      help: true,
-      seed: 3,
+      help: help,
+      seed: _seed,
       cues: on,
       onRecall: (_) {},
     ),
     _ => WriteTaskView(
       task: task,
       rule: kind.rule!,
-      help: true,
-      seed: 3,
+      help: help,
+      seed: _seed,
       cues: on,
       onAnswer: (_) {},
     ),
@@ -178,11 +235,50 @@ Future<void> answerKind(WidgetTester tester, Kind kind) async {
     await tester.tap(find.text(WriteTaskView.check).hitTestable());
     await tester.pump();
     keyboard(tester, 0);
+  } else if (kind.why) {
+    await tester.tapAt(centreOf(tester, 0));
+  } else if (kind.rail) {
+    await showDocks(tester);
+    await tester.tap(find.byKey(const ValueKey('dock-3')));
+  } else if (kind.parts) {
+    final right = [
+      for (final tile in kind.word.tiles)
+        if (tile.home != null) tile,
+    ];
+    final wrong = kind.word.tiles.lastWhere((tile) => tile.home == null);
+    for (final tile in [...right.take(right.length - 1), wrong, right.last]) {
+      await tester.tap(tileOf(kind.word, tile.text, seed: _seed));
+      await frames(tester, 300);
+      final place = placeOf(tile.places.first);
+      if (place.evaluate().isNotEmpty) await tester.tap(place);
+      await frames(tester, 900);
+    }
   } else {
     await answer(tester, kind.exercise, wrong: true);
   }
-  await frames(tester, 2600);
+  // (Until what was wrong has become right, and its sign stands.)
+  await frames(tester, 3600);
 }
+
+/// The loose word shows its places.
+Future<void> showDocks(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('loose')));
+  await frames(tester, 900);
+}
+
+/// The part that could go to two places shows them.
+Future<void> showPlaces(WidgetTester tester, Kind kind) async {
+  final two = kind.word.tiles.firstWhere((tile) => tile.places.length > 1);
+  await tester.tap(tileOf(kind.word, two.text, seed: _seed));
+  await frames(tester, 900);
+}
+
+/// The middle of the word at [place] in a sentence whose words are touched.
+Offset centreOf(WidgetTester tester, int place) =>
+    tester.getCenter(find.byKey(ValueKey('word-$place')));
+
+/// The order everything to choose from is in.
+const _seed = 3;
 
 const _gap = {
   'type': 'gap',
@@ -254,6 +350,27 @@ const _sort = {
     {'de': 'Bett', 'en': 'bed', 'column': 2},
   ],
 };
+const _deck = {
+  'type': 'grammar.sort',
+  'prompt': 'Welches Wort hilft im Perfekt?',
+  'en': 'Which word helps to make the perfect?',
+  'columns': [
+    {'de': 'haben'},
+    {'de': 'sein'},
+  ],
+  'items': [
+    {'de': 'tanzen', 'en': 'to dance', 'then': 'hat getanzt', 'column': 0},
+    {'de': 'lachen', 'en': 'to laugh', 'then': 'hat gelacht', 'column': 0},
+    {'de': 'malen', 'en': 'to paint', 'then': 'hat gemalt', 'column': 0},
+    {'de': 'wandern', 'en': 'to hike', 'then': 'ist gewandert', 'column': 1},
+    {'de': 'reisen', 'en': 'to travel', 'then': 'ist gereist', 'column': 1},
+    {'de': 'klettern', 'en': 'to climb', 'then': 'ist geklettert', 'column': 1},
+  ],
+  'why': {
+    'de': 'Von hier nach dort: mit sein',
+    'en': 'From here to there: with sein',
+  },
+};
 const _endings = {
   'type': 'grammar.endings',
   'word': 'lernen',
@@ -294,6 +411,131 @@ const _change = {
     'de': 'Das Verb steht auf Position 2.',
     'en': 'The verb stands in second place.',
   },
+};
+const _why = {
+  'type': 'gap',
+  'sentence': 'Ich helfe ___ Bruder.',
+  'options': ['meinem', 'meinen', 'mein'],
+  'en': 'I’m helping my brother.',
+  'show': {
+    'sign': 'link',
+    'words': [
+      {'at': 1, 'word': 'helfe'},
+      {'at': 2, 'word': 'mein[em]'},
+    ],
+    'de': 'helfen + Dativ',
+    'en': 'helfen takes the dative',
+  },
+};
+const _rail = {
+  'type': 'gap',
+  'sentence': 'Er schläft, weil er krank ___.',
+  'options': ['ist', 'hat', 'sind'],
+  'en': 'He’s sleeping because he’s ill.',
+  'show': {
+    'sign': 'place',
+    'words': [
+      {'at': 2, 'word': 'weil', 'tag': '0'},
+      {'at': 5, 'word': 'ist', 'tag': 'Ende'},
+    ],
+    'de': 'weil: Das Verb steht am Ende.',
+    'en': 'After weil the verb goes to the end.',
+  },
+};
+const _parts = {
+  'type': 'gap',
+  'sentence': 'Ich lese zwei ___.',
+  'options': ['Bücher', 'Büche', 'Buchs'],
+  'en': 'I’m reading two books.',
+  'show': {
+    'sign': 'light',
+    'words': [
+      {'at': 3, 'word': 'B[ü]ch[er]'},
+    ],
+    'de': 'das Buch, die Bücher: Umlaut und -er',
+    'en': 'das Buch, die Bücher: umlaut and -er',
+  },
+};
+const _partsTwo = {
+  'type': 'gap',
+  'sentence': 'Wir haben schon Brot ___.',
+  'options': ['eingekauft', 'geeinkauft', 'einkauft'],
+  'en': 'We’ve already bought bread.',
+  'show': {
+    'sign': 'light',
+    'words': [
+      {'at': 4, 'word': 'ein[ge]kauf[t]'},
+    ],
+    'de': 'einkaufen: ge- steht in der Mitte.',
+    'en': 'einkaufen: ge- goes in the middle.',
+  },
+};
+const _place = {
+  'type': 'grammar.place',
+  'thing': 'mouse',
+  'place': 'table',
+  'relation': 'unter',
+  'into': {
+    'de': 'Die Maus läuft unter den Tisch.',
+    'en': 'The mouse runs under the table.',
+    'show': {
+      'sign': 'link',
+      'words': [
+        {'at': 3, 'word': 'unter'},
+        {'at': 4, 'word': 'de[n]'},
+      ],
+      'de': 'Wohin? Akkusativ: den Tisch',
+      'en': 'Where to? Accusative: den Tisch',
+    },
+  },
+  'inside': {
+    'de': 'Die Maus läuft unter dem Tisch.',
+    'en': 'The mouse is running around under the table.',
+    'show': {
+      'sign': 'link',
+      'words': [
+        {'at': 3, 'word': 'unter'},
+        {'at': 4, 'word': 'de[m]'},
+      ],
+      'de': 'Wo? Dativ: dem Tisch',
+      'en': 'Where? Dative: dem Tisch',
+    },
+  },
+  'ask': 'picture',
+  'answer': 'inside',
+};
+const _placeWord = {
+  'type': 'grammar.place',
+  'thing': 'cat',
+  'place': 'garden',
+  'relation': 'in',
+  'into': {
+    'de': 'Die Katze läuft in den Garten.',
+    'en': 'The cat runs into the garden.',
+    'show': {
+      'sign': 'link',
+      'words': [
+        {'at': 3, 'word': 'in'},
+        {'at': 4, 'word': 'de[n]'},
+      ],
+      'de': 'Wohin? Akkusativ: den Garten',
+      'en': 'Where to? Accusative: den Garten',
+    },
+  },
+  'inside': {
+    'de': 'Die Katze läuft im Garten.',
+    'en': 'The cat is running around in the garden.',
+    'show': {
+      'sign': 'light',
+      'words': [
+        {'at': 3, 'word': 'i[m]'},
+      ],
+      'de': 'Wo? Dativ: in dem Garten, im Garten',
+      'en': 'Where? Dative: in dem Garten, im Garten',
+    },
+  },
+  'ask': 'article',
+  'answer': 'into',
 };
 const _task = RuleTask(
   kind: TaskKind.word,

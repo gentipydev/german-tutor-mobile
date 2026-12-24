@@ -157,12 +157,13 @@ void main() {
         expect(rec.answers, {0: false});
         await frames(tester, 2500);
         expect(find.byType(OptionCard).hitTestable(), findsNothing);
-        expect(
-          tester
-              .widgetList<SentenceWords>(find.byType(SentenceWords))
-              .map((w) => w.sentence.text),
-          contains(step.options[0]),
-        );
+        // (Where the two are one sentence, it has become the right one.)
+        expect([
+          for (final w in tester.widgetList(find.byType(SentenceWords)))
+            (w as SentenceWords).sentence.text,
+          for (final w in tester.widgetList(find.byType(MendingSentence)))
+            (w as MendingSentence).says,
+        ], contains(step.options[0]));
         expect(find.text(step.note!), findsOneWidget);
         await tester.tap(find.byType(ContinueButton));
         expect(rec.firsts, [false]);

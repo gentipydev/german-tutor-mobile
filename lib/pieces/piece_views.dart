@@ -18,6 +18,7 @@ import '../widgets/grammar/change_view.dart';
 import '../widgets/grammar/endings_view.dart';
 import '../widgets/grammar/grammar_card_view.dart';
 import '../widgets/grammar/grammar_example_view.dart';
+import '../widgets/grammar/place_view.dart';
 import '../widgets/grammar/sort_view.dart';
 import '../widgets/grammar/stage/rule_scene_view.dart';
 import '../widgets/topics/argue_view.dart';
@@ -49,6 +50,7 @@ class PieceScene {
     this.grammar,
     this.level,
     this.rule,
+    this.explains = true,
   });
 
   final TopicStep step;
@@ -81,9 +83,11 @@ class PieceScene {
   /// The level a grammar card practises at (the topic's); null: by [help].
   final TopicLevel? level;
 
-  /// The grammar rule the step tests, where the learner is told why a wrong
-  /// answer is wrong (A0 to A2).
+  /// The grammar rule the step tests.
   final String? rule;
+
+  /// The learner is told why a wrong answer is wrong (A0 to A2).
+  final bool explains;
 }
 
 typedef PieceBuilder = Widget Function(PieceScene scene);
@@ -95,7 +99,14 @@ class PartScene {
     required this.help,
     this.play = true,
     this.delay = Duration.zero,
+    this.rule,
+    this.filled = false,
+    this.showcase,
+    this.at = 0,
   });
+
+  /// The state a scene opens at.
+  final int at;
 
   /// English help lines (A0 and A1).
   final bool help;
@@ -105,6 +116,15 @@ class PartScene {
 
   /// How long after [play] it starts (an example waits for the one before).
   final Duration delay;
+
+  /// The card's key; null: a part shown by itself.
+  final String? rule;
+
+  /// The learner has practised the card: its scene has been played with.
+  final bool filled;
+
+  /// How the card knows what its scene has shown.
+  final ShowcaseController? showcase;
 }
 
 typedef PartBuilder = Widget Function(Object part, PartScene scene);
@@ -209,6 +229,16 @@ abstract final class PieceViews {
       step: s.step as ChangeStep,
       help: s.help,
       cues: s.cues,
+      rule: s.rule,
+      onAnswer: (right) => s.onAnswer(0, right),
+    ),
+    'grammar.place@1': (s) => PlaceStepView(
+      step: s.step as PlaceStep,
+      help: s.help,
+      seed: s.seed,
+      cues: s.cues,
+      rule: s.rule,
+      explains: s.explains,
       onAnswer: (right) => s.onAnswer(0, right),
     ),
   });
@@ -228,9 +258,13 @@ abstract final class PieceViews {
     ),
     'grammar.scene@1': (part, s) => RuleSceneView(
       scene: part as RuleScene,
+      rule: s.rule,
       help: s.help,
       play: s.play,
       delay: s.delay,
+      filled: s.filled,
+      at: s.at,
+      controller: s.showcase,
     ),
   });
 
@@ -253,6 +287,7 @@ abstract final class PieceViews {
       'grammar.sort@1',
       'grammar.endings@1',
       'grammar.change@1',
+      'grammar.place@1',
     ])
       name: all[name]!,
   });
@@ -264,6 +299,7 @@ abstract final class PieceViews {
     seed: s.seed,
     cues: s.cues,
     rule: s.rule,
+    explains: s.explains,
     onAnswer: (right) => s.onAnswer(0, right),
   );
 
@@ -276,6 +312,7 @@ abstract final class PieceViews {
     cues: s.cues,
     tutor: s.tutor,
     rule: s.rule,
+    explains: s.explains,
     onAnswer: (right) => s.onAnswer(0, right),
   );
 }

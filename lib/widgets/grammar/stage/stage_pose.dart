@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/animation.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
 import '../../../grammar/scene.dart';
@@ -28,9 +29,15 @@ typedef PosedMark = ({
   double turn,
 });
 
-/// A thin line under the words, drawn [drawn] of its way. [points]: it ends
-/// in a small point, at the word it leads to.
-typedef PosedLine = ({Path path, double drawn, double opacity, bool points});
+/// A thin line under the words, drawn [drawn] of its way. [end]: what it ends
+/// in at the word it leads to. [back]: it is drawn from there.
+typedef PosedLine = ({
+  Path path,
+  double drawn,
+  double opacity,
+  LineEnd end,
+  bool back,
+});
 
 /// What stands under a word in its place ("2", "Ende"), centred on [at].
 typedef PosedTag = ({String text, Offset at, double opacity});
@@ -78,8 +85,11 @@ extension SignTiming on RuleShow {
     ).transform(t.clamp(0.0, 1.0)).clamp(0.0, 1.0);
   }
 
-  /// A word that decides is marked a little softer than what it decides.
-  double strengthOf(int n) => sign == RuleSign.link && n == 0 ? 0.6 : 1;
+  /// A word that decides is marked a little softer than what it decides. (Not
+  /// one in an article's colour: that says which noun it is, and never
+  /// changes.)
+  double strengthOf(int n) =>
+      sign == RuleSign.link && n == 0 && words[n].article == null ? 0.6 : 1;
 
   /// How far a sign's lines are drawn at [t], 0–1.
   static double drawnAt(double t) => const Interval(
@@ -141,12 +151,8 @@ class StagePose {
       }
     }
     final drawn = SignTiming.drawnAt(t);
-    PosedLine line(Path path) => (
-      path: path,
-      drawn: drawn,
-      opacity: 1,
-      points: show.sign == RuleSign.link,
-    );
+    PosedLine line(Path path) =>
+        (path: path, drawn: drawn, opacity: 1, end: show.end, back: false);
     return StagePose(
       marks: marks,
       lines: [
@@ -315,12 +321,7 @@ class PlacedSign {
     return [
       if (drawn > 0)
         for (final path in _paths)
-          (
-            path: path,
-            drawn: drawn,
-            opacity: 1,
-            points: show!.sign == RuleSign.link,
-          ),
+          (path: path, drawn: drawn, opacity: 1, end: show!.end, back: false),
     ];
   }
 
@@ -339,6 +340,32 @@ class PlacedSign {
   ];
 }
 
+/// A line from one word to another, as one curve with its two handles
+/// (2026-12-23): it can be bent into another one.
+@immutable
+class Bow {
+  const Bow(this.from, this.c1, this.c2, this.to);
+
+  final Offset from, c1, c2, to;
+
+  Path get path => Path()
+    ..moveTo(from.dx, from.dy)
+    ..cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, to.dx, to.dy);
+
+  /// Its middle.
+  Offset get middle => (from + (c1 + c2) * 3 + to) / 8;
+
+  /// The same line from its other end.
+  Bow get back => Bow(to, c2, c1, from);
+
+  static Bow lerp(Bow a, Bow b, double t) => Bow(
+    Offset.lerp(a.from, b.from, t)!,
+    Offset.lerp(a.c1, b.c1, t)!,
+    Offset.lerp(a.c2, b.c2, t)!,
+    Offset.lerp(a.to, b.to, t)!,
+  );
+}
+
 /// The two lines a rule is drawn with, from the boxes of the words they join.
 abstract final class RuleLines {
   /// Between a word and the line that starts under it.
@@ -348,39 +375,47 @@ abstract final class RuleLines {
   static const dip = 13.0;
 
   /// From under [from] to under [to]: a shallow curve below the words; to a
-  /// word on another line, a soft S between the two.
-  static Path link(Rect from, Rect to, {required bool sameLine}) {
+  /// word on another line, a soft S between the two, [clear] of both words.
+  /// [deeper]: so much lower than one alone, for a second one beside it.
+  static Path link(
+    Rect from,
+    Rect to, {
+    required bool sameLine,
+    double deeper = 0,
+    double clear = 1,
+  }) => bow(from, to, sameLine: sameLine, deeper: deeper, clear: clear).path;
+
+  /// The same as a curve.
+  static Bow bow(
+    Rect from,
+    Rect to, {
+    required bool sameLine,
+    double deeper = 0,
+    double clear = 1,
+  }) {
     if (!sameLine) {
       final down = to.top > from.top;
       final a = down ? from.bottomCenter : from.topCenter;
       final b = down ? to.topCenter : to.bottomCenter;
       final middle = (a.dy + b.dy) / 2;
-      return Path()
-        ..moveTo(a.dx, a.dy + (down ? 1 : -1))
-        ..cubicTo(
-          a.dx,
-          middle + (down ? 6 : -6),
-          b.dx,
-          middle - (down ? 6 : -6),
-          b.dx,
-          b.dy - (down ? 1 : -1),
-        );
+      return Bow(
+        Offset(a.dx, a.dy + (down ? clear : -clear)),
+        Offset(a.dx, middle + (down ? 6 : -6)),
+        Offset(b.dx, middle - (down ? 6 : -6)),
+        Offset(b.dx, b.dy - (down ? clear : -clear)),
+      );
     }
     final a = from.bottomCenter + const Offset(0, gap);
     final b = to.bottomCenter + const Offset(0, gap);
     // One open curve, a little deeper the farther it goes.
     final way = b.dx - a.dx;
-    final deep = (7 + way.abs() * 0.07).clamp(9.0, dip) * 4 / 3;
-    return Path()
-      ..moveTo(a.dx, a.dy)
-      ..cubicTo(
-        a.dx + way * 0.22,
-        a.dy + deep,
-        b.dx - way * 0.22,
-        b.dy + deep,
-        b.dx,
-        b.dy,
-      );
+    final deep = (7 + way.abs() * 0.07).clamp(9.0, dip) * 4 / 3 + deeper;
+    return Bow(
+      a,
+      Offset(a.dx + way * 0.22, a.dy + deep),
+      Offset(b.dx - way * 0.22, b.dy + deep),
+      b,
+    );
   }
 
   /// From under [a] along to under [b], a small corner at each end. Over a
@@ -395,20 +430,24 @@ abstract final class RuleLines {
     const corner = 5.0, drop = 9.0;
     final p = a.bottomCenter + const Offset(0, gap);
     final q = b.bottomCenter + const Offset(0, gap);
+    // (Level, though one of the two may stand on a tile and reach lower.)
+    final level = math.max(p.dy, q.dy) + drop;
+    final pOn = sameLine ? level : p.dy + drop;
+    final qOn = sameLine ? level : q.dy + drop;
     final path = Path()
       ..moveTo(p.dx, p.dy)
-      ..lineTo(p.dx, p.dy + drop - corner)
-      ..quadraticBezierTo(p.dx, p.dy + drop, p.dx + corner, p.dy + drop);
+      ..lineTo(p.dx, pOn - corner)
+      ..quadraticBezierTo(p.dx, pOn, p.dx + corner, pOn);
     if (sameLine) {
-      path.lineTo(q.dx - corner, q.dy + drop);
+      path.lineTo(q.dx - corner, qOn);
     } else {
       path
-        ..lineTo(math.max(p.dx + corner, right), p.dy + drop)
-        ..moveTo(math.min(left, q.dx - corner), q.dy + drop)
-        ..lineTo(q.dx - corner, q.dy + drop);
+        ..lineTo(math.max(p.dx + corner, right), pOn)
+        ..moveTo(math.min(left, q.dx - corner), qOn)
+        ..lineTo(q.dx - corner, qOn);
     }
     return path
-      ..quadraticBezierTo(q.dx, q.dy + drop, q.dx, q.dy + drop - corner)
+      ..quadraticBezierTo(q.dx, qOn, q.dx, qOn - corner)
       ..lineTo(q.dx, q.dy);
   }
 }

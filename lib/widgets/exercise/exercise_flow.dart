@@ -232,6 +232,24 @@ class ExerciseFlow {
     (unit) => _wide(unit, words, (_) => _widest.first, plain) <= width + 0.01,
   );
 
+  /// Where the letters of [part] from [from] to [to] stand, of those that are
+  /// its own.
+  Rect boxOf(FlowLetters part, int from, int to) {
+    final run = part.run;
+    final measure = run.card ? bold : plain;
+    // A pill's word stands in its middle; the sentence's own where it is.
+    final left = run.card
+        ? run.rect.center.dx - measure.width(run.text) / 2
+        : run.rect.left;
+    final middle = run.rect.center.dy, half = measure.height / 2;
+    return Rect.fromLTRB(
+      left + measure.before(run.text, part.from + from),
+      middle - half,
+      left + measure.before(run.text, part.from + to),
+      middle + half,
+    );
+  }
+
   /// The sentence with [fills] in its gaps; null: an empty one.
   FlowLayout layout(List<String?> fills) {
     assert(fills.length == slots);
@@ -302,6 +320,41 @@ class FlowLayout {
 
   /// Its letters from the first to the last, the learner's own among them.
   final List<FlowRun> runs;
+
+  /// Its words as they are read, each letter by letter: a card can hold several,
+  /// and one can be a card and what is written after it.
+  List<List<FlowLetters>> get read {
+    final words = <List<FlowLetters>>[];
+    for (final run in runs) {
+      var open = run.glued;
+      for (final m in RegExp(r'\s+|\S+').allMatches(run.text)) {
+        if (m.group(0)!.trim().isEmpty) {
+          open = false;
+          continue;
+        }
+        final letters = FlowLetters(run, m.start, m.end);
+        if (open && words.isNotEmpty) {
+          words.last.add(letters);
+        } else {
+          words.add([letters]);
+        }
+        open = true;
+      }
+    }
+    return words;
+  }
+}
+
+/// A word of the sentence as it is read, or a part of one: letters of one
+/// [run].
+@immutable
+class FlowLetters {
+  const FlowLetters(this.run, this.from, this.to);
+
+  final FlowRun run;
+  final int from, to;
+
+  String get text => run.text.substring(from, to);
 }
 
 /// Letters of a sentence where they stand: a word of its own, or a [card] in
