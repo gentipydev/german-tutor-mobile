@@ -17,12 +17,12 @@ abstract final class FactsWords {
   static const ask = 'Ansehen und löschen';
   static const askEn = 'See it and delete it';
 
-  static const none =
-      'Hier steht, was du von dir erzählst und was im '
-      'nächsten Gespräch hilft.';
-  static const noneEn =
-      'What you tell about yourself and what helps in the next conversation '
-      'is listed here.';
+  static String none(String tutor) =>
+      'Wenn du im Gespräch von dir erzählst, merkt sich $tutor bis zu drei '
+      'Dinge und fragt beim nächsten Mal danach. Dann stehen sie hier.';
+  static String noneEn(String tutor) =>
+      'When you talk about yourself, $tutor remembers up to three things and '
+      'asks about them next time. They are listed here then.';
   static const never =
       'Nie gespeichert: Gesundheit, Religion, Politik, '
       'Aufenthalt, Geldsorgen und Privates von anderen.';
@@ -30,10 +30,12 @@ abstract final class FactsWords {
       'Never stored: health, religion, politics, residence, money worries and '
       "other people's private matters.";
 
-  static const appointments =
-      'Einen Termin vergisst die App zwei Wochen danach von selbst.';
-  static const appointmentsEn =
-      'The app forgets an appointment by itself two weeks after it.';
+  static const forgets =
+      'Termine und Pläne vergisst die App zwei Wochen danach von selbst, '
+      'alles andere nach einem halben Jahr.';
+  static const forgetsEn =
+      'The app forgets appointments and plans by itself after two weeks, '
+      'anything else after half a year.';
 
   static const loading = 'Einen Moment …';
   static const loadingEn = 'One moment …';
