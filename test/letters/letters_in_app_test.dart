@@ -57,7 +57,7 @@ void main() {
     await tester.tap(find.text('Einverstanden'));
     await app.settle();
     final preferences = server.me['mia']!['preferences'] as Map;
-    expect(preferences['writing_consent'], {'given': true, 'version': 1});
+    expect(preferences['writing_consent'], {'given': true, 'version': 2});
     await tester.tap(find.text(LetterWords.take.de).first);
     await app.settle();
     await tester.enterText(find.byType(TextField), written);

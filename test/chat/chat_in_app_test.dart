@@ -67,7 +67,7 @@ void main() {
     await tester.tap(find.text('Einverstanden'));
     await app.settle();
     expect(find.byType(TextField), findsOneWidget);
-    expect(consents(server).single, {'given': true, 'version': 1});
+    expect(consents(server).single, {'given': true, 'version': 2});
 
     // Begun, left, and there again: the draft, and no second question.
     await tester.enterText(find.byType(TextField), 'Ich wollte');
@@ -90,7 +90,7 @@ void main() {
     (server.profile('mia', level: 'A1')['preferences']
         as Map)['writing_consent'] = {
       'given': true,
-      'version': 1,
+      'version': 2,
     };
     final app = await openApp(
       tester,
