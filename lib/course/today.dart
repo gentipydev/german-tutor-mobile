@@ -8,6 +8,7 @@ import '../grammar/next_rule.dart';
 import '../grammar/rule_practice.dart';
 import '../learner/learner_profile.dart';
 import '../notebook/notebook_models.dart';
+import '../places/place.dart';
 import '../review/review_session.dart';
 import '../topics/topic_models.dart';
 import 'allowance.dart';
@@ -92,6 +93,19 @@ class TodayLevelCheck extends TodayItem {
   }
 }
 
+/// What a feature's own page suggests for today: the page [place] opens at the
+/// offer's item.
+class TodayPlace extends TodayItem {
+  const TodayPlace(this.place, this.offer);
+
+  /// The place's name (`Place.id`).
+  final String place;
+  final TodayOffer offer;
+
+  @override
+  ({String de, String en}) get line => offer.line;
+}
+
 /// Every unit is finished: one of them once more, the learner's own sort of
 /// topic first.
 class TodayAgain extends TodayItem {
@@ -154,6 +168,7 @@ class TodayFacts {
     this.grammar,
     this.cards = const {},
     this.days = const {},
+    this.offers = const [],
   });
 
   /// The level's units, in course order.
@@ -180,6 +195,9 @@ class TodayFacts {
   /// Their days of practice, by day ("2026-12-17").
   final Map<String, PracticeDay> days;
 
+  /// What the features' own pages suggest, in the menu's order.
+  final List<TodayPlace> offers;
+
   DateTime get now => order.now;
 }
 
@@ -200,6 +218,9 @@ abstract interface class TodaySource {
 ///    ([recent]), until it has been practised since;
 /// 6. new cards to review, when none are due;
 /// 7. with nothing else left, a unit once more.
+///
+/// A feature's own page says where its suggestion stands ([TodayTurn]): before
+/// all of these, after 2, or before 7.
 class RulesToday implements TodaySource {
   const RulesToday();
 
@@ -213,19 +234,26 @@ class RulesToday implements TodaySource {
   @override
   TodayPlan planFor(TodayFacts facts) {
     final units = facts.units;
-    if (units.isEmpty) return TodayPlan.unknown;
+    List<TodayItem> offers(TodayTurn turn) => [
+      for (final item in facts.offers)
+        if (item.offer.turn == turn) item,
+    ];
+    if (units.isEmpty) return TodayPlan(offers(TodayTurn.first));
     final turn = grammarsTurn(facts)
         ? _grammar(facts) ?? _troubled(facts) ?? _nextRule(facts)
         : null;
     final items = <TodayItem>[
+      ...offers(TodayTurn.first),
       if (facts.review.due > 0) TodayReview(facts.review),
       ?turn,
+      ...offers(TodayTurn.turn),
       ?_station(units),
       ?_check(facts),
       ?_sprechzeit(facts),
       if (turn == null) ?_grammar(facts),
       if (facts.review.due == 0 && facts.review.fresh > 0)
         TodayReview(facts.review),
+      ...offers(TodayTurn.last),
     ];
     if (items.isEmpty) {
       if (facts.order.unitAfterLevel(units) case final again?) {

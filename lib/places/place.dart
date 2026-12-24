@@ -93,6 +93,8 @@ class TodayOffer {
 /// The settings page's rows: one of them is open at a time, whoever's it is.
 /// [row]: a name of the place's own; the page keeps it apart from others'.
 abstract interface class SettingsRows {
+  /// The row's key: with it the page brings the row into view as it opens.
+  Key keyOf(String row);
   bool isOpen(String row);
 
   /// A tap on [row]: it opens (any other closes), or closes.

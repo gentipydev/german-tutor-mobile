@@ -20,6 +20,7 @@ import '../live/gpt_live_client.dart' show LiveTutorCall;
 import '../live/live_tutor_session.dart';
 import '../live/mic_access.dart';
 import '../notebook/notebook_models.dart';
+import '../places/place.dart';
 import '../theme/app_tokens.dart';
 import '../theme/theme_context.dart';
 import '../tutors/tutor.dart';
@@ -130,6 +131,8 @@ class LiveTutorScreen extends StatefulWidget {
     this.onSettings,
     this.onTopics,
     this.onGrammar,
+    this.places = const [],
+    this.onPlace,
     this.onMicNeeded,
     this.micAccess,
     this.voiceAllowed,
@@ -276,6 +279,13 @@ class LiveTutorScreen extends StatefulWidget {
   /// if it couldn't, and the menu comes back. Null: not in the menu (a
   /// learner without the course, or the cards not on the phone yet).
   final bool Function()? onGrammar;
+
+  /// The features' own pages the menu leads to, between Grammatik and the
+  /// notebook, by their names. A tap opens one ([onPlace]) once its card has
+  /// grown into the page, as "Themen" does; false if it couldn't, and the menu
+  /// comes back.
+  final List<({String place, PlaceCard card})> places;
+  final bool Function(String place)? onPlace;
 
   /// Opens the mic page, once this page has cleared itself away and handed
   /// Nico over, as for the notebook; false if it couldn't, and the page
@@ -1950,11 +1960,16 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       HubEntry.grammar(
         () => unawaited(_growInto(HubEntry.grammarId, widget.onGrammar)),
       ),
+    for (final (:place, :card) in widget.places)
+      HubEntry.place(place, card, () => unawaited(_openPlace(place))),
     if (widget.onNotebook case final open?)
       HubEntry.notebook(() => unawaited(_leaveHubFor(open))),
     if (widget.onSettings case final open?)
       HubEntry.settings(() => unawaited(_leaveHubFor(open))),
   ];
+
+  Future<void> _openPlace(String place) =>
+      _growInto('place-$place', () => widget.onPlace?.call(place) ?? false);
 
   /// Heute's suggestion was tapped: the card grows into its page. (No call
   /// starts from it since 2026-12-18: the Sprechzeit is offered under the

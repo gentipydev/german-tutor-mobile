@@ -15,6 +15,7 @@ import 'package:german_tutor_mobile/data/course_state_repository.dart';
 import 'package:german_tutor_mobile/learner/learner_patch.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/notebook/notebook_models.dart';
+import 'package:german_tutor_mobile/places/place.dart';
 import 'package:german_tutor_mobile/review/review_cards.dart';
 import 'package:german_tutor_mobile/review/review_scheduler.dart';
 import 'package:german_tutor_mobile/review/review_session.dart';
@@ -108,6 +109,58 @@ void main() {
       ]);
       expect(kinds(plan(allowance: left(20))), [TodayStation]);
       expect(kinds(plan(allowance: left(400), offline: true)), [TodayStation]);
+    });
+
+    group('what a feature\'s own page suggests', () {
+      TodayPlace offer(TodayTurn turn, {String place = 'walk'}) => TodayPlace(
+        place,
+        TodayOffer(line: (de: '$place · ${turn.name}', en: ''), turn: turn),
+      );
+      TodayPlan plan(List<TodayPlace> offers, {List<Topic>? of, int due = 0}) =>
+          planOver(
+            of ?? units('A1', {}),
+            review: review(due: due),
+            offers: offers,
+          );
+
+      test('first of all, even while the units aren\'t known yet', () {
+        final today = offer(TodayTurn.first);
+        expect(plan([today], due: 5).suggestion, today);
+        expect(plan([today], due: 5).items[1], isA<TodayReview>());
+        expect(plan([today], of: const []).suggestion, today);
+        expect(plan([offer(TodayTurn.turn)], of: const []).items, isEmpty);
+      });
+
+      test('in turn: after the review, before the course goes on', () {
+        final turn = offer(TodayTurn.turn);
+        expect(plan([turn]).suggestion, turn);
+        expect(kinds(plan([turn], due: 5)), [
+          TodayReview,
+          TodayPlace,
+          TodayStation,
+        ]);
+      });
+
+      test('last: only with nothing else there, before a unit once more', () {
+        final last = offer(TodayTurn.last);
+        expect(plan([last]).suggestion, isA<TodayStation>());
+        final done = finished('A1', spoken: true);
+        final checked = {
+          LevelCheck.keyOf(CefrLevel.a1): KeptCard(const {
+            'passed': false,
+          }, DateTime(2026, 12, 17, 9)),
+        };
+        TodayPlan after(List<TodayPlace> offers) =>
+            planOver(done, cards: checked, offers: offers);
+        expect(after(const []).suggestion, isA<TodayAgain>());
+        expect(after([last]).suggestion, last);
+      });
+
+      test('two of the same turn keep the menu\'s order', () {
+        final a = offer(TodayTurn.first, place: 'a');
+        final b = offer(TodayTurn.first, place: 'b');
+        expect(plan([a, b]).items.take(2), [a, b]);
+      });
     });
 
     test(
