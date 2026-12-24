@@ -1,4 +1,3 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../notebook/german_dates.dart';
@@ -10,6 +9,7 @@ import '../../tutors/tutor.dart';
 import '../../tutors/tutor_texts.dart';
 import '../../tutors/tutors.dart';
 import '../spoken_language.dart';
+import 'marked_text.dart';
 import 'notebook_parts.dart';
 
 /// One conversation opened (NOTEBOOK_HANDOFF.md §1.6): its day, its recap,
@@ -117,6 +117,7 @@ class _Transcript extends StatelessWidget {
       color: context.colors.onSurfaceVariant,
     );
     final tutor = Tutors.whoTaught(talk.tutor);
+    final length = lengthOf(talk.minutes, written: talk.written);
     final seqs = {for (final t in talk.turns) t.seq};
     final byTurn = <int, List<CorrectionMark>>{};
     final elsewhere = <CorrectionMark>[];
@@ -131,14 +132,14 @@ class _Transcript extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.lg),
       children: [
         GermanText(
-          '${capitalized(germanDay(talk.startedAt, now: now))} · ${talk.minutes} Min.',
+          '${capitalized(germanDay(talk.startedAt, now: now))} · ${length.de}',
           style: context.text.labelMedium?.copyWith(
             color: context.colors.onSurfaceVariant,
           ),
         ),
         if (help)
           HelpLine(
-            '${capitalized(englishDay(talk.startedAt, now: now))} · ${talk.minutes} min',
+            '${capitalized(englishDay(talk.startedAt, now: now))} · ${length.en}',
           ),
         const SizedBox(height: Space.xs),
         if (talk.status == ReviewStatus.reviewing) ...[
@@ -168,7 +169,7 @@ class _Transcript extends StatelessWidget {
         for (final m in elsewhere)
           Padding(
             padding: const EdgeInsets.only(bottom: Space.sm),
-            child: _MarkCard(mark: m, tutor: tutor, help: help),
+            child: MarkCard(mark: m, tutor: tutor, help: help),
           ),
         if (talk.words.isNotEmpty) ...[
           SectionHeading(
@@ -229,58 +230,19 @@ class _LineState extends State<_Line> {
   final _key = GlobalKey(debugLabel: 'line');
   CorrectionMark? _open;
 
-  /// The marks drawn in the line, in order and none overlapping (the
-  /// backend already keeps them apart), each with its tap; the rest go
-  /// under the line.
-  var _placed = <(CorrectionMark, TapGestureRecognizer)>[];
-  var _under = <CorrectionMark>[];
-
-  @override
-  void initState() {
-    super.initState();
-    _split();
-  }
+  /// The marks drawn in the line, each with its tap; the rest go under it.
+  late var _marks = _split();
 
   @override
   void didUpdateWidget(_Line old) {
     super.didUpdateWidget(old);
     if (old.marks != widget.marks || old.turn.text != widget.turn.text) {
-      _dropTaps();
-      _split();
+      _marks = _split();
     }
   }
 
-  @override
-  void dispose() {
-    _dropTaps();
-    super.dispose();
-  }
-
-  void _dropTaps() {
-    for (final (_, tap) in _placed) {
-      tap.dispose();
-    }
-    _placed = [];
-  }
-
-  void _split() {
-    final length = widget.turn.text.length;
-    final sorted = [...widget.marks]
-      ..sort((a, b) => (a.start ?? 0).compareTo(b.start ?? 0));
-    final placed = <(CorrectionMark, TapGestureRecognizer)>[];
-    final under = <CorrectionMark>[];
-    var end = 0;
-    for (final m in sorted) {
-      if (m.placed && m.start! >= end && m.end! <= length) {
-        placed.add((m, TapGestureRecognizer()..onTap = () => _toggle(m)));
-        end = m.end!;
-      } else {
-        under.add(m);
-      }
-    }
-    _placed = placed;
-    _under = under;
-  }
+  ({List<CorrectionMark> inside, List<CorrectionMark> under}) _split() =>
+      MarkedText.split(widget.turn.text, widget.marks);
 
   void _toggle(CorrectionMark mark) {
     setState(() => _open = identical(_open, mark) ? null : mark);
@@ -290,28 +252,6 @@ class _LineState extends State<_Line> {
   @override
   Widget build(BuildContext context) {
     final learner = widget.turn.speaker == Speaker.learner;
-    final text = widget.turn.text;
-    final c = context.tutorColors;
-    final style = context.text.bodyMedium;
-    final spans = <InlineSpan>[];
-    var at = 0;
-    for (final (m, tap) in _placed) {
-      if (m.start! > at) {
-        spans.add(TextSpan(text: text.substring(at, m.start!)));
-      }
-      spans.add(
-        TextSpan(
-          text: text.substring(m.start!, m.end!),
-          recognizer: tap,
-          style: TextStyle(
-            backgroundColor: c.correctionContainer,
-            color: c.onCorrectionContainer,
-          ),
-        ),
-      );
-      at = m.end!;
-    }
-    if (at < text.length) spans.add(TextSpan(text: text.substring(at)));
     final label = learner ? (widget.name ?? 'Ich') : widget.tutor.name;
     final open = _open;
     return KeyedSubtree(
@@ -332,28 +272,27 @@ class _LineState extends State<_Line> {
             FractionallySizedBox(
               widthFactor: 0.88,
               alignment: learner ? Alignment.centerRight : Alignment.centerLeft,
-              child: Semantics(
-                attributedLabel: german(text),
-                excludeSemantics: _placed.isEmpty,
-                child: Text.rich(
-                  TextSpan(style: style, children: spans),
-                  textAlign: learner ? TextAlign.end : TextAlign.start,
-                ),
+              child: MarkedText(
+                text: widget.turn.text,
+                marks: _marks.inside,
+                onTap: _toggle,
+                style: context.text.bodyMedium,
+                textAlign: learner ? TextAlign.end : TextAlign.start,
               ),
             ),
-            if (open != null && _placed.any((p) => identical(p.$1, open)))
+            if (open != null && _marks.inside.any((m) => identical(m, open)))
               Padding(
                 padding: const EdgeInsets.only(top: Space.xs),
-                child: _MarkCard(
+                child: MarkCard(
                   mark: open,
                   tutor: widget.tutor,
                   help: widget.help,
                 ),
               ),
-            for (final m in _under)
+            for (final m in _marks.under)
               Padding(
                 padding: const EdgeInsets.only(top: Space.xs),
-                child: _MarkCard(
+                child: MarkCard(
                   mark: m,
                   tutor: widget.tutor,
                   help: widget.help,
@@ -361,66 +300,6 @@ class _LineState extends State<_Line> {
               ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// A correction: the correct form on the correction colour, its name and
-/// what it is about; whether Nico recast it himself.
-class _MarkCard extends StatelessWidget {
-  const _MarkCard({
-    required this.mark,
-    required this.tutor,
-    required this.help,
-  });
-
-  final CorrectionMark mark;
-  final Tutor tutor;
-  final bool help;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.tutorColors;
-    final muted = context.text.bodySmall?.copyWith(
-      color: context.colors.onSurfaceVariant,
-    );
-    return NotebookCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (!mark.placed) ...[
-            GermanText(mark.said, style: context.text.bodyMedium),
-            const SizedBox(height: 2),
-          ],
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: Space.xs + 2,
-              vertical: 1,
-            ),
-            decoration: BoxDecoration(
-              color: c.correctionContainer,
-              borderRadius: const BorderRadius.all(Radii.sm),
-            ),
-            child: GermanText(
-              mark.correct,
-              style: context.text.bodyMedium?.copyWith(
-                color: c.onCorrectionContainer,
-              ),
-            ),
-          ),
-          const SizedBox(height: Space.xs),
-          GermanText(mark.labelDe, style: context.text.titleMedium),
-          if (mark.descriptionDe.isNotEmpty)
-            GermanText(mark.descriptionDe, style: context.text.bodySmall),
-          if (help && mark.descriptionEn.isNotEmpty)
-            HelpLine(mark.descriptionEn),
-          if (mark.tutorCorrected) ...[
-            const SizedBox(height: Space.xs),
-            GermanText(tutor.recast, style: muted),
-            if (help) HelpLine(tutor.recastEn),
-          ],
-        ],
       ),
     );
   }
