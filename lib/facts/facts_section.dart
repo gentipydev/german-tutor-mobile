@@ -156,7 +156,11 @@ class _FactsSectionState extends State<FactsSection> {
           ] else if (facts == null)
             _line(FactsWords.loading, FactsWords.loadingEn, help)
           else if (facts.isEmpty)
-            _line(FactsWords.none, FactsWords.noneEn, help),
+            _line(
+              FactsWords.none(widget.host.tutor.name),
+              FactsWords.noneEn(widget.host.tutor.name),
+              help,
+            ),
           for (final fact in facts ?? const <_Fact>[])
             Row(
               children: [
@@ -191,8 +195,7 @@ class _FactsSectionState extends State<FactsSection> {
               live: true,
             ),
           _line(FactsWords.never, FactsWords.neverEn, help),
-          if (widget.host.on('appointments'))
-            _line(FactsWords.appointments, FactsWords.appointmentsEn, help),
+          _line(FactsWords.forgets, FactsWords.forgetsEn, help),
         ],
       ),
     );

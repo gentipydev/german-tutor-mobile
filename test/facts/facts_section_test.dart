@@ -29,6 +29,14 @@ void main() {
           'happens_at': null,
           'day_only': false,
         },
+        // (A plan they told him about; its noon is what the server keeps.)
+        {
+          'id': 'f3',
+          'kind': 'plan',
+          'text_de': 'Zieht nach Leipzig um',
+          'happens_at': '2026-12-30T11:00:00Z',
+          'day_only': true,
+        },
       ];
     host = FakeHost(
       features: {'facts', 'appointments'},
@@ -65,18 +73,23 @@ void main() {
     await settle(tester);
     expect(find.text('Termin bei der Bank · 28.12.'), findsOneWidget);
     expect(find.text('Kocht gern'), findsOneWidget);
+    expect(find.text('Zieht nach Leipzig um · 30.12.'), findsOneWidget);
     expect(find.textContaining('In diese Liste kommt nichts'), findsOneWidget);
+    expect(find.textContaining('nach einem halben Jahr'), findsOneWidget);
   });
 
   testWidgets('each can be deleted', (tester) async {
     await open(tester);
     await tester.tap(find.byIcon(Icons.delete_outline_rounded).last);
     await settle(tester);
-    expect(find.text('Kocht gern'), findsNothing);
-    expect(backend.facts.single['id'], 'f1');
-    await tester.tap(find.byIcon(Icons.delete_outline_rounded));
-    await settle(tester);
-    expect(find.textContaining('Hier steht, was du'), findsOneWidget);
+    expect(find.text('Zieht nach Leipzig um · 30.12.'), findsNothing);
+    expect(backend.facts.map((f) => f['id']), ['f1', 'f2']);
+    for (var left = 2; left > 0; left--) {
+      await tester.tap(find.byIcon(Icons.delete_outline_rounded).first);
+      await settle(tester);
+    }
+    expect(backend.facts, isEmpty);
+    expect(find.textContaining('merkt sich Nico bis zu drei'), findsOneWidget);
   });
 
   testWidgets('one that could not be deleted stays, and it says so', (
