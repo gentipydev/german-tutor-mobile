@@ -227,6 +227,13 @@ class LearnerApi implements SettingsSource, KeptSettings {
     return user == null ? CourseSwitches.none : data!.switches(user);
   }
 
+  /// The newer features that are on for the learner, as the backend last said
+  /// (the phone's copy); none while that isn't known.
+  Set<String> get features {
+    final user = _user;
+    return user == null ? const {} : data!.features(user);
+  }
+
   /// The learner's live minutes as the phone has them; null while the
   /// backend hasn't said.
   LiveAllowance? get allowance {

@@ -41,6 +41,8 @@ import '../live/viseme_track.dart';
 import '../live/voice_clip.dart';
 import '../notebook/notebook_models.dart';
 import '../notebook/notebook_store.dart';
+import '../places/place.dart';
+import '../places/places.dart';
 import '../placement/placement_record.dart';
 import '../settings/settings_store.dart';
 import '../topics/topic_models.dart';
@@ -71,6 +73,7 @@ import '../widgets/tutor_lip_sync.dart';
 import '../widgets/tutor_placement.dart';
 import '../widgets/tutor_presence.dart';
 import 'auth_service.dart';
+import 'gate_host.dart';
 import 'sign_in_provider.dart';
 
 /// Shows the sign-in screen until there is a session, then onboarding for a
@@ -256,7 +259,11 @@ class GateHooks {
     this.reminders,
     this.callAlerts,
     this.sayAgainFor,
+    this.places,
   });
+
+  /// The features' own pages; null: the app's (`lib/places/places.dart`).
+  final List<Place>? places;
 
   final GateAuth? auth;
   final LearnerApi? learners;
@@ -464,6 +471,11 @@ class _AuthGateState extends State<AuthGate> {
   CoursePlace? _place;
   bool _placeFromMenu = true;
 
+  /// How many pages lie over the one the gate shows ([_openOver]), and what
+  /// tells them that the gate has changed.
+  int _over = 0;
+  final _changed = ValueNotifier<int>(0);
+
   /// The learner's review cards, grammar marks and days of practice, while
   /// they get the course.
   CourseStateRepository? _courseState;
@@ -496,6 +508,7 @@ class _AuthGateState extends State<AuthGate> {
       // A session that ended by itself (a refresh the server refused): what
       // the phone kept of that learner goes. A sign-out does it itself.
       if (state.event == AuthChangeEvent.signedOut && !_leaving) {
+        if (_over > 0) _onlyThisPage();
         unawaited(_release());
       }
     });
@@ -1011,23 +1024,35 @@ class _AuthGateState extends State<AuthGate> {
   /// someone who isn't signed in (any more).
   void _answerTutor() {
     if (!mounted || _leaving || _auth.session == null) return;
-    Navigator.of(context).popUntil((route) => route.isFirst);
-    if (_topics || _place != null) _sendKept();
-    if (_topics ||
-        _place != null ||
-        _notebook ||
-        _settings ||
-        _sayAgain != null) {
-      _nico.handedOverPlace = null;
-    }
     setState(() {
-      _topics = _notebook = _settings = false;
-      _place = null;
-      _probe = null;
-      _sayAgain = null;
+      _backToTutor();
       _call = null;
       _tutorCall = Object();
     });
+  }
+
+  /// Every page over the one the gate shows goes.
+  void _onlyThisPage() =>
+      Navigator.of(context).popUntil((route) => route.isFirst);
+
+  /// Whatever page is open goes, and the tutor page comes, with the tutor on
+  /// their stage; true if it wasn't there already.
+  bool _backToTutor() {
+    _onlyThisPage();
+    if (_topics || _place != null) _sendKept();
+    final away =
+        _topics ||
+        _place != null ||
+        _notebook ||
+        _settings ||
+        _sayAgain != null ||
+        _probe != null;
+    if (away) _nico.handedOverPlace = null;
+    _topics = _notebook = _settings = false;
+    _place = null;
+    _probe = null;
+    _sayAgain = null;
+    return away;
   }
 
   /// The profile on the phone changed: a level set in the settings is the
@@ -1168,7 +1193,7 @@ class _AuthGateState extends State<AuthGate> {
   bool _openPlace(CoursePlace place) {
     final user = _auth.session?.user.id;
     if (_leaving || user == null || !mounted) return false;
-    _noteDone(user);
+    if (_course) _noteDone(user);
     setState(() {
       _placeFromMenu = !_topics;
       _handOver = !_topics;
@@ -1177,6 +1202,85 @@ class _AuthGateState extends State<AuthGate> {
     });
     _endHandOver();
     return true;
+  }
+
+  /// The features' own pages, and which of the features are on.
+  List<Place> get _places => widget.hooks.places ?? places;
+  Set<String> get _features => _learners.features;
+
+  /// The page of the feature [id]; null while it is off.
+  Place? _placeOf(String id) => !_features.contains(id)
+      ? null
+      : _places.where((place) => place.id == id).firstOrNull;
+
+  /// The app as the page of a feature sees it; null without the phone's data
+  /// or a session: then none of them is there.
+  PlaceHost? _host({bool fromCard = false}) {
+    final data = widget.data;
+    final user = _auth.session?.user.id;
+    if (data == null || user == null) return null;
+    return GateHost(
+      features: _features,
+      level: _level,
+      tutor: _tutor,
+      fromCard: fromCard,
+      allowance: _allowance,
+      now: _now,
+      api: data.api,
+      guard: () => _auth.session?.user.id == user,
+      docs: data.docsFor(user),
+      outbox: data.usable ? data.outbox : null,
+      recorder: widget.hooks.takes,
+      player: widget.hooks.takePlayer,
+      onOpen: (id, item) {
+        if (_placeOf(id) case final place?) {
+          _openOver(FeaturePlace(place, item: item));
+        }
+      },
+      onGrammar: (rule) {
+        if (!GrammarSet.current.isEmpty) _openOver(GrammarPlace(rule));
+      },
+      onTopic: _leaveForTopic,
+      onCall: _talk,
+    );
+  }
+
+  /// A page over the one that shows, which stays under it as it is: it fades
+  /// in over it, and closes back to it.
+  void _openOver(CoursePlace place) {
+    if (_leaving || _auth.session == null || !mounted) return;
+    final navigator = Navigator.of(context);
+    late final CourseRoute route;
+    void close() {
+      if (route.isCurrent) {
+        navigator.pop();
+      } else if (route.isActive) {
+        navigator.removeRoute(route);
+      }
+    }
+
+    route = CourseRoute(
+      context: context,
+      builder: (_) => ValueListenableBuilder(
+        valueListenable: _changed,
+        builder: (_, _, _) => _placePage(place, close: close, fromCard: false),
+      ),
+    );
+    _over++;
+    unawaited(
+      navigator.push(route).then((_) {
+        _over--;
+        _sendKept();
+      }),
+    );
+  }
+
+  /// A page beside Themen (or one over it) is left for the topic [id].
+  void _leaveForTopic(String id) {
+    if (_leaving || _auth.session == null || !mounted) return;
+    _onlyThisPage();
+    setState(() => _place = null);
+    _openTopics(at: id);
   }
 
   /// The Stufen-Check of the learner's level, a fresh draw; false while its
@@ -1291,10 +1395,7 @@ class _AuthGateState extends State<AuthGate> {
             }),
           ),
           onNextLevel: _takeLevel,
-          onTopic: (id) {
-            setState(() => _place = null);
-            _openTopics(at: id);
-          },
+          onTopic: _leaveForTopic,
           grammar: GrammarSet.current,
           // (From one of the course's pages to another: no card grows.)
           onRule: (rule) => setState(() {
@@ -1305,10 +1406,18 @@ class _AuthGateState extends State<AuthGate> {
               state?.practisedRule(rule, right: right),
           onClose: close,
         ),
+      FeaturePlace(:final place, :final item) => switch (_host(
+        fromCard: fromCard,
+      )) {
+        final host? => place.page(host, item: item, close: close),
+        null => const SizedBox.shrink(),
+      },
     };
     return CountsPractice(
       key: ValueKey('place-${place.runtimeType}-${identityHashCode(place)}'),
-      onSeconds: _practised,
+      onSeconds: place is FeaturePlace && !place.place.isPractice
+          ? null
+          : _practised,
       child: page,
     );
   }
@@ -1401,18 +1510,19 @@ class _AuthGateState extends State<AuthGate> {
     if (_topics) _talk(CallRequest(topic: topic.id, mission: true));
   }
 
-  /// A conversation asked for on a page without the tutor: that page leaves,
-  /// the tutor page comes with him on his stage (the menu closed), and starts
-  /// it by itself. Not while signing out, and only with a session.
+  /// A conversation asked for on any page: that page leaves, the tutor page
+  /// comes with him on his stage (the menu closed), and starts it by itself.
+  /// Is the tutor page there already, it clears itself first. Not while
+  /// signing out, and only with a session.
   void _talk(CallRequest request) {
     if (_leaving || _auth.session == null || !mounted) return;
-    _sendKept();
-    _nico.handedOverPlace = null;
     setState(() {
-      _topics = false;
-      _place = null;
+      if (_backToTutor()) {
+        _startOnOpen = true;
+      } else {
+        _tutorCall = Object();
+      }
       _call = request;
-      _startOnOpen = true;
     });
     _endHandOver();
   }
@@ -1679,6 +1789,7 @@ class _AuthGateState extends State<AuthGate> {
     _settingsStore?.dispose();
     _cheatSheetPrefs?.dispose();
     unawaited(_learnerChanges?.cancel());
+    _changed.dispose();
     _topicsStore?.removeListener(_topicsChanged);
     _topicsStore?.dispose();
     for (final presence in _presences.values) {
@@ -1689,6 +1800,12 @@ class _AuthGateState extends State<AuthGate> {
 
   @override
   Widget build(BuildContext context) {
+    if (_over > 0) {
+      // After this frame: the pages over this one aren't built with it.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _changed.value++;
+      });
+    }
     return StreamBuilder<AuthState>(
       stream: _auth.changes,
       builder: (context, snapshot) {

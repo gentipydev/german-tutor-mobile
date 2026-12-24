@@ -4,14 +4,15 @@ import '../data/course_state_repository.dart';
 import '../grammar/grammar.dart';
 import '../grammar/grammar_learner.dart';
 import '../learner/learner_profile.dart';
+import '../places/place.dart';
 import '../review/review_session.dart';
 import '../theme/app_tokens.dart';
 import '../theme/theme_context.dart';
 import '../widgets/ambient_backdrop.dart';
 import 'level_check.dart';
 
-/// A page of the course beside Themen that the gate shows from the menu,
-/// with what it needs as it was when it opened.
+/// A page beside Themen that the gate shows, one of the course's or a
+/// feature's own, with what it needs as it was when it opened.
 sealed class CoursePlace {
   const CoursePlace();
 }
@@ -38,6 +39,14 @@ class LevelCheckPlace extends CoursePlace {
   final CefrLevel level;
   final List<CheckItem> items;
   final bool passed;
+}
+
+/// A feature's own page, at [item] (null: its beginning).
+class FeaturePlace extends CoursePlace {
+  const FeaturePlace(this.place, {this.item});
+
+  final Place place;
+  final String? item;
 }
 
 /// The course in the notebook's Üben: the review, the rules. Its pages open
