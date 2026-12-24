@@ -1,8 +1,9 @@
 /// What the app may tell the learner while it is closed, the most important
 /// first, each with its notification's id. (The ids are never used twice.)
+/// [asked]: the learner asked for it, and a page has told them the time.
 enum Notice {
-  /// The call agreed with the tutor: at the time the two chose.
-  agreedCall(1019),
+  /// The call agreed with the tutor.
+  agreedCall(1019, asked: true),
 
   /// How was the appointment?
   appointment(1020),
@@ -10,8 +11,8 @@ enum Notice {
   /// A trial ends, a year renews.
   trialEnds(1022),
 
-  /// The live minutes are back.
-  minutesBack(1018),
+  /// The live minutes are back ("Nico erinnert dich am Montag um 14:20").
+  minutesBack(1018, asked: true),
 
   /// The Sunday page.
   sunday(1021),
@@ -19,17 +20,19 @@ enum Notice {
   /// One invitation after a long break.
   invitation(1023);
 
-  const Notice(this.id);
+  const Notice(this.id, {this.asked = false});
 
   final int id;
+  final bool asked;
 
   static Notice? of(int? id) =>
       values.where((notice) => notice.id == id).firstOrNull;
 }
 
-/// The one rule for all of them: at most one a day from the whole app, between
-/// [earliest] and [latest] o'clock. Only the agreed call comes whenever it was
-/// agreed for.
+/// The one rule for all of them: what the learner asked for ([Notice.asked])
+/// comes when they were told it would. The app by itself sends at most one a
+/// day, none on a day that has one of those, and only between [earliest] and
+/// [latest] o'clock.
 ///
 /// When two want the same day, the more important one ([Notice]'s order) has
 /// it, and the other comes the next day that is free. Two exceptions: what the
@@ -60,15 +63,18 @@ abstract final class NoticeRule {
     required DateTime now,
     bool shown = false,
   }) {
-    final taken = {if (shown) _day(now.toLocal())};
-    final plan = <Notice, DateTime>{};
+    final plan = {
+      for (final MapEntry(key: notice, value: at) in wishes.entries)
+        if (notice.asked) notice: at.toLocal(),
+    };
+    final taken = {
+      if (shown) _day(now.toLocal()),
+      for (final at in plan.values) _day(at),
+    };
     for (final notice in Notice.values) {
       final wish = wishes[notice];
-      if (wish == null) continue;
-      final at = switch (notice) {
-        Notice.agreedCall => wish.toLocal(),
-        _ => _free(notice, held(wish), taken, now),
-      };
+      if (wish == null || notice.asked) continue;
+      final at = _free(notice, held(wish), taken, now);
       if (at == null) continue;
       plan[notice] = at;
       taken.add(_day(at));

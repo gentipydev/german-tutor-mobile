@@ -33,7 +33,7 @@ void main() {
     test('the more important one has the day, the other the next free one', () {
       expect(
         plan({
-          Notice.minutesBack: day(28),
+          Notice.invitation: day(28),
           Notice.appointment: day(28, 11),
           Notice.agreedCall: day(28, 9),
           Notice.trialEnds: day(29),
@@ -43,7 +43,7 @@ void main() {
           Notice.appointment: day(29, 11),
           // (Not on the 29th any more: a day earlier is taken, so later.)
           Notice.trialEnds: day(30),
-          Notice.minutesBack: day(31),
+          Notice.invitation: day(31),
         },
       );
     });
@@ -70,23 +70,24 @@ void main() {
       expect(plan({Notice.sunday: sunday}), {Notice.sunday: sunday});
     });
 
-    test(
-      'between 8 and 20 o\'clock, the agreed call alone at its own time',
-      () {
-        expect(
-          plan({Notice.minutesBack: day(28, 22)}).values.single,
-          day(29, 8),
-        );
-        expect(
-          plan({Notice.minutesBack: day(28, 5)}).values.single,
-          day(28, 8),
-        );
-        expect(
-          plan({Notice.agreedCall: day(28, 22)}).values.single,
-          day(28, 22),
-        );
-      },
-    );
+    test('by itself only between 8 and 20 o\'clock', () {
+      DateTime comes(DateTime wish) =>
+          plan({Notice.appointment: wish}).values.single;
+      expect(comes(day(28, 22)), day(29, 8));
+      expect(comes(day(28, 5)), day(28, 8));
+    });
+
+    test('what the learner asked for comes when a page said it would', () {
+      final both = {
+        Notice.agreedCall: day(28, 21),
+        Notice.minutesBack: day(28, 20),
+      };
+      expect(plan(both, shown: true), both);
+      expect(
+        plan({...both, Notice.appointment: day(28)})[Notice.appointment],
+        day(29),
+      );
+    });
 
     test('one has come today: the day is taken', () {
       expect(
@@ -157,18 +158,22 @@ void main() {
         reminders.set(at: at, title: 'Nico', body: 'Wie war der Termin?');
 
     test('a more important one moves the other, and nothing is lost', () async {
-      await set(PhoneReminders(), noon);
-      expect(comes(Notice.minutesBack), noon);
+      DateTime on(int days) =>
+          DateTime(noon.year, noon.month, noon.day + days, 12);
+      await set(PhoneInvitation(), noon);
+      expect(comes(Notice.invitation), noon);
       await set(PhoneAppointmentAlerts(), noon);
       expect(comes(Notice.appointment), noon);
-      expect(
-        comes(Notice.minutesBack),
-        DateTime(noon.year, noon.month, noon.day + 1, 12),
-      );
-      // The appointment is off: the next time one is set, it moves back.
-      await PhoneAppointmentAlerts().cancel();
-      await set(PhoneInvitation(), noon.add(const Duration(days: 20)));
+      expect(comes(Notice.invitation), on(1));
+      // The minutes' reminder was asked for: the others make room.
+      await set(PhoneReminders(), noon);
       expect(comes(Notice.minutesBack), noon);
+      expect(comes(Notice.appointment), on(1));
+      expect(comes(Notice.invitation), on(2));
+      // The appointment is off: the next time one is set, they move back.
+      await PhoneAppointmentAlerts().cancel();
+      await set(PhoneReminders(), on(9));
+      expect(comes(Notice.invitation), noon);
       expect(waiting, hasLength(2));
       expect(
         (waiting[1018]!['platformSpecifics']! as Map)['channelId'],
@@ -178,11 +183,11 @@ void main() {
 
     test('two set at once see each other', () async {
       await Future.wait([
-        set(PhoneReminders(), noon),
+        set(PhoneInvitation(), noon),
         set(PhoneAppointmentAlerts(), noon),
       ]);
       expect(comes(Notice.appointment), noon);
-      expect(comes(Notice.minutesBack), isNot(noon));
+      expect(comes(Notice.invitation), isNot(noon));
     });
 
     test('a conversation after the appointment takes its question back, one '
