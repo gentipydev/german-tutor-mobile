@@ -81,18 +81,19 @@ abstract final class ChatWords {
     en: "Reporting didn't work just now.",
   );
 
-  // ---- The question before the first message. The learner agrees to exactly
-  // this: when it changes, `WritingConsent.current` goes up.
+  // ---- The question before the first message, and before the first exam
+  // letter (lib/letters/): one yes for all that is written. The learner agrees
+  // to exactly this: when it changes, `WritingConsent.current` goes up.
   static Both isAnAi(String tutor) =>
       (de: '$tutor antwortet mit KI', en: '$tutor answers with AI');
   static List<Both> goes(String tutor) => [
     (
       de:
-          'Beim Schreiben gehen die Nachrichten, das Lernprofil und ${tutor}s '
-          'Notizen an OpenAI (USA).',
+          'Beim Schreiben gehen die Nachrichten und Briefe, das Lernprofil und '
+          '${tutor}s Notizen an OpenAI (USA).',
       en:
-          'When you write, your messages, your learning profile and '
-          "$tutor's notes go to OpenAI (USA).",
+          'When you write, your messages and letters, your learning profile '
+          "and $tutor's notes go to OpenAI (USA).",
     ),
     (
       de: 'Sprechi speichert den Text, wie nach einem Gespräch.',
@@ -112,20 +113,22 @@ abstract final class ChatWords {
 
   // ---- The settings (which say du)
   static const Both setting = (
-    de: 'Nachrichten an OpenAI',
-    en: 'Your messages to OpenAI',
+    de: 'Geschriebenes an OpenAI',
+    en: 'What you write to OpenAI',
   );
   static const Both allowed = (de: 'Erlaubt', en: 'Allowed');
   static Both allowedMeans(String tutor) => (
     de:
-        'Ab 16 Jahren. Beim Schreiben gehen deine Nachrichten, dein '
+        'Ab 16 Jahren. Beim Schreiben gehen deine Nachrichten und Briefe, dein '
         'Lernprofil und ${tutor}s Notizen an OpenAI (USA).',
     en: 'From age 16. ${goes(tutor).first.en}',
   );
   static const Both denied = (de: 'Nicht erlaubt', en: 'Not allowed');
   static const Both deniedMeans = (
-    de: 'Dann kannst du nicht mit deinem Tutor schreiben.',
-    en: "Then you can't write with your tutor.",
+    de:
+        'Dann kannst du nicht mit deinem Tutor schreiben und keinen Brief '
+        'bewerten lassen.',
+    en: "Then you can't write with your tutor or have a letter marked.",
   );
   static const Both unasked = (de: 'Noch nicht gefragt', en: 'Not asked yet');
 }
