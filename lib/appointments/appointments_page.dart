@@ -267,6 +267,10 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
       duration: context.motion(AppMotion.standard),
       switchInCurve: AppMotion.curveEnter,
       switchOutCurve: AppMotion.curve,
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.topCenter,
+        children: [...previous, ?current],
+      ),
       child: SingleChildScrollView(
         key: ValueKey(_step),
         padding: EdgeInsets.fromLTRB(

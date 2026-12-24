@@ -176,6 +176,7 @@ Future<void> show(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MaterialApp(
+      debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       themeMode: brightness == Brightness.dark

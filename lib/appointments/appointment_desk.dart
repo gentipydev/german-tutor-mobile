@@ -34,7 +34,11 @@ enum Saved {
 class AppointmentDesk extends ChangeNotifier {
   AppointmentDesk({required this.host, required this.alerts}) {
     places = OfficePlace.listFrom(_kept(placesKey));
-    all = Appointment.listFrom(_kept(mineKey));
+    final now = host().now;
+    all = [
+      for (final a in Appointment.listFrom(_kept(mineKey)))
+        if (now.isBefore(a.at.add(_known))) a,
+    ];
   }
 
   /// The app around the page, as it is now.
@@ -45,6 +49,9 @@ class AppointmentDesk extends ChangeNotifier {
   static const placesKey = 'appointments.places';
   static const mattersKey = 'appointments.matters';
   static const _path = '/v1/appointments';
+
+  /// How long after its day the backend knows of one, and so this phone.
+  static const _known = Duration(days: 14);
 
   /// A wording takes the model some seconds (the backend waits for it 12).
   static const _writing = Duration(seconds: 20);
@@ -263,9 +270,22 @@ class AppointmentDesk extends ChangeNotifier {
     return true;
   }
 
-  Future<void> _keep() async => host().docs?.write(mineKey, {
-    'appointments': [for (final a in all) a.toJson()],
-  });
+  /// Kept on the phone: the appointments there are, and what was written about
+  /// these alone.
+  Future<void> _keep() async {
+    final docs = host().docs;
+    if (docs == null) return;
+    await docs.write(mineKey, {
+      'appointments': [for (final a in all) a.toJson()],
+    });
+    final matters = _kept(mattersKey);
+    if (matters == null) return;
+    final theirs = {
+      for (final a in all)
+        if (matters[a.id] case final String matter) a.id: matter,
+    };
+    if (theirs.length != matters.length) await docs.write(mattersKey, theirs);
+  }
 
   /// One notification asks how it was, after the first appointment he hasn't
   /// asked about; none when there is none.

@@ -191,6 +191,8 @@ class _FactsSectionState extends State<FactsSection> {
               live: true,
             ),
           _line(FactsWords.never, FactsWords.neverEn, help),
+          if (widget.host.on('appointments'))
+            _line(FactsWords.appointments, FactsWords.appointmentsEn, help),
         ],
       ),
     );

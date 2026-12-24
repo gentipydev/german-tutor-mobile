@@ -65,8 +65,8 @@ abstract final class AppointmentWords {
         "you're online again.",
   );
   static const Both onlyHere = (
-    de: 'Worum es geht, bleibt auf diesem Handy.',
-    en: 'What it is about stays on this phone.',
+    de: 'Worum es geht, wird nur auf diesem Handy gespeichert.',
+    en: 'What it is about is only stored on this phone.',
   );
   static const practise = 'Jetzt üben';
   static const Both goodToKnow = (de: 'Gut zu wissen', en: 'Good to know');

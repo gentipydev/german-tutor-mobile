@@ -164,6 +164,21 @@ void main() {
     expect(docs.peek(AppointmentDesk.mattersKey)!.json, isEmpty);
   });
 
+  test(
+    'two weeks after it the phone forgets it, and what was written',
+    () async {
+      final d = await loaded();
+      await save(d, place: 'arzt', matter: 'Rücken');
+      backend.appointments.clear();
+      host.now = DateTime(2027, 1, 12, 9);
+      final later = desk();
+      expect(later.all, isEmpty);
+      await later.load();
+      expect(docs.peek(AppointmentDesk.mattersKey)!.json, isEmpty);
+      expect(docs.peek(AppointmentDesk.mineKey)!.json['appointments'], isEmpty);
+    },
+  );
+
   test('somebody else signed in: nothing is sent', () async {
     final d = await loaded();
     host.signedIn = false;

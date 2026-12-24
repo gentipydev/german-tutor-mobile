@@ -30,6 +30,11 @@ abstract final class FactsWords {
       'Never stored: health, religion, politics, residence, money worries and '
       "other people's private matters.";
 
+  static const appointments =
+      'Einen Termin vergisst die App zwei Wochen danach von selbst.';
+  static const appointmentsEn =
+      'The app forgets an appointment by itself two weeks after it.';
+
   static const loading = 'Einen Moment …';
   static const loadingEn = 'One moment …';
   static const failed = 'Das lässt sich gerade nicht laden.';
