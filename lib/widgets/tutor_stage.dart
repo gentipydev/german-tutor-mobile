@@ -2,9 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../theme/app_tokens.dart';
+import '../theme/system_bars.dart';
 import '../theme/theme_context.dart';
 import 'ambient_backdrop.dart';
 import 'sign_in_button.dart';
@@ -312,10 +312,8 @@ class TutorStage extends StatelessWidget {
       if (top case final top?)
         Positioned(top: 0, left: 0, right: 0, child: top),
     ];
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: context.theme.brightness == Brightness.dark
-          ? SystemUiOverlayStyle.light
-          : SystemUiOverlayStyle.dark,
+    return ClearBars(
+      paper: context.tutorColors.ambientWashBottom,
       child: Scaffold(
         body: AmbientWash(
           child: SafeArea(
@@ -400,10 +398,8 @@ extension on TutorStage {
     double least,
   ) {
     final collapse = this.collapse;
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: context.theme.brightness == Brightness.dark
-          ? SystemUiOverlayStyle.light
-          : SystemUiOverlayStyle.dark,
+    return ClearBars(
+      paper: context.tutorColors.ambientWashBottom,
       child: Scaffold(
         body: AmbientWash(
           child: SafeArea(

@@ -15,6 +15,7 @@ import 'data/api_client.dart';
 import 'data/app_data.dart';
 import 'licenses.dart';
 import 'theme/app_theme.dart';
+import 'theme/system_bars.dart';
 import 'theme/theme_mode_scope.dart';
 import 'tutors/tutor_choice.dart';
 
@@ -63,6 +64,8 @@ class TutorApp extends StatelessWidget {
         theme: AppTheme.light,
         darkTheme: AppTheme.dark,
         themeMode: mode,
+        // Clear system bars under every page, a sheet or a dialog too.
+        builder: SystemBars.wrap,
         home: AuthGate(choice: choice, data: data),
       ),
     );

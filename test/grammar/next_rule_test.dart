@@ -280,15 +280,19 @@ void main() {
       await frames(tester, 1500);
     }
 
-    Finder rowOf(String key) => find.byKey(ValueKey('grammar-$key'));
-
-    testWidgets('marks the next rule, once', (tester) async {
+    testWidgets('marks the next rule, once: on a card of its own, with the '
+        'rule\'s title', (tester) async {
       await open(tester, done: {'gender.noun'});
       expect(find.text(GrammarScreen.nextUp), findsOneWidget);
+      final next = find.byKey(const ValueKey('grammar-next'));
+      expect(
+        find.descendant(of: next, matching: find.text(GrammarScreen.nextUp)),
+        findsOneWidget,
+      );
       expect(
         find.descendant(
-          of: rowOf('conjugation.ending'),
-          matching: find.text(GrammarScreen.nextUp),
+          of: next,
+          matching: find.text(cards['conjugation.ending']!.titleDe),
         ),
         findsOneWidget,
       );

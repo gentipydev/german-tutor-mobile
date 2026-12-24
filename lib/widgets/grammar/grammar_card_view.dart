@@ -129,9 +129,27 @@ class GrammarCardView extends StatefulWidget {
     this.learner,
     this.seed = 1,
     this.doneText = 'Weiter',
+    this.showcase,
+    this.openAt = 0,
+    this.held = false,
+    this.practiseAtOnce = false,
   });
 
   final GrammarCard card;
+
+  /// What the page of the rules knows of the card's showcase, and does with
+  /// it (a tile's words fly into its sentence); null: the card's own.
+  final ShowcaseController? showcase;
+
+  /// The state its showcase opens at: the one the page of the rules showed.
+  final int openAt;
+
+  /// Something is still on its way to the card (it grows out of its tile):
+  /// the showcase doesn't begin by itself yet.
+  final bool held;
+
+  /// It opens in a round, not on its rule ("Üben" on the page of the rules).
+  final bool practiseAtOnce;
 
   /// English under the German (A0–A1).
   final bool help;
@@ -210,12 +228,20 @@ class _GrammarCardViewState extends State<GrammarCardView>
   late final double _opened = _share;
 
   /// What the showcase has shown.
-  final _showcase = ShowcaseController();
+  late final _showcase = widget.showcase ?? ShowcaseController();
 
   @override
   void initState() {
     super.initState();
     widget.cues.back?.add(_back);
+    if (widget.practiseAtOnce) {
+      if (_toPlay != null) {
+        _played = true;
+        _phase = _Phase.play;
+      } else {
+        _draw();
+      }
+    }
   }
 
   @override
@@ -237,7 +263,7 @@ class _GrammarCardViewState extends State<GrammarCardView>
   @override
   void dispose() {
     widget.cues.back?.remove(_back);
-    _showcase.dispose();
+    if (widget.showcase == null) _showcase.dispose();
     _in.dispose();
     super.dispose();
   }
@@ -426,8 +452,10 @@ class _GrammarCardViewState extends State<GrammarCardView>
               PartScene(
                 rule: widget.card.key,
                 help: widget.help,
-                play: _begun,
-                delay: RiseIn.total(1),
+                play: _begun && !widget.held,
+                at: widget.openAt,
+                // (Out of its tile it is there already: nothing rises.)
+                delay: widget.cues.entered ? Duration.zero : RiseIn.total(1),
                 // (Back from a round, too: it has been pressed.)
                 filled: _opened > 0 || _go > 0,
                 showcase: _showcase,

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart' show ColorScheme;
 import 'package:flutter/widgets.dart';
 
@@ -11,6 +12,7 @@ import '../stage/stage_painter.dart';
 import '../stage/stage_timing.dart';
 import 'keys_layout.dart';
 import 'press_change.dart';
+import 'showcase_words.dart';
 
 /// The numbers a rule's showcase is drawn with.
 abstract final class ShowcaseInk {
@@ -117,6 +119,7 @@ class SentencePainter extends CustomPainter {
     required this.progress,
     required this.colors,
     required this.tag,
+    this.carried = const [],
   }) : super(repaint: progress);
 
   final PressChange change;
@@ -126,8 +129,14 @@ class SentencePainter extends CustomPainter {
   /// The style of what stands under a word ("2", "Ende").
   final TextStyle tag;
 
+  /// The boxes of words that another hand brings just now (a tile's words fly
+  /// into the sentence): their letters and marks are left out here.
+  final List<Rect> carried;
+
   /// What it draws now.
   PressPose get pose => change.poseAt(progress.value);
+
+  bool _away(Offset at) => carried.any((box) => ShowcaseWords.holds(box, at));
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -161,6 +170,9 @@ class SentencePainter extends CustomPainter {
       );
     }
     for (final mark in pose.marks) {
+      if (carried.any((box) => box.inflate(1).contains(mark.rect.center))) {
+        continue;
+      }
       StagePainter.paintMark(
         canvas,
         mark,
@@ -189,6 +201,7 @@ class SentencePainter extends CustomPainter {
       text.paint(canvas, t.at - Offset(text.width / 2, 0));
     }
     for (final run in pose.letters) {
+      if (_away(run.at)) continue;
       StagePainter.paintLetters(canvas, run, measure, colors);
     }
     for (final flight in pose.lifted) {
@@ -207,7 +220,8 @@ class SentencePainter extends CustomPainter {
       !identical(old.change, change) ||
       old.progress != progress ||
       old.colors != colors ||
-      old.tag != tag;
+      old.tag != tag ||
+      !listEquals(old.carried, carried);
 }
 
 /// The fill of the key that is shown, gliding from the last one's place to

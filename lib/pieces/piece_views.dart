@@ -102,7 +102,11 @@ class PartScene {
     this.rule,
     this.filled = false,
     this.showcase,
+    this.at = 0,
   });
+
+  /// The state a scene opens at.
+  final int at;
 
   /// English help lines (A0 and A1).
   final bool help;
@@ -259,6 +263,7 @@ abstract final class PieceViews {
       play: s.play,
       delay: s.delay,
       filled: s.filled,
+      at: s.at,
       controller: s.showcase,
     ),
   });

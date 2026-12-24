@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -23,7 +24,10 @@ import '../showcase/rule_picture.dart';
 import '../showcase/sentence_layout.dart';
 import '../showcase/showcase_layout.dart';
 import '../showcase/showcase_painters.dart';
+import '../showcase/showcase_words.dart';
 import 'stage_painter.dart';
+
+export '../showcase/showcase_words.dart';
 import 'stage_timing.dart';
 
 /// What the page of a rule knows of its showcase, and can do with it.
@@ -40,6 +44,19 @@ class ShowcaseController extends ChangeNotifier {
   /// The page goes on to something else: the voice stops, and nothing begins
   /// by itself any more.
   void leave() => _view?._leave();
+
+  /// The state its sentence shows; null: it isn't on the page.
+  int? get state => _view?._at;
+
+  /// The words at [places] of its sentence, as they stand there at rest and
+  /// where on the screen; null: it isn't laid out yet.
+  ShowcaseWords? wordsAt(Set<int> places) => _view?._wordsAt(places);
+
+  /// Another hand brings the words at [places] to the sentence, or takes them
+  /// away (a tile's words fly in): until [setDown] the sentence leaves them
+  /// out.
+  void carry(Set<int> places) => _view?._carry(places);
+  void setDown() => _view?._carry(const {});
 
   void _found() {
     if (_allSeen) return;
@@ -78,10 +95,14 @@ class RuleSceneView extends StatefulWidget {
     this.play = true,
     this.delay = Duration.zero,
     this.filled = false,
+    this.at = 0,
     this.controller,
   });
 
   final RuleScene scene;
+
+  /// The state it opens at: the one the page of the rules showed of it.
+  final int at;
 
   /// The rule's key, by which the showcase knows which words go where; null:
   /// by their letters ([RuleCast.of]).
@@ -150,6 +171,11 @@ class _RuleSceneViewState extends State<RuleSceneView>
 
   bool _begun = false, _touched = false;
 
+  /// The sentence, by which others find where its words stand; and the places
+  /// of the words that another hand brings ([ShowcaseController.carry]).
+  final _sentenceAt = GlobalKey();
+  Set<int> _carried = const {};
+
   /// It is pressing itself.
   bool _itself = false;
 
@@ -170,6 +196,7 @@ class _RuleSceneViewState extends State<RuleSceneView>
 
   void _setUp() {
     _cast = RuleCast.of(widget.rule, widget.scene);
+    _at = widget.at.clamp(0, _frames.length - 1);
     for (final form in _forms) {
       form.dispose();
     }
@@ -262,6 +289,42 @@ class _RuleSceneViewState extends State<RuleSceneView>
   void _leave() {
     _wait?.cancel();
     _hush();
+  }
+
+  // ---- For the page of the rules ---------------------------------------------------
+
+  ShowcaseWords? _wordsAt(Set<int> places) {
+    final layout = _layout;
+    final box = _sentenceAt.currentContext?.findRenderObject();
+    if (layout == null || box is! RenderBox || !box.attached || !box.hasSize) {
+      return null;
+    }
+    final pose = _changeIn(layout).poseAt(1);
+    final standing = layout.sentence.states[_at].words;
+    return ShowcaseWords(
+      at: box.localToGlobal(Offset.zero),
+      measure: layout.sentence.measure,
+      words: {
+        for (final word in standing)
+          if (places.contains(word.at))
+            word.at: (
+              box: word.box,
+              letters: [
+                for (final run in pose.letters)
+                  if (ShowcaseWords.holds(word.box, run.at)) run,
+              ],
+              marks: [
+                for (final mark in pose.marks)
+                  if (word.box.inflate(1).contains(mark.rect.center)) mark,
+              ],
+            ),
+      },
+    );
+  }
+
+  void _carry(Set<int> places) {
+    if (setEquals(places, _carried)) return;
+    setState(() => _carried = places);
   }
 
   void _then(Duration after, VoidCallback next) => _wait = Timer(after, () {
@@ -626,11 +689,16 @@ class _RuleSceneViewState extends State<RuleSceneView>
                 liveRegion: true,
                 attributedLabel: _spoken(_frames[_at]),
                 child: RepaintBoundary(
+                  key: _sentenceAt,
                   child: CustomPaint(
                     painter: SentencePainter(
                       change: change,
                       progress: _press,
                       colors: colors,
+                      carried: [
+                        for (final word in layout.sentence.states[_at].words)
+                          if (_carried.contains(word.at)) word.box,
+                      ],
                       tag: context.text.titleMedium!.copyWith(
                         fontSize: SentenceLayout.tagSizeAt(
                           layout.sentence.measure.style.fontSize!,
