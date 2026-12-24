@@ -99,7 +99,7 @@ void main() {
     );
     await app.fromMenu('Einstellungen');
     await app.frames(1500);
-    final row = find.text('Nachrichten an OpenAI');
+    final row = find.text('Geschriebenes an OpenAI');
     await tester.ensureVisible(row);
     await app.frames(400);
     await tester.tap(row);
@@ -148,7 +148,7 @@ void main() {
     // "Nicht erlaubt" in the settings.
     await app.fromMenu('Einstellungen');
     await app.frames(1500);
-    final row = find.text('Nachrichten an OpenAI');
+    final row = find.text('Geschriebenes an OpenAI');
     await tester.ensureVisible(row);
     await app.frames(400);
     await tester.tap(row);

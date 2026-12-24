@@ -1,0 +1,216 @@
+import 'letter_models.dart';
+
+/// One thing on the screen, in German, with its English for A0–A1.
+typedef Both = ({String de, String en});
+
+/// Every word of the exam letter's page that isn't the learner's or the
+/// exam's own. Never whether they would pass: a sum, and "ungefähr".
+abstract final class LetterWords {
+  // ---- The menu
+  static const Both title = (de: 'Prüfungsbrief', en: 'Exam letter');
+  static const Both line = (
+    de: 'Schreiben wie im DTZ, mit Punkten.',
+    en: 'Writing as in the DTZ, with points.',
+  );
+
+  // ---- Before it
+  static const close = 'Schließen';
+  static const Both what = (
+    de: 'Zwei Aufgaben zur Wahl und 30 Minuten Zeit, wie in der Prüfung.',
+    en: 'Two tasks to choose from and 30 minutes, as in the exam.',
+  );
+  static const Both then = (
+    de:
+        'Danach kommen die Punkte nach den vier Kriterien der Prüfung und die '
+        'Fehler im Text.',
+    en:
+        "Then come the points by the exam's four criteria, and the mistakes in "
+        'the text.',
+  );
+  static const Both noHelp = (
+    de: 'Ohne Wörterbuch und ohne Autokorrektur.',
+    en: 'No dictionary and no autocorrect.',
+  );
+  static Both left(int n) => switch (n) {
+    0 => (
+      de: 'Der freie Brief ist geschrieben.',
+      en: 'The free letter is written.',
+    ),
+    1 => (de: 'Ein Brief ist noch frei.', en: 'One more letter is free.'),
+    _ => (de: 'Noch $n Briefe.', en: '$n more letters.'),
+  };
+  static const Both more = (de: 'Mehr Briefe', en: 'More letters');
+  static const Both begin = (de: 'Anfangen', en: 'Begin');
+  static const Both mine = (de: 'Geschriebene Briefe', en: 'Written letters');
+  static String to(String name) => 'An $name';
+  static const Both beingMarked = (de: 'wird bewertet', en: 'being marked');
+  static const Both unmarked = (de: 'nicht bewertet', en: 'not marked');
+
+  /// Under everything: what this is, and what it isn't.
+  static const Both ours = (
+    de:
+        'Eine Übung von Sprechi mit eigenen Aufgaben, kein Angebot der '
+        'Prüfungsstellen. Die Punkte schätzt eine KI.',
+    en:
+        "Practice by Sprechi with our own tasks, not by the exam's makers. "
+        'An AI estimates the points.',
+  );
+
+  // ---- The rule for B1
+  static const Both rule = (
+    de: 'Was braucht man für B1?',
+    en: 'What does it take for B1?',
+  );
+  static const speaking = 'Sprechen';
+  static const listening = 'Hören und Lesen';
+  static const writing = 'Schreiben';
+  static const and = 'und', or = 'oder';
+  static const Both ruleSays = (
+    de:
+        'B1 im Sprechen, B1 in einem der beiden schriftlichen Teile und '
+        'mindestens A2 im anderen.',
+    en:
+        'B1 in speaking, B1 in one of the two written parts, and at least A2 '
+        'in the other.',
+  );
+  static const Both ruleWriting = (
+    de:
+        'Schreiben hat 20 Punkte: B1 ab 15, A2 ab 7. Mit weniger als 7 gibt es '
+        'kein B1.',
+    en:
+        'Writing has 20 points: B1 from 15, A2 from 7. With fewer than 7 there '
+        'is no B1.',
+  );
+
+  // ---- The tasks
+  static const Both choose = (de: 'Welche Aufgabe?', en: 'Which task?');
+  static const Both points = (
+    de: 'Zu diesen vier Punkten:',
+    en: 'About these four points:',
+  );
+  static const Both take = (de: 'Diese Aufgabe', en: 'This task');
+  static const Both other = (de: 'Andere Aufgabe', en: 'The other task');
+  static const Both theTask = (de: 'Die Aufgabe', en: 'The task');
+  static const Both drop = (de: 'Brief weglegen', en: 'Put the letter away');
+  static const Both reallyDrop = (
+    de: 'Der Text wird gelöscht. Das kostet keinen Brief.',
+    en: 'The text will be deleted. It costs no letter.',
+  );
+  static const Both yesDrop = (de: 'Löschen', en: 'Delete');
+  static const Both noDrop = (de: 'Behalten', en: 'Keep');
+
+  // ---- Writing
+  static Both time(Duration left) {
+    if (left <= Duration.zero) return timeOver;
+    final n = (left.inSeconds + 59) ~/ 60;
+    return n <= 1
+        ? (de: 'Noch eine Minute', en: 'One more minute')
+        : (de: 'Noch $n Minuten', en: '$n more minutes');
+  }
+
+  static const Both timeOver = (de: 'Die Zeit ist um.', en: 'The time is up.');
+  static const field = 'Der Brief';
+  static String words(int n) => n == 1 ? '1 Wort' : '$n Wörter';
+  static const Both handIn = (de: 'Abgeben', en: 'Hand in');
+  static const Both reallyHandIn = (
+    de: 'Danach lässt sich nichts mehr ändern.',
+    en: 'After that nothing can be changed.',
+  );
+  static const Both writeOn = (de: 'Weiterschreiben', en: 'Go on writing');
+  static Both tooShort(int words) => (
+    de: 'Für Punkte braucht der Brief mindestens $words Wörter.',
+    en: 'For points the letter needs at least $words words.',
+  );
+  static const Both tooLong = (
+    de: 'Das ist zu lang für einen Brief.',
+    en: 'That is too long for a letter.',
+  );
+  static const Both anew = (de: 'Neu anfangen', en: 'Begin again');
+
+  // ---- On its way
+  static const Both marking = (
+    de: 'Der Brief wird bewertet.',
+    en: 'The letter is being marked.',
+  );
+  static const Both takes = (
+    de: 'Das dauert etwa eine halbe Minute. Das Ergebnis bleibt auch hier.',
+    en: 'It takes about half a minute. The result also stays here.',
+  );
+  static const Both notSent = (
+    de: 'Der Brief ist noch nicht angekommen. Er ist auf dem Handy gespeichert.',
+    en: "The letter hasn't arrived yet. It is saved on the phone.",
+  );
+  static const Both sendAgain = (de: 'Nochmal senden', en: 'Send again');
+  static const Both notMarked = (
+    de: 'Die Bewertung hat nicht geklappt. Das kostet keinen Brief.',
+    en: "Marking it didn't work. It costs no letter.",
+  );
+  static const Both noneLeft = (
+    de: 'Es ist kein Brief mehr frei. Der Text ist noch auf dem Handy.',
+    en: 'There is no letter left. The text is still on the phone.',
+  );
+  static const Both refused = (
+    de: 'Dieser Brief konnte nicht angenommen werden. Er hat nichts gekostet.',
+    en: "This letter couldn't be taken. It cost nothing.",
+  );
+  static const Both notLoaded = (
+    de: 'Der Prüfungsbrief lässt sich gerade nicht laden.',
+    en: "The exam letter can't be loaded right now.",
+  );
+  static const Both retry = (de: 'Nochmal versuchen', en: 'Try again');
+
+  // ---- The result
+  static Both sum(int points, int most) =>
+      (de: '$points von $most Punkten', en: '$points of $most points');
+  static Both means(double points) => switch (points) {
+    >= 15 => (
+      de: 'Ab 15 Punkten ist das Schreiben B1.',
+      en: 'From 15 points on, writing is B1.',
+    ),
+    >= 7 => (
+      de: 'Ab 7 Punkten ist das Schreiben A2, ab 15 Punkten B1.',
+      en: 'From 7 points on, writing is A2, from 15 points B1.',
+    ),
+    _ => (
+      de:
+          'Mit weniger als 7 Punkten im Schreiben gibt es kein B1, auch wenn '
+          'das Sprechen gut ist.',
+      en:
+          'With fewer than 7 points in writing there is no B1, even if the '
+          'speaking is good.',
+    ),
+  };
+  static const Both task = (
+    de: 'Die vier Punkte der Aufgabe',
+    en: "The task's four points",
+  );
+  static Both done(PointDone done) => switch (done) {
+    PointDone.clear => (de: 'klar', en: 'clear'),
+    PointDone.helped => (de: 'nicht ganz klar', en: 'not quite clear'),
+    PointDone.missing => (de: 'fehlt', en: 'missing'),
+  };
+  static const Both text = (de: 'Der Brief', en: 'The letter');
+  static const Both tap = (
+    de: 'Ein Tipp auf die Farbe zeigt, wie es richtig ist.',
+    en: 'A tap on the colour shows how it is right.',
+  );
+  static const Both noMistakes = (
+    de: 'Keine sicheren Fehler gefunden.',
+    en: 'No certain mistakes found.',
+  );
+  static const Both forgotten = (
+    de: 'Der Text ist nicht mehr gespeichert.',
+    en: 'The text is no longer kept.',
+  );
+  static const Both next = (de: 'Als Nächstes', en: 'What to do next');
+  static const Both nextReview = (
+    de: 'Die Fehler aus dem Brief kommen in der Wiederholung dran.',
+    en: 'The mistakes of the letter come back in the review.',
+  );
+
+  // ---- The question before the first letter (`WritingConsent`)
+  static const Both anAi = (
+    de: 'Eine KI bewertet den Brief',
+    en: 'An AI marks the letter',
+  );
+}
