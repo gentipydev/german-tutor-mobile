@@ -123,9 +123,11 @@ class SprechzeitRecap extends StatelessWidget {
   /// The card's button: the Themen page, where the unit's marks are.
   static const back = 'Zu den Themen';
 
-  /// The same after a feature's own conversation: its page.
+  /// The same after a feature's own conversation: its page. `appointments`
+  /// rehearses an appointment or a phone call about a letter, and both pages
+  /// hold the learner's sentences.
   static String backTo(String play) => switch (play) {
-    'appointments' => 'Zum Termin',
+    'appointments' => 'Zu deinen Sätzen',
     _ => 'Zurück',
   };
 

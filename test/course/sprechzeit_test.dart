@@ -443,7 +443,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Gespräch mit Nico'), findsNothing);
-      await tester.tap(find.text('Zum Termin'));
+      await tester.tap(find.text('Zu deinen Sätzen'));
       await frames(tester, 300);
       expect(back, [('appointments', 'a1')]);
       expect(find.byType(RecapCard), findsNothing);
