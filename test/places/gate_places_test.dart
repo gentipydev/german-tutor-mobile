@@ -6,10 +6,12 @@ import 'package:german_tutor_mobile/screens/live_tutor_screen.dart';
 import 'package:german_tutor_mobile/screens/settings_screen.dart';
 import 'package:german_tutor_mobile/screens/topics_screen.dart';
 import 'package:german_tutor_mobile/widgets/course/course_page.dart';
+import 'package:german_tutor_mobile/widgets/hub/hub_button.dart';
 import 'package:german_tutor_mobile/widgets/hub/hub_drawings.dart';
 import 'package:german_tutor_mobile/widgets/hub/today_card.dart';
 import 'package:german_tutor_mobile/widgets/settings/settings_parts.dart';
 
+import '../course/speaking_data_test.dart' show allowanceJson;
 import '../data/fake_backend.dart';
 import 'gate_harness.dart';
 
@@ -104,6 +106,22 @@ class _Swim extends EmptyPlace {
   String get id => 'swim';
 }
 
+/// Writing with the tutor, as `lib/chat/` has it.
+class _Chat extends Place {
+  const _Chat();
+
+  @override
+  String get id => 'chat';
+
+  @override
+  Widget page(PlaceHost host, {String? item, required VoidCallback close}) =>
+      CoursePageFrame(
+        onClose: close,
+        fromCard: host.fromCard,
+        child: const Text('Hier wird geschrieben.'),
+      );
+}
+
 void main() {
   Finder close() => find.byIcon(Icons.close_rounded).hitTestable();
   CoursePageFrame frame(WidgetTester tester) =>
@@ -119,6 +137,51 @@ void main() {
     expect(find.byType(SettingsScreen), findsOneWidget);
     expect(find.text('Spaziergänge'), findsNothing);
     await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('the minutes are used up: writing goes on, over the tutor\'s '
+      'page and back to it', (tester) async {
+    final tomorrow = DateTime.now().toUtc().add(const Duration(days: 1));
+    for (final on in [true, false]) {
+      final app = await openApp(
+        tester,
+        places: const [_Chat()],
+        on: {if (on) 'chat'},
+        backend: FakeBackend()
+          ..limitLevels = const ['A1']
+          ..allowance = allowanceJson(
+            left: 0,
+            used: 600,
+            starts: DateTime.now().toUtc().toIso8601String(),
+            resets: tomorrow.toIso8601String(),
+          ),
+      );
+      // (As after a call: the backend says what is left.)
+      tester
+          .widget<LiveTutorScreen>(find.byType(LiveTutorScreen))
+          .onCallEnded!();
+      await app.settle();
+      if (app.menuOpen) {
+        await tester.tap(find.byTooltip(HubButton.closeLabel));
+        await app.frames(1600);
+      }
+      expect(find.text('deine Minuten mit Nico'), findsOneWidget);
+      final writing = find.text('Schreiben geht weiter.');
+      expect(writing, on ? findsOneWidget : findsNothing);
+      if (on) {
+        await tester.tap(writing);
+        await app.frames(1000);
+        expect(find.text('Hier wird geschrieben.'), findsOneWidget);
+        expect(frame(tester).fromCard, isFalse);
+        await tester.tap(close());
+        await app.frames(1000);
+        expect(find.byType(LiveTutorScreen), findsOneWidget);
+        expect(app.menuOpen, isFalse);
+        expect(writing, findsOneWidget);
+      }
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 3));
+    }
   });
 
   testWidgets('switched on: its card stands before the notebook, opens its '

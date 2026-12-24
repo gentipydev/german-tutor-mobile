@@ -134,6 +134,7 @@ class LiveTutorScreen extends StatefulWidget {
     this.onGrammar,
     this.places = const [],
     this.onPlace,
+    this.onWriting,
     this.onMicNeeded,
     this.micAccess,
     this.voiceAllowed,
@@ -293,6 +294,10 @@ class LiveTutorScreen extends StatefulWidget {
   /// comes back.
   final List<({String place, PlaceCard card})> places;
   final bool Function(String place)? onPlace;
+
+  /// The page for writing with the tutor, over this one; offered under the
+  /// quiet orb once the live minutes are used up. Null: there is none.
+  final VoidCallback? onWriting;
 
   /// Opens the mic page, once this page has cleared itself away and handed
   /// Nico over, as for the notebook; false if it couldn't, and the page
@@ -2385,6 +2390,17 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       !_inHub &&
       !_wordsGone;
 
+  /// "Schreiben geht weiter." shows under the quiet orb, beside "Erinnere
+  /// mich" or whatever the line says: writing uses no live minutes.
+  bool get _writingOffered =>
+      _usedUp &&
+      widget.onWriting != null &&
+      _pagesOffered &&
+      !_inHub &&
+      !_exiting &&
+      !_cardShows &&
+      !_wordsGone;
+
   /// "Frei sprechen" shows under the offered Sprechzeit.
   bool get _freeOffered =>
       widget.offer != null &&
@@ -2575,12 +2591,26 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
                         ),
                         const SizedBox(height: Space.xs),
                       ] else if (_freeOffered && !_wordsGone) ...[
-                        _FreeButton(onPressed: _speakFreely),
+                        _QuietButton(label: _free, onPressed: _speakFreely),
                         const SizedBox(height: Space.xs),
-                      ] else if (_remindOffered) ...[
-                        _RemindChip(
-                          onPressed: () => unawaited(_askReminder()),
-                          help: widget.help,
+                      ] else if (_remindOffered || _writingOffered) ...[
+                        // (Under each other where the two don't fit.)
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: Space.xs,
+                          children: [
+                            if (_remindOffered)
+                              _RemindChip(
+                                onPressed: () => unawaited(_askReminder()),
+                                help: widget.help,
+                              ),
+                            if (_writingOffered)
+                              _QuietButton(
+                                label: _writing,
+                                en: widget.help ? _writingEn : null,
+                                onPressed: widget.onWriting!,
+                              ),
+                          ],
                         ),
                         const SizedBox(height: Space.xs),
                       ] else
@@ -2855,35 +2885,57 @@ class _RemindChip extends StatelessWidget {
   }
 }
 
-/// "Frei sprechen": the quiet second choice under an offered Sprechzeit, in
-/// the place the Spickzettel's chip takes during a call.
-class _FreeButton extends StatelessWidget {
-  const _FreeButton({required this.onPressed});
+const _free = 'Frei sprechen';
+const _writing = 'Schreiben geht weiter.';
+const _writingEn = 'You can keep writing.';
 
+/// "Frei sprechen" under an offered Sprechzeit, "Schreiben geht weiter."
+/// under the resting orb: a quiet second choice, in the place the
+/// Spickzettel's chip takes during a call.
+class _QuietButton extends StatelessWidget {
+  const _QuietButton({required this.label, required this.onPressed, this.en});
+
+  final String label;
+
+  /// Under it, for A0–A1.
+  final String? en;
   final VoidCallback onPressed;
 
-  static const label = 'Frei sprechen';
-
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height: CheatSheetChip.tapHeight,
-    child: TextButton(
-      onPressed: () {
-        unawaited(HapticFeedback.selectionClick());
-        onPressed();
-      },
-      child: Semantics(
-        attributedLabel: german(label),
-        excludeSemantics: true,
-        child: Text(
-          label,
-          style: context.text.bodyMedium?.copyWith(
-            color: context.colors.onSurfaceVariant,
-          ),
+  Widget build(BuildContext context) {
+    final ink = context.colors.onSurfaceVariant;
+    final text = Text(
+      label,
+      style: context.text.bodyMedium?.copyWith(color: ink),
+    );
+    return SizedBox(
+      // (Two lines may need more, with large text.)
+      height: en == null ? CheatSheetChip.tapHeight : null,
+      child: TextButton(
+        onPressed: () {
+          unawaited(HapticFeedback.selectionClick());
+          onPressed();
+        },
+        child: Semantics(
+          attributedLabel: switch (en) {
+            final en? => german(label) + english(' $en'),
+            null => german(label),
+          },
+          excludeSemantics: true,
+          child: switch (en) {
+            final en? => Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                text,
+                Text(en, style: context.text.labelSmall?.copyWith(color: ink)),
+              ],
+            ),
+            null => text,
+          },
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// A menu card on its way to fill the page ("Themen"): the card's glass,
