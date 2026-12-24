@@ -200,6 +200,8 @@ void main() {
         'AI',
         'Stimme',
         'voice',
+        '16 oder älter',
+        '16 or older',
         tutor.name,
       ]) {
         expect(all, contains(word));
@@ -251,13 +253,14 @@ void main() {
         expect(goesOn(), [1, 0]);
       } else {
         // All of it in sight at once, and his face free: up to his chin, on
-        // a small phone up to his mouth (as the recap card).
+        // a small phone down to his nose (the card may take 60 % of a small
+        // page, as the recap card; since the age came, it does).
         expect(goesOn(), [0, 0]);
         final figure = tester.getRect(find.byType(TutorCharacter));
         final face = TutorPlacement.faceIn(figure.size).shift(figure.topLeft);
         expect(
           tester.getRect(card).top,
-          greaterThan(face.top + face.height * (size.height > 800 ? 1 : 0.6)),
+          greaterThan(face.top + face.height * (size.height > 800 ? 1 : 0.5)),
         );
       }
       await tester.tap(yes);
