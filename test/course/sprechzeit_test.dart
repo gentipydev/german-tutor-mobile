@@ -168,6 +168,11 @@ void main() {
       );
     }
 
+    /// What the app says it can show in this call.
+    Set<String> can(_Client client) => {
+      ...?client.uri.queryParameters['can']?.split(','),
+    };
+
     test('a mission is asked for once, with its topic', () async {
       final s = session()
         ..request = const CallRequest(topic: 'baecker', mission: true);
@@ -175,7 +180,8 @@ void main() {
       expect(client.uri.queryParameters['mode'], 'mission');
       expect(s.request, isNull);
       // (Nothing here sets the tutor's next call.)
-      expect(client.uri.queryParameters, isNot(contains('can')));
+      expect(can(client), {...LiveTutorSession.shows});
+      expect(can(client), isNot(contains('call')));
       await s.stop();
       s
         ..request = const CallRequest(play: 'appointments', item: '7')
@@ -184,7 +190,7 @@ void main() {
       await s.start();
       expect(next.uri.queryParameters, containsPair('play', 'appointments'));
       expect(next.uri.queryParameters, containsPair('item', '7'));
-      expect(next.uri.queryParameters, containsPair('can', 'call'));
+      expect(can(next), {...LiveTutorSession.shows, 'call'});
       expect(next.uri.queryParameters, containsPair('can_call', '1'));
       expect(next.uri.queryParameters, isNot(contains('mode')));
       await s.stop();
