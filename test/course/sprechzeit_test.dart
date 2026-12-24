@@ -419,6 +419,7 @@ void main() {
             seconds: 240,
             done: true,
           ),
+          recapDe: 'Ein Termin, geübt.',
         ),
       );
       await frames(tester, 1500);
