@@ -1,10 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../../grammar/case_board.dart';
+import '../../grammar/form_row.dart';
 import '../../grammar/rule_ask.dart';
 import '../../grammar/rule_practice.dart';
 import '../../review/review_scheduler.dart' show Recall;
+import '../exercise/form_strip.dart';
+import '../spoken_language.dart';
 import '../topics/single_step.dart';
 import '../topics/step_cues.dart';
+import 'cases/case_board.dart';
 import 'deciding_word_view.dart';
 import 'loose_word_view.dart';
 import 'task_views.dart';
@@ -53,8 +60,26 @@ class RuleAskView extends StatelessWidget {
 
   void _picked(bool right) => onRecall(right ? Recall.knew : Recall.notYet);
 
+  /// On a rule about cases, the row of forms under a wrong answer opens the
+  /// board of the cases, where the exercise's own form stands.
+  StripDoor? _toBoard(BuildContext context, FormRow row) {
+    final cell = switch (rule) {
+      final rule? => CaseCell.of(row, rule: rule),
+      null => null,
+    };
+    if (cell == null) return null;
+    final label = german(CaseBoard.opens);
+    return (
+      open: () => unawaited(CaseBoard.open(context, at: cell, help: help)),
+      label: help ? label + english(', ${CaseBoard.opensEn}') : label,
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => switch (ask) {
+  Widget build(BuildContext context) =>
+      FormStripDoor(doorOf: _toBoard, child: _page(context));
+
+  Widget _page(BuildContext context) => switch (ask) {
     RuleAsk(way: AskWay.why, :final why?) => DecidingWordView(
       ask: why,
       help: help,

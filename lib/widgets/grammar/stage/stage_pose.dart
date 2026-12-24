@@ -85,8 +85,11 @@ extension SignTiming on RuleShow {
     ).transform(t.clamp(0.0, 1.0)).clamp(0.0, 1.0);
   }
 
-  /// A word that decides is marked a little softer than what it decides.
-  double strengthOf(int n) => sign == RuleSign.link && n == 0 ? 0.6 : 1;
+  /// A word that decides is marked a little softer than what it decides. (Not
+  /// one in an article's colour: that says which noun it is, and never
+  /// changes.)
+  double strengthOf(int n) =>
+      sign == RuleSign.link && n == 0 && words[n].article == null ? 0.6 : 1;
 
   /// How far a sign's lines are drawn at [t], 0–1.
   static double drawnAt(double t) => const Interval(

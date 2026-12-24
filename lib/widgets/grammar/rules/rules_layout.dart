@@ -117,7 +117,12 @@ class RuleTileLayout {
 /// don't fit half the width, one in a row.
 @immutable
 class TilesLayout {
-  const TilesLayout._(this.boxes, this.tiles, this.size, this.columns);
+  const TilesLayout({
+    required this.boxes,
+    required this.tiles,
+    required this.size,
+    required this.columns,
+  });
 
   factory TilesLayout.of(
     List<RuleEntry> rules, {
@@ -150,11 +155,11 @@ class TilesLayout {
         ..add(Offset(half + gap, top) & tiles[i + 1].size);
       top += height + gap;
     }
-    return TilesLayout._(
-      List.unmodifiable(boxes),
-      List.unmodifiable(tiles),
-      Size(width, math.max(0, top - gap)),
-      two ? 2 : 1,
+    return TilesLayout(
+      boxes: List.unmodifiable(boxes),
+      tiles: List.unmodifiable(tiles),
+      size: Size(width, math.max(0, top - gap)),
+      columns: two ? 2 : 1,
     );
   }
 
@@ -184,12 +189,15 @@ class GroupLayout {
     required this.open,
   });
 
+  /// [place]: where the tiles stand in the width they have, for a group with
+  /// more than tiles in it ("Fälle", `CasesLayout`); null: two in a row.
   factory GroupLayout.of(
     String name,
     List<RuleEntry> rules, {
     required double width,
     required TextTheme text,
     required TextScaler scaler,
+    TilesLayout Function(double width)? place,
   }) {
     // The header: the name, and the dots at its right.
     final dots = dotsWidth(rules.length);
@@ -234,12 +242,14 @@ class GroupLayout {
     }
 
     // Open: the tiles.
-    final tiles = TilesLayout.of(
-      rules,
-      width: width - 2 * tilesSide,
-      text: text,
-      scaler: scaler,
-    );
+    final tiles =
+        place?.call(width - 2 * tilesSide) ??
+        TilesLayout.of(
+          rules,
+          width: width - 2 * tilesSide,
+          text: text,
+          scaler: scaler,
+        );
     return GroupLayout._(
       width: width,
       header: header,

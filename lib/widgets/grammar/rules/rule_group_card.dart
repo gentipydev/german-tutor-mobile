@@ -11,6 +11,8 @@ import '../../../theme/theme_context.dart';
 import '../../speech_bubble.dart';
 import '../../spoken_language.dart';
 import '../stage/stage_timing.dart';
+import 'cases_layout.dart';
+import 'cases_view.dart';
 import 'glimpse_line.dart';
 import 'rule_tile.dart';
 import 'rules_layout.dart';
@@ -93,6 +95,7 @@ class RuleGroupCard extends StatefulWidget {
     this.anchorOf,
     this.onOpened,
     this.away,
+    this.board,
   });
 
   final RuleGroup group;
@@ -110,6 +113,9 @@ class RuleGroupCard extends StatefulWidget {
 
   /// The rule whose words are on their way to its sentence, or back.
   final String? away;
+
+  /// The group opens with the board of the cases ("Fälle"); null: tiles alone.
+  final CasesPage? board;
 
   static const takes = Duration(milliseconds: 520);
 
@@ -139,7 +145,11 @@ class _RuleGroupCardState extends State<RuleGroupCard>
     value: widget.open ? 1 : 0,
   );
   GroupLayout? _layout;
+  CasesLayout? _cases;
   Object? _laidFor;
+
+  /// It is open, and its words have landed.
+  bool _stands = false;
 
   @override
   void didUpdateWidget(RuleGroupCard old) {
@@ -157,12 +167,16 @@ class _RuleGroupCardState extends State<RuleGroupCard>
     final to = widget.open ? 1.0 : 0.0;
     if (context.reduceMotion) {
       _way.value = to;
+      _stands = widget.open;
       if (widget.open) widget.onOpened?.call();
       return;
     }
+    _stands = false;
     unawaited(
       _way.animateTo(to, curve: AppMotion.settle).then((_) {
-        if (mounted && widget.open && _way.value == 1) widget.onOpened?.call();
+        if (!mounted || !widget.open || _way.value != 1) return;
+        setState(() => _stands = true);
+        widget.onOpened?.call();
       }),
     );
   }
@@ -174,15 +188,27 @@ class _RuleGroupCardState extends State<RuleGroupCard>
 
   GroupLayout _lay(BuildContext context, double width) {
     final text = context.text, scaler = MediaQuery.textScalerOf(context);
-    final key = (width, text, scaler, widget.rules);
+    final board = widget.board;
+    final key = (width, text, scaler, widget.rules, board != null, board?.who);
     if (_layout == null || _laidFor != key) {
       _laidFor = key;
+      _cases = null;
       _layout = GroupLayout.of(
         widget.group.de,
         widget.rules,
         width: width,
         text: text,
         scaler: scaler,
+        place: board == null
+            ? null
+            : (width) => (_cases = CasesLayout.of(
+                widget.rules,
+                width: width,
+                text: text,
+                scaler: scaler,
+                help: widget.help,
+                who: board.who,
+              )).tiles,
       );
     }
     return _layout!;
@@ -195,7 +221,7 @@ class _RuleGroupCardState extends State<RuleGroupCard>
       final scheme = context.colors;
       const corners = BorderRadius.all(Radius.circular(GroupLayout.radius));
       final header = _header(context, layout);
-      final tiles = RuleTiles(
+      final ruleTiles = RuleTiles(
         rules: widget.rules,
         layout: layout.tiles,
         help: widget.help,
@@ -203,6 +229,16 @@ class _RuleGroupCardState extends State<RuleGroupCard>
         anchorOf: widget.anchorOf,
         words: false,
       );
+      final tiles = switch ((_cases, widget.board)) {
+        (final layout?, final board?) => CasesView(
+          layout: layout,
+          help: widget.help,
+          shows: _stands && board.shows,
+          onShown: board.onShown,
+          tiles: ruleTiles,
+        ),
+        _ => ruleTiles,
+      };
       final words = IgnorePointer(
         child: RepaintBoundary(
           child: CustomPaint(

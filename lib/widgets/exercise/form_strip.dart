@@ -1,16 +1,16 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 
 import '../../grammar/form_row.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
-import '../speech_bubble.dart';
 import '../spoken_language.dart';
 import '../topics/topic_parts.dart';
 import 'exercise_metrics.dart';
+import 'form_cells.dart';
 
 /// Three forms of one word side by side ([FormRow]), as wide as the paper they
 /// stand under (2026-12-23): der, den, dem, and over each what it is.
@@ -20,6 +20,10 @@ import 'exercise_metrics.dart';
 /// sentence turn. A form that is two of them ("das") has a marker on both, and
 /// they become one. Where the learner picked none, it lies on the right one.
 /// Before it is [shown] it keeps its room.
+///
+/// It is one row of the board of the cases (`CaseBoard`): on the card of a rule
+/// about cases a tap on it opens that board, at the cell the exercise was about
+/// ([FormStripDoor]).
 class FormStrip extends StatefulWidget {
   const FormStrip(
     this.row, {
@@ -31,7 +35,7 @@ class FormStrip extends StatefulWidget {
   final FormRow row;
   final bool shown, mended;
 
-  static const gap = Space.sm, radius = 14.0;
+  static const gap = Space.sm, radius = FormCellView.radius;
 
   /// The room it takes under a paper [width] wide, so much more than what
   /// stands there without it; no [row]: none.
@@ -168,168 +172,97 @@ class _FormStripState extends State<FormStrip> with TickerProviderStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    attributedLabel: widget.shown ? german(FormStrip.spoken(_row)) : null,
-    excludeSemantics: true,
-    child: LayoutBuilder(
-      builder: (context, constraints) {
-        final sizes = _Sizes.of(
-          _row,
-          text: context.text,
-          scaler: MediaQuery.textScalerOf(context),
-          width: constraints.maxWidth,
-        );
-        return SizedBox(
-          height: sizes.height,
-          child: Stack(
-            children: [
-              for (final (i, cell) in _row.cells.indexed)
-                Positioned.fromRect(
-                  rect: sizes.rectOf(i),
-                  child: RiseIn(
-                    progress: _in,
-                    index: i,
-                    count: _row.cells.length,
-                    child: _Cell(cell, sizes: sizes),
-                  ),
-                ),
-              Positioned.fill(
-                child: CustomPaint(
-                  painter: _MarkerPainter(
-                    from: [
-                      for (final i
-                          in _row.picked.isEmpty ? {_row.right} : _row.picked)
-                        sizes.rectOf(i),
-                    ],
-                    to: sizes.rectOf(_row.right),
-                    way: _way,
-                    come: _in,
-                    color: context.colors.primary,
-                    // (An article's colour says something: it stays as it is.)
-                    fills: _row.cells.every((c) => c.article == null),
+  Widget build(BuildContext context) {
+    final door = widget.shown ? FormStripDoor.of(context, _row) : null;
+    final row = _cells(context);
+    final says = german(FormStrip.spoken(_row));
+    return Semantics(
+      container: true,
+      button: door != null ? true : null,
+      attributedLabel: !widget.shown
+          ? null
+          : door == null
+          ? says
+          : says + german('; ') + door.label,
+      onTap: door?.open,
+      excludeSemantics: true,
+      child: door == null
+          ? row
+          : GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: door.open,
+              child: row,
+            ),
+    );
+  }
+
+  Widget _cells(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final sizes = _Sizes.of(
+        _row,
+        text: context.text,
+        scaler: MediaQuery.textScalerOf(context),
+        width: constraints.maxWidth,
+      );
+      return SizedBox(
+        height: sizes.height,
+        child: Stack(
+          children: [
+            for (final (i, cell) in _row.cells.indexed)
+              Positioned.fromRect(
+                rect: sizes.rectOf(i),
+                child: RiseIn(
+                  progress: _in,
+                  index: i,
+                  count: _row.cells.length,
+                  child: FormCellView(
+                    form: cell.form,
+                    label: cell.label,
+                    article: cell.article,
+                    style: sizes.form,
+                    labelStyle: sizes.label,
                   ),
                 ),
               ),
-            ],
-          ),
-        );
-      },
-    ),
+            Positioned.fill(
+              child: CustomPaint(
+                painter: FormMarker(
+                  from: [
+                    for (final i
+                        in _row.picked.isEmpty ? {_row.right} : _row.picked)
+                      sizes.rectOf(i),
+                  ],
+                  to: sizes.rectOf(_row.right),
+                  way: _way,
+                  come: _in,
+                  color: context.colors.primary,
+                  // (An article's colour says something: it stays as it is.)
+                  fills: _row.cells.every((c) => c.article == null),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    },
   );
 }
 
-/// A form, and over it what it is.
-class _Cell extends StatelessWidget {
-  const _Cell(this.cell, {required this.sizes});
+/// What a tap on a [FormStrip] opens, said for a screen reader too.
+typedef StripDoor = ({VoidCallback open, AttributedString label});
 
-  final FormCell cell;
-  final _Sizes sizes;
+/// Makes the strips under it doors: on a card of a rule about cases, to the
+/// board of the cases. Without one a strip is only looked at.
+class FormStripDoor extends InheritedWidget {
+  const FormStripDoor({super.key, required this.doorOf, required super.child});
 
-  @override
-  Widget build(BuildContext context) {
-    final scheme = context.colors;
-    final its = switch (cell.article) {
-      final article? => context.tutorColors.ofArticle(article),
-      null => null,
-    };
-    // (No line around it: they aren't answers to tap, and the only line is the
-    // marker's.)
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color:
-            its?.fill ?? SpeechBubble.fillFor(scheme).withValues(alpha: 0.65),
-        borderRadius: BorderRadius.circular(FormStrip.radius),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          if (sizes.label case final style?)
-            Text(
-              cell.label,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.visible,
-              style: style.copyWith(color: its?.ink ?? scheme.onSurfaceVariant),
-            ),
-          Text(
-            cell.form,
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.visible,
-            style: sizes.form.copyWith(color: its?.ink ?? scheme.onSurface),
-          ),
-        ],
-      ),
-    );
-  }
-}
+  /// What a tap on [row] opens; null: nothing.
+  final StripDoor? Function(BuildContext context, FormRow row) doorOf;
 
-/// The marker over the cells, on its way from the learner's form to the right
-/// one: two of them flow into one.
-class _MarkerPainter extends CustomPainter {
-  _MarkerPainter({
-    required this.from,
-    required this.to,
-    required this.way,
-    required this.come,
-    required this.color,
-    required this.fills,
-  }) : super(repaint: Listenable.merge([way, come]));
-
-  final List<Rect> from;
-  final Rect to;
-  final Animation<double> way, come;
-  final Color color;
-
-  /// It tints what it lies on; else it is a ring a little apart from it.
-  final bool fills;
-
-  static const _apart = 2.5;
+  static StripDoor? of(BuildContext context, FormRow row) => context
+      .dependOnInheritedWidgetOfExactType<FormStripDoor>()
+      ?.doorOf(context, row);
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final shown = const Interval(
-      0.3,
-      1,
-      curve: Curves.easeOut,
-    ).transform(come.value);
-    if (shown <= 0) return;
-    final p = AppMotion.settle.transform(way.value);
-    final out = fills ? -Hairline.state / 2 : _apart;
-    Path? all;
-    for (final rect in from) {
-      final box = RRect.fromRectAndRadius(
-        Rect.fromLTWH(
-          lerpDouble(rect.left, to.left, p)!,
-          rect.top,
-          rect.width,
-          rect.height,
-        ).inflate(out),
-        Radius.circular(FormStrip.radius + (fills ? 0 : _apart)),
-      );
-      final own = Path()..addRRect(box);
-      all = all == null ? own : Path.combine(PathOperation.union, all, own);
-    }
-    if (fills) {
-      canvas.drawPath(
-        all!,
-        Paint()..color = color.withValues(alpha: 0.10 * shown),
-      );
-    }
-    canvas.drawPath(
-      all!,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = Hairline.state
-        ..color = color.withValues(alpha: shown),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_MarkerPainter old) =>
-      old.to != to ||
-      old.color != color ||
-      old.fills != fills ||
-      old.from.length != from.length;
+  bool updateShouldNotify(FormStripDoor old) => old.doorOf != doorOf;
 }

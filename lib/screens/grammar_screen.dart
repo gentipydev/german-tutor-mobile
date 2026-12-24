@@ -17,6 +17,7 @@ import '../theme/theme_context.dart';
 import '../topics/topic_models.dart';
 import '../widgets/course/course_page.dart';
 import '../widgets/grammar/grammar_card_view.dart';
+import '../widgets/grammar/rules/cases_view.dart';
 import '../widgets/grammar/rules/glimpse_line.dart';
 import '../widgets/grammar/rules/next_rule_card.dart';
 import '../widgets/grammar/rules/rule_flight.dart';
@@ -133,6 +134,9 @@ class _GrammarScreenState extends State<GrammarScreen>
   var _entries = <RuleEntry>[];
   var _groups = <RuleGroup, List<RuleEntry>>{};
   RuleGroup? _openGroup;
+
+  /// The board of the cases has shown its idea in this visit.
+  bool _boardShown = false;
   TilesLayout? _tiles;
   Object? _tilesFor;
 
@@ -605,6 +609,7 @@ class _GrammarScreenState extends State<GrammarScreen>
                       anchorOf: _anchorOf,
                       onOpen: _openTile,
                       away: _away,
+                      board: _boardOf(group),
                       onToggle: () => setState(
                         () => _openGroup = _openGroup == group ? null : group,
                       ),
@@ -616,6 +621,16 @@ class _GrammarScreenState extends State<GrammarScreen>
       ),
     );
   }
+
+  /// "Fälle" opens with the board of the cases; "Wer sieht wen?" comes with
+  /// A2.
+  CasesPage? _boardOf(RuleGroup group) => group != RuleGroup.cases
+      ? null
+      : CasesPage(
+          who: _level.index >= TopicLevel.a2.index,
+          shows: !_boardShown,
+          onShown: () => _boardShown = true,
+        );
 
   TilesLayout _tilesAt(BuildContext context, double width) {
     final text = context.text, scaler = MediaQuery.textScalerOf(context);
