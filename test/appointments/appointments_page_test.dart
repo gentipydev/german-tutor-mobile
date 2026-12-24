@@ -113,17 +113,28 @@ void main() {
         play: 'appointments',
         item: id,
         title: (de: 'Termin üben: Bank', en: 'Practising: Bank'),
+        phrases: const [
+          (de: 'Zu mir: ein Konto eröffnen.', en: 'My own.'),
+          (
+            de: 'Können Sie das bitte langsamer sagen?',
+            en: 'Could you say that more slowly, please?',
+          ),
+          (
+            de: 'Ich möchte ein Konto eröffnen.',
+            en: "I'd like to open an account.",
+          ),
+        ],
       ),
     ]);
   });
 
-  testWidgets('where the reason is private, it says that it stays here', (
+  testWidgets('where the reason is private, it says that he keeps none', (
     tester,
   ) async {
     await toMatter(tester, place: 'Arztpraxis');
     await tester.enterText(find.byType(TextField), 'Rücken');
     await tap(tester, 'Weiter');
-    expect(find.textContaining('nur auf diesem Handy'), findsOneWidget);
+    expect(find.textContaining('nicht den Grund'), findsOneWidget);
     await tap(tester, 'Jetzt üben');
     // (Its wording came along, so the sentences stay.)
     expect(backend.puts, hasLength(2));

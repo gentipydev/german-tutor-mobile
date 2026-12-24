@@ -9,6 +9,7 @@ import 'package:sensors_plus/sensors_plus.dart' show AccelerometerEvent;
 
 import '../course/allowance.dart';
 import '../course/minutes_marks.dart';
+import '../course/invitation.dart';
 import '../course/minutes_reminder.dart';
 import '../course/tutor_calls.dart';
 import '../course/probe.dart';
@@ -259,6 +260,7 @@ class GateHooks {
     this.reminders,
     this.callAlerts,
     this.appointmentAlerts,
+    this.invitation,
     this.sayAgainFor,
     this.places,
   });
@@ -320,6 +322,9 @@ class GateHooks {
 
   /// The notification that asks how an appointment was; null: the phone's.
   final AppointmentAlerts? appointmentAlerts;
+
+  /// The invitation after a long break; null: the phone's.
+  final Reminders? invitation;
 
   /// The sentences to say again after a call (tests); null: the backend's.
   final SayAgainSource Function(String ownerId)? sayAgainFor;
@@ -1019,10 +1024,19 @@ class _AuthGateState extends State<AuthGate> {
   late final AppointmentAlerts _appointmentAlerts =
       widget.hooks.appointmentAlerts ?? PhoneAppointmentAlerts();
   final _calls = <String, TutorCalls>{};
+
+  /// One after a long break; it goes with the learner.
+  late final _invitation = Invitation(
+    reminders: widget.hooks.invitation ?? PhoneInvitation(),
+    on: () => _features.contains('invitation'),
+    tutor: () => _tutor.name,
+    help: () => _level == CefrLevel.a0 || _level == CefrLevel.a1,
+  );
   TutorCalls? _callsFor(String? user) => switch (_learners.callMarks) {
     final marks? when user != null => _calls[user] ??= TutorCalls(
       alerts: _callAlerts,
       marks: marks,
+      invitation: _invitation..here(_now),
     ),
     _ => null,
   };
@@ -1076,6 +1090,7 @@ class _AuthGateState extends State<AuthGate> {
       if (level != null) _level = level;
     });
     _topicsStore?.course = _course;
+    unawaited(_invitation.here(_now));
   }
 
   /// [user]'s topics, made on first use and kept for the app run; read
@@ -1780,6 +1795,7 @@ class _AuthGateState extends State<AuthGate> {
     unawaited(_reminders.cancel());
     unawaited(_callAlerts.cancel());
     unawaited(_appointmentAlerts.cancel());
+    unawaited(_invitation.gone());
     _tutorCall = null;
     try {
       await widget.data?.release();

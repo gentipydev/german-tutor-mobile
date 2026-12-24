@@ -233,7 +233,7 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
     if (_calling) return;
     setState(() => _calling = true);
     await UnitSound.current.stop();
-    await _desk.bring(a);
+    final played = await _desk.bring(a);
     if (!mounted) return;
     final name = _desk.placeOf(a.place)?.name ?? AppointmentWords.title;
     _host.call(
@@ -241,6 +241,7 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
         play: 'appointments',
         item: a.id,
         title: AppointmentWords.call(name),
+        phrases: played.phrases,
       ),
     );
   }
@@ -548,7 +549,11 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
       if (a.waiting && _desk.matterOf(a.id).isNotEmpty)
         _Lines(AppointmentWords.waiting, help: _help, quiet: true)
       else if (a.personal && !a.kept)
-        _Lines(AppointmentWords.onlyHere, help: _help, quiet: true),
+        _Lines(
+          AppointmentWords.noReason(_host.tutor.name),
+          help: _help,
+          quiet: true,
+        ),
       _on(
         _calling ? null : () => unawaited(_practise(a)),
         AppointmentWords.practise,
