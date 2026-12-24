@@ -39,7 +39,9 @@ class AppointmentsPlace extends Place {
       if (a.overBy(now)) {
         if (a.asked) continue;
         return TodayOffer(
-          line: AppointmentWords.howWasIt,
+          line: a.letter
+              ? AppointmentWords.howWasTheCall
+              : AppointmentWords.howWasIt,
           turn: TodayTurn.turn,
           item: a.id,
         );
@@ -52,7 +54,12 @@ class AppointmentsPlace extends Place {
       ).difference(DateTime.utc(here.year, here.month, here.day)).inDays;
       if (days > 1) return null;
       return TodayOffer(
-        line: days == 1 ? AppointmentWords.tomorrow : AppointmentWords.today,
+        line: switch ((a.letter, days)) {
+          (false, 1) => AppointmentWords.tomorrow,
+          (false, _) => AppointmentWords.today,
+          (true, 1) => AppointmentWords.callTomorrow,
+          (true, _) => AppointmentWords.callToday,
+        },
         turn: TodayTurn.first,
         item: a.id,
       );

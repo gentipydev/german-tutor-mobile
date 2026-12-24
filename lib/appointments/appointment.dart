@@ -23,7 +23,8 @@ class CheckedFact {
   final DateTime read;
 }
 
-/// A place one has an appointment at: the Bürgeramt, the doctor.
+/// A place one has an appointment at: the Bürgeramt, the doctor. Or a kind of
+/// [letter] from an office: then the appointment is the phone call about it.
 @immutable
 class OfficePlace {
   const OfficePlace({
@@ -33,6 +34,7 @@ class OfficePlace {
     required this.facts,
     required this.scene,
     required this.phrases,
+    this.letter = false,
   });
 
   factory OfficePlace.fromJson(Map<String, dynamic> json) => OfficePlace(
@@ -49,11 +51,14 @@ class OfficePlace {
     ],
     scene: _both(json['situation']),
     phrases: _all(json['phrases']),
+    letter: json['letter'] == true,
   );
 
-  /// All of an answer's; one this app can't read is left out.
-  static List<OfficePlace> listFrom(Map<String, dynamic>? json) =>
-      _readable(json?['situations'], OfficePlace.fromJson);
+  /// All of an answer's, the letters last; one this app can't read is left out.
+  static List<OfficePlace> listFrom(Map<String, dynamic>? json) => [
+    ..._readable(json?['situations'], OfficePlace.fromJson),
+    ..._readable(json?['letters'], OfficePlace.fromJson),
+  ];
 
   final String id;
   final Both name;
@@ -65,8 +70,11 @@ class OfficePlace {
   /// Its own wording: there also without a connection.
   final Both scene;
   final List<Both> phrases;
+  final bool letter;
 }
 
+/// The learner's own appointment, or the phone call they want to make about a
+/// [letter] (its day is the day of the call).
 @immutable
 class Appointment {
   const Appointment({
@@ -80,6 +88,7 @@ class Appointment {
     required this.kept,
     required this.scene,
     required this.phrases,
+    this.letter = false,
     this.waiting = false,
   });
 
@@ -94,12 +103,14 @@ class Appointment {
     kept: json['kept'] as bool,
     scene: _both(json['scene']),
     phrases: _all(json['phrases']),
+    letter: json['letter'] == true,
     waiting: json['waiting'] == true,
   );
 
-  static List<Appointment> listFrom(Map<String, dynamic>? json) =>
-      _readable(json?['appointments'], Appointment.fromJson)
-        ..sort((a, b) => a.at.compareTo(b.at));
+  static List<Appointment> listFrom(Map<String, dynamic>? json) => [
+    ..._readable(json?['appointments'], Appointment.fromJson),
+    ..._readable(json?['letters'], Appointment.fromJson),
+  ]..sort((a, b) => a.at.compareTo(b.at));
 
   /// As the phone made it, before the backend has it: with the place's own
   /// wording.
@@ -120,6 +131,7 @@ class Appointment {
     kept: false,
     scene: place.scene,
     phrases: place.phrases,
+    letter: place.letter,
     waiting: true,
   );
 
@@ -140,6 +152,7 @@ class Appointment {
   final bool personal, kept;
   final Both scene;
   final List<Both> phrases;
+  final bool letter;
 
   /// Not at the backend yet.
   final bool waiting;
@@ -158,6 +171,7 @@ class Appointment {
     kept: kept,
     scene: from.scene,
     phrases: from.phrases,
+    letter: letter,
     waiting: waiting,
   );
 
@@ -172,6 +186,7 @@ class Appointment {
     'kept': kept,
     'scene': _json(scene),
     'phrases': [for (final p in phrases) _json(p)],
+    'letter': letter,
     'waiting': waiting,
   };
 
