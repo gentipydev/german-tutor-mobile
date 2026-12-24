@@ -21,9 +21,11 @@ Map<String, dynamic> _place(
   String id,
   String de,
   String en,
-  List<Map<String, String>> phrases,
-) => {
+  List<Map<String, String>> phrases, {
+  bool letter = false,
+}) => {
   'id': id,
+  'letter': letter,
   'name': both(de, en),
   'role': both('der Berater', 'the adviser'),
   'matters': [both('ein Konto eröffnen', 'opening an account')],
@@ -70,6 +72,21 @@ class AppointmentsBackend {
     _place('arzt', 'Arztpraxis', "Doctor's surgery", [unwell, slower, account]),
   ];
 
+  /// A backend from before the letters has none.
+  bool hasLetters = true;
+  static final letters = [
+    _place('brief_termin', 'Ein Termin', 'An appointment', [
+      unwell,
+      slower,
+      account,
+    ], letter: true),
+    _place('brief_zahlung', 'Eine Zahlung', 'A payment', [
+      account,
+      slower,
+      unwell,
+    ], letter: true),
+  ];
+
   Iterable<Map<String, dynamic>> get puts => requests
       .where((r) => r.method == 'PUT')
       .map((r) => jsonDecode(r.body) as Map<String, dynamic>);
@@ -89,9 +106,16 @@ class AppointmentsBackend {
     final path = request.url.path, id = request.url.pathSegments.last;
     switch ((request.method, path)) {
       case ('GET', '/v1/appointments/situations'):
-        return _json({'situations': places});
+        return _json({
+          'situations': places,
+          if (hasLetters) 'letters': letters,
+        });
       case ('GET', '/v1/appointments'):
-        return _json({'appointments': appointments.values.toList()});
+        List<Object?> all(bool letter) => [
+          for (final a in appointments.values)
+            if ((a['letter'] == true) == letter) a,
+        ];
+        return _json({'appointments': all(false), 'letters': all(true)});
       case ('GET', '/v1/me/facts'):
         return _json({'facts': facts});
       case ('DELETE', _) when path.startsWith('/v1/me/facts/'):
@@ -111,7 +135,10 @@ class AppointmentsBackend {
   }
 
   Map<String, dynamic> _made(String id, Map<String, dynamic> body) {
-    final place = places.firstWhere((p) => p['id'] == body['situation']);
+    final place = [
+      ...places,
+      ...letters,
+    ].firstWhere((p) => p['id'] == body['situation']);
     final at = DateTime.parse(body['at'] as String);
     final wording = body['wording'] as Map?;
     final before = appointments[id];
@@ -120,6 +147,7 @@ class AppointmentsBackend {
     return {
       'id': id,
       'situation': body['situation'],
+      'letter': place['letter'],
       'at': body['at'],
       'day_only': body['day_only'],
       'over_at': at
@@ -127,7 +155,10 @@ class AppointmentsBackend {
           .toIso8601String(),
       'asked': false,
       'personal': own || stays,
-      'kept': (own || stays) && body['situation'] != 'arzt',
+      'kept':
+          (own || stays) &&
+          body['situation'] != 'arzt' &&
+          place['letter'] != true,
       'scene': wording?['scene'] ?? place['situation'],
       'phrases':
           wording?['phrases'] ??

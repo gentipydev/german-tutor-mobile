@@ -70,13 +70,13 @@ void main() {
     () async {
       final d = await loaded();
       expect(await save(d), Saved.yes);
-      expect(d.next!.phrases.first.de, 'Zu mir: Konto.');
+      expect(d.coming.first.phrases.first.de, 'Zu mir: Konto.');
       backend.reachable = false;
       final later = desk();
-      expect(later.next!.phrases.first.de, 'Zu mir: Konto.');
-      expect(later.places, hasLength(2));
+      expect(later.coming.first.phrases.first.de, 'Zu mir: Konto.');
+      expect(later.places, hasLength(4));
       await later.load();
-      expect(later.next!.id, d.next!.id);
+      expect(later.coming.first.id, d.coming.first.id);
       expect(later.failed, isFalse);
     },
   );
@@ -85,8 +85,8 @@ void main() {
     final d = await loaded();
     backend.reachable = false;
     expect(await save(d), Saved.later);
-    expect(d.next!.waiting, isTrue);
-    expect(d.next!.phrases.first.de, account['de']);
+    expect(d.coming.first.waiting, isTrue);
+    expect(d.coming.first.phrases.first.de, account['de']);
     // Read again meanwhile, it isn't lost.
     backend.reachable = true;
     outbox.bringForward();
@@ -95,8 +95,8 @@ void main() {
     }
     await d.load();
     expect(d.all, hasLength(1));
-    expect(d.next!.waiting, isFalse);
-    expect(d.next!.phrases.first.de, 'Zu mir: Konto.');
+    expect(d.coming.first.waiting, isFalse);
+    expect(d.coming.first.phrases.first.de, 'Zu mir: Konto.');
   });
 
   test('a date the backend refuses changes nothing', () async {
@@ -111,17 +111,17 @@ void main() {
   test('moved, it keeps its sentences and asks no model', () async {
     final d = await loaded();
     await save(d);
-    final a = d.next!;
+    final a = d.coming.first;
     await save(d, id: a.id, at: DateTime(2026, 12, 29, 11));
     expect(backend.puts.last['matter'], isNull);
     expect(d.all.single.phrases, a.phrases);
-    expect(d.next!.at.toLocal(), DateTime(2026, 12, 29, 11));
+    expect(d.coming.first.at.toLocal(), DateTime(2026, 12, 29, 11));
   });
 
   test('the private wording stays on this phone and comes along', () async {
     final d = await loaded();
     await save(d, place: 'arzt', matter: 'Rücken');
-    final a = d.next!;
+    final a = d.coming.first;
     expect((a.personal, a.kept), (true, false));
     // The backend has started anew and knows the place's wording alone.
     backend.appointments[a.id] = {
@@ -130,18 +130,18 @@ void main() {
       'phrases': AppointmentsBackend.places[1]['phrases'],
     };
     await d.load();
-    expect(d.next!.phrases, a.phrases);
-    await d.bring(d.next!);
+    expect(d.coming.first.phrases, a.phrases);
+    await d.bring(d.coming.first);
     expect(backend.puts.last['matter'], 'Rücken');
     expect((backend.puts.last['wording'] as Map)['phrases'], hasLength(3));
-    expect(d.next!.phrases, a.phrases);
+    expect(d.coming.first.phrases, a.phrases);
   });
 
   test('one the backend keeps needs nothing before a rehearsal', () async {
     final d = await loaded();
     await save(d);
     final sent = backend.requests.length;
-    await d.bring(d.next!);
+    await d.bring(d.coming.first);
     expect(backend.requests, hasLength(sent));
   });
 
@@ -150,7 +150,7 @@ void main() {
     await save(d, matter: 'Konto');
     await save(d, place: 'arzt', matter: '');
     expect(d.all.single.place, 'arzt');
-    expect(d.matterOf(d.next!.id), '');
+    expect(d.matterOf(d.coming.first.id), '');
     expect(docs.peek(AppointmentDesk.mattersKey)!.json, isEmpty);
   });
 
@@ -158,7 +158,7 @@ void main() {
     final d = await loaded();
     await save(d);
     expect(alerts.pending, isNotNull);
-    expect(await d.delete(d.next!), isTrue);
+    expect(await d.delete(d.coming.first), isTrue);
     expect(d.all, isEmpty);
     expect(backend.appointments, isEmpty);
     expect(alerts.pending, isNull);
@@ -203,7 +203,7 @@ void main() {
     test('goes once he has asked', () async {
       final d = await loaded();
       await save(d);
-      final id = d.next!.id;
+      final id = d.coming.first.id;
       backend.appointments[id] = {...backend.appointments[id]!, 'asked': true};
       await d.load();
       expect(alerts.pending, isNull);
@@ -254,6 +254,65 @@ void main() {
       final over = await offer(DateTime(2026, 12, 23, 9));
       expect(over!.line.de, 'Wie war der Termin?');
       expect(await offer(DateTime(2026, 12, 23, 9), asked: true), isNull);
+    });
+  });
+
+  group('a letter', () {
+    final tuesday = DateTime(2026, 12, 29, 12);
+    Future<Saved> letter(AppointmentDesk d, {String place = 'brief_zahlung'}) =>
+        save(d, place: place, matter: '240 Euro', at: tuesday, dayOnly: true);
+
+    test('stands beside the appointment, and each keeps its words', () async {
+      final d = await loaded();
+      await save(d);
+      expect(await letter(d), Saved.yes);
+      expect([for (final a in d.coming) a.place], ['bank', 'brief_zahlung']);
+      final [bank, call] = d.coming;
+      expect((bank.letter, call.letter), (false, true));
+      expect((d.matterOf(bank.id), d.matterOf(call.id)), ('Konto', '240 Euro'));
+      // Another letter takes the letter's place alone.
+      await letter(d, place: 'brief_termin');
+      expect([for (final a in d.coming) a.place], ['bank', 'brief_termin']);
+      expect(d.matterOf(call.id), '');
+      expect(d.matterOf(bank.id), 'Konto');
+      // Another appointment that of the appointment.
+      await save(d, place: 'arzt');
+      expect([for (final a in d.coming) a.place], ['arzt', 'brief_termin']);
+      // The next run has both, without a connection.
+      backend.reachable = false;
+      expect([for (final a in desk().coming) a.letter], [false, true]);
+    });
+
+    test('what it says stays on this phone and comes along', () async {
+      final d = await loaded();
+      await letter(d);
+      final a = d.coming.single;
+      expect((a.personal, a.kept), (true, false));
+      await d.bring(a);
+      expect(backend.puts.last['matter'], '240 Euro');
+      expect(backend.puts.last['wording'], isNotNull);
+    });
+
+    test('the notification asks about the call and names no office', () async {
+      final d = await loaded();
+      await letter(d);
+      final set = alerts.pending!;
+      expect(set.at.toLocal(), DateTime(2026, 12, 29, 18));
+      expect(set.body, startsWith('Wie war der Anruf?'));
+      expect(set.body, isNot(contains('Zahlung')));
+    });
+
+    test('in Heute it is the call', () async {
+      final d = await loaded();
+      await letter(d);
+      const place = AppointmentsPlace();
+      expect(place.today(host), isNull);
+      host.now = DateTime(2026, 12, 28, 10);
+      expect(place.today(host)!.line.de, startsWith('Morgen rufst du'));
+      host.now = DateTime(2026, 12, 29, 10);
+      expect(place.today(host)!.line.de, startsWith('Heute rufst du'));
+      host.now = DateTime(2026, 12, 29, 19);
+      expect(place.today(host)!.line.de, 'Wie war der Anruf?');
     });
   });
 
