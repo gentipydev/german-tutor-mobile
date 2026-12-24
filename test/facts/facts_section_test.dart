@@ -65,7 +65,7 @@ void main() {
     await settle(tester);
     expect(find.text('Termin bei der Bank · 28.12.'), findsOneWidget);
     expect(find.text('Kocht gern'), findsOneWidget);
-    expect(find.textContaining('Nie gespeichert'), findsOneWidget);
+    expect(find.textContaining('In diese Liste kommt nichts'), findsOneWidget);
   });
 
   testWidgets('each can be deleted', (tester) async {

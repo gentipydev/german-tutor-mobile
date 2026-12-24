@@ -23,12 +23,14 @@ abstract final class FactsWords {
   static const noneEn =
       'What you tell about yourself and what helps in the next conversation '
       'is listed here.';
+  // (Of this list alone: a conversation's own text is kept for a while, and the
+  // notes of its review stay.)
   static const never =
-      'Nie gespeichert: Gesundheit, Religion, Politik, '
-      'Aufenthalt, Geldsorgen und Privates von anderen.';
+      'In diese Liste kommt nichts über Gesundheit, Religion, Politik, '
+      'Aufenthalt, Geldsorgen oder Privates von anderen.';
   static const neverEn =
-      'Never stored: health, religion, politics, residence, money worries and '
-      "other people's private matters.";
+      'Nothing about health, religion, politics, residence, money worries or '
+      "other people's private matters goes on this list.";
 
   static const appointments =
       'Einen Termin vergisst die App zwei Wochen danach von selbst.';
