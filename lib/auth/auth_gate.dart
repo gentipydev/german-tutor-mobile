@@ -1165,6 +1165,10 @@ class _AuthGateState extends State<AuthGate> {
     allowance: _allowance,
     offline: _topicsStore?.error?.kind == ApiFailure.offline,
     source: widget.hooks.today,
+    offers: [
+      for (final (:place, says: offer) in _saidBy((p, host) => p.today(host)))
+        TodayPlace(place, offer),
+    ],
   );
 
   /// Seconds practised on a page of the course: today's.
@@ -1206,9 +1210,20 @@ class _AuthGateState extends State<AuthGate> {
       ),
       TodayGrammar(:final card) => _openPlace(GrammarPlace(card.key)),
       TodayLevelCheck() => _openCheck(),
+      TodayPlace(:final place, :final offer) => _openFeature(
+        place,
+        item: offer.item,
+      ),
       null => _openTopics(),
     };
   }
+
+  /// The page of the feature [id] comes, from the menu's card or Heute's;
+  /// false while it is off.
+  bool _openFeature(String id, {String? item}) => switch (_placeOf(id)) {
+    final place? => _openPlace(FeaturePlace(place, item: item)),
+    null => false,
+  };
 
   /// A page of the course beside Themen: from the menu it takes over from
   /// its grown card, as Themen does; from Themen it fades in.
@@ -1265,6 +1280,48 @@ class _AuthGateState extends State<AuthGate> {
       onTopic: _leaveForTopic,
       onCall: _talk,
     );
+  }
+
+  /// What each feature that is on says to [ask], in the menu's order; those
+  /// that say nothing left out. One that fails is left out too: nobody loses
+  /// the tutor's page for it.
+  List<({String place, T says})> _saidBy<T extends Object>(
+    T? Function(Place place, PlaceHost host) ask,
+  ) {
+    final on = _features;
+    if (on.isEmpty) return const [];
+    return [
+      for (final place in _places)
+        if (on.contains(place.id))
+          if (_asked(place, ask) case final says?)
+            (place: place.id, says: says),
+    ];
+  }
+
+  /// The features whose places have failed in this run.
+  final _failing = <String>{};
+
+  T? _asked<T extends Object>(
+    Place place,
+    T? Function(Place place, PlaceHost host) ask,
+  ) {
+    final host = _host();
+    if (host == null) return null;
+    try {
+      return ask(place, host);
+    } catch (e, stack) {
+      // (Said once: the gate asks each time it builds.)
+      if (_failing.add(place.id)) {
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: e,
+            stack: stack,
+            library: 'the feature ${place.id}',
+          ),
+        );
+      }
+      return null;
+    }
   }
 
   /// A page over the one that shows, which stays under it as it is: it fades
@@ -1951,6 +2008,15 @@ class _AuthGateState extends State<AuthGate> {
             cheatSheetSource: const LevelCheatSheet(),
             reminder: _reminder,
             calls: _callsFor(session?.user.id),
+            more: [
+              for (final place in _places)
+                if (_features.contains(place.id))
+                  (
+                    place: place.id,
+                    build: (rows) =>
+                        _asked(place, (p, host) => p.settings(host, rows)),
+                  ),
+            ],
             onClose: _closeSettings,
             onSwitchTutor: choice == null ? null : _openChoice,
             onSignOut: _signOut,
@@ -2045,6 +2111,13 @@ class _AuthGateState extends State<AuthGate> {
             onGrammar: course && !GrammarSet.current.isEmpty
                 ? () => _openPlace(const GrammarPlace(null))
                 : null,
+            places: [
+              for (final (:place, says: card) in _saidBy(
+                (p, host) => p.menu(host),
+              ))
+                (place: place, card: card),
+            ],
+            onPlace: _openFeature,
             today: course ? _todayFor(user) : null,
             onToday: course ? _openToday : null,
             moment: course ? _moment : null,

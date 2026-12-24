@@ -10,6 +10,7 @@ import '../course/minutes_reminder.dart';
 import '../course/tutor_calls.dart';
 import '../cheatsheet/cheat_sheet_setup.dart';
 import '../learner/learner_profile.dart';
+import '../places/place.dart';
 import '../settings/learner_settings.dart';
 import '../settings/settings_store.dart';
 import '../theme/app_tokens.dart';
@@ -78,6 +79,7 @@ class SettingsScreen extends StatefulWidget {
     this.cheatSheetSource,
     this.reminder,
     this.calls,
+    this.more = const [],
   });
 
   final TutorPresence presence;
@@ -102,6 +104,11 @@ class SettingsScreen extends StatefulWidget {
   /// The call agreed with the tutor: a row while one is still to come, where
   /// it can be cancelled.
   final TutorCalls? calls;
+
+  /// The features' own parts, before "Datenschutz": each a `SettingsSection`
+  /// built with the page's rows (one is open at a time, whoever's it is), or
+  /// null while it has nothing to set.
+  final List<({String place, Widget? Function(SettingsRows rows) build})> more;
 
   /// The page has cleared itself away and handed the tutor over
   /// ([TutorPresence.handedOverMood]): back to the tutor page.
@@ -1045,6 +1052,8 @@ class _SettingsScreenState extends State<SettingsScreen>
             SettingsCard(children: [_interests(settings)]),
           ],
         ),
+        for (final (:place, :build) in widget.more)
+          ?build(_FeatureRows(this, place)),
         SettingsSection(
           title: SettingsScreen.privacy,
           help: help ? SettingsScreen.privacyEn : null,
@@ -1585,6 +1594,29 @@ class _SettingsScreenState extends State<SettingsScreen>
   /// "Bei Bedarf" inside "Automatisch · bei Bedarf".
   static String _inline(String label) =>
       label.isEmpty ? label : label[0].toLowerCase() + label.substring(1);
+}
+
+/// The page's rows as a feature's own part has them: under its name, so two
+/// features never open each other's.
+class _FeatureRows implements SettingsRows {
+  const _FeatureRows(this._page, this._place);
+
+  final _SettingsScreenState _page;
+  final String _place;
+
+  String _where(String row) => 'place.$_place.$row';
+
+  @override
+  Key keyOf(String row) => _page._key(_where(row));
+
+  @override
+  bool isOpen(String row) => _page._openRow == _where(row);
+
+  @override
+  void toggle(String row) => _page._toggle(_where(row));
+
+  @override
+  void closeSoon(String row) => _page._closeSoon(_where(row));
 }
 
 /// Back on the left. As the list scrolls the portrait comes up beside it,

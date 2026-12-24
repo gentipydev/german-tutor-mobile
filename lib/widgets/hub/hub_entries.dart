@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../course/today.dart';
+import '../../places/place.dart';
 import 'hub_drawings.dart';
 
 /// A place the menu on the tutor page leads to (2026-12-15). The menu shows
@@ -70,6 +71,18 @@ class HubEntry {
   );
 
   static const grammarId = 'grammar';
+
+  /// A feature's own page, as it describes itself ([PlaceCard]).
+  factory HubEntry.place(String place, PlaceCard card, VoidCallback onOpen) =>
+      HubEntry(
+        id: 'place-$place',
+        title: card.title,
+        titleEn: card.titleEn,
+        line: card.line,
+        lineEn: card.lineEn,
+        drawing: card.drawing,
+        onOpen: onOpen,
+      );
 
   /// The notebook.
   factory HubEntry.notebook(VoidCallback onOpen) => HubEntry(
