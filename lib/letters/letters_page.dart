@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -423,38 +424,44 @@ class _LettersPageState extends State<LettersPage> with WidgetsBindingObserver {
       padding: const EdgeInsets.symmetric(horizontal: Space.md),
       child: LayoutBuilder(
         builder: (context, box) {
-          // (With the keyboard, large text and a small phone the task and the
-          // foot scroll, and there is always a place to write.)
-          final room = box.maxHeight - 3 * Space.sm;
-          final tight = room < MediaQuery.textScalerOf(context).scale(200);
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: room * (tight ? 0.3 : 0.46),
-                ),
-                child: _FoldedTask(
-                  current.chosen!,
-                  help: _help,
-                  folded: _folded,
-                  onFold: () => setState(() => _folded = !_folded),
-                  onOther: current.tasks.length > 1
-                      ? () => _choose(null)
-                      : null,
-                ),
+          // (A small phone, large text and the keyboard: then the page keeps
+          // this height and scrolls, and the line being written stays in view.)
+          final least = MediaQuery.textScalerOf(context).scale(240);
+          final height = math.max(box.maxHeight, least);
+          return SingleChildScrollView(
+            physics: height > box.maxHeight
+                ? null
+                : const NeverScrollableScrollPhysics(),
+            child: SizedBox(
+              height: height,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: height * 0.42),
+                    child: _FoldedTask(
+                      current.chosen!,
+                      help: _help,
+                      folded: _folded,
+                      onFold: () => setState(() => _folded = !_folded),
+                      onOther: current.tasks.length > 1
+                          ? () => _choose(null)
+                          : null,
+                    ),
+                  ),
+                  const SizedBox(height: Space.sm),
+                  Expanded(child: _field(context, readOnly: over)),
+                  const SizedBox(height: Space.sm),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: height * 0.4),
+                    child: SingleChildScrollView(
+                      child: _foot(context, current, over: over),
+                    ),
+                  ),
+                  const SizedBox(height: Space.sm),
+                ],
               ),
-              const SizedBox(height: Space.sm),
-              Expanded(child: _field(context, readOnly: over)),
-              const SizedBox(height: Space.sm),
-              ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: room * 0.42),
-                child: SingleChildScrollView(
-                  child: _foot(context, current, over: over),
-                ),
-              ),
-              const SizedBox(height: Space.sm),
-            ],
+            ),
           );
         },
       ),

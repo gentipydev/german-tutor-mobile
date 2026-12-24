@@ -306,7 +306,12 @@ void main() {
           await write(t);
           t.view.viewInsets = const FakeViewPadding(bottom: 253 * 3);
           await settle(t);
-          expect(t.getSize(find.byType(TextField)).height, greaterThan(48));
+          // A line of this text is 54 high, and there is room for more.
+          final field = find.byType(TextField);
+          expect(t.getSize(field).height, greaterThan(54 + 32));
+          // It is still being written in, and in view.
+          expect(t.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+          expect(field.hitTestable(), findsOneWidget);
         },
       ),
       (
