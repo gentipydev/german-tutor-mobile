@@ -161,6 +161,7 @@ class LiveTutorScreen extends StatefulWidget {
     this.onOpenConversation,
     this.onCallEnded,
     this.onBackToTopics,
+    this.onBackToPlay,
     this.titleOf,
     this.minutes,
     this.reminder,
@@ -258,6 +259,11 @@ class LiveTutorScreen extends StatefulWidget {
   /// The recap's "Zu den Themen": the topics page. False if it couldn't
   /// open.
   final bool Function()? onBackToTopics;
+
+  /// The recap's button after a conversation with a script of its own
+  /// ([CallRequest.play]): that feature's page, at what was played. False if
+  /// it couldn't open.
+  final bool Function(String play, String? item)? onBackToPlay;
 
   /// Runs before each conversation connects (`LiveTutorSession`), e.g. to
   /// finish saving the onboarding answers it's personalised from.
@@ -614,6 +620,9 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// ([_record] of a Sprechzeit; [_talk] of a free conversation, whose card
   /// comes with it).
   _Recap? _recapFor;
+
+  /// What the call that runs, or the last one, was asked to be.
+  CallRequest? _asked;
   CallRecord? _record;
   ConversationDetail? _talk;
 
@@ -932,7 +941,13 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     final mission = limits?.mode == 'mission';
     if (!mission && reason == LiveTutorSession.dropped) return;
     final ending = reason == null ? null : CallEndings.onCard(reason);
-    _recapFor = (id: id, topic: topic, mission: mission, ending: ending);
+    _recapFor = (
+      id: id,
+      topic: topic,
+      mission: mission,
+      ending: ending,
+      played: _asked?.play == null ? null : _asked,
+    );
     unawaited(mission ? _readRecap(id) : _readTalk(id));
   }
 
@@ -1042,7 +1057,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     return RecapCard(
       title: switch (title) {
         final title? => '${recap.mission ? 'Sprechzeit' : 'Gespräch'} · $title',
-        null => _tutor.talkWith,
+        null => recap.played?.title?.de ?? _tutor.talkWith,
       },
       maxHeight: _cardHeight,
       body: recap.mission
@@ -1058,10 +1073,21 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
               help: widget.help,
               late: _talkLate,
             ),
-      done: recap.mission ? SprechzeitRecap.back : TalkRecap.more,
+      done: switch (recap.played?.play) {
+        _ when !recap.mission => TalkRecap.more,
+        final play? => SprechzeitRecap.backTo(play),
+        null => SprechzeitRecap.back,
+      },
       onDone: () {
         if (recap.mission) {
-          if (widget.onBackToTopics?.call() ?? false) _closeRecap();
+          final left = switch (recap.played) {
+            CallRequest(:final play?, :final item) => widget.onBackToPlay?.call(
+              play,
+              item,
+            ),
+            _ => widget.onBackToTopics?.call(),
+          };
+          if (left ?? false) _closeRecap();
         } else if (widget.onOpenConversation case final open?) {
           unawaited(_leaveFor(() => open(recap.id)));
         }
@@ -1922,7 +1948,8 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     _freeNext = false;
     _endLine = null;
     if (_recapFor != null) _closeRecap();
-    unawaited(_readSheet(_session.request ?? const CallRequest()));
+    _asked = _session.request;
+    unawaited(_readSheet(_asked ?? const CallRequest()));
     _session.start();
   }
 
@@ -2709,6 +2736,7 @@ typedef _Recap = ({
   String? topic,
   bool mission,
   (String, String)? ending,
+  CallRequest? played, // a feature's own conversation
 });
 
 /// The timing of the learner's minutes on the tutor page (2026-12-18).

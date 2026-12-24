@@ -392,6 +392,63 @@ void main() {
       expect(find.byType(RecapCard), findsNothing);
     });
 
+    testWidgets('after a feature\'s own role play: its name, and back to it', (
+      tester,
+    ) async {
+      final back = <(String, String?)>[];
+      final page = await openTutorPage(
+        tester,
+        request: const CallRequest(
+          play: 'appointments',
+          item: 'a1',
+          title: (de: 'Termin: Bürgeramt', en: 'Appointment: town hall'),
+        ),
+        startOnOpen: true,
+        onBackToTopics: () => fail('not to Themen'),
+        onBackToPlay: (play, item) {
+          back.add((play, item));
+          return true;
+        },
+        onCallRecord: (id) async => CallRecord(
+          id: id,
+          mode: 'mission',
+          endReason: 'limit',
+          mission: const MissionResult(
+            used: [],
+            turns: 4,
+            seconds: 240,
+            done: true,
+          ),
+          recapDe: 'Ein Termin, geübt.',
+        ),
+      );
+      await frames(tester, 1500);
+      final s = page.session;
+      expect(s.starts, 1);
+      s.limits = const LiveLimits(
+        sessionId: 'c1',
+        mode: 'mission',
+        limitSeconds: 240,
+      );
+      s.show(status: LiveStatus.live);
+      await frames(tester, 100);
+      s.endedBy = 'limit';
+      s.show(status: LiveStatus.offline);
+      await frames(tester, 900);
+      expect(
+        find.descendant(
+          of: find.byType(RecapCard),
+          matching: find.text('Termin: Bürgeramt'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Gespräch mit Nico'), findsNothing);
+      await tester.tap(find.text('Zu deinen Sätzen'));
+      await frames(tester, 300);
+      expect(back, [('appointments', 'a1')]);
+      expect(find.byType(RecapCard), findsNothing);
+    });
+
     testWidgets('a dropped call says so calmly and invites to carry on', (
       tester,
     ) async {

@@ -2161,6 +2161,11 @@ class _AuthGateState extends State<AuthGate> {
             onCallEnded: _callEnded,
             // (The list: the unit's new mark, and what comes next.)
             onBackToTopics: _openTopics,
+            onBackToPlay: (play, item) {
+              if (_placeOf(play) == null) return false;
+              _host()?.open(play, item: item);
+              return true;
+            },
             titleOf: (topic) => _topicsStore?.topicOf(topic)?.titleDe ?? topic,
             help: _level == CefrLevel.a0 || _level == CefrLevel.a1,
             cheatSheet: switch (session?.user.id) {
