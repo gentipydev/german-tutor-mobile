@@ -275,6 +275,13 @@ class LearnerApi implements SettingsSource, KeptSettings {
     return user == null ? null : data!.call(user, id);
   }
 
+  /// The call agreed on in the conversation that has just ended; null if
+  /// there is none, or it isn't known.
+  Future<KeptCall?> nextCall() async {
+    final user = _user;
+    return user == null ? null : data!.nextCall(user);
+  }
+
   /// The profile changed on the phone (an answer came, a change went): the
   /// course's switches may have, too. Nothing without the phone's data.
   Stream<void> get changes => data?.changes ?? const Stream.empty();

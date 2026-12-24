@@ -46,6 +46,22 @@ class AgreedCall {
   };
 }
 
+/// The next call as the backend kept it (`GET /v1/me/next-call`): its time,
+/// and the tutor's question once that is written.
+typedef KeptCall = ({DateTime at, String? question});
+
+/// The backend's answer; null if they agreed on none in the conversation that
+/// has just ended.
+KeptCall? keptCallOf(Object? json) {
+  if (json is! Map || json['call'] is! Map) return null;
+  final call = json['call'] as Map;
+  final at = DateTime.tryParse('${call['at']}');
+  final question = call['question_de'];
+  return at == null
+      ? null
+      : (at: at, question: question is String ? question : null);
+}
+
 /// Where the phone keeps the agreed call: with the learner's own documents
 /// (wiped with them).
 abstract interface class CallMarks {
@@ -83,10 +99,64 @@ class TutorCalls {
   DateTime? _askedFor;
   Future<bool>? _allowed;
 
+  /// What was agreed on in this conversation, as the tutor's side has it (the
+  /// phone may have moved it since: [fit]).
+  AgreedCall? _said;
+
+  /// Counts the times [hungUp] began or has to stop.
+  int _asking = 0;
+
   /// The [call] was agreed on, or has its question now: the phone may be
   /// asked whether the app may notify. False if it may not: nothing is set.
   /// [help]: English under the German (A0–A1).
-  Future<bool> agree(AgreedCall call, {bool help = false}) async {
+  Future<bool> agree(AgreedCall call, {bool help = false}) {
+    _said = call;
+    return _agree(call, help);
+  }
+
+  /// How long after a conversation the backend is asked: it may still be
+  /// working out the last thing the learner said, and then its question.
+  static const waits = [Duration(seconds: 3), Duration(seconds: 6)];
+
+  /// The learner hung up. What the two agreed on in the last moments ("Ruf
+  /// mich morgen um sechs an, tschüss!") didn't reach the phone any more: it
+  /// asks for it ([ask]), and for the question if that was still missing.
+  /// [onSet]: a call was agreed on that the phone didn't know of; false if it
+  /// may not notify. The next conversation, or a cancelled call, ends this.
+  Future<void> hungUp(
+    Future<KeptCall?> Function() ask, {
+    required String tutor,
+    bool help = false,
+    void Function(AgreedCall call, bool set)? onSet,
+  }) async {
+    final asking = ++_asking;
+    for (final wait in waits) {
+      await Future<void>.delayed(wait);
+      if (asking != _asking) return;
+      final kept = await ask();
+      if (asking != _asking) return;
+      if (kept == null || !kept.at.isAfter(DateTime.now())) continue;
+      final call = AgreedCall(
+        at: kept.at,
+        tutor: tutor,
+        question: kept.question,
+      );
+      final said = _said;
+      if (said == null || !said.at.isAtSameMomentAs(kept.at)) {
+        _said = call;
+        final set = await _agree(call, help);
+        if (asking != _asking) return;
+        onSet?.call(call, set);
+      } else if (said.question == null && kept.question != null) {
+        _said = call;
+        final here = pending(DateTime.now());
+        if (here != null) await _agree(call.movedTo(here.at), help);
+      }
+      if (_said?.question != null) return;
+    }
+  }
+
+  Future<bool> _agree(AgreedCall call, bool help) async {
     _wanted = call;
     if (_askedFor != call.at) {
       _askedFor = call.at;
@@ -118,6 +188,8 @@ class TutorCalls {
 
   /// There is no agreed call any more.
   Future<void> cancel() {
+    _asking++;
+    _said = null;
     _wanted = null;
     return _drop();
   }
@@ -137,6 +209,8 @@ class TutorCalls {
   /// A conversation is starting: if it is the agreed one, its notification
   /// isn't needed any more.
   Future<void> callStarts(DateTime now) async {
+    _asking++;
+    _said = null;
     final call = marks.agreed;
     if (call == null || now.isBefore(call.at.subtract(early))) return;
     await cancel();

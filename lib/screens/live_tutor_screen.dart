@@ -154,6 +154,7 @@ class LiveTutorScreen extends StatefulWidget {
     this.missionSheet,
     this.personalSheet,
     this.onCallRecord,
+    this.onNextCall,
     this.onConversation,
     this.onOpenConversation,
     this.onCallEnded,
@@ -234,6 +235,11 @@ class LiveTutorScreen extends StatefulWidget {
   /// How a call went (`GET /v1/me/calls/{id}`), for the recap card after a
   /// Sprechzeit; null: no recap.
   final Future<CallRecord?> Function(String id)? onCallRecord;
+
+  /// The call agreed on in the conversation that has just ended
+  /// (`GET /v1/me/next-call`), for what was said as the learner hung up; null:
+  /// only what the tutor tells the phone while they talk counts.
+  final Future<KeptCall?> Function()? onNextCall;
 
   /// A conversation as the notebook has it by now, for the recap card after
   /// a free one; null if there is nothing (yet). Null: no such card.
@@ -899,6 +905,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     if (_minutes != null) {
       _restTimer = Timer(MinutesMoments.wordsHold, _restWords);
     }
+    if (began && limits?.mode != 'mission') _askForCall();
     if (limits == null && refused == null && _session.endedBy == null) return;
     widget.onCallEnded?.call();
     if (refused != null) {
@@ -1356,7 +1363,34 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       help: widget.help,
     );
     // Its question came: nothing new for the learner.
-    if (event.question != null || !mounted) return;
+    if (event.question != null) return;
+    _sayAgreed(at, set: set, known: known);
+  }
+
+  /// They hung up on it ("Ruf mich morgen um sechs an, tschüss!"): the
+  /// backend knows what was agreed on, and the phone sets it, also when the
+  /// learner has gone on to another page.
+  void _askForCall() {
+    final calls = widget.calls, ask = widget.onNextCall;
+    if (calls == null || ask == null) return;
+    final known = calls.pending(DateTime.now())?.at;
+    unawaited(
+      calls.hungUp(
+        ask,
+        tutor: _tutor.name,
+        help: widget.help,
+        onSet: (call, set) {
+          _sayAgreed(call.at, set: set, known: known);
+          if (mounted) unawaited(_syncCall());
+        },
+      ),
+    );
+  }
+
+  /// The call [at] was agreed on; [known]: the one before it. Not [set]: the
+  /// phone may not notify.
+  void _sayAgreed(DateTime at, {required bool set, DateTime? known}) {
+    if (!mounted) return;
     if (!set) {
       _sayCall(
         MinutesWords.remindOff,
