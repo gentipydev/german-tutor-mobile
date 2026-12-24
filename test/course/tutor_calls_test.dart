@@ -1,3 +1,4 @@
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/course/allowance.dart';
@@ -71,6 +72,7 @@ Future<_Page> _open(
   bool help = false,
   LiveAllowance? minutes,
   CallRequest? request,
+  Future<KeptCall?> Function()? onNextCall,
 }) async {
   final page = _Page()
     ..tapped.value = tapped ? Object() : null
@@ -96,6 +98,7 @@ Future<_Page> _open(
           onMicNeeded: () => false,
           help: help,
           calls: calls,
+          onNextCall: onNextCall,
           allowance: page.minutes.value,
           tutorCall: page.tapped.value,
           request: page.request.value,
@@ -228,6 +231,137 @@ void main() {
     });
   });
 
+  group('hung up on it: the phone asks the backend', () {
+    // (It counts from the real clock.)
+    final at = DateTime.now().add(const Duration(days: 2));
+
+    /// Hangs up, and the backend answers one after the other with [answers].
+    (List<(AgreedCall, bool)>, int) hangUp(
+      TutorCalls calls,
+      List<KeptCall?> answers, {
+      Future<void> Function()? before,
+      Future<void> Function()? meanwhile,
+    }) {
+      final set = <(AgreedCall, bool)>[];
+      var asked = 0;
+      fakeAsync((clock) {
+        if (before != null) before();
+        clock.flushMicrotasks();
+        calls.hungUp(
+          () async => answers[asked++],
+          tutor: 'Nico',
+          onSet: (call, ok) => set.add((call, ok)),
+        );
+        clock.elapse(const Duration(seconds: 1));
+        if (meanwhile != null) meanwhile();
+        clock.elapse(const Duration(seconds: 30));
+      });
+      return (set, asked);
+    }
+
+    test('it is set, and its question joins it quietly', () {
+      final (calls, alerts) = _calls();
+      final (set, asked) = hangUp(calls, [
+        (at: at, question: null),
+        (at: at, question: 'Wie war das Kino?'),
+      ]);
+      expect(set, hasLength(1));
+      expect(set.single.$1.at, at);
+      expect(asked, 2);
+      expect(alerts.pending, (
+        at: at,
+        title: 'Nico',
+        body: 'Wie war das Kino?',
+      ));
+      expect(alerts.asked, 1);
+    });
+
+    test('nothing was agreed on: nothing is set', () {
+      final (calls, alerts) = _calls();
+      expect(hangUp(calls, [null, null]).$1, isEmpty);
+      expect(alerts.pending, isNull);
+      expect(alerts.asked, 0);
+    });
+
+    test('its time is over by then: nothing is set', () {
+      final (calls, alerts) = _calls();
+      final past = DateTime.now().subtract(const Duration(minutes: 1));
+      hangUp(calls, [(at: past, question: null), null]);
+      expect(alerts.pending, isNull);
+    });
+
+    test('the phone knew it: nothing is said, and a call it has moved stays '
+        'there', () {
+      final (calls, alerts) = _calls();
+      final renews = DateTime.now().add(const Duration(days: 5));
+      AgreedCall? moved;
+      final (set, asked) = hangUp(
+        calls,
+        [(at: at, question: 'Wie war das Kino?')],
+        before: () async {
+          await calls.agree(_call(at));
+          moved = await calls.fit(
+            _week(left: 0, renews: renews),
+            DateTime.now(),
+          );
+        },
+      );
+      expect(set, isEmpty);
+      expect(asked, 1);
+      expect(moved!.at.isAfter(at), isTrue);
+      expect(alerts.pending!.at, moved!.at);
+      expect(alerts.pending!.body, 'Wie war das Kino?');
+    });
+
+    test('another time in the last sentence counts instead', () {
+      final (calls, alerts) = _calls();
+      final later = at.add(const Duration(hours: 1));
+      final (set, _) = hangUp(calls, [
+        (at: later, question: 'Und der Film?'),
+      ], before: () => calls.agree(_call(at, question: 'Wie war das Kino?')));
+      expect(set, hasLength(1));
+      expect(alerts.pending!.at, later);
+      expect(alerts.pending!.body, 'Und der Film?');
+    });
+
+    test(
+      'cancelled on the phone, or the next conversation begun: it is over',
+      () {
+        for (final stop in <Future<void> Function(TutorCalls)>[
+          (calls) => calls.cancel(),
+          (calls) => calls.callStarts(DateTime.now()),
+        ]) {
+          final (calls, alerts) = _calls();
+          final (_, asked) = hangUp(calls, [
+            (at: at, question: null),
+            (at: at, question: null),
+          ], meanwhile: () => stop(calls));
+          expect((asked, alerts.pending), (0, null));
+        }
+      },
+    );
+
+    test('what the backend answers', () {
+      expect(keptCallOf({'call': null}), isNull);
+      expect(keptCallOf(null), isNull);
+      expect(
+        keptCallOf({
+          'call': {'at': 'soon'},
+        }),
+        isNull,
+      );
+      expect(
+        keptCallOf({
+          'call': {
+            'at': '2026-12-23T17:00:00+00:00',
+            'question_de': 'Wie war das Kino?',
+          },
+        }),
+        (at: DateTime.utc(2026, 12, 23, 17), question: 'Wie war das Kino?'),
+      );
+    });
+  });
+
   test('what the backend says of it, and that the app can', () async {
     final client = GptLiveClient(
       uri: Uri.parse('ws://localhost/v1/live'),
@@ -310,6 +444,57 @@ void main() {
       await frames(tester, 400);
       expect(find.text(MinutesWords.remindOff), findsOneWidget);
       await frames(tester, 6000);
+    });
+
+    testWidgets('they hang up on it: it is set all the same, and said', (
+      tester,
+    ) async {
+      final (calls, alerts) = _calls();
+      var asked = 0;
+      final page = await _open(
+        tester,
+        calls,
+        onNextCall: () async {
+          asked++;
+          return (at: at, question: 'Wie war es?');
+        },
+      );
+      page.session
+        ..status = LiveStatus.live
+        ..notifyListeners();
+      await frames(tester, 400);
+      await page.session.stop();
+      await frames(tester, 2000);
+      expect((asked, alerts.pending), (0, null));
+      await frames(tester, 2000);
+      expect(alerts.pending!.at, at);
+      expect(
+        find.text(CallWords.agreed('Nico', at, DateTime.now())),
+        findsWidgets,
+      );
+      await frames(tester, 9000);
+      expect(asked, 1);
+    });
+
+    testWidgets('a role play agrees on none: nobody asks', (tester) async {
+      final (calls, _) = _calls();
+      var asked = 0;
+      final page = await _open(
+        tester,
+        calls,
+        onNextCall: () async {
+          asked++;
+          return null;
+        },
+      );
+      page.session
+        ..limits = const LiveLimits(sessionId: 's', mode: 'mission')
+        ..status = LiveStatus.live
+        ..notifyListeners();
+      await frames(tester, 400);
+      await page.session.stop();
+      await frames(tester, 12000);
+      expect(asked, 0);
     });
 
     testWidgets('no calls: the session doesn\'t ask for them', (tester) async {

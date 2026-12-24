@@ -79,6 +79,7 @@ Future<StepRecorder> open(
   ThemeData? theme,
   Size size = const Size(390, 844),
   String? rule,
+  bool explains = true,
 }) async {
   final log = StepRecorder();
   await show(
@@ -89,6 +90,7 @@ Future<StepRecorder> open(
         help: help,
         seed: 3,
         rule: rule,
+        explains: explains,
         cues: log.cues,
         onAnswer: (right) => log.answer(0, right),
       ),
@@ -145,7 +147,7 @@ void main() {
     tester,
   ) async {
     final step = Pieces.parse(_mit);
-    await open(tester, step);
+    await open(tester, step, rule: 'case.dative_preposition');
     expect(hasSign(tester), isFalse);
     expect(shownWhy(tester), 0);
     await answer(tester, step);
@@ -159,7 +161,7 @@ void main() {
     // The line: from under "mit" to under "em" in its card.
     final line = painter.pose.lines.single;
     expect(line.drawn, 1);
-    expect(line.points, isTrue);
+    expect(line.end, LineEnd.point);
     final metric = line.path.computeMetrics().single;
     final from = metric.getTangentForOffset(0)!.position + at.topLeft;
     final to = metric.getTangentForOffset(metric.length)!.position + at.topLeft;
@@ -368,18 +370,26 @@ void main() {
     }
   });
 
-  for (final (name, data, theme, scale, wrong) in [
-    ('gap_light', _mit, AppTheme.light, 1.0, false),
-    ('gap_wrong_dark', _mit, AppTheme.dark, 1.0, true),
-    ('build_light', _lesen, AppTheme.light, 1.0, false),
-    ('choice_light', _zweite, AppTheme.light, 1.0, false),
-    ('choice_dark_large', _zweite, AppTheme.dark, 1.5, true),
+  const mit = 'case.dative_preposition', zweite = 'word_order.verb_second';
+  for (final (name, data, rule, theme, scale, wrong) in [
+    ('gap_light', _mit, mit, AppTheme.light, 1.0, false),
+    ('gap_wrong_dark', _mit, mit, AppTheme.dark, 1.0, true),
+    ('build_light', _lesen, null, AppTheme.light, 1.0, false),
+    ('choice_light', _zweite, zweite, AppTheme.light, 1.0, false),
+    ('choice_dark_large', _zweite, zweite, AppTheme.dark, 1.5, true),
   ]) {
     testWidgets('looks: $name', (tester) async {
       final step = Pieces.parse(data);
-      await open(tester, step, theme: theme, textScale: scale);
+      await open(
+        tester,
+        step,
+        theme: theme,
+        textScale: scale,
+        rule: rule,
+        explains: false,
+      );
       await answer(tester, step, wrong: wrong);
-      await frames(tester, 1700);
+      await frames(tester, wrong ? 3400 : 1700);
       await expectLater(
         find.byType(AmbientWash),
         matchesGoldenFile('goldens/answered_$name.png'),
@@ -389,16 +399,16 @@ void main() {
 
   // (With why the wrong one is wrong, for A0 to A2: why_wrong_test.dart.)
   for (final (name, data, rule, theme, scale) in [
-    ('gap_light', _mit, 'case.dative_preposition', AppTheme.light, 1.0),
+    ('gap_light', _mit, mit, AppTheme.light, 1.0),
     ('build_dark', _lesen, 'word_order.verb_final', AppTheme.dark, 1.0),
-    ('choice_light', _zweite, 'word_order.verb_second', AppTheme.light, 1.0),
-    ('gap_dark_large', _mit, 'case.dative_preposition', AppTheme.dark, 1.6),
+    ('choice_light', _zweite, zweite, AppTheme.light, 1.0),
+    ('gap_dark_large', _mit, mit, AppTheme.dark, 1.6),
   ]) {
     testWidgets('looks: why $name', (tester) async {
       final step = Pieces.parse(data);
       await open(tester, step, theme: theme, textScale: scale, rule: rule);
       await answer(tester, step, wrong: true);
-      await frames(tester, 1700);
+      await frames(tester, 3400);
       await expectLater(
         find.byType(AmbientWash),
         matchesGoldenFile('goldens/why_$name.png'),

@@ -179,7 +179,7 @@ class LiveTutorSession extends ChangeNotifier {
   /// What this app can show in a call, by the feature's name, besides the next
   /// call ([onTutorCall]): the tutor promises nothing that isn't here. A
   /// feature adds its name once its part of the page is there.
-  static const shows = <String>{};
+  static const shows = {'help'}; // CallHelp
 
   /// Hears of the next call the learner and the tutor agree on; null: the
   /// app can't set one, and the tutor offers none.

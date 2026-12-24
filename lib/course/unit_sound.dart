@@ -7,6 +7,10 @@ import 'package:flutter_tts/flutter_tts.dart';
 import '../live/voice_clip.dart';
 import 'unit_clips.dart';
 
+/// A word of a text as the phone's voice comes to it: its letters there.
+/// (iOS tells every word; Android from 8 on, if the voice itself does.)
+typedef SaidLetters = ({int from, int to});
+
 /// What plays the units' recordings on the Themen pages (no tutor there,
 /// so no face follows them), and says a word that has no recording in the
 /// phone's own German voice (the course, 2026-12-17).
@@ -34,6 +38,10 @@ abstract class UnitSound {
   /// Says [text] in the phone's German voice; true once said to its end.
   Future<bool> say(String text);
 
+  /// Which letters of the text the phone says now, a word at a time; null: none,
+  /// or its voice doesn't tell.
+  ValueListenable<SaidLetters?> get saying;
+
   /// Stops whatever plays.
   Future<void> stop();
 
@@ -45,9 +53,13 @@ abstract class UnitSound {
 /// the app's, and in tests.
 class SilentUnitSound implements UnitSound {
   final _playing = ValueNotifier<Object?>(null);
+  final _saying = ValueNotifier<SaidLetters?>(null);
 
   @override
   ValueListenable<Object?> get playing => _playing;
+
+  @override
+  ValueListenable<SaidLetters?> get saying => _saying;
 
   @override
   bool get canSay => false;
@@ -78,6 +90,7 @@ class AppUnitSound implements UnitSound {
   final FlutterTts Function() _makeVoice;
 
   final _playing = ValueNotifier<Object?>(null);
+  final _saying = ValueNotifier<SaidLetters?>(null);
   AudioPlayer? _player;
   FlutterTts? _voice;
   bool _canSay = false;
@@ -96,6 +109,9 @@ class AppUnitSound implements UnitSound {
   ValueListenable<Object?> get playing => _playing;
 
   @override
+  ValueListenable<SaidLetters?> get saying => _saying;
+
+  @override
   bool get canSay => _canSay;
 
   /// Finds out whether the phone has a German voice (in the background,
@@ -109,10 +125,19 @@ class AppUnitSound implements UnitSound {
       // A little slower than its usual pace, for a learner.
       await voice.setSpeechRate(0.42);
       await voice.awaitSpeakCompletion(true);
+      voice.setProgressHandler(_onWord);
       _canSay = true;
     } catch (e) {
       debugPrint('UnitSound: no German voice on this phone: $e');
     }
+  }
+
+  /// The phone's voice comes to a word. (Android before 8 only tells that the
+  /// whole text has begun: that is no word.)
+  void _onWord(String text, int from, int to, String word) {
+    if (_playing.value != text || from < 0 || to > text.length) return;
+    final one = !text.substring(from, to).trim().contains(' ');
+    _saying.value = one && to > from ? (from: from, to: to) : null;
   }
 
   /// Ends the sound in progress (its future says false); the next turn.
@@ -127,6 +152,7 @@ class AppUnitSound implements UnitSound {
     final done = _done;
     _done = null;
     if (done != null && !done.isCompleted) done.complete(false);
+    _saying.value = null;
     _playing.value = null;
     return ++_turn;
   }
@@ -213,13 +239,13 @@ class AppUnitSound implements UnitSound {
       await voice.speak(text);
     } catch (e) {
       debugPrint('UnitSound: saying "$text" failed: $e');
-      if (turn == _turn) _playing.value = null;
+      if (turn == _turn) _saying.value = _playing.value = null;
       return false;
     }
     // (With awaitSpeakCompletion, speak returns once it was said, or
     // stopped: a stop moved the turn on.)
     final said = turn == _turn;
-    if (said) _playing.value = null;
+    if (said) _saying.value = _playing.value = null;
     return said;
   }
 

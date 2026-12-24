@@ -1,7 +1,9 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../../../grammar/scene.dart' show LineEnd;
 import '../../../theme/app_tokens.dart';
 import '../../../theme/theme_context.dart';
 import '../../speech_bubble.dart';
@@ -31,11 +33,10 @@ class StageColors {
       onMark: scheme.onPrimaryContainer,
       line: scheme.primary,
       articles: {
-        for (final a in const ['der', 'die', 'das'])
-          a: (tutor.ofArticle(a).fill, tutor.ofArticle(a).ink),
+        for (final a in const ['der', 'die', 'das']) a: tutor.ofArticle(a),
       },
       paper: SpeechBubble.fillFor(scheme),
-      shadows: _lifted(dark: scheme.brightness == Brightness.dark),
+      shadows: lifted(scheme),
     );
   }
 
@@ -44,21 +45,25 @@ class StageColors {
   /// Under a word in the air: the paper's own kind, deeper.
   final List<BoxShadow> shadows;
 
-  static List<BoxShadow> _lifted({required bool dark}) => [
-    BoxShadow(
-      color: Colors.black.withValues(alpha: dark ? 0.5 : 0.14),
-      blurRadius: 22,
-      offset: const Offset(0, 9),
-    ),
-    BoxShadow(
-      color: Colors.black.withValues(alpha: dark ? 0.3 : 0.07),
-      blurRadius: 5,
-      offset: const Offset(0, 2),
-    ),
-  ];
+  /// Under whatever is lifted, in the air or in the hand: [strength] of it.
+  static List<BoxShadow> lifted(ColorScheme scheme, [double strength = 1]) {
+    final dark = scheme.brightness == Brightness.dark;
+    return [
+      BoxShadow(
+        color: Colors.black.withValues(alpha: (dark ? 0.5 : 0.14) * strength),
+        blurRadius: 22,
+        offset: const Offset(0, 9),
+      ),
+      BoxShadow(
+        color: Colors.black.withValues(alpha: (dark ? 0.3 : 0.07) * strength),
+        blurRadius: 5,
+        offset: const Offset(0, 2),
+      ),
+    ];
+  }
 
-  /// Each article's fill and ink.
-  final Map<String, (Color, Color)> articles;
+  /// Each article's fill, its ink, and the tone its lines have.
+  final Map<String, ({Color fill, Color ink, Color edge})> articles;
 
   /// The same with the words in [ink].
   StageColors withInk(Color ink) => StageColors(
@@ -71,8 +76,9 @@ class StageColors {
     shadows: shadows,
   );
 
-  Color fillOf(String? article) => articles[article]?.$1 ?? mark;
-  Color inkOf(String? article) => articles[article]?.$2 ?? onMark;
+  Color fillOf(String? article) => articles[article]?.fill ?? mark;
+  Color inkOf(String? article) => articles[article]?.ink ?? onMark;
+  Color edgeOf(String? article) => articles[article]?.edge ?? line;
 
   @override
   bool operator ==(Object other) =>
@@ -113,23 +119,25 @@ class StagePainter extends CustomPainter {
 
   /// A mark reaches this far past its letters on each side.
   static const reach = 2.0;
+
+  /// How thick a line is.
   static const stroke = 1.6;
 
   @override
   void paint(Canvas canvas, Size size) {
     // (On the paper, not on the words: they stay as clear as they are.)
     for (final flight in pose.flying) {
-      _shadow(canvas, flight.tile, flight.solid);
+      paintShadow(canvas, flight.tile, colors, strength: flight.solid);
     }
     for (final mark in pose.marks) {
-      _mark(canvas, mark);
+      paintMark(canvas, mark, colors);
     }
     for (final line in pose.lines) {
       paintLine(canvas, line, colors.line);
     }
     if (words) {
       for (final run in pose.letters) {
-        _letters(canvas, run);
+        paintLetters(canvas, run, measure, colors);
       }
     }
     for (final t in pose.tags) {
@@ -143,22 +151,39 @@ class StagePainter extends CustomPainter {
       text.paint(canvas, t.at - Offset(text.width / 2, 0));
     }
     for (final flight in pose.flying) {
-      _tile(canvas, flight.tile, flight.solid);
-      // (Letters roll on the tile, never past it.)
-      canvas
-        ..save()
-        ..clipRect(flight.tile);
-      for (final mark in flight.marks) {
-        _mark(canvas, mark);
-      }
-      for (final run in flight.letters) {
-        _letters(canvas, run);
-      }
-      canvas.restore();
+      paintFlight(canvas, flight, measure, colors);
     }
   }
 
-  void _mark(Canvas canvas, PosedMark m) {
+  /// Words in the air, on their tile.
+  static void paintFlight(
+    Canvas canvas,
+    PosedFlight flight,
+    StageMeasure measure,
+    StageColors colors,
+  ) {
+    paintTile(canvas, flight.tile, colors, solid: flight.solid);
+    // (Letters roll on the tile, never past it.)
+    canvas
+      ..save()
+      ..clipRect(flight.tile);
+    for (final mark in flight.marks) {
+      paintMark(canvas, mark, colors);
+    }
+    for (final run in flight.letters) {
+      paintLetters(canvas, run, measure, colors);
+    }
+    canvas.restore();
+  }
+
+  /// A soft mark, [reach] past its letters on each side.
+  static void paintMark(
+    Canvas canvas,
+    PosedMark m,
+    StageColors colors, {
+    double reach = reach,
+    double radius = 6,
+  }) {
     if (m.strength <= 0) return;
     final fill = Color.lerp(
       colors.fillOf(m.before ?? m.article),
@@ -173,13 +198,18 @@ class StagePainter extends CustomPainter {
           m.rect.right + reach,
           m.rect.bottom,
         ),
-        const Radius.circular(6),
+        Radius.circular(radius),
       ),
       Paint()..color = fill.withValues(alpha: fill.a * m.strength),
     );
   }
 
-  void _letters(Canvas canvas, PosedLetters run) {
+  static void paintLetters(
+    Canvas canvas,
+    PosedLetters run,
+    StageMeasure measure,
+    StageColors colors,
+  ) {
     if (run.opacity <= 0) return;
     final ink = Color.lerp(
       colors.ink,
@@ -197,21 +227,38 @@ class StagePainter extends CustomPainter {
         .paint(canvas, run.at);
   }
 
-  static RRect _boxOf(Rect tile) =>
-      RRect.fromRectAndRadius(tile, const Radius.circular(9));
+  /// The corners of the tile a word flies on.
+  static const tileRadius = 9.0;
 
-  void _shadow(Canvas canvas, Rect tile, double solid) {
-    for (final s in colors.shadows) {
+  static void paintShadow(
+    Canvas canvas,
+    Rect tile,
+    StageColors colors, {
+    double strength = 1,
+    double radius = tileRadius,
+    List<BoxShadow>? shadows,
+  }) {
+    if (strength <= 0) return;
+    for (final s in shadows ?? colors.shadows) {
       canvas.drawRRect(
-        _boxOf(tile).shift(s.offset),
-        s.toPaint()..color = s.color.withValues(alpha: s.color.a * solid),
+        RRect.fromRectAndRadius(tile, Radius.circular(radius)).shift(s.offset),
+        s.toPaint()..color = s.color.withValues(alpha: s.color.a * strength),
       );
     }
   }
 
-  /// The small piece of paper a word flies on.
-  void _tile(Canvas canvas, Rect tile, double solid) {
-    final box = _boxOf(tile);
+  /// The small piece of paper a word flies on, [solid] of it; its thin [edge]
+  /// (how much of the accent it has).
+  static void paintTile(
+    Canvas canvas,
+    Rect tile,
+    StageColors colors, {
+    double solid = 1,
+    double radius = tileRadius,
+    double edge = 0.45,
+  }) {
+    if (solid <= 0) return;
+    final box = RRect.fromRectAndRadius(tile, Radius.circular(radius));
     canvas
       ..drawRRect(
         box,
@@ -222,38 +269,50 @@ class StagePainter extends CustomPainter {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = Hairline.state
-          ..color = colors.line.withValues(alpha: 0.45 * solid),
+          ..color = colors.line.withValues(alpha: edge * solid),
       );
   }
 
+  /// How much of the accent a line has.
+  static const lineInk = 0.85;
+
   /// A line as far as it is drawn, a little light at its tip on the way.
-  static void paintLine(Canvas canvas, PosedLine line, Color color) {
+  static void paintLine(
+    Canvas canvas,
+    PosedLine line,
+    Color color, {
+    double width = stroke,
+    double point = 2.6,
+  }) {
     if (line.opacity <= 0 || line.drawn <= 0) return;
     final paint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
+      ..strokeWidth = width
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
-      ..color = color.withValues(alpha: 0.85 * line.opacity);
+      ..color = color.withValues(alpha: lineInk * line.opacity);
+    final metrics = line.path.computeMetrics().toList();
     if (line.drawn >= 1) {
       canvas.drawPath(line.path, paint);
-      if (line.points) _point(canvas, line, paint.color, 1);
+      _end(canvas, line.end, metrics.last, paint, point, 1);
       return;
     }
-    final metrics = line.path.computeMetrics().toList();
     final total = metrics.fold(0.0, (sum, m) => sum + m.length);
     var left = total * line.drawn;
     Offset? tip;
-    for (final ui.PathMetric m in metrics) {
+    for (final ui.PathMetric m in line.back ? metrics.reversed : metrics) {
       if (left <= 0) break;
       final part = left < m.length ? left : m.length;
-      canvas.drawPath(m.extractPath(0, part), paint);
-      tip = m.getTangentForOffset(part)?.position;
+      final from = line.back ? m.length - part : 0.0;
+      canvas.drawPath(m.extractPath(from, from + part), paint);
+      tip = m.getTangentForOffset(line.back ? from : part)?.position;
       left -= m.length;
     }
     if (tip == null) return;
-    if (line.points && line.drawn > 0.9) {
-      _point(canvas, line, paint.color, (line.drawn - 0.9) / 0.1);
+    // (What it ends in comes last, also where the line began there.)
+    if (line.drawn > 0.9) {
+      final size = (line.drawn - 0.9) / 0.1;
+      _end(canvas, line.end, metrics.last, paint, point, size);
     }
     // (Brightest half way: it comes up as it leaves, and is gone as it
     // arrives.)
@@ -267,13 +326,43 @@ class StagePainter extends CustomPainter {
     );
   }
 
-  /// The small point a link ends in.
-  static void _point(Canvas canvas, PosedLine line, Color color, double size) {
-    final last = line.path.computeMetrics().last;
-    final end = last.getTangentForOffset(last.length)?.position;
-    if (end != null) {
-      canvas.drawCircle(end, 2.6 * size, Paint()..color = color);
+  /// What a line ends in: a small point ([radius]), an open arrow head along
+  /// the way it comes, or nothing. [size]: how far it has come in.
+  static void _end(
+    Canvas canvas,
+    LineEnd end,
+    ui.PathMetric line,
+    Paint paint,
+    double radius,
+    double size,
+  ) {
+    final at = line.getTangentForOffset(line.length)?.position;
+    if (end == LineEnd.none || at == null) return;
+    if (end == LineEnd.point) {
+      canvas.drawCircle(at, radius * size, Paint()..color = paint.color);
+      return;
     }
+    // (Along its last stretch: at the very end a curve says little.)
+    final before = line
+        .getTangentForOffset(math.max(0, line.length - 3))!
+        .position;
+    final way = (at - before) / (at - before).distance * size;
+    final side = Offset(-way.dy, way.dx);
+    canvas.drawPath(
+      Path()
+        ..moveTo((at - way * 6.5 + side * 5).dx, (at - way * 6.5 + side * 5).dy)
+        ..lineTo(at.dx, at.dy)
+        ..lineTo(
+          (at - way * 6.5 - side * 5).dx,
+          (at - way * 6.5 - side * 5).dy,
+        ),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = paint.strokeWidth
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..color = paint.color,
+    );
   }
 
   @override

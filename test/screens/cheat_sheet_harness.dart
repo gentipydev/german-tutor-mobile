@@ -76,6 +76,21 @@ class FakeSession extends LiveTutorSession {
   @override
   Stream<LiveWord> get words => _taught.stream;
 
+  /// What the page told the backend of a feature's own, in order.
+  final told = <(String, Map<String, Object?>)>[];
+
+  final _theirs = StreamController<LiveOwn>.broadcast();
+  @override
+  Stream<LiveOwn> get own => _theirs.stream;
+
+  @override
+  void sendOwn(String type, [Map<String, Object?> data = const {}]) =>
+      told.add((type, data));
+
+  /// The backend tells the page something of a feature's own.
+  void tellsUs(String type, Map<String, dynamic> data) =>
+      _theirs.add(LiveOwn(type, data));
+
   /// A word the backend found in the call.
   void teach(LiveWord word) => _taught.add(word);
 

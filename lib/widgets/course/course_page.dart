@@ -23,6 +23,7 @@ class CoursePageFrame extends StatefulWidget {
     required this.child,
     required this.onClose,
     this.middle,
+    this.leading,
     this.onBack,
     this.fromCard = false,
     this.toEdge = false,
@@ -34,6 +35,10 @@ class CoursePageFrame extends StatefulWidget {
   /// The page leaves (called once).
   final VoidCallback onClose;
   final Widget? middle;
+
+  /// What stands at the left of that row, beside × (a page's heading); the
+  /// row is as high as it needs.
+  final Widget? leading;
 
   /// Back inside the page; true if something closed.
   final bool Function()? onBack;
@@ -92,7 +97,22 @@ class _CoursePageFrameState extends State<CoursePageFrame>
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
+  Widget build(BuildContext context) {
+    final closeButton = Semantics(
+      button: true,
+      attributedLabel: german(widget.closeLabel),
+      onTap: _close,
+      excludeSemantics: true,
+      child: IconButton(
+        onPressed: _close,
+        color: context.colors.onSurfaceVariant,
+        icon: const Icon(Icons.close_rounded),
+      ),
+    );
+    return _frame(context, closeButton);
+  }
+
+  Widget _frame(BuildContext context, Widget closeButton) => PopScope(
     canPop: false,
     onPopInvokedWithResult: (didPop, _) {
       if (!didPop) _back();
@@ -109,32 +129,38 @@ class _CoursePageFrameState extends State<CoursePageFrame>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    SizedBox(
-                      height: OrbSize.minTapTarget,
-                      child: Stack(
-                        children: [
-                          if (widget.middle case final middle?)
-                            Center(child: middle),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: Padding(
+                    if (widget.leading case final leading?)
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minHeight: OrbSize.minTapTarget,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(child: leading),
+                            Padding(
                               padding: const EdgeInsets.only(right: Space.sm),
-                              child: Semantics(
-                                button: true,
-                                attributedLabel: german(widget.closeLabel),
-                                onTap: _close,
-                                excludeSemantics: true,
-                                child: IconButton(
-                                  onPressed: _close,
-                                  color: context.colors.onSurfaceVariant,
-                                  icon: const Icon(Icons.close_rounded),
-                                ),
+                              child: closeButton,
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      SizedBox(
+                        height: OrbSize.minTapTarget,
+                        child: Stack(
+                          children: [
+                            if (widget.middle case final middle?)
+                              Center(child: middle),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: Padding(
+                                padding: const EdgeInsets.only(right: Space.sm),
+                                child: closeButton,
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
                     const SizedBox(height: Space.sm),
                     Expanded(
                       child: SafeArea(

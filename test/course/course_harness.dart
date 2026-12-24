@@ -6,14 +6,23 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/course/station.dart';
+import 'package:german_tutor_mobile/grammar/rule_ask.dart';
 import 'package:german_tutor_mobile/grammar/rule_task.dart';
+import 'package:german_tutor_mobile/grammar/word_parts.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/screens/topics_screen.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/topics/topic_store.dart';
+import 'package:german_tutor_mobile/review/review_scheduler.dart' show Recall;
 import 'package:german_tutor_mobile/widgets/continue_button.dart';
+import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart';
+import 'package:german_tutor_mobile/widgets/grammar/deciding_word_view.dart';
+import 'package:german_tutor_mobile/widgets/grammar/loose_word_view.dart';
+import 'package:german_tutor_mobile/widgets/grammar/place_play_view.dart';
+import 'package:german_tutor_mobile/widgets/grammar/rule_ask_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/sort_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/task_views.dart';
+import 'package:german_tutor_mobile/widgets/grammar/word_parts_view.dart';
 import 'package:german_tutor_mobile/widgets/progress_dot.dart';
 import 'package:german_tutor_mobile/widgets/topics/finish_view.dart';
 import 'package:german_tutor_mobile/widgets/topics/single_step.dart';
@@ -271,39 +280,65 @@ Future<void> _reach(WidgetTester tester, Finder finder) async {
 }
 
 /// A grammar card's round, from its first exercise to "Geübt", every one
-/// right (or, those of [wrong], not); the exercises, as they came.
+/// right (or, those of [wrong], not); the exercises, as they came: of one
+/// asked in a new way (Warum?, Satzbahn, Wortbau) the exercise it was made of.
 Future<List<TopicStep>> playRound(
   WidgetTester tester, {
   Set<int> wrong = const {},
-}) async => (await playAsks(tester, wrong: wrong)).cast<TopicStep>();
+}) async => [
+  for (final asked in await playAsks(tester, wrong: wrong))
+    switch (asked) {
+      final RuleAsk ask => ask.step!,
+      _ => asked as TopicStep,
+    },
+];
 
 /// The same for a round that also asks for something to write or to say: each
-/// exercise's step, or its [RuleTask].
+/// exercise's step, or its [RuleTask]; of one asked in a new way its [RuleAsk],
+/// which says how.
 Future<List<Object>> playAsks(
   WidgetTester tester, {
   Set<int> wrong = const {},
 }) async {
-  // (The one that comes is over the one that leaves.)
-  Object? shown() => switch (tester
+  // (The one that goes folds into its dot over the one that comes.)
+  Object? shown() => tester
       .widgetList(
         find.byWidgetPredicate(
-          (w) => w is SingleStepView || w is WriteTaskView || w is SayTaskView,
+          (w) =>
+              w is RuleAskView ||
+              w is SingleStepView ||
+              w is WriteTaskView ||
+              w is SayTaskView,
         ),
       )
-      .lastOrNull) {
-    SingleStepView(:final step) => step,
-    WriteTaskView(:final task) || SayTaskView(:final task) => task,
-    _ => null,
-  };
+      .map(
+        (w) => switch (w) {
+          RuleAskView(:final ask, :final cues) when cues.active =>
+            ask.way != AskWay.usual ? ask : ask.task ?? ask.step,
+          SingleStepView(:final step, :final cues) when cues.active => step,
+          WriteTaskView(:final task, :final cues) ||
+          SayTaskView(:final task, :final cues) when cues.active => task,
+          _ => null,
+        },
+      )
+      .nonNulls
+      .lastOrNull;
   final asked = <Object>[];
   await frames(tester, 1200);
+  // (Wohin oder wo? has its picture to play with first: nothing is asked there.)
+  if (find.byType(PlacePlayView).evaluate().isNotEmpty) {
+    await _tap(tester, find.text('Weiter'));
+    await frames(tester, 1200);
+  }
   while (shown() != null) {
     final now = shown()!;
     expect(asked, isNot(contains(same(now))), reason: 'each once');
     final bad = wrong.contains(asked.length);
-    await (now is TopicStep
-        ? answer(tester, now, wrong: bad)
-        : answerTask(tester, now as RuleTask, wrong: bad));
+    await switch (now) {
+      final TopicStep step => answer(tester, step, wrong: bad),
+      final RuleAsk ask => answerSo(tester, ask, wrong: bad),
+      _ => answerTask(tester, now as RuleTask, wrong: bad),
+    };
     asked.add(now);
     // On by itself after a right answer, or by "Weiter".
     for (var t = 0; t < 9000 && identical(shown(), now); t += 300) {
@@ -315,6 +350,101 @@ Future<List<Object>> playAsks(
     await frames(tester, 1200);
   }
   return asked;
+}
+
+/// Answers [ask], which is put in one of the new ways, on the page that shows
+/// it now: a line to the word that decides (wrong: to another), the loose word
+/// into its place (wrong: into one that is certainly wrong), the word built out
+/// of its parts (wrong: a part that doesn't belong tried first). Where nothing
+/// wrong is certain: "Weiß nicht".
+Future<void> answerSo(
+  WidgetTester tester,
+  RuleAsk ask, {
+  bool wrong = false,
+}) async {
+  Finder inPage<T extends Widget>(Finder what, bool Function(T) shown) =>
+      find.descendant(
+        of: find.byWidgetPredicate((w) => w is T && shown(w)),
+        matching: what,
+      );
+  Future<void> unsure() async {
+    await _tap(tester, find.text(PageFoot.unsure));
+    await frames(tester, 900);
+  }
+
+  switch (ask) {
+    case RuleAsk(way: AskWay.why, :final why?):
+      final words = why.sentence.split(' ').length;
+      final pick = wrong
+          ? [
+              for (var i = 0; i < words; i++)
+                if (!why.right.contains(i) && !why.lit.contains(i)) i,
+            ].first
+          : why.by;
+      final word = inPage<DecidingWordView>(
+        find.byKey(ValueKey('word-$pick')),
+        (view) => view.cues.active,
+      );
+      await tester.ensureVisible(word);
+      await tester.pump();
+      await tester.tapAt(tester.getCenter(word));
+      // (A wrong one goes back first, and the right line draws itself.)
+      await frames(tester, wrong ? 2400 : 900);
+    case RuleAsk(way: AskWay.rail, :final loose?):
+      bool active(LooseWordView view) => view.cues.active;
+      final place = wrong
+          ? loose.places.indexWhere((p) => p.counts == Recall.notYet)
+          : loose.at - loose.from;
+      if (place < 0) return unsure();
+      // (The sentence it was before stands there first.)
+      await until(
+        tester,
+        inPage<LooseWordView>(find.byKey(const ValueKey('loose')), active),
+      );
+      await _tap(
+        tester,
+        inPage<LooseWordView>(find.byKey(const ValueKey('loose')), active),
+      );
+      await frames(tester, 900);
+      await _tap(
+        tester,
+        inPage<LooseWordView>(
+          find.byKey(ValueKey('dock-${loose.from + place}')),
+          active,
+        ),
+      );
+      await frames(tester, wrong ? 2400 : 900);
+    case RuleAsk(way: AskWay.parts, :final parts?):
+      final view = tester
+          .widgetList<WordPartsView>(find.byType(WordPartsView))
+          .firstWhere((view) => view.cues.active);
+      final shuffled = [...parts.tiles]..shuffle(math.Random(view.seed));
+      Future<void> put(PartTile tile, PartPlace to) async {
+        await _tap(
+          tester,
+          find.descendant(
+            of: find.byWidget(view),
+            matching: find.byKey(ValueKey('tile-${shuffled.indexOf(tile)}')),
+          ),
+        );
+        await frames(tester, 300);
+        final place = find.byKey(ValueKey('place-${to.name}')).hitTestable();
+        if (place.evaluate().isNotEmpty) await tester.tap(place.first);
+        await frames(tester, 900);
+      }
+
+      if (wrong) {
+        final trap = parts.tiles.where((t) => t.trap != null).firstOrNull;
+        if (trap == null) return unsure();
+        await put(trap, trap.trap!);
+      }
+      for (final tile in parts.tiles) {
+        if (tile.home case final home?) await put(tile, home);
+      }
+      await frames(tester, 1200);
+    default:
+      fail('not asked in a new way: $ask');
+  }
 }
 
 /// Something wrong to write for [task]: a form it knows, else its words in
@@ -413,7 +543,8 @@ Future<void> answer(
         await _tap(tester, cardOf(tile));
         await frames(tester, 300);
       }
-      await frames(tester, 1000);
+      await _tap(tester, pruefen());
+      await frames(tester, 900);
     case MatchStep(:final pairs):
       for (final (i, p) in pairs.indexed) {
         await _tap(tester, replyOf(p.de));
@@ -445,7 +576,8 @@ Future<void> answer(
         await _tap(tester, cardOf(tile));
         await frames(tester, 300);
       }
-      await frames(tester, 1000);
+      await _tap(tester, pruefen());
+      await frames(tester, 900);
     // (Grammatik, since phase 4: only with its card on the phone. Its
     // exercises are a round drawn for the learner since 2026-12-21: what is
     // shown is what is answered.)
@@ -475,6 +607,16 @@ Future<void> answer(
     case ChangeStep(:final tap, :final from):
       final id = wrong ? from.words.firstWhere((w) => w.id != tap).id : tap;
       await _tap(tester, find.byKey(ValueKey('change-$id')));
+      await frames(tester, 900);
+    // (Wohin oder wo?, 2026-12-23: a picture to pick, or a word.)
+    case PlaceStep(:final answer, :final gap, :final picture):
+      final pick = wrong ? answer.other : answer;
+      await _tap(
+        tester,
+        picture
+            ? find.byKey(ValueKey('place-${pick.name}'))
+            : cardOf(gap.pillOf(pick)),
+      );
       await frames(tester, 900);
     case ArgueStep(:final sides, :final points):
       String de(String id) => points.firstWhere((p) => p.id == id).de;

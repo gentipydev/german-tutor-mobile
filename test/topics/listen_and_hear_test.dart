@@ -312,6 +312,8 @@ void main() {
         await tester.tap(cardOf(tile));
         await frames(tester, 300);
       }
+      expect(answers, isEmpty);
+      await tester.tap(pruefen());
       await frames(tester, 1000);
       expect(answers, [true]);
     });

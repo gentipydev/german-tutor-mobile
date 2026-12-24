@@ -117,6 +117,22 @@ class Determiner {
     'euer': 'ihr',
   };
 
+  /// How it is written at [place]: "kein" before a der-word in the accusative is
+  /// "keinen".
+  String at(Place place) {
+    final (stem, endings) = switch (base) {
+      'der' => ('', _definite),
+      'dieser' ||
+      'jeder' ||
+      'welcher' => (base.substring(0, base.length - 2), _strong),
+      _ => (base, _mixed),
+    };
+    final ending = endings.entries
+        .firstWhere((e) => e.value.contains((place.kase, place.gender)))
+        .key;
+    return base == 'euer' && ending.isNotEmpty ? 'eur$ending' : '$stem$ending';
+  }
+
   static Determiner? parse(String word) {
     final w = word.toLowerCase();
     Set<Place> places(List<(Case, Gender)> all) => {
@@ -332,6 +348,41 @@ abstract final class Nouns {
     if (_small.hasMatch(noun)) return Gender.das;
     // Languages: "Französisch".
     return noun == 'Deutsch' || noun.endsWith('isch') ? Gender.das : null;
+  }
+
+  /// The nouns with two plurals: "Worte" and "Wörter".
+  static const _twoPlurals = {
+    'Album', 'Balkon', 'Ballon', 'Band', 'Bank', 'Bau', 'Block', 'Bogen', //
+    'Cent', 'Denkmal', 'Ding', 'Dollar', 'Dorn', 'Euro', 'General', 'Globus',
+    'Joghurt', 'Junge', 'Karton', 'Kasten', 'Kerl', 'Kiefer', 'Komma', 'Konto',
+    'Kragen', 'Kumpel', 'Laden', 'Land', 'Leiter', 'Lift', 'Mädel', 'Magen',
+    'Mann', 'Mutter', 'Onkel', 'Park', 'Pizza', 'Post', 'Schal', 'Scheck',
+    'Schild', 'See', 'Steuer', 'Stock', 'Strauß', 'Streik', 'Test', 'Thema',
+    'Tor', 'Tuch', 'Tunnel', 'Wagen', 'Wort', 'Zeh',
+  };
+
+  /// Words of their own that a wrong ending makes of a noun.
+  static const _ownWords = {
+    'Abends', 'Anfänger', 'Anrufer', 'Arbeiter', 'Ausländer', 'Bader', //
+    'Ballen', 'Banker', 'Besucher', 'Buchen', 'Busen', 'Drucker', 'Eisen',
+    'Empfänger', 'Fallen', 'Färben', 'Fischer', 'Fleischer', 'Glaser',
+    'Gründer', 'Hüter', 'Kämpfer', 'Käufer', 'Läufer', 'Mittags', 'Morgens',
+    'Musiker', 'Nachts', 'Parker', 'Planen', 'Planer', 'Posten', 'Poster',
+    'Raten', 'Raucher', 'Reisen', 'Rinden', 'Rocker', 'Schalen', 'Schiffer',
+    'Schläger', 'Schnitten', 'Schranken', 'Spieler', 'Städter', 'Stifter',
+    'Stürmer', 'Tags', 'Tänzer', 'Tester', 'Texter', 'Töpfer', 'Toren',
+    'Traumen', 'Träumer', 'Urlauber', 'Versucher', 'Vogeln', 'Vögeln',
+    'Winden', 'Zahler', 'Zählen', 'Zähler',
+  };
+
+  /// Whether [form], made of [noun] with a wrong ending, is certain to be no
+  /// plural: neither its second one, nor that of another word ("Buchen" are
+  /// beeches).
+  static bool isNoPlural(String form, String noun) {
+    bool ends(String word, String on) =>
+        word == on || word.endsWith(on.toLowerCase());
+    return !_twoPlurals.any((other) => ends(noun, other)) &&
+        !_ownWords.any((other) => ends(form, other));
   }
 }
 
@@ -566,7 +617,8 @@ abstract final class Verbs {
     }
     return switch (ending) {
       'e' => of({Person.ich}),
-      'st' || 'est' => of({Person.du}),
+      // (Nobody's, where the vowel changes: "sprechst".)
+      'st' || 'est' => other == null ? of({Person.du}) : null,
       't' || 'et' => of({
         if (other == null && hissing) Person.du,
         if (other == null) Person.er,
@@ -575,6 +627,66 @@ abstract final class Verbs {
       _ => null,
     };
   }
+
+  /// The forms of [verb] in [tense] that are certain, with whom each goes: all of
+  /// a verb that follows no ending; of another, in the present, the one that is
+  /// its infinitive, and with ich.
+  static Iterable<({String form, Set<Person> persons})> formsOf(
+    String verb,
+    Tense tense,
+  ) sync* {
+    final own = [
+      for (final MapEntry(key: form, value: of) in _known.entries)
+        if (of.verb == verb && of.tense == tense)
+          (form: form, persons: of.persons),
+    ];
+    if (own.isNotEmpty) {
+      yield* own;
+    } else if (tense == Tense.present && verb.endsWith('en')) {
+      final v = plain(verb);
+      yield (form: v, persons: _wir);
+      yield (form: v.substring(0, v.length - 1), persons: const {Person.ich});
+    }
+  }
+
+  /// How one asks of du, ihr and Sie with [verb]: "sprich", "sprecht",
+  /// "sprechen"; null for one that has forms of its own.
+  static ({String du, String ihr, String sie})? requestOf(String verb) {
+    final v = plain(verb.toLowerCase());
+    if (_known.values.any((of) => of.verb == v) || !v.endsWith('en')) {
+      return null;
+    }
+    final stem = v.substring(0, v.length - 2), changed = _changedStem(v);
+    // ("arbeite", "arbeitet": the ending needs its e.)
+    final soft = RegExp(r'([td]|[^aeiouäöülrh][mn])$').hasMatch(stem);
+    return (
+      // ("sprechen: sprich"; but "fahren: fahr".)
+      du:
+          changed != null &&
+              RegExp('i[^aeiou]*\$|ie[^aeiou]*\$').hasMatch(changed)
+          ? changed
+          : soft
+          ? '${stem}e'
+          : stem,
+      ihr: soft ? '${stem}et' : '${stem}t',
+      sie: v,
+    );
+  }
+
+  /// The vowel that makes a past of [verb] where the present has its ä: "du
+  /// schläfst", "du schliefst". Null: its past has other letters, too.
+  static String? pastVowel(String verb) {
+    for (final prefix in _staying) {
+      if (!verb.startsWith(prefix)) continue;
+      if (_past[verb.substring(prefix.length)] case final vowel?) return vowel;
+    }
+    return null;
+  }
+
+  static const _past = {
+    'blasen': 'ie', 'braten': 'ie', 'fangen': 'i', 'halten': 'ie', //
+    'raten': 'ie', 'schlafen': 'ie',
+  };
 
   /// Whether the vowel of [verb] changes with du and er.
   static bool changes(String verb) =>

@@ -151,11 +151,18 @@ void main() {
     await frames(tester, 400);
     expect(lookOf(tester, 'gern'), CardLook.offered);
     for (final tile in ['hätte', 'gern']) {
+      expect(pruefen(), findsNothing);
       await tester.tap(cardOf(tile));
       await tester.pump();
       await frames(tester, 300);
     }
-    await frames(tester, 900);
+    // Nothing is judged by itself.
+    await frames(tester, 5000);
+    expect(lookOf(tester, 'gern'), CardLook.chosen);
+    expect(cardOf(null), findsNothing);
+    await tester.tap(pruefen());
+    await tester.pump();
+    await frames(tester, 400);
     for (final tile in ['Ich', 'hätte', 'gern']) {
       expect(lookOf(tester, tile), CardLook.right, reason: tile);
     }
@@ -172,6 +179,7 @@ void main() {
       await tester.pump();
       await frames(tester, 300);
     }
+    await tester.tap(pruefen());
     await frames(tester, 1300);
     for (final tile in ['Ich', 'hätte', 'gern']) {
       expect(lookOf(tester, tile), CardLook.reveal, reason: tile);
@@ -187,37 +195,14 @@ void main() {
   testWidgets('with reduce motion nothing travels: the word is in its slot '
       'at once', (tester) async {
     final done = await open(tester, gap, reduceMotion: true);
-    // In from the first frame.
-    for (final w in ['hätte', 'hat', 'hätten']) {
-      expect(
-        tester
-            .widget<AnimatedPositioned>(
-              find
-                  .ancestor(
-                    of: cardOf(w),
-                    matching: find.byType(AnimatedPositioned),
-                  )
-                  .first,
-            )
-            .duration,
-        Duration.zero,
-      );
-    }
     final before = rectOf(tester, 'hätte');
     await tester.tap(cardOf('hätte'));
     await tester.pump();
-    final positioned = tester.widget<AnimatedPositioned>(
-      find
-          .ancestor(
-            of: cardOf('hätte'),
-            matching: find.byType(AnimatedPositioned),
-          )
-          .first,
-    );
-    expect(positioned.duration, Duration.zero);
-    await tester.pump();
-    expect(rectOf(tester, 'hätte').top, lessThan(before.top - 40));
-    await frames(tester, 1700);
+    final there = rectOf(tester, 'hätte');
+    expect(there.top, lessThan(before.top - 40));
+    await frames(tester, 300);
+    expect(rectOf(tester, 'hätte'), there);
+    await frames(tester, 1400);
     expect(done, [true]);
   });
 

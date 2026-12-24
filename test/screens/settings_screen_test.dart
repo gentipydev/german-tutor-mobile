@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/data/api_client.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
+import 'package:german_tutor_mobile/licenses.dart';
 import 'package:german_tutor_mobile/screens/settings_screen.dart';
 import 'package:german_tutor_mobile/settings/learner_settings.dart';
 import 'package:german_tutor_mobile/settings/settings_store.dart';
@@ -291,6 +292,11 @@ Future<void> _tapRow(WidgetTester tester, String label) =>
 
 /// [label]'s row opened, if it isn't, with its choices in.
 Future<void> _openRow(WidgetTester tester, String label) async {
+  // (Too far above, the list has let go of it: down again from the top.)
+  if (_row(label).evaluate().isEmpty) {
+    tester.state<ScrollableState>(_list).position.jumpTo(0);
+    await tester.pump();
+  }
   await _scrollTo(tester, _row(label));
   if (_rowOf(tester, label).open) return;
   await _tapRow(tester, label);
@@ -1546,6 +1552,43 @@ void main() {
       expect(page.backend.patches, hasLength(1));
       await tester.pump(const Duration(seconds: 4));
     });
+  });
+
+  testWidgets('"Lizenzen" opens Flutter\'s licence page, with those of the '
+      'drawings', (tester) async {
+    LicenseRegistry.reset();
+    addTearDown(LicenseRegistry.reset);
+    addLicenses();
+    final handle = tester.ensureSemantics();
+    await _open(tester, backend: _Backend(level: 'A1'));
+    await _settle(tester);
+    await _scrollTo(tester, find.text(SettingsScreen.licenses));
+    expect(find.text(SettingsScreen.licensesEn), findsOneWidget);
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Lizenzen, Licences')),
+      isSemantics(isButton: true, hasTapAction: true),
+    );
+    handle.dispose();
+    await tester.tap(find.text(SettingsScreen.licenses));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(LicensePage), findsOneWidget);
+    expect(find.text('Sprechi'), findsWidgets);
+    expect(find.text('Lucide'), findsOneWidget);
+    await tester.tap(find.text('Feather'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('The MIT License (MIT)'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('without help "Lizenzen" has no English', (tester) async {
+    await _open(tester, backend: _Backend(level: 'B1'));
+    await _settle(tester);
+    await _scrollTo(tester, find.text(SettingsScreen.licenses));
+    expect(find.text(SettingsScreen.licensesEn), findsNothing);
+    await tester.pump(const Duration(seconds: 4));
   });
 
   group('fits', () {

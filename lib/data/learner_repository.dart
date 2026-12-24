@@ -175,6 +175,24 @@ class LearnerRepository {
     }
   }
 
+  static const nextCallPath = '/v1/me/next-call';
+
+  /// The call [user] agreed on in the conversation that has just ended; null
+  /// if there is none, or the backend can't say. Never throws.
+  Future<KeptCall?> nextCall(String user) async {
+    try {
+      final answer = await _data.api.get(
+        nextCallPath,
+        timeout: timeout,
+        guard: () => _data.currentUser() == user,
+      );
+      return keptCallOf(answer.json);
+    } catch (e) {
+      debugPrint('LearnerRepository: next call not read: $e');
+      return null;
+    }
+  }
+
   /// [user]'s profile as the phone has it, once the database is theirs.
   Future<Map<String, dynamic>?> kept(String user) async {
     await _ready(user);

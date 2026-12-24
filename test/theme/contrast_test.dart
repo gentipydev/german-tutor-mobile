@@ -4,8 +4,13 @@ import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/theme/tutor_colors.dart';
 import 'package:german_tutor_mobile/theme/app_tokens.dart';
 import 'package:german_tutor_mobile/widgets/answer_chip.dart';
+import 'package:german_tutor_mobile/widgets/grammar/showcase/press_change.dart';
+import 'package:german_tutor_mobile/widgets/grammar/showcase/rule_picture.dart';
+import 'package:german_tutor_mobile/widgets/grammar/showcase/showcase_painters.dart';
+import 'package:german_tutor_mobile/widgets/grammar/stage/stage_painter.dart';
 import 'package:german_tutor_mobile/widgets/placement/answer_card.dart';
 import 'package:german_tutor_mobile/widgets/orb_waves.dart';
+import 'package:german_tutor_mobile/widgets/speech_bubble.dart';
 import 'package:german_tutor_mobile/widgets/tutor_orb.dart';
 
 double contrast(Color a, Color b) {
@@ -102,6 +107,93 @@ void main() {
         test('$name >= 4.5', () {
           expect(contrast(pair.$1, pair.$2), greaterThanOrEqualTo(4.5));
         });
+      });
+
+      // The page of a rule (2026-12-23): on its paper, where the light behind
+      // the picture is strongest, for the accent's and each article's.
+      final paper = SpeechBubble.fillFor(s);
+      Color on(Color back, Color ink, double alpha) =>
+          Color.alphaBlend(ink.withValues(alpha: alpha), back);
+      for (final article in const [null, 'der', 'die', 'das']) {
+        final light = article == null ? 'its light' : 'the light of $article';
+        final lit = Color.alphaBlend(ShowcaseInk.light(s, t, article), paper);
+        for (final (name, ink, least) in [
+          ('the sentence', s.onSurface, 4.5),
+          ('the reason, a tag', s.primary, 4.5),
+          ('"EN", the reason in English', s.onSurfaceVariant, 4.5),
+          // (No rule with a line of time has an article on its keys:
+          // showcase_test.dart.)
+          if (article == null)
+            (
+              'the day that isn\'t meant',
+              on(lit, s.primary, RulePicturePainter.paleName),
+              4.5,
+            ),
+          (
+            'a word that steps back',
+            on(lit, s.onSurface, 1 - PressChange.stepBack),
+            3.0,
+          ),
+          (
+            'a pale line of the picture',
+            on(lit, s.primary, RulePicturePainter.pale),
+            3.0,
+          ),
+          (
+            'the line from word to word',
+            on(lit, s.primary, StagePainter.lineInk),
+            3.0,
+          ),
+          ('the edge of a tile', on(lit, s.primary, ShowcaseInk.edge), 3.0),
+        ]) {
+          test('a rule: $name / $light >= $least', () {
+            expect(contrast(ink, lit), greaterThanOrEqualTo(least));
+          });
+        }
+      }
+      // Its keys: the paper's; the one that is shown, the soft accent's.
+      for (final (key, back, ink) in [
+        ('a key', paper, s.onSurface),
+        ('the key shown', s.primaryContainer, s.onPrimaryContainer),
+      ]) {
+        test('a rule: the letters that light in $key >= 4.5', () {
+          expect(
+            contrast(ink, on(back, s.primary, ShowcaseInk.lit)),
+            greaterThanOrEqualTo(4.5),
+          );
+        });
+        for (final a in const ['der', 'die', 'das']) {
+          test('a rule: the line under $a on $key >= 3.0', () {
+            expect(
+              contrast(t.ofArticle(a).edge, back),
+              greaterThanOrEqualTo(3.0),
+            );
+          });
+        }
+      }
+      test('a rule: the small label of a key >= 4.5', () {
+        expect(contrast(s.onSurfaceVariant, paper), greaterThanOrEqualTo(4.5));
+      });
+      for (final (under, back) in [
+        ('its paper', paper),
+        ('ambientWashTop', t.ambientWashTop),
+        ('ambientWashBottom', t.ambientWashBottom),
+      ]) {
+        test('a rule: the edge of a key / $under >= 3.0', () {
+          for (final alpha in [ShowcaseInk.edge, ShowcaseInk.seenEdge]) {
+            expect(
+              contrast(on(back, s.primary, alpha), back),
+              greaterThanOrEqualTo(3.0),
+            );
+          }
+        });
+        test('a rule: "Üben" as an outline, "Regel lesen" / $under >= 4.5', () {
+          expect(contrast(s.primary, back), greaterThanOrEqualTo(4.5));
+          expect(contrast(s.onSurfaceVariant, back), greaterThanOrEqualTo(4.5));
+        });
+      }
+      test('a rule: "Üben" filled >= 4.5', () {
+        expect(contrast(paper, s.primary), greaterThanOrEqualTo(4.5));
       });
 
       // UI boundaries (input borders, outlined buttons) need 3:1.

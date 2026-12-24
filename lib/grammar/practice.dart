@@ -2,7 +2,8 @@
 /// ([PracticeItem], from the set `grammar.v2`), what the learner has done of
 /// them ([PracticeMarks]), and how a round of six is drawn ([PracticeRound]):
 /// at their own level, kinds mixed, what they missed first, then what they
-/// haven't met.
+/// haven't met. Never the same sentence twice, and one whole table and one
+/// picture at most (2026-12-23).
 ///
 /// Pure, and the same for the same seed.
 library;
@@ -14,6 +15,7 @@ import 'package:flutter/foundation.dart';
 import '../pieces/pieces.dart';
 import '../review/review_scheduler.dart' show Recall;
 import '../topics/topic_models.dart';
+import 'round_line.dart';
 
 /// One exercise of a card's practice.
 class PracticeItem {
@@ -58,6 +60,24 @@ class PracticeItem {
 
   /// Whether it is a whole table to fill, not one sentence.
   bool get table => const {'grammar.sort', 'grammar.endings'}.contains(kind);
+
+  /// Whether it has pictures (Wohin oder wo?).
+  bool get picture => kind == 'grammar.place';
+
+  /// What a round has only one of: a whole table, a picture. Null: any number.
+  String? get once => table
+      ? 'table'
+      : picture
+      ? 'picture'
+      : null;
+
+  /// The sentence it is about, as it is right (a table: what its columns are
+  /// called): a round never asks about the same one twice. Null: its data is
+  /// incomplete.
+  late final String? sentence = switch (step) {
+    final step? => RoundLine.sentenceOf(step),
+    null => null,
+  };
 
   /// What it asks for, where that is one word: a round doesn't ask for the
   /// same one twice.
@@ -279,12 +299,21 @@ abstract final class PracticeRound {
       return !missed(i) && (at == null || at < met.length - rest);
     }
 
-    bool take(bool Function(PracticeItem) of) {
+    // Never the same sentence twice; and one table and one picture at most,
+    // unless there is nothing else ([crowded]).
+    bool fits(PracticeItem item, {bool crowded = false}) =>
+        item.step != null &&
+        !chosen.any((c) => c.sentence == item.sentence) &&
+        (crowded ||
+            item.once == null ||
+            !chosen.any((c) => c.once == item.once));
+
+    bool take(bool Function(PracticeItem) of, {bool crowded = false}) {
       final answers = {for (final c in chosen) ?c.answer};
       PracticeItem? best;
       var bestAt = double.infinity;
       for (final item in left) {
-        if (!of(item) || item.step == null) continue;
+        if (!of(item) || !fits(item, crowded: crowded)) continue;
         // (The same answer twice only when there is nothing else.)
         final at = turn(item) + (answers.contains(item.answer) ? 1000.0 : 0.0);
         if (at < bestAt) {
@@ -299,9 +328,9 @@ abstract final class PracticeRound {
     }
 
     // What was missed comes back.
-    final again = left.where(missed).toList();
-    for (final item in again.take(missedAtMost)) {
-      if (item.step == null) continue;
+    for (final item in left.where(missed).toList()) {
+      if (chosen.length >= missedAtMost) break;
+      if (!fits(item)) continue;
       left.remove(item);
       chosen.add(item);
     }
@@ -324,14 +353,10 @@ abstract final class PracticeRound {
 
     // The rest short ones, or whatever there is.
     while (chosen.length < size) {
-      final tables = {
-        for (final c in chosen)
-          if (c.table) c.kind,
-      };
       if (gaps && take((i) => _short.contains(i.kind) && fresh(i))) continue;
-      if (take((i) => !tables.contains(i.kind) && fresh(i))) continue;
-      if (take((i) => !tables.contains(i.kind))) continue;
-      if (!take((_) => true)) break;
+      if (take(fresh)) continue;
+      if (take((_) => true)) continue;
+      if (!take((_) => true, crowded: true)) break;
     }
     return _mixed(chosen, random);
   }

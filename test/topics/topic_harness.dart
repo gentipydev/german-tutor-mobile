@@ -74,6 +74,10 @@ Finder endMark() => find.byKey(ProgressDots.endKey);
 /// step shows more than one).
 Finder weiter() => find.byType(ContinueButton).hitTestable().first;
 
+/// "Prüfen", there once every place of a sentence to build is taken: nothing of
+/// it is judged before (2026-12-23).
+Finder pruefen() => find.text(PageFoot.checks).hitTestable();
+
 /// The haptics asked for, by type ("HapticFeedbackType.lightImpact").
 List<String> recordHaptics(WidgetTester tester) {
   final haptics = <String>[];

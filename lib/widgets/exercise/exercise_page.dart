@@ -3,10 +3,13 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../course/read_aloud.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../notebook/notebook_parts.dart';
 import 'exercise_metrics.dart';
+import 'page_turn.dart';
+import 'said_sentence.dart';
 
 /// The room an exercise has for its paper and its answers: between the task and
 /// the foot; where that is too little, the task scrolls away with the paper and
@@ -56,10 +59,14 @@ class PageZones {
 
   /// [paper] and [answers]: how tall they are; [answered]: the paper once it is
   /// answered, if it grows then; [reason]: the most that can come to stand
-  /// under it. [stay]: the answers are still there then (a sort's columns).
+  /// under it, and [told]: before that, with the answers still there (why a part
+  /// of a word is wrong). [stay]: they are still there then (a sort's columns).
   /// [coming]: they aren't there yet, so there is more to see of the paper.
   /// [whole]: they are about what stands on the paper, so all of it must be in
-  /// sight with them; if need be it takes the task's place.
+  /// sight with them; if need be it takes the task's place, and so does the
+  /// reason once they are gone. [over]: a word that is lifted goes this far
+  /// past the paper's upper edge; that room gives way where the page would have
+  /// to scroll only for it. [middle]: how far down the paper's own middle is.
   /// [keyboard]: how far the keyboard is up (0–1): the paper comes down to it,
   /// with the [reason] under it, if there is one; [spare]: what it will still
   /// take of the room.
@@ -68,40 +75,54 @@ class PageZones {
     required double paper,
     double? answered,
     double reason = 0,
+    double told = 0,
     double answers = 0,
     bool stay = false,
     bool coming = false,
     bool whole = false,
+    double over = 0,
+    double middle = third,
     double keyboard = 0,
     double spare = 0,
   }) {
     const last = ExerciseMetrics.last, between = ExerciseMetrics.between;
     final lead = room.lead;
-    final said =
+    final all =
         lead +
         (answered ?? paper) +
         (reason == 0 ? 0 : ExerciseMetrics.under + reason);
+    final open = paper + (told == 0 ? 0 : ExerciseMetrics.under + told);
     final taken = answers == 0 ? 0.0 : between + answers + last;
     final crowded = room.height - taken < math.min(lead + paper, _least);
     final height = crowded && room.last && answers > 0
-        ? math.max(lead + paper + taken, said + (stay ? taken : 0))
+        ? over + math.max(lead + paper + taken, all + (stay ? taken : 0))
         : room.height;
     final answersTop = answers == 0
         ? height
         : math.max(0.0, height - last - answers);
     final openEnd = math.max(0.0, height - taken);
     final answeredEnd = stay ? openEnd : math.max(0.0, height - Space.sm);
+    final highest =
+        lead +
+        [
+          over,
+          // (What is left with it open, and then; where there is nothing left
+          // it scrolls anyway.)
+          for (final free in [openEnd - lead - open, answeredEnd - all])
+            if (free >= 0) free,
+        ].reduce(math.min);
+    final said = all + highest - lead;
     final top = math.max(
-      lead,
+      highest,
       [
-        lead + (height - lead) / 3 - paper / 2,
-        openEnd - paper,
-        answeredEnd - (said - lead),
+        lead + (height - lead) * middle - paper / 2,
+        openEnd - open,
+        answeredEnd - (said - highest),
       ].reduce(math.min),
     );
     final low = math.max(
-      lead,
-      openEnd - ExerciseMetrics.overKeys - (said - lead),
+      highest,
+      openEnd - ExerciseMetrics.overKeys - (said - highest),
     );
     return PageZones._(
       room: Size(room.width, height),
@@ -119,14 +140,19 @@ class PageZones {
       ),
       openEnd: coming ? math.max(0.0, height - Space.sm) : openEnd,
       answeredEnd: answeredEnd,
-      scrolls: lead + paper > openEnd + 0.5 || said > answeredEnd + 0.5,
+      scrolls: highest + open > openEnd + 0.5 || said > answeredEnd + 0.5,
       crowded:
           crowded ||
           whole &&
-              lead + paper + math.max(taken, ExerciseMetrics.overKeys) >
-                  room.height - spare,
+              (lead + open + math.max(taken, ExerciseMetrics.overKeys) >
+                      room.height - spare ||
+                  all > answeredEnd),
     );
   }
+
+  /// Where a paper has its middle; and one that is itself what the learner
+  /// touches, just above the page's.
+  static const third = 1 / 3, inReach = 0.47;
 
   /// The least that must show of the paper over the answers.
   static const _least = 96.0;
@@ -155,6 +181,13 @@ class PageZones {
 /// reason; the answers, where the thumb is; and the foot, one place for one
 /// button. The page owns these zones ([PageZones]), a view only fills them.
 /// What moves from one zone to another ([over]) lies above them all.
+///
+/// Once it is answered, a small speaker in the paper's corner says the finished
+/// sentence ([said]), where the phone has a German voice.
+///
+/// In a round ([PageTurn]) it comes up from where its answers are, and once it
+/// is done its paper folds into its dot. There the sentence is also read out by
+/// itself, if the learner wants that ([ReadAloud]).
 class ExercisePage extends StatefulWidget {
   const ExercisePage({
     super.key,
@@ -165,10 +198,16 @@ class ExercisePage extends StatefulWidget {
     required this.answered,
     required this.paper,
     required this.foot,
+    this.forms,
     this.reason,
+    this.tells = false,
     this.drop = 0,
     this.over,
     this.scroll,
+    this.carrying = false,
+    this.onStay,
+    this.keepsBelow = false,
+    this.said,
   });
 
   /// What to do, and its English for A0 and A1.
@@ -184,9 +223,15 @@ class ExercisePage extends StatefulWidget {
 
   final Widget Function(BuildContext context, PageZones zones) paper;
 
-  /// What stands under the paper, on the sentence's left edge; [drop]: this
-  /// much lower (a wrong word stands there first).
+  /// Right under the paper and as wide as it: the forms of the word that is
+  /// asked for (`FormStrip`).
+  final Widget? forms;
+
+  /// What stands under the paper, on the sentence's left edge, once it is
+  /// answered; [tells]: before that, too. [drop]: this much lower (a wrong word
+  /// stands there first).
   final Widget? reason;
+  final bool tells;
   final double drop;
 
   /// The answers, and all that travels between the zones, from the room's top
@@ -198,46 +243,137 @@ class ExercisePage extends StatefulWidget {
   /// Where the window is scrolled to, for what travels with the paper.
   final ScrollController? scroll;
 
+  /// Something is in the learner's hand, which may take it anywhere.
+  final bool carrying;
+
+  /// A finger came down on the answered paper, or on what stands under it.
+  final VoidCallback? onStay;
+
+  /// What it is about is in the answers' zone in the end, not on the paper: a
+  /// sort's columns. In a round that folds into the page's dot.
+  final bool keepsBelow;
+
+  /// What can be heard of it; null: nothing. The paper has kept the room for
+  /// its speaker ([SentenceSpeaker.roomOn]).
+  final SaidSentence? said;
+
+  /// What is [to] down in the window of [scroll] comes to its top, or as far up
+  /// as it goes.
+  static Future<void> bring(
+    BuildContext context,
+    ScrollController scroll,
+    double to,
+  ) async {
+    if (!scroll.hasClients) return;
+    final at = math.min(to, scroll.position.maxScrollExtent);
+    if ((scroll.offset - at).abs() < 0.5) return;
+    if (context.reduceMotion) return scroll.jumpTo(at);
+    await scroll.animateTo(
+      at,
+      duration: ExerciseTiming.way,
+      curve: AppMotion.settle,
+    );
+  }
+
   @override
   State<ExercisePage> createState() => _ExercisePageState();
 }
 
 class _ExercisePageState extends State<ExercisePage> {
-  /// A page that is longer than its room.
-  final _whole = ScrollController();
+  /// A page that is longer than its room; and what is in it, which stays the
+  /// same as it becomes that (on a phone that is turned).
+  final _whole = ScrollController(), _zoned = GlobalKey();
+
+  /// Whether finished sentences are read out by themselves.
+  final _aloud = ReadAloud.current;
+
+  /// It is about to be read out.
+  Timer? _reads;
+
+  @override
+  void initState() {
+    super.initState();
+    _aloud.addListener(_turned);
+  }
 
   @override
   void didUpdateWidget(ExercisePage old) {
     super.didUpdateWidget(old);
+    if (widget.said case final said?) {
+      if (!said.active) {
+        _hush();
+      } else if (said.stands && !(old.said?.stands ?? false)) {
+        // (First what is to be seen: the rule draws itself in the sentence.)
+        _readOut(context.motion(ExerciseTiming.reads));
+      }
+    }
     if (!widget.answered || old.answered) return;
+    if (widget.scroll case final scroll?
+        when scroll.hasClients && scroll.offset > 0 && !context.reduceMotion) {
+      _from = scroll.offset;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      // What it was about is on the paper, at the page's top; and a task that
-      // goes along with the paper makes room for what comes to stand under it.
-      _bring(_whole, 0);
-      if (_way == _Way.along) _bring(widget.scroll, _lead);
+      // What it was about is on the paper, at the page's top.
+      ExercisePage.bring(context, _whole, 0);
+      _stands();
     });
+  }
+
+  /// How far the paper was scrolled up as it was answered: its window is larger
+  /// now and may hold all of it. It comes down from there, and isn't at its
+  /// place at once.
+  double? _from;
+  final _sheet = GlobalKey();
+
+  /// The paper goes to where it stands once it is answered. (A task that goes
+  /// along with it makes room for what comes under it.)
+  void _stands() {
+    final scroll = widget.scroll;
+    if (scroll == null || !scroll.hasClients) return;
+    final more =
+        _sheet.currentContext!.size!.height - scroll.position.viewportDimension;
+    final to = _way == _Way.along ? _lead : scroll.offset;
+    ExercisePage.bring(
+      context,
+      scroll,
+      math.max(0, math.min(to, more)),
+    ).whenComplete(() {
+      if (mounted && _from != null) setState(() => _from = null);
+    });
+  }
+
+  /// Reading out was turned on or off: that counts for the sentence that stands
+  /// there, too.
+  void _turned() {
+    final said = widget.said;
+    if (said == null || !said.stands || !said.active) return;
+    _aloud.value ? _readOut(Duration.zero) : _hush();
+  }
+
+  void _readOut(Duration after) {
+    // (Only a round's header has the switch for it.)
+    if (!_aloud.value || PageTurn.maybeOf(context) == null) return;
+    _reads?.cancel();
+    _reads = Timer(after, () {
+      final text = widget.said!.text;
+      // (Not from the start again, if the learner had it said meanwhile.)
+      if (!SaidSentence.isSaid(text)) SaidSentence.say(text);
+    });
+  }
+
+  void _hush() {
+    _reads?.cancel();
+    if (widget.said case final said?) SaidSentence.hush(said.text);
   }
 
   /// How tall the task is that stands over the paper in its window.
   double _lead = 0;
 
-  void _bring(ScrollController? scroll, double to) {
-    if (scroll == null || !scroll.hasClients) return;
-    final at = math.min(to, scroll.position.maxScrollExtent);
-    if ((scroll.offset - at).abs() < 0.5) return;
-    if (context.reduceMotion) return scroll.jumpTo(at);
-    unawaited(
-      scroll.animateTo(
-        at,
-        duration: ExerciseTiming.way,
-        curve: AppMotion.settle,
-      ),
-    );
-  }
-
   @override
   void dispose() {
+    _aloud.removeListener(_turned);
+    _hush();
     _whole.dispose();
     super.dispose();
   }
@@ -246,10 +382,27 @@ class _ExercisePageState extends State<ExercisePage> {
   (Size, TextScaler)? _foundFor;
   _Way _way = _Way.whole;
 
+  void _touched(PointerDownEvent event, PageZones zones) {
+    final scroll = widget.scroll;
+    final up = scroll != null && scroll.hasClients ? scroll.offset : 0.0;
+    if (widget.answered && event.localPosition.dy >= zones.paper.top - up) {
+      widget.onStay?.call();
+    }
+  }
+
+  /// How far under its place a round's page begins to come up: where its
+  /// answers are, but not from further than that.
+  static const _leastWay = 96.0, _mostWay = 260.0;
+  static double _wayOf(PageZones zones) =>
+      (zones.answers.top - zones.paper.top).clamp(_leastWay, _mostWay);
+
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
+    // (The foot lies under what is carried over it.)
+    verticalDirection: VerticalDirection.up,
     children: [
+      _inSight(widget.foot, begin: 0.5, end: 1),
       Expanded(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -280,7 +433,10 @@ class _ExercisePageState extends State<ExercisePage> {
                 // (The keyboard is gone and the task has its place again: the
                 // paper is at its window's top.)
                 WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (mounted) _bring(widget.scroll, 0);
+                  if (!mounted) return;
+                  if (widget.scroll case final scroll?) {
+                    ExercisePage.bring(context, scroll, 0);
+                  }
                 });
               }
             }
@@ -288,25 +444,42 @@ class _ExercisePageState extends State<ExercisePage> {
             final its = room(_way);
             _lead = its.lead;
             final zones = widget.zones(context, its);
-            final stack = Stack(
-              // (A page that is too long for its room keeps to it; else the
-              // light that leaves the paper may go where it wants.)
-              clipBehavior: zones.scrolls ? Clip.hardEdge : Clip.none,
-              children: [
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  top: 0,
-                  height: widget.answered ? zones.answeredEnd : zones.openEnd,
-                  child: _window(context, zones, along ? task(_way) : null),
-                ),
-                ...?widget.over?.call(context, zones),
-              ],
+            final turn = PageTurn.maybeOf(context);
+            final stack = Listener(
+              key: _zoned,
+              behavior: HitTestBehavior.translucent,
+              onPointerDown: (event) => _touched(event, zones),
+              child: Stack(
+                // (A page that is too long for its room keeps to it; else the
+                // light that leaves the paper may go where it wants.)
+                clipBehavior: zones.scrolls && !widget.carrying
+                    ? Clip.hardEdge
+                    : Clip.none,
+                children: turn == null
+                    ? _parts(context, zones, along ? task(_way) : null)
+                    : [
+                        Positioned.fill(
+                          child: ComesUp(
+                            turn: turn,
+                            from: _wayOf(zones),
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: _parts(
+                                context,
+                                zones,
+                                along ? task(_way) : null,
+                                turn: turn,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+              ),
             );
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (!along) task(_way),
+                if (!along) _inSight(task(_way), begin: 0.3, end: 0.8),
                 Expanded(
                   child: zones.room.height <= its.height + 0.5
                       ? stack
@@ -327,11 +500,94 @@ class _ExercisePageState extends State<ExercisePage> {
           },
         ),
       ),
-      widget.foot,
     ],
   );
 
-  Widget _window(BuildContext context, PageZones zones, PageTask? task) {
+  Widget _inSight(Widget child, {required double begin, required double end}) =>
+      switch (PageTurn.maybeOf(context)) {
+        final turn? => ComesInSight(
+          turn: turn,
+          begin: begin,
+          end: end,
+          child: child,
+        ),
+        null => child,
+      };
+
+  /// The window with the paper, and over it all that travels.
+  List<Widget> _parts(
+    BuildContext context,
+    PageZones zones,
+    PageTask? task, {
+    PageTurn? turn,
+  }) {
+    final window = _window(context, zones, task, turn);
+    final over = widget.over?.call(context, zones) ?? const <Widget>[];
+    return [
+      Positioned(
+        left: 0,
+        right: 0,
+        top: 0,
+        height: widget.answered ? zones.answeredEnd : zones.openEnd,
+        child: turn == null ? window : ComesInSight(turn: turn, child: window),
+      ),
+      if (turn == null)
+        ...over
+      else
+        Positioned.fill(
+          child: ComesInSight(
+            turn: turn,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                if (widget.keepsBelow)
+                  Positioned.fromRect(
+                    rect: zones.answers,
+                    child: IgnorePointer(
+                      child: SizedBox.expand(key: turn.leaf),
+                    ),
+                  ),
+                ...over,
+              ],
+            ),
+          ),
+        ),
+    ];
+  }
+
+  /// The [paper], and in its corner the speaker, once the sentence stands.
+  Widget _heard(BuildContext context, Widget paper) => switch (widget.said) {
+    SaidSentence(:final text, :final stands) => Stack(
+      fit: StackFit.passthrough,
+      clipBehavior: Clip.none,
+      children: [
+        paper,
+        Positioned(
+          right: SentenceSpeaker.fromRight - OrbSize.minTapTarget / 2,
+          bottom: SentenceSpeaker.fromBottom - OrbSize.minTapTarget / 2,
+          child: IgnorePointer(
+            ignoring: !stands,
+            child: ExcludeSemantics(
+              excluding: !stands,
+              child: AnimatedOpacity(
+                opacity: stands ? 1 : 0,
+                duration: context.motion(ExerciseTiming.words),
+                child: SentenceSpeaker(text, help: widget.help),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+    null => paper,
+  };
+
+  Widget _window(
+    BuildContext context,
+    PageZones zones,
+    PageTask? task,
+    PageTurn? turn,
+  ) {
     final column = SingleChildScrollView(
       controller: widget.scroll,
       physics: zones.scrolls ? null : const NeverScrollableScrollPhysics(),
@@ -340,6 +596,7 @@ class _ExercisePageState extends State<ExercisePage> {
         children: [
           ?task,
           Padding(
+            key: _sheet,
             padding: EdgeInsets.fromLTRB(
               zones.paper.left,
               zones.paper.top,
@@ -349,12 +606,24 @@ class _ExercisePageState extends State<ExercisePage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                RepaintBoundary(child: widget.paper(context, zones)),
-                if (widget.reason case final reason? when widget.answered)
+                RepaintBoundary(
+                  key: widget.keepsBelow ? null : turn?.leaf,
+                  child: _heard(context, widget.paper(context, zones)),
+                ),
+                if (widget.forms case final forms? when widget.answered)
+                  Padding(
+                    padding: const EdgeInsets.only(top: ExerciseMetrics.forms),
+                    child: forms,
+                  ),
+                if (widget.reason case final reason?
+                    when widget.answered || widget.tells)
                   Padding(
                     padding: EdgeInsets.fromLTRB(
                       ExerciseMetrics.inset,
-                      ExerciseMetrics.under + widget.drop,
+                      (widget.forms == null
+                              ? ExerciseMetrics.under
+                              : ExerciseMetrics.forms) +
+                          widget.drop,
                       ExerciseMetrics.inset,
                       Space.sm,
                     ),
@@ -363,6 +632,8 @@ class _ExercisePageState extends State<ExercisePage> {
               ],
             ),
           ),
+          if (_from case final from?)
+            SizedBox(height: zones.answeredEnd + from),
         ],
       ),
     );
@@ -392,65 +663,6 @@ class _ExercisePageState extends State<ExercisePage> {
 /// Where the task stands: over the room, as big as the text is set; smaller
 /// there, where that leaves the answers no room; or on the way with the paper.
 enum _Way { whole, small, along }
-
-/// Something that lies above the paper's window but belongs on the paper: it
-/// goes along as the paper scrolls, and shows only as far as the window does.
-class WithPaper extends StatelessWidget {
-  const WithPaper({
-    super.key,
-    required this.scroll,
-    required this.child,
-    this.from = 0,
-    this.window,
-  });
-
-  /// Null: it isn't on the paper (yet).
-  final ScrollController? scroll;
-
-  /// How far the paper was scrolled where the child was put.
-  final double from;
-
-  /// The window, from the child's top left corner; null: all of it shows.
-  final Rect? window;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final scroll = this.scroll;
-    return ListenableBuilder(
-      listenable: scroll ?? kAlwaysDismissedAnimation,
-      builder: (context, child) {
-        final by = scroll == null || !scroll.hasClients
-            ? 0.0
-            : from - scroll.offset;
-        return Transform.translate(
-          offset: Offset(0, by),
-          child: ClipRect(
-            clipper: switch (window) {
-              final window? => _Window(window.shift(Offset(0, -by))),
-              null => null,
-            },
-            clipBehavior: window == null ? Clip.none : Clip.hardEdge,
-            child: child,
-          ),
-        );
-      },
-      child: child,
-    );
-  }
-}
-
-class _Window extends CustomClipper<Rect> {
-  const _Window(this.rect);
-
-  final Rect rect;
-
-  @override
-  Rect getClip(Size size) => rect;
-
-  @override
-  bool shouldReclip(_Window old) => old.rect != rect;
-}
 
 /// What to do, 18 pt and bold, and under it the English for A0 and A1. [small]:
 /// large text makes it only a little larger, where the answers need the room.

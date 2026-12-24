@@ -6,11 +6,14 @@ import 'package:flutter/services.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../../theme/tutor_colors.dart';
+import '../grammar/stage/stage_painter.dart';
 import '../light.dart';
 import '../placement/answer_card.dart';
 import '../speech_bubble.dart';
 import '../spoken_language.dart';
 import 'exercise_metrics.dart';
+import 'in_hand.dart';
+import 'turning_word.dart';
 
 /// Everything on an exercise's page that can be tapped looks the same: the
 /// paper's fill, and a thin edge in the primary ([CardLook.offered]).
@@ -60,6 +63,9 @@ ExerciseLook exerciseLook(
 /// It fills the box it is given. In the sentence ([inset] over 0) it is drawn
 /// that much lower at its top and bottom edge than its box, which a finger
 /// still finds. Its letters change their size with it ([style], over [move]).
+/// Where it says another word than before, its letters turn into those of the
+/// new one ([TurningWord]). With a [hand] it can be carried as well as tapped,
+/// and is lifted while it is ([held]).
 class AnswerPill extends StatefulWidget {
   const AnswerPill({
     super.key,
@@ -71,8 +77,10 @@ class AnswerPill extends StatefulWidget {
     this.inset = 0,
     this.move = Duration.zero,
     this.ring,
-    this.onPress,
+    this.hand,
+    this.held = false,
     this.english,
+    this.drawn,
   });
 
   final String text;
@@ -87,14 +95,21 @@ class AnswerPill extends StatefulWidget {
   /// The ring of light leaving it once as this runs 0 → 1; null: none.
   final Animation<double>? ring;
 
-  /// Null: it takes no taps.
+  /// Null: it takes no taps, and can't be carried.
   final VoidCallback? onTap;
 
-  /// A finger came down on it (true) or left it (false).
-  final ValueChanged<bool>? onPress;
+  /// It can be carried. (For as long as it is there, or never.)
+  final InFinger? hand;
+
+  /// It is in the learner's hand.
+  final bool held;
 
   /// Its English, small under it.
   final String? english;
+
+  /// What stands on it instead of its letters, in their ink: [text] is what is
+  /// read out then.
+  final Widget Function(Color ink)? drawn;
 
   /// Beside its word: among the answers, and in the sentence; there [snug]
   /// where two would else miss each other's line by a hair.
@@ -115,11 +130,37 @@ class AnswerPill extends StatefulWidget {
 class _AnswerPillState extends State<AnswerPill> {
   bool _down = false;
 
+  /// What it said, while its letters turn into those of its new word.
+  String? _was;
+
+  @override
+  void didUpdateWidget(AnswerPill old) {
+    super.didUpdateWidget(old);
+    if (old.text != widget.text && !context.reduceMotion) _was = old.text;
+  }
+
   void _press(bool down) {
     if (_down == down) return;
     setState(() => _down = down);
-    widget.onPress?.call(down);
     if (down) HapticFeedback.selectionClick();
+  }
+
+  /// What finds the finger: a tap, or the whole of its way.
+  Widget _touched(Widget child) {
+    if (widget.hand case final hand?) {
+      return Grip(hand: hand, onTap: widget.onTap, child: child);
+    }
+    return Listener(
+      onPointerDown: widget.onTap == null ? null : (_) => _press(true),
+      onPointerUp: (_) => _press(false),
+      onPointerCancel: (_) => _press(false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        excludeFromSemantics: true,
+        child: child,
+      ),
+    );
   }
 
   @override
@@ -141,17 +182,28 @@ class _AnswerPillState extends State<AnswerPill> {
         tween: ColorTween(end: look.ink),
         duration: change,
         curve: AppMotion.settle,
-        builder: (context, ink, _) => Text(
-          widget.text,
-          maxLines: 1,
-          softWrap: false,
-          style: TextStyle(
-            color: ink,
-            decoration: struck ? TextDecoration.lineThrough : null,
-            decorationColor: ink,
-            decorationThickness: 1.6,
+        builder: (context, ink, _) => switch (_was) {
+          _ when widget.drawn != null => widget.drawn!(ink!),
+          final was? => TurningWord(
+            key: ValueKey(widget.text),
+            from: was,
+            to: widget.text,
+            style: widget.style,
+            ink: ink!,
+            onTurned: () => setState(() => _was = null),
           ),
-        ),
+          null => Text(
+            widget.text,
+            maxLines: 1,
+            softWrap: false,
+            style: TextStyle(
+              color: ink,
+              decoration: struck ? TextDecoration.lineThrough : null,
+              decorationColor: ink,
+              decorationThickness: 1.6,
+            ),
+          ),
+        },
       ),
     );
     final pill = LayoutBuilder(
@@ -168,39 +220,48 @@ class _AnswerPillState extends State<AnswerPill> {
             progress: widget.ring ?? kAlwaysDismissedAnimation,
             color: context.tutorColors.success,
             radius: radius,
-            child: AnimatedContainer(
-              duration: change,
-              curve: AppMotion.settle,
-              decoration: BoxDecoration(
-                color: look.fill,
-                borderRadius: BorderRadius.circular(radius),
-              ),
-              foregroundDecoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(radius),
-                border: Border.all(color: look.edge, width: Hairline.state),
-              ),
-              // (Its word is as wide as its box says, give or take a hair, and
-              // while both are on their way.)
-              child: Center(
-                child: OverflowBox(
-                  maxWidth: double.infinity,
-                  maxHeight: double.infinity,
-                  child: hint == null
-                      ? words
-                      : Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            words,
-                            Text(
-                              hint,
-                              maxLines: 1,
-                              style: context.text.bodySmall?.copyWith(
-                                height: 1.25,
-                                color: context.colors.onSurfaceVariant,
-                              ),
+            child: _Lifted(
+              held: widget.held,
+              radius: radius,
+              child: AnimatedContainer(
+                duration: change,
+                curve: AppMotion.settle,
+                decoration: BoxDecoration(
+                  color: look.fill,
+                  borderRadius: BorderRadius.circular(radius),
+                ),
+                foregroundDecoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(radius),
+                  border: Border.all(color: look.edge, width: Hairline.state),
+                ),
+                // (Its word is as wide as its box says, give or take a hair, and
+                // while both are on their way.)
+                // Letters roll on the pill, never past it.
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(radius),
+                  clipBehavior: _was == null ? Clip.none : Clip.antiAlias,
+                  child: Center(
+                    child: OverflowBox(
+                      maxWidth: double.infinity,
+                      maxHeight: double.infinity,
+                      child: hint == null
+                          ? words
+                          : Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                words,
+                                Text(
+                                  hint,
+                                  maxLines: 1,
+                                  style: context.text.bodySmall?.copyWith(
+                                    height: 1.25,
+                                    color: context.colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -218,33 +279,54 @@ class _AnswerPillState extends State<AnswerPill> {
       },
       onTap: widget.onTap,
       excludeSemantics: true,
-      child: Listener(
-        onPointerDown: widget.onTap == null ? null : (_) => _press(true),
-        onPointerUp: (_) => _press(false),
-        onPointerCancel: (_) => _press(false),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onTap,
-          excludeFromSemantics: true,
-          child: AnimatedScale(
-            scale: _down
-                ? 0.97
-                : struck
-                ? AnswerPill.struck
-                : 1,
-            duration: struck ? change : context.motion(AppMotion.quick),
-            curve: struck ? AppMotion.settle : Curves.easeOutCubic,
-            child: AnimatedOpacity(
-              opacity: widget.look == CardLook.dimmed ? AnswerPill.dimmed : 1,
-              duration: change,
-              curve: AppMotion.settle,
-              child: pill,
-            ),
+      child: _touched(
+        AnimatedScale(
+          scale: widget.held
+              ? InHand.lift
+              : _down
+              ? 0.97
+              : struck
+              ? AnswerPill.struck
+              : 1,
+          duration: struck ? change : context.motion(AppMotion.quick),
+          curve: struck ? AppMotion.settle : Curves.easeOutCubic,
+          child: AnimatedOpacity(
+            opacity: widget.look == CardLook.dimmed ? AnswerPill.dimmed : 1,
+            duration: change,
+            curve: AppMotion.settle,
+            child: pill,
           ),
         ),
       ),
     );
   }
+}
+
+/// The deeper shadow under a pill in the hand.
+class _Lifted extends StatelessWidget {
+  const _Lifted({
+    required this.held,
+    required this.radius,
+    required this.child,
+  });
+
+  final bool held;
+  final double radius;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(end: held ? 1 : 0),
+    duration: context.motion(AppMotion.quick),
+    builder: (context, up, child) => DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        boxShadow: up == 0 ? null : StageColors.lifted(context.colors, up),
+      ),
+      child: child,
+    ),
+    child: child,
+  );
 }
 
 /// Where the pills stand among the answers, from their zone's top left corner:
@@ -257,7 +339,8 @@ class PillRows {
   /// Their words as large as they can be ([ExerciseMetrics.pillText], but not
   /// larger than [largest]): smaller only where they would be taller than
   /// [most] in all, or one wider than the zone; and two or three, where a
-  /// little smaller they stand in one row.
+  /// little smaller they stand in one row. [least]: so wide each of them is,
+  /// also with a single letter on it.
   factory PillRows.of(
     List<String> texts, {
     required TextTheme text,
@@ -266,6 +349,7 @@ class PillRows {
     required double most,
     List<String?>? english,
     double largest = double.infinity,
+    double least = 0,
   }) {
     late PillRows rows;
     if (texts.length <= 3) {
@@ -278,6 +362,7 @@ class PillRows {
           scaler: scaler,
           width: width,
           english: english,
+          least: least,
         );
         if (rows.pills.every((p) => p.top == 0 && p.left >= -0.5)) return rows;
       }
@@ -294,6 +379,7 @@ class PillRows {
         scaler: scaler,
         width: width,
         english: english,
+        least: least,
       );
       final fits = rows.pills.every((p) => p.left >= -0.5);
       if (fits && rows.height <= most) break;
@@ -307,6 +393,7 @@ class PillRows {
     required TextTheme text,
     required TextScaler scaler,
     required double width,
+    required double least,
     List<String?>? english,
   }) {
     // (The smaller ones stand closer.)
@@ -337,7 +424,11 @@ class PillRows {
       }
       height = math.max(height, high);
       widths.add(
-        (wide + 2 * (tight ? AnswerPill.seated : AnswerPill.padding))
+        math
+            .max(
+              least,
+              wide + 2 * (tight ? AnswerPill.seated : AnswerPill.padding),
+            )
             .ceilToDouble(),
       );
     }

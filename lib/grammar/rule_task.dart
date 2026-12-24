@@ -10,6 +10,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 
 import '../topics/topic_models.dart';
+import 'form_row.dart';
 import 'forms.dart';
 import 'scene.dart';
 import 'why_wrong.dart';
@@ -53,6 +54,7 @@ class RuleTask {
     this.wrong = const [],
     this.en = '',
     this.show,
+    this.ofNoun = false,
   });
 
   final TaskKind kind;
@@ -84,6 +86,9 @@ class RuleTask {
   /// What the rule does in the finished sentence.
   final RuleShow? show;
 
+  /// A noun alone, and its der, die or das is what is missing.
+  final bool ofNoun;
+
   /// Too long to write on a phone: a sentence of more than this many letters.
   static const mostLetters = 44;
 
@@ -98,13 +103,12 @@ class RuleTask {
     if (said == _plain(answer) || said == _plain(full)) {
       return (how: Written.right, why: null);
     }
-    // (As it is spelt: "fuer" is "für" when that is one of the wrong ones.)
-    final known = wrong.where((w) => _plain(w) == said).firstOrNull;
+    final known = _known(typed), chosen = placed(typed);
     if (kind == TaskKind.word) {
       final why = WhyWrong.word(
         rule: rule,
         answer: answer,
-        chosen: known ?? _cased(typed.trim()),
+        chosen: chosen,
         sentence: shown,
         options: [answer, ...wrong],
         show: show,
@@ -114,17 +118,63 @@ class RuleTask {
           ? (how: Written.wrong, why: why)
           : (how: Written.unsure, why: null);
     }
-    final whole = _whole(typed);
     final why = WhyWrong.sentence(
       rule: rule,
       right: full,
-      chosen: known ?? whole,
+      chosen: chosen,
       show: show,
       typed: known == null,
     );
     if (known != null || why != null) return (how: Written.wrong, why: why);
-    return (how: _sameWords(whole) ? Written.other : Written.unsure, why: null);
+    return (
+      how: _sameWords(chosen) ? Written.other : Written.unsure,
+      why: null,
+    );
   }
+
+  /// The one of the wrong answers that [typed] is: "fuer" is "für".
+  String? _known(String typed) {
+    final said = _plain(typed);
+    return wrong.where((w) => _plain(w) == said).firstOrNull;
+  }
+
+  /// [typed] as it stands on the paper: a word in the sentence, spelt as the
+  /// exercise spells it where it knows it; or the whole sentence.
+  String placed(String typed) =>
+      _known(typed) ??
+      (kind == TaskKind.word ? _cased(typed.trim()) : _whole(typed));
+
+  /// The forms of the missing word to show where [word] was [placed] (null:
+  /// "Weiß nicht"); null: none.
+  FormRow? formsOf(String? word, {required String rule}) => switch (kind) {
+    TaskKind.word when ofNoun => FormRow.articles(
+      answer: answer,
+      chosen: word?.toLowerCase(),
+    ),
+    TaskKind.word => FormRow.of(
+      rule: rule,
+      answer: answer,
+      chosen: word,
+      sentence: shown,
+      options: wrong,
+      show: show,
+    ),
+    _ => null,
+  };
+
+  /// Whether [word] is another form of the missing one.
+  bool turns(String word, {required String rule}) =>
+      kind == TaskKind.word &&
+      (ofNoun
+          ? wrong.contains(word.toLowerCase())
+          : FormRow.sameWord(
+              rule: rule,
+              answer: answer,
+              chosen: word,
+              sentence: shown,
+              options: wrong,
+              show: show,
+            ));
 
   /// What helps with a second try at [typed]: the letter the word begins with (one
   /// more than is right already), how the sentence begins, or only to look again.
@@ -225,7 +275,7 @@ class RuleTask {
                   ),
                   wrong: options.sublist(1),
                   en: en,
-                  show: show,
+                  show: show?.under(rule),
                 )
               : null,
         ArticleStep(:final noun, :final article, :final en) => RuleTask(
@@ -239,6 +289,7 @@ class RuleTask {
               if (a != article) a,
           ],
           en: en,
+          ofNoun: true,
         ),
         BuildStep(:final sentence, :final tiles, :final en, :final show) =>
           switch (_together(sentence)) {
@@ -249,7 +300,7 @@ class RuleTask {
               full: StepsV1.filled(sentence, tiles),
               words: tiles,
               en: en,
-              show: show,
+              show: show?.under(rule),
             ),
             null => null,
           },
@@ -262,7 +313,7 @@ class RuleTask {
             answer: to.text,
             full: to.text,
             en: to.en,
-            show: to.show,
+            show: to.show?.under(rule),
           ),
         ChoiceStep(:final options, :final prompt, :final en, :final show)
             when prompt == 'Was ist richtig?' && _near(options) =>
@@ -273,7 +324,7 @@ class RuleTask {
             full: options.first,
             wrong: options.sublist(1),
             en: en,
-            show: show,
+            show: show?.under(rule),
           ),
         _ => null,
       };

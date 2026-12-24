@@ -14,6 +14,7 @@ import '../course/tutor_calls.dart';
 import '../course/say_again.dart' show SayAgainRound;
 import '../course/sprechzeit.dart';
 import '../course/today.dart';
+import '../live/call_help.dart';
 import '../live/call_request.dart';
 import '../live/expression_director.dart';
 import '../live/gpt_live_client.dart' show LiveTutorCall;
@@ -154,6 +155,7 @@ class LiveTutorScreen extends StatefulWidget {
     this.missionSheet,
     this.personalSheet,
     this.onCallRecord,
+    this.onNextCall,
     this.onConversation,
     this.onOpenConversation,
     this.onCallEnded,
@@ -234,6 +236,11 @@ class LiveTutorScreen extends StatefulWidget {
   /// How a call went (`GET /v1/me/calls/{id}`), for the recap card after a
   /// Sprechzeit; null: no recap.
   final Future<CallRecord?> Function(String id)? onCallRecord;
+
+  /// The call agreed on in the conversation that has just ended
+  /// (`GET /v1/me/next-call`), for what was said as the learner hung up; null:
+  /// only what the tutor tells the phone while they talk counts.
+  final Future<KeptCall?> Function()? onNextCall;
 
   /// A conversation as the notebook has it by now, for the recap card after
   /// a free one; null if there is nothing (yet). Null: no such card.
@@ -689,6 +696,10 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// The Spickzettel is open.
   bool _sheet = false;
 
+  /// The help for a learner who is stuck: with it the chip is "Hilfe", and it
+  /// stands on the sheet, above what [_plan] holds.
+  late final _help = CallHelp(_session);
+
   bool get _inviting =>
       !_exiting &&
       (_session.status == LiveStatus.offline ||
@@ -718,6 +729,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     if (widget.calls != null) _session.onTutorCall = _onTutorCall;
     _director.addListener(_onDirector);
     _session.addListener(_onSession);
+    _help.addListener(_onHelp);
     _lifecycle = AppLifecycleListener(
       onHide: _session.leave,
       onResume: _session.back,
@@ -899,6 +911,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     if (_minutes != null) {
       _restTimer = Timer(MinutesMoments.wordsHold, _restWords);
     }
+    if (began && limits?.mode != 'mission') _askForCall();
     if (limits == null && refused == null && _session.endedBy == null) return;
     widget.onCallEnded?.call();
     if (refused != null) {
@@ -1356,7 +1369,34 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       help: widget.help,
     );
     // Its question came: nothing new for the learner.
-    if (event.question != null || !mounted) return;
+    if (event.question != null) return;
+    _sayAgreed(at, set: set, known: known);
+  }
+
+  /// They hung up on it ("Ruf mich morgen um sechs an, tschüss!"): the
+  /// backend knows what was agreed on, and the phone sets it, also when the
+  /// learner has gone on to another page.
+  void _askForCall() {
+    final calls = widget.calls, ask = widget.onNextCall;
+    if (calls == null || ask == null) return;
+    final known = calls.pending(DateTime.now())?.at;
+    unawaited(
+      calls.hungUp(
+        ask,
+        tutor: _tutor.name,
+        help: widget.help,
+        onSet: (call, set) {
+          _sayAgreed(call.at, set: set, known: known);
+          if (mounted) unawaited(_syncCall());
+        },
+      ),
+    );
+  }
+
+  /// The call [at] was agreed on; [known]: the one before it. Not [set]: the
+  /// phone may not notify.
+  void _sayAgreed(DateTime at, {required bool set, DateTime? known}) {
+    if (!mounted) return;
     if (!set) {
       _sayCall(
         MinutesWords.remindOff,
@@ -1928,14 +1968,27 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   }
 
   /// Whether the Spickzettel is offered: a call runs, and it is on for this
-  /// learner with something to hold.
+  /// learner with something to hold, or the call has help ([_help]).
   bool get _sheetOffered =>
-      _session.status == LiveStatus.live && (_plan?.sheet.isNotEmpty ?? false);
+      _session.status == LiveStatus.live &&
+      (_help.offered || (_plan?.sheet.isNotEmpty ?? false));
 
   void _openSheet() {
     if (!_sheetOffered || _sheet) return;
     setState(() => _sheet = true);
+    // (Whoever is stuck has no time for a second tap.)
+    _help.ask();
   }
+
+  void _onHelp() {
+    if (mounted) setState(() {});
+  }
+
+  /// What the sheet holds for a learner without a Spickzettel: the help alone.
+  CheatSheetPlan get _noPlan => CheatSheetPlan(
+    items: const [],
+    english: widget.help ? SheetEnglish.shown : SheetEnglish.never,
+  );
 
   /// Where his face ends on the page (under the circle about it, as his
   /// portrait has it): the Spickzettel never starts above it.
@@ -2369,6 +2422,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     _lifecycle.dispose();
     _session.removeListener(_onSession);
     _director.removeListener(_onDirector);
+    _help.dispose();
     _session.dispose();
     _director.dispose();
     if (widget.presence == null) _nico.dispose();
@@ -2517,6 +2571,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
                         CheatSheetChip(
                           onPressed: _openSheet,
                           help: widget.help,
+                          live: _help.offered,
                         ),
                         const SizedBox(height: Space.xs),
                       ] else if (_freeOffered && !_wordsGone) ...[
@@ -2595,10 +2650,12 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
           else if (_recapFor case final recap? when _recapShows)
             _cardPlace(_recapCard(recap)),
           // The Spickzettel, over the lower half of a running call.
-          if (_plan case final plan? when _sheet && _sheetOffered)
+          if (_sheet && _sheetOffered)
             Positioned.fill(
               child: CheatSheet(
-                plan: plan,
+                plan: _plan ?? _noPlan,
+                live: _help.offered ? _help : null,
+                tutor: _tutor.name,
                 top: _faceEnd(),
                 // The call's own buttons along the top stay within reach.
                 clear:
