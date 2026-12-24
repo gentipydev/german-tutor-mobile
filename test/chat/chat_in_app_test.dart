@@ -112,4 +112,74 @@ void main() {
     expect((consents(server).single! as Map)['given'], isFalse);
     await tester.pump(const Duration(seconds: 3));
   });
+
+  testWidgets('after a no, a message that waits does not go', (tester) async {
+    // (This backend has no answer for a message: it fails.)
+    final server = backend();
+    final app = await openApp(
+      tester,
+      places: mine,
+      backend: server,
+      on: {'chat'},
+      level: 'A2',
+    );
+    int sent() => server.requests
+        .where((r) => r.url.path == '/v1/me/chat/messages')
+        .length;
+    Future<void> close() async {
+      await tester.tap(find.byIcon(Icons.close_rounded).hitTestable().first);
+      await app.settle();
+    }
+
+    await app.fromMenu('Schreiben');
+    await app.settle();
+    await tester.tap(find.text('Einverstanden'));
+    await app.settle();
+    await tester.enterText(find.byType(TextField), 'Hallo Nico!');
+    await tester.pump();
+    await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
+    await app.settle();
+    expect(find.text('Nicht gesendet.'), findsOneWidget);
+    expect(find.text('Nochmal senden'), findsOneWidget);
+    await close();
+    final before = sent();
+    expect(before, greaterThan(0));
+
+    // "Nicht erlaubt" in the settings.
+    await app.fromMenu('Einstellungen');
+    await app.frames(1500);
+    final row = find.text('Nachrichten an OpenAI');
+    await tester.ensureVisible(row);
+    await app.frames(400);
+    await tester.tap(row);
+    await app.frames(800);
+    final no = find.text('Dann kannst du nicht mit deinem Tutor schreiben.');
+    await tester.ensureVisible(no);
+    await app.frames(400);
+    await tester.tap(no);
+    await app.settle();
+    await tester.binding.handlePopRoute();
+    await app.settle();
+
+    // The page again: it is there, and stays there.
+    await app.fromMenu('Schreiben');
+    await app.settle();
+    expect(find.text('Nico antwortet mit KI'), findsOneWidget);
+    expect(find.text('Nicht gesendet.'), findsOneWidget);
+    expect(find.text('Nochmal senden'), findsNothing);
+    expect(find.text('Ändern'), findsNothing);
+    await tester.pump(const Duration(seconds: 10));
+    await app.settle();
+    expect(sent(), before);
+
+    // With a new yes the learner decides.
+    await tester.tap(find.text('Einverstanden'));
+    await app.settle();
+    expect(sent(), before);
+    await tester.tap(find.text('Nochmal senden'));
+    await app.settle();
+    expect(sent(), before + 1);
+    await close();
+    await tester.pump(const Duration(seconds: 6));
+  });
 }

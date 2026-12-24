@@ -46,7 +46,8 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   bool get _help => _host.help;
 
   ChatDesk _newDesk() =>
-      ChatDesk(host: () => widget.host, face: _face)..addListener(_changed);
+      ChatDesk(host: () => widget.host, allowed: () => _allowed, face: _face)
+        ..addListener(_changed);
 
   @override
   void initState() {
@@ -272,25 +273,27 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         help: _help,
         live: true,
       ),
-      Wrap(
-        alignment: WrapAlignment.end,
-        children: [
-          HintButton(
-            text: ChatWords.change.de,
-            hint: _help ? ChatWords.change.en : null,
-            onPressed: () {
-              _putBack(_desk.takeBack());
-              _focus.requestFocus();
-            },
-          ),
-          HintButton(
-            text: ChatWords.again.de,
-            hint: _help ? ChatWords.again.en : null,
-            primary: true,
-            onPressed: _desk.again,
-          ),
-        ],
-      ),
+      // (Without a yes there is no field, and nothing may go.)
+      if (_allowed)
+        Wrap(
+          alignment: WrapAlignment.end,
+          children: [
+            HintButton(
+              text: ChatWords.change.de,
+              hint: _help ? ChatWords.change.en : null,
+              onPressed: () {
+                _putBack(_desk.takeBack());
+                _focus.requestFocus();
+              },
+            ),
+            HintButton(
+              text: ChatWords.again.de,
+              hint: _help ? ChatWords.again.en : null,
+              primary: true,
+              onPressed: _desk.again,
+            ),
+          ],
+        ),
     ],
   );
 

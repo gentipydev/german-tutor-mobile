@@ -15,6 +15,7 @@ void main() {
   late DocStore docs;
   late FakeHost host;
   final desks = <ChatDesk>[];
+  var allowed = true;
 
   Future<void> wait() async {
     for (var i = 0; i < 6; i++) {
@@ -23,6 +24,7 @@ void main() {
   }
 
   setUp(() async {
+    allowed = true;
     backend = ChatBackend();
     (db, docs) = await phone();
     await docs.load();
@@ -47,6 +49,7 @@ void main() {
   Future<ChatDesk> open() async {
     final desk = ChatDesk(
       host: () => host,
+      allowed: () => allowed,
       pauses: const [Duration(milliseconds: 1)],
       busyPause: const Duration(milliseconds: 1),
     );
@@ -215,6 +218,41 @@ void main() {
     expect((second.sending, second.unsent), (Sending.no, null));
     expect(texts(second), ['Hallo!', 'Na!']);
     expect(backend.messages, hasLength(1));
+  });
+
+  test('without a yes nothing goes, whoever asks for it', () async {
+    backend.reachable = false;
+    final first = await open();
+    first.send('Hallo!');
+    await wait();
+    close(first);
+    backend.reachable = true;
+    final before = backend.messages.length;
+    allowed = false;
+    final second = await open();
+    expect((second.sending, second.unsent!.text), (Sending.failed, 'Hallo!'));
+    second
+      ..again()
+      ..send('Und noch etwas!');
+    await wait();
+    expect(backend.messages, hasLength(before));
+    expect(second.unsent!.text, 'Hallo!');
+    // It is there when they say yes again.
+    allowed = true;
+    second.again();
+    await wait();
+    expect(backend.messages, hasLength(before + 1));
+  });
+
+  test('a no while the line is tried again stops it, too', () async {
+    final desk = await open();
+    backend.refusals.addAll([503, 503, 503]);
+    desk.send('Hallo!');
+    await Future<void>.delayed(Duration.zero);
+    allowed = false;
+    await wait();
+    expect(backend.messages, hasLength(lessThanOrEqualTo(1)));
+    expect(desk.sending, Sending.failed);
   });
 
   test('an old one waits for the learner', () async {

@@ -37,6 +37,7 @@ enum ReportReason { wrong, offensive, other }
 class ChatDesk extends ChangeNotifier {
   ChatDesk({
     required this.host,
+    required this.allowed,
     this.face,
     this.pauses = const [Duration(seconds: 1), Duration(seconds: 3)],
     this.busyPause = const Duration(seconds: 3),
@@ -53,6 +54,11 @@ class ChatDesk extends ChangeNotifier {
 
   /// The app around the page, as it is now.
   final PlaceHost Function() host;
+
+  /// Whether the learner's messages may go to OpenAI (`WritingConsent`), asked
+  /// before each one goes, also one that waited: without a yes nothing is
+  /// sent, whoever asks for it.
+  final bool Function() allowed;
   final ChatFace? face;
 
   /// Before each further try of a message the line lost, and while the
@@ -110,7 +116,7 @@ class ChatDesk extends ChangeNotifier {
     if (_arrived(waiting)) {
       _forgetUnsent();
       _tell();
-    } else if (host().now.difference(waiting.at).abs() < _fresh) {
+    } else if (allowed() && host().now.difference(waiting.at).abs() < _fresh) {
       unawaited(_send());
     }
   }
@@ -161,6 +167,7 @@ class ChatDesk extends ChangeNotifier {
   }
 
   void send(String text) {
+    if (!allowed()) return;
     if (sending != Sending.no || dayOver || text.trim().isEmpty) return;
     final h = host();
     final message = unsent = Unsent(
@@ -177,7 +184,7 @@ class ChatDesk extends ChangeNotifier {
 
   /// The same message once more.
   void again() {
-    if (unsent == null || sending == Sending.going) return;
+    if (unsent == null || sending == Sending.going || !allowed()) return;
     face?.sent(unsent!.text);
     unawaited(_send());
   }
@@ -201,6 +208,11 @@ class ChatDesk extends ChangeNotifier {
   Future<void> _send([int tries = 0]) async {
     final message = unsent;
     if (message == null || _gone) return;
+    if (!allowed()) {
+      answer = '';
+      sending = Sending.failed;
+      return _tell();
+    }
     if (tries == 0) answer = '';
     sending = Sending.going;
     _tell();
