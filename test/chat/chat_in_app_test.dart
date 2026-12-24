@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/chat/chat_page.dart';
 import 'package:german_tutor_mobile/chat/chat_place.dart';
+import 'package:german_tutor_mobile/chat/chat_words.dart';
 import 'package:german_tutor_mobile/places/places.dart';
 
 import '../data/fake_backend.dart';
@@ -99,12 +100,12 @@ void main() {
     );
     await app.fromMenu('Einstellungen');
     await app.frames(1500);
-    final row = find.text('Nachrichten an OpenAI');
+    final row = find.text('Geschriebenes an OpenAI');
     await tester.ensureVisible(row);
     await app.frames(400);
     await tester.tap(row);
     await app.frames(800);
-    final no = find.text("Then you can't write with your tutor.");
+    final no = find.text(ChatWords.deniedMeans.en);
     await tester.ensureVisible(no);
     await app.frames(400);
     await tester.tap(no);
@@ -148,12 +149,12 @@ void main() {
     // "Nicht erlaubt" in the settings.
     await app.fromMenu('Einstellungen');
     await app.frames(1500);
-    final row = find.text('Nachrichten an OpenAI');
+    final row = find.text('Geschriebenes an OpenAI');
     await tester.ensureVisible(row);
     await app.frames(400);
     await tester.tap(row);
     await app.frames(800);
-    final no = find.text('Dann kannst du nicht mit deinem Tutor schreiben.');
+    final no = find.text(ChatWords.deniedMeans.de);
     await tester.ensureVisible(no);
     await app.frames(400);
     await tester.tap(no);
