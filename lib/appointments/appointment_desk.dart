@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../course/minutes_reminder.dart';
+import '../course/notice_rule.dart';
 import '../data/api_client.dart';
 import '../places/place.dart';
 import 'appointment.dart';
@@ -293,7 +294,7 @@ class AppointmentDesk extends ChangeNotifier {
     final h = host();
     for (final a in all) {
       if (a.asked) continue;
-      final at = QuestionTime.after(a.overAt);
+      final at = NoticeRule.held(a.overAt);
       if (!at.isAfter(h.now)) continue;
       return alerts.set(
         at: at,

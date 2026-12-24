@@ -1,0 +1,258 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:german_tutor_mobile/course/invitation.dart';
+import 'package:german_tutor_mobile/course/minutes_reminder.dart';
+import 'package:german_tutor_mobile/course/notice_rule.dart';
+import 'package:german_tutor_mobile/course/tutor_calls.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+
+/// At most one notification a day from the whole app, between 8 and 20 o'clock,
+/// and one invitation after a long break.
+void main() {
+  group('the rule', () {
+    // Thursday, ten o'clock.
+    final now = DateTime(2026, 12, 24, 10);
+    DateTime day(int day, [int hour = 18]) => DateTime(2026, 12, day, hour);
+    Map<Notice, DateTime> plan(
+      Map<Notice, DateTime> wishes, {
+      bool shown = false,
+    }) => NoticeRule.plan(wishes, now: now, shown: shown);
+
+    test('each has an id of its own', () {
+      final ids = {for (final notice in Notice.values) notice.id};
+      expect(ids, hasLength(Notice.values.length));
+      expect(Notice.of(1020), Notice.appointment);
+      expect(Notice.of(7), isNull);
+    });
+
+    test('the more important one has the day, the other the next free one', () {
+      expect(
+        plan({
+          Notice.minutesBack: day(28),
+          Notice.appointment: day(28, 11),
+          Notice.agreedCall: day(28, 9),
+          Notice.trialEnds: day(29),
+        }),
+        {
+          Notice.agreedCall: day(28, 9),
+          Notice.appointment: day(29, 11),
+          // (Not on the 29th any more: a day earlier is taken, so later.)
+          Notice.trialEnds: day(30),
+          Notice.minutesBack: day(31),
+        },
+      );
+    });
+
+    test('what has to be known in time comes earlier', () {
+      final both = plan({
+        Notice.agreedCall: day(29),
+        Notice.trialEnds: day(29),
+      });
+      expect(both[Notice.trialEnds], day(28));
+      // Not into the past.
+      final soon = plan({
+        Notice.agreedCall: day(24),
+        Notice.trialEnds: day(24),
+      });
+      expect(soon[Notice.trialEnds], day(25));
+    });
+
+    test('the Sunday page is old on Monday', () {
+      final sunday = day(27);
+      expect(plan({Notice.sunday: sunday, Notice.appointment: sunday}), {
+        Notice.appointment: sunday,
+      });
+      expect(plan({Notice.sunday: sunday}), {Notice.sunday: sunday});
+    });
+
+    test(
+      'between 8 and 20 o\'clock, the agreed call alone at its own time',
+      () {
+        expect(
+          plan({Notice.minutesBack: day(28, 22)}).values.single,
+          day(29, 8),
+        );
+        expect(
+          plan({Notice.minutesBack: day(28, 5)}).values.single,
+          day(28, 8),
+        );
+        expect(
+          plan({Notice.agreedCall: day(28, 22)}).values.single,
+          day(28, 22),
+        );
+      },
+    );
+
+    test('one has come today: the day is taken', () {
+      expect(
+        plan({Notice.appointment: day(24)}, shown: true).values.single,
+        day(25),
+      );
+      // The time the learner chose counts all the same.
+      expect(
+        plan({Notice.agreedCall: day(24)}, shown: true).values.single,
+        day(24),
+      );
+    });
+
+    test('may it come today? asked by the others', () {
+      final planned = {Notice.appointment: day(27)};
+      bool may(Notice n, int d) =>
+          NoticeRule.mayCome(n, day(d), planned, now: now);
+      expect(may(Notice.sunday, 27), isFalse);
+      expect(may(Notice.sunday, 26), isTrue);
+      expect(may(Notice.agreedCall, 27), isTrue);
+    });
+  });
+
+  group('on the phone', () {
+    const channel = MethodChannel('dexterous.com/flutter/local_notifications');
+    final waiting = <int, Map<Object?, Object?>>{};
+    late DateTime noon;
+
+    setUpAll(() {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      AndroidFlutterLocalNotificationsPlugin.registerWith();
+    });
+    setUp(() {
+      waiting.clear();
+      final today = DateTime.now();
+      noon = DateTime(today.year, today.month, today.day + 3, 12);
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            switch (call.method) {
+              case 'zonedSchedule':
+                final args = call.arguments as Map<Object?, Object?>;
+                waiting[args['id']! as int] = args;
+                return null;
+              case 'cancel':
+                waiting.remove((call.arguments as Map)['id']);
+                return null;
+              case 'pendingNotificationRequests':
+                return [
+                  for (final w in waiting.values)
+                    {
+                      for (final key in ['id', 'title', 'body', 'payload'])
+                        key: w[key],
+                    },
+                ];
+            }
+            return true;
+          });
+    });
+
+    DateTime comes(Notice notice) => DateTime.parse(
+      (jsonDecode(waiting[notice.id]!['payload']! as String) as Map)['comes']
+          as String,
+    ).toLocal();
+
+    Future<void> set(Reminders reminders, DateTime at) =>
+        reminders.set(at: at, title: 'Nico', body: 'Wie war der Termin?');
+
+    test('a more important one moves the other, and nothing is lost', () async {
+      await set(PhoneReminders(), noon);
+      expect(comes(Notice.minutesBack), noon);
+      await set(PhoneAppointmentAlerts(), noon);
+      expect(comes(Notice.appointment), noon);
+      expect(
+        comes(Notice.minutesBack),
+        DateTime(noon.year, noon.month, noon.day + 1, 12),
+      );
+      // The appointment is off: the next time one is set, it moves back.
+      await PhoneAppointmentAlerts().cancel();
+      await set(PhoneInvitation(), noon.add(const Duration(days: 20)));
+      expect(comes(Notice.minutesBack), noon);
+      expect(waiting, hasLength(2));
+      expect(
+        (waiting[1018]!['platformSpecifics']! as Map)['channelId'],
+        'minutes_back',
+      );
+    });
+
+    test('two set at once see each other', () async {
+      await Future.wait([
+        set(PhoneReminders(), noon),
+        set(PhoneAppointmentAlerts(), noon),
+      ]);
+      expect(comes(Notice.appointment), noon);
+      expect(comes(Notice.minutesBack), isNot(noon));
+    });
+
+    test('a conversation after the appointment takes its question back, one '
+        'before it does not', () async {
+      final over = noon.subtract(const Duration(hours: 1));
+      await PhoneAppointmentAlerts().set(
+        at: noon,
+        from: over,
+        title: 'Nico',
+        body: 'Wie war der Termin?',
+      );
+      final calls = PhoneCallAlerts();
+      await calls.talkBegins(over.subtract(const Duration(minutes: 1)));
+      expect(waiting, hasLength(1));
+      await calls.talkBegins(over);
+      expect(waiting, isEmpty);
+    });
+
+    test('one from an older app stays as it is', () async {
+      waiting[1018] = {'id': 1018, 'title': 'Nico', 'body': 'x', 'payload': ''};
+      await set(PhoneAppointmentAlerts(), noon);
+      expect(waiting.keys, {1018, 1020});
+    });
+
+    test('one in the past is never set', () async {
+      await set(PhoneAppointmentAlerts(), DateTime(2020));
+      expect(waiting, isEmpty);
+    });
+  }, skip: defaultTargetPlatform != TargetPlatform.android);
+
+  group('the invitation', () {
+    late MemoryReminders phone;
+    var on = true;
+    Invitation invitation({bool help = false}) => Invitation(
+      reminders: phone,
+      on: () => on,
+      tutor: () => 'Emma',
+      help: () => help,
+    );
+    setUp(() {
+      phone = MemoryReminders();
+      on = true;
+    });
+
+    test('comes four weeks after the learner was last here', () async {
+      await invitation().here(DateTime(2026, 3, 10, 17, 30));
+      expect(phone.pending!.at, DateTime(2026, 4, 7, 17, 30));
+      expect(phone.pending!.title, 'Emma');
+      expect(phone.pending!.body, Invitation.text);
+      await invitation(help: true).here(DateTime(2026, 3, 20, 9));
+      expect(phone.pending!.at, DateTime(2026, 4, 17, 9));
+      expect(phone.pending!.body, contains('Five minutes'));
+      expect(phone.asked, 0);
+    });
+
+    test('is set anew with each conversation', () async {
+      final calls = TutorCalls(
+        alerts: MemoryCallAlerts(),
+        marks: MemoryCallMarks(),
+        invitation: invitation(),
+      );
+      await calls.callStarts(DateTime(2026, 3, 10, 17));
+      await Future<void>.value();
+      expect(phone.pending!.at, DateTime(2026, 4, 7, 17));
+    });
+
+    test('switched off, there is none', () async {
+      on = false;
+      await invitation().here(DateTime(2026, 3, 10, 17));
+      expect(phone.pending, isNull);
+    });
+  });
+}

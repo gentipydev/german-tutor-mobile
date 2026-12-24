@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'allowance.dart';
+import 'invitation.dart';
 import 'minutes_reminder.dart';
 
 /// The next call, as the learner and the tutor agreed on it in a
@@ -69,10 +70,13 @@ class MemoryCallMarks implements CallMarks {
 /// The calls the learner agrees on with the tutor: there is one at a time,
 /// and at its time a notification comes, set on the phone itself.
 class TutorCalls {
-  TutorCalls({required this.alerts, required this.marks});
+  TutorCalls({required this.alerts, required this.marks, this.invitation});
 
   final CallAlerts alerts;
   final CallMarks marks;
+
+  /// After a long break; null: none.
+  final Invitation? invitation;
 
   /// A conversation this long before the agreed time is the agreed one (as
   /// the backend counts it).
@@ -140,6 +144,7 @@ class TutorCalls {
   /// isn't needed any more.
   Future<void> callStarts(DateTime now) async {
     unawaited(alerts.talkBegins(now));
+    unawaited(invitation?.here(now));
     final call = marks.agreed;
     if (call == null || now.isBefore(call.at.subtract(early))) return;
     await cancel();

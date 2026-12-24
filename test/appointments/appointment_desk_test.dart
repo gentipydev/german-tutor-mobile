@@ -3,6 +3,7 @@ import 'package:german_tutor_mobile/appointments/appointment.dart';
 import 'package:german_tutor_mobile/appointments/appointment_desk.dart';
 import 'package:german_tutor_mobile/appointments/appointments_place.dart';
 import 'package:german_tutor_mobile/course/minutes_reminder.dart';
+import 'package:german_tutor_mobile/course/notice_rule.dart';
 import 'package:german_tutor_mobile/data/db/app_database.dart';
 import 'package:german_tutor_mobile/data/doc_store.dart';
 import 'package:german_tutor_mobile/data/outbox.dart';
@@ -210,7 +211,7 @@ void main() {
 
     test('comes between 8 and 20 o\'clock', () {
       DateTime after(int day, int hour, [int minute = 0]) =>
-          QuestionTime.after(DateTime(2026, 12, day, hour, minute));
+          NoticeRule.held(DateTime(2026, 12, day, hour, minute));
       expect(after(28, 10, 30), DateTime(2026, 12, 28, 10, 30));
       expect(after(28, 6), DateTime(2026, 12, 28, 8));
       expect(after(28, 19, 59), DateTime(2026, 12, 28, 19, 59));
