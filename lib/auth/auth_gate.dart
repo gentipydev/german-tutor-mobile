@@ -2134,6 +2134,7 @@ class _AuthGateState extends State<AuthGate> {
             },
             personalSheet: course ? () => _deskFor(user).sheetItems : null,
             onCallRecord: _learners.callRecord,
+            onNextCall: _learners.nextCall,
             onConversation: _conversation,
             onOpenConversation: _openNotebook,
             sayAgain: _roundOf,
