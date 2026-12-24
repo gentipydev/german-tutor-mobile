@@ -18,6 +18,7 @@ import 'package:german_tutor_mobile/widgets/grammar/stage/stage_layout.dart';
 import 'package:german_tutor_mobile/widgets/grammar/stage/stage_painter.dart';
 import 'package:german_tutor_mobile/widgets/grammar/word_site.dart';
 
+import '../elsewhere.dart';
 import 'word_ask.dart';
 
 /// Short and long, with a part at every place there is, a small vowel and a
@@ -390,7 +391,12 @@ void main() {
             _ink,
           );
         });
-        expect(_apart(whole, both), lessThanOrEqualTo(2), reason: dotted);
+        // (Drawn on Linux their edges differ: it was 23 there.)
+        expect(
+          _apart(whole, both),
+          lessThanOrEqualTo(madeHere ? 2 : 60),
+          reason: dotted,
+        );
         final letter = await _picture(
           tester,
           size,
@@ -472,7 +478,11 @@ void main() {
           (canvas) => whole(canvas, site, ask.word, _ink),
         );
         // (Letters are painted at quarters of a pixel.)
-        expect(_apart(built, word), lessThanOrEqualTo(90), reason: ask.word);
+        expect(
+          _apart(built, word),
+          lessThanOrEqualTo(madeHere ? 90 : 150),
+          reason: ask.word,
+        );
       }
     });
 

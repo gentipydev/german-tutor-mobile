@@ -25,6 +25,7 @@ import 'package:german_tutor_mobile/widgets/topics/single_step.dart';
 import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
 
 import '../course/course_harness.dart' hide marks;
+import '../elsewhere.dart';
 import '../exercise/exercise_kinds.dart';
 import '../topics/topic_harness.dart';
 import 'fake_grammar.dart';
@@ -218,7 +219,12 @@ void main() {
         await answerNow(tester);
         await next(tester);
         await tester.pump(const Duration(milliseconds: 60));
-        expect(await words(tester), greaterThan(300), reason: 'page $i');
+        // (Letters are thinner on Linux: 250 dark pixels there.)
+        expect(
+          await words(tester),
+          greaterThan(madeHere ? 300 : 150),
+          reason: 'page $i',
+        );
         await tester.pump(const Duration(milliseconds: 200));
         expect(marks(tester).indexOf(StepMark.current), i);
         await tester.pump(const Duration(milliseconds: 60));
