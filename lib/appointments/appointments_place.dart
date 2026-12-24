@@ -15,7 +15,7 @@ class AppointmentsPlace extends Place {
 
   /// The notification that asks how it was (tests: a stand-in); null: the
   /// phone's.
-  final Reminders Function()? alerts;
+  final AppointmentAlerts Function()? alerts;
 
   @override
   String get id => 'appointments';

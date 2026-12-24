@@ -43,7 +43,7 @@ class AppointmentDesk extends ChangeNotifier {
 
   /// The app around the page, as it is now.
   final PlaceHost Function() host;
-  final Reminders alerts;
+  final AppointmentAlerts alerts;
 
   static const mineKey = 'appointments.mine';
   static const placesKey = 'appointments.places';

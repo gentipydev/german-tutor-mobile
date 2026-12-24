@@ -13,7 +13,7 @@ import 'appointments_harness.dart';
 void main() {
   late AppointmentsBackend backend;
   late FakeHost host;
-  late MemoryReminders alerts;
+  late MemoryAppointmentAlerts alerts;
   var closed = 0;
 
   setUp(() {
@@ -24,7 +24,7 @@ void main() {
       now: now,
       level: CefrLevel.a2,
     );
-    alerts = MemoryReminders();
+    alerts = MemoryAppointmentAlerts();
     closed = 0;
   });
 

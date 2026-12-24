@@ -20,7 +20,7 @@ void main() {
   late DocStore docs;
   late Outbox outbox;
   late FakeHost host;
-  late MemoryReminders alerts;
+  late MemoryAppointmentAlerts alerts;
 
   setUp(() async {
     backend = AppointmentsBackend();
@@ -34,7 +34,7 @@ void main() {
       outbox: outbox,
       now: now,
     );
-    alerts = MemoryReminders();
+    alerts = MemoryAppointmentAlerts();
   });
   tearDown(() async {
     await outbox.close();

@@ -1403,10 +1403,17 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
 
   /// The agreed call's notification was tapped: the page clears itself (a
   /// card, the menu), then the conversation starts, as from a tap on the orb.
-  /// Not with one running already, nor without minutes: the page says so.
+  /// The same for a conversation asked for on a page that lay over this one
+  /// ([LiveTutorScreen.request]). Not with one running already, nor without
+  /// minutes: the page says so.
   void _takeTutorCall() {
     widget.onTutorCallTaken?.call();
-    if (!_pagesOffered || _usedUp) return;
+    if (!_pagesOffered) {
+      _requestTaken();
+      return;
+    }
+    _session.request = widget.request;
+    if (_usedUp) return;
     _menuTimer?.cancel();
     _tutorCallTimer?.cancel();
     var waited = 0;
@@ -1421,8 +1428,6 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
         return;
       }
       _letGo();
-      // (Not what was asked for before, and left at the voice question.)
-      _session.request = null;
       _freeNext = true;
       _onOrb();
     }

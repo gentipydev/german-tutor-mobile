@@ -36,7 +36,7 @@ class AppointmentsPage extends StatefulWidget {
   final VoidCallback close;
 
   /// The notification that asks how it was.
-  final Reminders alerts;
+  final AppointmentAlerts alerts;
 
   /// The appointment it opens at. (There is one to come at a time, so the page
   /// shows it anyway.)
@@ -260,7 +260,7 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
   Widget build(BuildContext context) => CoursePageFrame(
     onClose: widget.close,
     onBack: _back,
-    fromCard: true,
+    fromCard: _host.fromCard,
     toEdge: true,
     closeLabel: AppointmentWords.close,
     child: AnimatedSwitcher(

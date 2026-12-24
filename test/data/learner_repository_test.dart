@@ -45,8 +45,9 @@ void main() {
   tearDown(() => db.close());
 
   /// The app on this phone, started (again) on the same database.
-  LearnerApi start({String? zone}) {
+  LearnerApi start({String? zone, Set<String> can = const {}}) {
     final data = memoryAppData(
+      can: can,
       api: backend.api(token: () => session),
       currentUser: () => session,
       database: db,
@@ -101,6 +102,56 @@ void main() {
     final read = await offline.readSettings();
     expect(read[Setting.address], 'sie');
     expect(read.automatic[Setting.pace], 'normal');
+  });
+
+  group('the newer features', () {
+    Uri last() => backend.requests.last.url;
+
+    test('the backend is asked for what this app has, and says what is on; '
+        'the phone knows it offline too', () async {
+      backend.features = {'chat', 'week'};
+      final learners = start(can: {'exam', 'chat'});
+      expect(learners.features, isEmpty);
+      await learners.me();
+      expect(last().queryParameters, {'can': 'chat,exam'});
+      expect(learners.features, {'chat'});
+      backend.reachable = false;
+      final offline = start(can: {'exam', 'chat'});
+      await offline.status();
+      expect(offline.features, {'chat'});
+      // One the phone was told of by another version of the app.
+      final other = start(can: {'exam'});
+      await other.status();
+      expect(other.features, isEmpty);
+    });
+
+    test('switched on, and off again: the next start knows, though nothing '
+        'else has changed', () async {
+      backend.features = {};
+      final learners = start(can: {'chat'});
+      await learners.me();
+      expect(learners.features, isEmpty);
+      backend.features = {'chat'};
+      await learners.me();
+      expect(learners.features, {'chat'});
+      backend.features = {};
+      await learners.me();
+      expect(learners.features, isEmpty);
+    });
+
+    test('an app without any of them asks as it always did', () async {
+      backend.features = {'chat'};
+      final learners = start();
+      await learners.me();
+      expect(last().hasQuery, isFalse);
+      expect(learners.features, isEmpty);
+    });
+
+    test('a backend from before them says nothing: none is on', () async {
+      final learners = start(can: {'chat'});
+      await learners.me();
+      expect(learners.features, isEmpty);
+    });
   });
 
   test(

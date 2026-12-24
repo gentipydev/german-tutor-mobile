@@ -54,17 +54,27 @@ abstract interface class Reminders {
   /// true if it may.
   Future<bool> ask();
 
-  /// Sets the one reminder for [at] (the last one set goes). [from]: a
-  /// conversation from then on makes it needless (an appointment is over).
+  /// Sets the one reminder for [at] (the last one set goes).
+  Future<void> set({
+    required DateTime at,
+    required String title,
+    required String body,
+  });
+
+  /// Takes the reminder back, if one is set.
+  Future<void> cancel();
+}
+
+/// The notification that asks how an appointment was, as a reminder. [from]: a
+/// conversation from then on makes it needless (the appointment is over).
+abstract interface class AppointmentAlerts implements Reminders {
+  @override
   Future<void> set({
     required DateTime at,
     required String title,
     required String body,
     DateTime? from,
   });
-
-  /// Takes the reminder back, if one is set.
-  Future<void> cancel();
 }
 
 /// The notification of the call agreed with the tutor (`TutorCalls`): as a
@@ -256,7 +266,8 @@ class PhoneCallAlerts extends PhoneReminders implements CallAlerts {
 /// The question how an appointment was: one notification, after it is over.
 /// A tap on it begins a conversation, as with the agreed call
 /// ([PhoneCallAlerts.taps]).
-class PhoneAppointmentAlerts extends PhoneReminders {
+class PhoneAppointmentAlerts extends PhoneReminders
+    implements AppointmentAlerts {
   PhoneAppointmentAlerts() : super._(id, _channel);
 
   static const id = 1020;
@@ -293,6 +304,12 @@ class MemoryReminders implements Reminders {
 
   @override
   Future<void> cancel() async => pending = null;
+}
+
+/// [AppointmentAlerts] for tests.
+class MemoryAppointmentAlerts extends MemoryReminders
+    implements AppointmentAlerts {
+  MemoryAppointmentAlerts({super.allowed});
 }
 
 /// [CallAlerts] for tests: a tap is an event on [tapped].

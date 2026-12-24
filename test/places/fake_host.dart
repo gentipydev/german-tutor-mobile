@@ -22,6 +22,7 @@ class FakeHost implements PlaceHost {
     DateTime? now,
     ApiClient? api,
     this.signedIn = true,
+    this.fromCard = false,
     this.docs,
     this.outbox,
     this.recorder,
@@ -44,6 +45,8 @@ class FakeHost implements PlaceHost {
   CefrLevel? level;
   @override
   Tutor tutor;
+  @override
+  bool fromCard;
   @override
   LiveAllowance? allowance;
   @override
