@@ -434,7 +434,7 @@ void main() {
             'explanations_in': 'tr',
             'explanation_amount': 'often',
             'corrections': 'light',
-            'voice_consent': {'given': true, 'version': 2},
+            'voice_consent': {'given': true, 'version': 3},
           },
           topics: ['music', 'gardening'],
           dailyGoal: 25,
@@ -479,6 +479,9 @@ void main() {
       expect(option(SettingsScreen.voiceAllowed).selected, isFalse);
       expect(option(SettingsScreen.voiceDenied).selected, isFalse);
       expect(option(SettingsScreen.voiceAllowed).hint, Tutors.nico.voiceGoesTo);
+      // (A yes said here counts as the card's, so it names the age too.)
+      expect(Tutors.nico.voiceGoesTo, contains('Ab 16 Jahren'));
+      expect(Tutors.nico.voiceGoesToEn, contains('age 16'));
       expect(
         option(SettingsScreen.voiceDenied).hint,
         SettingsScreen.voiceDeniedMeans,
@@ -492,7 +495,7 @@ void main() {
         expect(_value(tester, row), choice);
         expect(page.backend.patches.last, {
           'preferences': {
-            'voice_consent': {'given': given, 'version': 2},
+            'voice_consent': {'given': given, 'version': 3},
           },
         });
       }

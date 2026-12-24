@@ -9,8 +9,9 @@ class VoiceConsent {
 
   /// The wording the app asks with now. When more goes there, or goes to
   /// someone else, the wording changes with this number, and everyone is
-  /// asked again.
-  static const current = 2;
+  /// asked again. (2: Sprechi keeps text, never the voice; 3: from 16 years
+  /// on.)
+  static const current = 3;
 
   final bool given;
 

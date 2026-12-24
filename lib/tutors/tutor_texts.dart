@@ -25,9 +25,9 @@ extension TutorTexts on Tutor {
   String get talkWith => 'Gespräch mit $name';
 
   /// The card before the first conversation: that the tutor is an AI, what
-  /// goes to whom, and what is kept, each German with its English. The
-  /// learner agrees to exactly this: when it changes, `VoiceConsent.current`
-  /// goes up.
+  /// goes to whom, what is kept, and from what age, each German with its
+  /// English. The learner agrees to exactly this: when it changes,
+  /// `VoiceConsent.current` goes up.
   (String, String) get isAnAi =>
       ('$name antwortet mit KI', '$name answers with AI');
   List<(String, String)> get voiceGoes => [
@@ -42,16 +42,22 @@ extension TutorTexts on Tutor {
       'Sprechi keeps text, never your voice.',
     ),
     (
-      'Das lässt sich in den Einstellungen ändern.',
+      'In den Einstellungen änderbar.',
       'You can change this in the settings.',
+    ),
+    // (The last one: right above the button it speaks of.)
+    (
+      '„Einverstanden“ heißt auch: 16 oder älter.',
+      '“I agree” also means: 16 or older.',
     ),
   ];
 
-  /// The same in the settings (which say du), under "Erlaubt".
+  /// The same in the settings (which say du), under "Erlaubt": a yes can be
+  /// said there too, without the card.
   String get voiceGoesTo =>
-      'Im Gespräch gehen deine Stimme, dein Lernprofil und ${name}s Notizen '
-      'an OpenAI (USA).';
-  String get voiceGoesToEn => voiceGoes.first.$2;
+      'Ab 16 Jahren. Im Gespräch gehen deine Stimme, dein Lernprofil und '
+      '${name}s Notizen an OpenAI (USA).';
+  String get voiceGoesToEn => 'From age 16. ${voiceGoes.first.$2}';
 
   // The notebook: each German, and its English help line.
   String get talk => 'Mit $name sprechen';
