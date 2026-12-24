@@ -37,6 +37,7 @@ class AppData with WidgetsBindingObserver {
     required Future<AppDatabase> database,
     String? Function()? currentUser,
     this._prefs,
+    this.can = const {},
     DateTime Function()? clock,
   }) : _currentUser =
            currentUser ?? (() => AuthService.instance.session?.user.id),
@@ -60,13 +61,21 @@ class AppData with WidgetsBindingObserver {
 
   /// The app's: the encrypted file, the client shared with the rest of the
   /// app. Call once, in `main`, after `Env.load`.
-  factory AppData.open({required ApiClient api}) {
-    final data = AppData(api: api, database: AppDatabaseOpener().open());
+  factory AppData.open({required ApiClient api, Set<String> can = const {}}) {
+    final data = AppData(
+      api: api,
+      database: AppDatabaseOpener().open(),
+      can: can,
+    );
     WidgetsBinding.instance.addObserver(data);
     return data;
   }
 
   final ApiClient api;
+
+  /// The newer features this app has, by name: the backend says which of them
+  /// are on ([LearnerRepository.features]).
+  final Set<String> can;
   final String? Function() _currentUser;
   SharedPreferencesAsync? _prefs;
   final DateTime Function() _clock;
@@ -268,8 +277,10 @@ AppData memoryAppData({
   SharedPreferencesAsync? prefs,
   DateTime Function()? clock,
   AppDatabase? database,
+  Set<String> can = const {},
 }) => AppData(
   api: api,
+  can: can,
   database: Future.value(database ?? memoryDatabase()),
   currentUser: currentUser,
   prefs: prefs,

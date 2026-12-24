@@ -16,6 +16,7 @@ import 'package:german_tutor_mobile/course/minutes_reminder.dart';
 import 'package:german_tutor_mobile/course/say_again.dart';
 import 'package:german_tutor_mobile/course/sprechzeit.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
+import 'package:german_tutor_mobile/live/call_request.dart';
 import 'package:german_tutor_mobile/live/expression_director.dart';
 import 'package:german_tutor_mobile/live/gpt_live_client.dart';
 import 'package:german_tutor_mobile/live/live_tutor_session.dart';
@@ -62,6 +63,9 @@ class FakeSession extends LiveTutorSession {
   final asked = <String>[];
   int get starts => asked.where((a) => a == 'start').length;
 
+  /// What was asked for with each start; null: nothing, a free conversation.
+  final requests = <CallRequest?>[];
+
   /// What each start was about; null: a free conversation.
   final topics = <String?>[];
 
@@ -72,16 +76,31 @@ class FakeSession extends LiveTutorSession {
   @override
   Stream<LiveWord> get words => _taught.stream;
 
+  /// What the page told the backend of a feature's own, in order.
+  final told = <(String, Map<String, Object?>)>[];
+
+  final _theirs = StreamController<LiveOwn>.broadcast();
+  @override
+  Stream<LiveOwn> get own => _theirs.stream;
+
+  @override
+  void sendOwn(String type, [Map<String, Object?> data = const {}]) =>
+      told.add((type, data));
+
+  /// The backend tells the page something of a feature's own.
+  void tellsUs(String type, Map<String, dynamic> data) =>
+      _theirs.add(LiveOwn(type, data));
+
   /// A word the backend found in the call.
   void teach(LiveWord word) => _taught.add(word);
 
   @override
   Future<void> start() async {
     asked.add('start');
-    topics.add(topic);
-    missions.add(mission);
-    topic = null;
-    mission = false;
+    requests.add(request);
+    topics.add(request?.topic);
+    missions.add(request?.mission ?? false);
+    request = null;
     status = LiveStatus.connecting;
     notifyListeners();
   }
@@ -206,6 +225,7 @@ Future<TutorPage> openTutorPage(
   bool reduceMotion = false,
   bool micPage = true,
   String? topic,
+  CallRequest? request,
   bool startOnOpen = false,
   bool withCheatSheet = true,
   CheatSheetSource source = const LevelCheatSheet(),
@@ -221,8 +241,10 @@ Future<TutorPage> openTutorPage(
   bool Function(SayAgainRound round)? onSayAgain,
   VoidCallback? onCallEnded,
   bool Function()? onBackToTopics,
+  bool Function(String play, String? item)? onBackToPlay,
   MinutesMemory? minutes,
   ReminderDesk? reminder,
+  VoidCallback? onWriting,
   bool menuOnOpen = false,
   bool voiceAllowed = true,
   VoidCallback? onTopicTaken,
@@ -288,10 +310,13 @@ Future<TutorPage> openTutorPage(
           page.yeses++;
           page.voiceAllowed = true;
         },
-        onTopicTaken: onTopicTaken,
-        topic: topic,
+        onRequestTaken: onTopicTaken,
+        request:
+            request ??
+            (topic == null
+                ? null
+                : CallRequest(topic: topic, mission: mission)),
         startOnOpen: startOnOpen,
-        mission: mission,
         offer: offer,
         allowance: allowance,
         missionSheet: missionSheet,
@@ -302,8 +327,10 @@ Future<TutorPage> openTutorPage(
         onSayAgain: onSayAgain,
         onCallEnded: onCallEnded,
         onBackToTopics: onBackToTopics,
+        onBackToPlay: onBackToPlay,
         minutes: minutes,
         reminder: reminder,
+        onWriting: onWriting,
         menuOnOpen: menuOnOpen,
         lineVoice: (asset, lipSync, {track}) {
           page.lines.add(asset);

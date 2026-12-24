@@ -9,6 +9,7 @@ import '../auth/auth_service.dart';
 import '../config/env.dart';
 import '../widgets/tutor_character.dart';
 import 'audio_route.dart';
+import 'call_request.dart';
 import 'expression_director.dart';
 import 'gpt_live_client.dart';
 import 'mic_gate.dart';
@@ -170,14 +171,15 @@ class LiveTutorSession extends ChangeNotifier {
   /// the voice is always theirs. Null leaves it to the learner's profile.
   final String? tutor;
 
-  /// The topic the next conversation is about: the learner comes from it in
-  /// Themen ("Diskutier es live"). The next [start] takes it (once).
-  String? topic;
+  /// What the next conversation is: about the topic the learner comes from in
+  /// Themen ("Diskutier es live"), its Sprechzeit, a feature's own. The next
+  /// [start] takes it (once); null: a free one.
+  CallRequest? request;
 
-  /// The next conversation is that topic's Sprechzeit (`?mode=mission`, the
-  /// course): a role play with one goal and a time limit. The next [start]
-  /// takes it (once), with [topic].
-  bool mission = false;
+  /// What this app can show in a call, by the feature's name, besides the next
+  /// call ([onTutorCall]): the tutor promises nothing that isn't here. A
+  /// feature adds its name once its part of the page is there.
+  static const shows = {'help'}; // CallHelp
 
   /// Hears of the next call the learner and the tutor agree on; null: the
   /// app can't set one, and the tutor offers none.
@@ -216,6 +218,17 @@ class LiveTutorSession extends ChangeNotifier {
   /// The words the call is teaching, as the backend finds them ([LiveWord]).
   Stream<LiveWord> get words => _words.stream;
   final _words = StreamController<LiveWord>.broadcast();
+
+  /// What features have of their own in a call ([LiveOwn]), for the page that
+  /// shows it. One may still come while the call ends.
+  Stream<LiveOwn> get own => _own.stream;
+  final _own = StreamController<LiveOwn>.broadcast();
+
+  /// Tells the backend something of a feature's (`call.help`), while a call
+  /// runs; nothing without one. On the way back to a call that lost its
+  /// connection it is lost.
+  void sendOwn(String type, [Map<String, Object?> data = const {}]) =>
+      _client?.sendOwn(type, data);
 
   /// The backend is ending the call ([LiveCallEnd]): the learner's sound
   /// isn't sent any more, and what the tutor still says plays to its end.
@@ -414,12 +427,18 @@ class LiveTutorSession extends ChangeNotifier {
       _resetTimeline();
       _timingLog = Env.liveTimingLog;
 
-      final about = topic;
-      final asMission = mission && about != null;
-      topic = null;
-      mission = false;
-      final client = _makeClient(token: token, tutor: tutor, topic: about);
-      if (asMission) client.uri = GptLiveClient.withMode(client.uri, 'mission');
+      final asked = request;
+      request = null;
+      final client = _makeClient(
+        token: token,
+        tutor: tutor,
+        topic: asked?.topic,
+      );
+      client.uri = GptLiveClient.withRequest(
+        client.uri,
+        asked,
+        can: {...shows, if (onTutorCall != null) 'call'},
+      );
       if (onTutorCall != null) client.uri = GptLiveClient.withCalls(client.uri);
       _client = client;
       _events = client.events.listen(_onEvent);
@@ -769,6 +788,8 @@ class LiveTutorSession extends ChangeNotifier {
         debugPrint('LiveTutorSession: the backend says: $code: $message');
       case LiveWord():
         _words.add(e);
+      case LiveOwn():
+        _own.add(e);
       case LiveLimits():
         limits = e;
         _callClock
@@ -1234,6 +1255,7 @@ class LiveTutorSession extends ChangeNotifier {
     _disposed = true;
     ScreenAwake.release(this);
     _words.close();
+    _own.close();
     _teardown().whenComplete(() {
       _recorderMade?.dispose();
       glow.dispose();

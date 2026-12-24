@@ -137,6 +137,22 @@ void main() {
     await _shot(tester, 'used_up_reminder_nico_a1_dark');
   });
 
+  testWidgets('used up, writing goes on, Emma, A1, light', (tester) async {
+    final marks = MemoryMinutesMarks(giftHeard: true);
+    await stage.openTutorPage(
+      tester,
+      tutor: Tutors.emma,
+      level: CefrLevel.a1,
+      allowance: _week(left: 0),
+      minutes: MinutesMemory(
+        marks..filledDay = TodayProgress.dayOf(DateTime.now()),
+      ),
+      reminder: ReminderDesk(reminders: MemoryReminders(), marks: marks),
+      onWriting: () {},
+    );
+    await _shot(tester, 'used_up_writing_emma_a1_light');
+  });
+
   testWidgets('a small phone, large text: one row', (tester) async {
     await stage.openTutorPage(
       tester,

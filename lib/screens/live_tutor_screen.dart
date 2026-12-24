@@ -14,11 +14,14 @@ import '../course/tutor_calls.dart';
 import '../course/say_again.dart' show SayAgainRound;
 import '../course/sprechzeit.dart';
 import '../course/today.dart';
+import '../live/call_help.dart';
+import '../live/call_request.dart';
 import '../live/expression_director.dart';
 import '../live/gpt_live_client.dart' show LiveTutorCall;
 import '../live/live_tutor_session.dart';
 import '../live/mic_access.dart';
 import '../notebook/notebook_models.dart';
+import '../places/place.dart';
 import '../theme/app_tokens.dart';
 import '../theme/theme_context.dart';
 import '../tutors/tutor.dart';
@@ -129,13 +132,16 @@ class LiveTutorScreen extends StatefulWidget {
     this.onSettings,
     this.onTopics,
     this.onGrammar,
+    this.places = const [],
+    this.onPlace,
+    this.onWriting,
     this.onMicNeeded,
     this.micAccess,
     this.voiceAllowed,
     this.onVoiceAllowed,
     this.startOnOpen = false,
-    this.topic,
-    this.onTopicTaken,
+    this.request,
+    this.onRequestTaken,
     this.help = false,
     this.today,
     this.moment,
@@ -145,16 +151,17 @@ class LiveTutorScreen extends StatefulWidget {
     this.onMenuTaken,
     this.cheatSheet,
     this.session,
-    this.mission = false,
     this.offer,
     this.allowance,
     this.missionSheet,
     this.personalSheet,
     this.onCallRecord,
+    this.onNextCall,
     this.onConversation,
     this.onOpenConversation,
     this.onCallEnded,
     this.onBackToTopics,
+    this.onBackToPlay,
     this.titleOf,
     this.minutes,
     this.reminder,
@@ -211,11 +218,6 @@ class LiveTutorScreen extends StatefulWidget {
   /// A topic's German title ("Beim Bäcker"), for the recap card.
   final String Function(String topic)? titleOf;
 
-  /// The conversation the page starts by itself ([startOnOpen], about
-  /// [topic]) is that unit's Sprechzeit (the course): a role play with one
-  /// goal and a time limit.
-  final bool mission;
-
   /// The course (A0–A2): the unit whose Sprechzeit is next, offered first on
   /// the orb stage ("Sprechzeit: Beim Bäcker · 4 Min."; a tap on the orb
   /// starts it), with "Frei sprechen" as the quiet second choice. Null: the
@@ -237,6 +239,11 @@ class LiveTutorScreen extends StatefulWidget {
   /// Sprechzeit; null: no recap.
   final Future<CallRecord?> Function(String id)? onCallRecord;
 
+  /// The call agreed on in the conversation that has just ended
+  /// (`GET /v1/me/next-call`), for what was said as the learner hung up; null:
+  /// only what the tutor tells the phone while they talk counts.
+  final Future<KeptCall?> Function()? onNextCall;
+
   /// A conversation as the notebook has it by now, for the recap card after
   /// a free one; null if there is nothing (yet). Null: no such card.
   final Future<ConversationDetail?> Function(String id)? onConversation;
@@ -252,6 +259,11 @@ class LiveTutorScreen extends StatefulWidget {
   /// The recap's "Zu den Themen": the topics page. False if it couldn't
   /// open.
   final bool Function()? onBackToTopics;
+
+  /// The recap's button after a conversation with a script of its own
+  /// ([CallRequest.play]): that feature's page, at what was played. False if
+  /// it couldn't open.
+  final bool Function(String play, String? item)? onBackToPlay;
 
   /// Runs before each conversation connects (`LiveTutorSession`), e.g. to
   /// finish saving the onboarding answers it's personalised from.
@@ -281,6 +293,17 @@ class LiveTutorScreen extends StatefulWidget {
   /// if it couldn't, and the menu comes back. Null: not in the menu (a
   /// learner without the course, or the cards not on the phone yet).
   final bool Function()? onGrammar;
+
+  /// The features' own pages the menu leads to, between Grammatik and the
+  /// notebook, by their names. A tap opens one ([onPlace]) once its card has
+  /// grown into the page, as "Themen" does; false if it couldn't, and the menu
+  /// comes back.
+  final List<({String place, PlaceCard card})> places;
+  final bool Function(String place)? onPlace;
+
+  /// The page for writing with the tutor, over this one; offered under the
+  /// quiet orb once the live minutes are used up. Null: there is none.
+  final VoidCallback? onWriting;
 
   /// Opens the mic page, once this page has cleared itself away and handed
   /// Nico over, as for the notebook; false if it couldn't, and the page
@@ -328,12 +351,14 @@ class LiveTutorScreen extends StatefulWidget {
   /// the orb to talk, went to the mic page, and the mic is allowed now.
   final bool startOnOpen;
 
-  /// The topic the learner comes from in Themen ("Diskutier es live"): the
-  /// conversation the page starts by itself is about it ([startOnOpen]).
-  final String? topic;
+  /// What the conversation is that the learner asked for on the page they come
+  /// from: about a topic of Themen ("Diskutier es live"), a unit's Sprechzeit,
+  /// a feature's own. The page starts it by itself ([startOnOpen]), or else
+  /// with the next tap on the orb. Null: nothing was asked for.
+  final CallRequest? request;
 
-  /// That conversation has started with [topic]: it isn't the next one's.
-  final VoidCallback? onTopicTaken;
+  /// That conversation has started: [request] isn't the next one's.
+  final VoidCallback? onRequestTaken;
 
   /// The Spickzettel of a call: where its items come from, who it is for
   /// and what the device keeps about it (on or off). Null: none.
@@ -595,6 +620,9 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// ([_record] of a Sprechzeit; [_talk] of a free conversation, whose card
   /// comes with it).
   _Recap? _recapFor;
+
+  /// What the call that runs, or the last one, was asked to be.
+  CallRequest? _asked;
   CallRecord? _record;
   ConversationDetail? _talk;
 
@@ -682,6 +710,10 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// The Spickzettel is open.
   bool _sheet = false;
 
+  /// The help for a learner who is stuck: with it the chip is "Hilfe", and it
+  /// stands on the sheet, above what [_plan] holds.
+  late final _help = CallHelp(_session);
+
   bool get _inviting =>
       !_exiting &&
       (_session.status == LiveStatus.offline ||
@@ -707,11 +739,11 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   @override
   void initState() {
     super.initState();
-    _session.topic = widget.topic;
-    _session.mission = widget.mission && widget.topic != null;
+    _session.request = widget.request;
     if (widget.calls != null) _session.onTutorCall = _onTutorCall;
     _director.addListener(_onDirector);
     _session.addListener(_onSession);
+    _help.addListener(_onHelp);
     _lifecycle = AppLifecycleListener(
       onHide: _session.leave,
       onResume: _session.back,
@@ -777,14 +809,14 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
           _autoStarted = true;
           _clearFailure();
           _ifVoiceAllowed(() {
-            if (widget.topic != null && widget.onMicNeeded != null) {
+            if (widget.request != null && widget.onMicNeeded != null) {
               // From Themen: the mic may not be allowed yet; the mic page
               // first, then.
               unawaited(_startIfMic());
               return;
             }
             _start();
-            _topicTaken();
+            _requestTaken();
           });
         },
       );
@@ -893,6 +925,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     if (_minutes != null) {
       _restTimer = Timer(MinutesMoments.wordsHold, _restWords);
     }
+    if (began && limits?.mode != 'mission') _askForCall();
     if (limits == null && refused == null && _session.endedBy == null) return;
     widget.onCallEnded?.call();
     if (refused != null) {
@@ -908,7 +941,13 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     final mission = limits?.mode == 'mission';
     if (!mission && reason == LiveTutorSession.dropped) return;
     final ending = reason == null ? null : CallEndings.onCard(reason);
-    _recapFor = (id: id, topic: topic, mission: mission, ending: ending);
+    _recapFor = (
+      id: id,
+      topic: topic,
+      mission: mission,
+      ending: ending,
+      played: _asked?.play == null ? null : _asked,
+    );
     unawaited(mission ? _readRecap(id) : _readTalk(id));
   }
 
@@ -1018,7 +1057,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     return RecapCard(
       title: switch (title) {
         final title? => '${recap.mission ? 'Sprechzeit' : 'Gespräch'} · $title',
-        null => _tutor.talkWith,
+        null => recap.played?.title?.de ?? _tutor.talkWith,
       },
       maxHeight: _cardHeight,
       body: recap.mission
@@ -1034,10 +1073,21 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
               help: widget.help,
               late: _talkLate,
             ),
-      done: recap.mission ? SprechzeitRecap.back : TalkRecap.more,
+      done: switch (recap.played?.play) {
+        _ when !recap.mission => TalkRecap.more,
+        final play? => SprechzeitRecap.backTo(play),
+        null => SprechzeitRecap.back,
+      },
       onDone: () {
         if (recap.mission) {
-          if (widget.onBackToTopics?.call() ?? false) _closeRecap();
+          final left = switch (recap.played) {
+            CallRequest(:final play?, :final item) => widget.onBackToPlay?.call(
+              play,
+              item,
+            ),
+            _ => widget.onBackToTopics?.call(),
+          };
+          if (left ?? false) _closeRecap();
         } else if (widget.onOpenConversation case final open?) {
           unawaited(_leaveFor(() => open(recap.id)));
         }
@@ -1092,7 +1142,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     final now = DateTime.now();
     if (widget.startOnOpen ||
         widget.tutorCall != null ||
-        widget.topic != null ||
+        widget.request != null ||
         minutes.usedUpAt(now)) {
       return;
     }
@@ -1350,7 +1400,34 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       help: widget.help,
     );
     // Its question came: nothing new for the learner.
-    if (event.question != null || !mounted) return;
+    if (event.question != null) return;
+    _sayAgreed(at, set: set, known: known);
+  }
+
+  /// They hung up on it ("Ruf mich morgen um sechs an, tschüss!"): the
+  /// backend knows what was agreed on, and the phone sets it, also when the
+  /// learner has gone on to another page.
+  void _askForCall() {
+    final calls = widget.calls, ask = widget.onNextCall;
+    if (calls == null || ask == null) return;
+    final known = calls.pending(DateTime.now())?.at;
+    unawaited(
+      calls.hungUp(
+        ask,
+        tutor: _tutor.name,
+        help: widget.help,
+        onSet: (call, set) {
+          _sayAgreed(call.at, set: set, known: known);
+          if (mounted) unawaited(_syncCall());
+        },
+      ),
+    );
+  }
+
+  /// The call [at] was agreed on; [known]: the one before it. Not [set]: the
+  /// phone may not notify.
+  void _sayAgreed(DateTime at, {required bool set, DateTime? known}) {
+    if (!mounted) return;
     if (!set) {
       _sayCall(
         MinutesWords.remindOff,
@@ -1407,10 +1484,17 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
 
   /// The agreed call's notification was tapped: the page clears itself (a
   /// card, the menu), then the conversation starts, as from a tap on the orb.
-  /// Not with one running already, nor without minutes: the page says so.
+  /// The same for a conversation asked for on a page that lay over this one
+  /// ([LiveTutorScreen.request]). Not with one running already, nor without
+  /// minutes: the page says so.
   void _takeTutorCall() {
     widget.onTutorCallTaken?.call();
-    if (!_pagesOffered || _usedUp) return;
+    if (!_pagesOffered) {
+      _requestTaken();
+      return;
+    }
+    _session.request = widget.request;
+    if (_usedUp) return;
     _menuTimer?.cancel();
     _tutorCallTimer?.cancel();
     var waited = 0;
@@ -1753,15 +1837,15 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     if (!mounted || !_inviting) return;
     if (permission == MicPermission.granted) {
       _start();
-      _topicTaken();
+      _requestTaken();
     } else {
       await _leaveFor(widget.onMicNeeded!);
     }
   }
 
-  /// A conversation started: the topic it came with is used.
-  void _topicTaken() {
-    if (widget.topic != null) widget.onTopicTaken?.call();
+  /// A conversation started: what was asked for is used.
+  void _requestTaken() {
+    if (widget.request != null) widget.onRequestTaken?.call();
   }
 
   /// Whether the topics', the notebook's and the settings' buttons show: no
@@ -1858,15 +1942,14 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     if (!_usedUp) unawaited(widget.reminder?.callStarts());
     if (!_usedUp) unawaited(widget.calls?.callStarts(DateTime.now()));
     final offer = widget.offer;
-    if (_session.topic == null && offer != null && !_freeNext) {
-      _session
-        ..topic = offer.topic.id
-        ..mission = true;
+    if (_session.request == null && offer != null && !_freeNext) {
+      _session.request = CallRequest(topic: offer.topic.id, mission: true);
     }
     _freeNext = false;
     _endLine = null;
     if (_recapFor != null) _closeRecap();
-    unawaited(_readSheet(_session.topic, mission: _session.mission));
+    _asked = _session.request;
+    unawaited(_readSheet(_asked ?? const CallRequest()));
     _session.start();
   }
 
@@ -1880,8 +1963,9 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
 
   /// What the Spickzettel holds in the call that is starting, if it is on
   /// for this learner (their choice, else what the source says of them).
-  Future<void> _readSheet(String? topic, {bool mission = false}) async {
+  Future<void> _readSheet(CallRequest request) async {
     final call = ++_sheetCall;
+    final topic = request.topic;
     _plan = null;
     _sheet = false;
     final setup = widget.cheatSheet;
@@ -1896,12 +1980,12 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       if (setup.prefs.isOn(byDefault: setup.source.onByDefault(learner))) {
         plan = await setup.source.sheetFor(learner, topic: topic);
         // A Sprechzeit: the unit's three phrases first.
-        if (mission && topic != null && widget.missionSheet != null) {
+        if (request.mission && topic != null && widget.missionSheet != null) {
           plan = plan.withFirst(widget.missionSheet!(topic));
         }
         // A free conversation: the learner's own words and pattern, after
         // its first sentence.
-        if (topic == null) {
+        if (topic == null && request.play == null) {
           if (widget.personalSheet?.call() case final mine?
               when mine.isNotEmpty) {
             plan = plan.withOwn(mine);
@@ -1916,14 +2000,27 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   }
 
   /// Whether the Spickzettel is offered: a call runs, and it is on for this
-  /// learner with something to hold.
+  /// learner with something to hold, or the call has help ([_help]).
   bool get _sheetOffered =>
-      _session.status == LiveStatus.live && (_plan?.sheet.isNotEmpty ?? false);
+      _session.status == LiveStatus.live &&
+      (_help.offered || (_plan?.sheet.isNotEmpty ?? false));
 
   void _openSheet() {
     if (!_sheetOffered || _sheet) return;
     setState(() => _sheet = true);
+    // (Whoever is stuck has no time for a second tap.)
+    _help.ask();
   }
+
+  void _onHelp() {
+    if (mounted) setState(() {});
+  }
+
+  /// What the sheet holds for a learner without a Spickzettel: the help alone.
+  CheatSheetPlan get _noPlan => CheatSheetPlan(
+    items: const [],
+    english: widget.help ? SheetEnglish.shown : SheetEnglish.never,
+  );
 
   /// Where his face ends on the page (under the circle about it, as his
   /// portrait has it): the Spickzettel never starts above it.
@@ -1948,11 +2045,16 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       HubEntry.grammar(
         () => unawaited(_growInto(HubEntry.grammarId, widget.onGrammar)),
       ),
+    for (final (:place, :card) in widget.places)
+      HubEntry.place(place, card, () => unawaited(_openPlace(place))),
     if (widget.onNotebook case final open?)
       HubEntry.notebook(() => unawaited(_leaveHubFor(open))),
     if (widget.onSettings case final open?)
       HubEntry.settings(() => unawaited(_leaveHubFor(open))),
   ];
+
+  Future<void> _openPlace(String place) =>
+      _growInto('place-$place', () => widget.onPlace?.call(place) ?? false);
 
   /// Heute's suggestion was tapped: the card grows into its page. (No call
   /// starts from it since 2026-12-18: the Sprechzeit is offered under the
@@ -2282,6 +2384,9 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// the minutes is the offer's, under the tutor, since 2026-12-18.)
   (String, String)? get _idleLine {
     if (_endLine case final line?) return line;
+    if (_session.request?.title case final title? when !_usedUp) {
+      return (title.de, title.en);
+    }
     if (_agreedLine case final line?) return line;
     if (_reminding case final line?) return line;
     if (widget.offer case final offer? when !_usedUp) {
@@ -2310,6 +2415,17 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       _endLine == null &&
       _pagesOffered &&
       !_inHub &&
+      !_wordsGone;
+
+  /// "Schreiben geht weiter." shows under the quiet orb, beside "Erinnere
+  /// mich" or whatever the line says: writing uses no live minutes.
+  bool get _writingOffered =>
+      _usedUp &&
+      widget.onWriting != null &&
+      _pagesOffered &&
+      !_inHub &&
+      !_exiting &&
+      !_cardShows &&
       !_wordsGone;
 
   /// "Frei sprechen" shows under the offered Sprechzeit.
@@ -2349,6 +2465,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     _lifecycle.dispose();
     _session.removeListener(_onSession);
     _director.removeListener(_onDirector);
+    _help.dispose();
     _session.dispose();
     _director.dispose();
     if (widget.presence == null) _nico.dispose();
@@ -2497,15 +2614,30 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
                         CheatSheetChip(
                           onPressed: _openSheet,
                           help: widget.help,
+                          live: _help.offered,
                         ),
                         const SizedBox(height: Space.xs),
                       ] else if (_freeOffered && !_wordsGone) ...[
-                        _FreeButton(onPressed: _speakFreely),
+                        _QuietButton(label: _free, onPressed: _speakFreely),
                         const SizedBox(height: Space.xs),
-                      ] else if (_remindOffered) ...[
-                        _RemindChip(
-                          onPressed: () => unawaited(_askReminder()),
-                          help: widget.help,
+                      ] else if (_remindOffered || _writingOffered) ...[
+                        // (Under each other where the two don't fit.)
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: Space.xs,
+                          children: [
+                            if (_remindOffered)
+                              _RemindChip(
+                                onPressed: () => unawaited(_askReminder()),
+                                help: widget.help,
+                              ),
+                            if (_writingOffered)
+                              _QuietButton(
+                                label: _writing,
+                                en: widget.help ? _writingEn : null,
+                                onPressed: widget.onWriting!,
+                              ),
+                          ],
                         ),
                         const SizedBox(height: Space.xs),
                       ] else
@@ -2575,10 +2707,12 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
           else if (_recapFor case final recap? when _recapShows)
             _cardPlace(_recapCard(recap)),
           // The Spickzettel, over the lower half of a running call.
-          if (_plan case final plan? when _sheet && _sheetOffered)
+          if (_sheet && _sheetOffered)
             Positioned.fill(
               child: CheatSheet(
-                plan: plan,
+                plan: _plan ?? _noPlan,
+                live: _help.offered ? _help : null,
+                tutor: _tutor.name,
                 top: _faceEnd(),
                 // The call's own buttons along the top stay within reach.
                 clear:
@@ -2602,6 +2736,7 @@ typedef _Recap = ({
   String? topic,
   bool mission,
   (String, String)? ending,
+  CallRequest? played, // a feature's own conversation
 });
 
 /// The timing of the learner's minutes on the tutor page (2026-12-18).
@@ -2778,35 +2913,57 @@ class _RemindChip extends StatelessWidget {
   }
 }
 
-/// "Frei sprechen": the quiet second choice under an offered Sprechzeit, in
-/// the place the Spickzettel's chip takes during a call.
-class _FreeButton extends StatelessWidget {
-  const _FreeButton({required this.onPressed});
+const _free = 'Frei sprechen';
+const _writing = 'Schreiben geht weiter.';
+const _writingEn = 'You can keep writing.';
 
+/// "Frei sprechen" under an offered Sprechzeit, "Schreiben geht weiter."
+/// under the resting orb: a quiet second choice, in the place the
+/// Spickzettel's chip takes during a call.
+class _QuietButton extends StatelessWidget {
+  const _QuietButton({required this.label, required this.onPressed, this.en});
+
+  final String label;
+
+  /// Under it, for A0–A1.
+  final String? en;
   final VoidCallback onPressed;
 
-  static const label = 'Frei sprechen';
-
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height: CheatSheetChip.tapHeight,
-    child: TextButton(
-      onPressed: () {
-        unawaited(HapticFeedback.selectionClick());
-        onPressed();
-      },
-      child: Semantics(
-        attributedLabel: german(label),
-        excludeSemantics: true,
-        child: Text(
-          label,
-          style: context.text.bodyMedium?.copyWith(
-            color: context.colors.onSurfaceVariant,
-          ),
+  Widget build(BuildContext context) {
+    final ink = context.colors.onSurfaceVariant;
+    final text = Text(
+      label,
+      style: context.text.bodyMedium?.copyWith(color: ink),
+    );
+    return SizedBox(
+      // (Two lines may need more, with large text.)
+      height: en == null ? CheatSheetChip.tapHeight : null,
+      child: TextButton(
+        onPressed: () {
+          unawaited(HapticFeedback.selectionClick());
+          onPressed();
+        },
+        child: Semantics(
+          attributedLabel: switch (en) {
+            final en? => german(label) + english(' $en'),
+            null => german(label),
+          },
+          excludeSemantics: true,
+          child: switch (en) {
+            final en? => Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                text,
+                Text(en, style: context.text.labelSmall?.copyWith(color: ink)),
+              ],
+            ),
+            null => text,
+          },
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// A menu card on its way to fill the page ("Themen"): the card's glass,

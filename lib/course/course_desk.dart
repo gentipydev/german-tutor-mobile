@@ -36,6 +36,7 @@ class CourseDesk {
     this.allowance,
     this.offline = false,
     this.source = const RulesToday(),
+    this.offers = const [],
   });
 
   final TopicStore topics;
@@ -49,6 +50,9 @@ class CourseDesk {
   final LiveAllowance? allowance;
   final bool offline;
   final TodaySource source;
+
+  /// What the features' own pages suggest for today.
+  final List<TodayPlace> offers;
 
   PersonalOrder get order => PersonalOrder(learner, now: now);
 
@@ -153,6 +157,7 @@ class CourseDesk {
     grammar: GrammarSet.current,
     cards: _cards,
     days: state?.days ?? const {},
+    offers: offers,
   );
 
   /// What the Heute card shows.

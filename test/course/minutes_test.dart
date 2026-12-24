@@ -70,6 +70,7 @@ Future<_Page> _open(
   LiveAllowance? allowance,
   MinutesMemory? memory,
   ReminderDesk? reminder,
+  VoidCallback? onWriting,
   bool help = false,
   Size size = const Size(402, 874),
   double textScale = 1,
@@ -101,6 +102,7 @@ Future<_Page> _open(
           allowance: allowance,
           minutes: memory,
           reminder: reminder,
+          onWriting: onWriting,
           lineVoice: (asset, lipSync, {track}) {
             page.lines.add(asset);
             final voice = slowVoice == null
@@ -426,6 +428,63 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Erinnere mich'), findsNothing);
+    });
+
+    testWidgets('used up: writing goes on, beside the reminder', (
+      tester,
+    ) async {
+      final resets = DateTime.now().add(const Duration(hours: 6));
+      for (final (size, scale, help) in [
+        (const Size(402, 874), 1.0, false),
+        (const Size(320, 568), 1.0, true),
+        (const Size(360, 640), 1.5, true),
+      ]) {
+        final marks = MemoryMinutesMarks(giftHeard: true);
+        var opened = 0;
+        final page = await _open(
+          tester,
+          size: size,
+          textScale: scale,
+          help: help,
+          allowance: day(left: 0, resets: resets),
+          memory: MinutesMemory(marks),
+          reminder: ReminderDesk(reminders: MemoryReminders(), marks: marks),
+          onWriting: () => opened++,
+        );
+        expect(tester.takeException(), isNull, reason: '$size, $scale');
+        final writing = find.text('Schreiben geht weiter.');
+        expect(
+          find.text('You can keep writing.'),
+          help ? findsOneWidget : findsNothing,
+        );
+        await tester.tap(writing);
+        expect(opened, 1);
+        // The reminder's line comes; writing stays.
+        await tester.tap(find.text('Erinnere mich'));
+        await frames(tester, 300);
+        expect(find.textContaining('erinnert dich morgen'), findsOneWidget);
+        expect(writing, findsOneWidget);
+        // The minutes are back.
+        page.minutes.value = day(left: 600);
+        await frames(tester, 600);
+        expect(writing, findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('writing isn\'t offered while there are minutes, or without a '
+        'page for it', (tester) async {
+      final resets = DateTime.now().add(const Duration(hours: 6));
+      for (final (left, onWriting) in [(300, () {}), (0, null)]) {
+        await _open(
+          tester,
+          allowance: day(left: left, resets: resets),
+          memory: _heard(),
+          onWriting: onWriting,
+        );
+        expect(find.text('Schreiben geht weiter.'), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      }
     });
 
     testWidgets('the phone won\'t notify: it says where to allow it', (

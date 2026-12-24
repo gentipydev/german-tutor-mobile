@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 
 import '../config/env.dart';
 import '../course/allowance.dart';
+import 'call_request.dart';
 
 /// Events from a GPT-Live session that the demo uses. Names and fields
 /// follow OpenAI's Live WebSocket guide (`wss://…/v1/live/sessions`).
@@ -116,6 +117,20 @@ class LiveWord extends LiveEvent {
   String get full => article == null ? lemma : '$article $lemma';
 }
 
+/// Any other event of the backend's own (`tutor.…`, `exam.…`, `call.…`): a
+/// feature's, by its [type] and with what it says ([data], unchecked: whoever
+/// takes it reads it with care). One may still come after hanging up.
+class LiveOwn extends LiveEvent {
+  const LiveOwn(this.type, this.data);
+  final String type;
+  final Map<String, dynamic> data;
+
+  static bool names(String type) =>
+      type.startsWith('tutor.') ||
+      type.startsWith('exam.') ||
+      type.startsWith('call.');
+}
+
 /// `session.closed`, or the socket went away.
 class LiveClosed extends LiveEvent {
   const LiveClosed(this.reason);
@@ -156,9 +171,31 @@ class GptLiveClient {
       : uri.replace(queryParameters: {...uri.queryParameters, 'mode': mode});
 
   /// [uri] saying that the app can set the tutor's next call
-  /// ([LiveTutorCall]): without it the tutor never offers one.
+  /// ([LiveTutorCall]): without it the tutor never offers one. (How the first
+  /// app with it said so; a newer backend reads it in [withRequest]'s `can`.)
   static Uri withCalls(Uri uri) =>
       uri.replace(queryParameters: {...uri.queryParameters, 'can_call': '1'});
+
+  /// [uri] asking for [request], a conversation of the learner's choice; null:
+  /// a free one. [can]: what this app can show in a call, one name for each
+  /// thing (`?can=call,help`): the tutor promises nothing else. (A backend
+  /// that doesn't know one of these leaves it out.)
+  static Uri withRequest(
+    Uri uri,
+    CallRequest? request, {
+    Set<String> can = const {},
+  }) {
+    final asked = {
+      'topic': ?request?.topic,
+      if (request?.topic != null && request!.mission) 'mode': 'mission',
+      'play': ?request?.play,
+      if (request?.play != null) 'item': ?request?.item,
+      if (can.isNotEmpty) 'can': (can.toList()..sort()).join(','),
+    };
+    return asked.isEmpty
+        ? uri
+        : uri.replace(queryParameters: {...uri.queryParameters, ...asked});
+  }
 
   /// [uri] asking for [tutor] by id (`?tutor=emma`): the backend then
   /// speaks with their voice and persona. Null asks for nobody.
@@ -366,6 +403,14 @@ class GptLiveClient {
   /// nothing the app sends steers the conversation.
   void interrupt() => _send({'type': 'call.interrupt'});
 
+  /// One of the app's own events for the backend (`call.help`), with ids,
+  /// numbers and yes or no in [data]. The backend passes none on to the tutor:
+  /// it decides itself what he is told ([interrupt]).
+  void sendOwn(String type, [Map<String, Object?> data = const {}]) {
+    assert(LiveOwn.names(type), type);
+    _send({...data, 'type': type});
+  }
+
   Future<void> close() async {
     _alive?.cancel();
     final socket = _socket;
@@ -517,6 +562,9 @@ class GptLiveClient {
             LiveAllowance.fromJson(e['allowance']),
           ),
         );
+      // (The backend's `tutor.correction` too: nothing here takes it.)
+      case final own when LiveOwn.names(own):
+        _tell(LiveOwn(own, e));
       default:
         if (kDebugMode) debugPrint('GPT-Live: $type');
     }

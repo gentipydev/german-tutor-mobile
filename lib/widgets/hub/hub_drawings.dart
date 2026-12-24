@@ -22,6 +22,13 @@ enum HubDrawing {
   /// Three word tiles in a row, the middle one lifted into second place:
   /// Grammatik (the verb goes second).
   tiles,
+
+  /// A calendar's leaf, one of its days ticked: the learner's appointment.
+  calendar,
+
+  /// Two speech bubbles with lines in them, one answering the other: writing
+  /// with the tutor.
+  bubbles,
 }
 
 /// The menu's fine line drawings, hand-made strokes in a [box] of 120 × 80
@@ -175,6 +182,75 @@ abstract final class HubDrawings {
           ..moveTo(57.5, 51.5)
           ..lineTo(62, 56)
           ..lineTo(66.5, 51.5),
+      ];
+    }(),
+    HubDrawing.calendar => [
+      // The leaf, its two rings, the line under its head; then three days, and
+      // the tick on the fourth.
+      Path()..addRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(36, 18, 48, 48),
+          const Radius.circular(6),
+        ),
+      ),
+      for (final x in const [48.0, 72.0])
+        Path()
+          ..moveTo(x, 12)
+          ..lineTo(x, 23),
+      Path()
+        ..moveTo(36, 32)
+        ..lineTo(84, 32),
+      for (final (x, y) in const [(44.0, 42.0), (57.0, 42.0), (44.0, 55.0)])
+        Path()
+          ..moveTo(x, y)
+          ..lineTo(x + 6, y),
+      Path()
+        ..moveTo(59, 53)
+        ..lineTo(65, 59)
+        ..lineTo(76, 44),
+    ],
+    HubDrawing.bubbles => () {
+      // A bubble [w] × [h] at [at], its tail at the left or right of its foot.
+      Path bubble(Offset at, double w, double h, {required bool left}) {
+        const r = 7.0;
+        final x = at.dx, y = at.dy;
+        const round = Radius.circular(r);
+        final path = Path()
+          ..moveTo(x + r, y)
+          ..lineTo(x + w - r, y)
+          ..arcToPoint(Offset(x + w, y + r), radius: round)
+          ..lineTo(x + w, y + h - r);
+        if (left) {
+          path
+            ..arcToPoint(Offset(x + w - r, y + h), radius: round)
+            ..lineTo(x + 18, y + h)
+            ..lineTo(x + 9, y + h + 8)
+            ..lineTo(x + 9, y + h)
+            ..lineTo(x + r, y + h);
+        } else {
+          path
+            ..arcToPoint(Offset(x + w - r, y + h), radius: round)
+            ..lineTo(x + w - 9, y + h)
+            ..lineTo(x + w - 9, y + h + 8)
+            ..lineTo(x + w - 18, y + h)
+            ..lineTo(x + r, y + h);
+        }
+        return path
+          ..arcToPoint(Offset(x, y + h - r), radius: round)
+          ..lineTo(x, y + r)
+          ..arcToPoint(Offset(x + r, y), radius: round);
+      }
+
+      Path line(double x, double y, double to) => Path()
+        ..moveTo(x, y)
+        ..lineTo(to, y);
+      return [
+        bubble(const Offset(20, 10), 50, 24, left: true),
+        line(29, 19, 60),
+        line(29, 26, 50),
+        bubble(const Offset(52, 42), 48, 22, left: false),
+        line(61, 50, 90),
+        line(61, 57, 80),
       ];
     }(),
     HubDrawing.sliders => [

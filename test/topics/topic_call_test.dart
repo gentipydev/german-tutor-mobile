@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:german_tutor_mobile/course/sprechzeit.dart';
+import 'package:german_tutor_mobile/live/call_request.dart';
 import 'package:german_tutor_mobile/live/expression_director.dart';
 import 'package:german_tutor_mobile/live/gpt_live_client.dart';
 import 'package:german_tutor_mobile/live/live_tutor_session.dart';
@@ -7,8 +9,12 @@ import 'package:german_tutor_mobile/live/mic_access.dart';
 import 'package:german_tutor_mobile/widgets/tutor_lip_sync.dart';
 import 'package:german_tutor_mobile/screens/live_tutor_screen.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
+import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/ambient_backdrop.dart';
 import 'package:german_tutor_mobile/widgets/tutor_presence.dart';
+
+import '../screens/cheat_sheet_harness.dart';
+import 'fake_topics.dart';
 
 /// "Diskutier es live mit {tutor}": the tutor page starts the usual
 /// conversation by itself, with the topic in its address (the backend adds
@@ -25,7 +31,7 @@ class _Talk extends LiveTutorSession {
   final startedWith = <String?>[];
 
   @override
-  Future<void> start() async => startedWith.add(topic);
+  Future<void> start() async => startedWith.add(request?.topic);
 }
 
 class _Access implements MicAccess {
@@ -83,8 +89,8 @@ void main() {
             presence: TutorPresence(),
             micAccess: _Access(mic),
             startOnOpen: true,
-            topic: topic,
-            onTopicTaken: () => taken.add(1),
+            request: topic == null ? null : CallRequest(topic: topic),
+            onRequestTaken: () => taken.add(1),
             onMicNeeded: () {
               micPages.add(1);
               return true;
@@ -119,5 +125,44 @@ void main() {
     expect(run.talks.single.startedWith, isEmpty);
     expect(run.micPages, [1]);
     expect(run.taken, isEmpty);
+  });
+
+  testWidgets('a conversation of a feature\'s own: what it is stands under the '
+      'tutor until it starts, once', (tester) async {
+    var taken = 0;
+    final page = await openTutorPage(
+      tester,
+      request: const CallRequest(
+        play: 'appointments',
+        item: '7',
+        title: (de: 'Termin: Bürgeramt', en: 'Appointment: citizens\' office'),
+      ),
+      onTopicTaken: () => taken++,
+    );
+    expect(find.text('Termin: Bürgeramt'), findsOneWidget);
+    expect(find.text('Appointment: citizens\' office'), findsOneWidget);
+    await tapOrb(tester);
+    expect(page.session.requests.single?.item, '7');
+    expect(page.session.topics, [null]);
+    expect(taken, 1);
+    expect(find.text('Termin: Bürgeramt'), findsNothing);
+  });
+
+  testWidgets('a free conversation asked for is never the offered Sprechzeit', (
+    tester,
+  ) async {
+    final page = await openTutorPage(
+      tester,
+      request: const CallRequest(),
+      startOnOpen: true,
+      offer: SprechzeitOffer(
+        topic: TopicList.fromJson(listJson()).topics
+            .firstWhere((t) => t.id == 'baecker'),
+        minutes: 4,
+      ),
+    );
+    await frames(tester, 1500);
+    expect(page.session.topics, [null]);
+    expect(page.session.missions, [false]);
   });
 }

@@ -1,11 +1,16 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:flutter/material.dart' show DateUtils;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import '../appointments/appointments_words.dart';
 import 'allowance.dart';
 import 'minutes_marks.dart';
+import 'notice_rule.dart';
 
 /// When the reminder that the minutes are back comes (2026-12-18): the day
 /// they are ([backAt]: Monday), at the time of day they were used up, so it
@@ -50,6 +55,18 @@ abstract interface class Reminders {
   Future<void> cancel();
 }
 
+/// The notification that asks how an appointment was, as a reminder. [from]: a
+/// conversation from then on makes it needless (the appointment is over).
+abstract interface class AppointmentAlerts implements Reminders {
+  @override
+  Future<void> set({
+    required DateTime at,
+    required String title,
+    required String body,
+    DateTime? from,
+  });
+}
+
 /// The notification of the call agreed with the tutor (`TutorCalls`): as a
 /// reminder, and a tap on it is heard.
 abstract interface class CallAlerts implements Reminders {
@@ -58,15 +75,23 @@ abstract interface class CallAlerts implements Reminders {
 
   /// Whether a tap on it opened the app. True at most once.
   Future<bool> openedBy();
+
+  /// A conversation begins: a question about an appointment that is over is
+  /// asked in it, so its notification isn't needed any more.
+  Future<void> talkBegins(DateTime now);
 }
 
 /// [Reminders] as the phone's local notifications: one notification, set
 /// at an absolute time (in UTC, so no time zone data is needed), delivered
 /// roughly on time (Android's inexact alarms: no exact-alarm permission).
+///
+/// All of the app's keep one rule between them ([NoticeRule]): each knows when
+/// it was wanted (its payload), so whenever one is set, all that wait are
+/// looked at together, and one may move the other.
 class PhoneReminders implements Reminders {
-  PhoneReminders() : this._(id, _channel);
+  PhoneReminders() : this._(Notice.minutesBack);
 
-  PhoneReminders._(this._id, this._details);
+  PhoneReminders._(this._notice);
 
   /// The app has one plugin, set up once for all its notifications.
   static final _plugin = FlutterLocalNotificationsPlugin();
@@ -75,12 +100,17 @@ class PhoneReminders implements Reminders {
   /// Which notification was tapped, by its id.
   static final _tapped = StreamController<int>.broadcast();
 
-  final int _id;
-  final AndroidNotificationDetails _details;
+  final Notice _notice;
 
-  /// The minutes' reminder: there is only ever one.
-  static const id = 1018;
-  static const _channel = AndroidNotificationDetails(
+  /// Each one's Android channel: what the learner can switch off in the
+  /// phone's settings.
+  static const _channels = {
+    Notice.minutesBack: _minutes,
+    Notice.agreedCall: PhoneCallAlerts._channel,
+    Notice.appointment: PhoneAppointmentAlerts._channel,
+    Notice.invitation: PhoneInvitation._channel,
+  };
+  static const _minutes = AndroidNotificationDetails(
     'minutes_back',
     'Deine Minuten',
     channelDescription: 'Wenn deine Minuten mit deinem Tutor wieder da sind.',
@@ -143,42 +173,183 @@ class PhoneReminders implements Reminders {
     required DateTime at,
     required String title,
     required String body,
-  }) async {
-    if (!await _init()) return;
-    try {
-      await _plugin.zonedSchedule(
-        id: _id,
-        scheduledDate: tz.TZDateTime.from(at.toUtc(), tz.UTC),
+    DateTime? from,
+  }) => _inTurn(() async {
+    final waiting = await _waiting();
+    final before = {for (final w in waiting.values) w.notice: w.comes};
+    waiting[_notice] = _Waiting(
+      _notice,
+      title: title,
+      body: body,
+      wanted: at,
+      from: from,
+    );
+    final now = DateTime.now();
+    final plan = NoticeRule.plan(
+      {for (final w in waiting.values) w.notice: w.wish(now)},
+      now: now,
+      shown: await _shownToday(now, before),
+    );
+    for (final w in waiting.values) {
+      final comes = plan[w.notice];
+      if (comes == null || !comes.isAfter(now)) {
+        if (before.containsKey(w.notice)) await _plugin.cancel(id: w.notice.id);
+      } else if (w.notice == _notice || comes != before[w.notice]) {
+        await _schedule(w, comes);
+      }
+    }
+    await _remember(plan, now);
+  });
+
+  @override
+  Future<void> cancel() => _inTurn(() async {
+    await _plugin.cancel(id: _notice.id);
+    await _forget(_notice);
+  });
+
+  /// One after the other: two set at once would each see the day free.
+  static Future<void> _last = Future.value();
+  Future<void> _inTurn(Future<void> Function() work) =>
+      _last = _last.then((_) async {
+        if (!await _init()) return;
+        try {
+          await work();
+        } catch (e) {
+          debugPrint('PhoneReminders: ${_notice.name} not changed: $e');
+        }
+      });
+
+  static Future<void> _schedule(_Waiting w, DateTime comes) =>
+      _plugin.zonedSchedule(
+        id: w.notice.id,
+        scheduledDate: tz.TZDateTime.from(comes.toUtc(), tz.UTC),
         notificationDetails: NotificationDetails(
-          android: _details,
+          android: _channels[w.notice],
           iOS: const DarwinNotificationDetails(),
         ),
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        title: title,
-        body: body,
+        title: w.title,
+        body: w.body,
+        payload: w.payload(comes),
       );
-    } catch (e) {
-      debugPrint('PhoneReminders: not set: $e');
+
+  /// What waits on this phone now. (One an older app set says nothing of its
+  /// time: it stays as it is.)
+  static Future<Map<Notice, _Waiting>> _waiting() async {
+    final requests = await _plugin.pendingNotificationRequests();
+    return {
+      for (final waiting in requests.map(_Waiting.read).nonNulls)
+        waiting.notice: waiting,
+    };
+  }
+
+  /// The phone doesn't say what has come today, so the times are kept: not
+  /// what they were about, and nothing of the learner's.
+  static const _timesKey = 'notices.times';
+
+  static Future<Map<String, dynamic>> _times() async {
+    final kept = await SharedPreferencesAsync().getString(_timesKey);
+    return kept == null ? {} : jsonDecode(kept) as Map<String, dynamic>;
+  }
+
+  static Future<bool> _shownToday(
+    DateTime now,
+    Map<Notice, DateTime> waiting,
+  ) async => (await _times()).entries.any((e) {
+    final at = DateTime.tryParse('${e.value}')?.toLocal();
+    return at != null &&
+        !at.isAfter(now) &&
+        DateUtils.isSameDay(at, now) &&
+        !waiting.keys.any((notice) => notice.name == e.key);
+  });
+
+  static Future<void> _remember(
+    Map<Notice, DateTime> plan,
+    DateTime now,
+  ) async {
+    final times = (await _times())
+      ..removeWhere((_, at) {
+        final day = DateTime.tryParse('$at')?.toLocal();
+        return day == null ||
+            !DateUtils.isSameDay(day, now) ||
+            day.isAfter(now);
+      });
+    await SharedPreferencesAsync().setString(
+      _timesKey,
+      jsonEncode({
+        ...times,
+        for (final MapEntry(:key, :value) in plan.entries)
+          key.name: value.toUtc().toIso8601String(),
+      }),
+    );
+  }
+
+  static Future<void> _forget(Notice notice) async {
+    final times = await _times();
+    final at = DateTime.tryParse('${times[notice.name]}');
+    // (One that has come stays: the day is taken.)
+    if (at == null || !at.isAfter(DateTime.now())) return;
+    times.remove(notice.name);
+    await SharedPreferencesAsync().setString(_timesKey, jsonEncode(times));
+  }
+}
+
+/// A notification that waits on the phone, with what its payload keeps: when it
+/// was wanted, when it comes, and from when on a conversation makes it needless.
+class _Waiting {
+  const _Waiting(
+    this.notice, {
+    required this.title,
+    required this.body,
+    required this.wanted,
+    DateTime? comes,
+    this.from,
+  }) : comes = comes ?? wanted;
+
+  static _Waiting? read(PendingNotificationRequest request) {
+    final notice = Notice.of(request.id);
+    final payload = request.payload;
+    if (notice == null || payload == null || payload.isEmpty) return null;
+    try {
+      final json = jsonDecode(payload) as Map<String, dynamic>;
+      DateTime? at(String key) => switch (json[key]) {
+        final String time => DateTime.parse(time).toLocal(),
+        _ => null,
+      };
+      return _Waiting(
+        notice,
+        title: request.title ?? '',
+        body: request.body ?? '',
+        wanted: at('wanted')!,
+        comes: at('comes'),
+        from: at('from'),
+      );
+    } catch (_) {
+      return null;
     }
   }
 
-  @override
-  Future<void> cancel() async {
-    if (!await _init()) return;
-    try {
-      await _plugin.cancel(id: _id);
-    } catch (e) {
-      debugPrint('PhoneReminders: not taken back: $e');
-    }
-  }
+  final Notice notice;
+  final String title, body;
+  final DateTime wanted, comes;
+  final DateTime? from;
+
+  /// When it would come if it were alone; moved to a later day and past the
+  /// one it was wanted on, the day it has.
+  DateTime wish(DateTime now) => wanted.isAfter(now) ? wanted : comes;
+
+  String payload(DateTime comes) => jsonEncode({
+    'wanted': wanted.toUtc().toIso8601String(),
+    'comes': comes.toUtc().toIso8601String(),
+    'from': ?from?.toUtc().toIso8601String(),
+  });
 }
 
 /// [CallAlerts] as the phone's local notifications: a normal notification
 /// from the tutor, never made to look like a phone call.
 class PhoneCallAlerts extends PhoneReminders implements CallAlerts {
-  PhoneCallAlerts() : super._(id, _channel);
+  PhoneCallAlerts() : super._(Notice.agreedCall);
 
-  static const id = 1019;
   static const _channel = AndroidNotificationDetails(
     'tutor_call',
     'Verabredete Gespräche',
@@ -188,11 +359,27 @@ class PhoneCallAlerts extends PhoneReminders implements CallAlerts {
     priority: Priority.high,
   );
 
+  /// What the tutor begins a conversation from: the call the two agreed on,
+  /// the question how an appointment was, the invitation.
+  static final _fromTheTutor = {
+    Notice.agreedCall.id,
+    Notice.appointment.id,
+    Notice.invitation.id,
+  };
   static bool _openingTold = false;
 
   @override
   Stream<void> get taps =>
-      PhoneReminders._tapped.stream.where((tapped) => tapped == id);
+      PhoneReminders._tapped.stream.where(_fromTheTutor.contains);
+
+  @override
+  Future<void> talkBegins(DateTime now) => _inTurn(() async {
+    final asks = (await PhoneReminders._waiting())[Notice.appointment];
+    final over = asks?.from;
+    if (over == null || now.isBefore(over)) return;
+    await PhoneReminders._plugin.cancel(id: Notice.appointment.id);
+    await PhoneReminders._forget(Notice.appointment);
+  });
 
   @override
   Future<bool> openedBy() async {
@@ -202,12 +389,41 @@ class PhoneCallAlerts extends PhoneReminders implements CallAlerts {
       final how = await PhoneReminders._plugin
           .getNotificationAppLaunchDetails();
       return (how?.didNotificationLaunchApp ?? false) &&
-          how?.notificationResponse?.id == id;
+          _fromTheTutor.contains(how?.notificationResponse?.id);
     } catch (e) {
       debugPrint('PhoneCallAlerts: not known what opened the app: $e');
       return false;
     }
   }
+}
+
+/// The question how an appointment was: one notification, after it is over.
+/// A tap on it begins a conversation, as with the agreed call
+/// ([PhoneCallAlerts.taps]).
+class PhoneAppointmentAlerts extends PhoneReminders
+    implements AppointmentAlerts {
+  PhoneAppointmentAlerts() : super._(Notice.appointment);
+
+  static const _channel = AndroidNotificationDetails(
+    'after_appointment',
+    AppointmentWords.channel,
+    channelDescription: AppointmentWords.channelLine,
+    importance: Importance.defaultImportance,
+    priority: Priority.defaultPriority,
+  );
+}
+
+/// The one invitation after a long break (`Invitation`).
+class PhoneInvitation extends PhoneReminders {
+  PhoneInvitation() : super._(Notice.invitation);
+
+  static const _channel = AndroidNotificationDetails(
+    'long_break',
+    'Nach einer langen Pause',
+    channelDescription: 'Eine Einladung, wenn du vier Wochen nicht da warst.',
+    importance: Importance.defaultImportance,
+    priority: Priority.defaultPriority,
+  );
 }
 
 /// The same for tests: what was asked, set and taken back.
@@ -229,10 +445,17 @@ class MemoryReminders implements Reminders {
     required DateTime at,
     required String title,
     required String body,
+    DateTime? from,
   }) async => pending = (at: at, title: title, body: body);
 
   @override
   Future<void> cancel() async => pending = null;
+}
+
+/// [AppointmentAlerts] for tests.
+class MemoryAppointmentAlerts extends MemoryReminders
+    implements AppointmentAlerts {
+  MemoryAppointmentAlerts({super.allowed});
 }
 
 /// [CallAlerts] for tests: a tap is an event on [tapped].
@@ -241,6 +464,12 @@ class MemoryCallAlerts extends MemoryReminders implements CallAlerts {
 
   final tapped = StreamController<void>.broadcast();
   bool opened;
+
+  /// The conversations that began, by when.
+  final talks = <DateTime>[];
+
+  @override
+  Future<void> talkBegins(DateTime now) async => talks.add(now);
 
   @override
   Stream<void> get taps => tapped.stream;

@@ -13,6 +13,7 @@ import 'package:german_tutor_mobile/cheatsheet/cheat_sheet_items.dart';
 import 'package:german_tutor_mobile/course/allowance.dart';
 import 'package:german_tutor_mobile/course/sprechzeit.dart';
 import 'package:german_tutor_mobile/course/station.dart';
+import 'package:german_tutor_mobile/live/call_request.dart';
 import 'package:german_tutor_mobile/live/expression_director.dart';
 import 'package:german_tutor_mobile/live/gpt_live_client.dart';
 import 'package:german_tutor_mobile/live/live_tutor_session.dart';
@@ -110,6 +111,41 @@ void main() {
       expect(uri.queryParameters, {'topic': 'baecker', 'mode': 'mission'});
       expect(GptLiveClient.withMode(uri, null), uri);
     });
+
+    test('any conversation asked for is in the address, and what this app can '
+        'show', () {
+      final bare = Uri.parse('ws://x/v1/live?tutor=emma');
+      Map<String, String> asked(CallRequest? request, [Set<String>? can]) =>
+          GptLiveClient.withRequest(
+            bare,
+            request,
+            can: can ?? const {},
+          ).queryParameters;
+      expect(GptLiveClient.withRequest(bare, null), bare);
+      expect(GptLiveClient.withRequest(bare, const CallRequest()), bare);
+      expect(asked(const CallRequest(topic: 'baecker')), {
+        'tutor': 'emma',
+        'topic': 'baecker',
+      });
+      expect(asked(const CallRequest(topic: 'baecker', mission: true)), {
+        'tutor': 'emma',
+        'topic': 'baecker',
+        'mode': 'mission',
+      });
+      expect(asked(const CallRequest(play: 'exam', item: 'dtz.1')), {
+        'tutor': 'emma',
+        'play': 'exam',
+        'item': 'dtz.1',
+      });
+      expect(asked(null, {'help', 'call'}), {
+        'tutor': 'emma',
+        'can': 'call,help',
+      });
+      // A Sprechzeit of nothing, one thing of nothing: a free conversation.
+      expect(asked(const CallRequest(mission: true, item: 'x')), {
+        'tutor': 'emma',
+      });
+    });
   });
 
   group('the conversation', () {
@@ -132,13 +168,31 @@ void main() {
       );
     }
 
+    /// What the app says it can show in this call.
+    Set<String> can(_Client client) => {
+      ...?client.uri.queryParameters['can']?.split(','),
+    };
+
     test('a mission is asked for once, with its topic', () async {
       final s = session()
-        ..topic = 'baecker'
-        ..mission = true;
+        ..request = const CallRequest(topic: 'baecker', mission: true);
       await s.start();
       expect(client.uri.queryParameters['mode'], 'mission');
-      expect(s.mission, isFalse);
+      expect(s.request, isNull);
+      // (Nothing here sets the tutor's next call.)
+      expect(can(client), {...LiveTutorSession.shows});
+      expect(can(client), isNot(contains('call')));
+      await s.stop();
+      s
+        ..request = const CallRequest(play: 'appointments', item: '7')
+        ..onTutorCall = (_) {};
+      final next = client = _Client();
+      await s.start();
+      expect(next.uri.queryParameters, containsPair('play', 'appointments'));
+      expect(next.uri.queryParameters, containsPair('item', '7'));
+      expect(can(next), {...LiveTutorSession.shows, 'call'});
+      expect(next.uri.queryParameters, containsPair('can_call', '1'));
+      expect(next.uri.queryParameters, isNot(contains('mode')));
       await s.stop();
       s.dispose();
     });
@@ -335,6 +389,63 @@ void main() {
       await tester.tap(find.text(SprechzeitRecap.back));
       await frames(tester, 300);
       expect(back, 1);
+      expect(find.byType(RecapCard), findsNothing);
+    });
+
+    testWidgets('after a feature\'s own role play: its name, and back to it', (
+      tester,
+    ) async {
+      final back = <(String, String?)>[];
+      final page = await openTutorPage(
+        tester,
+        request: const CallRequest(
+          play: 'appointments',
+          item: 'a1',
+          title: (de: 'Termin: Bürgeramt', en: 'Appointment: town hall'),
+        ),
+        startOnOpen: true,
+        onBackToTopics: () => fail('not to Themen'),
+        onBackToPlay: (play, item) {
+          back.add((play, item));
+          return true;
+        },
+        onCallRecord: (id) async => CallRecord(
+          id: id,
+          mode: 'mission',
+          endReason: 'limit',
+          mission: const MissionResult(
+            used: [],
+            turns: 4,
+            seconds: 240,
+            done: true,
+          ),
+          recapDe: 'Ein Termin, geübt.',
+        ),
+      );
+      await frames(tester, 1500);
+      final s = page.session;
+      expect(s.starts, 1);
+      s.limits = const LiveLimits(
+        sessionId: 'c1',
+        mode: 'mission',
+        limitSeconds: 240,
+      );
+      s.show(status: LiveStatus.live);
+      await frames(tester, 100);
+      s.endedBy = 'limit';
+      s.show(status: LiveStatus.offline);
+      await frames(tester, 900);
+      expect(
+        find.descendant(
+          of: find.byType(RecapCard),
+          matching: find.text('Termin: Bürgeramt'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Gespräch mit Nico'), findsNothing);
+      await tester.tap(find.text('Zu deinen Sätzen'));
+      await frames(tester, 300);
+      expect(back, [('appointments', 'a1')]);
       expect(find.byType(RecapCard), findsNothing);
     });
 

@@ -227,6 +227,13 @@ class LearnerApi implements SettingsSource, KeptSettings {
     return user == null ? CourseSwitches.none : data!.switches(user);
   }
 
+  /// The newer features that are on for the learner, as the backend last said
+  /// (the phone's copy); none while that isn't known.
+  Set<String> get features {
+    final user = _user;
+    return user == null ? const {} : data!.features(user);
+  }
+
   /// The learner's live minutes as the phone has them; null while the
   /// backend hasn't said.
   LiveAllowance? get allowance {
@@ -266,6 +273,13 @@ class LearnerApi implements SettingsSource, KeptSettings {
   Future<CallRecord?> callRecord(String id) async {
     final user = _user;
     return user == null ? null : data!.call(user, id);
+  }
+
+  /// The call agreed on in the conversation that has just ended; null if
+  /// there is none, or it isn't known.
+  Future<KeptCall?> nextCall() async {
+    final user = _user;
+    return user == null ? null : data!.nextCall(user);
   }
 
   /// The profile changed on the phone (an answer came, a change went): the

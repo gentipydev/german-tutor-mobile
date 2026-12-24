@@ -74,6 +74,14 @@ class FakeBackend {
   /// The course's switches, as the start-up call sends them.
   List<String> courseLevels, limitLevels;
 
+  /// The newer features that are on: an app that asks (`?can=`) is told those
+  /// of them it has. Null: a backend from before them, which says nothing.
+  Set<String>? features;
+
+  /// A feature's own answers, asked before every other: by method and path
+  /// ("GET /v1/me/appointments"), the JSON it answers; null: a 404.
+  final also = <String, Map<String, dynamic>? Function(http.Request request)>{};
+
   /// The step kinds every app knows.
   static const classic = {
     'words',
@@ -208,6 +216,13 @@ class FakeBackend {
       return http.Response('', 204);
     }
     if (gone.contains(user)) return http.Response('{"detail": "x"}', 401);
+    if (also['$method $path'] case final answer?) {
+      if (method != 'GET') writes.add('$method $path');
+      return switch (answer(request)) {
+        final body? => _json(body),
+        null => http.Response('{"detail": "not found"}', 404),
+      };
+    }
     if (method == 'GET') {
       final body = _get(user, path, request.url.queryParameters);
       if (body == null) return http.Response('{"detail": "not found"}', 404);
@@ -268,6 +283,11 @@ class FakeBackend {
           'content': _sets,
           if (course)
             'course': {'levels': courseLevels, 'limit_levels': limitLevels},
+          if (features case final on? when query['can'] != null)
+            'features': [
+              for (final name in query['can']!.split(','))
+                if (on.contains(name)) name,
+            ],
         };
       case '/v1/me':
         return profile(user);
