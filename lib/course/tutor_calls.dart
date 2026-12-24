@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'allowance.dart';
 import 'minutes_reminder.dart';
 
@@ -137,6 +139,7 @@ class TutorCalls {
   /// A conversation is starting: if it is the agreed one, its notification
   /// isn't needed any more.
   Future<void> callStarts(DateTime now) async {
+    unawaited(alerts.talkBegins(now));
     final call = marks.agreed;
     if (call == null || now.isBefore(call.at.subtract(early))) return;
     await cancel();

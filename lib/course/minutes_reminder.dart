@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import '../appointments/appointments_words.dart';
 import 'allowance.dart';
 import 'minutes_marks.dart';
 
@@ -32,6 +33,20 @@ abstract final class ReminderTime {
   }
 }
 
+/// When the tutor may ask how an appointment was: as soon as it is over, held
+/// between [earliest] and [latest] o'clock; after that, the next morning.
+abstract final class QuestionTime {
+  static const earliest = 8;
+  static const latest = 20;
+
+  static DateTime after(DateTime overAt) {
+    final over = overAt.toLocal();
+    DateTime morning(int day) => DateTime(over.year, over.month, day, earliest);
+    if (over.hour >= latest) return morning(over.day + 1);
+    return over.hour < earliest ? morning(over.day) : over;
+  }
+}
+
 /// What a reminder needs of the phone: to ask whether it may notify, to
 /// set the one reminder, and to take it back.
 abstract interface class Reminders {
@@ -39,11 +54,13 @@ abstract interface class Reminders {
   /// true if it may.
   Future<bool> ask();
 
-  /// Sets the one reminder for [at] (the last one set goes).
+  /// Sets the one reminder for [at] (the last one set goes). [from]: a
+  /// conversation from then on makes it needless (an appointment is over).
   Future<void> set({
     required DateTime at,
     required String title,
     required String body,
+    DateTime? from,
   });
 
   /// Takes the reminder back, if one is set.
@@ -58,6 +75,10 @@ abstract interface class CallAlerts implements Reminders {
 
   /// Whether a tap on it opened the app. True at most once.
   Future<bool> openedBy();
+
+  /// A conversation begins: a question about an appointment that is over is
+  /// asked in it, so its notification isn't needed any more.
+  Future<void> talkBegins(DateTime now);
 }
 
 /// [Reminders] as the phone's local notifications: one notification, set
@@ -143,6 +164,7 @@ class PhoneReminders implements Reminders {
     required DateTime at,
     required String title,
     required String body,
+    DateTime? from,
   }) async {
     if (!await _init()) return;
     try {
@@ -156,6 +178,7 @@ class PhoneReminders implements Reminders {
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         title: title,
         body: body,
+        payload: from?.toUtc().toIso8601String(),
       );
     } catch (e) {
       debugPrint('PhoneReminders: not set: $e');
@@ -188,11 +211,31 @@ class PhoneCallAlerts extends PhoneReminders implements CallAlerts {
     priority: Priority.high,
   );
 
+  /// What the tutor begins a conversation from: the call the two agreed on,
+  /// and the question how an appointment was.
+  static const _fromTheTutor = {id, PhoneAppointmentAlerts.id};
   static bool _openingTold = false;
 
   @override
   Stream<void> get taps =>
-      PhoneReminders._tapped.stream.where((tapped) => tapped == id);
+      PhoneReminders._tapped.stream.where(_fromTheTutor.contains);
+
+  @override
+  Future<void> talkBegins(DateTime now) async {
+    if (!await _init()) return;
+    try {
+      const asks = PhoneAppointmentAlerts.id;
+      final plugin = PhoneReminders._plugin;
+      for (final waiting in await plugin.pendingNotificationRequests()) {
+        final over = DateTime.tryParse(waiting.payload ?? '');
+        if (waiting.id == asks && over != null && !now.isBefore(over)) {
+          await plugin.cancel(id: asks);
+        }
+      }
+    } catch (e) {
+      debugPrint('PhoneCallAlerts: not known what waits: $e');
+    }
+  }
 
   @override
   Future<bool> openedBy() async {
@@ -202,12 +245,28 @@ class PhoneCallAlerts extends PhoneReminders implements CallAlerts {
       final how = await PhoneReminders._plugin
           .getNotificationAppLaunchDetails();
       return (how?.didNotificationLaunchApp ?? false) &&
-          how?.notificationResponse?.id == id;
+          _fromTheTutor.contains(how?.notificationResponse?.id);
     } catch (e) {
       debugPrint('PhoneCallAlerts: not known what opened the app: $e');
       return false;
     }
   }
+}
+
+/// The question how an appointment was: one notification, after it is over.
+/// A tap on it begins a conversation, as with the agreed call
+/// ([PhoneCallAlerts.taps]).
+class PhoneAppointmentAlerts extends PhoneReminders {
+  PhoneAppointmentAlerts() : super._(id, _channel);
+
+  static const id = 1020;
+  static const _channel = AndroidNotificationDetails(
+    'after_appointment',
+    AppointmentWords.channel,
+    channelDescription: AppointmentWords.channelLine,
+    importance: Importance.defaultImportance,
+    priority: Priority.defaultPriority,
+  );
 }
 
 /// The same for tests: what was asked, set and taken back.
@@ -229,6 +288,7 @@ class MemoryReminders implements Reminders {
     required DateTime at,
     required String title,
     required String body,
+    DateTime? from,
   }) async => pending = (at: at, title: title, body: body);
 
   @override
@@ -241,6 +301,12 @@ class MemoryCallAlerts extends MemoryReminders implements CallAlerts {
 
   final tapped = StreamController<void>.broadcast();
   bool opened;
+
+  /// The conversations that began, by when.
+  final talks = <DateTime>[];
+
+  @override
+  Future<void> talkBegins(DateTime now) async => talks.add(now);
 
   @override
   Stream<void> get taps => tapped.stream;

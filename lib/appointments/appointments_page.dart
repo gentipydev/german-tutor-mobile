@@ -1,0 +1,693 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+
+import '../course/minutes_reminder.dart';
+import '../course/unit_sound.dart';
+import '../live/call_request.dart';
+import '../places/place.dart';
+import '../theme/app_tokens.dart';
+import '../theme/theme_context.dart';
+import '../widgets/answer_chip.dart';
+import '../widgets/continue_button.dart';
+import '../widgets/course/course_page.dart';
+import '../widgets/notebook/notebook_parts.dart';
+import '../widgets/spoken_language.dart';
+import 'appointment.dart';
+import 'appointment_desk.dart';
+import 'appointments_words.dart';
+
+/// "Termin üben": the learner's own appointment. First its day, then where,
+/// then in a few words what it is about; then three sentences for it, the
+/// checked facts, and the rehearsal with the tutor. Once it is over, the page
+/// leads into the conversation in which the tutor asks how it was.
+class AppointmentsPage extends StatefulWidget {
+  const AppointmentsPage({
+    super.key,
+    required this.host,
+    required this.close,
+    required this.alerts,
+    this.item,
+  });
+
+  final PlaceHost host;
+  final VoidCallback close;
+
+  /// The notification that asks how it was.
+  final Reminders alerts;
+
+  /// The appointment it opens at. (There is one to come at a time, so the page
+  /// shows it anyway.)
+  final String? item;
+
+  @override
+  State<AppointmentsPage> createState() => _AppointmentsPageState();
+}
+
+enum _Step { when, where, matter, writing, appointment }
+
+class _AppointmentsPageState extends State<AppointmentsPage> {
+  late final _desk = AppointmentDesk(
+    host: () => widget.host,
+    alerts: widget.alerts,
+  )..addListener(_changed);
+  late _Step _step = _desk.next != null || _desk.over != null
+      ? _Step.appointment
+      : _Step.when;
+
+  final _matter = TextEditingController();
+
+  /// The one that is being changed; null: a new one.
+  Appointment? _changing;
+  DateTime? _day;
+  TimeOfDay? _time;
+  bool _timeOpen = false;
+  OfficePlace? _place;
+  Both? _note;
+  bool _deleting = false, _calling = false;
+
+  PlaceHost get _host => widget.host;
+  bool get _help => _host.help;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_desk.load());
+  }
+
+  @override
+  void dispose() {
+    unawaited(UnitSound.current.stop());
+    _desk
+      ..removeListener(_changed)
+      ..dispose();
+    _matter.dispose();
+    super.dispose();
+  }
+
+  /// The backend's answer came. While nothing has been picked yet, an
+  /// appointment it knows of (from another phone) opens.
+  void _changed() {
+    if (!mounted) return;
+    setState(() {
+      final any = _desk.next != null || _desk.over != null;
+      if (_step == _Step.when && _day == null && _changing == null && any) {
+        _step = _Step.appointment;
+      } else if (_step == _Step.appointment && !any) {
+        _begin(null);
+      }
+    });
+  }
+
+  /// To the first question: for a new one, or to change [a].
+  void _begin(Appointment? a) {
+    final at = a?.at.toLocal();
+    _changing = a;
+    _day = at == null ? null : DateUtils.dateOnly(at);
+    _timeOpen = a?.dayOnly ?? false;
+    _time = at == null || _timeOpen ? null : TimeOfDay.fromDateTime(at);
+    _place = a == null ? null : _desk.placeOf(a.place);
+    _matter.text = a == null ? '' : _desk.matterOf(a.id);
+    _note = null;
+    _deleting = false;
+    _step = _Step.when;
+  }
+
+  void _go(_Step step) => setState(() {
+    _step = step;
+    _note = null;
+  });
+
+  bool _back() {
+    switch (_step) {
+      case _Step.where:
+        _go(_Step.when);
+      case _Step.matter:
+        FocusManager.instance.primaryFocus?.unfocus();
+        _go(_Step.where);
+      case _Step.when when _desk.next != null || _desk.over != null:
+        _go(_Step.appointment);
+      case _Step.writing:
+        return true; // (some seconds, then it is there)
+      case _Step.when || _Step.appointment:
+        return false;
+    }
+    return true;
+  }
+
+  // ---- What the learner picks ---------------------------------------------------
+
+  /// Flutter's calendar and clock, in German.
+  static Widget _inGerman(BuildContext context, Widget? child) =>
+      Localizations.override(
+        context: context,
+        locale: const Locale('de'),
+        delegates: GlobalMaterialLocalizations.delegates,
+        child: MediaQuery(
+          data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+          child: child!,
+        ),
+      );
+
+  Future<void> _pickDay() async {
+    final today = DateUtils.dateOnly(_host.now);
+    final last = DateTime(today.year, today.month, today.day + 365);
+    final now = _day;
+    final day = await showDatePicker(
+      context: context,
+      initialDate: now != null && !now.isBefore(today) && !now.isAfter(last)
+          ? now
+          : today,
+      firstDate: today,
+      lastDate: last,
+      helpText: AppointmentWords.when.de,
+      builder: _inGerman,
+    );
+    if (day != null && mounted) _setDay(day);
+  }
+
+  void _setDay(DateTime day) => setState(() {
+    _day = DateUtils.dateOnly(day);
+    _note = null;
+  });
+
+  Future<void> _pickTime() async {
+    final time = await showTimePicker(
+      context: context,
+      initialTime: _time ?? const TimeOfDay(hour: 9, minute: 0),
+      helpText: AppointmentWords.time.de,
+      builder: _inGerman,
+    );
+    if (time == null || !mounted) return;
+    setState(() {
+      _time = time;
+      _timeOpen = false;
+      _note = null;
+    });
+  }
+
+  /// When it is; with the day alone known, noon of it.
+  DateTime get _at {
+    final day = _day!, time = _timeOpen ? null : _time;
+    return DateTime(
+      day.year,
+      day.month,
+      day.day,
+      time?.hour ?? 12,
+      time?.minute ?? 0,
+    );
+  }
+
+  Future<void> _save() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _step = _Step.writing;
+      _note = null;
+    });
+    final how = await _desk.save(
+      id: _changing?.id,
+      place: _place!,
+      at: _at,
+      dayOnly: _timeOpen,
+      matter: _matter.text.trim(),
+    );
+    if (!mounted) return;
+    setState(() {
+      switch (how) {
+        case Saved.yes || Saved.later:
+          _step = _Step.appointment;
+          _changing = null;
+        case Saved.badDate:
+          _step = _Step.when;
+          _note = AppointmentWords.badDate;
+        case Saved.no:
+          _step = _Step.matter;
+          _note = AppointmentWords.failed;
+      }
+    });
+  }
+
+  Future<void> _practise(Appointment a) async {
+    if (_calling) return;
+    setState(() => _calling = true);
+    await UnitSound.current.stop();
+    await _desk.bring(a);
+    if (!mounted) return;
+    final name = _desk.placeOf(a.place)?.name ?? AppointmentWords.title;
+    _host.call(
+      CallRequest(
+        play: 'appointments',
+        item: a.id,
+        title: AppointmentWords.call(name),
+      ),
+    );
+  }
+
+  Future<void> _delete(Appointment a) async {
+    final gone = await _desk.delete(a);
+    if (!mounted) return;
+    setState(() {
+      _deleting = false;
+      _note = gone ? null : AppointmentWords.failed;
+    });
+  }
+
+  // ---- The page -------------------------------------------------------------------
+
+  @override
+  Widget build(BuildContext context) => CoursePageFrame(
+    onClose: widget.close,
+    onBack: _back,
+    fromCard: true,
+    toEdge: true,
+    closeLabel: AppointmentWords.close,
+    child: AnimatedSwitcher(
+      duration: context.motion(AppMotion.standard),
+      switchInCurve: AppMotion.curveEnter,
+      switchOutCurve: AppMotion.curve,
+      child: SingleChildScrollView(
+        key: ValueKey(_step),
+        padding: EdgeInsets.fromLTRB(
+          Space.lg,
+          0,
+          Space.lg,
+          Space.xl + MediaQuery.paddingOf(context).bottom,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_note case final note?)
+              Semantics(
+                liveRegion: true,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: Space.md),
+                  child: _Lines(note, help: _help, quiet: true),
+                ),
+              ),
+            ...switch (_step) {
+              _Step.when => _whenIsIt(context),
+              _Step.where => _whereIsIt(context),
+              _Step.matter => _whatIsIt(context),
+              _Step.writing => _writes(context),
+              _Step.appointment => _theirs(context),
+            },
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _heading(BuildContext context, Both text) => Padding(
+    padding: const EdgeInsets.only(bottom: Space.md),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          header: true,
+          child: GermanText(
+            text.de,
+            style: context.text.titleLarge?.copyWith(
+              color: context.colors.onSurface,
+            ),
+          ),
+        ),
+        if (_help) HelpLine(text.en),
+      ],
+    ),
+  );
+
+  Widget _chip(Both text, {required bool selected, required VoidCallback on}) =>
+      AnswerChip(
+        text: text.de,
+        hint: _help ? text.en : null,
+        selected: selected,
+        exclusive: true,
+        onPressed: on,
+      );
+
+  Widget _on(VoidCallback? onPressed, String text) => Padding(
+    padding: const EdgeInsets.only(top: Space.lg),
+    child: Align(
+      alignment: AlignmentDirectional.centerEnd,
+      child: AnimatedOpacity(
+        opacity: onPressed == null ? 0 : 1,
+        duration: context.motion(AppMotion.standard),
+        child: IgnorePointer(
+          ignoring: onPressed == null,
+          child: ExcludeSemantics(
+            excluding: onPressed == null,
+            child: ContinueButton(text: text, onPressed: onPressed ?? () {}),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  List<Widget> _whenIsIt(BuildContext context) {
+    final today = DateUtils.dateOnly(_host.now);
+    final tomorrow = DateTime(today.year, today.month, today.day + 1);
+    final day = _day, time = _time;
+    final other = day != null && day != today && day != tomorrow;
+    return [
+      _heading(context, AppointmentWords.when),
+      Wrap(
+        children: [
+          _chip(
+            AppointmentWords.dayToday,
+            selected: day == today,
+            on: () => _setDay(today),
+          ),
+          _chip(
+            AppointmentWords.dayTomorrow,
+            selected: day == tomorrow,
+            on: () => _setDay(tomorrow),
+          ),
+          _chip(
+            other ? AppointmentWords.day(day) : AppointmentWords.dayOther,
+            selected: other,
+            on: () => unawaited(_pickDay()),
+          ),
+        ],
+      ),
+      if (day != null) ...[
+        const SizedBox(height: Space.lg),
+        _heading(context, AppointmentWords.time),
+        Wrap(
+          children: [
+            _chip(
+              time == null
+                  ? AppointmentWords.timePick
+                  : AppointmentWords.clock(time.hour, time.minute),
+              selected: time != null && !_timeOpen,
+              on: () => unawaited(_pickTime()),
+            ),
+            _chip(
+              AppointmentWords.timeOpen,
+              selected: _timeOpen,
+              on: () => setState(() {
+                _timeOpen = true;
+                _time = null;
+              }),
+            ),
+          ],
+        ),
+      ],
+      _on(
+        day != null && (time != null || _timeOpen)
+            ? () => _go(_Step.where)
+            : null,
+        AppointmentWords.next,
+      ),
+    ];
+  }
+
+  List<Widget> _whereIsIt(BuildContext context) => [
+    _heading(context, AppointmentWords.where),
+    if (_desk.places.isEmpty)
+      _desk.failed
+          ? Column(
+              children: [
+                _Lines(AppointmentWords.noPlaces, help: _help, quiet: true),
+                TextButton(
+                  onPressed: () => unawaited(_desk.load()),
+                  child: const Text(AppointmentWords.again),
+                ),
+              ],
+            )
+          : const NotebookPlaceholders(),
+    for (final place in _desk.places)
+      Padding(
+        padding: const EdgeInsets.only(bottom: Space.sm),
+        child: Semantics(
+          button: true,
+          child: NotebookCard(
+            onTap: () {
+              unawaited(HapticFeedback.selectionClick());
+              if (place.id != _place?.id && _changing == null) _matter.clear();
+              _place = place;
+              _go(_Step.matter);
+            },
+            child: _Lines(place.name, help: _help, large: true),
+          ),
+        ),
+      ),
+  ];
+
+  List<Widget> _whatIsIt(BuildContext context) {
+    final color = context.colors.primary;
+    OutlineInputBorder edge(double alpha) => OutlineInputBorder(
+      borderRadius: const BorderRadius.all(Radii.md),
+      borderSide: BorderSide(
+        color: color.withValues(alpha: alpha),
+        width: Hairline.state,
+      ),
+    );
+    return [
+      _heading(context, AppointmentWords.matter),
+      Wrap(
+        children: [
+          for (final m in _place!.matters)
+            _chip(
+              m,
+              selected: _matter.text == m.de,
+              on: () => setState(() => _matter.text = m.de),
+            ),
+        ],
+      ),
+      const SizedBox(height: Space.md),
+      Semantics(
+        attributedLabel: german(AppointmentWords.matter.de),
+        child: TextField(
+          controller: _matter,
+          minLines: 2,
+          maxLines: 5,
+          maxLength: 300,
+          buildCounter: (
+            _, {
+            required currentLength,
+            required isFocused,
+            maxLength,
+          }) => null,
+          textCapitalization: TextCapitalization.sentences,
+          onChanged: (_) => setState(() {}),
+          style: context.text.bodyLarge?.copyWith(
+            color: context.colors.onSurface,
+          ),
+          decoration: InputDecoration(
+            filled: true,
+            fillColor: color.withValues(alpha: 0.06),
+            hintText: _help
+                ? AppointmentWords.matterHint.en
+                : AppointmentWords.matterHint.de,
+            hintMaxLines: 2,
+            hintStyle: context.text.bodyMedium?.copyWith(
+              color: context.colors.onSurfaceVariant,
+            ),
+            border: edge(0.3),
+            enabledBorder: edge(0.3),
+            focusedBorder: edge(1),
+          ),
+        ),
+      ),
+      const SizedBox(height: Space.sm),
+      _Lines(AppointmentWords.matterPrivate, help: _help, quiet: true),
+      _on(() => unawaited(_save()), AppointmentWords.next),
+    ];
+  }
+
+  List<Widget> _writes(BuildContext context) => [
+    const SizedBox(height: Space.xl),
+    Semantics(
+      liveRegion: true,
+      child: _Lines(AppointmentWords.writing, help: _help, quiet: true),
+    ),
+    const SizedBox(height: Space.md),
+    const NotebookPlaceholders(),
+  ];
+
+  List<Widget> _theirs(BuildContext context) {
+    final over = _desk.over, next = _desk.next;
+    return [
+      if (over != null) ...[
+        _heading(context, AppointmentWords.howWasIt),
+        _Lines(AppointmentWords.tellHim(_host.tutor.name), help: _help),
+        _on(() => _host.call(const CallRequest()), AppointmentWords.tell),
+        const SizedBox(height: Space.xl),
+      ],
+      if (next != null)
+        ..._toCome(context, next)
+      else
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: _quiet(
+            AppointmentWords.another,
+            () => setState(() => _begin(null)),
+          ),
+        ),
+    ];
+  }
+
+  List<Widget> _toCome(BuildContext context, Appointment a) {
+    final place = _desk.placeOf(a.place);
+    final at = AppointmentWords.at(a.at, _host.now, dayOnly: a.dayOnly);
+    return [
+      if (place != null) _heading(context, place.name),
+      _Lines(at, help: _help, large: true),
+      const SizedBox(height: Space.lg),
+      SectionHeading(
+        AppointmentWords.sentences.de,
+        help: _help ? AppointmentWords.sentences.en : null,
+      ),
+      for (final phrase in a.phrases) _Sentence(phrase, help: _help),
+      if (a.waiting && _desk.matterOf(a.id).isNotEmpty)
+        _Lines(AppointmentWords.waiting, help: _help, quiet: true)
+      else if (a.personal && !a.kept)
+        _Lines(AppointmentWords.onlyHere, help: _help, quiet: true),
+      _on(
+        _calling ? null : () => unawaited(_practise(a)),
+        AppointmentWords.practise,
+      ),
+      if (place != null && place.facts.isNotEmpty) ...[
+        const SizedBox(height: Space.lg),
+        SectionHeading(
+          AppointmentWords.goodToKnow.de,
+          help: _help ? AppointmentWords.goodToKnow.en : null,
+        ),
+        for (final fact in place.facts)
+          Padding(
+            padding: const EdgeInsets.only(bottom: Space.sm),
+            child: NotebookCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _Lines(fact.text, help: _help),
+                  const SizedBox(height: Space.xs),
+                  _Lines(
+                    AppointmentWords.checked(fact.read, fact.source),
+                    help: false,
+                    quiet: true,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        _Lines(AppointmentWords.noAdvice, help: _help, quiet: true),
+      ],
+      const SizedBox(height: Space.lg),
+      if (_deleting) ...[
+        _Lines(AppointmentWords.deleteAsk, help: _help),
+        Wrap(
+          children: [
+            _quiet(
+              AppointmentWords.keep,
+              () => setState(() => _deleting = false),
+            ),
+            _quiet(AppointmentWords.delete, () => unawaited(_delete(a))),
+          ],
+        ),
+      ] else
+        Wrap(
+          children: [
+            _quiet(AppointmentWords.change, () => setState(() => _begin(a))),
+            _quiet(
+              AppointmentWords.delete,
+              () => setState(() => _deleting = true),
+            ),
+          ],
+        ),
+    ];
+  }
+
+  Widget _quiet(Both text, VoidCallback onPressed) => TextButton(
+    onPressed: onPressed,
+    child: _Lines(text, help: _help, inherit: true),
+  );
+}
+
+/// German, with its English under it for A0–A1.
+class _Lines extends StatelessWidget {
+  const _Lines(
+    this.text, {
+    required this.help,
+    this.quiet = false,
+    this.large = false,
+    this.inherit = false,
+  });
+
+  final Both text;
+
+  /// [quiet]: small and in the second ink; [large]: a card's title; [inherit]:
+  /// a button's own style.
+  final bool help, quiet, large, inherit;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = quiet
+        ? context.text.bodySmall
+        : large
+        ? context.text.titleMedium
+        : context.text.bodyMedium;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        GermanText(
+          text.de,
+          style: inherit
+              ? null
+              : style?.copyWith(
+                  color: quiet
+                      ? context.colors.onSurfaceVariant
+                      : context.colors.onSurface,
+                ),
+        ),
+        if (help) HelpLine(text.en),
+      ],
+    );
+  }
+}
+
+/// One of the three sentences; the phone's voice says it where it has one.
+class _Sentence extends StatelessWidget {
+  const _Sentence(this.phrase, {required this.help});
+
+  final Both phrase;
+  final bool help;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: Space.sm),
+    child: NotebookCard(
+      child: Row(
+        children: [
+          Expanded(child: _Lines(phrase, help: help, large: true)),
+          if (UnitSound.current.canSay)
+            ValueListenableBuilder(
+              valueListenable: UnitSound.current.playing,
+              builder: (context, playing, _) => Semantics(
+                attributedLabel: german(
+                  '${AppointmentWords.listen}: ${phrase.de}',
+                ),
+                button: true,
+                onTap: _say,
+                excludeSemantics: true,
+                child: IconButton(
+                  onPressed: _say,
+                  color: context.colors.primary,
+                  icon: Icon(
+                    playing == phrase.de
+                        ? Icons.volume_up_rounded
+                        : Icons.volume_up_outlined,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+
+  void _say() => unawaited(UnitSound.current.say(phrase.de));
+}
