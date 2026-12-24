@@ -411,8 +411,9 @@ void main() {
     ) async {
       backend.appointments['bank'] = {
         ...over(),
-        'at': '2026-12-28T09:00:00Z',
-        'over_at': '2026-12-28T10:00:00Z',
+        // (Ten o'clock wherever the test runs: the picture shows it.)
+        'at': DateTime(2026, 12, 28, 10).toUtc().toIso8601String(),
+        'over_at': DateTime(2026, 12, 28, 11).toUtc().toIso8601String(),
       };
       await show(tester, page());
       await tap(tester, letter);
