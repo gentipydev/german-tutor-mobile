@@ -2119,6 +2119,9 @@ class _AuthGateState extends State<AuthGate> {
                 (place: place, card: card),
             ],
             onPlace: _openFeature,
+            onWriting: _placeOf('chat') == null
+                ? null
+                : () => _host()?.open('chat'),
             today: course ? _todayFor(user) : null,
             onToday: course ? _openToday : null,
             moment: course ? _moment : null,

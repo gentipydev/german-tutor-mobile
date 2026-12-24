@@ -243,6 +243,7 @@ Future<TutorPage> openTutorPage(
   bool Function()? onBackToTopics,
   MinutesMemory? minutes,
   ReminderDesk? reminder,
+  VoidCallback? onWriting,
   bool menuOnOpen = false,
   bool voiceAllowed = true,
   VoidCallback? onTopicTaken,
@@ -327,6 +328,7 @@ Future<TutorPage> openTutorPage(
         onBackToTopics: onBackToTopics,
         minutes: minutes,
         reminder: reminder,
+        onWriting: onWriting,
         menuOnOpen: menuOnOpen,
         lineVoice: (asset, lipSync, {track}) {
           page.lines.add(asset);
