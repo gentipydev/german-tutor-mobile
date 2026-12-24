@@ -19,16 +19,19 @@ abstract final class FactsWords {
 
   static String none(String tutor) =>
       'Wenn du im Gespräch von dir erzählst, merkt sich $tutor bis zu drei '
-      'Dinge und fragt beim nächsten Mal danach. Dann stehen sie hier.';
+      'Dinge und fragt beim nächsten Mal nach einem davon. Sie stehen dann '
+      'hier.';
   static String noneEn(String tutor) =>
       'When you talk about yourself, $tutor remembers up to three things and '
-      'asks about them next time. They are listed here then.';
+      'asks about one of them next time. You find them here then.';
+  // (Of this list alone: a conversation's own text is kept for a while, and the
+  // notes of its review stay.)
   static const never =
-      'Nie gespeichert: Gesundheit, Religion, Politik, '
-      'Aufenthalt, Geldsorgen und Privates von anderen.';
+      'In diese Liste kommt nichts über Gesundheit, Religion, Politik, '
+      'Aufenthalt, Geldsorgen oder Privates von anderen.';
   static const neverEn =
-      'Never stored: health, religion, politics, residence, money worries and '
-      "other people's private matters.";
+      'Nothing about health, religion, politics, residence, money worries or '
+      "other people's private matters goes on this list.";
 
   static const forgets =
       'Termine und Pläne vergisst die App zwei Wochen danach von selbst, '

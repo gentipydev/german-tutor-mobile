@@ -74,7 +74,7 @@ void main() {
     expect(find.text('Termin bei der Bank · 28.12.'), findsOneWidget);
     expect(find.text('Kocht gern'), findsOneWidget);
     expect(find.text('Zieht nach Leipzig um · 30.12.'), findsOneWidget);
-    expect(find.textContaining('Nie gespeichert'), findsOneWidget);
+    expect(find.textContaining('In diese Liste kommt nichts'), findsOneWidget);
     expect(find.textContaining('nach einem halben Jahr'), findsOneWidget);
   });
 
