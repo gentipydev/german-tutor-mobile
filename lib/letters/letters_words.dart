@@ -157,6 +157,10 @@ abstract final class LetterWords {
     de: 'Der Prüfungsbrief lässt sich gerade nicht laden.',
     en: "The exam letter can't be loaded right now.",
   );
+  static const Both notReached = (
+    de: 'Das geht gerade nicht. Ist das Handy online?',
+    en: "That doesn't work right now. Is the phone online?",
+  );
   static const Both retry = (de: 'Nochmal versuchen', en: 'Try again');
 
   // ---- The result

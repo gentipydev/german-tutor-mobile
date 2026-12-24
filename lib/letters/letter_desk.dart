@@ -86,6 +86,10 @@ class LetterDesk extends ChangeNotifier {
   /// The letter whose result is open.
   Letter? shown;
 
+  /// What they tapped on last (a letter of the list, "Nochmal versuchen")
+  /// didn't get through to the backend.
+  bool unreached = false;
+
   bool _gone = false;
   Timer? _keeping, _looking;
 
@@ -247,13 +251,15 @@ class LetterDesk extends ChangeNotifier {
 
   /// Opens the letter [id] of the list: as kept, then as the backend has it.
   Future<void> show(String id) async {
+    unreached = false;
     shown = Letter.fromJson(host().docs?.peek('$oneKey$id')?.json);
-    if (shown != null) _tell();
+    _tell();
     await _look(id);
   }
 
   void closeLetter() {
     _looking?.cancel();
+    unreached = false;
     shown = null;
     _tell();
   }
@@ -262,10 +268,13 @@ class LetterDesk extends ChangeNotifier {
   Future<void> again() async {
     final letter = shown, h = host();
     if (letter == null || !letter.again) return;
+    unreached = false;
+    _tell();
     try {
       await h.api.send('POST', '$path/${letter.id}/again', guard: h.guard);
       if (!_gone) await _look(letter.id);
     } on ApiException {
+      unreached = true;
       _tell();
     }
   }
@@ -296,9 +305,15 @@ class LetterDesk extends ChangeNotifier {
       }
     }
     if (_gone) return;
+    final mine = current?.letter == id;
+    if (letter == null && !mine && shown?.id != id) {
+      // (Tapped in the list, and nothing of it is here: once is enough.)
+      unreached = true;
+      _tell();
+      return;
+    }
     if (letter != null && !letter.status.onItsWay) {
-      final mine = current?.letter == id;
-      if (mine || shown == null || shown!.id == id) shown = letter;
+      shown = letter;
       if (mine) {
         _set(null);
       } else {
@@ -307,7 +322,7 @@ class LetterDesk extends ChangeNotifier {
       await load();
       return;
     }
-    if (letter != null && shown?.id == id) {
+    if (letter != null && !mine) {
       shown = letter;
       _tell();
     }

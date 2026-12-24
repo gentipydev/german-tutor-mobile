@@ -223,6 +223,7 @@ class _LettersPageState extends State<LettersPage> with WidgetsBindingObserver {
                             letter: _desk.shown!,
                             host: _host,
                             now: widget.clock(),
+                            unreached: _desk.unreached,
                             onAgain: () =>
                                 _withYes(() => unawaited(_desk.again())),
                           ),
@@ -330,6 +331,10 @@ class _LettersPageState extends State<LettersPage> with WidgetsBindingObserver {
           LetterWords.mine.de,
           help: _help ? LetterWords.mine.en : null,
         ),
+        if (_desk.unreached) ...[
+          LetterLines(LetterWords.notReached, help: _help, live: true),
+          const SizedBox(height: Space.sm),
+        ],
         for (final letter in data.letters) ...[
           _Mine(
             letter,

@@ -218,6 +218,43 @@ void main() {
     await leave(tester);
   });
 
+  testWidgets('a letter of the list without a connection: said, and once', (
+    tester,
+  ) async {
+    backend
+      ..letters = [LettersBackend.brief('marked')]
+      ..way = ['marked'];
+    await show(tester, page());
+    backend.reachable = false;
+    await tap(tester, 'An Frau Berger');
+    expect(find.text(LetterWords.notReached.de), findsOneWidget);
+    // It doesn't come up later, over the letter being written.
+    backend.reachable = true;
+    await write(tester);
+    await tester.pump(const Duration(seconds: 20));
+    await settle(tester);
+    expect(find.byType(TextField), findsOneWidget);
+    await leave(tester);
+  });
+
+  testWidgets('trying it again without a connection says so', (tester) async {
+    backend
+      ..letters = [LettersBackend.brief('failed')]
+      ..way = ['failed'];
+    await show(tester, page());
+    await tap(tester, 'An Frau Berger');
+    expect(find.text(LetterWords.notMarked.de), findsOneWidget);
+    backend.reachable = false;
+    // (On a new phone it asks for the yes here, too.)
+    await tap(tester, LetterWords.retry.de);
+    await tap(tester, ChatWords.agree.de);
+    expect(find.text(LetterWords.notReached.de), findsOneWidget);
+    backend.reachable = true;
+    await tap(tester, LetterWords.retry.de);
+    expect(find.text(LetterWords.marking.de), findsOneWidget);
+    await leave(tester);
+  });
+
   testWidgets('put away: asked first, and it costs nothing', (tester) async {
     await show(tester, page());
     await begin(tester);

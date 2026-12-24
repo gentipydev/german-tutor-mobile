@@ -24,6 +24,7 @@ class LetterResult extends StatefulWidget {
     required this.host,
     required this.now,
     required this.onAgain,
+    this.unreached = false,
   });
 
   final Letter letter;
@@ -32,6 +33,9 @@ class LetterResult extends StatefulWidget {
 
   /// Marks one again that couldn't be marked.
   final VoidCallback onAgain;
+
+  /// That didn't get through to the backend.
+  final bool unreached;
 
   @override
   State<LetterResult> createState() => _LetterResultState();
@@ -69,6 +73,10 @@ class _LetterResultState extends State<LetterResult> {
             style: context.text.titleMedium,
             live: true,
           ),
+          if (widget.unreached) ...[
+            const SizedBox(height: Space.sm),
+            LetterLines(LetterWords.notReached, help: _help, live: true),
+          ],
           if (letter.again) ...[
             const SizedBox(height: Space.md),
             Align(
