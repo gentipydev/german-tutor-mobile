@@ -47,12 +47,12 @@ void main() {
   test('in the settings: a yes, a no, or not asked; never automatic', () {
     LearnerSettings read(Object? consent) =>
         LearnerSettings.fromJson({'level': 'A1', ...me(consent)});
-    expect(read({'given': true, 'version': 2})[Setting.voice], isTrue);
-    expect(read({'given': false, 'version': 2})[Setting.voice], isFalse);
+    expect(read({'given': true, 'version': 3})[Setting.voice], isTrue);
+    expect(read({'given': false, 'version': 3})[Setting.voice], isFalse);
     expect(read(null)[Setting.voice], isNull);
     expect(Setting.voice.automatic, isFalse);
-    expect(Setting.voice.patch(false), me({'given': false, 'version': 2}));
-    expect(Setting.voice.patch(true), me({'given': true, 'version': 2}));
+    expect(Setting.voice.patch(false), me({'given': false, 'version': 3}));
+    expect(Setting.voice.patch(true), me({'given': true, 'version': 3}));
   });
 
   group('with the phone\'s data', () {
@@ -97,7 +97,7 @@ void main() {
         await learners.allowVoice();
         expect(learners.voiceConsent!.allows, isTrue);
         await data.flush();
-        expect(kept('mia'), {'given': true, 'version': 2});
+        expect(kept('mia'), {'given': true, 'version': 3});
         // The next learner on this phone is asked themselves.
         user = 'jan';
         await learners.me();
@@ -118,7 +118,7 @@ void main() {
       expect(kept('mia'), isNull);
       backend.reachable = true;
       await data.flush();
-      expect(kept('mia'), {'given': true, 'version': 2});
+      expect(kept('mia'), {'given': true, 'version': 3});
     });
 
     test(
@@ -132,7 +132,7 @@ void main() {
         await data.flush();
         await learners.me();
         expect(learners.voiceConsent!.allows, isFalse);
-        expect(kept('mia'), {'given': false, 'version': 2});
+        expect(kept('mia'), {'given': false, 'version': 3});
       },
     );
 
@@ -187,7 +187,7 @@ void main() {
       expect(again.voiceConsent!.allows, isFalse);
       backend.reachable = true;
       await data.flush();
-      expect(kept('mia'), {'given': false, 'version': 2});
+      expect(kept('mia'), {'given': false, 'version': 3});
       expect(
         (backend.me['mia']!['preferences'] as Map)['speaking_pace'],
         'slow',
@@ -210,7 +210,7 @@ void main() {
       await store.settled;
       expect(store.settings![Setting.voice], isFalse);
       expect(store.unsaved, isFalse);
-      expect(kept('mia'), {'given': false, 'version': 2});
+      expect(kept('mia'), {'given': false, 'version': 3});
       store.dispose();
     });
 
@@ -227,7 +227,7 @@ void main() {
   });
 
   test('without the phone\'s data: what the backend last said', () async {
-    var consent = <String, Object?>{'given': true, 'version': 2};
+    var consent = <String, Object?>{'given': true, 'version': 3};
     final learners = LearnerApi(
       client: MockClient((request) async {
         if (request.method == 'PATCH') {
