@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:german_tutor_mobile/course/allowance.dart';
 import 'package:german_tutor_mobile/course/probe_audio.dart';
 import 'package:german_tutor_mobile/data/api_client.dart';
@@ -94,6 +95,9 @@ class FakeHost implements PlaceHost {
 /// The rows of a settings page that isn't there: [opened] is the open one.
 class FakeRows implements SettingsRows {
   String? opened;
+
+  @override
+  Key keyOf(String row) => ValueKey('row-$row');
 
   @override
   bool isOpen(String row) => opened == row;

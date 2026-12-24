@@ -30,6 +30,7 @@ TodayPlan planOver(
   Map<String, KeptCard> cards = const {},
   Map<String, PracticeDay> days = const {},
   DateTime? now,
+  List<TodayPlace> offers = const [],
 }) => const RulesToday().planFor(
   TodayFacts(
     units: units,
@@ -42,6 +43,7 @@ TodayPlan planOver(
     grammar: grammar,
     cards: cards,
     days: days,
+    offers: offers,
   ),
 );
 
