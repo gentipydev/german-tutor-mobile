@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../chat/chat_section.dart';
 import '../data/learner_repository.dart';
 import '../places/place.dart';
 import '../widgets/hub/hub_drawings.dart';
@@ -34,6 +35,12 @@ class LettersPlace extends Place {
           lineEn: LetterWords.line.en,
           drawing: HubDrawing.letter,
         );
+
+  /// The yes to OpenAI can be taken back: it is one for all that is written,
+  /// so its row is the chat's, and here only where there is no chat.
+  @override
+  Widget? settings(PlaceHost host, SettingsRows rows) =>
+      host.on('chat') ? null : ChatSection(host: host, rows: rows);
 
   @override
   Widget page(PlaceHost host, {String? item, required VoidCallback close}) =>

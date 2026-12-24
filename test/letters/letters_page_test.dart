@@ -82,8 +82,14 @@ void main() {
     expect(field.spellCheckConfiguration?.spellCheckEnabled, isFalse);
     expect(field.textCapitalization, TextCapitalization.none);
     expect(field.smartQuotesType, SmartQuotesType.disabled);
-    // The task stays in view.
-    expect(find.text('Hausaufgaben'), findsOneWidget);
+    // The task's four points stay in view, also over the keyboard.
+    tester.view.viewInsets = const FakeViewPadding(bottom: 336 * 3);
+    await settle(tester);
+    final sheet = tester.getTopLeft(find.byType(TextField)).dy;
+    for (final point in course['points']! as List) {
+      expect(find.text('$point').hitTestable(), findsOneWidget);
+      expect(tester.getBottomLeft(find.text('$point')).dy, lessThan(sheet));
+    }
     expect(find.text('34 Wörter'), findsOneWidget);
     await leave(tester);
   });
@@ -382,6 +388,14 @@ void main() {
       time = now.add(const Duration(minutes: 12));
       await tester.pump(const Duration(seconds: 1));
       await picture(tester, 'letters_writing_light');
+    });
+
+    testWidgets('writing over the keyboard', (tester) async {
+      await show(tester, page());
+      await write(tester, 'Hallo Frau Berger,\n\nich kann nächste Woche');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 336 * 3);
+      await settle(tester);
+      await picture(tester, 'letters_keyboard_light');
     });
 
     testWidgets('being marked', (tester) async {

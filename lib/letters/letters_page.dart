@@ -672,40 +672,50 @@ class _ClockState extends State<_Clock> {
   );
 }
 
-/// One of the tasks, whole: the situation, what to write, the four points.
+/// One of the tasks: the situation, what to write, the four points. Beside the
+/// letter ([atWork]) the points come first: they are what one looks back at,
+/// and with the keyboard there is room for little more.
 class _Task extends StatelessWidget {
-  const _Task(this.task, {required this.help});
+  const _Task(this.task, {required this.help, this.atWork = false});
 
   final LetterTask task;
-  final bool help;
+  final bool help, atWork;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      GermanText(task.situation, style: context.text.bodyMedium),
+  Widget build(BuildContext context) {
+    final body = context.text.bodyMedium;
+    final asks = [
+      GermanText(task.situation, style: body),
       const SizedBox(height: Space.sm),
       GermanText(task.write, style: context.text.titleMedium),
-      const SizedBox(height: Space.xs),
-      LetterLines(LetterWords.points, help: help),
-      for (final point in task.points)
+    ];
+    final points = [
+      for (final (i, point) in task.points.indexed)
         Padding(
-          padding: const EdgeInsets.only(top: Space.xs),
+          padding: EdgeInsets.only(top: i == 0 ? 0 : Space.xs),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: Space.sm,
             children: [
-              ExcludeSemantics(
-                child: Text('•', style: context.text.bodyMedium),
-              ),
-              Expanded(
-                child: GermanText(point, style: context.text.bodyMedium),
-              ),
+              ExcludeSemantics(child: Text('•', style: body)),
+              Expanded(child: GermanText(point, style: body)),
             ],
           ),
         ),
-    ],
-  );
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: atWork
+          ? [...points, const SizedBox(height: Space.md), ...asks]
+          : [
+              ...asks,
+              const SizedBox(height: Space.xs),
+              LetterLines(LetterWords.points, help: help),
+              const SizedBox(height: Space.xs),
+              ...points,
+            ],
+    );
+  }
 }
 
 /// The task over the field: it can be folded away, and is one tap away again.
@@ -776,7 +786,7 @@ class _FoldedTask extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _Task(task, help: help),
+                  _Task(task, help: help, atWork: true),
                   if (onOther case final onOther?)
                     Align(
                       alignment: AlignmentDirectional.centerEnd,

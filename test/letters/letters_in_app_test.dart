@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:german_tutor_mobile/chat/chat_words.dart';
 import 'package:german_tutor_mobile/letters/letters_page.dart';
 import 'package:german_tutor_mobile/letters/letters_place.dart';
 import 'package:german_tutor_mobile/letters/letters_words.dart';
@@ -71,6 +72,11 @@ void main() {
     expect(find.textContaining('Noch '), findsOneWidget);
     await tester.tap(find.byIcon(Icons.close_rounded).hitTestable().first);
     await app.settle();
+
+    // The yes is in the settings, also without the chat.
+    await app.fromMenu('Einstellungen');
+    await app.frames(1500);
+    expect(find.text(ChatWords.setting.de), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
   });
 }

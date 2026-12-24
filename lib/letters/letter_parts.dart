@@ -74,12 +74,12 @@ class B1Rule extends StatelessWidget {
       decoration: BoxDecoration(
         color: full ? context.colors.primaryContainer : null,
         borderRadius: const BorderRadius.all(Radii.sm),
-        border: full
-            ? null
-            : Border.all(
-                color: context.colors.outlineVariant,
-                width: Hairline.state,
-              ),
+        border: Border.all(
+          color: full
+              ? context.colors.primaryContainer
+              : context.colors.outlineVariant,
+          width: Hairline.state,
+        ),
       ),
       child: Text(
         level,
