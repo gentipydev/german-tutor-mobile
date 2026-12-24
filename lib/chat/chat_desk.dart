@@ -44,7 +44,8 @@ class ChatDesk extends ChangeNotifier {
   }) {
     final h = host();
     final kept = ChatPageData.fromJson(h.docs?.peek(mineKey)?.json);
-    if (kept != null && kept.tutor == h.tutor.id) data = kept;
+    // (How many messages are left may be from another day: the backend says.)
+    if (kept != null && kept.tutor == h.tutor.id) data = kept.withLeft(null);
     final waiting = Unsent.fromJson(h.docs?.peek(unsentKey)?.json);
     if (waiting != null && waiting.tutor == h.tutor.id) {
       unsent = waiting;
@@ -133,11 +134,13 @@ class ChatDesk extends ChangeNotifier {
         etag: data == null ? null : h.docs?.peek(mineKey)?.etag,
         guard: h.guard,
       );
-      final read = ChatPageData.fromJson(reply.json);
+      final read = ChatPageData.fromJson(
+        reply.notModified ? h.docs?.peek(mineKey)?.json : reply.json,
+      );
       // (An answer that came in meanwhile is newer than this.)
       if (_gone || read == null || _changed != before) return;
       data = read;
-      _keep(etag: reply.etag);
+      if (!reply.notModified) _keep(etag: reply.etag);
     } on ApiException {
       failed = data == null;
     }
@@ -337,13 +340,7 @@ class ChatDesk extends ChangeNotifier {
     if (code == 429) {
       // The day's messages are written: the text isn't lost.
       handedBack = message.text;
-      data = ChatPageData(
-        tutor: message.tutor,
-        lines: data?.lines ?? const [],
-        opening: data?.opening,
-        left: 0,
-        maxChars: data?.maxChars ?? 1000,
-      );
+      data = (data ?? ChatPageData(tutor: message.tutor)).withLeft(0);
       _forgetUnsent();
       _tell();
       return;

@@ -135,6 +135,14 @@ class ChatPageData {
   final int? left;
   final int maxChars;
 
+  ChatPageData withLeft(int? left) => ChatPageData(
+    tutor: tutor,
+    lines: lines,
+    opening: opening,
+    left: left,
+    maxChars: maxChars,
+  );
+
   Map<String, dynamic> toJson() => {
     'tutor': tutor,
     'lines': [for (final line in lines) line.toJson()],

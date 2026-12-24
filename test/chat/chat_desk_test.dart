@@ -280,6 +280,26 @@ void main() {
     expect(backend.messages, hasLength(1));
   });
 
+  test("yesterday's end is not today's", () async {
+    backend.page = {...backend.page, 'left': 0};
+    final first = await open();
+    expect(first.dayOver, isTrue);
+    close(first);
+    // The next morning, without a connection: the phone doesn't know.
+    backend.reachable = false;
+    final second = await open();
+    expect(
+      (second.data!.opening?.text, second.dayOver),
+      (hello['text'], false),
+    );
+    close(second);
+    // Unchanged at the backend: it is still so.
+    backend
+      ..reachable = true
+      ..unchanged = true;
+    expect((await open()).dayOver, isTrue);
+  });
+
   test('while another message is being answered, it waits', () async {
     final desk = await open();
     backend.refusals.addAll([409, 409, 409]);

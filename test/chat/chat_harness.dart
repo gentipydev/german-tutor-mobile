@@ -55,6 +55,9 @@ const hello = {'key': 'middle1', 'text': 'Na, was hast du heute vor?'};
 class ChatBackend {
   bool reachable = true;
 
+  /// The page hasn't changed since it was read (a 304).
+  bool unchanged = false;
+
   /// What the next messages get instead of an answer.
   final refusals = <int>[];
 
@@ -115,7 +118,7 @@ class ChatBackend {
       }
       switch ((request.method, path)) {
         case ('GET', '/v1/me/chat'):
-          return _whole(jsonEncode(page), 200);
+          return unchanged ? _whole('', 304) : _whole(jsonEncode(page), 200);
         case ('PATCH', '/v1/me'):
           return _whole('{}', 200);
         case ('POST', '/v1/me/chat/messages'):
