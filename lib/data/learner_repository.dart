@@ -112,6 +112,18 @@ class LearnerRepository {
     _data.docsFor(user)?.peek(bootstrapKey)?.json,
   );
 
+  /// The newer features that are on for [user], of those this app has
+  /// (`AppData.can`), as the backend last said with the start-up call; none
+  /// until it has (an older backend never says).
+  Set<String> features(String user) {
+    final said = _data.docsFor(user)?.peek(bootstrapKey)?.json['features'];
+    return {
+      if (said is List)
+        for (final name in said)
+          if (name is String && _data.can.contains(name)) name,
+    };
+  }
+
   /// [user]'s live minutes as the backend last said them (the start-up
   /// call's, or a later [refreshAllowance]'s); null while it hasn't (an
   /// older backend never does: no limits are known, and none shown).
@@ -178,6 +190,9 @@ class LearnerRepository {
       final kept = docs.peek(bootstrapKey);
       final answer = await _data.api.get(
         bootstrapPath,
+        query: _data.can.isEmpty
+            ? null
+            : {'can': (_data.can.toList()..sort()).join(',')},
         etag: docs.peek(meKey) == null ? null : kept?.etag,
         timeout: timeout,
         guard: guard,

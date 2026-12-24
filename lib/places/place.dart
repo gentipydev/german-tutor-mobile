@@ -22,6 +22,9 @@ abstract class Place {
   /// Its name, the same as its switch on the backend.
   String get id;
 
+  /// Whether time on its page is practice, for the day's ring.
+  bool get isPractice => true;
+
   /// Its card in the menu; null: none for this learner now.
   PlaceCard? menu(PlaceHost host) => null;
 
@@ -32,9 +35,20 @@ abstract class Place {
   /// says which of its rows is open.
   Widget? settings(PlaceHost host, SettingsRows rows) => null;
 
-  /// The page itself. [item]: what it opens at (an appointment's id); null:
-  /// its beginning. [close]: back to where the learner came from.
+  /// The page itself, in a `CoursePageFrame` as the course's own pages are.
+  /// [item]: what it opens at (an appointment's id); null: its beginning.
+  /// [close]: back to where the learner came from.
   Widget page(PlaceHost host, {String? item, required VoidCallback close});
+}
+
+/// A place whose feature isn't built yet: the backend isn't asked for it, so
+/// it is off, whatever is switched on there.
+abstract class EmptyPlace extends Place {
+  const EmptyPlace();
+
+  @override
+  Widget page(PlaceHost host, {String? item, required VoidCallback close}) =>
+      const SizedBox.shrink();
 }
 
 /// A place's card in the menu, German, and in English for A0–A1. A tap grows
@@ -103,6 +117,10 @@ abstract interface class PlaceHost {
   /// Who teaches them now.
   Tutor get tutor;
 
+  /// The page takes over from its card, which has grown out of the menu: it
+  /// starts under that card's colour (`CoursePageFrame.fromCard`).
+  bool get fromCard;
+
   /// The learner's live minutes; null: not limited, or not known.
   LiveAllowance? get allowance;
   DateTime get now;
@@ -124,13 +142,14 @@ abstract interface class PlaceHost {
   TakeRecorder Function()? get recorder;
   TakePlayer Function()? get player;
 
-  /// Another feature's page (or this one's, at another item). Nothing
-  /// happens while that feature is off.
+  /// Another feature's page (or this one's, at another item); it closes back
+  /// to this one. Nothing happens while that feature is off.
   void open(String place, {String? item});
 
-  /// A topic of Themen; one of the grammar's rules.
-  void openTopic(String id);
+  /// One of the grammar's rules, which closes back to this page; a topic of
+  /// Themen, which this page leaves for.
   void openGrammar(String rule);
+  void openTopic(String id);
 
   /// The page closes, and the tutor starts this conversation.
   void call(CallRequest request);

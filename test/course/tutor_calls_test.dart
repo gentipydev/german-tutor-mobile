@@ -59,6 +59,7 @@ LiveAllowance _week({required int left, required DateTime renews}) =>
 class _Page {
   late FakeSession session;
   final tapped = ValueNotifier<Object?>(null);
+  final request = ValueNotifier<CallRequest?>(null);
   final minutes = ValueNotifier<LiveAllowance?>(null);
   int taken = 0;
 }
@@ -73,8 +74,10 @@ Future<_Page> _open(
 }) async {
   final page = _Page()
     ..tapped.value = tapped ? Object() : null
+    ..request.value = request
     ..minutes.value = minutes;
   addTearDown(page.tapped.dispose);
+  addTearDown(page.request.dispose);
   addTearDown(page.minutes.dispose);
   tester.view.physicalSize = const Size(402, 874) * 3;
   tester.view.devicePixelRatio = 3;
@@ -86,7 +89,7 @@ Future<_Page> _open(
     MaterialApp(
       theme: AppTheme.light,
       home: ListenableBuilder(
-        listenable: Listenable.merge([page.tapped, page.minutes]),
+        listenable: Listenable.merge([page.tapped, page.request, page.minutes]),
         builder: (context, _) => LiveTutorScreen(
           presence: presence,
           micAccess: FakeMic(MicPermission.granted),
@@ -95,7 +98,7 @@ Future<_Page> _open(
           calls: calls,
           allowance: page.minutes.value,
           tutorCall: page.tapped.value,
-          request: request,
+          request: page.request.value,
           onTutorCallTaken: () => page.taken++,
           onSettings: () => true,
           session: (lipSync, director) =>
@@ -349,9 +352,22 @@ void main() {
         calls,
         request: const CallRequest(play: 'exam', item: 'dtz.1'),
       );
+      // (The gate forgets it as the notification is tapped.)
+      page.request.value = null;
       page.tapped.value = Object();
       await frames(tester, 2500);
       expect(page.session.requests, [null]);
+    });
+
+    testWidgets('a conversation asked for on a page over this one starts the '
+        'same way', (tester) async {
+      final (calls, _) = _calls();
+      final page = await _open(tester, calls);
+      const exam = CallRequest(play: 'exam', item: 'dtz.1');
+      page.request.value = exam;
+      page.tapped.value = Object();
+      await frames(tester, 2500);
+      expect(page.session.requests, [exam]);
     });
 
     testWidgets('a tap during a call changes nothing', (tester) async {

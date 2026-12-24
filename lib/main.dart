@@ -12,6 +12,7 @@ import 'course/unit_clips.dart';
 import 'course/unit_sound.dart';
 import 'data/api_client.dart';
 import 'data/app_data.dart';
+import 'places/places.dart';
 import 'theme/app_theme.dart';
 import 'theme/theme_mode_scope.dart';
 import 'tutors/tutor_choice.dart';
@@ -28,6 +29,7 @@ Future<void> main() async {
   // The phone's database opens behind the first frame.
   final data = AppData.open(
     api: ApiClient(client: client, wake: wake),
+    can: featuresOf(places),
   );
   await AuthService.initialize();
   // The units' recordings this app has (a small index per tutor): the
