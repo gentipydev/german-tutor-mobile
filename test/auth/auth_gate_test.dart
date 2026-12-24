@@ -343,6 +343,7 @@ class _Run {
   final reminders = _Reminders();
   final callAlerts = MemoryCallAlerts();
   final appointmentAlerts = MemoryAppointmentAlerts();
+  final invitation = MemoryReminders();
 
   /// What was asked about sentences to say again.
   final sayAgain = <String>[];
@@ -462,6 +463,7 @@ Future<_Run> _start(
           reminders: run.reminders,
           callAlerts: run.callAlerts,
           appointmentAlerts: run.appointmentAlerts,
+          invitation: run.invitation,
           cheatSheetStore: run.phone,
           tutorSession: (lipSync, director) {
             final talk = _Talk(lipSync, director);
@@ -825,6 +827,41 @@ void main() {
       expect(backend.calls, contains('GET /v1/bootstrap'));
       await tester.pump(const Duration(seconds: 3));
     });
+
+    for (final on in [true, false]) {
+      testWidgets('the invitation after a long break '
+          '${on ? 'is set, and goes with the learner' : 'is off'}', (
+        tester,
+      ) async {
+        backend.features = {if (on) 'invitation'};
+        final run = await _start(
+          tester,
+          signedIn: 'mia',
+          data: (auth) => memoryAppData(
+            api: backend.api(token: () => auth.session?.user.id),
+            currentUser: () => auth.session?.user.id,
+            database: db,
+            can: const {'invitation'},
+          ),
+        );
+        for (var i = 0; i < 6; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 40)),
+          );
+          await _frames(tester, 500);
+        }
+        // (The app's clock: 9 December 2026, 14:00.)
+        expect(
+          run.invitation.pending?.at,
+          on ? DateTime(2027, 1, 6, 14) : null,
+        );
+        expect(run.invitation.asked, 0);
+        run.auth.end();
+        await _frames(tester, 1000);
+        expect(run.invitation.pending, isNull);
+        await tester.pump(const Duration(seconds: 3));
+      });
+    }
 
     testWidgets('the first conversation asks whether their voice may go to '
         'OpenAI: a yes is kept, and the settings take it back', (tester) async {

@@ -10,6 +10,7 @@ class CallRequest {
     this.play,
     this.item,
     this.title,
+    this.phrases = const [],
   });
 
   /// The topic it is about (`?topic=`), by its id.
@@ -26,6 +27,10 @@ class CallRequest {
   /// What it is, under the tutor until it starts; in English for A0–A1.
   final ({String de, String en})? title;
 
+  /// The sentences to use in it, where its result says only their numbers
+  /// (a [play]'s own: the backend doesn't keep the words).
+  final List<({String de, String en})> phrases;
+
   @override
   bool operator ==(Object other) =>
       other is CallRequest &&
@@ -33,10 +38,12 @@ class CallRequest {
       other.mission == mission &&
       other.play == play &&
       other.item == item &&
-      other.title == title;
+      other.title == title &&
+      listEquals(other.phrases, phrases);
 
   @override
-  int get hashCode => Object.hash(topic, mission, play, item, title);
+  int get hashCode =>
+      Object.hash(topic, mission, play, item, title, Object.hashAll(phrases));
 
   @override
   String toString() =>

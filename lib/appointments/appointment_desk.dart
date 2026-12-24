@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../course/minutes_reminder.dart';
+import '../course/notice_rule.dart';
 import '../data/api_client.dart';
 import '../places/place.dart';
 import 'appointment.dart';
@@ -212,9 +213,9 @@ class AppointmentDesk extends ChangeNotifier {
 
   /// Before the rehearsal of [a]: the backend gets what only this phone has
   /// (its wording, or all of it). The conversation begins without it, too,
-  /// with the place's own sentences.
-  Future<void> bring(Appointment a) async {
-    if (!a.waiting && (!a.personal || a.kept)) return;
+  /// with the place's own sentences. What comes back: [a] as it is rehearsed.
+  Future<Appointment> bring(Appointment a) async {
+    if (!a.waiting && (!a.personal || a.kept)) return a;
     final h = host();
     final matter = matterOf(a.id);
     try {
@@ -232,8 +233,10 @@ class AppointmentDesk extends ChangeNotifier {
       all = [for (final b in all) b.id == made.id ? made : b];
       await _keep();
       _tell();
+      return made;
     } on ApiException catch (e) {
       debugPrint('Appointments: rehearsed as it is: ${e.kind.name}');
+      return a;
     }
   }
 
@@ -293,7 +296,7 @@ class AppointmentDesk extends ChangeNotifier {
     final h = host();
     for (final a in all) {
       if (a.asked) continue;
-      final at = QuestionTime.after(a.overAt);
+      final at = NoticeRule.held(a.overAt);
       if (!at.isAfter(h.now)) continue;
       return alerts.set(
         at: at,

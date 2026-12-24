@@ -64,9 +64,9 @@ abstract final class AppointmentWords {
         'Without internet these are general sentences. Your own come once '
         "you're online again.",
   );
-  static const Both onlyHere = (
-    de: 'Worum es geht, wird nur auf diesem Handy gespeichert.',
-    en: 'What it is about is only stored on this phone.',
+  static Both noReason(String tutor) => (
+    de: '$tutor merkt sich den Tag und den Ort, nicht den Grund.',
+    en: '$tutor remembers the day and the place, not the reason.',
   );
   static const practise = 'Jetzt üben';
   static const Both goodToKnow = (de: 'Gut zu wissen', en: 'Good to know');
