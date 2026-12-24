@@ -153,4 +153,13 @@ void main() {
       isNull,
     );
   });
+
+  test('a conversation in writing says so, an older backend never does', () {
+    const json = {'id': 'a', 'started_at': '2026-12-24T09:00:00Z'};
+    expect(ConversationSummary.fromJson(json).written, isFalse);
+    const written = {...json, 'written': true};
+    expect(ConversationSummary.fromJson(written).written, isTrue);
+    expect(ConversationDetail.fromJson(written).written, isTrue);
+    expect(LatestConversation.fromJson(written).written, isTrue);
+  });
 }

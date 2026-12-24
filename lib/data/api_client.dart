@@ -61,6 +61,41 @@ class ApiResponse {
   bool get notModified => status == 304;
 }
 
+/// Something the backend tells while it is still answering
+/// ([ApiClient.stream]): what it is, and its JSON.
+class ServerEvent {
+  const ServerEvent(this.name, this.data);
+
+  final String name;
+  final Map<String, dynamic> data;
+
+  /// The events in an answer's lines (server-sent events: "event: …",
+  /// "data: …", an empty line). One whose JSON can't be read is left out.
+  static StreamTransformer<String, ServerEvent> read() {
+    var name = '';
+    final data = StringBuffer();
+    return StreamTransformer.fromHandlers(
+      handleData: (line, sink) {
+        if (line.startsWith('event:')) {
+          name = line.substring(6).trim();
+        } else if (line.startsWith('data:')) {
+          data.write(line.substring(5));
+        } else if (line.isEmpty) {
+          try {
+            if (jsonDecode('$data') case final Map<String, dynamic> json) {
+              sink.add(ServerEvent(name, json));
+            }
+          } on FormatException {
+            // (Not ours to break an answer for.)
+          }
+          name = '';
+          data.clear();
+        }
+      },
+    );
+  }
+}
+
 /// Every HTTP call the app makes to the backend goes through one client:
 /// one connection pool, the backend's address from `.env`, the learner's
 /// Supabase token (refreshed when it has expired, and once more if the
@@ -205,6 +240,68 @@ class ApiClient {
       timeout: timeout ?? writeTimeout,
       guard: guard,
     );
+  }
+
+  /// POST [path] with [body], once, whose answer comes while it is being
+  /// written: the events the backend sends, each as it arrives. A refusal, or
+  /// no answer in [writeTimeout], is thrown before the first of them; a line
+  /// that breaks off, or stays silent for [quiet], is the stream's error (an
+  /// [ApiException] too), and so is the end of it for whoever still waits for
+  /// something. Cancelling hangs up. [idempotencyKey], [guard]: as for [send].
+  Future<Stream<ServerEvent>> stream(
+    String path, {
+    Object? body,
+    String? idempotencyKey,
+    Duration quiet = const Duration(seconds: 60),
+    bool Function()? guard,
+  }) async {
+    await _waitForWake();
+    Future<http.StreamedResponse> once({bool refresh = false}) async {
+      final token = _checked(await _token(refresh: refresh), guard);
+      final request = http.Request('POST', uri(path))
+        ..headers.addAll({
+          'Authorization': 'Bearer $token',
+          'Accept': 'text/event-stream',
+          'Content-Type': 'application/json',
+          'Idempotency-Key': ?idempotencyKey,
+        })
+        ..body = jsonEncode(body);
+      return _client.send(request).timeout(writeTimeout);
+    }
+
+    try {
+      var response = await once();
+      if (response.statusCode == 401) {
+        unawaited(response.stream.drain<void>().catchError((_) {}));
+        response = await once(refresh: true);
+      }
+      if (response.statusCode != 200) {
+        final whole = await http.Response.fromStream(response)
+            .timeout(writeTimeout);
+        _answer('POST', path, whole);
+        throw ApiException(ApiFailure.server, 'POST $path: no events');
+      }
+      if (!_answers.isClosed) _answers.add(null);
+      return response.stream
+          .timeout(
+            quiet,
+            onTimeout: (sink) => sink
+              ..addError(TimeoutException('POST $path fell silent', quiet))
+              ..close(),
+          )
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .transform(ServerEvent.read())
+          .handleError(
+            (Object e) => throw ApiException(ApiFailure.offline, '$e'),
+          );
+    } on TimeoutException {
+      throw ApiException(ApiFailure.offline, 'POST $path: no answer in time.');
+    } on SocketException catch (e) {
+      throw ApiException(ApiFailure.offline, '$_connectionPrefix$e');
+    } on http.ClientException catch (e) {
+      throw ApiException(ApiFailure.offline, '$_connectionPrefix$e');
+    }
   }
 
   static const _connectionPrefix = 'no connection: ';

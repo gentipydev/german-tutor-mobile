@@ -312,4 +312,106 @@ void main() {
       expect(wake.waking, isNull);
     },
   );
+
+  group('an answer that comes while it is being written', () {
+    late StreamController<List<int>> line;
+    final sent = <http.BaseRequest>[];
+    var codes = <int>[];
+
+    setUp(() {
+      line = StreamController();
+      sent.clear();
+      codes = [];
+    });
+
+    ApiClient live() => ApiClient(
+      client: MockClient.streaming((request, _) async {
+        sent.add(request);
+        final code = codes.isEmpty ? 200 : codes.removeAt(0);
+        return http.StreamedResponse(
+          code == 200 ? line.stream : Stream.value(utf8.encode('{}')),
+          code,
+        );
+      }),
+      baseUrl: 'http://localhost:8000',
+      accessToken: () async => 'tok',
+      refreshToken: () async => 'fresh',
+    );
+
+    void says(String text) => line.add(utf8.encode(text));
+
+    test('each event arrives as it is sent, whole, with its umlauts', () async {
+      final events = await live().stream(
+        '/v1/me/chat/messages',
+        body: {'text': 'Hallo!'},
+        idempotencyKey: 'message-1',
+      );
+      final got = <(String, Map<String, dynamic>)>[];
+      final over = events.listen((e) => got.add((e.name, e.data))).asFuture();
+      says('event: delta\ndata: {"text": "Sch');
+      await pumpEventQueue();
+      expect(got, isEmpty);
+      final umlaut = utf8.encode('ö');
+      line.add(umlaut.sublist(0, 1));
+      line.add(umlaut.sublist(1));
+      says('n!"}\n\nevent: done\n');
+      await pumpEventQueue();
+      expect(got.single.$2, {'text': 'Schön!'});
+      says('data: {"left": 3}\n\n: still there\n\nevent: x\ndata: [\n\n');
+      await line.close();
+      await over;
+      expect(got.last.$1, 'done');
+      expect(got, hasLength(2));
+      final r = sent.single as http.Request;
+      expect(r.headers['Idempotency-Key'], 'message-1');
+      expect(r.headers['Accept'], 'text/event-stream');
+      expect(jsonDecode(r.body), {'text': 'Hallo!'});
+    });
+
+    test('a refusal is thrown before anything comes', () async {
+      codes = [429];
+      await expectLater(
+        live().stream('/v1/x', body: const {}),
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 'code', 429)),
+      );
+    });
+
+    test('a refused token is refreshed once', () async {
+      codes = [401];
+      await live().stream('/v1/x', body: const {});
+      expect(sent.map((r) => r.headers['Authorization']), [
+        'Bearer tok',
+        'Bearer fresh',
+      ]);
+    });
+
+    test('a line that breaks off, or falls silent, says so', () async {
+      final broken = await live().stream('/v1/x', body: const {});
+      line.addError(const SocketException('gone'));
+      await expectLater(
+        broken,
+        emitsError(
+          isA<ApiException>().having((e) => e.kind, 'kind', ApiFailure.offline),
+        ),
+      );
+      line = StreamController();
+      final silent = await live().stream(
+        '/v1/x',
+        body: const {},
+        quiet: const Duration(milliseconds: 20),
+      );
+      await expectLater(
+        silent,
+        emitsInOrder([emitsError(isA<ApiException>()), emitsDone]),
+      );
+    });
+
+    test('nothing is sent once somebody else is signed in', () async {
+      await expectLater(
+        live().stream('/v1/x', body: const {}, guard: () => false),
+        throwsA(isA<ApiException>()),
+      );
+      expect(sent, isEmpty);
+    });
+  });
 }

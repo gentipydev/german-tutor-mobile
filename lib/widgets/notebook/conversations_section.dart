@@ -108,6 +108,7 @@ class _ConversationRowState extends State<ConversationRow> {
       color: context.colors.onSurfaceVariant,
     );
     final first = firstSentence(t.recapDe);
+    final length = lengthOf(t.minutes, written: t.written);
     return KeyedSubtree(
       key: _key,
       child: NotebookCard(
@@ -116,7 +117,7 @@ class _ConversationRowState extends State<ConversationRow> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             GermanText(
-              '${capitalized(germanDay(t.startedAt, now: widget.now))} · ${t.minutes} Min.',
+              '${capitalized(germanDay(t.startedAt, now: widget.now))} · ${length.de}',
               style: context.text.labelMedium?.copyWith(
                 color: context.colors.onSurfaceVariant,
               ),
@@ -124,7 +125,7 @@ class _ConversationRowState extends State<ConversationRow> {
             if (help)
               HelpLine(
                 '${capitalized(englishDay(t.startedAt, now: widget.now))} · '
-                '${t.minutes} min',
+                '${length.en}',
               ),
             if (t.status == ReviewStatus.reviewing) ...[
               const SizedBox(height: Space.xs),
