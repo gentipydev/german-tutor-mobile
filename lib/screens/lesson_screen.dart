@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../theme/app_tokens.dart';
+import '../theme/system_bars.dart';
 import '../theme/theme_context.dart';
 import '../tutors/tutor_figure.dart';
 import '../widgets/ambient_backdrop.dart';
@@ -208,11 +208,8 @@ class _LessonScreenState extends State<LessonScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Status bar icons follow the app's theme, which can differ from the system's.
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: context.theme.brightness == Brightness.dark
-          ? SystemUiOverlayStyle.light
-          : SystemUiOverlayStyle.dark,
+    return ClearBars(
+      paper: context.tutorColors.ambientWashBottom,
       child: Scaffold(
         body: Listener(
           behavior: HitTestBehavior.translucent,

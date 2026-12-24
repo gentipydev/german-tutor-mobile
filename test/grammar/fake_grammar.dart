@@ -24,10 +24,12 @@ GrammarSet fixtureGrammar() {
 /// The set `grammar.v2` as the backend serves it: every card with its scene,
 /// and practice for eight of them (the catalog's sample delivery; written by
 /// the backend's `scripts/pieces.py app-data`).
+Map<String, dynamic> stagesJson() =>
+    jsonDecode(File('test/pieces/grammar_v2.json').readAsStringSync())
+        as Map<String, dynamic>;
+
 GrammarSet fixtureStages() {
-  final json = jsonDecode(
-    File('test/pieces/grammar_v2.json').readAsStringSync(),
-  ) as Map<String, dynamic>;
+  final json = stagesJson();
   return GrammarSet.fromItems('${json['version']}', [
     for (final c in json['cards'] as List) c as Map<String, dynamic>,
   ]);

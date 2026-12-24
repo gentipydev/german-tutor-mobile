@@ -23,7 +23,8 @@ class Flight {
 /// none ever runs into another (2026-12-23): planned once for each change.
 ///
 /// - The heaviest run of words that keeps its order stays on the line, and
-///   its words only make room; the pinned word counts half as much again.
+///   its words only make room; the pinned word counts half as much again, one
+///   that shall rather be carried a little less.
 /// - The others fly: each is lifted, carried and set down on a small solid
 ///   tile. Words that stand together in both sentences ("ins Kino") belong
 ///   together and share one.
@@ -39,8 +40,30 @@ class Flight {
 class FlightPlan {
   const FlightPlan._(this.flights, this.fading, this._flightOf, this._groupOf);
 
-  /// The plan for going from [a], as it stands now, to [b].
-  factory FlightPlan.of(PlacedFrame a, PlacedFrame b, StageMeasure measure) {
+  /// The plan for going from [a], as it stands now, to [b]. [carry]: the words
+  /// (their ids) that shall rather be carried than stay, where as many others
+  /// could go instead.
+  factory FlightPlan.of(
+    PlacedFrame a,
+    PlacedFrame b,
+    StageMeasure measure, {
+    Set<String> carry = const {},
+  }) {
+    final plan = FlightPlan._plan(a, b, measure, const {});
+    if (carry.isEmpty) return plan;
+    // (Not where another word would only leave and come in again for it.)
+    final other = FlightPlan._plan(a, b, measure, carry);
+    return other.flights.isEmpty || other.fading.length > plan.fading.length
+        ? plan
+        : other;
+  }
+
+  factory FlightPlan._plan(
+    PlacedFrame a,
+    PlacedFrame b,
+    StageMeasure measure,
+    Set<String> carry,
+  ) {
     // (By where they stand: a sentence caught on its way isn't in order.)
     final standing = [...a.words]
       ..sort(
@@ -65,7 +88,10 @@ class FlightPlan {
       grounded,
       placeOf: (id) => before[id]!,
       weightOf: (id) =>
-          1 + (id == b.pin ? pinned : 0) + 0.001 * b[id]!.rect.width,
+          1 +
+          (id == b.pin ? pinned : 0) -
+          (carry.contains(id) ? 0.3 : 0) +
+          0.001 * b[id]!.rect.width,
     );
     final fading = {...run.where((id) => !keepsLine(id))};
     final stays = {...run.where(keepsLine)};
@@ -102,7 +128,7 @@ class FlightPlan {
     }
 
     // In turn: who is in the air already, the sign's words, the shortest way.
-    final signed = _signed(b);
+    final signed = b.signed;
     int turnOf(List<String> group) => a[group.first]!.up != 0
         ? 0
         : group.any(signed.contains)
@@ -164,20 +190,39 @@ class FlightPlan {
     );
 
     final layout = lay();
+    final (:above, :below) = roomFor(
+      [
+        for (final a in layout.frames)
+          for (final b in layout.frames)
+            if (!identical(a, b)) (a, b),
+      ],
+      measure: measure,
+      head: head,
+    );
+    if (above == 0 && below == null) return layout;
+    return lay(above: above, below: below);
+  }
+
+  /// The room words need that fly from one sentence to another ([changes]):
+  /// [above] the first line, where the paper has only [head] by itself; and
+  /// [below] each line, for one that passes below it or between two. Null:
+  /// what there is does.
+  static ({double above, double? below}) roomFor(
+    Iterable<(PlacedFrame, PlacedFrame)> changes, {
+    required StageMeasure measure,
+    required double head,
+    Set<String> carry = const {},
+  }) {
     var over = false, between = false;
-    for (final a in layout.frames) {
-      for (final b in layout.frames) {
-        if (identical(a, b)) continue;
-        for (final flight in FlightPlan.of(a, b, measure).flights) {
-          final id = flight.words.first;
-          final line = math.min(a[id]!.line, b[id]!.line);
-          if (flight.side < 0 && line == 0) over = true;
-          if (flight.side > 0 || line > 0) between = true;
-        }
+    for (final (a, b) in changes) {
+      for (final flight in FlightPlan.of(a, b, measure, carry: carry).flights) {
+        final id = flight.words.first;
+        final line = math.min(a[id]!.line, b[id]!.line);
+        if (flight.side < 0 && line == 0) over = true;
+        if (flight.side > 0 || line > 0) between = true;
       }
     }
-    if (!over && !between) return layout;
-    return lay(
+    return (
       above: over
           ? math.max(0, liftOf(measure) + measure.scaler.scale(4) - head)
           : 0,
@@ -263,16 +308,8 @@ class FlightPlan {
     return from + (to - from) * StageTiming.inner(t);
   }
 
-  /// The words the sign of [frame] is about.
-  static Set<String> _signed(PlacedFrame frame) => {
-    for (final shown in frame.show?.words ?? const [])
-      if (shown.at < frame.whole.length)
-        for (final part in frame.whole[shown.at]) frame.words[part].id,
-  };
-
   /// Of [ids], as they stand in the new sentence, the heaviest run that keeps
   /// its order from the old one ([placeOf]).
-  @visibleForTesting
   static Set<String> heaviestRun(
     List<String> ids, {
     required int Function(String id) placeOf,

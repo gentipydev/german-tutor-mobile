@@ -2,8 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
+import '../../grammar/round_line.dart';
+import '../../grammar/scene.dart' show RuleShow;
 import '../../grammar/why_wrong.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
@@ -12,8 +13,11 @@ import '../exercise/answer_pill.dart';
 import '../exercise/exercise_metrics.dart';
 import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
+import '../exercise/in_hand.dart';
+import '../exercise/said_sentence.dart';
 import '../exercise/set_sentence.dart';
 import '../grammar/answer_parts.dart';
+import '../grammar/stage/stage_change.dart';
 import '../grammar/stage/stage_timing.dart';
 import '../notebook/notebook_parts.dart';
 import '../placement/answer_card.dart';
@@ -30,9 +34,14 @@ import 'topic_parts.dart';
 /// for the one that is right, and what it means; or the sentence the question
 /// is about ([ChoiceStep.sentence]). The one that is picked moves up and
 /// becomes the paper, the others leave. Right: it turns sage, one ring of
-/// light leaves it, and the page goes on by itself. Wrong: it steps down under
-/// the paper, struck through, and the right one comes in. Then why
-/// ([ChoiceStep.note]) and "Weiter".
+/// light leaves it, and the page goes on by itself.
+///
+/// Wrong (2026-12-23): it stands there with the reason under it, then it
+/// becomes right in front of the learner. The word that stands wrong is
+/// lifted, carried and set down, one that is wrong turns into the right one
+/// ([SetSentence.into]). Another sentence altogether steps down under the
+/// paper, struck through, and the right one comes in. Then why
+/// ([ChoiceStep.note]); "Weiter" is there all along.
 ///
 /// On a grammar card (2026-12-21) the rule then shows itself in the right
 /// sentence ([ChoiceStep.show]): the verb is marked and "2" stands under it,
@@ -46,6 +55,7 @@ class ChoiceStepView extends StatefulWidget {
     required this.onAnswer,
     this.help = false,
     this.rule,
+    this.explains = true,
   });
 
   final ChoiceStep step;
@@ -58,9 +68,11 @@ class ChoiceStepView extends StatefulWidget {
   /// English under the German (A0–A1).
   final bool help;
 
-  /// The grammar rule it tests, for a learner who is told why a wrong answer
-  /// is wrong; null: nothing is said of it.
+  /// The grammar rule it tests; null: it tests none.
   final String? rule;
+
+  /// The learner is told why a wrong sentence is wrong (A0 to A2).
+  final bool explains;
 
   static const whichEn = 'Which one is right?';
 
@@ -79,7 +91,8 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
   );
   late final _ring = AnimationController(vsync: this, duration: AppMotion.ring);
 
-  /// The rule's sign in the right sentence.
+  /// What the rule shows in the right sentence, and how far it is.
+  late final RuleShow? _show = widget.step.show?.under(widget.rule);
   late final _sign = AnimationController(
     vsync: this,
     duration: StageTiming.sign,
@@ -103,6 +116,10 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
   /// Why the pick is wrong, where that can be said.
   RuleReason? _why;
 
+  /// How the pick becomes the right sentence, its sign too; null: it doesn't.
+  StageChange? _change;
+  late final _becomes = AnimationController(vsync: this);
+
   // The layout, made for one size and text scale.
   (PageRoom, TextScaler)? _laidFor;
   late List<SetSentence> _onPaper, _onCard;
@@ -111,6 +128,10 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
   late PageZones _zones;
   double _paperHeight = 0;
   bool _bare = false;
+
+  /// What can be heard of it once it is answered; null: nothing.
+  late final String? _says = SaidSentence.of(RoundLine.sentenceOf(widget.step));
+  SpeakerRoom _speaker = SentenceSpeaker.none;
 
   bool get _wrong => _picked != null && _picked! > 0;
   String get _meaning => widget.help ? widget.step.en : '';
@@ -136,7 +157,7 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
   void _begin() {
     if (_begun || !widget.cues.active) return;
     _begun = true;
-    if (context.reduceMotion || widget.cues.entered) {
+    if (context.reduceMotion || widget.cues.stands) {
       _in.value = 1;
     } else {
       unawaited(_in.forward());
@@ -146,7 +167,7 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
 
   @override
   void dispose() {
-    for (final c in [_in, _ring, _sign, _up]) {
+    for (final c in [_in, _ring, _sign, _up, _becomes]) {
       c.dispose();
     }
     _scroll.dispose();
@@ -156,11 +177,11 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
   // ---- The answer -------------------------------------------------------------
 
   RuleReason? _whyOf(int option) => switch (widget.rule) {
-    final rule? when option > 0 => WhyWrong.sentence(
+    final rule? when option > 0 && widget.explains => WhyWrong.sentence(
       rule: rule,
       right: widget.step.options.first,
       chosen: widget.step.options[option],
-      show: widget.step.show,
+      show: _show,
     ),
     _ => null,
   };
@@ -173,48 +194,81 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
       _picked = option;
       _why = _whyOf(option);
       _shown = math.max(0, option);
+      _change = _changeOf(option);
     });
     widget.onAnswer(right);
-    if (right) unawaited(HapticFeedback.lightImpact());
+    if (right) InHand.right();
     if (reduce) {
-      setState(() {
-        _judged = _landed = true;
-        _shown = 0;
-        _ruled = true;
+      setState(() => _judged = _landed = true);
+      _up.value = 1;
+    } else {
+      unawaited(_up.forward());
+      // (The way on is there as soon as it is judged.)
+      after(ExerciseTiming.takeIn * 0.7, () => setState(() => _judged = true));
+      after(ExerciseTiming.way, () {
+        setState(() => _landed = true);
+        if (right) unawaited(_ring.forward(from: 0));
       });
-      _up.value = _sign.value = 1;
-      return _goesOn(Duration.zero);
     }
-    unawaited(_up.forward());
-    // (The way on is there as soon as it is judged.)
-    after(ExerciseTiming.takeIn * 0.7, () => setState(() => _judged = true));
-    after(ExerciseTiming.way, () {
-      setState(() => _landed = true);
-      if (right) unawaited(_ring.forward(from: 0));
-      if (_wrong) {
-        // (Seen on the paper for a moment, it steps down.)
-        after(TopicTiming.swap, () => setState(() => _shown = 0));
-      }
-    });
-    final at =
-        ExerciseTiming.way +
-        (_wrong
-            ? const Duration(milliseconds: 230)
-            : const Duration(milliseconds: 60));
-    after(at, () {
-      setState(() => _ruled = true);
-      unawaited(_sign.forward());
-    });
+    final lands = _motion(ExerciseTiming.way);
+    if (_wrong) {
+      after(
+        lands +
+            (_why == null ? ExerciseTiming.seesWrong : ExerciseTiming.readsWhy),
+        _mend,
+      );
+      return;
+    }
+    final at = lands + _motion(const Duration(milliseconds: 60));
+    _rule(at);
     _goesOn(at);
   }
 
+  Duration _motion(Duration d) => context.motion(d);
+
+  /// In a while the rule shows itself in the right sentence.
+  void _rule(Duration at) => after(at, () {
+    setState(() => _ruled = true);
+    if (context.reduceMotion) {
+      _sign.value = 1;
+    } else {
+      unawaited(_sign.forward());
+    }
+  });
+
+  /// How [option] becomes the right one; null: it doesn't.
+  StageChange? _changeOf(int option) => option > 0 && _onPaper[option].mends
+      ? _onPaper[option].into(_onPaper.first)
+      : null;
+
+  /// The wrong sentence becomes right where it stands; or it steps down, and
+  /// the right one comes in.
+  void _mend() {
+    final change = _change;
+    if (change == null || context.reduceMotion) {
+      _becomes.value = 1;
+      setState(() => _shown = 0);
+      return _rule(_motion(const Duration(milliseconds: 110)));
+    }
+    _becomes.duration = change.duration;
+    unawaited(_becomes.forward());
+    after(
+      StageTiming.change * change.stands,
+      () => setState(() {
+        _shown = 0;
+        _ruled = true;
+      }),
+    );
+  }
+
   /// After a right answer the page goes on by itself, once what the rule says
-  /// ([at] this moment) can have been read. A note is there to be read: then
+  /// ([at] this moment) can have been read, unless a finger stays on the paper
+  /// ([stay]). A note is there to be read: then
   /// "Weiter" waits for the learner.
   void _goesOn(Duration at) {
     if (_picked != 0 || widget.step.note != null) return;
-    final show = widget.step.show;
-    afterIfStill(
+    final show = _show;
+    goOnAfter(
       show == null
           ? at + TopicTiming.onAfterRight
           : at + TopicTiming.reading(show.de, widget.help ? show.en : ''),
@@ -237,11 +291,14 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
     TextStyle given(double size) => ExerciseMetrics.givenStyle(text, size);
     _onPaper = SetSentence.all(
       step.options,
-      show: step.show,
+      show: _show,
       style: given,
       scaler: scaler,
       width: inner,
+      mends: true,
+      head: SentencePaper.top,
     );
+    _change = _changeOf(_picked ?? 0);
     _about = switch (step.sentence) {
       final about? => SetSentence.one(
         '„$about“',
@@ -253,14 +310,22 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
     };
     double paperOf(double sentence) =>
         SentencePaper.top + sentence + SentencePaper.bottom;
+    _speaker = SentenceSpeaker.roomOn(
+      speaks: _says != null,
+      meaning: _meaning,
+      last: _onPaper.first.frame.words.last.rect.right,
+      width: inner,
+    );
     final meaning = Meaning.heightOf(
       _meaning,
       text: text,
       scaler: scaler,
       width: inner,
+      beside: _speaker.beside,
     );
     _paperHeight =
-        (paperOf(_onPaper.map((s) => s.height).reduce(math.max)) + meaning)
+        (paperOf(math.max(_block, _onPaper.first.height + _speaker.under)) +
+                meaning)
             .ceilToDouble();
     final about = switch (_about) {
       final about? => paperOf(about.height).ceilToDouble(),
@@ -276,7 +341,7 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
         set.fold(0.0, (sum, s) => sum + cardOf(s)) + gap * (set.length - 1);
     _onCard = SetSentence.all(
       step.options,
-      show: step.show,
+      show: _show,
       hangs: false,
       style: (size) => ExerciseMetrics.cardStyle(text, size),
       scaler: scaler,
@@ -301,7 +366,7 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
             : paperOf(meaning).ceilToDouble());
     double reasonOf(int option) =>
         PageReason.heightOf(
-          show: step.show,
+          show: _show,
           why: _whyOf(option),
           note: step.note,
           help: widget.help,
@@ -309,7 +374,7 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
           scaler: scaler,
           width: inner,
         ) +
-        (option <= 0
+        (_onPaper[option].mends || option == 0
             ? 0
             : ExerciseMetrics.heightOf(
                     step.options[option],
@@ -320,6 +385,7 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
                   Space.sm);
     _zones = PageZones.of(
       room,
+      over: about == null ? _onPaper.first.over : 0,
       paper: open,
       answered: about == null ? _paperHeight : about + gap + _paperHeight,
       answers: tall(_onCard),
@@ -354,7 +420,8 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
   @override
   Widget build(BuildContext context) {
     final step = widget.step;
-    final says = PageReason.says(step.show, _why, step.note);
+    final says = PageReason.says(_show, _why, step.note);
+    final parks = _wrong && _change == null;
     return ExercisePage(
       task: step.prompt,
       taskEn: ChoiceStepView.whichEn,
@@ -362,24 +429,31 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
       answered: _picked != null,
       zones: _lay,
       scroll: _scroll,
+      onStay: stay,
       paper: _paper,
-      reason: !_wrong && !says
+      reason: !parks && !says
           ? null
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (_wrong) _stepped(context, step.options[_picked!]),
+                if (parks) _stepped(context, step.options[_picked!]),
                 if (says)
                   PageReason(
                     shown: _ruled,
+                    told: _landed,
                     help: widget.help,
-                    show: step.show,
+                    show: _show,
                     why: _why,
                     note: step.note,
                   ),
               ],
             ),
       over: _over,
+      said: SaidSentence.maybe(
+        _says,
+        stands: _ruled,
+        active: widget.cues.active,
+      ),
       foot: PageFoot(
         step: _judged
             ? FootStep.next
@@ -470,7 +544,8 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
                       ),
                     ),
                   ),
-                if (_meaning.isNotEmpty) Meaning(_meaning),
+                if (_meaning.isNotEmpty)
+                  Meaning(_meaning, beside: _speaker.beside),
               ],
             ),
           ),
@@ -489,25 +564,41 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
           children: [
             SizedBox(
               height: _block,
-              child: AnimatedSwitcher(
-                duration: context.motion(AppMotion.enter),
-                reverseDuration: context.motion(AppMotion.quick),
-                switchInCurve: AppMotion.settle,
-                layoutBuilder: (current, before) => Stack(
-                  alignment: Alignment.topLeft,
-                  children: [...before, ?current],
-                ),
-                child: Semantics(
-                  key: ValueKey(_shown),
-                  liveRegion: right,
-                  child: SentenceWords(
-                    _onPaper[_shown],
-                    sign: right ? _sign : kAlwaysDismissedAnimation,
+              child: Heard(
+                _change?.to ?? _onPaper.first.frame,
+                show: _show,
+                // (Where the question is what a sentence means, that one is said:
+                // it stands over the paper.)
+                says: _says == SaidSentence.of(widget.step.options.first)
+                    ? _says
+                    : null,
+                child: switch (_change) {
+                  final change? => MendingSentence(
+                    change,
+                    progress: _becomes,
+                    says: widget.step.options[_shown],
                   ),
-                ),
+                  null => AnimatedSwitcher(
+                    duration: context.motion(AppMotion.enter),
+                    reverseDuration: context.motion(AppMotion.quick),
+                    switchInCurve: AppMotion.settle,
+                    layoutBuilder: (current, before) => Stack(
+                      alignment: Alignment.topLeft,
+                      children: [...before, ?current],
+                    ),
+                    child: Semantics(
+                      key: ValueKey(_shown),
+                      liveRegion: right,
+                      child: SentenceWords(
+                        _onPaper[_shown],
+                        sign: right ? _sign : kAlwaysDismissedAnimation,
+                      ),
+                    ),
+                  ),
+                },
               ),
             ),
-            if (_meaning.isNotEmpty) Meaning(_meaning),
+            if (_meaning.isNotEmpty) Meaning(_meaning, beside: _speaker.beside),
           ],
         ),
       ),
@@ -550,6 +641,7 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
           card: _onCard[goes],
           paper: _onPaper[goes],
           meaning: _meaning,
+          beside: _speaker.beside,
           sage: goes == 0,
         ),
     ];
@@ -621,6 +713,7 @@ class _Rising extends StatelessWidget {
     required this.card,
     required this.paper,
     required this.meaning,
+    required this.beside,
     required this.sage,
   });
 
@@ -628,8 +721,10 @@ class _Rising extends StatelessWidget {
   final Rect from, to;
   final SetSentence card, paper;
 
-  /// What it means, which stands on the paper all along.
+  /// What it means, which stands on the paper all along; and what stays free
+  /// there for the speaker.
   final String meaning;
+  final double beside;
 
   /// It is the right one: it comes in sage.
   final bool sage;
@@ -696,7 +791,7 @@ class _Rising extends StatelessWidget {
                               0.4,
                               0.8,
                             ).transform(up.value),
-                            child: Meaning(meaning),
+                            child: Meaning(meaning, beside: beside),
                           ),
                         ),
                       ),

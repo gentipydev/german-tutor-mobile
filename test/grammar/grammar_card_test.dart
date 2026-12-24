@@ -1,24 +1,30 @@
 // The grammar cards (the course, phase 4; the stage and the rounds since
-// 2026-12-21): what the phone reads of the set, and a card from its rule
-// through a round to "Geübt"; the same from an older backend's set; how it
-// looks, light and dark.
+// 2026-12-21, the rule to press since 2026-12-23): what the phone reads of the
+// set, and a card from its rule through a round to "Geübt"; the same from an
+// older backend's set; how it looks, light and dark.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/grammar/grammar.dart';
 import 'package:german_tutor_mobile/grammar/practice.dart';
+import 'package:german_tutor_mobile/grammar/showcase.dart';
+import 'package:german_tutor_mobile/grammar/showcase_table.g.dart';
 import 'package:german_tutor_mobile/pieces/piece_source_line.dart';
 import 'package:german_tutor_mobile/review/review_scheduler.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/ambient_backdrop.dart';
+import 'package:german_tutor_mobile/widgets/course/course_page.dart';
 import 'package:german_tutor_mobile/widgets/grammar/grammar_card_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/grammar_example_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/practice_ring.dart';
+import 'package:german_tutor_mobile/widgets/grammar/showcase/showcase_painters.dart';
+import 'package:german_tutor_mobile/widgets/grammar/showcase_foot.dart';
 import 'package:german_tutor_mobile/widgets/grammar/stage/rule_scene_view.dart';
 import 'package:german_tutor_mobile/widgets/topics/single_step.dart';
 import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
 
 import '../course/course_harness.dart';
+import '../course/fake_sound.dart';
 import '../topics/topic_harness.dart';
 import 'fake_grammar.dart';
 
@@ -96,7 +102,8 @@ void main() {
         expect(card.scene!.frames.any((f) => f.show != null), isTrue);
         expect(card.pieces.first.type, 'grammar.scene');
       }
-      expect(stages.cards.expand((c) => c.practice), hasLength(12));
+      // (The catalog's sample delivery: at least one of every kind.)
+      expect(stages.cards.expand((c) => c.practice), hasLength(14));
       expect(
         stages.cards.expand((c) => c.practice).every((i) => i.step != null),
         isTrue,
@@ -191,10 +198,14 @@ void main() {
     return (who, log);
   }
 
-  /// A card with [count] gaps to practise at A1, besides its own exercises.
-  GrammarSet withGaps(int count) => GrammarSet.fromItems('gaps', [
+  /// A card with [count] gaps to practise at A1, besides its own exercises;
+  /// with the [scene] of its rule, or an older one with its examples.
+  GrammarSet withGaps(
+    int count, {
+    bool scene = false,
+  }) => GrammarSet.fromItems('gaps', [
     {
-      ...(grammarJson()['cards'] as List)
+      ...((scene ? stagesJson() : grammarJson())['cards'] as List)
           .cast<Map<String, dynamic>>()
           .firstWhere((c) => c['key'] == 'case.accusative'),
       'practice': [
@@ -299,17 +310,263 @@ void main() {
     }
   });
 
-  testWidgets('its page: the sentence to play with first, then the rule; no '
-      'source line under the exercises', (tester) async {
-    await open(tester, 'case.accusative', from: stages);
-    await frames(tester, 2500);
+  testWidgets('its page: a sentence to press; the rule in words, and what the '
+      'learner said themselves, behind "Regel lesen"', (tester) async {
+    await open(
+      tester,
+      'case.accusative',
+      from: stages,
+      learner: FakeGrammarLearner(
+        own: {
+          'case.accusative': (
+            said: 'Ich habe ein Bruder',
+            correct: 'Ich habe einen Bruder',
+          ),
+        },
+      ),
+    );
+    await frames(tester, 1000);
     expect(find.byType(RuleSceneView), findsOneWidget);
     expect(find.byType(GrammarExampleView), findsNothing);
+    final rule = find.textContaining('Das Objekt nach');
+    expect(rule, findsNothing);
+    expect(find.text(GrammarCardView.own), findsNothing);
+    await tester.tap(find.text(GrammarCardView.read));
+    await frames(tester, 800);
+    expect(rule, findsOneWidget);
+    expect(find.textContaining('The object after verbs'), findsOneWidget);
+    expect(find.text(GrammarCardView.own), findsOneWidget);
+    expect(find.text('Ich habe einen Bruder'), findsOneWidget);
     expect(
-      tester.getBottomLeft(find.byType(RuleSceneView)).dy,
-      lessThan(tester.getTopLeft(find.textContaining('Das Objekt nach')).dy),
+      tester.getBottomLeft(rule).dy,
+      lessThan(tester.getTopLeft(find.text(GrammarCardView.own)).dy),
     );
+    // A tap beside it takes it away.
+    await tester.tapAt(const Offset(195, 100));
+    await frames(tester, 800);
+    expect(rule, findsNothing);
+    expect(find.byType(RuleSceneView), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
+    // Without help (above A1) there is no English there either.
+    await open(tester, 'case.accusative', from: stages, help: false);
+    await frames(tester, 1000);
+    await tester.tap(find.text(GrammarCardView.read));
+    await frames(tester, 800);
+    expect(rule, findsOneWidget);
+    expect(find.textContaining('The object'), findsNothing);
+    expect(find.text(GrammarCardView.own), findsNothing);
+  });
+
+  /// The keys of a rule's showcase.
+  final keys = find.byWidgetPredicate(
+    (w) =>
+        w is Semantics &&
+        w.properties.button == true &&
+        w.properties.selected != null,
+  );
+  ShowcaseFoot foot(WidgetTester tester) =>
+      tester.widget<ShowcaseFoot>(find.byType(ShowcaseFoot));
+
+  testWidgets('it opens with 30 words at the most', (tester) async {
+    var most = 0;
+    for (final card in stages.cards) {
+      await open(tester, card.key, from: stages);
+      await frames(tester, 1000);
+      // What is a text of its own: the title, the reason, "EN", "Üben",
+      // "Regel lesen". And what is painted: the sentence, the keys and the
+      // words in the picture.
+      final scene = card.scene!;
+      final words =
+          [
+                for (final t in tester.widgetList<Text>(find.byType(Text)))
+                  t.data ?? t.textSpan!.toPlainText(),
+                scene.frames.first.text,
+                for (final f in scene.frames) f.chip,
+                ...switch (showcaseTable[card.key]!.picture) {
+                  WhoPicture(:final says) => [says.first],
+                  DayPicture() => DayPicture.names,
+                  _ => const <String>[],
+                },
+              ]
+              .expand((t) => t.split(RegExp(r'\s+')))
+              .where((w) => w.contains(RegExp('[A-Za-zÄÖÜäöüß0-9]')));
+      expect(
+        words.length,
+        lessThanOrEqualTo(30),
+        reason: '${card.key}: $words',
+      );
+      if (words.length > most) most = words.length;
+      await tester.pumpWidget(const SizedBox());
+    }
+    // ignore: avoid_print
+    print('at most $most words');
+  });
+
+  testWidgets('"Üben" works from the start, and fills once every key has its '
+      'form', (tester) async {
+    await open(tester, 'case.accusative', from: stages);
+    await frames(tester, 1000);
+    expect(foot(tester).filled, isFalse);
+    // From the first tap on the stage on.
+    final stage = tester.getRect(find.byType(RuleSceneView)).topCenter;
+    for (var i = 1; i < stages['case.accusative']!.scene!.frames.length; i++) {
+      expect(foot(tester).filled, isFalse);
+      await tester.tapAt(stage + const Offset(0, 60));
+      await frames(tester, 3200);
+    }
+    expect(foot(tester).filled, isTrue);
+    await tester.pumpWidget(const SizedBox());
+
+    // Without a tap: it can be left at once, and its voice stops.
+    final sound = useSound(sound: FakeUnitSound(canSay: true));
+    await open(tester, 'case.accusative', from: withGaps(12, scene: true));
+    await frames(tester, 1000);
+    await tester.tap(find.byIcon(Icons.volume_up_outlined));
+    await tester.pump();
+    expect(sound.playing.value, isNotNull);
+    await tester.tap(find.text('Üben'));
+    await tester.pump();
+    expect(sound.playing.value, isNull);
+    await frames(tester, 1500);
+    expect(find.byType(SingleStepView), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await frames(tester, 500);
+  });
+
+  testWidgets('practised before, or back from its exercises: the keys are the '
+      'table of the rule, and nothing plays by itself', (tester) async {
+    bool filled() =>
+        tester.widget<RuleSceneView>(find.byType(RuleSceneView)).filled;
+    final cards = withGaps(12, scene: true);
+    await open(
+      tester,
+      'case.accusative',
+      from: cards,
+      learner: FakeGrammarLearner(
+        marks: {
+          'case.accusative': PracticeMarks(
+            times: 1,
+            right: {PracticeItem.markOf('x.gap.1')},
+          ),
+        },
+      ),
+    );
+    await frames(tester, 6000);
+    expect(filled(), isTrue);
+    expect(foot(tester).filled, isTrue);
+    expect(tester.widget<Semantics>(keys.first).properties.selected, isTrue);
+    await tester.pumpWidget(const SizedBox());
+
+    final back = InnerBack();
+    await show(
+      tester,
+      page(
+        GrammarCardView(
+          card: cards['case.accusative']!,
+          help: true,
+          seed: 1,
+          learner: FakeGrammarLearner(),
+          cues: StepCues.alone(back: back),
+          onDone: () {},
+        ),
+      ),
+    );
+    await frames(tester, 1000);
+    expect(filled(), isFalse);
+    await tester.tap(find.text('Üben'));
+    await frames(tester, 1500);
+    expect(find.byType(RuleSceneView), findsNothing);
+    expect(back.pop(), isTrue);
+    await frames(tester, 1500);
+    expect(filled(), isTrue);
+    await tester.pumpWidget(const SizedBox());
+    await frames(tester, 500);
+  });
+
+  for (final scale in [1.0, 1.6]) {
+    testWidgets('on the smallest phone, text ×$scale: the sentence, its keys '
+        'and "Üben" are on the screen', (tester) async {
+      const phone = Size(320, 568);
+      for (final card in stages.cards) {
+        await show(
+          tester,
+          CoursePageFrame(
+            onClose: () {},
+            child: GrammarCardView(
+              card: card,
+              help: true,
+              seed: 1,
+              cues: StepCues.alone(onNext: () {}),
+              onDone: () {},
+            ),
+          ),
+          size: phone,
+          textScale: scale,
+          reduceMotion: true,
+        );
+        tester.view.padding = const FakeViewPadding(top: 20 * 3);
+        await frames(tester, 200);
+        expect(tester.takeException(), isNull, reason: card.key);
+        expect(find.text('Üben').hitTestable(), findsOneWidget);
+        expect(find.text(GrammarCardView.read).hitTestable(), findsOneWidget);
+        final view = tester.getRect(find.byType(RuleSceneView));
+        final foot = tester.getRect(find.byType(ShowcaseFoot));
+        expect(foot.bottom, lessThanOrEqualTo(phone.height));
+        // Nothing but the keys scrolls, and they only with large text.
+        final sentence = tester.getRect(
+          find.byWidgetPredicate(
+            (w) => w is CustomPaint && w.painter is SentencePainter,
+          ),
+        );
+        expect(sentence.top, greaterThanOrEqualTo(view.top), reason: card.key);
+        expect(sentence.bottom, lessThan(foot.top), reason: card.key);
+        final scrolls = find.descendant(
+          of: find.byType(RuleSceneView),
+          matching: find.byType(Scrollable),
+        );
+        final n = card.scene!.frames.length;
+        if (scale == 1) {
+          expect(scrolls, findsNothing, reason: card.key);
+          for (var i = 0; i < n; i++) {
+            final key = tester.getRect(keys.at(i));
+            expect(key.height, greaterThanOrEqualTo(38), reason: card.key);
+            expect(key.bottom, lessThanOrEqualTo(view.bottom + 0.5));
+          }
+        } else if (scrolls.evaluate().isNotEmpty) {
+          expect(
+            find.descendant(of: scrolls, matching: keys),
+            findsNWidgets(n),
+            reason: card.key,
+          );
+          expect(
+            find.descendant(
+              of: scrolls,
+              matching: find.byWidgetPredicate(
+                (w) => w is CustomPaint && w.painter is SentencePainter,
+              ),
+            ),
+            findsNothing,
+            reason: '${card.key}: all of it scrolls',
+          );
+        }
+        // Every key can be reached.
+        for (var i = 0; i < n; i++) {
+          await tester.ensureVisible(keys.at(i));
+          await tester.pump();
+          await tester.tap(keys.at(i));
+          await tester.pump();
+          expect(
+            tester.widget<Semantics>(keys.at(i)).properties.selected,
+            isTrue,
+            reason: '${card.key}, key $i',
+          );
+        }
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+  }
+
+  testWidgets('no source line under the exercises', (tester) async {
     await open(tester, 'case.accusative', from: withGaps(8));
     await frames(tester, 1500);
     expect(find.byType(PieceSourceLine), findsNothing);
@@ -497,7 +754,6 @@ void main() {
     ('stage_light', 'word_order.verb_second', stages, AppTheme.light, 1.0),
     ('stage_dark', 'separable.prefix', stages, AppTheme.dark, 1.0),
     ('stage_light_large', 'gender.noun', stages, AppTheme.light, 1.5),
-    ('own_light', 'case.accusative', stages, AppTheme.light, 1.0),
     // From an older backend's set, as they were.
     ('move_light', 'word_order.verb_second', set, AppTheme.light, 1.0),
     ('light_dark', 'conjugation.ending', set, AppTheme.dark, 1.0),
@@ -505,24 +761,7 @@ void main() {
     ('article_dark_large', 'gender.noun', set, AppTheme.dark, 1.5),
   ]) {
     testWidgets('looks: $name', (tester) async {
-      await open(
-        tester,
-        key,
-        from: from,
-        theme: theme,
-        textScale: scale,
-        learner: name.startsWith('own')
-            ? FakeGrammarLearner(
-                own: {
-                  key: (
-                    said: 'Ich habe ein Bruder',
-                    correct: 'Ich habe einen Bruder',
-                  ),
-                },
-                done: {key},
-              )
-            : null,
-      );
+      await open(tester, key, from: from, theme: theme, textScale: scale);
       // (Played through, and at rest.)
       await frames(tester, 13000);
       await expectLater(
@@ -531,6 +770,40 @@ void main() {
       );
     });
   }
+
+  testWidgets('looks: "Regel lesen", with something they said themselves', (
+    tester,
+  ) async {
+    WidgetsApp.debugAllowBannerOverride = false;
+    addTearDown(() => WidgetsApp.debugAllowBannerOverride = true);
+    await open(
+      tester,
+      'case.accusative',
+      from: stages,
+      learner: FakeGrammarLearner(
+        own: {
+          'case.accusative': (
+            said: 'Ich habe ein Bruder',
+            correct: 'Ich habe einen Bruder',
+          ),
+        },
+        done: {'case.accusative'},
+      ),
+    );
+    await frames(tester, 1000);
+    await tester.tap(find.text(GrammarCardView.read));
+    await frames(tester, 1000);
+    // (All of the screen with the card over it, a pixel for a point.)
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(390, 844)
+      ..padding = const FakeViewPadding(top: 47, bottom: 34);
+    await tester.pump();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/card_own_light.png'),
+    );
+  });
 
   testWidgets('looks: the end of a round', (tester) async {
     await open(tester, 'case.accusative', from: withGaps(12));

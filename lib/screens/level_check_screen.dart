@@ -204,7 +204,8 @@ class _LevelCheckScreenState extends State<LevelCheckScreen>
     help: widget.help,
     seed: widget.seed + 41 * at,
     tutor: widget.tutor,
-    rule: _withRules ? widget.items[at].rule : null,
+    rule: widget.items[at].rule,
+    explains: _withRules,
     cues: StepCues(
       active: at == _at,
       entered: _entered.contains(at),

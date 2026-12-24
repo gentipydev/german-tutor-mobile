@@ -3,11 +3,13 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../grammar/scene.dart';
+import '../../grammar/sentence_repair.dart';
 import '../../theme/theme_context.dart';
 import '../grammar/stage/laid_text.dart';
 import '../grammar/stage/stage_change.dart';
 import '../grammar/stage/stage_layout.dart';
 import '../grammar/stage/stage_painter.dart';
+import '../grammar/stage/word_flight.dart';
 import '../spoken_language.dart';
 import 'exercise_metrics.dart';
 
@@ -21,17 +23,22 @@ class SetSentence {
     this.size,
     this.measure,
     this._layout,
-    this.under,
-  );
+    this.under, {
+    required this.mends,
+    required this.over,
+  });
 
+  /// [mends]: [text] as it becomes the right one; null: it doesn't.
   factory SetSentence._at(
     String text,
     double size, {
     required RuleShow? show,
-    required bool hangs,
+    required double under,
     required TextStyle Function(double size) style,
     required TextScaler scaler,
     required double width,
+    double over = 0,
+    SceneFrame? mends,
   }) {
     final measure = StageMeasure(style: style(size), scaler: scaler);
     return SetSentence._(
@@ -39,19 +46,23 @@ class SetSentence {
       size,
       measure,
       StageLayout.of(
-        [SceneFrame.of(text, show: show)],
+        [mends ?? SceneFrame.of(text, show: show)],
         measure: measure,
         maxWidth: width,
-        below: hangs ? _hangs : _plain,
+        below: under,
       ),
-      (hangs ? _hangs : _plain) * scaler.scale(1),
+      under * scaler.scale(1),
+      mends: mends != null,
+      over: over,
     );
   }
 
   /// [texts], all as large as each other: the largest of [sizes] at which none
   /// needs more than [lines] lines, or none more than [most] in all. [show]:
   /// what the rule draws in the first of them; there is room for it in all, so
-  /// none gives itself away.
+  /// none gives itself away. [mends]: the others are wrong, and those that can
+  /// become the first ([into]) have the room for it between their lines; [head]:
+  /// what the paper has [over] them.
   static List<SetSentence> all(
     List<String> texts, {
     required TextStyle Function(double size) style,
@@ -63,24 +74,34 @@ class SetSentence {
     int lines = ExerciseMetrics.lines,
     double Function(List<SetSentence> set)? tall,
     double most = double.infinity,
+    bool mends = false,
+    double head = 0,
   }) {
+    final hanging = (hangs ?? hangsUnder(show)) ? _hangs : _plain;
+    final wrong = [
+      for (final (i, text) in texts.indexed)
+        i > 0 && mends ? SentenceRepair.of(text, texts.first) : null,
+    ];
+    List<SetSentence> at(double size, {double over = 0, double? under}) => [
+      for (final (i, text) in texts.indexed)
+        SetSentence._at(
+          text,
+          size,
+          show: i == 0 ? show : null,
+          under: under ?? hanging,
+          over: over,
+          mends: wrong[i],
+          style: style,
+          scaler: scaler,
+          width: width,
+        ),
+    ];
     late List<SetSentence> set;
     // (Only a word that is wider than the paper, with large text on a small
     // phone, makes a sentence smaller than the least.)
     for (final size in [...sizes, 18.0, 16.0, 14.0, 12.0]) {
       if (size > sizes.first) continue;
-      set = [
-        for (final (i, text) in texts.indexed)
-          SetSentence._at(
-            text,
-            size,
-            show: i == 0 ? show : null,
-            hangs: hangs ?? hangsUnder(show),
-            style: style,
-            scaler: scaler,
-            width: width,
-          ),
-      ];
+      set = at(size);
       if (set.any((s) => s._layout.size.width > width + 0.5)) continue;
       if (size <= sizes.last) break;
       if (tall != null
@@ -89,7 +110,19 @@ class SetSentence {
         break;
       }
     }
-    return set;
+    if (wrong.every((frame) => frame == null)) return set;
+    final (:above, :below) = FlightPlan.roomFor(
+      [
+        for (final s in set)
+          if (s.mends) (s.frame, set.first.frame),
+      ],
+      measure: set.first.measure,
+      head: head,
+      carry: set.first.frame.signed,
+    );
+    return above == 0 && below == null
+        ? set
+        : at(set.first.size, over: above, under: below);
   }
 
   static SetSentence one(
@@ -118,6 +151,21 @@ class SetSentence {
 
   /// Between its lines.
   final double under;
+
+  /// It is wrong, and can become the first of its set ([into]): its words are
+  /// those of that one. Else it is another sentence.
+  final bool mends;
+
+  /// A word that is carried over the first line goes this far past the upper
+  /// edge of the paper: that has no more room for it than for the sentence.
+  final double over;
+
+  /// How it becomes [right], the first of its set, where it stands. What the
+  /// rule is about gets its place: rather it is carried than what is in its way.
+  StageChange into(SetSentence right) {
+    assert(mends);
+    return StageChange(frame, right.frame, measure, carry: right.frame.signed);
+  }
 
   PlacedFrame get frame => _layout.frames.single;
   int get lines => frame.words.last.line + 1;
@@ -159,6 +207,46 @@ class SentenceWords extends StatelessWidget {
             pose: stands.poseAt(sign.value),
             measure: sentence.measure,
             colors: ink == null ? colors : colors.withInk(ink!),
+            tag: tag,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The learner's wrong sentence as it becomes the right one where it stands,
+/// its sign too, as [progress] runs 0 → 1 ([SetSentence.into]).
+class MendingSentence extends StatelessWidget {
+  const MendingSentence(
+    this.change, {
+    super.key,
+    required this.progress,
+    required this.says,
+  });
+
+  final StageChange change;
+  final Animation<double> progress;
+
+  /// Which of the two it is by now, for a screen reader.
+  final String says;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = StageColors.of(context);
+    final tag = context.text.labelMedium!.copyWith(height: 1.2);
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      attributedLabel: german(says),
+      excludeSemantics: true,
+      child: AnimatedBuilder(
+        animation: progress,
+        builder: (context, _) => CustomPaint(
+          painter: StagePainter(
+            pose: change.poseAt(progress.value),
+            measure: change.measure,
+            colors: colors,
             tag: tag,
           ),
         ),

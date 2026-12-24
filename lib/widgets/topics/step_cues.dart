@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../../course/unit_sound.dart';
+import '../exercise/exercise_metrics.dart';
+
 /// What a training tells each of its steps (each keeps its state for the
 /// visit; since 2026-12-18 the learner moves between them by "Weiter", the
 /// pill's dots and Fertig's flag, never by a swipe):
@@ -10,6 +13,8 @@ import 'package:flutter/widgets.dart';
 ///   it is; its talk and its timers wait while it isn't.
 /// - [entered]: its entrance has played in this visit already. A step built
 ///   again shows itself complete, and never plays it twice.
+/// - [brought]: the page comes in as a whole (a round's, `TurningPages`): its
+///   parts stand in it from the start, instead of coming in one by one.
 /// - [onEntered]: say so as it plays.
 /// - [onNext]: go on to the next step ("Weiter", or by itself after a right
 ///   answer).
@@ -22,6 +27,7 @@ class StepCues {
     required this.entered,
     required this.onEntered,
     required this.onNext,
+    this.brought = false,
     this.onModal,
     this.back,
   });
@@ -35,7 +41,10 @@ class StepCues {
     back: back,
   );
 
-  final bool active, entered;
+  final bool active, entered, brought;
+
+  /// Its parts are in their places from the start.
+  bool get stands => entered || brought;
   final VoidCallback onEntered, onNext;
   final ValueChanged<bool>? onModal;
   final InnerBack? back;
@@ -60,10 +69,14 @@ class InnerBack {
 /// A step's timers, kept to its page: [after] waits while the step isn't
 /// shown and runs a beat after it is again (a dialogue resumes where it
 /// stopped); [afterIfStill] runs only if the step is still shown then (it
-/// never moves the learner on from a step they have left).
+/// never moves the learner on from a step they have left). [goOnAfter] is how
+/// a page goes on by itself after a right answer, unless the learner wants to
+/// [stay].
 mixin StepTimers<T extends StatefulWidget> on State<T> {
   final _timers = <Timer>[];
   final _parked = <VoidCallback>[];
+  Timer? _goesOn;
+  bool _stays = false;
 
   /// Whether the step is the page shown now.
   bool get stepActive;
@@ -92,6 +105,25 @@ mixin StepTimers<T extends StatefulWidget> on State<T> {
     );
   }
 
+  /// The page goes on by itself then, if it is still shown. (Not with a screen
+  /// reader: it would be turned while the answer is still being read out.)
+  void goOnAfter(Duration d, VoidCallback next) {
+    if (_stays || MediaQuery.accessibleNavigationOf(context)) return;
+    _goesOn = Timer(d, () {
+      if (!mounted || !stepActive) return;
+      // (A sentence that is being read out is heard to its end.)
+      UnitSound.current.playing.value is String
+          ? goOnAfter(ExerciseTiming.heard, next)
+          : next();
+    });
+  }
+
+  /// The learner touches what is there to be read: the page waits for them.
+  void stay() {
+    _stays = true;
+    _goesOn?.cancel();
+  }
+
   /// The step is shown again: what waited runs, a beat later, in order.
   void resumeTimers() {
     if (_parked.isEmpty) return;
@@ -110,6 +142,7 @@ mixin StepTimers<T extends StatefulWidget> on State<T> {
     }
     _timers.clear();
     _parked.clear();
+    _goesOn?.cancel();
   }
 
   @override

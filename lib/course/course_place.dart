@@ -6,6 +6,7 @@ import '../grammar/grammar_learner.dart';
 import '../learner/learner_profile.dart';
 import '../review/review_session.dart';
 import '../theme/app_tokens.dart';
+import '../theme/system_bars.dart';
 import '../theme/theme_context.dart';
 import '../widgets/ambient_backdrop.dart';
 import 'level_check.dart';
@@ -63,14 +64,17 @@ class NotebookCourse {
 }
 
 /// A course page over another page: it fades in over it and out again, on
-/// its own wash.
+/// its own wash. It runs to the screen's lower edge, under the system's bar
+/// ([ClearBars]).
 class CourseRoute extends PageRouteBuilder<void> {
   CourseRoute({required WidgetBuilder builder, required BuildContext context})
     : super(
         transitionDuration: context.motion(AppMotion.enter),
         reverseTransitionDuration: context.motion(AppMotion.standard),
-        pageBuilder: (context, _, _) =>
-            AmbientWash(child: Builder(builder: builder)),
+        pageBuilder: (context, _, _) => ClearBars(
+          paper: context.tutorColors.ambientWashBottom,
+          child: AmbientWash(child: Builder(builder: builder)),
+        ),
         transitionsBuilder: (_, animation, _, child) => FadeTransition(
           opacity: CurvedAnimation(
             parent: animation,

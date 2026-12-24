@@ -169,6 +169,8 @@ class SettingsScreen extends StatefulWidget {
   static const callOffEn = 'Cancel it';
   static const reminderLabel = 'Erinnerung an deine Minuten';
   static const reminderEn = 'A reminder when your minutes are back';
+  static const licenses = 'Lizenzen';
+  static const licensesEn = 'Licences';
   static const privacy = 'Datenschutz';
   static const privacyEn = 'Privacy';
   static const voiceLabel = 'Stimme an OpenAI';
@@ -1545,6 +1547,14 @@ class _SettingsScreenState extends State<SettingsScreen>
                         onPressed: () => _setTheme(Brightness.dark),
                       ),
                     ]),
+                  ),
+                  SettingLink(
+                    label: SettingsScreen.licenses,
+                    help: help ? SettingsScreen.licensesEn : null,
+                    onTap: () => showLicensePage(
+                      context: context,
+                      applicationName: 'Sprechi',
+                    ),
                   ),
                 ],
               ),

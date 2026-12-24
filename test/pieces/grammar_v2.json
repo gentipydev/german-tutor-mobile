@@ -1,5 +1,5 @@
 {
- "version": "b95ae530d8cc6ef1",
+ "version": "13bbd398d276c4bb",
  "cards": [
   {
    "key": "conjugation.sein_haben",
@@ -11912,7 +11912,108 @@
     "v": 1,
     "rev": 1
    },
-   "practice": []
+   "practice": [
+    {
+     "thing": "bird",
+     "place": "table",
+     "relation": "über",
+     "into": {
+      "de": "Der Vogel fliegt über den Tisch.",
+      "en": "The bird flies over the table, to the other side.",
+      "show": {
+       "sign": "link",
+       "words": [
+        {
+         "at": 3,
+         "word": "über"
+        },
+        {
+         "at": 4,
+         "word": "de[n]"
+        }
+       ],
+       "de": "Wohin? Akkusativ: den Tisch",
+       "en": "Where to? Accusative: den Tisch"
+      }
+     },
+     "inside": {
+      "de": "Der Vogel fliegt über dem Tisch.",
+      "en": "The bird is flying around above the table.",
+      "show": {
+       "sign": "link",
+       "words": [
+        {
+         "at": 3,
+         "word": "über"
+        },
+        {
+         "at": 4,
+         "word": "de[m]"
+        }
+       ],
+       "de": "Wo? Dativ: dem Tisch",
+       "en": "Where? Dative: dem Tisch"
+      }
+     },
+     "ask": "article",
+     "answer": "inside",
+     "id": "i.sample-practice.grammar.place.bb27b47ff2",
+     "type": "grammar.place",
+     "v": 1,
+     "rev": 1,
+     "level": "A2"
+    },
+    {
+     "thing": "ball",
+     "place": "cupboard",
+     "relation": "hinter",
+     "into": {
+      "de": "Der Ball rollt hinter den Schrank.",
+      "en": "The ball rolls behind the cupboard.",
+      "show": {
+       "sign": "link",
+       "words": [
+        {
+         "at": 3,
+         "word": "hinter"
+        },
+        {
+         "at": 4,
+         "word": "de[n]"
+        }
+       ],
+       "de": "Wohin? Akkusativ: den Schrank",
+       "en": "Where to? Accusative: den Schrank"
+      }
+     },
+     "inside": {
+      "de": "Der Ball rollt hinter dem Schrank.",
+      "en": "The ball is rolling around behind the cupboard.",
+      "show": {
+       "sign": "link",
+       "words": [
+        {
+         "at": 3,
+         "word": "hinter"
+        },
+        {
+         "at": 4,
+         "word": "de[m]"
+        }
+       ],
+       "de": "Wo? Dativ: dem Schrank",
+       "en": "Where? Dative: dem Schrank"
+      }
+     },
+     "ask": "picture",
+     "answer": "into",
+     "id": "i.sample-practice.grammar.place.d901b0eb89",
+     "type": "grammar.place",
+     "v": 1,
+     "rev": 1,
+     "level": "A2"
+    }
+   ]
   },
   {
    "key": "preposition.verb",

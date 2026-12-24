@@ -25,6 +25,7 @@ import '../course/station.dart';
 import '../course/unit_clips.dart';
 import '../grammar/grammar.dart';
 import '../grammar/path.dart';
+import '../grammar/place.dart';
 import '../grammar/scene.dart';
 import '../learner/learner_profile.dart';
 import '../pieces/pieces.dart';
@@ -828,6 +829,7 @@ abstract final class StepsV1 {
   static TopicStep sort(Json json, Json topic) => SortStep.fromJson(json);
   static TopicStep endings(Json json, Json topic) => EndingsStep.fromJson(json);
   static TopicStep change(Json json, Json topic) => ChangeStep.fromJson(json);
+  static TopicStep place(Json json, Json topic) => PlaceStep.fromJson(json);
 
   // ---- What a heard step, or the Grammatik, needs on the phone ----
 
@@ -1475,6 +1477,103 @@ class ChangeStep extends TopicStep {
   /// what the rule does in it.
   final SceneFrame from, to;
   final String tap;
+
+  @override
+  int get questions => 1;
+}
+
+/// One of the two sentences of a [PlaceStep]: what it means, and what the case
+/// does in it.
+typedef PlaceSentence = ({String de, String en, RuleShow? show});
+
+/// Wohin oder wo? (a grammar card's own, 2026-12-23): one verb and two
+/// pictures. A thing goes over the edge of a place ([into]: Wohin? the
+/// accusative), or moves there all the time ([inside]: Wo? the dative). The
+/// learner picks the picture that fits the sentence, or the word that fits the
+/// picture.
+class PlaceStep extends TopicStep {
+  const PlaceStep({
+    required this.thing,
+    required this.place,
+    required this.relation,
+    required this.into,
+    required this.inside,
+    required this.picture,
+    required this.answer,
+    required this.gap,
+  });
+
+  factory PlaceStep.fromJson(Json json) {
+    final thing = PlaceThing.fromWire(json['thing']);
+    final place = PlaceSite.fromWire(json['place']);
+    final relation = PlaceRelation.fromWire(json['relation']);
+    final answer = PlaceWay.fromWire(json['answer']);
+    final ask = json['ask'];
+    if (thing == null ||
+        place == null ||
+        relation == null ||
+        answer == null ||
+        (ask != 'picture' && ask != 'article')) {
+      throw FormatException('a picture the app doesn\'t have', json);
+    }
+    if (!place.parts.contains(relation)) {
+      throw FormatException('${place.name} has no part ${relation.wire}', json);
+    }
+    PlaceSentence read(String key) => switch (json[key]) {
+      final Json sentence => (
+        de: _need(sentence, 'de'),
+        en: _text(sentence, 'en'),
+        show: RuleShow.maybe(sentence['show'], _need(sentence, 'de')),
+      ),
+      _ => throw FormatException('a picture without its sentence', json),
+    };
+    final into = read('into'), inside = read('inside');
+    return PlaceStep(
+      thing: thing,
+      place: place,
+      relation: relation,
+      into: into,
+      inside: inside,
+      picture: ask == 'picture',
+      answer: answer,
+      gap:
+          PlaceGap.of(into.de, inside.de) ??
+          (throw FormatException(
+            'two sentences that differ in one place',
+            json,
+          )),
+    );
+  }
+
+  final PlaceThing thing;
+  final PlaceSite place;
+  final PlaceRelation relation;
+  final PlaceSentence into, inside;
+
+  /// It shows a sentence and asks which picture fits; else it plays a picture
+  /// and asks which word fits.
+  final bool picture;
+
+  /// The one that is right.
+  final PlaceWay answer;
+
+  /// Where the two sentences differ.
+  final PlaceGap gap;
+
+  PlaceSentence sentenceOf(PlaceWay way) =>
+      way == PlaceWay.into ? into : inside;
+
+  /// The sentence it is about.
+  PlaceSentence get asked => sentenceOf(answer);
+
+  /// The same as a gap to fill: the sentence of [answer] open where the two
+  /// differ, and both words for it.
+  GapStep get asGap => GapStep(
+    sentence: gap.sentence,
+    options: [gap.pillOf(answer), gap.pillOf(answer.other)],
+    en: asked.en,
+    show: asked.show,
+  );
 
   @override
   int get questions => 1;
