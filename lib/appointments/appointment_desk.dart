@@ -213,9 +213,9 @@ class AppointmentDesk extends ChangeNotifier {
 
   /// Before the rehearsal of [a]: the backend gets what only this phone has
   /// (its wording, or all of it). The conversation begins without it, too,
-  /// with the place's own sentences.
-  Future<void> bring(Appointment a) async {
-    if (!a.waiting && (!a.personal || a.kept)) return;
+  /// with the place's own sentences. What comes back: [a] as it is rehearsed.
+  Future<Appointment> bring(Appointment a) async {
+    if (!a.waiting && (!a.personal || a.kept)) return a;
     final h = host();
     final matter = matterOf(a.id);
     try {
@@ -233,8 +233,10 @@ class AppointmentDesk extends ChangeNotifier {
       all = [for (final b in all) b.id == made.id ? made : b];
       await _keep();
       _tell();
+      return made;
     } on ApiException catch (e) {
       debugPrint('Appointments: rehearsed as it is: ${e.kind.name}');
+      return a;
     }
   }
 

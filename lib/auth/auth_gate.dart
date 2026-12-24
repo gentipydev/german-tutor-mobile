@@ -1090,6 +1090,7 @@ class _AuthGateState extends State<AuthGate> {
       if (level != null) _level = level;
     });
     _topicsStore?.course = _course;
+    unawaited(_invitation.here(_now));
   }
 
   /// [user]'s topics, made on first use and kept for the app run; read
@@ -1794,7 +1795,7 @@ class _AuthGateState extends State<AuthGate> {
     unawaited(_reminders.cancel());
     unawaited(_callAlerts.cancel());
     unawaited(_appointmentAlerts.cancel());
-    unawaited(_invitation.reminders.cancel());
+    unawaited(_invitation.gone());
     _tutorCall = null;
     try {
       await widget.data?.release();

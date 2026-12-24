@@ -249,10 +249,28 @@ void main() {
       expect(phone.pending!.at, DateTime(2026, 4, 7, 17));
     });
 
-    test('switched off, there is none', () async {
+    test('switched off, there is none, and one from before goes', () async {
+      final one = invitation();
+      await one.here(DateTime(2026, 3, 10, 17));
+      expect(phone.pending, isNotNull);
       on = false;
-      await invitation().here(DateTime(2026, 3, 10, 17));
+      await one.here(DateTime(2026, 3, 11, 17));
       expect(phone.pending, isNull);
+      on = true;
+      await one.here(DateTime(2026, 3, 11, 18));
+      expect(phone.pending!.at, DateTime(2026, 4, 8, 18));
+    });
+
+    test('is set once a day, and goes with the learner', () async {
+      final one = invitation();
+      await one.here(DateTime(2026, 3, 10, 9));
+      await one.here(DateTime(2026, 3, 10, 17));
+      expect(phone.pending!.at, DateTime(2026, 4, 7, 9));
+      await one.gone();
+      expect(phone.pending, isNull);
+      // The next learner's own, on the same day.
+      await one.here(DateTime(2026, 3, 10, 18));
+      expect(phone.pending!.at, DateTime(2026, 4, 7, 18));
     });
   });
 }
