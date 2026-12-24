@@ -22,7 +22,7 @@ const places = <Place>[
 
 /// The features this app has besides those with a page: the backend is asked
 /// for these too. (What only happens in a call: `LiveTutorSession.shows`.)
-const featuresWithoutPage = <String>{};
+const featuresWithoutPage = <String>{'invitation'};
 
 /// The names of everything this app can show, for `?can=` of the start-up
 /// call: the backend says which of them are on for the learner. A place that

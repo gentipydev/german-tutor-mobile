@@ -414,7 +414,7 @@ Future<_Run> _start(
                         'preferences': {
                           // (Asked in an earlier run; the first time has
                           // its own test, with the phone's data.)
-                          'voice_consent': {'given': true, 'version': 2},
+                          'voice_consent': {'given': true, 'version': 3},
                           if (offered.contains(who))
                             'placement': {'status': 'declined'},
                         },
@@ -836,7 +836,7 @@ void main() {
       }
 
       Future<void> isKept({required bool given}) async {
-        final expected = {'given': given, 'version': 2};
+        final expected = {'given': given, 'version': 3};
         for (var i = 0; i < 50 && '${kept()}' != '$expected'; i++) {
           await settles();
         }
