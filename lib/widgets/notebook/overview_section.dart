@@ -123,7 +123,7 @@ class _RecapCard extends StatelessWidget {
         ],
       ),
       _ => GermanText(
-        '${latest.minutes} Min.',
+        lengthOf(latest.minutes, written: latest.written).de,
         key: const ValueKey('minutes'),
         style: context.text.bodyMedium?.copyWith(
           color: context.colors.onSurfaceVariant,

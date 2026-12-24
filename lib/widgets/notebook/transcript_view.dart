@@ -117,6 +117,7 @@ class _Transcript extends StatelessWidget {
       color: context.colors.onSurfaceVariant,
     );
     final tutor = Tutors.whoTaught(talk.tutor);
+    final length = lengthOf(talk.minutes, written: talk.written);
     final seqs = {for (final t in talk.turns) t.seq};
     final byTurn = <int, List<CorrectionMark>>{};
     final elsewhere = <CorrectionMark>[];
@@ -131,14 +132,14 @@ class _Transcript extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.lg),
       children: [
         GermanText(
-          '${capitalized(germanDay(talk.startedAt, now: now))} · ${talk.minutes} Min.',
+          '${capitalized(germanDay(talk.startedAt, now: now))} · ${length.de}',
           style: context.text.labelMedium?.copyWith(
             color: context.colors.onSurfaceVariant,
           ),
         ),
         if (help)
           HelpLine(
-            '${capitalized(englishDay(talk.startedAt, now: now))} · ${talk.minutes} min',
+            '${capitalized(englishDay(talk.startedAt, now: now))} · ${length.en}',
           ),
         const SizedBox(height: Space.xs),
         if (talk.status == ReviewStatus.reviewing) ...[

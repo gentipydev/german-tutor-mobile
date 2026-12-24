@@ -73,7 +73,7 @@ void main() {
     const text = 'Ich fahre mit der Bus.';
     await write(tester, text);
     expect(says(text), findsOneWidget);
-    expect(find.text('Nico schreibt …'), findsOneWidget);
+    expect(find.text('schreibt …'), findsOneWidget);
     // The field is free again, the next message waits for this answer.
     expect(
       tester.widget<TextField>(find.byType(TextField)).controller!.text,
@@ -98,7 +98,7 @@ void main() {
     expect(find.text('Dativ nach „mit“'), findsNothing);
     await tap(tester, 'dem Bus');
     expect(find.text('Dativ nach „mit“'), findsOneWidget);
-    await tester.tap(find.text('dem Bus').first);
+    await tester.tap(find.text('dem Bus'));
     await settle(tester);
     expect(find.text('Dativ nach „mit“'), findsNothing);
     backend.ends();
@@ -221,6 +221,104 @@ void main() {
     await write(tester, 'Ich fahre mit der Bus nach Hause.');
     expect(tester.takeException(), isNull);
     await leave(tester);
+  });
+
+  group('pictures', () {
+    Future<void> picture(WidgetTester tester, String name) async {
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/$name.png'),
+      );
+      await leave(tester);
+    }
+
+    const first = 'Heute ich fahre mit der Bus zu mein Bruder.';
+    Map<String, dynamic> mark(String said, String correct, String label) => {
+      ...busMark(first),
+      'start': first.indexOf(said),
+      'end': first.indexOf(said) + said.length,
+      'said': said,
+      'correct': correct,
+      'key': label,
+      'label_de': label,
+    };
+
+    final talk = [
+      line(
+        0,
+        'tutor',
+        'Na, wie war dein Tag?',
+        at: now.subtract(const Duration(days: 1)),
+      ),
+      line(
+        1,
+        'learner',
+        'Gut, danke! Ich habe lange gearbeitet.',
+        at: now.subtract(const Duration(days: 1)),
+      ),
+      line(
+        2,
+        'tutor',
+        'Oh, dann hast du dir den Feierabend verdient! Was machst du '
+            'morgen?',
+        at: now.subtract(const Duration(days: 1)),
+      ),
+      line(
+        1,
+        'learner',
+        first,
+        conversation: 'c2',
+        marks: [
+          mark('ich fahre', 'fahre ich', 'Das Verb steht an Position 2'),
+          busMark(first),
+          mark('mein Bruder', 'meinem Bruder', 'Dativ nach „zu“'),
+        ],
+      ),
+      line(
+        2,
+        'tutor',
+        'Wie schön! Wohnt dein Bruder weit weg?',
+        conversation: 'c2',
+      ),
+    ];
+
+    testWidgets('the question before the first message', (tester) async {
+      await show(tester, page());
+      await picture(tester, 'chat_question_light');
+    });
+
+    testWidgets('a conversation with its corrections', (tester) async {
+      backend.page = {...backend.page, 'opening': null, 'lines': talk};
+      await open(tester);
+      await tap(tester, 'dem Bus');
+      await picture(tester, 'chat_talk_light');
+    });
+
+    testWidgets('while he writes, in the dark, for beginners', (tester) async {
+      host.level = CefrLevel.a1;
+      backend.page = {
+        ...backend.page,
+        'opening': null,
+        'lines': talk,
+        'left': 4,
+      };
+      await show(tester, page(), brightness: Brightness.dark);
+      await tap(tester, 'Einverstanden');
+      await write(tester, 'Nein, er wohnt in die Nähe.');
+      backend.says('delta', {'text': 'Dann seht ihr euch bestimmt oft! Und'});
+      await settle(tester);
+      await picture(tester, 'chat_writing_help_dark');
+    });
+
+    testWidgets('one that was not sent', (tester) async {
+      await open(tester);
+      backend.reachable = false;
+      await write(tester, 'Ich gehe heute zum Arzt.');
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 3));
+      await settle(tester);
+      await picture(tester, 'chat_not_sent_light');
+    });
   });
 
   group('the card, Heute and the settings', () {

@@ -17,8 +17,9 @@ abstract final class ChatWords {
 
   // ---- The page
   static const close = 'Schließen';
-  static Both writes(String tutor) =>
-      (de: '$tutor schreibt …', en: '$tutor is writing …');
+
+  /// Under the tutor's name.
+  static const Both writes = (de: 'schreibt …', en: 'is writing …');
   static const Both here = (de: 'Schreiben', en: 'Writing');
   static const Both older = (
     de: 'Ältere Nachrichten stehen im Notizbuch.',

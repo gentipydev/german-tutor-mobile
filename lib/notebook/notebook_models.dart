@@ -134,6 +134,7 @@ class LatestConversation {
     this.recapDe,
     this.recapEn,
     this.tutor,
+    this.written = false,
   });
 
   factory LatestConversation.fromJson(Json json) => LatestConversation(
@@ -144,6 +145,7 @@ class LatestConversation {
     recapDe: _maybeText(json, 'recap_de'),
     recapEn: _maybeText(json, 'recap_en'),
     tutor: _maybeText(json, 'tutor'),
+    written: _bool(json, 'written'),
   );
 
   final String id;
@@ -154,6 +156,9 @@ class LatestConversation {
 
   /// Who it was with (`Tutors.whoTaught`); null for Nico.
   final String? tutor;
+
+  /// Written, not spoken: it has no minutes.
+  final bool written;
 }
 
 class PatternRef {
@@ -435,6 +440,7 @@ class ConversationSummary {
     this.corrections = 0,
     this.words = 0,
     this.tutor,
+    this.written = false,
   });
 
   factory ConversationSummary.fromJson(Json json) => ConversationSummary(
@@ -447,6 +453,7 @@ class ConversationSummary {
     corrections: _int(json, 'corrections'),
     words: _int(json, 'words'),
     tutor: _maybeText(json, 'tutor'),
+    written: _bool(json, 'written'),
   );
 
   final String id;
@@ -458,6 +465,9 @@ class ConversationSummary {
 
   /// Who it was with (`Tutors.whoTaught`); null for Nico.
   final String? tutor;
+
+  /// Written, not spoken: it has no minutes.
+  final bool written;
 }
 
 class ConversationPage {
@@ -569,6 +579,7 @@ class ConversationDetail {
     this.marks = const [],
     this.words = const [],
     this.tutor,
+    this.written = false,
   });
 
   factory ConversationDetail.fromJson(Json json) => ConversationDetail(
@@ -582,6 +593,7 @@ class ConversationDetail {
     marks: _list(json, 'marks', CorrectionMark.fromJson),
     words: _list(json, 'words', ConversationWord.fromJson),
     tutor: _maybeText(json, 'tutor'),
+    written: _bool(json, 'written'),
   );
 
   final String id;
@@ -595,6 +607,9 @@ class ConversationDetail {
 
   /// Who it was with (`Tutors.whoTaught`); null for Nico.
   final String? tutor;
+
+  /// Written, not spoken: it has no minutes.
+  final bool written;
 
   /// The learner said enough for a review: the backend reviews nothing with
   /// fewer than two of their turns.

@@ -32,6 +32,12 @@ class NotebookActions {
   final void Function(PracticePattern pattern, GlobalKey key) cardOpened;
 }
 
+/// Beside a conversation's day: how long it was, or that it was in writing.
+({String de, String en}) lengthOf(int minutes, {required bool written}) =>
+    written
+    ? (de: 'geschrieben', en: 'in writing')
+    : (de: '$minutes Min.', en: '$minutes min');
+
 /// German words for screen readers to say in German.
 class GermanText extends StatelessWidget {
   const GermanText(

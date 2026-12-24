@@ -357,9 +357,7 @@ class _Head extends StatelessWidget {
     child: ListenableBuilder(
       listenable: face,
       builder: (context, _) {
-        final now = face.writing
-            ? ChatWords.writes(host.tutor.name)
-            : ChatWords.here;
+        final now = face.writing ? ChatWords.writes : ChatWords.here;
         return Row(
           children: [
             ChatPortrait(tutor: host.tutor, face: face),

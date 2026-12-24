@@ -20,9 +20,14 @@ class MarkedText extends StatefulWidget {
     required this.onTap,
     this.style,
     this.textAlign,
+    this.quiet = false,
   });
 
   final String text;
+
+  /// Their words only underlined, in the correction's colour, and the text no
+  /// wider than its lines: a message, with the correct form under it.
+  final bool quiet;
 
   /// The corrections drawn in it ([MarkedText.split]).
   final List<CorrectionMark> marks;
@@ -105,10 +110,16 @@ class _MarkedTextState extends State<MarkedText> {
         TextSpan(
           text: text.substring(m.start!, m.end!),
           recognizer: _taps[i],
-          style: TextStyle(
-            backgroundColor: c.correctionContainer,
-            color: c.onCorrectionContainer,
-          ),
+          style: widget.quiet
+              ? TextStyle(
+                  decoration: TextDecoration.underline,
+                  decorationColor: c.correction,
+                  decorationThickness: 2,
+                )
+              : TextStyle(
+                  backgroundColor: c.correctionContainer,
+                  color: c.onCorrectionContainer,
+                ),
         ),
       );
       at = m.end!;
@@ -120,6 +131,7 @@ class _MarkedTextState extends State<MarkedText> {
       child: Text.rich(
         TextSpan(style: widget.style, children: spans),
         textAlign: widget.textAlign,
+        textWidthBasis: widget.quiet ? TextWidthBasis.longestLine : null,
       ),
     );
   }
@@ -133,7 +145,11 @@ class MarkCard extends StatelessWidget {
     required this.mark,
     required this.tutor,
     required this.help,
+    this.why = false,
   });
+
+  /// Only why: the correct form already stands above it.
+  final bool why;
 
   final CorrectionMark mark;
   final Tutor tutor;
@@ -152,8 +168,10 @@ class MarkCard extends StatelessWidget {
             GermanText(mark.said, style: context.text.bodyMedium),
             const SizedBox(height: 2),
           ],
-          CorrectForm(mark.correct),
-          const SizedBox(height: Space.xs),
+          if (!why) ...[
+            CorrectForm(mark.correct),
+            const SizedBox(height: Space.xs),
+          ],
           GermanText(mark.labelDe, style: context.text.titleMedium),
           if (mark.descriptionDe.isNotEmpty)
             GermanText(mark.descriptionDe, style: context.text.bodySmall),
@@ -172,9 +190,10 @@ class MarkCard extends StatelessWidget {
 
 /// The correct form, on the correction colour.
 class CorrectForm extends StatelessWidget {
-  const CorrectForm(this.text, {super.key});
+  const CorrectForm(this.text, {super.key, this.small = false});
 
   final String text;
+  final bool small;
 
   @override
   Widget build(BuildContext context) {
@@ -190,9 +209,8 @@ class CorrectForm extends StatelessWidget {
       ),
       child: GermanText(
         text,
-        style: context.text.bodyMedium?.copyWith(
-          color: c.onCorrectionContainer,
-        ),
+        style: (small ? context.text.bodySmall : context.text.bodyMedium)
+            ?.copyWith(color: c.onCorrectionContainer),
       ),
     );
   }

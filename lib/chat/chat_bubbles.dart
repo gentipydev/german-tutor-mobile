@@ -63,8 +63,7 @@ const _corner = Radius.circular(18), _foot = Radius.circular(6);
 const _inside = EdgeInsets.symmetric(horizontal: 14, vertical: 9);
 
 /// What the learner wrote, on the right. Corrections come a moment later:
-/// their words on the correction colour, and small under the message how it
-/// is right. A tap on either says what it is about.
+/// their words underlined, and small under the message how it is right. A tap on either says what it is about.
 class LearnerBubble extends StatefulWidget {
   const LearnerBubble({
     super.key,
@@ -133,6 +132,7 @@ class _LearnerBubbleState extends State<LearnerBubble> {
                     text: widget.text,
                     marks: marks.inside,
                     onTap: _toggle,
+                    quiet: true,
                     style: context.text.bodyMedium?.copyWith(
                       color: colors.onSurface,
                     ),
@@ -162,6 +162,7 @@ class _LearnerBubbleState extends State<LearnerBubble> {
                 mark: open,
                 tutor: widget.tutor,
                 help: widget.help,
+                why: true,
               ),
             ),
           ?widget.foot,
@@ -189,8 +190,8 @@ class _Better extends StatelessWidget {
       borderRadius: const BorderRadius.all(Radii.sm),
       child: Padding(
         // (A finger needs more room than the words.)
-        padding: const EdgeInsets.symmetric(vertical: 9),
-        child: CorrectForm(mark.correct),
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: CorrectForm(mark.correct, small: true),
       ),
     ),
   );
@@ -278,6 +279,7 @@ class _TutorBubbleState extends State<TutorBubble> {
                               // (Selectable: a word can be looked up.)
                               child: SelectableText(
                                 words,
+                                textWidthBasis: TextWidthBasis.longestLine,
                                 style: context.text.bodyMedium?.copyWith(
                                   color: colors.onSurface,
                                 ),
