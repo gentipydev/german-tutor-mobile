@@ -18,7 +18,10 @@ final emma = Tutor(
   gender: TutorGender.female,
   teaches: 'Herzlich und klar, mit\u00A0vielen\u00A0Beispielen.',
   teachesEn: 'Warm and clear, with lots of examples.',
-  figure: const TutorFigure('assets/rive/emma.riv'),
+  // Her curls reach 42 units past the right edge at most (2026-12-26: every
+  // gesture on every mood, her head turned and her hair swinging that way), 16
+  // past the left one, and nowhere near the top.
+  figure: const TutorFigure('assets/rive/emma.riv', beside: 48),
   outline: emmaOutline,
   // Read off her recordings against their timed mouths (5,207 vowel frames):
   // with Nico's bands one in eight of her e's and i's came out round.

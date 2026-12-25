@@ -215,8 +215,7 @@ class _TutorChoiceScreenState extends State<TutorChoiceScreen>
   static const _eyesUp = Duration(milliseconds: 260);
 
   /// Where a neighbour looks: at whoever is in the middle, with the eyes,
-  /// the head turning only a little (turned further, Emma's curls leave her
-  /// drawing, and are cut off at its edge).
+  /// the head turning only a little.
   static const _toMiddle = 0.6;
   static const _headToMiddle = 0.3;
   static const _held = Duration(days: 1);

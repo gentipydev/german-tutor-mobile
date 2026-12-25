@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 /// How a tutor is drawn: their Rive file, and how big and where their face
@@ -12,7 +14,12 @@ import 'package:flutter/widgets.dart';
 /// to the next then reads as turning to another person, never as a jump.
 @immutable
 class TutorFigure {
-  const TutorFigure(this.asset, {this.scale = 1, this.offset = Offset.zero});
+  const TutorFigure(
+    this.asset, {
+    this.scale = 1,
+    this.offset = Offset.zero,
+    this.beside = 0,
+  });
 
   /// The face every page shows unless it's told otherwise.
   static const nico = TutorFigure('assets/rive/tutor_character.riv');
@@ -26,6 +33,20 @@ class TutorFigure {
   /// Moved this far, in artboard units, once scaled.
   final Offset offset;
 
+  /// How far past each side of the artboard they are drawn, too, in its
+  /// units: Emma's curls, when she tilts her head. Without it they end there
+  /// in a straight line. The file has to let them out as well: its artboard's
+  /// "Clip" is off.
+  final double beside;
+
+  /// [beside] in points, for an artboard of [art] fitted in a box of [box]: in
+  /// whole pixels of a screen with [pixelRatio], so that the face is drawn on
+  /// the same ones as without it.
+  double roomIn(Size box, Size art, double pixelRatio) {
+    final unit = math.min(box.width / art.width, box.height / art.height);
+    return (beside * unit * pixelRatio).ceilToDouble() / pixelRatio;
+  }
+
   /// Drawn in its box as it is in the file.
   bool get asDrawn => scale == 1 && offset == Offset.zero;
 
@@ -34,8 +55,9 @@ class TutorFigure {
       other is TutorFigure &&
       other.asset == asset &&
       other.scale == scale &&
-      other.offset == offset;
+      other.offset == offset &&
+      other.beside == beside;
 
   @override
-  int get hashCode => Object.hash(asset, scale, offset);
+  int get hashCode => Object.hash(asset, scale, offset, beside);
 }

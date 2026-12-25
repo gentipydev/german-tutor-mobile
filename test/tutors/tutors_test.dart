@@ -1,5 +1,7 @@
 import 'dart:io';
+import 'dart:math' as math;
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/live/clip_frames.dart';
@@ -16,8 +18,9 @@ import 'package:german_tutor_mobile/tutors/tutor_figure.dart';
 import 'package:german_tutor_mobile/tutors/tutor_texts.dart';
 import 'package:german_tutor_mobile/tutors/tutors.dart';
 import 'package:german_tutor_mobile/widgets/placement/nico_outline.dart';
-import 'package:german_tutor_mobile/widgets/tutor_lip_sync.dart';
+import 'package:german_tutor_mobile/widgets/tutor_character.dart';
 import 'package:german_tutor_mobile/widgets/tutor_presence.dart';
+import 'package:german_tutor_mobile/widgets/tutor_stage.dart';
 
 void main() {
   group('who there is', () {
@@ -229,5 +232,49 @@ void main() {
     expect(const TutorFigure('a.riv').asDrawn, isTrue);
     expect(const TutorFigure('a.riv', scale: 1.05).asDrawn, isFalse);
     expect(const TutorFigure('a.riv', offset: Offset(0, 4)).asDrawn, isFalse);
+    // Drawn past its sides, it still stands where it is, as big as it is.
+    expect(const TutorFigure('a.riv', beside: 48).asDrawn, isTrue);
+  });
+
+  group('what reaches past the sides of the drawing is drawn, too', () {
+    const art = TutorCharacter.artboard;
+
+    test('Emma has the room for it, Nico needs none', () {
+      expect(Tutors.emma.figure.beside, 48);
+      expect(Tutors.nico.figure.beside, 0);
+      expect(
+        const TutorFigure('a.riv', beside: 48),
+        isNot(const TutorFigure('a.riv')),
+      );
+      expect(Tutors.nico.figure.roomIn(const Size(280, 420), art, 3), 0);
+    });
+
+    test('in whole pixels, at least as much as she needs', () {
+      for (final box in const [
+        Size(280.28, 460), // taller than she is
+        Size(400, 300), // wider
+        Size(223.08, 325.7),
+        Size(64, 93.44), // the picture over the messages
+        Size.zero,
+      ]) {
+        for (final ratio in const [1.0, 2.0, 2.625, 3.0, 3.5]) {
+          final room = Tutors.emma.figure.roomIn(box, art, ratio);
+          final unit = math.min(box.width / art.width, box.height / art.height);
+          final pixels = room * ratio;
+          expect(pixels, closeTo(pixels.roundToDouble(), 1e-6));
+          expect(pixels, greaterThanOrEqualTo(48 * unit * ratio - 1e-6));
+          expect(pixels, lessThan(48 * unit * ratio + 1));
+        }
+      }
+    });
+
+    test('and there is a page beside her on every phone', () {
+      // The page's sides on the narrowest phone and on a wide one.
+      for (final size in const [Size(360, 420), Size(440, 620)]) {
+        final box = TutorStage.nicoBox(size);
+        final room = Tutors.emma.figure.roomIn(box.size, art, 3);
+        expect(box.left - room, greaterThan(0), reason: '$size');
+      }
+    });
   });
 }

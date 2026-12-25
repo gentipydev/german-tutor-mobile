@@ -188,6 +188,10 @@ class _TutorCharacterState extends State<TutorCharacter>
   );
 
   RiveWidgetController? _controller;
+
+  /// How much wider the drawing is than the face's box, on each side, in
+  /// points ([TutorFigure.beside]).
+  double _room = 0;
   ViewModelInstanceBoolean? _isTalking;
   ViewModelInstanceEnum? _mood;
   ViewModelInstanceEnum? _viseme;
@@ -830,6 +834,7 @@ class _TutorCharacterState extends State<TutorCharacter>
       fileLoader: _loader,
       controller: (file) => _FaceController(
         file,
+        room: () => _room,
         artboardSelector: _artboard,
         stateMachineSelector: _stateMachine,
       ),
@@ -860,11 +865,26 @@ class _TutorCharacterState extends State<TutorCharacter>
             onPointerDown: (e) => _onPointerDown(e, constraints.biggest),
             onPointerUp: (e) => _onPointerUp(e, constraints.biggest),
             onPointerMove: (e) => _onPointerMove(e, constraints.biggest),
-            child: face,
+            child: _withRoom(context, constraints.biggest, face),
           ),
         ),
       ),
     );
+  }
+
+  /// [face] in a box of [size], drawn past its sides, too, if its
+  /// [TutorFigure] reaches out there. For all else it is as big as its box:
+  /// where it stands, how big it is drawn, and what a touch hits.
+  Widget _withRoom(BuildContext context, Size size, Widget face) {
+    final figure = widget.figure;
+    if (figure.beside == 0) return face;
+    _room = figure.roomIn(
+      size,
+      TutorCharacter.artboard,
+      MediaQuery.devicePixelRatioOf(context),
+    );
+    final width = size.width + 2 * _room;
+    return OverflowBox(minWidth: width, maxWidth: width, child: face);
   }
 
   /// [face] where and as big as its [TutorFigure] says in a box of [size]
@@ -885,9 +905,14 @@ class _TutorCharacterState extends State<TutorCharacter>
 final class _FaceController extends RiveWidgetController {
   _FaceController(
     super.file, {
+    required this.room,
     super.artboardSelector,
     super.stateMachineSelector,
   });
+
+  /// How much of what is drawn is room beside the face's box, on each side,
+  /// in points.
+  final double Function() room;
 
   /// Called once per drawn frame with the frame's seconds, before the face
   /// advances; returns whether it wants the next frame drawn too.
@@ -898,6 +923,22 @@ final class _FaceController extends RiveWidgetController {
     final seconds = active ? elapsedSeconds : 0.0;
     final more = onFrame?.call(seconds) ?? false;
     return super.advance(seconds) || (more && active);
+  }
+
+  /// The artboard is fitted in the face's box, as without the [room] beside it.
+  @override
+  void paint(Renderer renderer, Size size, double paintPixelRatio) {
+    final room = this.room();
+    if (room == 0) return super.paint(renderer, size, paintPixelRatio);
+    renderer
+      ..save()
+      ..translate(room, 0);
+    super.paint(
+      renderer,
+      Size(size.width - 2 * room, size.height),
+      paintPixelRatio,
+    );
+    renderer.restore();
   }
 }
 

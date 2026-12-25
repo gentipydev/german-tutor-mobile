@@ -57,9 +57,9 @@ class PortraitGeometry {
   /// The part of the artboard ([TutorCharacter.artboard] units) the
   /// portrait shows: a circle about the face, from the forehead to under the
   /// chin, the eyes a little above its middle (about 0.36 of the way down),
-  /// as wide as the artboard allows (Emma's curls end straight at its
-  /// edges). The tutors' figures share one eye line (`TutorFigure`), so one
-  /// circle fits them all (measured on the simulator, 2026-12-15).
+  /// as wide as the artboard. The tutors' figures share one eye line
+  /// (`TutorFigure`), so one circle fits them all (measured on the simulator,
+  /// 2026-12-15).
   static const face = Rect.fromLTWH(5, 113, 390, 390);
 
   /// The portrait under the bar, at the start of the page's own things.
