@@ -15,7 +15,9 @@ import '../course/say_again.dart' show SayAgainRound;
 import '../course/sprechzeit.dart';
 import '../course/today.dart';
 import '../live/call_help.dart';
+import '../live/call_lines.dart';
 import '../live/call_request.dart';
+import '../live/call_turn.dart';
 import '../live/expression_director.dart';
 import '../live/gpt_live_client.dart' show LiveTutorCall;
 import '../live/live_tutor_session.dart';
@@ -29,12 +31,14 @@ import '../tutors/tutor_texts.dart';
 import '../widgets/ambient_backdrop.dart';
 import '../widgets/answer_chip.dart';
 import '../widgets/app_toast.dart';
+import '../widgets/call_button.dart';
 import '../widgets/cheatsheet/cheat_sheet.dart';
 import '../widgets/hub/hub_button.dart';
 import '../widgets/hub/hub_card.dart';
 import '../widgets/hub/hub_entries.dart';
 import '../widgets/hub/hub_view.dart';
 import '../widgets/hub/today_card.dart';
+import '../widgets/live_captions.dart';
 import '../widgets/notebook/notebook_parts.dart';
 import '../widgets/orb_waves.dart';
 import '../widgets/rise.dart';
@@ -51,7 +55,6 @@ import '../widgets/tutor_presence.dart';
 import '../widgets/tutor_stage.dart';
 import '../widgets/voice_consent_card.dart';
 import '../widgets/voice_glow.dart';
-import '../widgets/word_on_table.dart';
 import 'lesson_screen.dart';
 import 'line_player.dart';
 import 'onboarding_lines.dart';
@@ -74,9 +77,16 @@ import 'topics_screen.dart';
 /// himself; back from there with the mic allowed, the conversation starts
 /// by itself ([startOnOpen]). If no tap comes for a while, Nico glances
 /// down at it and it answers with a wave of light, a few times, further and
-/// further apart. Words come under the orb once there is something to say
-/// (connecting, whose turn it is, an error), in a line it always keeps free,
-/// so neither it nor Nico moves for them.
+/// further apart.
+///
+/// In a call nothing on the page moves but his face, the words and the orb's
+/// light (2026-12-25). What he says and what the learner says stand under him,
+/// each in a place of their own that is there from the first word to the last
+/// ([LiveCaptions]) and takes no room from him. Whose turn it is, the orb
+/// alone shows, by its colour, its sign and its size (`CallTurn`); under it is
+/// nothing. The page says only what the orb can't ([CallLine]), where the
+/// learner's words stand otherwise. The orb keeps its height before, during
+/// and after a call, and the two buttons a call needs stand beside it.
 ///
 /// A conversation that can't start (the backend down, no microphone, a
 /// sign-in that ran out) says so in a toast from the top, as the sign-in
@@ -86,8 +96,8 @@ import 'topics_screen.dart';
 /// While no conversation runs, one glass button at the top right opens the
 /// menu (2026-12-15), and so does a swipe up: Nico makes room. The page's
 /// words clear first (the last conversation's captions, a line under the
-/// orb), so the room they took closes and he is back in his place; the orb
-/// sinks away, and he glides up into his round portrait at the top left
+/// orb); the orb sinks away, and he glides up into his round portrait at the
+/// top left
 /// ([TutorPlacement]), the same face all the way; beside him his name, and
 /// under him the places the page leads to come in as cards ([HubView]).
 /// The button's dots have turned into a ×; it, a swipe down or Android's
@@ -102,7 +112,7 @@ import 'topics_screen.dart';
 /// "Grammatik" ([onGrammar]), right after it, for a learner with the course.
 ///
 /// While a call runs, a learner whose Spickzettel is on ([cheatSheet]; by
-/// default up to B1) has help within reach: a chip under the orb, and a
+/// default up to B1) has help within reach: "Hilfe" beside the orb, and a
 /// sheet over the lower half of the page that never covers Nico's face or
 /// touches the call ([CheatSheet]). What it holds is read as each call
 /// starts, from its source (`CheatSheetSource`), for the topic the call is
@@ -403,10 +413,9 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// How long into a glance the orb answers: his eyes have arrived.
   static const _glanceAnswer = Duration(milliseconds: 350);
 
-  /// Leaving for the notebook: the page's words fade, then the room they
-  /// took under him closes, then the controls leave.
+  /// Leaving for the notebook: the page's words fade, then the controls
+  /// leave.
   static const _wordsFade = Duration(milliseconds: 150);
-  static const _wordsClose = Duration(milliseconds: 300);
   static const _controlsLeave = Duration(milliseconds: 350);
 
   /// Proud closes his eyes for a while by its own sequence: handed over in
@@ -468,14 +477,16 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
 
   /// Leaving for the notebook ([_leaveForNotebook]): nothing on the page
   /// takes taps, and his face holds its blinks for the switch. The page's
-  /// words fade ([_wordsFading]), then the room they took closes
-  /// ([_wordsRoom], 1 → 0), then they're gone ([_wordsGone]).
+  /// words fade ([_wordsFading]), then they're gone ([_wordsGone]).
   bool _exiting = false, _wordsFading = false, _wordsGone = false;
-  late final _wordsRoom = AnimationController(
-    vsync: this,
-    duration: _wordsClose,
-    value: 1,
-  );
+
+  /// Which call the words on the page are of.
+  int _calls = 0;
+
+  /// Whose turn it was last, and whether the learner has tapped the orb in
+  /// their own since: they don't know that they may speak.
+  CallTurn _lastTurn = CallTurn.thinking;
+  bool _nudged = false;
 
   /// The menu (2026-12-15): 0 closed, Nico on the stage and the orb under
   /// him; 1 open, Nico in his portrait and the menu's places under him. It
@@ -676,19 +687,9 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   bool _menuAfterGift = false;
 
   /// After a call the last words rest a while, then make way for the
-  /// minutes: they fade ([_resting]), the room they took closes
-  /// ([_restRoom], 1 → 0), and they're gone ([_rested]).
+  /// minutes: they fade ([_resting]), and they're gone ([_rested]).
   Timer? _restTimer;
   bool _resting = false, _rested = false;
-  late final _restRoom = AnimationController(
-    vsync: this,
-    duration: _wordsClose,
-    value: 1,
-  );
-  late final Animation<double> _captionsRoom = AnimationMin<double>(
-    _wordsRoom,
-    _restRoom,
-  );
 
   /// When the reminder comes, once set in this run.
   DateTime? _remindAt;
@@ -888,16 +889,16 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     // The menu cleared the last conversation's words; a new one has its own.
     if (status == LiveStatus.connecting && _wordsGone && !_exiting) {
       _wordsGone = _wordsFading = false;
-      _wordsRoom.value = 1;
     }
     if (status == LiveStatus.connecting && (_resting || _rested)) {
       _restTimer?.cancel();
       _resting = _rested = false;
-      _restRoom.value = 1;
     }
+    _onTurn();
     if (status != _lastStatus) {
       final was = _lastStatus;
       _lastStatus = status;
+      if (status == LiveStatus.connecting) _calls++;
       if (status == LiveStatus.offline &&
           (was == LiveStatus.live || was == LiveStatus.connecting)) {
         _callEnded(began: was == LiveStatus.live);
@@ -911,6 +912,18 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     }
     _syncInviting();
     setState(() {});
+  }
+
+  /// The turn is the learner's now: one wave of light goes out from the orb.
+  void _onTurn() {
+    final turn = _session.turn;
+    if (_session.learnerSaidLast) _nudged = false;
+    if (turn == _lastTurn) return;
+    _lastTurn = turn;
+    _nudged = false;
+    if (turn == CallTurn.learner && _orb == OrbState.listening) {
+      _ripples.add(null);
+    }
   }
 
   /// A call ended. One the backend ended or refused says so calmly under the
@@ -1326,23 +1339,12 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     }
   }
 
-  /// After a call the last words rest: they fade, the room they took under
-  /// the tutor closes (the tutor back in their place), and the minutes'
-  /// offer shows again.
+  /// After a call the last words rest: they fade, and the minutes' offer
+  /// shows in their place again.
   Future<void> _restWords() async {
     if (!mounted || !_inviting || _inHub || _exiting || !_captionsShow) return;
     setState(() => _resting = true);
-    if (context.reduceMotion) {
-      _restRoom.value = 0;
-    } else {
-      await Future<void>.delayed(_wordsFade);
-      if (!mounted || !_resting) return;
-      try {
-        await _restRoom.animateTo(0, curve: AppMotion.curve).orCancel;
-      } on TickerCanceled {
-        return;
-      }
-    }
+    if (!context.reduceMotion) await Future<void>.delayed(_wordsFade);
     if (!mounted || !_resting) return;
     setState(() {
       _rested = true;
@@ -1555,25 +1557,44 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   Widget _ringed(Widget orb) {
     final limits = _session.limits;
     final callSeconds = limits?.limitSeconds;
-    if (_session.status != LiveStatus.live || callSeconds == null) return orb;
     final minutes = _minutes;
-    if (minutes == null) return TimeRing(left: _session.timeLeft, child: orb);
-    return MinuteWreath(
-      totalSeconds: minutes.totalSeconds,
-      leftSeconds:
-          limits!.allowance?.leftSeconds ?? minutes.leftAt(DateTime.now()),
-      call: _session.timeLeft,
-      callSeconds: callSeconds,
-      child: orb,
+    return Stack(
+      alignment: Alignment.center,
+      clipBehavior: Clip.none,
+      children: [
+        orb,
+        Positioned.fill(
+          child: IgnorePointer(
+            child: _Exchange(
+              child: _session.status != LiveStatus.live || callSeconds == null
+                  ? const SizedBox.shrink()
+                  : _CallRing(
+                      key: ValueKey(_calls),
+                      left: _session.timeLeft,
+                      ring: (left) => minutes == null
+                          ? TimeRing(left: left, child: const SizedBox.expand())
+                          : MinuteWreath(
+                              totalSeconds: minutes.totalSeconds,
+                              leftSeconds:
+                                  limits!.allowance?.leftSeconds ??
+                                  minutes.leftAt(DateTime.now()),
+                              call: left,
+                              callSeconds: callSeconds,
+                              child: const SizedBox.expand(),
+                            ),
+                    ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
-  /// In the free space under the tutor: the gift's words while they're
-  /// said, then the minutes' offer; during a call, the words it teaches.
+  /// In the free space under the tutor while no call runs: the gift's words
+  /// while they're said, then the minutes' offer.
   Widget? _underFigure() {
     final minutes = _minutes;
-    final live = _session.status == LiveStatus.live;
-    if (minutes == null && !live) return null;
+    if (minutes == null) return null;
     final now = DateTime.now();
     final gift = _giftWords;
     final Widget shown;
@@ -1584,9 +1605,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
         said: _giftPlayer!.spoken.of(gift),
         help: widget.help,
       );
-    } else if (live) {
-      shown = WordOnTable(key: const ValueKey('words'), words: _session.words);
-    } else if (minutes != null && _offerShows) {
+    } else if (_offerShows) {
       final total = minutes.totalMinutes;
       final usedUp = minutes.usedUpAt(now);
       final target = usedUp ? total : minutes.minutesLeftAt(now);
@@ -1632,7 +1651,12 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
               alignment: MinutesMoments.place,
               child: AnimatedSwitcher(
                 duration: context.motion(AppMotion.standard),
-                switchInCurve: AppMotion.curveEnter,
+                // (What stood there goes first.)
+                switchInCurve: const Interval(
+                  0.5,
+                  1,
+                  curve: AppMotion.curveEnter,
+                ),
                 switchOutCurve: AppMotion.curve,
                 child: shown,
               ),
@@ -1641,6 +1665,80 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
         ),
       ),
     );
+  }
+
+  /// What is said in the call, in the same space, down to [_captionsEnd]; its
+  /// last words rest there for a while after it.
+  Widget _captions() {
+    final words = _captionsShow && !_resting && !_wordsFading;
+    return FadeTransition(
+      opacity: _orbShown,
+      child: _Aside(
+        aside: _cardShows,
+        child: IgnorePointer(
+          child: ExcludeSemantics(
+            excluding: _inHub,
+            child: AnimatedSwitcher(
+              // The offer that stood here goes first.
+              duration: context.motion(AppMotion.standard * 2),
+              reverseDuration: context.motion(_wordsFade),
+              switchInCurve: const Interval(
+                0.5,
+                1,
+                curve: AppMotion.curveEnter,
+              ),
+              layoutBuilder: (now, before) =>
+                  Stack(fit: StackFit.expand, children: [...before, ?now]),
+              child: _pagesOffered && !words
+                  ? const SizedBox.shrink()
+                  : LiveCaptions(
+                      key: ValueKey(_calls),
+                      name: _tutor.name,
+                      tutor: _session.tutorCaption,
+                      learner: _session.studentCaption,
+                      learnerLast: _session.learnerSaidLast,
+                      line: _callLine,
+                      help: widget.help,
+                      taught: _session.words,
+                      over: _pagesOffered,
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Where the words end: clear of the orb and the ring of minutes around it.
+  static const _captionsEnd =
+      _UnderOrb.least +
+      OrbSize.diameter +
+      MinuteWreath.gap +
+      MinuteWreath.stroke +
+      Space.lg;
+
+  /// What the page itself says in a call, where the learner's words stand.
+  CallLine? get _callLine {
+    switch (_session.status) {
+      case LiveStatus.offline || LiveStatus.error:
+        return null;
+      case LiveStatus.connecting:
+        return _session.takingLong
+            ? CallLine.takesLong
+            : CallLine.coming(_tutor.name);
+      case LiveStatus.live:
+        if (_session.reconnecting) return CallLine.again;
+        if (_session.muted) return CallLine.muted;
+        final nobodyYet =
+            _session.tutorCaption.isEmpty && _session.studentCaption.isEmpty;
+        final silent = !_session.learnerSaidLast && (_nudged || nobodyYet);
+        return switch (_session.turn) {
+          CallTurn.learner when _session.learnerWaits || silent =>
+            CallLine.yourTurn,
+          CallTurn.thinking when nobodyYet => CallLine.coming(_tutor.name),
+          _ => null,
+        };
+    }
   }
 
   /// A conversation couldn't start: a toast says why, in words for the
@@ -1794,8 +1892,22 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
         });
       case LiveStatus.connecting:
         break;
+      case LiveStatus.live when _session.reconnecting:
+        break;
       case LiveStatus.live:
-        if (_session.tutorSpeaking) _session.interrupt();
+        switch (_orb) {
+          case OrbState.muted:
+            unawaited(HapticFeedback.selectionClick());
+            _session.setMuted(false);
+          case OrbState.speaking:
+            unawaited(_session.interrupt());
+          case OrbState.listening:
+            // Nothing to do but to speak: it says so.
+            _ripples.add(null);
+            setState(() => _nudged = true);
+          default:
+            _ripples.add(null);
+        }
     }
   }
 
@@ -1854,25 +1966,12 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       _session.status == LiveStatus.offline ||
       _session.status == LiveStatus.error;
 
-  /// Whether the page shows the last conversation's words over the orb.
-  bool get _hasWords => !_wordsGone && _captionsShow;
-
-  /// The page's words fade, then the room they took under Nico closes, so
-  /// he is back in his place. False if the page went away meanwhile.
+  /// The last conversation's words fade, and the line under the orb with
+  /// them. False if the page went away meanwhile.
   Future<bool> _clearWords() async {
-    if (!_hasWords) return true;
+    if (!_captionsShow) return true;
     setState(() => _wordsFading = true);
-    if (context.reduceMotion) {
-      _wordsRoom.value = 0;
-    } else {
-      await Future<void>.delayed(_wordsFade);
-      if (!mounted) return false;
-      try {
-        await _wordsRoom.animateTo(0, curve: AppMotion.curve).orCancel;
-      } on TickerCanceled {
-        return false;
-      }
-    }
+    if (!context.reduceMotion) await Future<void>.delayed(_wordsFade);
     if (!mounted) return false;
     setState(() => _wordsGone = true);
     return true;
@@ -1881,9 +1980,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// The page clears itself away and [open] switches pages with Nico as he
   /// is, on the stage: the mic page. Nothing on it moves him: his face turns
   /// calm and holds its blinks for the switch (`TutorCharacter.handingOver`),
-  /// his eyes come back to the learner, and the room the page's words took
-  /// under him closes before the switch, so he is in his place on both
-  /// pages.
+  /// and his eyes come back to the learner.
   Future<void> _leaveFor(bool Function() open) async {
     if (_exiting || !_inviting) return;
     _endGift(cut: true);
@@ -1924,7 +2021,6 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     setState(() {
       _exiting = _wordsFading = _wordsGone = false;
     });
-    _wordsRoom.value = 1;
     _enter.forward();
     _syncGlances();
     _syncInviting();
@@ -2193,7 +2289,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       _hubWanted = true;
       _calmForHub();
       // Words still showing clear first; this drag only says which way.
-      _dragQuiet = _hasWords;
+      _dragQuiet = _captionsShow;
       if (_dragQuiet) unawaited(_clearWords());
     }
     setState(() {});
@@ -2344,11 +2440,24 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     LiveStatus.error => _usedUp ? OrbState.resting : OrbState.inviting,
     LiveStatus.connecting => OrbState.thinking,
     LiveStatus.live when _session.reconnecting => OrbState.thinking,
-    LiveStatus.live => switch (_director.phase) {
-      ConversationPhase.speaking => OrbState.speaking,
-      ConversationPhase.thinking => OrbState.thinking,
-      ConversationPhase.idle ||
-      ConversationPhase.listening => OrbState.listening,
+    LiveStatus.live when _session.muted => OrbState.muted,
+    LiveStatus.live => switch (_session.turn) {
+      CallTurn.tutor => OrbState.speaking,
+      CallTurn.thinking => OrbState.thinking,
+      CallTurn.learner => OrbState.listening,
+    },
+  };
+
+  /// What a screen reader says for the orb in a call; null: none runs.
+  CallLine? get _orbSays => switch (_session.status) {
+    LiveStatus.offline || LiveStatus.error => null,
+    LiveStatus.connecting => CallLine.coming(_tutor.name),
+    LiveStatus.live when _session.reconnecting => CallLine.again,
+    LiveStatus.live when _session.muted => CallLine.muted,
+    LiveStatus.live => switch (_session.turn) {
+      CallTurn.tutor => CallLine.speaks(_tutor.name),
+      CallTurn.thinking => CallLine.thinks(_tutor.name),
+      CallTurn.learner => CallLine.listens,
     },
   };
 
@@ -2356,33 +2465,12 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// captions over it.
   double get _orbGlow => _inviting && _captionsShow ? OrbLight.besideWords : 1;
 
-  /// What to say under the orb: nothing while it invites by itself.
-  String get _hint => switch (_session.status) {
-    LiveStatus.offline || LiveStatus.error => _idleLine?.$1 ?? '',
-    LiveStatus.connecting =>
-      _session.takingLong
-          ? 'Still connecting. This can take up to a minute.'
-          : 'Connecting…',
-    LiveStatus.live when _session.reconnecting => 'Reconnecting…',
-    LiveStatus.live => switch (_director.phase) {
-      ConversationPhase.speaking => 'Tap to interrupt',
-      ConversationPhase.thinking => _tutor.isThinking,
-      ConversationPhase.listening => 'Listening…',
-      ConversationPhase.idle => 'Your turn: just speak',
-    },
-  };
-
-  /// Its English under it, for A0–A1 (the course's own lines; what is said
-  /// during a call is as it was).
-  String? get _hintEnglish => switch (_session.status) {
-    LiveStatus.offline || LiveStatus.error when widget.help => _idleLine?.$2,
-    _ => null,
-  };
-
-  /// While no call runs (the course), in German and English: how the last
-  /// one ended, or the offered Sprechzeit; null: nothing. (What is left of
-  /// the minutes is the offer's, under the tutor, since 2026-12-18.)
+  /// What stands under the orb while no call runs, in German and English: how
+  /// the last one ended, or the offered Sprechzeit; null: nothing, as in a
+  /// call. (What is left of the minutes is the offer's, under the tutor, since
+  /// 2026-12-18.)
   (String, String)? get _idleLine {
+    if (!_pagesOffered || _wordsGone) return null;
     if (_endLine case final line?) return line;
     if (_session.request?.title case final title? when !_usedUp) {
       return (title.de, title.en);
@@ -2436,6 +2524,34 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       !_inHub &&
       !_usedUp;
 
+  /// The buttons under the orb while no call runs; null: none.
+  Widget? get _underOrb {
+    if (_freeOffered && !_wordsGone) {
+      return _QuietButton(label: _free, onPressed: _speakFreely);
+    }
+    if (_remindOffered || _writingOffered) {
+      // (Under each other where the two don't fit.)
+      return Wrap(
+        alignment: WrapAlignment.center,
+        spacing: Space.xs,
+        children: [
+          if (_remindOffered)
+            _RemindChip(
+              onPressed: () => unawaited(_askReminder()),
+              help: widget.help,
+            ),
+          if (_writingOffered)
+            _QuietButton(
+              label: _writing,
+              en: widget.help ? _writingEn : null,
+              onPressed: widget.onWriting!,
+            ),
+        ],
+      );
+    }
+    return null;
+  }
+
   @override
   void dispose() {
     _minutesTimer?.cancel();
@@ -2446,7 +2562,6 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     _giftGlow?.dispose();
     _giftGlowLevel.dispose();
     _lit.dispose();
-    _restRoom.dispose();
     _drawTimer?.cancel();
     _hub.dispose();
     _hubItems.dispose();
@@ -2470,7 +2585,6 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     _director.dispose();
     if (widget.presence == null) _nico.dispose();
     _enter.dispose();
-    _wordsRoom.dispose();
     super.dispose();
   }
 
@@ -2496,10 +2610,9 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
               progress: _barIn,
               child: _TopBar(
                 live: live,
-                calling: !_pagesOffered,
                 muted: _session.muted,
                 onMute: () => _session.setMuted(!_session.muted),
-                onStop: _session.stop,
+                help: widget.help,
                 hub: _hub,
                 onHub: _hubOffered || (_hubWanted && !_exiting)
                     ? _toggleHub
@@ -2508,6 +2621,8 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
               ),
             ),
             underFigure: _underFigure(),
+            captions: _captions(),
+            captionsEnd: _captionsEnd,
             nico: AmbientGlow(
               // The gift's light follows their voice, as on the pages before.
               level: _giftWords != null ? _giftGlowLevel : _session.glow,
@@ -2559,104 +2674,97 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
             band: _Aside(
               // (A card lies over it: nothing shows around it.)
               aside: _cardShows,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                // From the bottom up, so the orb is painted first and its light
-                // passes behind every word near it.
-                verticalDirection: VerticalDirection.up,
-                children: [
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const SizedBox(height: Space.sm),
-                      IgnorePointer(
-                        ignoring: _inHub,
-                        child: Rise(
-                          progress: _orbShown,
-                          rise: 12,
-                          fromScale: 0.85,
-                          // In a call, its time around it.
-                          child: _ringed(
-                            TutorOrb(
-                              key: _orbKey,
-                              state: _orb,
-                              label: switch (_orb) {
-                                OrbState.inviting =>
-                                  widget.offer == null
-                                      ? _tutor.tapToTalk
-                                      : widget.offer!.line,
-                                _ => null,
-                              },
-                              onTap: _onOrb,
-                              level: _session.micLevel,
-                              ripples: _ripples.stream,
-                              glow: _orbGlow,
+              child: Padding(
+                padding: const EdgeInsets.only(top: Space.sm),
+                child: Stack(
+                  alignment: Alignment.topCenter,
+                  clipBehavior: Clip.none,
+                  children: [
+                    // The orb first, so its light passes behind every word and
+                    // button near it.
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IgnorePointer(
+                          ignoring: _inHub,
+                          child: Rise(
+                            progress: _orbShown,
+                            rise: 12,
+                            fromScale: 0.85,
+                            // In a call, its time around it.
+                            child: _ringed(
+                              TutorOrb(
+                                key: _orbKey,
+                                state: _orb,
+                                label: switch (_orb) {
+                                  OrbState.inviting =>
+                                    widget.offer == null
+                                        ? _tutor.tapToTalk
+                                        : widget.offer!.line,
+                                  _ => null,
+                                },
+                                attributedLabel: _orbSays?.spoken(
+                                  help: widget.help,
+                                ),
+                                announces: _pagesOffered,
+                                onTap: _onOrb,
+                                level: _session.micLevel,
+                                ripples: _ripples.stream,
+                                glow: _orbGlow,
+                                stepsBack: true,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: Space.sm),
-                      // (With the orb, it goes as the menu opens: the menu's
-                      // cards come over its place.)
-                      FadeTransition(
-                        opacity: _orbStays,
-                        child: ExcludeSemantics(
-                          excluding: _inHub,
-                          child: _Hint(
-                            _wordsGone ? '' : _hint,
-                            english: _wordsGone ? null : _hintEnglish,
-                            fading: _wordsFading,
-                            room: _wordsRoom,
+                        // (With the orb, it goes as the menu opens: the menu's
+                        // cards come over its place.)
+                        FadeTransition(
+                          opacity: _orbStays,
+                          child: ExcludeSemantics(
+                            excluding: _inHub,
+                            child: _UnderOrb(
+                              line: _idleLine,
+                              help: widget.help,
+                              fading: _wordsFading,
+                              child: _underOrb,
+                            ),
                           ),
                         ),
+                      ],
+                    ),
+                    for (final (side, button) in [
+                      (
+                        Alignment.centerLeft,
+                        _sheetOffered
+                            ? CheatSheetButton(
+                                onPressed: _openSheet,
+                                help: widget.help,
+                              )
+                            : null,
                       ),
-                      if (_sheetOffered) ...[
-                        CheatSheetChip(
-                          onPressed: _openSheet,
-                          help: widget.help,
-                          live: _help.offered,
-                        ),
-                        const SizedBox(height: Space.xs),
-                      ] else if (_freeOffered && !_wordsGone) ...[
-                        _QuietButton(label: _free, onPressed: _speakFreely),
-                        const SizedBox(height: Space.xs),
-                      ] else if (_remindOffered || _writingOffered) ...[
-                        // (Under each other where the two don't fit.)
-                        Wrap(
-                          alignment: WrapAlignment.center,
-                          spacing: Space.xs,
-                          children: [
-                            if (_remindOffered)
-                              _RemindChip(
-                                onPressed: () => unawaited(_askReminder()),
+                      (
+                        Alignment.centerRight,
+                        _pagesOffered
+                            ? null
+                            : CallButton.end(
+                                onPressed: () => unawaited(_session.stop()),
                                 help: widget.help,
                               ),
-                            if (_writingOffered)
-                              _QuietButton(
-                                label: _writing,
-                                en: widget.help ? _writingEn : null,
-                                onPressed: widget.onWriting!,
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: Space.xs),
-                      ] else
-                        const SizedBox(height: Space.md),
-                    ],
-                  ),
-                  // (The lesson engine's stand-ins: never in a call of the
-                  // course, where a beginner would take them for answers.)
-                  if (live && _session.limits == null)
-                    _LessonButtons(onEvent: _session.lessonEvent),
-                  _Captions(
-                    tutor: _wordsGone || _rested ? '' : _session.tutorCaption,
-                    student: _wordsGone || _rested
-                        ? ''
-                        : _session.studentCaption,
-                    fading: _wordsFading || _resting,
-                    room: _captionsRoom,
-                  ),
-                ],
+                      ),
+                    ])
+                      _BesideOrb(side: side, button: button),
+                    // The lesson engine's stand-ins, for whoever works on the
+                    // app: never in a call of the course, where a beginner
+                    // would take them for answers.
+                    if (kDebugMode && live && _session.limits == null)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: _LessonButtons(onEvent: _session.lessonEvent),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -2846,9 +2954,12 @@ class _Aside extends StatelessWidget {
   );
 }
 
+/// How high a button under the orb is, and how high it is to a finger.
+const _pill = 30.0, _pillTap = 44.0;
+
 /// "Erinnere mich" (2026-12-18): under the quiet orb once the minutes
-/// are used up, in the place "Frei sprechen" and the Spickzettel's chip
-/// take; a glass pill as theirs, a small bell beside the words.
+/// are used up, in the place "Frei sprechen" takes; a glass pill, a small
+/// bell beside the words.
 class _RemindChip extends StatelessWidget {
   const _RemindChip({required this.onPressed, required this.help});
 
@@ -2873,11 +2984,11 @@ class _RemindChip extends StatelessWidget {
           onPressed();
         },
         child: SizedBox(
-          height: CheatSheetChip.tapHeight,
+          height: _pillTap,
           child: Center(
             widthFactor: 1,
             child: Container(
-              height: CheatSheetChip.height,
+              height: _pill,
               padding: const EdgeInsets.symmetric(horizontal: Space.sm + 4),
               decoration: ShapeDecoration(
                 color: glass.fill,
@@ -2918,8 +3029,7 @@ const _writing = 'Schreiben geht weiter.';
 const _writingEn = 'You can keep writing.';
 
 /// "Frei sprechen" under an offered Sprechzeit, "Schreiben geht weiter."
-/// under the resting orb: a quiet second choice, in the place the
-/// Spickzettel's chip takes during a call.
+/// under the resting orb: a quiet second choice.
 class _QuietButton extends StatelessWidget {
   const _QuietButton({required this.label, required this.onPressed, this.en});
 
@@ -2938,7 +3048,7 @@ class _QuietButton extends StatelessWidget {
     );
     return SizedBox(
       // (Two lines may need more, with large text.)
-      height: en == null ? CheatSheetChip.tapHeight : null,
+      height: en == null ? _pillTap : null,
       child: TextButton(
         onPressed: () {
           unawaited(HapticFeedback.selectionClick());
@@ -3041,82 +3151,231 @@ class _GrowingCard extends StatelessWidget {
   }
 }
 
-/// The line under the orb. Empty, it keeps its height; its words fade in and
-/// out, in the room of the ones showing now.
-class _Hint extends StatelessWidget {
-  const _Hint(
-    this.text, {
-    this.english,
-    this.fading = false,
-    this.room = kAlwaysCompleteAnimation,
+/// What stands under the orb: a line and the buttons of the page at rest,
+/// nothing in a call. It is always at least so high ([least]) that the orb
+/// has one height before, during and after a call; where it holds more, or
+/// less again, the orb glides.
+class _UnderOrb extends StatelessWidget {
+  const _UnderOrb({
+    required this.line,
+    required this.help,
+    required this.fading,
+    required this.child,
   });
 
-  final String text;
+  /// In German and English; the English only with [help] (A0–A1).
+  final (String, String)? line;
+  final bool help;
 
-  /// What it says in English, small under it (A0–A1); null: nothing.
-  final String? english;
-
-  /// Leaving for the notebook: the words fade ([fading]), then the room
-  /// they took closes ([room] runs 1 → 0) instead of snapping shut.
+  /// The page's words are on their way out.
   final bool fading;
-  final Animation<double> room;
+
+  /// The buttons under the line; null: none.
+  final Widget? child;
+
+  /// A line and a button.
+  static const least = 80.0;
 
   @override
-  Widget build(BuildContext context) =>
-      _Closing(fading: fading, room: room, child: _words(context));
+  Widget build(BuildContext context) {
+    final row = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: least),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(height: Space.sm),
+          AnimatedOpacity(
+            opacity: fading ? 0 : 1,
+            duration: context.motion(_LiveTutorScreenState._wordsFade),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+              child: _changing(context, _words(context)),
+            ),
+          ),
+          _changing(
+            context,
+            KeyedSubtree(
+              key: ValueKey(child.runtimeType),
+              child: child == null
+                  ? const SizedBox(height: Space.md)
+                  : Padding(
+                      padding: const EdgeInsets.only(bottom: Space.xs),
+                      child: child,
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
+    // (With no time to change in, it would lay itself out again in the middle
+    // of its own layout.)
+    if (context.reduceMotion) return row;
+    return AnimatedSize(
+      duration: AppMotion.standard,
+      curve: AppMotion.curve,
+      alignment: Alignment.topCenter,
+      clipBehavior: Clip.none,
+      child: row,
+    );
+  }
+
+  /// Fades to what comes next, in the room that takes.
+  Widget _changing(BuildContext context, Widget child) => AnimatedSwitcher(
+    duration: context.motion(AppMotion.standard),
+    layoutBuilder: (now, before) => Stack(
+      clipBehavior: Clip.none,
+      children: [
+        for (final gone in before)
+          Positioned(
+            key: gone.key,
+            top: 0,
+            left: 0,
+            right: 0,
+            child: IgnorePointer(child: gone),
+          ),
+        SizedBox(
+          key: now?.key,
+          width: double.infinity,
+          child: Align(
+            alignment: Alignment.topCenter,
+            heightFactor: 1,
+            child: now,
+          ),
+        ),
+      ],
+    ),
+    child: child,
+  );
 
   Widget _words(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-      child: AnimatedSwitcher(
-        duration: context.motion(AppMotion.standard),
-        layoutBuilder: (current, previous) => Stack(
-          clipBehavior: Clip.none,
-          children: [
-            for (final gone in previous)
-              Positioned(top: 0, left: 0, right: 0, child: gone),
-            SizedBox(width: double.infinity, child: current),
-          ],
+    final line = this.line;
+    // (As high as a line of the usual size, whatever the learner's is.)
+    if (line == null) return const SizedBox(height: Space.lg);
+    return Column(
+      key: ValueKey(line),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          line.$1,
+          textAlign: TextAlign.center,
+          maxLines: 4,
+          overflow: TextOverflow.ellipsis,
+          style: context.text.bodyMedium?.copyWith(
+            color: context.colors.onSurfaceVariant,
+          ),
         ),
-        child: Column(
-          key: ValueKey(text),
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              text,
-              textAlign: TextAlign.center,
-              maxLines: 4,
-              overflow: TextOverflow.ellipsis,
-              style: context.text.bodyMedium?.copyWith(
-                color: context.colors.onSurfaceVariant,
-              ),
-            ),
-            if (english case final english? when text.isNotEmpty)
-              HelpLine(english, textAlign: TextAlign.center),
-          ],
-        ),
-      ),
+        if (help) HelpLine(line.$2, textAlign: TextAlign.center),
+      ],
     );
   }
 }
 
-/// The top row: during a conversation, the mic and the way to end it (that
-/// one already while it connects, which can take a while); otherwise the
+/// One of the page's round buttons for another, or for none: they fade over in
+/// the same place. The one that leaves takes no tap any more. They are told
+/// apart by their kind and key: two without a key are one to an
+/// [AnimatedSwitcher], and it takes the old one away at once.
+class _Exchange extends StatelessWidget {
+  const _Exchange({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+    duration: context.motion(AppMotion.standard),
+    switchInCurve: AppMotion.curveEnter,
+    switchOutCurve: AppMotion.curve,
+    layoutBuilder: (now, before) => Stack(
+      alignment: Alignment.center,
+      clipBehavior: Clip.none,
+      children: [
+        for (final button in [...before, ?now])
+          IgnorePointer(
+            key: button.key,
+            ignoring: button != now,
+            child: button,
+          ),
+      ],
+    ),
+    child: KeyedSubtree(
+      key: ValueKey((child.runtimeType, child.key)),
+      child: child,
+    ),
+  );
+}
+
+/// The ring of one call's time. The session sets the time back as the call
+/// ends; here it only runs out, so the ring leaves as it was.
+class _CallRing extends StatefulWidget {
+  const _CallRing({super.key, required this.left, required this.ring});
+
+  final ValueListenable<double> left;
+  final Widget Function(ValueListenable<double> left) ring;
+
+  @override
+  State<_CallRing> createState() => _CallRingState();
+}
+
+class _CallRingState extends State<_CallRing> {
+  late final _left = ValueNotifier(widget.left.value);
+
+  void _runOut() => _left.value = math.min(_left.value, widget.left.value);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.left.addListener(_runOut);
+  }
+
+  @override
+  void dispose() {
+    widget.left.removeListener(_runOut);
+    _left.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.ring(_left);
+}
+
+/// A call's button on one [side] of the orb, its circle as high as the orb's
+/// middle; it comes and goes gently. Null: none there.
+class _BesideOrb extends StatelessWidget {
+  const _BesideOrb({required this.side, required this.button});
+
+  final Alignment side;
+  final Widget? button;
+
+  @override
+  Widget build(BuildContext context) {
+    const beyond = (CallButton.wide - CallButton.size) / 2;
+    final page = MediaQuery.sizeOf(context).width;
+    // (On a tablet they stay near the orb.)
+    final free = math.max(0.0, (page - LiveCaptions.mostWide) / 2 - Space.lg);
+    final from = CallButton.edge - beyond + free;
+    return Positioned(
+      top: (OrbSize.diameter - CallButton.size) / 2,
+      left: side.x < 0 ? from : null,
+      right: side.x > 0 ? from : null,
+      child: _Exchange(child: button ?? const SizedBox.shrink()),
+    );
+  }
+}
+
+/// The top row: in a conversation the microphone's switch; otherwise the
 /// menu's one button ([HubButton]), its dots a × while the menu is open.
 class _TopBar extends StatelessWidget {
   const _TopBar({
     required this.live,
-    required this.calling,
     required this.muted,
     required this.onMute,
-    required this.onStop,
+    required this.help,
     required this.hub,
     required this.onHub,
     required this.showsHub,
   });
 
-  final bool live, calling, muted;
-  final VoidCallback onMute, onStop;
+  final bool live, muted, help;
+  final VoidCallback onMute;
 
   /// How far the menu is open.
   final Animation<double> hub;
@@ -3128,120 +3387,22 @@ class _TopBar extends StatelessWidget {
   final bool showsHub;
 
   @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: Space.sm),
-      child: SizedBox(
-        height: OrbSize.minTapTarget,
-        child: Row(
-          children: [
-            const Spacer(),
-            if (live)
-              IconButton(
-                tooltip: muted ? 'Unmute microphone' : 'Mute microphone',
-                onPressed: onMute,
-                icon: Icon(muted ? Icons.mic_off_rounded : Icons.mic_rounded),
-              ),
-            if (calling)
-              IconButton(
-                tooltip: 'End the conversation',
-                onPressed: onStop,
-                icon: const Icon(Icons.call_end_rounded),
-              ),
-            if (showsHub) HubButton(open: hub, onPressed: onHub),
-          ],
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: Space.sm),
+    child: SizedBox(
+      height: OrbSize.minTapTarget,
+      child: Align(
+        alignment: Alignment.centerRight,
+        child: _Exchange(
+          child: live
+              ? MicSwitch(off: muted, onPressed: onMute, help: help)
+              : showsHub
+              ? HubButton(open: hub, onPressed: onHub)
+              : const SizedBox.square(dimension: OrbSize.minTapTarget),
         ),
       ),
-    );
-  }
-}
-
-class _Captions extends StatelessWidget {
-  const _Captions({
-    required this.tutor,
-    required this.student,
-    this.fading = false,
-    this.room = kAlwaysCompleteAnimation,
-  });
-
-  final String tutor, student;
-
-  /// Leaving for the notebook: the words fade ([fading]), then the room
-  /// they took closes ([room] runs 1 → 0), so Nico grows back into his
-  /// place before the switch. During a conversation they change size at
-  /// once, as before.
-  final bool fading;
-  final Animation<double> room;
-
-  @override
-  Widget build(BuildContext context) =>
-      _Closing(fading: fading, room: room, child: _lines(context));
-
-  Widget _lines(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-      child: Column(
-        children: [
-          if (tutor.isNotEmpty)
-            Text(
-              tutor,
-              textAlign: TextAlign.center,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: context.text.titleMedium,
-            ),
-          if (student.isNotEmpty) ...[
-            const SizedBox(height: Space.xs),
-            Text(
-              student,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: context.text.bodyMedium?.copyWith(
-                fontStyle: FontStyle.italic,
-                color: context.colors.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// Words under Nico on their way out for the notebook: they fade, then the
-/// room they take closes from the bottom up ([room] 1 → 0). At rest (1) it
-/// sizes exactly as its child, so nothing changes during a conversation.
-class _Closing extends StatelessWidget {
-  const _Closing({
-    required this.fading,
-    required this.room,
-    required this.child,
-  });
-
-  final bool fading;
-  final Animation<double> room;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedOpacity(
-      opacity: fading ? 0 : 1,
-      duration: context.motion(_LiveTutorScreenState._wordsFade),
-      child: ClipRect(
-        child: AnimatedBuilder(
-          animation: room,
-          child: child,
-          builder: (context, child) => Align(
-            alignment: Alignment.topCenter,
-            widthFactor: 1,
-            heightFactor: room.value,
-            child: child,
-          ),
-        ),
-      ),
-    );
-  }
+    ),
+  );
 }
 
 /// Stand-ins for the lesson engine's events, which outrank speech cues.
@@ -3259,13 +3420,12 @@ class _LessonButtons extends StatelessWidget {
   };
 
   @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: Space.sm),
-      child: Wrap(
-        alignment: WrapAlignment.center,
+  Widget build(BuildContext context) => SizedBox(
+    height: _pillTap,
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
         spacing: Space.xs,
-        runSpacing: Space.xs,
         children: [
           for (final e in _labels.entries)
             ActionChip(
@@ -3275,6 +3435,6 @@ class _LessonButtons extends StatelessWidget {
             ),
         ],
       ),
-    );
-  }
+    ),
+  );
 }

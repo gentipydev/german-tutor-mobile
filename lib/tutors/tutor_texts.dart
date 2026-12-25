@@ -15,7 +15,6 @@ extension TutorTexts on Tutor {
 
   // The tutor page.
   String get tapToTalk => 'Tap to start talking with $name';
-  String get isThinking => '$name is thinking';
   String get unreachable =>
       "$name can't be reached right now. Please try again in a moment.";
   String get micToTalk =>

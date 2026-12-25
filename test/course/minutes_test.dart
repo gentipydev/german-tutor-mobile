@@ -386,11 +386,11 @@ void main() {
       // Its time runs around the orb, and goes with it.
       expect(find.byType(MinuteWreath), findsOneWidget);
       page.session.show(status: LiveStatus.offline);
-      await frames(tester, 300);
+      await frames(tester, 400); // it fades out
       expect(find.byType(MinuteWreath), findsNothing);
       // The backend says what is left.
       page.minutes.value = day(left: 360);
-      await frames(tester, 3000);
+      await frames(tester, 2900);
       expect(find.text('Hallo Ana!'), findsOneWidget);
       expect(find.byType(MinutesOffer), findsNothing);
       await frames(tester, 3800);
@@ -419,7 +419,7 @@ void main() {
       expect(find.text('morgen wieder da'), findsOneWidget);
       expect(find.text('10'), findsOneWidget);
       await tester.tap(find.text('Erinnere mich'));
-      await frames(tester, 300);
+      await frames(tester, 400);
       expect(phone.asked, 1);
       expect(marks.reminderOn, isTrue);
       expect(phone.pending?.title, 'Nico');

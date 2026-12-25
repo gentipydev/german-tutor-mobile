@@ -4,6 +4,7 @@ import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/theme/tutor_colors.dart';
 import 'package:german_tutor_mobile/theme/app_tokens.dart';
 import 'package:german_tutor_mobile/widgets/answer_chip.dart';
+import 'package:german_tutor_mobile/widgets/call_button.dart';
 import 'package:german_tutor_mobile/widgets/grammar/showcase/press_change.dart';
 import 'package:german_tutor_mobile/widgets/grammar/showcase/rule_picture.dart';
 import 'package:german_tutor_mobile/widgets/grammar/showcase/showcase_painters.dart';
@@ -249,7 +250,7 @@ void main() {
           t.orbListening,
         ),
         (
-          'answering a tap, over "Connecting…"',
+          'answering a tap, or saying whose turn it is, near the words',
           [for (var a = 0.0; a <= 1; a += 0.02) OrbLight.at(answer: a)],
           {'onSurfaceVariant': s.onSurfaceVariant},
           t.orbListening,
@@ -284,6 +285,37 @@ void main() {
               );
             }
           });
+        });
+      }
+
+      // A call's round buttons beside the orb (2026-12-25): what is drawn on
+      // their glass is 3:1, the words under them are text.
+      for (final (name, wash) in [
+        ('ambientWashTop', t.ambientWashTop),
+        ('ambientWashBottom', t.ambientWashBottom),
+      ]) {
+        final glass = AnswerChip.colorsFor(selected: false, scheme: s).fill;
+        final painted = Color.alphaBlend(glass, wash);
+        for (final (what, ink) in [
+          ('"Beenden"', CallButton.endInk(t)),
+          ('"Hilfe"', CallButton.helpInk(s)),
+          ('the microphone', s.onSurface),
+        ]) {
+          test('$what on its glass on $name >= 3.0', () {
+            expect(
+              contrast(Color.alphaBlend(ink, painted), painted),
+              greaterThanOrEqualTo(3.0),
+            );
+          });
+        }
+        test('the words of the call and under its buttons on $name >= 4.5', () {
+          for (final ink in [s.onSurface, s.onSurfaceVariant]) {
+            expect(contrast(ink, wash), greaterThanOrEqualTo(4.5));
+          }
+        });
+        test('the microphone off is plain to see on $name >= 3.0', () {
+          final off = TutorOrb.colorsFor(OrbState.muted, s, t);
+          expect(contrast(off.fill, wash), greaterThanOrEqualTo(3.0));
         });
       }
 

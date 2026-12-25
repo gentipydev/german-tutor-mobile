@@ -125,6 +125,8 @@ class TutorStage extends StatelessWidget {
     this.collapse,
     this.portraitContent,
     this.underFigure,
+    this.captions,
+    this.captionsEnd = 0,
   }) : assert(overlay == null || bandRises, 'an overlay needs bandRises'),
        assert(
          place == null || (!bandRises && overlay == null),
@@ -132,8 +134,8 @@ class TutorStage extends StatelessWidget {
        ),
        assert(collapse == null || place != null, 'collapse needs a place'),
        assert(
-         underFigure == null || place != null,
-         'underFigure is laid out with a place',
+         (underFigure == null && captions == null) || place != null,
+         'underFigure and captions are laid out with a place',
        );
 
   /// Nico (his glow and face), sized and placed by the stage.
@@ -191,6 +193,14 @@ class TutorStage extends StatelessWidget {
   /// minutes, 2026-12-18). Drawn last, so its one button takes taps, but it
   /// never covers the figure.
   final Widget? underFigure;
+
+  /// With a [place]: what is said in a call, in the same free space as
+  /// [underFigure] but down to [captionsEnd] above the safe area's bottom,
+  /// whatever the band is: in a box that is the same from the call's start to
+  /// its end. It takes no room either, so the tutor stands still while the
+  /// words come and go. Painted over all the rest but the [top] row.
+  final Widget? captions;
+  final double captionsEnd;
 
   /// Where [key]'s widget is on the screen, as drawn: also when the tutor
   /// it is part of is drawn smaller ([TutorPlacement]). Null if it isn't
@@ -411,7 +421,7 @@ extension on TutorStage {
                   fit: StackFit.expand,
                   children: [
                     CustomMultiChildLayout(
-                      delegate: _PlacedLayout(least),
+                      delegate: _PlacedLayout(least, captionsEnd),
                       children: [
                         LayoutId(
                           id: _Slot.band,
@@ -453,6 +463,8 @@ extension on TutorStage {
                         // never covers him: it starts under his figure.
                         if (underFigure case final under?)
                           LayoutId(id: _Slot.under, child: under),
+                        if (captions case final captions?)
+                          LayoutId(id: _Slot.captions, child: captions),
                       ],
                     ),
                     if (top case final top?)
@@ -468,15 +480,15 @@ extension on TutorStage {
   }
 }
 
-enum _Slot { band, under, content, him }
+enum _Slot { band, under, captions, content, him }
 
 /// The stage with a place: the band at the bottom, at least [least] high
 /// (as the plain stage's column has it); the page's own things over all of
 /// it; the tutor's space above the band.
 class _PlacedLayout extends MultiChildLayoutDelegate {
-  _PlacedLayout(this.least);
+  _PlacedLayout(this.least, this.captionsEnd);
 
-  final double least;
+  final double least, captionsEnd;
 
   @override
   void performLayout(Size size) {
@@ -490,25 +502,30 @@ class _PlacedLayout extends MultiChildLayoutDelegate {
       positionChild(_Slot.content, Offset.zero);
     }
     final above = math.max(0.0, size.height - band.height);
-    if (hasChild(_Slot.under)) {
-      // From under the figure (as it stands at its place on the stage) to
-      // the band's top.
-      final top = math.min(
-        above,
-        TutorStage.figureBottom(Size(size.width, above)) + TutorStage.figureGap,
-      );
+    // From under the figure (as it stands at its place on the stage) to
+    // the band's top, or as far down as the captions go.
+    final top = math.min(
+      above,
+      TutorStage.figureBottom(Size(size.width, above)) + TutorStage.figureGap,
+    );
+    for (final (slot, end) in [
+      (_Slot.under, above),
+      (_Slot.captions, size.height - captionsEnd),
+    ]) {
+      if (!hasChild(slot)) continue;
       layoutChild(
-        _Slot.under,
-        BoxConstraints.tight(Size(size.width, math.max(0.0, above - top))),
+        slot,
+        BoxConstraints.tight(Size(size.width, math.max(0.0, end - top))),
       );
-      positionChild(_Slot.under, Offset(0, top));
+      positionChild(slot, Offset(0, top));
     }
     layoutChild(_Slot.him, BoxConstraints.tight(Size(size.width, above)));
     positionChild(_Slot.him, Offset.zero);
   }
 
   @override
-  bool shouldRelayout(_PlacedLayout oldDelegate) => oldDelegate.least != least;
+  bool shouldRelayout(_PlacedLayout oldDelegate) =>
+      oldDelegate.least != least || oldDelegate.captionsEnd != captionsEnd;
 }
 
 /// Puts Nico in his box ([TutorStage.nicoBox]) in the space above the band.

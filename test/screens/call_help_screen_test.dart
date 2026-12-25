@@ -10,8 +10,8 @@ import 'package:german_tutor_mobile/widgets/cheatsheet/live_help.dart';
 import '../live/call_help_test.dart' show someHelp;
 import 'cheat_sheet_harness.dart';
 
-/// "Hilfe" on the tutor page: its chip under the orb in a call that has help,
-/// and the sheet it opens.
+/// "Hilfe" on the tutor page: its button beside the orb in a call that has
+/// help, and the sheet it opens.
 void main() {
   Future<void> says(
     WidgetTester tester,
@@ -33,9 +33,11 @@ void main() {
     expect(asked(page), [
       {'want': 'ready'},
     ]);
-    expect(find.text('Spickzettel'), findsOneWidget);
-    expect(find.text('Hilfe'), findsNothing);
+    // (Its button says what it is for, to every learner.)
+    expect(find.text('Hilfe'), findsOneWidget);
+    expect(find.text('Spickzettel'), findsNothing);
     await openSheet(tester);
+    expect(find.text('Spickzettel'), findsOneWidget);
     expect(find.byType(LiveHelp), findsNothing);
     expect(tiles, findsWidgets);
     expect(asked(page), hasLength(1));

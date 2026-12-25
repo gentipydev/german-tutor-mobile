@@ -5,6 +5,7 @@ import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/live/live_tutor_session.dart';
 import 'package:german_tutor_mobile/live/mic_access.dart';
 import 'package:german_tutor_mobile/tutors/tutors.dart';
+import 'package:german_tutor_mobile/widgets/call_button.dart';
 import 'package:german_tutor_mobile/widgets/cheatsheet/cheat_sheet.dart';
 import 'package:german_tutor_mobile/widgets/cheatsheet/cheat_sheet_tile.dart';
 import 'package:german_tutor_mobile/widgets/tutor_character.dart';
@@ -103,7 +104,7 @@ void main() {
   });
 
   group('whether there is a Spickzettel', () {
-    testWidgets('a chip under the orb while a call runs, by default up to '
+    testWidgets('a button beside the orb while a call runs, by default up to '
         'B1', (tester) async {
       for (final level in CefrLevel.values) {
         final page = await inCall(tester, level: level);
@@ -111,13 +112,15 @@ void main() {
         expect(chip, on ? findsOneWidget : findsNothing, reason: level.code);
         if (on) {
           expect(
-            tester.getRect(chip).top,
-            greaterThan(tester.getRect(orb).bottom),
+            tester.getRect(chip).right,
+            lessThan(tester.getRect(orb).left),
           );
         }
         // Gone with the call.
         page.session.show(status: LiveStatus.offline);
-        await frames(tester, 300);
+        await tester.pump();
+        expect(chip.hitTestable(), findsNothing);
+        await frames(tester, 400);
         expect(chip, findsNothing);
         await tester.pumpWidget(const SizedBox());
       }
@@ -212,10 +215,7 @@ void main() {
       final page_ = tester.view.physicalSize / tester.view.devicePixelRatio;
       final top = tester
           .getRect(
-            find.descendant(
-              of: sheet,
-              matching: find.text(CheatSheetChip.label),
-            ),
+            find.descendant(of: sheet, matching: find.text(CheatSheet.label)),
           )
           .top;
       expect(top, greaterThanOrEqualTo(page_.height / 2));
@@ -227,7 +227,7 @@ void main() {
       expect(page.session.status, LiveStatus.live);
       // A swipe down closes it; still nothing asked.
       await tester.drag(
-        find.descendant(of: sheet, matching: find.text(CheatSheetChip.label)),
+        find.descendant(of: sheet, matching: find.text(CheatSheet.label)),
         const Offset(0, 300),
       );
       await frames(tester, 700);
@@ -262,12 +262,12 @@ void main() {
       expect(page.session.asked, asked);
     });
 
-    testWidgets('the call\'s own buttons stay within reach under it', (
+    testWidgets('the microphone\'s switch stays within reach over it', (
       tester,
     ) async {
       final page = await inCall(tester);
       await openSheet(tester);
-      await tester.tap(find.byTooltip('Mute microphone'));
+      await tester.tap(find.byType(MicSwitch));
       await frames(tester, 100);
       expect(page.session.asked.last, 'mute true');
       expect(sheet, findsOneWidget);
@@ -278,7 +278,7 @@ void main() {
       await openSheet(tester);
       expect(sheet, findsOneWidget);
       page.session.show(status: LiveStatus.offline);
-      await frames(tester, 300);
+      await frames(tester, 400);
       expect(sheet, findsNothing);
       expect(chip, findsNothing);
       // The next call's is closed to begin with.
@@ -319,13 +319,13 @@ void main() {
       await openSheet(tester);
       expect(find.text('Langsamer, bitte.'), findsOneWidget);
       expect(find.text('Slower, please.'), findsOneWidget);
-      expect(find.text(CheatSheetChip.labelEn), findsOneWidget);
+      expect(find.text(CheatSheet.labelEn), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
 
       await inCall(tester, level: CefrLevel.a2);
       await openSheet(tester);
       expect(find.text('Noch einmal, bitte.'), findsOneWidget);
-      expect(find.text(CheatSheetChip.labelEn), findsNothing);
+      expect(find.text(CheatSheet.labelEn), findsNothing);
       // Its meaning is on the back, which doesn't show until it's turned.
       expect(find.text('Once more, please.').hitTestable(), findsNothing);
       await tester.tap(tileOf<LifelinesItem>());

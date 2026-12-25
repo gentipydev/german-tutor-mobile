@@ -13,7 +13,9 @@ import 'package:german_tutor_mobile/cheatsheet/cheat_sheet_items.dart';
 import 'package:german_tutor_mobile/course/allowance.dart';
 import 'package:german_tutor_mobile/course/sprechzeit.dart';
 import 'package:german_tutor_mobile/course/station.dart';
+import 'package:german_tutor_mobile/live/call_lines.dart';
 import 'package:german_tutor_mobile/live/call_request.dart';
+import 'package:german_tutor_mobile/live/call_turn.dart';
 import 'package:german_tutor_mobile/live/expression_director.dart';
 import 'package:german_tutor_mobile/live/gpt_live_client.dart';
 import 'package:german_tutor_mobile/live/live_tutor_session.dart';
@@ -475,33 +477,31 @@ void main() {
       final page = await openTutorPage(tester);
       page.session.show(status: LiveStatus.connecting);
       await frames(tester, 300);
-      expect(find.text('Connecting…'), findsOneWidget);
+      expect(find.text('Nico kommt gleich …'), findsOneWidget);
       page.session.takingLong = true;
       page.session.show(status: LiveStatus.connecting);
       await frames(tester, 500);
-      expect(
-        find.text('Still connecting. This can take up to a minute.'),
-        findsOneWidget,
-      );
+      expect(find.text(CallLine.takesLong.de), findsOneWidget);
+      expect(find.text(CallLine.takesLong.en), findsOneWidget); // A1
     });
 
     testWidgets('a connection that breaks says so until it is back', (
       tester,
     ) async {
       final page = await openTutorPage(tester);
-      page.session.show(status: LiveStatus.live);
+      page.session.show(status: LiveStatus.live, turn: CallTurn.learner);
       await frames(tester, 500);
       TutorOrb orb() => tester.widget<TutorOrb>(find.byType(TutorOrb));
       expect(orb().state, OrbState.listening);
       page.session.reconnecting = true;
       page.session.show(status: LiveStatus.live);
       await frames(tester, 500);
-      expect(find.text('Reconnecting…'), findsOneWidget);
+      expect(find.text(CallLine.again.de), findsOneWidget);
       expect(orb().state, OrbState.thinking);
       page.session.reconnecting = false;
       page.session.show(status: LiveStatus.live);
       await frames(tester, 500);
-      expect(find.text('Reconnecting…'), findsNothing);
+      expect(find.text(CallLine.again.de), findsNothing);
       expect(orb().state, OrbState.listening);
     });
 
@@ -528,7 +528,7 @@ void main() {
       expect(page.session.missions, [true]);
       page.session.show(status: LiveStatus.live);
       await frames(tester, 300);
-      await tester.tap(find.text('Spickzettel'));
+      await tester.tap(find.text('Hilfe'));
       await frames(tester, 900);
       expect(find.text('Ich hätte gern …'), findsWidgets);
     });

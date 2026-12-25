@@ -17,6 +17,7 @@ import 'package:german_tutor_mobile/course/say_again.dart';
 import 'package:german_tutor_mobile/course/sprechzeit.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/live/call_request.dart';
+import 'package:german_tutor_mobile/live/call_turn.dart';
 import 'package:german_tutor_mobile/live/expression_director.dart';
 import 'package:german_tutor_mobile/live/gpt_live_client.dart';
 import 'package:german_tutor_mobile/live/live_tutor_session.dart';
@@ -127,10 +128,36 @@ class FakeSession extends LiveTutorSession {
   @override
   void lessonEvent(LessonEvent e) => asked.add('lesson ${e.name}');
 
-  void show({LiveStatus? status, String? tutor, String? student}) {
+  /// Whose turn it is, and whether the learner has let theirs go by.
+  @override
+  CallTurn turn = CallTurn.thinking;
+  @override
+  bool learnerWaits = false;
+
+  /// What the page shows from now on. Words of the tutor's are heard in their
+  /// turn, words of the learner's in the learner's.
+  void show({
+    LiveStatus? status,
+    String? tutor,
+    String? student,
+    CallTurn? turn,
+    bool? waits,
+    bool? muted,
+  }) {
     if (status != null) this.status = status;
-    if (tutor != null) tutorCaption = tutor;
-    if (student != null) studentCaption = student;
+    if (tutor != null) {
+      tutorCaption = tutor;
+      learnerSaidLast = false;
+      this.turn = CallTurn.tutor;
+    }
+    if (student != null) {
+      studentCaption = student;
+      learnerSaidLast = true;
+      this.turn = CallTurn.learner;
+    }
+    if (turn != null) this.turn = turn;
+    if (waits != null) learnerWaits = waits;
+    if (muted != null) this.muted = muted;
     notifyListeners();
   }
 }
@@ -210,7 +237,7 @@ class TutorPage {
 }
 
 /// Opens the tutor page with the Spickzettel's setup for a learner at
-/// [level], on a phone-sized view.
+/// [level], on a phone-sized view with [insets] for its bars.
 Future<TutorPage> openTutorPage(
   WidgetTester tester, {
   CefrLevel level = CefrLevel.a1,
@@ -220,6 +247,7 @@ Future<TutorPage> openTutorPage(
   ChoiceStore? store,
   bool formal = false,
   Size size = const Size(402, 874),
+  EdgeInsets insets = const EdgeInsets.only(top: 62, bottom: 34),
   double textScale = 1,
   Brightness brightness = Brightness.light,
   bool reduceMotion = false,
@@ -259,7 +287,10 @@ Future<TutorPage> openTutorPage(
   )..voiceAllowed = voiceAllowed;
   tester.view.physicalSize = size * 3;
   tester.view.devicePixelRatio = 3;
-  tester.view.padding = const FakeViewPadding(top: 62 * 3, bottom: 34 * 3);
+  tester.view.padding = FakeViewPadding(
+    top: insets.top * 3,
+    bottom: insets.bottom * 3,
+  );
   addTearDown(tester.view.reset);
   if (reduceMotion) {
     tester.platformDispatcher.accessibilityFeaturesTestValue =
@@ -370,7 +401,7 @@ Future<void> frames(WidgetTester tester, int ms) async {
 }
 
 Finder get orb => find.byType(TutorOrb);
-Finder get chip => find.byType(CheatSheetChip);
+Finder get chip => find.byType(CheatSheetButton);
 Finder get sheet => find.byType(CheatSheet);
 Finder get tiles => find.byType(CheatSheetTile);
 Finder get menuButton => find.byType(HubButton);
@@ -400,6 +431,7 @@ Future<TutorPage> inCall(
   bool reduceMotion = false,
   double textScale = 1,
   Size size = const Size(402, 874),
+  EdgeInsets insets = const EdgeInsets.only(top: 62, bottom: 34),
   CheatSheetSource source = const LevelCheatSheet(),
 }) async {
   final page = await openTutorPage(
@@ -411,6 +443,7 @@ Future<TutorPage> inCall(
     reduceMotion: reduceMotion,
     textScale: textScale,
     size: size,
+    insets: insets,
     source: source,
   );
   await tapOrb(tester);

@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
@@ -10,6 +9,7 @@ import '../../cheatsheet/cheat_sheet_items.dart';
 import '../../cheatsheet/help_words.dart';
 import '../../live/call_help.dart';
 import '../answer_chip.dart';
+import '../call_button.dart';
 import '../notebook/notebook_parts.dart';
 import '../spoken_language.dart';
 import '../topics/topic_parts.dart';
@@ -17,92 +17,39 @@ import 'cheat_sheet_drawings.dart';
 import 'cheat_sheet_tile.dart';
 import 'live_help.dart';
 
-/// The Spickzettel's chip (2026-12-16): small, under the orb while a call
-/// runs, for a learner whose Spickzettel is on ("Spickzettel im Gespräch":
-/// by default up to B1). A tap opens the [CheatSheet].
-///
-/// In a call with help for the moment ([CallHelp]) it is "Hilfe" ([live]), for
-/// everyone.
-class CheatSheetChip extends StatelessWidget {
-  const CheatSheetChip({
+/// The way to this help during a call, beside the orb ([CallButton]). It is
+/// always "Hilfe", whatever the [CheatSheet] it opens holds: the Spickzettel,
+/// for a learner whose Spickzettel is on ("Spickzettel im Gespräch": by
+/// default up to B1), help for the moment ([CallHelp]), or both.
+class CheatSheetButton extends StatelessWidget {
+  const CheatSheetButton({
     super.key,
     required this.onPressed,
     this.help = false,
-    this.live = false,
   });
 
   final VoidCallback onPressed;
 
-  /// "Hilfe", with a lifebelt.
-  final bool live;
-
   /// Its English for a screen reader (A0–A1).
   final bool help;
 
-  static const label = 'Spickzettel';
-  static const labelEn = 'Cheat sheet';
-
-  /// The pill's height; to a finger it is [tapHeight].
-  static const height = 30.0;
-  static const tapHeight = 44.0;
-
   @override
   Widget build(BuildContext context) {
-    final glass = AnswerChip.colorsFor(selected: false, scheme: context.colors);
-    final said = live ? HelpWords.help : const Said(label, labelEn);
-    return Semantics(
-      button: true,
-      attributedLabel: help
-          ? german(said.de) + english(', ${said.en}')
-          : german(said.de),
-      excludeSemantics: true,
-      onTap: onPressed,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        excludeFromSemantics: true,
-        onTap: () {
-          unawaited(HapticFeedback.selectionClick());
-          onPressed();
-        },
-        child: SizedBox(
-          height: tapHeight,
-          child: Center(
-            widthFactor: 1,
-            child: Container(
-              height: height,
-              padding: const EdgeInsets.symmetric(horizontal: Space.sm + 4),
-              decoration: ShapeDecoration(
-                color: glass.fill,
-                shape: const StadiumBorder(),
-              ),
-              foregroundDecoration: ShapeDecoration(
-                shape: StadiumBorder(
-                  side: BorderSide(color: glass.edge, width: glass.edgeWidth),
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox.square(
-                    dimension: 16,
-                    child: SheetDrawingView(
-                      drawing: live ? SheetDrawing.help : SheetDrawing.sheet,
-                      stroke: 1.2,
-                    ),
-                  ),
-                  const SizedBox(width: Space.xs + 2),
-                  Text(
-                    said.de,
-                    style: context.text.labelMedium?.copyWith(
-                      color: context.colors.onSurface,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+    const said = HelpWords.help;
+    return CallButton(
+      icon: SizedBox.square(
+        dimension: CallButton.iconSize,
+        child: SheetDrawingView(
+          drawing: SheetDrawing.help,
+          stroke: 1.8,
+          color: CallButton.helpInk(context.colors),
         ),
       ),
+      label: said.de,
+      spoken: help
+          ? german(said.de) + english(', ${said.en}')
+          : german(said.de),
+      onPressed: onPressed,
     );
   }
 }
@@ -151,6 +98,9 @@ class CheatSheet extends StatefulWidget {
 
   /// It has closed and gone.
   final VoidCallback onClosed;
+
+  static const label = 'Spickzettel';
+  static const labelEn = 'Cheat sheet';
 
   /// Its share of the page's height, at most.
   static const share = 0.5;
@@ -256,7 +206,7 @@ class CheatSheetState extends State<CheatSheet>
     final items = plan.sheet;
     final live = widget.live;
     final name = live == null
-        ? const Said(CheatSheetChip.label, CheatSheetChip.labelEn)
+        ? const Said(CheatSheet.label, CheatSheet.labelEn)
         : HelpWords.help;
     final glass = AnswerChip.colorsFor(selected: false, scheme: context.colors);
     final sheet = Semantics(

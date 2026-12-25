@@ -29,7 +29,11 @@ enum OrbState {
   resting("Today's minutes are used. They're back tomorrow.",
       Icons.mic_none_rounded),
   thinking('Tutor is thinking', Icons.more_horiz_rounded),
-  speaking('Tutor is speaking', Icons.graphic_eq_rounded);
+  speaking('Tutor is speaking', Icons.graphic_eq_rounded),
+
+  /// In a call with the microphone off (2026-12-25): grey and still, nobody
+  /// hears the learner. Only the tutor page has it.
+  muted('Your microphone is off. Tap to turn it on', Icons.mic_off_rounded);
 
   const OrbState(this.label, this.icon);
 
@@ -54,6 +58,9 @@ enum OrbState {
 ///   you hears you. Without a [level] it pulses gently instead.
 /// - **recording** (Probe's takes), it moves just as listening does, in its
 ///   own coral, its light too, with a stop sign.
+/// - in a call ([stepsBack]) it is a little smaller while the tutor speaks or
+///   thinks, and comes forward again when the turn is the learner's: whose
+///   turn it is can be seen from the corner of an eye, without a word.
 ///
 /// The light is painted past its own box, behind it, and takes no taps. Every
 /// change eases. With the system "reduce motion" setting on, it changes color
@@ -68,6 +75,8 @@ class TutorOrb extends StatefulWidget {
     this.ripples,
     this.glow = 1,
     this.attributedLabel,
+    this.stepsBack = false,
+    this.announces = true,
   });
 
   final OrbState state;
@@ -89,6 +98,13 @@ class TutorOrb extends StatefulWidget {
   /// How much of its light shows, 0–1: less beside words
   /// ([OrbLight.besideWords]). Its breath stays as it is.
   final double glow;
+
+  /// Whether it steps back ([OrbSize.backScale]) while the tutor has the turn.
+  final bool stepsBack;
+
+  /// Whether a screen reader says each change of it. Not in a call, where it
+  /// would talk into the conversation.
+  final bool announces;
 
   /// Fill and icon color for [state]. The fill comes from the orb tokens in
   /// [TutorColors]; the icon uses the matching existing on-role.
@@ -117,6 +133,7 @@ class TutorOrb extends StatefulWidget {
         icon: scheme.onPrimaryContainer,
       ),
       OrbState.speaking => (fill: tutor.orbSpeaking, icon: scheme.onPrimary),
+      OrbState.muted => (fill: scheme.outline, icon: scheme.surface),
     };
   }
 
@@ -140,6 +157,17 @@ class _TutorOrbState extends State<TutorOrb> with TickerProviderStateMixin {
   late final _hearing = _presence();
   late final _invitingIn = _eased(_inviting);
   late final _hearingIn = _eased(_hearing);
+
+  /// How far it has stepped back.
+  late final _back = AnimationController(
+    vsync: this,
+    duration: AppMotion.enter,
+  );
+  late final _backIn = CurvedAnimation(
+    parent: _back,
+    curve: AppMotion.settle,
+    reverseCurve: AppMotion.settle.flipped,
+  );
 
   /// How much of the light shows.
   late final _glow = AnimationController(vsync: this, value: widget.glow);
@@ -168,6 +196,10 @@ class _TutorOrbState extends State<TutorOrb> with TickerProviderStateMixin {
   bool _pulsing = false;
   bool _placed = false;
 
+  /// Its signs so far. A turn can come and go faster than a sign fades, and
+  /// then two of the same kind fade at once: each has a key of its own.
+  int _signs = 0;
+
   @override
   void initState() {
     super.initState();
@@ -188,7 +220,10 @@ class _TutorOrbState extends State<TutorOrb> with TickerProviderStateMixin {
   void didUpdateWidget(TutorOrb oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.ripples != widget.ripples) _listenRipples();
-    if (oldWidget.state != widget.state || oldWidget.level != widget.level) {
+    if (oldWidget.state != widget.state) _signs++;
+    if (oldWidget.state != widget.state ||
+        oldWidget.level != widget.level ||
+        oldWidget.stepsBack != widget.stepsBack) {
       _syncMotion();
     }
     if (oldWidget.glow != widget.glow) {
@@ -212,11 +247,16 @@ class _TutorOrbState extends State<TutorOrb> with TickerProviderStateMixin {
         widget.state == OrbState.listening ||
         widget.state == OrbState.recording;
     final hearing = listening && widget.level != null;
+    final back =
+        widget.stepsBack &&
+        (widget.state == OrbState.speaking ||
+            widget.state == OrbState.thinking);
     final still = context.reduceMotion;
 
     // It opens in its state; only a change of state eases.
     _show(_inviting, inviting, atOnce: still || !_placed);
     _show(_hearing, hearing, atOnce: still || !_placed);
+    _show(_back, back, atOnce: still || !_placed);
     _placed = true;
     if (still) {
       _loop.value = 0;
@@ -282,6 +322,7 @@ class _TutorOrbState extends State<TutorOrb> with TickerProviderStateMixin {
               _invitingIn.value +
           (OrbSize.pulseScale - 1) *
               (_pulseIn.value + _voice * _hearingIn.value)) *
+      (1 - (1 - OrbSize.backScale) * _backIn.value) *
       (1 - (1 - OrbSize.pressedScale) * _pressIn.value);
 
   OrbLight get _light => OrbLight.at(
@@ -300,6 +341,7 @@ class _TutorOrbState extends State<TutorOrb> with TickerProviderStateMixin {
     _loop.dispose();
     _inviting.dispose();
     _hearing.dispose();
+    _back.dispose();
     _glow.dispose();
     _answer.dispose();
     _press.dispose();
@@ -320,6 +362,7 @@ class _TutorOrbState extends State<TutorOrb> with TickerProviderStateMixin {
       _loop,
       _inviting,
       _hearing,
+      _back,
       _press,
       widget.level,
     ]);
@@ -331,7 +374,7 @@ class _TutorOrbState extends State<TutorOrb> with TickerProviderStateMixin {
           : null,
       attributedLabel: widget.attributedLabel,
       button: true,
-      liveRegion: true,
+      liveRegion: widget.announces,
       child: RepaintBoundary(
         child: CustomPaint(
           painter: OrbWavesPainter(
@@ -367,7 +410,7 @@ class _TutorOrbState extends State<TutorOrb> with TickerProviderStateMixin {
                       duration: context.motion(AppMotion.quick),
                       child: Icon(
                         widget.state.icon,
-                        key: ValueKey(widget.state),
+                        key: ValueKey(_signs),
                         size: OrbSize.iconSize,
                         color: colors.icon,
                       ),

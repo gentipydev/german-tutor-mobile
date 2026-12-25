@@ -98,6 +98,9 @@ abstract final class OrbSize {
   /// Scale under a finger.
   static const pressedScale = 0.94;
 
+  /// Scale while it isn't the learner's turn in a call: it steps back.
+  static const backScale = 0.86;
+
   /// How far past the orb's edge its waves travel: out to twice its radius.
   static const waveReach = 44.0;
 

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:german_tutor_mobile/live/call_lines.dart';
 import 'package:german_tutor_mobile/live/expression_director.dart';
 import 'package:german_tutor_mobile/live/live_tutor_session.dart';
 import 'package:german_tutor_mobile/live/viseme_track.dart';
@@ -27,9 +28,11 @@ import 'package:german_tutor_mobile/topics/topic_store.dart';
 import 'package:german_tutor_mobile/tutors/tutor_texts.dart';
 import 'package:german_tutor_mobile/tutors/tutors.dart';
 import 'package:german_tutor_mobile/widgets/answer_chip.dart';
+import 'package:german_tutor_mobile/widgets/call_button.dart';
 import 'package:german_tutor_mobile/widgets/hub/hub_button.dart';
 import 'package:german_tutor_mobile/widgets/hub/hub_card.dart';
 import 'package:german_tutor_mobile/widgets/hub/hub_view.dart';
+import 'package:german_tutor_mobile/widgets/live_captions.dart';
 import 'package:german_tutor_mobile/widgets/orb_waves.dart';
 import 'package:german_tutor_mobile/widgets/page_switch.dart';
 import 'package:german_tutor_mobile/widgets/settings/settings_parts.dart';
@@ -746,11 +749,15 @@ void main() {
       (LiveStatus.offline, true),
     ]) {
       sessions.last.show(status: status);
-      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(_menu, offered ? findsOneWidget : findsNothing, reason: '$status');
-      if (status == LiveStatus.live) {
-        expect(tooltips(), ['Mute microphone', 'End the conversation']);
-      }
+      // In a call the microphone's switch has its place.
+      expect(
+        find.byType(MicSwitch),
+        status == LiveStatus.live ? findsOneWidget : findsNothing,
+      );
+      expect(tooltips(), isEmpty);
     }
   });
 
@@ -785,6 +792,9 @@ void main() {
       return presence.look;
     }
 
+    /// What the page says until he is there.
+    final coming = find.text(CallLine.coming('Nico').de);
+
     bool glancing(TutorLook look) => look.target.dy < -0.5;
 
     /// Whether he glances at the orb at some point in the next [ms].
@@ -817,17 +827,18 @@ void main() {
         );
       }
       expect(_orb(tester).state, OrbState.thinking);
-      expect(find.text('Connecting…'), findsOneWidget);
-      expect(_opacity(tester, find.text('Connecting…')), 1);
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(coming, findsOneWidget);
+      expect(_opacity(tester, coming), 1);
 
-      // It fails: a toast says why, Nico looks reassuring, the line under
-      // the orb empties, and the orb invites again, by itself.
+      // It fails: a toast says why, Nico looks reassuring, the line over the
+      // orb goes, and the orb invites again, by itself.
       permission.complete(false);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Microphone needed'), findsOneWidget);
       expect(find.textContaining('Microphone permission'), findsNothing);
-      expect(find.text('Connecting…'), findsNothing);
+      expect(coming, findsNothing);
       expect(_face(tester).mood, TutorMood.reassuring);
       expect(_orb(tester).state, OrbState.inviting);
       expect(_orb(tester).glow, 1);
@@ -842,7 +853,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Microphone needed'), findsNothing);
-      expect(find.text('Connecting…'), findsOneWidget);
+      expect(coming, findsOneWidget);
     });
 
     testWidgets('its light passes behind the words around it', (tester) async {
@@ -852,31 +863,19 @@ void main() {
       await tester.tap(find.byType(TutorOrb));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      // Painted in this order: the orb, the words under it, then (the next
-      // blocks up, in a column that runs upwards) the captions over it.
-      final band = find.byWidgetPredicate(
-        (w) => w is Column && w.verticalDirection == VerticalDirection.up,
-      );
-      final column = tester.widget<Column>(band);
-      expect('${column.children.last.runtimeType}', '_Captions');
+      // Painted in this order: the orb, the button beside it, and the words
+      // over both, which end above it.
       final order = find
-          .descendant(
-            of: find.byWidget(column.children.first),
-            matching: find.byWidgetPredicate((w) => w is TutorOrb || w is Text),
+          .byWidgetPredicate(
+            (w) => w is TutorOrb || w is CallButton || w is LiveCaptions,
           )
           .evaluate()
-          .map((e) => e.widget)
+          .map((e) => e.widget.runtimeType)
           .toList();
-      expect(order.first, isA<TutorOrb>());
-      expect(order.whereType<Text>().single.data, 'Connecting…');
-      // And it's still at the bottom, the captions' room over it.
+      expect(order, [TutorOrb, CallButton, LiveCaptions]);
       expect(
-        tester.getBottomLeft(find.byWidget(column.children.first)).dy,
-        tester.getBottomLeft(band).dy,
-      );
-      expect(
-        tester.getBottomLeft(find.byWidget(column.children.last)).dy,
-        tester.getTopLeft(find.byWidget(column.children.first)).dy,
+        tester.getRect(find.byType(LiveCaptions)).bottom,
+        lessThan(tester.getRect(find.byType(TutorOrb)).top),
       );
     });
 
@@ -1270,46 +1269,39 @@ void main() {
       expect(_orb(tester).onTap, isNotNull);
     });
 
-    testWidgets('a finished call\'s captions clear first: the '
-        'room they took closes, he is back in his place, and only then goes '
-        'up; a new conversation has its words again', (tester) async {
+    testWidgets('a finished call\'s captions take no room from him; they '
+        'clear first, and only then he goes up; a new conversation has its '
+        'words again', (tester) async {
       final presence = TutorPresence();
       addTearDown(presence.dispose);
       final sessions = <_Session>[];
       await tutor(tester, presence, sessions: sessions);
       final home = tester.getRect(_nico);
+      final words = find.textContaining('Hamburg');
       sessions.last.show(
         tutor:
             'Super, dann bis morgen! Wir sprechen dann über deine Reise nach '
             'Hamburg und über das Wetter dort, das klingt schön.',
         student: 'Ja, bis morgen, Nico! Ich freue mich schon sehr darauf.',
       );
-      await tester.pump(const Duration(milliseconds: 400));
-      final smaller = tester.getRect(_nico);
-      expect(smaller.height, lessThan(home.height)); // the words took his room
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(_opacity(tester, words), 1);
+      expect(tester.getRect(_nico), home);
 
       await tester.tap(_menu);
-      // The words fade, then their room closes: he grows back, smoothly, to
-      // his place; then he goes up.
-      var last = smaller.height;
-      var wasHome = false;
       for (var t = 0; t < 2400; t += 16) {
         await tester.pump(const Duration(milliseconds: 16));
-        final now = tester.getRect(_nico);
-        if (now == home) wasHome = true;
-        if (!wasHome) {
-          expect(now.height, greaterThanOrEqualTo(last - 0.001));
-          expect(now.height - last, lessThan(home.height * 0.08));
-        }
-        last = now.height;
+        if (words.evaluate().isEmpty || _opacity(tester, words) < 0.05) break;
+        expect(tester.getRect(_nico), home);
       }
-      expect(wasHome, isTrue);
+      await tester.pump(const Duration(seconds: 2));
       expect(tester.getRect(_nico).width, lessThan(home.width * 0.6));
-      expect(find.textContaining('Hamburg'), findsNothing);
+      expect(words, findsNothing);
 
       await _shutMenu(tester);
       expect(tester.getRect(_nico), home);
-      expect(find.textContaining('Hamburg'), findsNothing);
+      expect(words, findsNothing);
       sessions.last.show(status: LiveStatus.connecting);
       await tester.pump(const Duration(milliseconds: 50));
       sessions.last.show(status: LiveStatus.live, tutor: 'Hallo! Wie geht es?');
@@ -1434,7 +1426,13 @@ void main() {
         (LiveStatus.offline, true),
       ]) {
         sessions.last.show(status: status);
-        await tester.pump(const Duration(milliseconds: 50));
+        // (It fades, and takes no tap from the first frame on.)
+        await tester.pump(const Duration(milliseconds: 16));
+        final taken = _menu.hitTestable();
+        expect(taken, shown ? findsOneWidget : findsNothing, reason: '$status');
+        for (var t = 0; t < 400; t += 16) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
         expect(_menu, shown ? findsOneWidget : findsNothing, reason: '$status');
       }
     });
