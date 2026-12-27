@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:marionette_flutter/marionette_flutter.dart';
 import 'package:rive/rive.dart';
 
 import 'auth/auth_gate.dart';
@@ -21,7 +23,13 @@ import 'theme/theme_mode_scope.dart';
 import 'tutors/tutor_choice.dart';
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  // A debug build lets Marionette in, so an agent can see and drive the
+  // running app; a release build never starts it.
+  if (kDebugMode) {
+    MarionetteBinding.ensureInitialized();
+  } else {
+    WidgetsFlutterBinding.ensureInitialized();
+  }
   addLicenses();
   await RiveNative.init();
   await Env.load();
