@@ -9,6 +9,7 @@ import '../auth/auth_service.dart';
 import '../config/env.dart';
 import '../widgets/tutor_character.dart';
 import 'audio_route.dart';
+import 'call_reporter.dart';
 import 'call_request.dart';
 import 'call_turn.dart';
 import 'expression_director.dart';
@@ -122,6 +123,7 @@ class LiveTutorSession extends ChangeNotifier {
     @visibleForTesting this.tryFor = const Duration(seconds: 5),
     @visibleForTesting Stopwatch Function() stopwatch = Stopwatch.new,
   }) : _loopClock = stopwatch(),
+       _report = CallReporter(stopwatch()),
        _visemes = VisemeEstimator(vowels: vowels),
        _accessToken = accessToken ?? AuthService.instance.accessToken,
        _makeClient = client ?? GptLiveClient.new,
@@ -448,6 +450,7 @@ class LiveTutorSession extends ChangeNotifier {
     learnerSaidLast = _heardSince = false;
     _newTutorTurn = _newStudentTurn = true;
     _turns.reset();
+    _report.begins();
     notifyListeners();
     try {
       await _gone;
@@ -460,6 +463,7 @@ class LiveTutorSession extends ChangeNotifier {
         );
         return;
       }
+      _report.step('microphone');
       try {
         await _beforeConnect?.call();
       } catch (e) {
@@ -474,9 +478,11 @@ class LiveTutorSession extends ChangeNotifier {
         );
         return;
       }
+      _report.step('signIn');
       final playback = _playback = _makePlayback();
       await (_settingUp = playback.init());
       if (call != _call) return;
+      _report.step('player');
       _resetTimeline();
       _timingLog = Env.liveTimingLog;
 
@@ -497,6 +503,7 @@ class LiveTutorSession extends ChangeNotifier {
       _events = client.events.listen(_onEvent);
       await client.connect();
       if (call != _call) return;
+      _report.step('server');
       _startTimer = Timer(tutorWithin, () {
         if (call != _call || status != LiveStatus.connecting) return;
         _fail(LiveProblem.unreachable, 'the tutor never came on the line');
@@ -506,6 +513,7 @@ class LiveTutorSession extends ChangeNotifier {
       // session (default-to-speaker) is the one in force.
       await _micOn();
       if (call != _call) return;
+      _report.step('micOpen');
       unawaited(_askRoute());
       _routeTimer = Timer.periodic(
         const Duration(seconds: 1),
@@ -610,6 +618,7 @@ class LiveTutorSession extends ChangeNotifier {
   Future<void> _teardown() {
     _call++;
     _started();
+    _report.ends();
     _left = false;
     _loop?.cancel();
     _loop = null;
@@ -708,6 +717,7 @@ class LiveTutorSession extends ChangeNotifier {
       unawaited(stop());
       return;
     }
+    _report.left();
     _left = reconnecting = true;
     _returns++;
     client!.letGo();
@@ -722,6 +732,7 @@ class LiveTutorSession extends ChangeNotifier {
   void back() {
     if (!_left || _leftTooLong()) return;
     _left = reconnecting = false;
+    _report.back();
     unawaited(_comeBack());
     unawaited(_micAgain());
   }
@@ -744,6 +755,7 @@ class LiveTutorSession extends ChangeNotifier {
     final mine = ++_returns;
     bool still() => identical(_client, client) && mine == _returns;
     _cutOff();
+    _report.stopped('line');
     notifyListeners();
     while (client.quietFor < client.waits && timeLeft.value > 0) {
       try {
@@ -799,6 +811,7 @@ class LiveTutorSession extends ChangeNotifier {
     _quietSinceTap = 0;
     await _playback?.flush();
     _afterFlush();
+    _report.stopped('tap');
     _client?.interrupt();
   }
 
@@ -823,6 +836,7 @@ class LiveTutorSession extends ChangeNotifier {
     switch (e) {
       case LiveStarted():
         _started();
+        _report.step('tutor');
         _turns.begins();
         status = LiveStatus.live;
         notifyListeners();
@@ -830,6 +844,7 @@ class LiveTutorSession extends ChangeNotifier {
         if (_dropOutput) {
           final samples = pcm.length ~/ 2, silent = _loudness(pcm) <= _audible;
           _droppedSamples += samples;
+          if (_report.on && !silent) _report.dropped(_ms(samples));
           _restAfterTap(samples, silent: silent);
           return;
         }
@@ -864,6 +879,8 @@ class LiveTutorSession extends ChangeNotifier {
         debugPrint('LiveTutorSession: the backend says: $code: $message');
       case LiveWord():
         _words.add(e);
+      case LiveOwn(type: 'call.watch'):
+        _report.watch(_sendReport);
       case LiveOwn():
         _own.add(e);
       case LiveLimits():
@@ -1080,6 +1097,11 @@ class LiveTutorSession extends ChangeNotifier {
     final theirs = piece == MicPiece.open || piece == MicPiece.bargeIn;
     final vadChanged = theirs && _vad.add(rms, dt);
     if (theirs && rms > _vad.threshold) _learnerHeardAt = _micAt;
+    _report.mic(
+      ms: dt.inMilliseconds,
+      speaks: theirs && rms > _vad.threshold,
+      leftOut: piece == MicPiece.silence && _gate.maybeLearner,
+    );
     _micRaw = theirs ? _vad.level : 0;
     if (vadChanged) _onVad();
 
@@ -1123,6 +1145,7 @@ class LiveTutorSession extends ChangeNotifier {
     });
     await _playback?.flush();
     _afterFlush();
+    _report.stopped('talked over');
   }
 
   static const _noise = Duration(milliseconds: 600);
@@ -1188,6 +1211,7 @@ class LiveTutorSession extends ChangeNotifier {
         !_left &&
         status == LiveStatus.live &&
         !_ending) {
+      _report.add('microphone');
       unawaited(_micAgain());
     }
 
@@ -1290,6 +1314,7 @@ class LiveTutorSession extends ChangeNotifier {
       _newStudentTurn = true;
     }
     if (changed) notifyListeners();
+    if (_report.on) _tellReport(p, pos, midWord);
 
     // Forget heard frames, keeping a little history for the echo estimate.
     final drop = _nextFrame - _frameBase - 100;
@@ -1297,6 +1322,43 @@ class LiveTutorSession extends ChangeNotifier {
       _frames.removeRange(0, drop);
       _frameBase += drop;
     }
+  }
+
+  // ---- For a backend that watches the call ([CallReporter]) ------------
+
+  final CallReporter _report;
+
+  bool _sendReport(Map<String, Object?> page) {
+    final client = _client;
+    if (client == null || !client.isOpen || reconnecting) return false;
+    client.sendOwn('call.log', page);
+    return true;
+  }
+
+  /// The voice is played up to [pos], and what the page shows with it.
+  void _tellReport(VoicePlayback p, int pos, bool midWord) {
+    final frame = pos ~/ _frameSamples - _frameBase;
+    _report
+      ..tick(
+        position: pos,
+        sound:
+            frame >= 0 &&
+            frame < _frames.length &&
+            _frames[frame].rms > _audible,
+        midWord: midWord,
+        behind: _ms(p.backlog),
+        mouth: lipSync.viseme.name,
+        turn: learnerWaits ? 'learnerWaits' : turn.name,
+        muted: muted,
+        headphones: _gate.headphones,
+      )
+      ..page(
+        mood: director.mood.name,
+        why: director.reason,
+        gesture: director.lastGesture,
+        tutorCaption: tutorCaption,
+        learnerCaption: studentCaption,
+      );
   }
 
   // ---- Timing log (LIVE_TIMING_LOG) ------------------------------------

@@ -82,6 +82,11 @@ class MicGate {
   /// They were heard after he had stopped, so it wasn't his echo.
   bool _wasLearner = false;
 
+  /// Whether the last piece may have held the learner's voice, also one with
+  /// silence in its place: it was louder than his echo usually is.
+  bool get maybeLearner => _maybeLearner;
+  bool _maybeLearner = false;
+
   /// The learner has stopped speaking (the session's `MicVad`).
   void learnerStopped() {
     if (_bargedIn && !_wasLearner) _echo.forget(); // louder than it was
@@ -126,6 +131,7 @@ class MicGate {
     }
     final both = _overlapLeft > Duration.zero;
     final theirs = rms > math.max(echo * _withHim, speech);
+    _maybeLearner = theirs;
     if (now > _measurable && _himFor >= _arrived && !(both && theirs)) {
       final room = speech / 3.5; // its own noise, as MicVad has it
       _echo.add(math.max(0, rms - room) / lately, dt);
