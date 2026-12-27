@@ -26,13 +26,14 @@ enum TutorPlace {
 class PortraitGeometry {
   const PortraitGeometry._(this.slot, this.barSlot);
 
-  /// The portrait in a safe area of [safe].
-  factory PortraitGeometry.of(Size safe) {
+  /// The portrait in a safe area of [safe]. [first]: there is no back button
+  /// in the bar, so gone up it is the first thing there.
+  factory PortraitGeometry.of(Size safe, {bool first = false}) {
     final d = safe.height >= tallFrom ? diameter : compactDiameter;
     return PortraitGeometry._(
       Rect.fromLTWH(Space.lg, barHeight + Space.sm, d, d),
       Rect.fromLTWH(
-        barLeft,
+        first ? Space.lg : barLeft,
         (barHeight - barDiameter) / 2,
         barDiameter,
         barDiameter,
@@ -49,8 +50,8 @@ class PortraitGeometry {
   static const compactDiameter = 72.0;
   static const tallFrom = 740.0;
 
-  /// Gone up into the bar (the settings, scrolled): this small, just right
-  /// of the back button.
+  /// Gone up into the bar (the settings and the notebook, scrolled): this
+  /// small, just right of the back button where there is one.
   static const barDiameter = 32.0;
   static const barLeft = Space.sm + OrbSize.minTapTarget + Space.xs;
 

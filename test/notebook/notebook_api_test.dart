@@ -46,13 +46,13 @@ void main() {
       ('A1', true, 'Jürgen'),
     );
     await notebook.words();
-    await notebook.words(before: 'abc', savedOnly: true);
+    await notebook.words(before: 'abc');
     await notebook.practice();
     await notebook.conversations(before: 'x/y');
     expect(requests.map((r) => r.url.toString()), [
       'http://localhost:8000/v1/notebook',
       'http://localhost:8000/v1/notebook/words',
-      'http://localhost:8000/v1/notebook/words?saved=true&before=abc',
+      'http://localhost:8000/v1/notebook/words?before=abc',
       'http://localhost:8000/v1/notebook/practice',
       'http://localhost:8000/v1/notebook/conversations?before=x%2Fy',
     ]);

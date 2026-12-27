@@ -145,8 +145,7 @@ class _Notebook implements NotebookSource {
   });
 
   @override
-  Future<WordPage> words({String? before, bool savedOnly = false}) async =>
-      const WordPage();
+  Future<WordPage> words({String? before}) async => const WordPage();
 
   @override
   Future<Practice> practice() async => const Practice();

@@ -91,14 +91,13 @@ void main() {
   // notebook by themselves, each with its topic's title.)
   test('a word that came with a topic: its source, and the topic\'s '
       'title', () {
-    Json word({Object? source, Object? title, bool saved = false}) => {
+    Json word({Object? source, Object? title}) => {
       'id': 9,
       'lemma': 'Kasse',
       'article': 'die',
       'gloss': 'checkout',
       'source': ?source,
       'topic_title': ?title,
-      'saved': saved,
       'times_seen': 1,
       'first_seen_at': '2026-12-16T10:00:00Z',
       'last_seen_at': '2026-12-16T10:00:00Z',
@@ -109,7 +108,6 @@ void main() {
     );
     expect(topic.source, WordSource.topic);
     expect(topic.topicTitle, 'Im Supermarkt');
-    expect(topic.saved, isFalse);
     // The rest of it reads as before.
     expect(
       (topic.lemma, topic.article, topic.gloss),
@@ -119,10 +117,9 @@ void main() {
     // One that came another way keeps its own source, and the title beside
     // it.
     final saved = NotebookWord.fromJson(
-      word(source: 'saved', title: 'Im Supermarkt', saved: true),
+      word(source: 'saved', title: 'Im Supermarkt'),
     );
     expect(saved.source, WordSource.saved);
-    expect(saved.saved, isTrue);
     expect(saved.topicTitle, 'Im Supermarkt');
     final taught = NotebookWord.fromJson(
       word(source: 'taught', title: 'Beim Bäcker'),

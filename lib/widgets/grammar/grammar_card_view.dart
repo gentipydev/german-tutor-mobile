@@ -17,7 +17,6 @@ import '../../topics/topic_models.dart';
 import '../continue_button.dart';
 import '../exercise/page_turn.dart';
 import '../notebook/notebook_parts.dart';
-import '../notebook/practice_section.dart';
 import '../progress_dot.dart';
 import '../spoken_language.dart';
 import '../topics/step_cues.dart';

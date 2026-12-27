@@ -15,6 +15,7 @@ import 'package:german_tutor_mobile/course/probe.dart';
 import 'package:german_tutor_mobile/course/probe_audio.dart';
 import 'package:german_tutor_mobile/course/sprechzeit.dart';
 import 'package:german_tutor_mobile/course/station.dart';
+import 'package:german_tutor_mobile/course/tutor_calls.dart';
 import 'package:german_tutor_mobile/data/course_state_repository.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/live/gpt_live_client.dart';
@@ -33,10 +34,12 @@ import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/topics/topic_store.dart';
 import 'package:german_tutor_mobile/tutors/tutor.dart';
+import 'package:german_tutor_mobile/tutors/tutor_texts.dart';
 import 'package:german_tutor_mobile/tutors/tutors.dart';
 import 'package:german_tutor_mobile/widgets/ambient_backdrop.dart';
 import 'package:german_tutor_mobile/widgets/course/level_check_card.dart';
 import 'package:german_tutor_mobile/widgets/grammar/grammar_card_view.dart';
+import 'package:german_tutor_mobile/widgets/sprechzeit/recap_card.dart';
 import 'package:german_tutor_mobile/widgets/topics/exercise_view.dart';
 import 'package:german_tutor_mobile/widgets/topics/finish_view.dart';
 import 'package:german_tutor_mobile/widgets/topics/hear_views.dart';
@@ -552,6 +555,60 @@ void main() {
         reviewed = true;
         await stage.frames(tester, 3000);
         await shot(tester, 'talk');
+      });
+
+      // (With days of its own: on the page they go by today.)
+      testWidgets('the card with a call that had to move, $name', (
+        tester,
+      ) async {
+        tester.view.physicalSize = Size(402, 400 * look.scale) * 3;
+        tester.view.devicePixelRatio = 3;
+        addTearDown(tester.view.reset);
+        final now = DateTime(2026, 12, 26, 20);
+        final at = DateTime(2026, 12, 28, 17);
+        await tester.pumpWidget(
+          MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: _theme(look),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(look.scale)),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: AmbientWash(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    child: RecapCard(
+                      title: tutor.talkWith,
+                      body: TalkRecap(
+                        talk: ConversationDetail(
+                          id: 'c1',
+                          startedAt: now,
+                          status: ReviewStatus.reviewing,
+                        ),
+                        tutor: tutor,
+                        help: true,
+                        ending: CallEndings.onCard('allowance'),
+                        next: (
+                          CallWords.movedTo(tutor.name, at, now),
+                          CallWords.movedToEn(tutor.name, at, now),
+                        ),
+                      ),
+                      done: TalkRecap.more,
+                      onDone: () {},
+                      onClose: () {},
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await stage.frames(tester, 600);
+        await _golden(tester, 'recap_next_call_${tutor.id}', look);
       });
     }
   });

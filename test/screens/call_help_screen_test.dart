@@ -65,6 +65,46 @@ void main() {
     expect(asked(page), hasLength(2));
   });
 
+  testWidgets('the question that needs an answer stands above the help', (
+    tester,
+  ) async {
+    final page = await inCall(tester);
+    await says(tester, page, {'ready': true});
+    page.session.show(tutor: 'Schön! Wer isst am liebsten deinen Kuchen?');
+    await openSheet(tester);
+    await says(tester, page, someHelp(1));
+    final question = find.descendant(
+      of: sheet,
+      matching: find.text('„Wer isst am liebsten deinen Kuchen?“'),
+    );
+    expect(question, findsOneWidget);
+    expect(
+      tester.getRect(question).bottom,
+      lessThan(tester.getRect(find.text('das Wochenende')).top),
+    );
+  });
+
+  testWidgets('the first sentence is there only until they have spoken '
+      'twice', (tester) async {
+    final page = await inCall(tester);
+    await says(tester, page, {'ready': true});
+    final first = find.textContaining('Ich heiße');
+    page.session.learnerLines = 1;
+    await openSheet(tester);
+    expect(first, findsOneWidget);
+    // (It doesn't go while somebody may be reading it.)
+    page.session
+      ..learnerLines = 2
+      ..show(student: 'Ich heiße Ana.');
+    await frames(tester, 300);
+    expect(find.descendant(of: sheet, matching: first), findsOneWidget);
+    await tester.tap(find.byTooltip('Schließen'));
+    await frames(tester, 500);
+    await openSheet(tester);
+    expect(find.descendant(of: sheet, matching: first), findsNothing);
+    expect(tiles, findsWidgets);
+  });
+
   testWidgets('"Langsamer" closes the sheet, and his words can be read '
       'again', (tester) async {
     final page = await inCall(tester, tutor: Tutors.emma);

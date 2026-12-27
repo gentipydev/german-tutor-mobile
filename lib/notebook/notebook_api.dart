@@ -12,7 +12,7 @@ export '../data/api_client.dart' show ApiException, ApiFailure;
 /// fixtures ([DemoNotebook]) for working on the screen without one.
 abstract interface class NotebookSource {
   Future<NotebookOverview> overview();
-  Future<WordPage> words({String? before, bool savedOnly = false});
+  Future<WordPage> words({String? before});
   Future<Practice> practice();
   Future<ConversationPage> conversations({String? before});
   Future<ConversationDetail> conversation(String id);
@@ -50,22 +50,13 @@ class NotebookApi implements NotebookSource {
   static String conversationPath(String id) =>
       '$conversationsPath/${Uri.encodeComponent(id)}';
 
-  /// The words route's query: only the kept ones, and the page after
-  /// [before].
-  static Map<String, String> wordsQuery({
-    String? before,
-    bool savedOnly = false,
-  }) => {if (savedOnly) 'saved': 'true', 'before': ?before};
-
   @override
   Future<NotebookOverview> overview() async =>
       NotebookOverview.fromJson(await _get(overviewPath));
 
   @override
-  Future<WordPage> words({String? before, bool savedOnly = false}) async =>
-      WordPage.fromJson(
-        await _get(wordsPath, wordsQuery(before: before, savedOnly: savedOnly)),
-      );
+  Future<WordPage> words({String? before}) async =>
+      WordPage.fromJson(await _get(wordsPath, {'before': ?before}));
 
   @override
   Future<Practice> practice() async =>

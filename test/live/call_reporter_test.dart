@@ -235,7 +235,7 @@ void main() {
   ) {
     call
       ..begins()
-      ..tutor('Super! Wie geht es dir heute?')
+      ..tutor('Sehr gut! Wie geht es dir?')
       ..pass(2)
       ..learner('Mir geht es gut.')
       ..pass(1.5)
@@ -277,14 +277,14 @@ void main() {
     expect(
       [for (final x in c.of('shown')) (x['who'], x['text'])],
       [
-        ('tutor', 'Super! Wie geht es dir heute?'),
+        ('tutor', 'Sehr gut! Wie geht es dir?'),
         ('tutor', 'Schön. Was machst du morgen?'),
         ('learner', 'Mir geht es gut.'),
       ],
     );
     final face = c.of('face');
-    final happy = face.firstWhere((f) => f['mood'] == 'happy');
-    expect(happy['why'], contains('tutor: '));
+    final proud = face.firstWhere((f) => f['mood'] == 'proud');
+    expect(proud['why'], contains('tutor: '));
     expect(c.of('gesture'), isNotEmpty);
 
     // Once a second, in the order of time (the end of a stretch is known a

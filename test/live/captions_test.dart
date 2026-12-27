@@ -435,6 +435,74 @@ void main() {
     expect(s.turn, CallTurn.tutor);
   });
 
+  call('an answer long after the tap is heard, once they have spoken', (
+    call,
+    s,
+  ) {
+    call
+      ..tutor('Magst du jetzt')
+      ..session.interrupt()
+      ..pass(0.3, tutor: true)
+      ..pass(3)
+      ..learner('Tom geht gern ins Kino.')
+      ..pass(7);
+    expect(s.turn, CallTurn.thinking);
+    // (The backend has reminded them to answer.)
+    call
+      ..tutor('Schön! Und du?')
+      ..pass(0.3);
+    expect(s.tutorCaption, 'Schön! Und du?');
+    expect(s.turn, CallTurn.tutor);
+    expect(s.tutorSpeaking, isTrue);
+  });
+
+  call('a quotation mark left open is closed once they answer', (call, s) {
+    // OpenAI's words of a learner end with „süß: the other half never comes.
+    call
+      ..tutor('Das ist süß.')
+      ..pass(1.5)
+      ..learner('Was bedeutet „süß');
+    expect(s.studentCaption, 'Was bedeutet „süß');
+    call
+      ..tutor('Süß heißt sweet.')
+      ..pass(0.3);
+    expect(s.studentCaption, 'Was bedeutet „süß“');
+    call
+      ..pass(1.5)
+      ..learner('Heißt das „Ofen? Oder „Herd“?')
+      ..tutor('Beides ist richtig.')
+      ..pass(0.3);
+    expect(s.studentCaption, 'Heißt das „Ofen? Oder „Herd“?'); // closed later
+    call
+      ..pass(1.5)
+      ..learner('Und was ist „ein Backofen?')
+      ..tutor('Das ist ein Ofen.')
+      ..pass(0.3);
+    expect(s.studentCaption, 'Und was ist „ein Backofen“?');
+  });
+
+  call('how often the learner has spoken', (call, s) {
+    expect(s.learnerLines, 0);
+    call
+      ..tutor('Hallo! Wie geht es dir?')
+      ..pass(1)
+      ..learner('Gut, danke. Und dir?');
+    expect(s.learnerLines, 1);
+    call
+      ..tutor('Auch gut. Was machst du?')
+      ..pass(1)
+      ..learner('Ich lerne Deutsch.');
+    expect(s.learnerLines, 2);
+    // A full stop that comes late is no sentence of its own.
+    call
+      ..tutor('Sehr schön! Und warum?')
+      ..pass(3)
+      ..learner(' .');
+    expect((s.learnerLines, s.studentCaption), (2, ''));
+    call.learner(' Für die Arbeit');
+    expect((s.learnerLines, s.studentCaption), (3, 'Für die Arbeit'));
+  });
+
   call('nobody to stop in the learner\'s own turn', (call, s) {
     call
       ..tutor('Was machst du heute?')

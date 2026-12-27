@@ -33,6 +33,7 @@ import 'package:german_tutor_mobile/widgets/hub/hub_button.dart';
 import 'package:german_tutor_mobile/widgets/hub/hub_card.dart';
 import 'package:german_tutor_mobile/widgets/hub/hub_view.dart';
 import 'package:german_tutor_mobile/widgets/live_captions.dart';
+import 'package:german_tutor_mobile/widgets/notebook/pages/talk_page.dart';
 import 'package:german_tutor_mobile/widgets/orb_waves.dart';
 import 'package:german_tutor_mobile/widgets/page_switch.dart';
 import 'package:german_tutor_mobile/widgets/settings/settings_parts.dart';
@@ -1359,7 +1360,7 @@ void main() {
           expect(tester.takeException(), isNull);
 
           // And back, into the menu, the same way.
-          await tester.tap(find.byTooltip('Zurück'));
+          await tester.tap(find.byIcon(Icons.close_rounded));
           await tester.pump();
           expect(_face(tester).handingOver, isTrue);
           await until(tester, LiveTutorScreen, face: face, place: place);
@@ -1485,20 +1486,20 @@ void main() {
       await until(tester, NotebookScreen, face: face);
       await tester.pump(const Duration(seconds: 1));
 
-      // A conversation, opened from the list.
-      await tester.tap(
-        find.byWidgetPredicate((w) => w is AnswerChip && w.text == 'Gespräche'),
-      );
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.tap(find.textContaining('Min.').first);
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(find.text('‹ Zurück'), findsOneWidget);
+      // A conversation, opened from the first page.
+      Future<void> frames(int ms) async {
+        for (var t = 0; t < ms; t += 16) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+      }
+
+      await tester.tap(find.text('Ein Tag in Hamburg'));
+      await frames(1200);
+      expect(find.byType(TalkPage), findsOneWidget);
 
       await tester.binding.handlePopRoute();
-      await tester.pump(); // builds the list; the cross-fade starts here
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.pump(); // and its old part leaves on the next frame
-      expect(find.text('‹ Zurück'), findsNothing);
+      await frames(1200);
+      expect(find.byType(TalkPage), findsNothing);
       expect(find.byType(NotebookScreen), findsOneWidget);
 
       await tester.binding.handlePopRoute();

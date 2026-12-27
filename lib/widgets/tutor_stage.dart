@@ -123,6 +123,7 @@ class TutorStage extends StatelessWidget {
     this.overlay,
     this.place,
     this.collapse,
+    this.firstInBar = false,
     this.portraitContent,
     this.underFigure,
     this.captions,
@@ -180,6 +181,10 @@ class TutorStage extends StatelessWidget {
   /// How far the portrait has gone up into the bar (0–1,
   /// [PortraitGeometry.at]): the settings, scrolled.
   final ValueListenable<double>? collapse;
+
+  /// Gone up, the portrait is the first thing in the bar: the page has no back
+  /// button there (the notebook: its × is on the right).
+  final bool firstInBar;
 
   /// With a [place]: the page's own things around the portrait, over the
   /// whole safe area, under the tutor and the [top] row.
@@ -415,7 +420,10 @@ extension on TutorStage {
           child: SafeArea(
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final geometry = PortraitGeometry.of(constraints.biggest);
+                final geometry = PortraitGeometry.of(
+                  constraints.biggest,
+                  first: firstInBar,
+                );
                 final face = SizedBox.expand(key: faceKey, child: nico);
                 return Stack(
                   fit: StackFit.expand,

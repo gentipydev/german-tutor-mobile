@@ -1,5 +1,6 @@
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/course/allowance.dart';
 import 'package:german_tutor_mobile/course/minutes_reminder.dart';
@@ -8,6 +9,7 @@ import 'package:german_tutor_mobile/live/call_request.dart';
 import 'package:german_tutor_mobile/live/gpt_live_client.dart';
 import 'package:german_tutor_mobile/live/live_tutor_session.dart';
 import 'package:german_tutor_mobile/live/mic_access.dart';
+import 'package:german_tutor_mobile/notebook/notebook_models.dart';
 import 'package:german_tutor_mobile/screens/live_tutor_screen.dart';
 import 'package:german_tutor_mobile/screens/settings_screen.dart';
 import 'package:german_tutor_mobile/settings/learner_settings.dart';
@@ -15,6 +17,7 @@ import 'package:german_tutor_mobile/settings/settings_store.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/tutors/tutors.dart';
 import 'package:german_tutor_mobile/widgets/settings/settings_parts.dart';
+import 'package:german_tutor_mobile/widgets/sprechzeit/recap_card.dart';
 import 'package:german_tutor_mobile/widgets/tutor_presence.dart';
 
 import '../screens/cheat_sheet_harness.dart' show FakeMic, FakeSession, frames;
@@ -73,6 +76,9 @@ Future<_Page> _open(
   LiveAllowance? minutes,
   CallRequest? request,
   Future<KeptCall?> Function()? onNextCall,
+  Future<ConversationDetail?> Function(String id)? onConversation,
+  Size size = const Size(402, 874),
+  double textScale = 1,
 }) async {
   final page = _Page()
     ..tapped.value = tapped ? Object() : null
@@ -81,9 +87,11 @@ Future<_Page> _open(
   addTearDown(page.tapped.dispose);
   addTearDown(page.request.dispose);
   addTearDown(page.minutes.dispose);
-  tester.view.physicalSize = const Size(402, 874) * 3;
+  tester.view.physicalSize = size * 3;
   tester.view.devicePixelRatio = 3;
   tester.view.padding = const FakeViewPadding(top: 62 * 3, bottom: 34 * 3);
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   addTearDown(tester.view.reset);
   final presence = TutorPresence(tutor: Tutors.nico);
   addTearDown(presence.dispose);
@@ -99,6 +107,8 @@ Future<_Page> _open(
           help: help,
           calls: calls,
           onNextCall: onNextCall,
+          onConversation: onConversation,
+          onOpenConversation: (_) => true,
           allowance: page.minutes.value,
           tutorCall: page.tapped.value,
           request: page.request.value,
@@ -210,7 +220,7 @@ void main() {
     test('in words', () {
       expect(
         CallWords.agreed('Nico', _tomorrow, _now),
-        'Nico meldet sich morgen um 18:00.',
+        'Nico meldet sich morgen um 18:00\u00a0Uhr.',
       );
       expect(
         CallWords.when(DateTime(2026, 12, 22, 20), _now),
@@ -583,6 +593,218 @@ void main() {
       expect(alerts.pending!.at.isBefore(renews), isFalse);
       expect(find.text(CallWords.moved), findsOneWidget);
       await frames(tester, 6000);
+    });
+  });
+
+  group('after the conversation it was agreed on in', () {
+    // (The page goes by the real clock.)
+    final now = DateTime.now();
+    final renews = DateTime(now.year, now.month, now.day + 4);
+    final before = DateTime(now.year, now.month, now.day + 2, 17);
+    final after = DateTime(now.year, now.month, now.day + 4, 17);
+    const reviewing = ReviewStatus.reviewing;
+
+    ConversationDetail talk(ReviewStatus status) => ConversationDetail(
+      id: 's',
+      startedAt: now.toUtc(),
+      status: status,
+      recapDe: status == ReviewStatus.done ? 'Wir haben geredet.' : null,
+      turns: [
+        for (var i = 0; i < 8; i++)
+          TranscriptTurn(seq: i, speaker: Speaker.values[i % 2], text: 'Ja.'),
+      ],
+    );
+
+    /// A free conversation that agreed on a call at [at] (null: on none). It is over
+    /// now, with [left] seconds of the week's minutes.
+    Future<_Page> talked(
+      WidgetTester tester,
+      TutorCalls calls, {
+      required DateTime? at,
+      ConversationDetail? found,
+      String? endedBy = 'allowance',
+      Future<KeptCall?> Function()? onNextCall,
+      int left = 0,
+      Size size = const Size(402, 874),
+      double textScale = 1,
+    }) async {
+      final page = await _open(
+        tester,
+        calls,
+        help: true,
+        minutes: _week(left: 600, renews: renews),
+        onConversation: (_) async => found,
+        onNextCall: onNextCall,
+        size: size,
+        textScale: textScale,
+      );
+      page.session
+        ..limits = const LiveLimits(sessionId: 's', limitSeconds: 600)
+        ..status = LiveStatus.live
+        ..notifyListeners();
+      await frames(tester, 400);
+      if (at != null) page.session.onTutorCall!(LiveTutorCall(at));
+      await frames(tester, 6000); // what the page says of it then has gone
+      expect(find.textContaining('meldet sich'), findsNothing);
+      page.session
+        ..endedBy = endedBy
+        ..status = LiveStatus.offline
+        ..notifyListeners();
+      await frames(tester, 200);
+      page.minutes.value = _week(left: left, renews: renews);
+      await frames(tester, 1800);
+      return page;
+    }
+
+    final card = find.byType(RecapCard);
+    Finder onCard(String text) =>
+        find.descendant(of: card, matching: find.text(text));
+
+    testWidgets('it had to move: the card says so, and it stays there', (
+      tester,
+    ) async {
+      final (calls, alerts) = _calls();
+      await talked(tester, calls, at: before, found: talk(reviewing));
+      expect(alerts.pending!.at, after);
+      for (var i = 0; i < 2; i++) {
+        expect(
+          onCard(CallWords.movedTo('Nico', after, DateTime.now())),
+          findsOneWidget,
+        );
+        expect(
+          onCard(CallWords.movedToEn('Nico', after, DateTime.now())),
+          findsOneWidget,
+        );
+        expect(find.text(CallWords.moved), findsNothing); // no toast besides
+        await frames(tester, 25000);
+      }
+    });
+
+    testWidgets('it was set for a day with minutes at once: the card says that '
+        'day, and nothing of a move', (tester) async {
+      final (calls, alerts) = _calls();
+      await talked(tester, calls, at: after, found: talk(ReviewStatus.done));
+      expect(alerts.pending!.at, after);
+      expect(
+        onCard(CallWords.agreed('Nico', after, DateTime.now())),
+        findsOneWidget,
+      );
+      expect(find.text(CallWords.moved), findsNothing);
+      await frames(tester, 20000);
+    });
+
+    testWidgets('none was agreed on: the card has no line for it', (
+      tester,
+    ) async {
+      final (calls, _) = _calls();
+      await talked(tester, calls, at: null, found: talk(ReviewStatus.done));
+      expect(card, findsOneWidget);
+      expect(find.textContaining('meldet sich'), findsNothing);
+      await frames(tester, 20000);
+    });
+
+    testWidgets('they hung up on it: the line joins the card', (tester) async {
+      final (calls, _) = _calls();
+      await talked(
+        tester,
+        calls,
+        at: null,
+        found: talk(reviewing),
+        endedBy: null,
+        onNextCall: () async => (at: after, question: 'Wie war es?'),
+      );
+      expect(card, findsOneWidget);
+      await frames(tester, 2000);
+      expect(
+        onCard(CallWords.agreed('Nico', after, DateTime.now())),
+        findsOneWidget,
+      );
+      await frames(tester, 45000); // until it no longer asks for the notes
+    });
+
+    for (final (why, endedBy) in [
+      ('nothing to show', 'allowance'),
+      ('the connection was lost', LiveTutorSession.dropped),
+    ]) {
+      testWidgets('no card, $why: a message with every word of it', (
+        tester,
+      ) async {
+        final (calls, _) = _calls();
+        await talked(
+          tester,
+          calls,
+          at: before,
+          endedBy: endedBy,
+          size: const Size(375, 667),
+          textScale: 1.6,
+        );
+        for (var i = 0; i < 80; i++) {
+          if (find.text(CallWords.moved).evaluate().isNotEmpty) break;
+          await frames(tester, 100);
+        }
+        expect(card, findsNothing);
+        await frames(tester, 6000); // longer than the others
+        expect(find.text(CallWords.moved), findsOneWidget);
+        final words = find.text(
+          '${CallWords.movedTo('Nico', after, DateTime.now())}\n'
+          '${CallWords.movedToEn('Nico', after, DateTime.now())}',
+        );
+        expect(
+          tester.renderObject<RenderParagraph>(words).didExceedMaxLines,
+          isFalse,
+        );
+        expect(tester.takeException(), isNull);
+        await frames(tester, 6000);
+      });
+    }
+
+    testWidgets('a small phone, large text: the line is in sight', (
+      tester,
+    ) async {
+      final (calls, _) = _calls();
+      await talked(
+        tester,
+        calls,
+        at: before,
+        found: talk(ReviewStatus.done),
+        size: const Size(375, 667),
+        textScale: 1.6,
+      );
+      expect(tester.takeException(), isNull);
+      expect(
+        onCard(CallWords.movedTo('Nico', after, DateTime.now())).hitTestable(),
+        findsOneWidget,
+      );
+      await frames(tester, 20000);
+    });
+
+    testWidgets('the next conversation has its own card, without it', (
+      tester,
+    ) async {
+      final (calls, _) = _calls();
+      final page = await talked(
+        tester,
+        calls,
+        at: after,
+        found: talk(ReviewStatus.done),
+        left: 300,
+      );
+      final line = onCard(CallWords.agreed('Nico', after, DateTime.now()));
+      expect(line, findsOneWidget);
+      page.tapped.value = Object();
+      await frames(tester, 2500);
+      expect(page.session.starts, 1);
+      expect(card, findsNothing);
+      for (final status in [LiveStatus.live, LiveStatus.offline]) {
+        page.session
+          ..endedBy = null
+          ..status = status
+          ..notifyListeners();
+        await frames(tester, 2500);
+      }
+      expect(card, findsOneWidget);
+      expect(line, findsNothing);
+      await frames(tester, 20000);
     });
   });
 

@@ -48,7 +48,7 @@ import 'package:german_tutor_mobile/widgets/topics/topic_card.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/hub/hub_button.dart';
 import 'package:german_tutor_mobile/widgets/hub/hub_card.dart';
-import 'package:german_tutor_mobile/widgets/notebook/transcript_view.dart';
+import 'package:german_tutor_mobile/widgets/notebook/pages/talk_page.dart';
 import 'package:german_tutor_mobile/widgets/settings/settings_parts.dart';
 import 'package:german_tutor_mobile/widgets/answer_chip.dart';
 import 'package:german_tutor_mobile/widgets/sign_in_button.dart';
@@ -181,8 +181,7 @@ class _Notebook implements NotebookSource {
   });
 
   @override
-  Future<WordPage> words({String? before, bool savedOnly = false}) async =>
-      const WordPage();
+  Future<WordPage> words({String? before}) async => const WordPage();
 
   @override
   Future<Practice> practice() async => const Practice();
@@ -509,6 +508,12 @@ Future<void> _fromMenu(WidgetTester tester, String title) async {
 
 Future<void> _openNotebook(WidgetTester tester) async {
   await _fromMenu(tester, 'Notizbuch');
+  await _frames(tester, 1500);
+}
+
+/// The notebook's ×: from its first page back to the tutor page.
+Future<void> _closeNotebook(WidgetTester tester) async {
+  await tester.tap(find.byIcon(Icons.close_rounded));
   await _frames(tester, 1500);
 }
 
@@ -949,8 +954,7 @@ void main() {
       expect(_notes('mia'), findsOneWidget);
       expect(await owners(tester), {'mia'});
 
-      await tester.tap(find.byTooltip('Zurück'));
-      await _frames(tester, 1500);
+      await _closeNotebook(tester);
       await tester.pump(const Duration(seconds: 2));
       run.reminders.pending = DateTime(2026, 12, 10, 8);
       run.phone.values['warmup.mia.on'] = 'off';
@@ -1161,8 +1165,7 @@ void main() {
     expect(run.stores.single.ownerId, 'mia');
 
     // Back to the tutor page, and sign out there.
-    await tester.tap(find.byTooltip('Zurück'));
-    await _frames(tester, 1500);
+    await _closeNotebook(tester);
     await tester.pump(const Duration(seconds: 2));
     await _signOut(tester);
     await _frames(tester, 2200); // held a second, then fades to sign-in
@@ -1182,46 +1185,79 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   });
 
-  testWidgets('the card after a conversation leads into the notebook, with '
-      'that conversation open; the tutor goes there in one motion', (
-    tester,
-  ) async {
-    final run = await _start(tester, signedIn: 'mia');
-    await _launch(tester);
-    run.talks.single.talked('talk-mia');
-    await _frames(tester, 1500);
-    expect(find.byType(RecapCard), findsOneWidget);
-    expect(find.text('Gespräch von mia.'), findsOneWidget);
+  group('the notebook', () {
+    testWidgets('from the menu, and back with its ×', (tester) async {
+      final run = await _start(tester, signedIn: 'mia');
+      await _launch(tester);
+      final tutor = find.byType(TutorCharacter);
+      final face = tester.state(tutor);
+      await tester.tap(find.byTooltip(HubButton.openLabel));
+      await _frames(tester, 1600);
+      final place = tester.getRect(tutor);
 
-    final tutor = find.byType(TutorCharacter);
-    final face = tester.state(tutor);
-    var was = tester.getRect(tutor);
-    final stage = was;
-    await tester.tap(find.text(TalkRecap.more));
-    for (var t = 0; t < 2500; t += 16) {
-      await tester.pump(const Duration(milliseconds: 16));
-      expect(tester.state(tutor), same(face));
-      final now = tester.getRect(tutor);
-      expect(now.width, lessThanOrEqualTo(was.width + 0.01)); // never back
-      expect((now.center - was.center).distance, lessThan(stage.width / 15));
-      was = now;
-    }
-    expect(was.width, lessThan(stage.width / 2)); // in his portrait
-    expect(find.byType(NotebookScreen), findsOneWidget);
-    expect(find.text(ConversationView.back), findsOneWidget);
-    expect(find.text('Gut, danke.'), findsOneWidget);
-    expect(run.stores, hasLength(1)); // the card read it there, too
+      /// The same face stays where it is, both ways.
+      Future<void> stays(int ms) async {
+        for (var t = 0; t < ms; t += 16) {
+          await tester.pump(const Duration(milliseconds: 16));
+          expect(tester.state(tutor), same(face));
+          expect(tester.getRect(tutor), place);
+        }
+      }
 
-    // Back: the notebook's own page; from the menu it opens there again.
-    await tester.tap(find.text(ConversationView.back));
-    await _frames(tester, 500);
-    expect(_notes('mia'), findsOneWidget);
-    await tester.tap(find.byTooltip('Zurück'));
-    await _frames(tester, 1500);
-    await _openNotebook(tester);
-    expect(find.text(ConversationView.back), findsNothing);
-    expect(_notes('mia'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 3));
+      await _fromMenu(tester, 'Notizbuch');
+      await stays(1500);
+      expect(find.byType(NotebookScreen), findsOneWidget);
+      expect(_notes('mia'), findsOneWidget);
+      expect(run.stores.single.ownerId, 'mia');
+
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await stays(1500);
+      expect(find.byType(NotebookScreen), findsNothing);
+      expect(find.byType(LiveTutorScreen), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('the card after a conversation leads to that conversation; '
+        'the tutor goes there in one motion; × one page at a time', (
+      tester,
+    ) async {
+      final run = await _start(tester, signedIn: 'mia');
+      await _launch(tester);
+      run.talks.single.talked('talk-mia');
+      await _frames(tester, 1500);
+
+      final tutor = find.byType(TutorCharacter);
+      final face = tester.state(tutor);
+      var was = tester.getRect(tutor);
+      final stage = was;
+      await tester.tap(find.text(TalkRecap.more));
+      for (var t = 0; t < 2500; t += 16) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(tester.state(tutor), same(face));
+        final now = tester.getRect(tutor);
+        expect(now.width, lessThanOrEqualTo(was.width + 0.01)); // never back
+        expect((now.center - was.center).distance, lessThan(stage.width / 15));
+        was = now;
+      }
+      expect(was.width, lessThan(stage.width / 2)); // in his portrait
+      expect(find.byType(TalkPage), findsOneWidget);
+      expect(find.text('Gut, danke.'), findsOneWidget);
+      expect(run.stores, hasLength(1)); // the card read it there, too
+
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await _frames(tester, 1500);
+      expect(find.byType(TalkPage), findsNothing);
+      expect(_notes('mia'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await _frames(tester, 1500);
+      expect(find.byType(LiveTutorScreen), findsOneWidget);
+
+      // From the menu it opens with its first page again.
+      await _openNotebook(tester);
+      expect(find.byType(TalkPage), findsNothing);
+      expect(_notes('mia'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+    });
   });
 
   testWidgets('"Noch einmal sagen" on that card: the sentences, with the same '
@@ -1311,8 +1347,7 @@ void main() {
     final run = await _start(tester, signedIn: 'mia');
     await _launch(tester);
     await _openNotebook(tester);
-    await tester.tap(find.byTooltip('Zurück'));
-    await _frames(tester, 1500);
+    await _closeNotebook(tester);
     await tester.pump(const Duration(seconds: 2));
     await run.appointmentAlerts.set(
       at: DateTime(2026, 12, 28, 10),

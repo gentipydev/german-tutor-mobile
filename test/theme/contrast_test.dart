@@ -61,31 +61,21 @@ void main() {
         // status line sits near the bottom of it.
         'onSurface / ambientWashTop': (s.onSurface, t.ambientWashTop),
         'onSurface / ambientWashBottom': (s.onSurface, t.ambientWashBottom),
-        // The notebook: article chips, "Wird besser", the "Neu" badge, and
-        // what an improving or mastered card says on its own colour.
+        // The article chips, and a correction's mark.
         'onArticleDer / articleDer': (t.onArticleDer, t.articleDer),
         'onArticleDie / articleDie': (t.onArticleDie, t.articleDie),
         'onArticleDas / articleDas': (t.onArticleDas, t.articleDas),
-        'onImprovingContainer / improvingContainer': (
-          t.onImprovingContainer,
-          t.improvingContainer,
-        ),
-        'onPrimaryContainer / primaryContainer (Neu)': (
-          s.onPrimaryContainer,
-          s.primaryContainer,
-        ),
         'onCorrectionContainer / correctionContainer (a mark)': (
           t.onCorrectionContainer,
           t.correctionContainer,
         ),
       };
 
-      // The notebook's chip edges and dots, on the page: 3:1.
+      // The chips' edges, on the page: 3:1.
       for (final (name, edge) in [
         ('articleDerEdge', t.articleDerEdge),
         ('articleDieEdge', t.articleDieEdge),
         ('articleDasEdge', t.articleDasEdge),
-        ('improving (dots)', t.improving),
       ]) {
         for (final (under, back) in [
           ('surface', s.surface),
@@ -97,12 +87,25 @@ void main() {
           });
         }
       }
-      test('improving dots on their own card >= 3.0', () {
-        expect(
-          contrast(t.improving, t.improvingContainer),
-          greaterThanOrEqualTo(3.0),
-        );
-      });
+      // The notebook (2026-12-26): an article is a word in its own colour,
+      // on a row's glass, from the top of the page to its end.
+      final glass = AnswerChip.colorsFor(selected: false, scheme: s).fill;
+      for (final article in const ['der', 'die', 'das']) {
+        for (final (under, wash) in [
+          ('its top', t.ambientWashTop),
+          ('its end', t.ambientWashBottom),
+        ]) {
+          test('"$article" on a row of the notebook, at $under >= 4.5', () {
+            expect(
+              contrast(
+                t.ofArticle(article).edge,
+                Color.alphaBlend(glass, wash),
+              ),
+              greaterThanOrEqualTo(4.5),
+            );
+          });
+        }
+      }
 
       textPairs.forEach((name, pair) {
         test('$name >= 4.5', () {

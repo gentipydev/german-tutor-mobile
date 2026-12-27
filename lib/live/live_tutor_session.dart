@@ -321,6 +321,9 @@ class LiveTutorSession extends ChangeNotifier {
   /// Whether the newest of these words are the learner's.
   bool learnerSaidLast = false;
 
+  /// How often the learner has taken the word in this call.
+  int learnerLines = 0;
+
   final _turns = CallTurns();
 
   /// Whose turn it is, for the page. Never the learner's once the backend is
@@ -448,6 +451,7 @@ class LiveTutorSession extends ChangeNotifier {
     timeLeft.value = 1;
     tutorCaption = studentCaption = '';
     learnerSaidLast = _heardSince = false;
+    learnerLines = 0;
     _newTutorTurn = _newStudentTurn = true;
     _turns.reset();
     _report.begins();
@@ -962,7 +966,10 @@ class LiveTutorSession extends ChangeNotifier {
       _newTutorTurn = false;
       _lastTutorText = now;
       tutorCaption = _withWords(tutorCaption, delta);
-      if (!_brokenOff.hasMatch(tutorCaption)) _heardSince = true;
+      if (!_brokenOff.hasMatch(tutorCaption)) {
+        _heardSince = true;
+        studentCaption = _withClosedQuote(studentCaption);
+      }
       learnerSaidLast = false;
       notifyListeners();
     });
@@ -1001,7 +1008,9 @@ class LiveTutorSession extends ChangeNotifier {
     if (anew && since > _talksOn) studentCaption = '';
     _newStudentTurn = _heardSince = false;
     _lastStudentText = now;
+    final first = studentCaption.isEmpty;
     studentCaption = _withWords(studentCaption, delta);
+    if (first && studentCaption.isNotEmpty) learnerLines++;
     if (_turns.learnerSaid()) learnerSaidLast = _newTutorTurn = true;
     notifyListeners();
     for (final sentence in _studentText.add(delta)) {
@@ -1041,6 +1050,16 @@ class LiveTutorSession extends ChangeNotifier {
 
   static final _spaces = RegExp(r'\s+');
   static final _noBeginning = RegExp(r'^[\s.,;:!?…]+');
+
+  /// OpenAI's words of a learner often end inside a quotation („süß): the
+  /// other mark never comes. It goes before the sentence's own sign.
+  static String _withClosedQuote(String caption) {
+    final open = _openQuote.firstMatch(caption);
+    if (open == null) return caption;
+    return '${caption.substring(0, open.start)}${open[1]}“${open[2]}';
+  }
+
+  static final _openQuote = RegExp(r'(„[^“”"]*[^“”".,!?…\s])([.,!?…\s]*)$');
 
   // ---- Learner mic ----------------------------------------------------
 

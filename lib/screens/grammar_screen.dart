@@ -16,6 +16,7 @@ import '../widgets/course/course_page.dart';
 import '../widgets/grammar/grammar_card_view.dart';
 import '../widgets/grammar/rules/example_line.dart';
 import '../widgets/grammar/rules/group_page.dart';
+import '../widgets/grammar/rules/page_layer.dart';
 import '../widgets/grammar/rules/rule_flight.dart';
 import '../widgets/grammar/rules/rule_rows.dart';
 import '../widgets/grammar/stage/rule_scene_view.dart' show ShowcaseController;
@@ -88,33 +89,6 @@ class GrammarScreen extends StatefulWidget {
   State<GrammarScreen> createState() => _GrammarScreenState();
 }
 
-/// A page over the page before it: a group's, a rule's.
-class _Layer {
-  _Layer(TickerProvider vsync)
-    : flight = AnimationController(
-        vsync: vsync,
-        duration: RuleFlight.opens,
-        reverseDuration: RuleFlight.closes,
-      );
-
-  /// How far it has come out of its row, in its own time.
-  final AnimationController flight;
-
-  /// The row; null: it doesn't move.
-  GlobalKey? from;
-
-  /// It has arrived; it is on its way back.
-  bool landed = true, closing = false;
-
-  bool get moving => !landed || closing;
-
-  void rest() {
-    from = null;
-    landed = true;
-    closing = false;
-  }
-}
-
 class _GrammarScreenState extends State<GrammarScreen>
     with TickerProviderStateMixin {
   /// The group whose page is open, and the rule.
@@ -150,7 +124,7 @@ class _GrammarScreenState extends State<GrammarScreen>
   /// The board of the cases has shown its idea in this visit.
   bool _boardShown = false;
 
-  late final _groupLayer = _Layer(this), _ruleLayer = _Layer(this);
+  late final _groupLayer = PageLayer(this), _ruleLayer = PageLayer(this);
   ShowcaseController? _showcase;
 
   /// The open rule's example is on its way into its stage, or back.
@@ -201,7 +175,7 @@ class _GrammarScreenState extends State<GrammarScreen>
       _exampleKeys[rule] ??= GlobalKey(debugLabel: 'example $rule');
 
   /// [layer] comes out of the row of [what]. (In a `setState`.)
-  void _grow(_Layer layer, Object what, {VoidCallback? landed}) {
+  void _grow(PageLayer layer, Object what, {VoidCallback? landed}) {
     layer.closing = false;
     if (context.reduceMotion) {
       layer.rest();
@@ -220,9 +194,9 @@ class _GrammarScreenState extends State<GrammarScreen>
   }
 
   /// [layer] goes back into its row; then it is [gone].
-  void _shrink(_Layer layer, VoidCallback gone) {
+  void _shrink(PageLayer layer, VoidCallback gone) {
     final from = layer.from;
-    if (from == null || context.reduceMotion || _rectOf(from) == null) {
+    if (from == null || context.reduceMotion || _area.rectOf(from) == null) {
       setState(() {
         gone();
         layer.rest();
@@ -318,22 +292,6 @@ class _GrammarScreenState extends State<GrammarScreen>
     return _cross();
   }
 
-  /// Where [key]'s box is, from this page's top left corner; null: it isn't
-  /// there.
-  Rect? _rectOf(GlobalKey? key) {
-    final box = key?.currentContext?.findRenderObject();
-    final area = _area.currentContext?.findRenderObject();
-    if (box is! RenderBox || area is! RenderBox) return null;
-    if (!box.attached || !box.hasSize || !area.attached) return null;
-    return box.localToGlobal(Offset.zero, ancestor: area) & box.size;
-  }
-
-  /// Where this page's top left corner is on the screen.
-  Offset _areaAt() => switch (_area.currentContext?.findRenderObject()) {
-    final RenderBox area when area.attached => area.localToGlobal(Offset.zero),
-    _ => Offset.zero,
-  };
-
   // ---- The page ----------------------------------------------------------------------
 
   /// The rules with where each stands now, and what was done of them.
@@ -384,7 +342,7 @@ class _GrammarScreenState extends State<GrammarScreen>
         fit: StackFit.expand,
         children: [
           if (!_alone)
-            _Behind(
+            PageBehind(
               key: const ValueKey('list'),
               open: group != null || card != null,
               covered:
@@ -393,7 +351,7 @@ class _GrammarScreenState extends State<GrammarScreen>
               child: _list(context),
             ),
           if (group != null)
-            _Behind(
+            PageBehind(
               key: const ValueKey('group'),
               open: card != null,
               covered: card != null && !_ruleLayer.moving,
@@ -401,8 +359,8 @@ class _GrammarScreenState extends State<GrammarScreen>
                 flight: _groupLayer.flight,
                 moving: _groupLayer.moving,
                 closing: _groupLayer.closing,
-                from: () => _rectOf(_groupLayer.from),
-                at: _areaAt,
+                from: () => _area.rectOf(_groupLayer.from),
+                at: () => _area.corner,
                 child: GroupPage(
                   key: ValueKey('group-${group.name}'),
                   rules: _groups[group] ?? const [],
@@ -424,12 +382,12 @@ class _GrammarScreenState extends State<GrammarScreen>
     flight: _ruleLayer.flight,
     moving: _ruleLayer.moving,
     closing: _ruleLayer.closing,
-    from: () => _rectOf(_ruleLayer.from),
-    at: _areaAt,
+    from: () => _area.rectOf(_ruleLayer.from),
+    at: () => _area.corner,
     front: _wordsFly && _ruleLayer.moving
         ? RuleFlightPainter(
             example: () => switch ((
-              _rectOf(_exampleOf(card.key)),
+              _area.rectOf(_exampleOf(card.key)),
               _exampleOf(card.key).currentWidget,
             )) {
               (final box?, final ExampleView view) => (
@@ -594,30 +552,4 @@ class _GrammarScreenState extends State<GrammarScreen>
           shows: !_boardShown && !_groupLayer.moving,
           onShown: () => _boardShown = true,
         );
-}
-
-/// A page with another one [open] over it: it takes no tap and isn't read, and
-/// once it is [covered] it isn't drawn either. It keeps its place.
-class _Behind extends StatelessWidget {
-  const _Behind({
-    super.key,
-    required this.open,
-    required this.covered,
-    required this.child,
-  });
-
-  final bool open, covered;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Offstage(
-    offstage: covered,
-    child: TickerMode(
-      enabled: !open,
-      child: IgnorePointer(
-        ignoring: open,
-        child: ExcludeSemantics(excluding: open, child: child),
-      ),
-    ),
-  );
 }

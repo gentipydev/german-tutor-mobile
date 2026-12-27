@@ -11,7 +11,7 @@ import 'package:german_tutor_mobile/notebook/notebook_models.dart';
 import 'package:german_tutor_mobile/tutors/tutor.dart';
 import 'package:german_tutor_mobile/tutors/tutor_texts.dart';
 import 'package:german_tutor_mobile/tutors/tutors.dart';
-import 'package:german_tutor_mobile/widgets/notebook/practice_section.dart';
+import 'package:german_tutor_mobile/widgets/notebook/notebook_parts.dart';
 import 'package:german_tutor_mobile/widgets/sprechzeit/recap_card.dart';
 import 'package:german_tutor_mobile/widgets/tutor_character.dart';
 import 'package:german_tutor_mobile/widgets/tutor_placement.dart';

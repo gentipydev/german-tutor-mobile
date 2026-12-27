@@ -17,14 +17,16 @@ abstract interface class NotebookCache {
 
   /// The words as the page had them: every page read so far, and the next
   /// page's cursor.
-  ({List<NotebookWord> items, String? next})? keptWords({
-    required bool savedOnly,
-  });
-
+  ({List<NotebookWord> items, String? next})? get keptWords;
   ({List<ConversationSummary> items, String? next})? get keptConversations;
 
   /// A transcript the learner opened before.
   ConversationDetail? keptConversation(String id);
+
+  /// The newest word (its id) when the vocabulary was last looked at; null: it
+  /// never was, on this phone.
+  int? get keptNewestWord;
+  Future<void> keepNewestWord(int id);
 }
 
 /// The notebook through the phone's database: every answer from the
@@ -47,9 +49,16 @@ class NotebookRepository implements NotebookSource, NotebookCache {
 
   static const overviewKey = 'notebook.overview';
   static const practiceKey = 'notebook.practice';
-  static String wordsKey(bool savedOnly) =>
-      'notebook.words.${savedOnly ? 'saved' : 'all'}';
-  static String wordsFirstKey(bool savedOnly) => '${wordsKey(savedOnly)}.first';
+  static const wordsKey = 'notebook.words.all';
+  static const wordsFirstKey = '$wordsKey.first';
+
+  /// The list "Gemerkt", until 2026-12-26: there is one vocabulary now, and
+  /// what a phone still keeps of the other goes.
+  static const _savedWords = [
+    'notebook.words.saved',
+    'notebook.words.saved.first',
+  ];
+  static const newestWordKey = 'notebook.words.newest';
   static const conversationsKey = 'notebook.conversations';
   static const conversationsFirstKey = 'notebook.conversations.first';
   static String conversationKey(String id) => 'notebook.conversation.$id';
@@ -62,6 +71,9 @@ class NotebookRepository implements NotebookSource, NotebookCache {
   Future<void> warm() async {
     try {
       await _data.claim(owner);
+      for (final key in _savedWords) {
+        if (_docs?.peek(key) != null) await _docs?.delete(key);
+      }
     } catch (_) {
       // No database: the notebook works from the backend, as before.
     }
@@ -74,23 +86,14 @@ class NotebookRepository implements NotebookSource, NotebookCache {
 
   /// GET [path] with the kept ETag; the answer kept as [key]. A 304 gives
   /// back what's kept.
-  Future<Json> _get(
-    String path,
-    String key, [
-    Map<String, String>? query,
-  ]) async {
+  Future<Json> _get(String path, String key) async {
     final docs = await _store();
     final kept = docs?.peek(key);
-    final answer = await _data.api.get(
-      path,
-      query: query,
-      etag: kept?.etag,
-      guard: _guard,
-    );
+    final answer = await _data.api.get(path, etag: kept?.etag, guard: _guard);
     if (answer.notModified) {
       if (kept != null) return kept.json;
       // Wiped in between: the whole answer again.
-      return _get(path, key, query);
+      return _get(path, key);
     }
     final json = answer.json!;
     await docs?.write(key, json, etag: answer.etag);
@@ -107,23 +110,18 @@ class NotebookRepository implements NotebookSource, NotebookCache {
       Practice.fromJson(await _get(NotebookApi.practicePath, practiceKey));
 
   @override
-  Future<WordPage> words({String? before, bool savedOnly = false}) async {
-    final query = NotebookApi.wordsQuery(before: before, savedOnly: savedOnly);
+  Future<WordPage> words({String? before}) async {
     if (before == null) {
-      final page = await _get(
-        NotebookApi.wordsPath,
-        wordsFirstKey(savedOnly),
-        query,
-      );
-      await _keepFirstPage(wordsKey(savedOnly), page);
+      final page = await _get(NotebookApi.wordsPath, wordsFirstKey);
+      await _keepFirstPage(wordsKey, page);
       return WordPage.fromJson(page);
     }
     final page = (await _data.api.get(
       NotebookApi.wordsPath,
-      query: query,
+      query: {'before': before},
       guard: _guard,
     )).json!;
-    await _keepNextPage(wordsKey(savedOnly), page);
+    await _keepNextPage(wordsKey, page);
     return WordPage.fromJson(page);
   }
 
@@ -221,12 +219,11 @@ class NotebookRepository implements NotebookSource, NotebookCache {
   Practice? get keptPractice => _kept(practiceKey, Practice.fromJson);
 
   @override
-  ({List<NotebookWord> items, String? next})? keptWords({
-    required bool savedOnly,
-  }) => _kept(wordsKey(savedOnly), (json) {
-    final page = WordPage.fromJson(json);
-    return (items: page.items, next: page.next);
-  });
+  ({List<NotebookWord> items, String? next})? get keptWords =>
+      _kept(wordsKey, (json) {
+        final page = WordPage.fromJson(json);
+        return (items: page.items, next: page.next);
+      });
 
   @override
   ({List<ConversationSummary> items, String? next})? get keptConversations =>
@@ -238,6 +235,14 @@ class NotebookRepository implements NotebookSource, NotebookCache {
   @override
   ConversationDetail? keptConversation(String id) =>
       _kept(conversationKey(id), ConversationDetail.fromJson);
+
+  @override
+  int? get keptNewestWord => _kept(newestWordKey, (json) => json['id'] as int);
+
+  @override
+  Future<void> keepNewestWord(int id) async {
+    await (await _store())?.write(newestWordKey, {'id': id});
+  }
 
   /// Its database and client are the app's: nothing of its own to close.
   @override

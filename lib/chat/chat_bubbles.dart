@@ -71,6 +71,7 @@ class LearnerBubble extends StatefulWidget {
     required this.tutor,
     this.marks = const [],
     this.help = false,
+    this.room = 10,
     this.foot,
   });
 
@@ -78,6 +79,10 @@ class LearnerBubble extends StatefulWidget {
   final List<CorrectionMark> marks;
   final Tutor tutor;
   final bool help;
+
+  /// Above and under how it is right: a finger needs more than the words, which
+  /// are 22 high.
+  final double room;
 
   /// Under it: that it wasn't sent, and what now.
   final Widget? foot;
@@ -150,7 +155,11 @@ class _LearnerBubbleState extends State<LearnerBubble> {
                 spacing: Space.xs,
                 children: [
                   for (final m in [...marks.inside, ...marks.under])
-                    _Better(mark: m, onTap: () => _toggle(m)),
+                    _Better(
+                      mark: m,
+                      room: widget.room,
+                      onTap: () => _toggle(m),
+                    ),
                 ],
               ),
             ),
@@ -174,9 +183,10 @@ class _LearnerBubbleState extends State<LearnerBubble> {
 
 /// How it is right, small under the message; a tap says why.
 class _Better extends StatelessWidget {
-  const _Better({required this.mark, required this.onTap});
+  const _Better({required this.mark, required this.room, required this.onTap});
 
   final CorrectionMark mark;
+  final double room;
   final VoidCallback onTap;
 
   @override
@@ -189,8 +199,7 @@ class _Better extends StatelessWidget {
       onTap: onTap,
       borderRadius: const BorderRadius.all(Radii.sm),
       child: Padding(
-        // (A finger needs more room than the words.)
-        padding: const EdgeInsets.symmetric(vertical: 10),
+        padding: EdgeInsets.symmetric(vertical: room),
         child: CorrectForm(mark.correct, small: true),
       ),
     ),

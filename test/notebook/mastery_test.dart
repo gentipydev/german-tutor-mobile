@@ -1,14 +1,11 @@
 // How far a pattern is from "Geschafft" (2026-12-21): at A0 to A2 it takes
-// correct uses on several days, and the card says what is still missing; a
+// correct uses on several days, and its row says what is still missing; a
 // pattern the backend sends without it (B1 and above, an older backend)
 // shows the conversations in a row, as before.
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/notebook/notebook_models.dart';
 import 'package:german_tutor_mobile/pieces/pieces.dart';
-import 'package:german_tutor_mobile/widgets/notebook/practice_section.dart';
-
-import '../topics/topic_harness.dart';
+import 'package:german_tutor_mobile/widgets/notebook/pages/practice_page.dart';
 
 PracticePattern read(Map<String, dynamic>? mastery, {int clean = 2}) =>
     PracticePattern.fromJson({
@@ -75,22 +72,18 @@ void main() {
     );
   });
 
-  testWidgets('the card shows a dot for each day, and what is left', (
-    tester,
-  ) async {
-    Future<void> card(PracticePattern pattern) => show(
-      tester,
-      Material(
-        child: PracticeCard(pattern: pattern, help: true, onOpened: (_, _) {}),
-      ),
-    );
-    await card(read(mastery(days: 2)));
-    expect(find.text('noch an einem Tag richtig benutzen'), findsOneWidget);
-    expect(find.text('Use it right on one more day'), findsOneWidget);
-    expect(find.textContaining('bis Geschafft'), findsNothing);
+  test('its row in the notebook says what is left, and its ring how far', () {
+    expect(PracticePage.leftOf(read(mastery(days: 2))), (
+      de: 'Noch an einem Tag richtig benutzen',
+      en: 'Use it right on one more day',
+    ));
+    // Both count, the days and the uses.
+    expect(read(mastery(days: 2)).share, closeTo((2 / 3 + 2 / 6) / 2, 0.001));
     // As before for a pattern without it.
-    await card(read(null));
-    expect(find.text('noch 1 Gespräch bis Geschafft'), findsOneWidget);
-    expect(find.text('1 more conversation to Mastered'), findsOneWidget);
+    expect(PracticePage.leftOf(read(null)), (
+      de: 'Noch 1 Gespräch bis geschafft',
+      en: '1 more conversation until mastered',
+    ));
+    expect(read(null).share, closeTo(2 / 3, 0.001));
   });
 }

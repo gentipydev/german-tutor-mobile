@@ -644,6 +644,14 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// The conversation's card has stopped waiting for its notes.
   bool _talkLate = false;
 
+  /// The free conversation that has just ended is being asked for: its card
+  /// may still come.
+  bool _talkAhead = false;
+
+  /// The next call as that card says it: agreed on in the conversation, or
+  /// [moved] by the phone since.
+  ({AgreedCall call, bool moved})? _next;
+
   /// The conversation's sentences to say again, once they can be heard.
   SayAgainRound? _round;
   int _recapCall = 0;
@@ -988,6 +996,18 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     final read = widget.onConversation;
     if (read == null) return;
     final call = ++_recapCall;
+    _talkAhead = true;
+    await _lookForTalk(read, id, call);
+    if (!mounted || call != _recapCall) return;
+    _talkAhead = false;
+    if (_talk == null) _sayMoved(); // no card came that would
+  }
+
+  Future<void> _lookForTalk(
+    Future<ConversationDetail?> Function(String id) read,
+    String id,
+    int call,
+  ) async {
     for (final (i, wait) in _talkWaits.indexed) {
       await Future<void>.delayed(Duration(milliseconds: wait));
       if (!mounted || call != _recapCall) return;
@@ -1057,7 +1077,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       _recapFor = null;
       _record = null;
       _talk = null;
-      _talkLate = false;
+      _talkLate = _talkAhead = false;
       _round = null;
     });
   }
@@ -1083,6 +1103,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
               talk: _talk!,
               tutor: _tutor,
               ending: recap.ending,
+              next: _nextLine,
               help: widget.help,
               late: _talkLate,
             ),
@@ -1387,6 +1408,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     if (calls == null) return;
     final at = event.at;
     if (at == null) {
+      _next = null;
       await calls.cancel();
       _sayCall(CallWords.cancelled, CallWords.cancelledEn);
       return;
@@ -1430,6 +1452,11 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// phone may not notify.
   void _sayAgreed(DateTime at, {required bool set, DateTime? known}) {
     if (!mounted) return;
+    setState(() {
+      _next = set
+          ? (call: AgreedCall(at: at, tutor: _tutor.name), moved: false)
+          : null;
+    });
     if (!set) {
       _sayCall(
         MinutesWords.remindOff,
@@ -1451,6 +1478,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     String? titleEn, {
     String? message,
     String? messageEn,
+    Duration stays = const Duration(seconds: 4),
   }) {
     if (!mounted) return;
     final under = [
@@ -1463,25 +1491,54 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       context,
       title: title,
       message: under.isEmpty ? null : under,
+      whole: true,
+      duration: stays,
     );
     setState(() {});
   }
 
+  /// What the card says of the next call: when it is, and that it has moved.
+  (String, String)? get _nextLine {
+    final now = DateTime.now();
+    if (widget.calls?.pending(now) == null) return null;
+    return switch (_next) {
+      (:final call, moved: true) => (
+        CallWords.movedTo(call.tutor, call.at, now),
+        CallWords.movedToEn(call.tutor, call.at, now),
+      ),
+      (:final call, moved: false) => (
+        CallWords.agreed(call.tutor, call.at, now),
+        CallWords.agreedEn(call.tutor, call.at, now),
+      ),
+      null => null,
+    };
+  }
+
   /// The minutes are used up before the agreed call: it moves to when they
-  /// are back.
+  /// are back. The card of the conversation that has just ended says so;
+  /// without one, a message.
   Future<void> _syncCall() async {
     final calls = widget.calls;
     final minutes = _minutes;
     if (calls == null || minutes == null || !_inviting) return;
     final now = DateTime.now();
     final moved = await calls.fit(minutes, now, help: widget.help);
-    if (moved == null) return;
-    _sayCall(
-      CallWords.moved,
-      null,
-      message: CallWords.movedTo(moved.tutor, moved.at, now),
-      messageEn: CallWords.movedToEn(moved.tutor, moved.at, now),
-    );
+    if (moved == null || !mounted) return;
+    setState(() => _next = (call: moved, moved: true));
+    if (!_talkAhead && _talk == null) _sayMoved();
+  }
+
+  void _sayMoved() {
+    if (_next case (:final call, moved: true)) {
+      final now = DateTime.now();
+      _sayCall(
+        CallWords.moved,
+        null,
+        message: CallWords.movedTo(call.tutor, call.at, now),
+        messageEn: CallWords.movedToEn(call.tutor, call.at, now),
+        stays: const Duration(seconds: 9),
+      );
+    }
   }
 
   /// The agreed call's notification was tapped: the page clears itself (a
@@ -2043,6 +2100,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     }
     _freeNext = false;
     _endLine = null;
+    _next = null;
     if (_recapFor != null) _closeRecap();
     _asked = _session.request;
     unawaited(_readSheet(_asked ?? const CallRequest()));
@@ -2101,9 +2159,17 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       _session.status == LiveStatus.live &&
       (_help.offered || (_plan?.sheet.isNotEmpty ?? false));
 
+  /// The conversation is under way: nobody needs a first sentence any more.
+  /// (Looked at as the sheet opens: no tile goes while it is read.)
+  bool _underWay = false;
+  static const _linesUnderWay = 2;
+
   void _openSheet() {
     if (!_sheetOffered || _sheet) return;
-    setState(() => _sheet = true);
+    setState(() {
+      _sheet = true;
+      _underWay = _session.learnerLines >= _linesUnderWay;
+    });
     // (Whoever is stuck has no time for a second tap.)
     _help.ask();
   }
@@ -2818,7 +2884,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
           if (_sheet && _sheetOffered)
             Positioned.fill(
               child: CheatSheet(
-                plan: _plan ?? _noPlan,
+                plan: (_underWay ? _plan?.underWay : _plan) ?? _noPlan,
                 live: _help.offered ? _help : null,
                 tutor: _tutor.name,
                 top: _faceEnd(),

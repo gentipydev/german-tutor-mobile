@@ -9,8 +9,9 @@ import 'demo_notebook.dart';
 import 'notebook_api.dart';
 import 'notebook_models.dart';
 
-/// The notebook's four parts (NOTEBOOK_HANDOFF.md §1.2).
-enum NotebookSection { overview, words, practice, conversations }
+/// What the page shows of a part of the notebook: one of these at a time,
+/// never "can't be loaded" and "nothing here yet" together.
+enum PartState { loading, failed, empty, there }
 
 /// One part of the notebook as the screen sees it: what was loaded (kept
 /// while it refreshes, and when a refresh fails), whether a load is under
@@ -20,10 +21,22 @@ class NotebookPart<T> {
   bool _loading = false;
   ApiException? _error;
 
+  /// The backend has answered in this run: [data] isn't only the phone's copy.
+  bool _answered = false;
+
   T? get data => _data;
   bool get loading => _loading;
   ApiException? get error => _error;
   bool get loaded => _data != null;
+
+  /// [isEmpty]: there is nothing in it to show. That is only "empty" once the
+  /// backend has said so: an empty copy on the phone may be from before the
+  /// first word came.
+  PartState state(bool Function(T data) isEmpty) {
+    if (_data case final data? when !isEmpty(data)) return PartState.there;
+    if (_error != null) return _loading ? PartState.loading : PartState.failed;
+    return _data != null && _answered ? PartState.empty : PartState.loading;
+  }
 }
 
 /// What the notebook shows, for one signed-in learner ([ownerId]), kept for
@@ -73,11 +86,6 @@ class NotebookStore extends ChangeNotifier {
   final String ownerId;
   final Duration pollEvery, pollFor;
 
-  NotebookSection _section = NotebookSection.overview;
-
-  /// The part showing; remembered for the app run.
-  NotebookSection get section => _section;
-
   final overview = NotebookPart<NotebookOverview>();
   final practice = NotebookPart<Practice>();
   final words = NotebookPart<List<NotebookWord>>();
@@ -85,7 +93,7 @@ class NotebookStore extends ChangeNotifier {
   final _details = <String, NotebookPart<ConversationDetail>>{};
 
   String? _wordsNext, _conversationsNext;
-  bool _savedOnly = false, _moreWords = false, _moreConversations = false;
+  bool _moreWords = false, _moreConversations = false;
   String? _openDetail;
 
   bool _shown = false,
@@ -99,12 +107,32 @@ class NotebookStore extends ChangeNotifier {
   /// Nico's proud moment for a mastered pattern plays once per app run.
   bool celebrated = false;
 
-  /// Only the words the learner asked Nico to keep.
-  bool get savedOnly => _savedOnly;
+  /// The newest word (its id) when the vocabulary was last looked at.
+  int? _newestWord;
+
+  /// Whether [word] has come since the vocabulary was last looked at. (Before
+  /// the first look on this phone: whether the last conversation brought it.)
+  bool isFresh(NotebookWord word) => switch (_newestWord) {
+    final newest? => word.id > newest,
+    null => word.isNew,
+  };
+
+  /// The vocabulary has shown its words: from now on none of them is fresh.
+  void wordsSeen() {
+    final newest = words.data?.fold(
+      _newestWord ?? 0,
+      (newest, word) => word.id > newest ? word.id : newest,
+    );
+    if (newest == null || newest == _newestWord) return;
+    _newestWord = newest;
+    if (_source case final NotebookCache cache) {
+      // (What isn't kept only comes in once more.)
+      unawaited(cache.keepNewestWord(newest).catchError((Object _) {}));
+    }
+  }
+
   bool get moreWords => _wordsNext != null;
-  bool get loadingMoreWords => _moreWords;
   bool get moreConversations => _conversationsNext != null;
-  bool get loadingMoreConversations => _moreConversations;
 
   /// A review finished while the notebook was showing.
   Stream<void> get reviewDone => _reviewDone.stream;
@@ -112,8 +140,17 @@ class NotebookStore extends ChangeNotifier {
   NotebookPart<ConversationDetail> detail(String id) =>
       _details.putIfAbsent(id, NotebookPart<ConversationDetail>.new);
 
-  /// The notebook is on screen: what it shows refreshes (at once if it was
-  /// loaded before, behind what's there).
+  /// What is known of a conversation before it is opened; null: nothing yet.
+  TalkHead? headOf(String id) =>
+      _details[id]?.data ??
+      switch (overview.data?.latest) {
+        final latest? when latest.id == id => latest,
+        _ => conversations.data?.where((talk) => talk.id == id).firstOrNull,
+      };
+
+  /// The notebook is on screen: what it shows refreshes, all four parts, as its
+  /// first page shows something of each (at once if it was loaded before,
+  /// behind what's there).
   void show() {
     _shown = true;
     _polls = 0;
@@ -137,6 +174,7 @@ class NotebookStore extends ChangeNotifier {
       _ => null,
     };
     if (cache == null || _disposed) return;
+    _newestWord ??= cache.keptNewestWord;
     var changed = false;
     if (cache.keptOverview case final kept? when !overview.loaded) {
       overview._data = kept;
@@ -146,8 +184,7 @@ class NotebookStore extends ChangeNotifier {
       practice._data = kept;
       changed = true;
     }
-    if (cache.keptWords(savedOnly: _savedOnly) case final kept?
-        when !words.loaded) {
+    if (cache.keptWords case final kept? when !words.loaded) {
       words._data = kept.items;
       _wordsNext = kept.next;
       changed = true;
@@ -179,42 +216,28 @@ class NotebookStore extends ChangeNotifier {
     }
   }
 
-  /// Reloads the overview and the part showing, at the same time.
-  Future<void> refresh() async {
-    await Future.wait([_loadOverview(), _load(_section)]);
-  }
+  /// Reloads the four parts, at the same time.
+  Future<void> refresh() => Future.wait([
+    _loadOverview(),
+    _loadWords(),
+    _loadPractice(),
+    _loadConversations(),
+  ]);
 
   /// "Nochmal versuchen".
   Future<void> retry() => refresh();
 
-  void select(NotebookSection section) {
-    if (_section == section) return;
-    _section = section;
-    _notify();
-    final part = _partOf(section);
-    if (part != null && !part.loaded && !part.loading) {
-      unawaited(_load(section));
-    }
-  }
-
-  Future<void> setSavedOnly(bool on) async {
-    if (_savedOnly == on) return;
-    _savedOnly = on;
-    words._data = null;
-    words._error = null;
-    _wordsNext = null;
-    _fromCache();
-    _notify();
-    await _loadWords();
-  }
-
+  /// The next page of the words, as the end of the list comes near. After one
+  /// that failed not again by itself, only once [retry] has got through: the
+  /// list would ask without end.
   Future<void> loadMoreWords() async {
     final next = _wordsNext;
     if (next == null || _moreWords || words.loading) return;
+    if (words.error != null) return;
     _moreWords = true;
     _notify();
     try {
-      final page = await _source.words(before: next, savedOnly: _savedOnly);
+      final page = await _source.words(before: next);
       if (_disposed) return;
       final have = {for (final w in words.data ?? const <NotebookWord>[]) w.id};
       words._data = [
@@ -234,6 +257,7 @@ class NotebookStore extends ChangeNotifier {
   Future<void> loadMoreConversations() async {
     final next = _conversationsNext;
     if (next == null || _moreConversations || conversations.loading) return;
+    if (conversations.error != null) return;
     _moreConversations = true;
     _notify();
     try {
@@ -294,20 +318,6 @@ class NotebookStore extends ChangeNotifier {
 
   // ---- Loading ----------------------------------------------------------------
 
-  NotebookPart<Object>? _partOf(NotebookSection section) => switch (section) {
-    NotebookSection.overview => null,
-    NotebookSection.words => words,
-    NotebookSection.practice => practice,
-    NotebookSection.conversations => conversations,
-  };
-
-  Future<void> _load(NotebookSection section) => switch (section) {
-    NotebookSection.overview => Future.value(),
-    NotebookSection.words => _loadWords(),
-    NotebookSection.practice => _run(practice, _source.practice),
-    NotebookSection.conversations => _loadConversations(),
-  };
-
   Future<void> _loadOverview() async {
     _poll?.cancel();
     final ok = await _run(overview, _source.overview);
@@ -318,10 +328,12 @@ class NotebookStore extends ChangeNotifier {
     _schedulePoll();
   }
 
+  Future<void> _loadPractice() => _run(practice, _source.practice);
+
   /// The first page, merged into what's loaded: newer words come first and
   /// pages already read stay.
   Future<void> _loadWords() => _run(words, () async {
-    final page = await _source.words(savedOnly: _savedOnly);
+    final page = await _source.words();
     final have = words.data;
     if (have == null) {
       _wordsNext = page.next;
@@ -351,8 +363,7 @@ class NotebookStore extends ChangeNotifier {
     );
     unawaited(
       Future.wait([
-        if (practice.loaded || practice.error != null)
-          _run(practice, _source.practice),
+        if (practice.loaded || practice.error != null) _loadPractice(),
         if (words.loaded) _loadWords(),
         if (conversations.loaded) _loadConversations(),
         if (_openDetail case final id?) openConversation(id, reload: true),
@@ -387,8 +398,10 @@ class NotebookStore extends ChangeNotifier {
     try {
       final data = await fetch();
       if (_disposed) return false;
-      part._data = data;
-      part._error = null;
+      part
+        .._data = data
+        .._error = null
+        .._answered = true;
       return true;
     } on ApiException catch (e) {
       if (!_disposed) part._error = e;
