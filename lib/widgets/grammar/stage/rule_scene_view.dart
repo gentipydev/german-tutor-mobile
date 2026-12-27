@@ -53,7 +53,7 @@ class ShowcaseController extends ChangeNotifier {
   ShowcaseWords? wordsAt(Set<int> places) => _view?._wordsAt(places);
 
   /// Another hand brings the words at [places] to the sentence, or takes them
-  /// away (a tile's words fly in): until [setDown] the sentence leaves them
+  /// away (a row's example flies in): until [setDown] the sentence leaves them
   /// out.
   void carry(Set<int> places) => _view?._carry(places);
   void setDown() => _view?._carry(const {});

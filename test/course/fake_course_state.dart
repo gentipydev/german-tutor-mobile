@@ -110,6 +110,10 @@ class FakeCourseState extends ChangeNotifier implements CourseStateRepository {
   RulePractice practiceOf(String pattern) => memoryOf(pattern).practice;
 
   @override
+  DateTime? lastPractised(String pattern) =>
+      CourseStateRepository.lastIn(cards, pattern);
+
+  @override
   void practisedRule(String pattern, {required bool right}) =>
       keepCards(_rule(pattern, right: right));
 

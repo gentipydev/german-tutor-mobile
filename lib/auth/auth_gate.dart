@@ -1456,6 +1456,7 @@ class _AuthGateState extends State<AuthGate> {
         level: _level,
         learner: state,
         openAt: pattern,
+        clock: widget.hooks.clock,
         fromCard: fromCard,
         onClose: close,
       ),

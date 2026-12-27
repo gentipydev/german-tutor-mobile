@@ -90,6 +90,18 @@ class FakeGrammarLearner implements GrammarLearner {
   RulePractice practiceOf(String pattern) =>
       practice[pattern] ?? RulePractice.none;
 
+  /// When they last practised a rule, where a test says so; else the day of
+  /// its last right answer, or of its last round.
+  final last = <String, DateTime>{};
+
+  @override
+  DateTime? lastPractised(String pattern) =>
+      last[pattern] ??
+      switch (practiceOf(pattern).day) {
+        final day? => DateTime.parse(day),
+        null => marksOf(pattern).finishedAt,
+      };
+
   @override
   void practisedRule(String pattern, {required bool right}) {
     rules.add((pattern, right));

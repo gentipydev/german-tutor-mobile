@@ -1,15 +1,12 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 
 import '../grammar/grammar.dart';
 import '../grammar/grammar_learner.dart';
-import '../grammar/next_rule.dart';
-import '../grammar/path.dart';
 import '../grammar/rule_groups.dart';
+import '../grammar/rule_history.dart';
 import '../grammar/rule_practice.dart';
 import '../learner/learner_profile.dart';
 import '../theme/app_tokens.dart';
@@ -17,37 +14,36 @@ import '../theme/theme_context.dart';
 import '../topics/topic_models.dart';
 import '../widgets/course/course_page.dart';
 import '../widgets/grammar/grammar_card_view.dart';
-import '../widgets/grammar/rules/cases_view.dart';
-import '../widgets/grammar/rules/glimpse_line.dart';
-import '../widgets/grammar/rules/next_rule_card.dart';
+import '../widgets/grammar/rules/example_line.dart';
+import '../widgets/grammar/rules/group_page.dart';
 import '../widgets/grammar/rules/rule_flight.dart';
-import '../widgets/grammar/rules/rule_group_card.dart';
-import '../widgets/grammar/rules/rule_tile.dart';
-import '../widgets/grammar/rules/rules_layout.dart';
+import '../widgets/grammar/rules/rule_rows.dart';
 import '../widgets/grammar/stage/rule_scene_view.dart' show ShowcaseController;
+import '../widgets/grammar/stage/stage_painter.dart' show StageColors;
 import '../widgets/notebook/notebook_parts.dart';
-import '../widgets/spoken_language.dart';
 import '../widgets/topics/step_cues.dart';
 import '../widgets/topics/topic_parts.dart';
 
-/// Grammatik, the page of the rules (the course, phase 4; since 2026-12-24 the
-/// grammar itself is on it): the rules of the learner's level, each by its
-/// smallest example ([RuleGlimpse]).
+/// Grammatik, the page of the rules (the course, phase 4; in groups since
+/// 2026-12-24): a quiet list of the **six groups** ([RuleGroup]), each with its
+/// name, what is inside, what the learner has done of it, and a fine ring of
+/// how far its rules are ([GroupRow]).
 ///
-/// From top to bottom:
-/// - the **next rule** on a card of its own, playing its scene ([NextRule];
-///   once every rule is done, the one that goes worst). "Üben" starts a round
-///   at once;
-/// - a quiet line for what **came up in the learner's own conversations**;
-/// - **six groups** ([RuleGroup]). Closed, a group shows the words of all its
-///   rules; open, a tile for each ([RuleGroupCard]). Only one is open. With
-///   six rules or fewer on the page (A0) there are no groups, only tiles.
+/// - **A group opens as a page of its own** ([GroupPage]): its rules, each with
+///   its example and what it says ([RuleRow]).
+/// - **A rule opens from there.** With six rules or fewer (A0) there are no
+///   groups, and the list has the rules themselves.
+/// - **Whether they have been there** stands on every row ([RuleHistory]): how
+///   many exercises, and when last. **"Kam in deinen Gesprächen vor"** stands on
+///   what came up in the learner's own conversations. Which rule comes next is
+///   Heute's to say, not this page's (the user's word, 2026-12-25).
 ///
-/// **A tile becomes its rule:** the tile grows to the page, its words fly to
-/// their places in the sentence of the rule's stage, and the rest of the
-/// sentence comes in around them ([RuleFlight]). Closing runs it backwards,
-/// and the learner is where they were. With reduce motion each is there at
-/// once.
+/// **A row becomes its page:** it grows to the screen ([GrownPage]); a rule's
+/// example flies into the sentence of its stage meanwhile
+/// ([RuleFlightPainter]). × and back go one page back, the same way, and the
+/// learner is where they were: from a rule to its group (× also out of a
+/// round), from a group to the list, and only from the list out of Grammatik.
+/// With reduce motion each is there at once.
 ///
 /// It stays the learner's own level alone ([GrammarSet.listFor]); nothing is
 /// locked. Opened at a card ([openAt]: from the notebook's Üben, a review
@@ -61,6 +57,7 @@ class GrammarScreen extends StatefulWidget {
     this.learner,
     this.openAt,
     this.fromCard = false,
+    this.clock,
   });
 
   final GrammarSet cards;
@@ -74,42 +71,54 @@ class GrammarScreen extends StatefulWidget {
   /// It comes out of the menu's card (its cover dissolves).
   final bool fromCard;
 
+  /// The time, for "gestern"; the device's when null.
+  final DateTime Function()? clock;
+
   static const heading = 'Grammatik';
   static const headingEn = 'Grammar';
-
-  /// On the next rule of the path (A0 to A2).
-  static const nextUp = NextRuleCard.upNext;
-  static const nextUpEn = NextRuleCard.upNextEn;
-
-  /// Before the rules that came up in the learner's own conversations.
-  static const cameUp = 'Kam in deinen Gesprächen vor';
-  static const cameUpEn = 'Came up in your conversations';
 
   /// With so many rules or fewer there are no groups.
   static const ungrouped = 6;
 
-  /// Left and right of everything.
-  static const side = 20.0;
+  /// On so many rows at most stands that something came up in the learner's
+  /// conversations.
+  static const cameUpAtMost = 2;
 
   @override
   State<GrammarScreen> createState() => _GrammarScreenState();
 }
 
-/// Where an open rule came out of: its tile, the next rule's card, a title.
-class _Origin {
-  const _Origin(this.anchor, {required this.radius, this.rule});
+/// A page over the page before it: a group's, a rule's.
+class _Layer {
+  _Layer(TickerProvider vsync)
+    : flight = AnimationController(
+        vsync: vsync,
+        duration: RuleFlight.opens,
+        reverseDuration: RuleFlight.closes,
+      );
 
-  final GlobalKey anchor;
+  /// How far it has come out of its row, in its own time.
+  final AnimationController flight;
 
-  /// Its corners.
-  final double radius;
+  /// The row; null: it doesn't move.
+  GlobalKey? from;
 
-  /// Its tile's rule, whose words fly into the sentence; null: nothing flies.
-  final RuleEntry? rule;
+  /// It has arrived; it is on its way back.
+  bool landed = true, closing = false;
+
+  bool get moving => !landed || closing;
+
+  void rest() {
+    from = null;
+    landed = true;
+    closing = false;
+  }
 }
 
 class _GrammarScreenState extends State<GrammarScreen>
     with TickerProviderStateMixin {
+  /// The group whose page is open, and the rule.
+  RuleGroup? _group;
   String? _open;
 
   /// Opened at a card: there is no page of the rules behind it.
@@ -121,55 +130,34 @@ class _GrammarScreenState extends State<GrammarScreen>
 
   late final TopicLevel _level = TopicLevel.ofLearner(widget.level);
   late final _cards = widget.cards.listFor(_level);
+  late final _grouped = _cards.length > GrammarScreen.ungrouped;
 
-  /// Each rule's words; null: its scene has none.
-  late final _glimpses = {
-    for (final card in _cards) card.key: RuleGlimpse.of(card.key, card.scene),
+  /// Each rule's example; null: it has no scene.
+  late final _examples = {
+    for (final card in _cards) card.key: RuleExample.of(card.key, card.scene),
   };
   late final _in = AnimationController(vsync: this, duration: RiseIn.total(8));
 
-  /// The rules as the page shows them, all and by their groups: made anew
-  /// only when one has come further.
-  List<RuleStanding> _standings = const [];
+  /// The rules as the pages show them, all and by their groups: made anew only
+  /// when something was done.
+  List<(RuleStanding, RuleHistory)> _done = const [];
   var _entries = <RuleEntry>[];
   var _groups = <RuleGroup, List<RuleEntry>>{};
-  RuleGroup? _openGroup;
+
+  /// The rules that came up in the learner's own conversations.
+  List<String> _own = const [];
 
   /// The board of the cases has shown its idea in this visit.
   bool _boardShown = false;
-  TilesLayout? _tiles;
-  Object? _tilesFor;
 
-  // ---- A tile becomes its rule ----
-
-  /// How far the open rule's page has come out of where it came from, in its
-  /// own time.
-  late final _flight = AnimationController(
-    vsync: this,
-    duration: RuleFlight.opens,
-    reverseDuration: RuleFlight.closes,
-  );
-  _Origin? _origin;
+  late final _groupLayer = _Layer(this), _ruleLayer = _Layer(this);
   ShowcaseController? _showcase;
 
-  /// The open rule begins with a round; the state its stage opens at.
-  bool _round = false;
-  int _openAt = 0;
+  /// The open rule's example is on its way into its stage, or back.
+  bool _wordsFly = false;
 
-  /// The list goes to where a group that has opened is in sight. (By its own
-  /// clock: while a scroll view moves by itself, what is in it takes no tap.)
-  late final _reveals = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 360),
-  )..addListener(_revealed);
-  double _revealFrom = 0, _revealTo = 0;
-
-  /// The page has arrived; it is on its way back; and its words fly back too.
-  bool _landed = true, _closing = false, _wordsFly = false;
-
-  final _area = GlobalKey(), _sheet = GlobalKey(), _nextCard = GlobalKey();
-  final _anchors = <String, GlobalKey>{};
-  final _groupKeys = {for (final g in RuleGroup.values) g: GlobalKey()};
+  final _area = GlobalKey();
+  final _rows = <Object, GlobalKey>{}, _exampleKeys = <String, GlobalKey>{};
 
   bool get _help =>
       widget.level == CefrLevel.a0 || widget.level == CefrLevel.a1;
@@ -180,7 +168,6 @@ class _GrammarScreenState extends State<GrammarScreen>
     if (widget.cards.has(widget.openAt)) {
       _open = widget.openAt;
       _alone = true;
-      _flight.value = 1;
     }
   }
 
@@ -198,127 +185,143 @@ class _GrammarScreenState extends State<GrammarScreen>
   @override
   void dispose() {
     _in.dispose();
-    _reveals.dispose();
-    _flight.dispose();
+    _groupLayer.flight.dispose();
+    _ruleLayer.flight.dispose();
     _scroll.dispose();
     _showcase?.dispose();
     super.dispose();
   }
 
-  // ---- Opening and closing a rule ---------------------------------------------------
+  // ---- A row becomes its page, and the page its row ----------------------------------
 
-  GlobalKey _anchorOf(String key) =>
-      _anchors[key] ??= GlobalKey(debugLabel: 'tile $key');
+  /// The key of the row of a group or (its key) a rule.
+  GlobalKey _rowOf(Object what) =>
+      _rows[what] ??= GlobalKey(debugLabel: 'row $what');
+  GlobalKey _exampleOf(String rule) =>
+      _exampleKeys[rule] ??= GlobalKey(debugLabel: 'example $rule');
 
-  void _openTile(RuleEntry rule, RuleTileLayout tile) => _show(
-    rule.card.key,
-    from: _Origin(
-      _anchorOf(rule.card.key),
-      radius: RuleTileLayout.radius,
-      rule: rule,
-    ),
-  );
+  /// [layer] comes out of the row of [what]. (In a `setState`.)
+  void _grow(_Layer layer, Object what, {VoidCallback? landed}) {
+    layer.closing = false;
+    if (context.reduceMotion) {
+      layer.rest();
+      return;
+    }
+    layer
+      ..from = _rowOf(what)
+      ..landed = false;
+    unawaited(
+      layer.flight.forward(from: 0).then((_) {
+        if (!mounted || layer.closing) return;
+        landed?.call();
+        setState(() => layer.landed = true);
+      }),
+    );
+  }
 
-  /// The rule [key] opens, out of [from]; [round]: in a round at once.
-  void _show(String key, {_Origin? from, bool round = false}) {
-    if (_open != null) return;
-    final flies = from != null && !context.reduceMotion;
+  /// [layer] goes back into its row; then it is [gone].
+  void _shrink(_Layer layer, VoidCallback gone) {
+    final from = layer.from;
+    if (from == null || context.reduceMotion || _rectOf(from) == null) {
+      setState(() {
+        gone();
+        layer.rest();
+      });
+      return;
+    }
+    setState(() => layer.closing = true);
+    unawaited(
+      layer.flight.reverse().then((_) {
+        if (!mounted || !layer.closing) return;
+        setState(() {
+          gone();
+          layer.rest();
+        });
+      }),
+    );
+  }
+
+  void _openGroup(RuleGroup group) {
+    if (_group != null || _open != null) return;
+    setState(() {
+      _group = group;
+      _grow(_groupLayer, group);
+    });
+  }
+
+  void _closeGroup() {
+    if (_group == null || _groupLayer.closing) return;
+    _shrink(_groupLayer, () => _group = null);
+  }
+
+  void _openRule(RuleEntry rule) {
+    if (_open != null || _groupLayer.closing) return;
+    final key = rule.card.key, example = rule.example;
     _showcase?.dispose();
     _showcase = ShowcaseController();
     setState(() {
       _open = key;
       _visit++;
       _entered = false;
-      _origin = flies ? from : null;
-      _round = round;
-      _openAt = from?.rule?.glimpse?.state ?? 0;
-      _closing = false;
-      _landed = !flies;
-      _wordsFly = flies && from.rule?.glimpse != null && !round;
+      _grow(_ruleLayer, key, landed: _showcase!.setDown);
+      _wordsFly = _ruleLayer.moving && example != null;
     });
-    if (!flies) {
-      _flight.value = 1;
-      return;
-    }
     // (The sentence leaves the words out that are brought to it; it is there
     // after this frame.)
     if (_wordsFly) {
-      final places = from.rule!.glimpse!.places;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !_landed && _open == key) _showcase?.carry(places);
+        if (mounted && _ruleLayer.moving && _open == key) {
+          _showcase?.carry(example!.places);
+        }
       });
     }
-    unawaited(
-      _flight.forward(from: 0).then((_) {
-        if (!mounted || _closing || _open != key) return;
-        _showcase?.setDown();
-        setState(() => _landed = true);
-      }),
-    );
   }
 
-  /// The card closes: back to the page of the rules, or (opened alone) the
-  /// page leaves.
-  void _leaveCard() {
-    if (_alone) {
-      widget.onClose();
-    } else {
-      _close();
-    }
-  }
-
-  /// The open rule goes back into where it came out of.
-  void _close() {
-    final origin = _origin;
-    if (_open == null || _closing) return;
+  /// The open rule goes back into its row.
+  void _closeRule() {
+    if (_open == null || _ruleLayer.closing) return;
     _showcase?.leave();
-    if (origin == null ||
-        context.reduceMotion ||
-        _rectOf(origin.anchor) == null) {
-      _flight.value = 0;
-      setState(_shut);
-      return;
-    }
     // Its words fly back if the sentence still shows them.
-    final glimpse = origin.rule?.glimpse;
-    final back =
-        glimpse != null &&
-        !_round &&
-        _showcase?.state == glimpse.state &&
-        _showcase?.wordsAt(glimpse.places) != null;
-    if (back) _showcase?.carry(glimpse.places);
-    setState(() {
-      _closing = true;
-      _wordsFly = back;
+    final example = _examples[_open];
+    _wordsFly =
+        example != null &&
+        _showcase?.state == example.state &&
+        _showcase?.wordsAt(example.places) != null;
+    if (_wordsFly && _ruleLayer.from != null) {
+      _showcase?.carry(example!.places);
+    }
+    _shrink(_ruleLayer, () {
+      _open = null;
+      _wordsFly = false;
     });
-    unawaited(
-      _flight.reverse().then((_) {
-        if (mounted && _closing) setState(_shut);
-      }),
-    );
   }
 
-  void _shut() {
-    _open = null;
-    _origin = null;
-    _closing = false;
-    _landed = true;
-    _wordsFly = false;
-  }
+  /// The card is done: back to where it was opened, or (opened alone) the page
+  /// leaves.
+  void _leaveCard() => _alone ? widget.onClose() : _closeRule();
 
-  bool _back() {
-    if (_open == null) return false;
-    if (_closing) return true;
-    if (_inner.pop()) return true;
-    if (_alone) return false;
-    _close();
+  /// One page back; false: this is the first.
+  bool _cross() {
+    if (_open != null) {
+      if (_alone) return false;
+      _closeRule();
+      return true;
+    }
+    if (_group == null) return false;
+    _closeGroup();
     return true;
   }
 
-  /// Where [anchor]'s box is, from this page's top left corner; null: it
-  /// isn't there.
-  Rect? _rectOf(GlobalKey anchor) {
-    final box = anchor.currentContext?.findRenderObject();
+  /// The same, but out of a round it leads to the rule first.
+  bool _back() {
+    if (_open != null && !_ruleLayer.closing && _inner.pop()) return true;
+    return _cross();
+  }
+
+  /// Where [key]'s box is, from this page's top left corner; null: it isn't
+  /// there.
+  Rect? _rectOf(GlobalKey? key) {
+    final box = key?.currentContext?.findRenderObject();
     final area = _area.currentContext?.findRenderObject();
     if (box is! RenderBox || area is! RenderBox) return null;
     if (!box.attached || !box.hasSize || !area.attached) return null;
@@ -326,65 +329,86 @@ class _GrammarScreenState extends State<GrammarScreen>
   }
 
   /// Where this page's top left corner is on the screen.
-  Offset get _areaAt => switch (_area.currentContext?.findRenderObject()) {
+  Offset _areaAt() => switch (_area.currentContext?.findRenderObject()) {
     final RenderBox area when area.attached => area.localToGlobal(Offset.zero),
     _ => Offset.zero,
   };
 
-  /// The rule whose words are on their way between its tile and its sentence:
-  /// its tile leaves them out.
-  String? get _away => _wordsFly && (!_landed || _closing) ? _open : null;
-
   // ---- The page ----------------------------------------------------------------------
 
-  /// The rules with where each stands now.
+  /// The rules with where each stands now, and what was done of them.
   void _read() {
+    _own = [
+      for (final card in _cards)
+        if (widget.learner?.ownExample(card.key) != null) card.key,
+    ];
     final now = [
       for (final card in _cards)
-        RuleStanding.of(
-          widget.learner?.practiceOf(card.key) ?? RulePractice.none,
+        (
+          RuleStanding.of(
+            widget.learner?.practiceOf(card.key) ?? RulePractice.none,
+          ),
+          RuleHistory.of(widget.learner, card.key),
         ),
     ];
-    if (_entries.length == _cards.length && listEquals(now, _standings)) {
-      return;
-    }
-    _standings = now;
+    if (_entries.length == _cards.length && listEquals(now, _done)) return;
+    _done = now;
     _entries = [
       for (final (i, card) in _cards.indexed)
-        (card: card, glimpse: _glimpses[card.key], standing: now[i]),
+        (
+          card: card,
+          example: _examples[card.key],
+          standing: now[i].$1,
+          history: now[i].$2,
+        ),
     ];
     _groups = {};
     for (final entry in _entries) {
       (_groups[RuleGroup.of(entry.card.key)] ??= []).add(entry);
     }
-    _tiles = null;
   }
 
   @override
   Widget build(BuildContext context) {
     _read();
-    final card = widget.cards[_open];
+    final card = widget.cards[_open], group = _group;
     return CoursePageFrame(
       onClose: widget.onClose,
       onBack: _back,
+      onCross: _cross,
       fromCard: widget.fromCard,
       toEdge: true,
-      leading: _alone ? null : _heading(context, shown: card == null),
+      leading: _alone ? null : _headings(context),
       child: Stack(
         key: _area,
         fit: StackFit.expand,
         children: [
           if (!_alone)
-            Offstage(
-              offstage: card != null && _landed && !_closing,
-              child: TickerMode(
-                enabled: card == null,
-                child: IgnorePointer(
-                  ignoring: card != null,
-                  child: ExcludeSemantics(
-                    excluding: card != null,
-                    child: _list(context),
-                  ),
+            _Behind(
+              key: const ValueKey('list'),
+              open: group != null || card != null,
+              covered:
+                  (group != null && !_groupLayer.moving) ||
+                  (card != null && !_ruleLayer.moving),
+              child: _list(context),
+            ),
+          if (group != null)
+            _Behind(
+              key: const ValueKey('group'),
+              open: card != null,
+              covered: card != null && !_ruleLayer.moving,
+              child: GrownPage(
+                flight: _groupLayer.flight,
+                moving: _groupLayer.moving,
+                closing: _groupLayer.closing,
+                from: () => _rectOf(_groupLayer.from),
+                at: _areaAt,
+                child: GroupPage(
+                  key: ValueKey('group-${group.name}'),
+                  rules: _groups[group] ?? const [],
+                  rowOf: _ruleRow,
+                  help: _help,
+                  cases: _casesOf(group),
                 ),
               ),
             ),
@@ -394,130 +418,93 @@ class _GrammarScreenState extends State<GrammarScreen>
     );
   }
 
-  /// The open rule's page, over the page of the rules: on its way out of
-  /// where it came from, there, or on its way back.
-  Widget _rule(BuildContext context, GrammarCard card) {
-    final origin = _origin;
-    final view = KeyedSubtree(
-      key: _sheet,
-      child: Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
-        child: GrammarCardView(
-          key: ValueKey('card-$_visit-${card.key}'),
-          card: card,
-          help: _help,
-          level: _level,
-          learner: widget.learner,
-          seed: card.key.length + 13 * _visit,
-          doneText: 'Fertig',
-          showcase: _showcase,
-          openAt: _openAt,
-          held: !_landed,
-          practiseAtOnce: _round,
-          cues: StepCues(
-            active: true,
-            // (Out of its tile it is there already: nothing rises.)
-            entered: _entered || origin != null,
-            onEntered: () => _entered = true,
-            onNext: _leaveCard,
-            back: _inner,
-          ),
-          onDone: () {},
-        ),
-      ),
-    );
-    if (origin == null) return view;
-    final ink = GlimpseInk.of(context);
-    return AnimatedBuilder(
-      animation: _flight,
-      child: view,
-      builder: (context, view) {
-        final moving = !_landed || _closing;
-        final e = moving
-            ? RuleFlight.eased(_flight.value, closing: _closing)
-            : 1.0;
-        final at = _areaAt, solid = moving ? RuleFlight.solid(e) : 1.0;
-        final tile = origin.rule == null
-            ? null
-            : _anchorOf(origin.rule!.card.key).currentWidget;
-        final words = tile is RuleTile ? tile.layout : null;
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            // The page of the rules steps back.
-            if (moving)
-              IgnorePointer(
-                child: WashCover(strength: RuleFlight.dims(e), at: at),
+  /// The open rule's page, over the page of its group.
+  Widget _rule(BuildContext context, GrammarCard card) => GrownPage(
+    key: const ValueKey('rule'),
+    flight: _ruleLayer.flight,
+    moving: _ruleLayer.moving,
+    closing: _ruleLayer.closing,
+    from: () => _rectOf(_ruleLayer.from),
+    at: _areaAt,
+    front: _wordsFly && _ruleLayer.moving
+        ? RuleFlightPainter(
+            example: () => switch ((
+              _rectOf(_exampleOf(card.key)),
+              _exampleOf(card.key).currentWidget,
+            )) {
+              (final box?, final ExampleView view) => (
+                line: view.line,
+                at: box.topLeft,
               ),
-            ClipRRect(
-              key: const ValueKey('rule-page'),
-              clipper: GrowingClip(
-                from: moving ? _rectOf(origin.anchor) : null,
-                e: e,
-                radius: origin.radius,
-              ),
-              clipBehavior: moving ? Clip.antiAlias : Clip.none,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (moving) WashCover(strength: solid, at: at),
-                  Opacity(opacity: solid < 1 ? 0 : 1, child: view),
-                  // The rest of the rule's page comes in around the words.
-                  if (moving && solid >= 1)
-                    IgnorePointer(
-                      child: WashCover(strength: RuleFlight.covers(e), at: at),
-                    ),
-                ],
-              ),
+              _ => null,
+            },
+            sentence: () {
+              final words = _showcase?.wordsAt(_examples[card.key]!.places);
+              final area = _area.currentContext?.findRenderObject();
+              return words == null || area is! RenderBox
+                  ? null
+                  : (words: words, at: area.globalToLocal(words.at));
+            },
+            ink: ExampleInk.of(context),
+            stage: StageColors.of(context),
+            e: () => RuleFlight.eased(
+              _ruleLayer.flight.value,
+              closing: _ruleLayer.closing,
             ),
-            // What flies stands above everything and catches no touch.
-            if (moving && _wordsFly && words?.words != null)
-              IgnorePointer(
-                child: RepaintBoundary(
-                  child: CustomPaint(
-                    size: Size.infinite,
-                    painter: RuleFlightPainter(
-                      glimpse: origin.rule!.glimpse!,
-                      tile: words!.words!,
-                      tileAt: () => switch (_rectOf(origin.anchor)) {
-                        final box? => box.topLeft + words.wordsAt,
-                        null => null,
-                      },
-                      sentence: () {
-                        final standing = _showcase?.wordsAt(
-                          origin.rule!.glimpse!.places,
-                        );
-                        final area = _area.currentContext?.findRenderObject();
-                        if (standing == null || area is! RenderBox) return null;
-                        return (
-                          words: standing,
-                          at: area.globalToLocal(standing.at),
-                        );
-                      },
-                      ink: ink,
-                      e: () =>
-                          RuleFlight.eased(_flight.value, closing: _closing),
-                      repaint: _flight,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        );
-      },
-    );
-  }
+            repaint: _ruleLayer.flight,
+          )
+        : null,
+    child: Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+      child: GrammarCardView(
+        key: ValueKey('card-$_visit-${card.key}'),
+        card: card,
+        help: _help,
+        level: _level,
+        learner: widget.learner,
+        seed: card.key.length + 13 * _visit,
+        doneText: 'Fertig',
+        showcase: _showcase,
+        openAt: _alone ? 0 : _examples[card.key]?.state ?? 0,
+        held: !_ruleLayer.landed,
+        cues: StepCues(
+          active: true,
+          // (Out of its row it is there already: nothing rises.)
+          entered: _entered || _ruleLayer.from != null,
+          onEntered: () => _entered = true,
+          onNext: _leaveCard,
+          back: _inner,
+        ),
+        onDone: () {},
+      ),
+    ),
+  );
 
-  /// "Grammatik", beside ×: it stays while the rules scroll, and steps back
-  /// while one of them is open.
-  Widget _heading(BuildContext context, {required bool shown}) =>
-      ExcludeSemantics(
-        excluding: !shown,
-        child: AnimatedOpacity(
-          opacity: shown ? 1 : 0,
+  /// Beside ×, and staying while the page scrolls: "Grammatik", then the open
+  /// group's name; none over a rule, which has its own.
+  Widget _headings(BuildContext context) {
+    final rule = _open != null && !_ruleLayer.closing;
+    final group = _groupLayer.closing ? null : _group;
+    final (de, en) = group == null
+        ? (GrammarScreen.heading, GrammarScreen.headingEn)
+        : (group.de, group.en);
+    return ExcludeSemantics(
+      excluding: rule,
+      child: AnimatedOpacity(
+        opacity: rule ? 0 : 1,
+        duration: context.motion(AppMotion.standard),
+        // (One leaves before the next comes: their words never mix.)
+        child: AnimatedSwitcher(
           duration: context.motion(AppMotion.standard),
+          switchInCurve: const Interval(0.5, 1),
+          switchOutCurve: const Interval(0.5, 1),
+          layoutBuilder: (current, before) => Stack(
+            alignment: Alignment.centerLeft,
+            children: [...before, ?current],
+          ),
           child: Padding(
-            padding: const EdgeInsets.only(left: GrammarScreen.side),
+            key: ValueKey(de),
+            padding: const EdgeInsets.only(left: Space.lg),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -525,263 +512,111 @@ class _GrammarScreenState extends State<GrammarScreen>
                 Semantics(
                   header: true,
                   child: GermanText(
-                    GrammarScreen.heading,
+                    de,
                     style: context.text.headlineSmall?.copyWith(
                       color: context.colors.onSurface,
                     ),
                   ),
                 ),
-                if (_help) const HelpLine(GrammarScreen.headingEn),
+                if (_help) HelpLine(en),
               ],
             ),
           ),
         ),
-      );
+      ),
+    );
+  }
 
   Widget _list(BuildContext context) {
-    final next = _next;
-    final own = [
-      for (final card in _cards)
-        if (widget.learner?.ownExample(card.key) != null) card,
+    final own = _own.take(GrammarScreen.cameUpAtMost).toSet();
+    final rows = [
+      if (!_grouped)
+        for (final rule in _entries) _ruleRow(rule)
+      else
+        for (final group in RuleGroup.values)
+          if (_groups[group] case final rules?)
+            KeyedSubtree(
+              key: ValueKey('grammar-group-${group.name}'),
+              child: GroupRow(
+                key: _rowOf(group),
+                group: group,
+                rules: rules,
+                help: _help,
+                cameUp: rules.any((r) => own.contains(r.card.key)),
+                now: widget.clock?.call(),
+                onTap: () => _openGroup(group),
+              ),
+            ),
     ];
-    var place = 0;
-    Widget rise(Widget child) => RiseIn(
-      progress: _in,
-      index: (place++).clamp(0, 7),
-      count: 8,
-      child: child,
-    );
     return SingleChildScrollView(
       key: const PageStorageKey('grammar'),
       controller: _scroll,
       padding: EdgeInsets.fromLTRB(
-        GrammarScreen.side,
+        Space.lg,
         Space.xs,
-        GrammarScreen.side,
+        Space.lg,
         Space.lg + MediaQuery.paddingOf(context).bottom,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: Space.sm,
         children: [
-          if (next != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: rise(
-                NextRuleCard(
-                  key: const ValueKey('grammar-next'),
-                  card: next,
-                  help: _help,
-                  anchor: _nextCard,
-                  onPractise: () => _show(
-                    next.key,
-                    from: _Origin(_nextCard, radius: NextRuleCard.radius),
-                    round: true,
-                  ),
-                ),
-              ),
-            ),
-          if (own.isNotEmpty) rise(_cameUp(context, own.take(2).toList())),
-          if (_cards.length <= GrammarScreen.ungrouped)
-            rise(
-              LayoutBuilder(
-                builder: (context, constraints) => RuleTiles(
-                  rules: _entries,
-                  layout: _tilesAt(context, constraints.maxWidth),
-                  help: _help,
-                  anchorOf: _anchorOf,
-                  onOpen: _openTile,
-                  away: _away,
-                ),
-              ),
-            )
-          else
-            for (final group in RuleGroup.values)
-              if (_groups[group] case final rules?)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: rise(
-                    RuleGroupCard(
-                      key: _groupKeys[group],
-                      group: group,
-                      rules: rules,
-                      open: _openGroup == group,
-                      help: _help,
-                      anchorOf: _anchorOf,
-                      onOpen: _openTile,
-                      away: _away,
-                      board: _boardOf(group),
-                      onToggle: () => setState(
-                        () => _openGroup = _openGroup == group ? null : group,
-                      ),
-                      onOpened: () => _reveal(group),
-                    ),
-                  ),
-                ),
+          for (final (i, row) in rows.indexed)
+            RiseIn(progress: _in, index: i.clamp(0, 7), count: 8, child: row),
         ],
       ),
     );
   }
 
-  /// "Fälle" opens with the board of the cases; "Wer sieht wen?" comes with
-  /// A2.
-  CasesPage? _boardOf(RuleGroup group) => group != RuleGroup.cases
-      ? null
-      : CasesPage(
-          who: _level.index >= TopicLevel.a2.index,
-          shows: !_boardShown,
-          onShown: () => _boardShown = true,
-        );
-
-  TilesLayout _tilesAt(BuildContext context, double width) {
-    final text = context.text, scaler = MediaQuery.textScalerOf(context);
-    final key = (width, text, scaler);
-    if (_tiles == null || _tilesFor != key) {
-      _tilesFor = key;
-      _tiles = TilesLayout.of(
-        _entries,
-        width: width,
-        text: text,
-        scaler: scaler,
-      );
-    }
-    return _tiles!;
-  }
-
-  /// The rule to go on with: the next one on the path; once every rule is
-  /// done, the one that goes worst. Null: none, or there is no path.
-  GrammarCard? get _next {
-    if (GrammarPath.current.isEmpty || _level.index > TopicLevel.a2.index) {
-      return null;
-    }
-    final rules = NextRule.of(
-      widget.learner,
-      cards: widget.cards,
-      level: _level,
-    );
-    return rules.next ?? rules.troubled;
-  }
-
-  /// A quiet line: what came up in the learner's own conversations, at most
-  /// two rules by their titles. A title opens its rule.
-  Widget _cameUp(BuildContext context, List<GrammarCard> own) => Padding(
-    padding: const EdgeInsets.only(left: 2, right: 2, bottom: Space.xs),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: Space.sm + Space.xs,
-          children: [
-            GermanText(
-              GrammarScreen.cameUp,
-              style: context.text.bodySmall?.copyWith(
-                color: context.colors.onSurfaceVariant,
-              ),
-            ),
-            for (final card in own)
-              _OwnRule(
-                key: ValueKey('grammar-own-${card.key}'),
-                anchor: _anchorOf('own ${card.key}'),
-                title: card.titleDe,
-                onTap: () => _show(
-                  card.key,
-                  from: _Origin(_anchorOf('own ${card.key}'), radius: 12),
-                ),
-              ),
-          ],
-        ),
-        // (Close under its line, whose height is the titles' to be tapped.)
-        if (_help)
-          Transform.translate(
-            offset: const Offset(0, -8),
-            child: const HelpLine(GrammarScreen.cameUpEn),
-          ),
-      ],
-    ),
-  );
-
-  /// The group that has just opened stands in sight: its top, and as much of
-  /// it as there is room for.
-  void _reveal(RuleGroup group) {
-    final box = _groupKeys[group]?.currentContext?.findRenderObject();
-    if (box is! RenderBox || !box.attached || !_scroll.hasClients) return;
-    final view = RenderAbstractViewport.of(box);
-    final position = _scroll.position;
-    final top = view.getOffsetToReveal(box, 0).offset - 8;
-    final bottom = view.getOffsetToReveal(box, 1).offset + 12;
-    final at = position.pixels;
-    double? to;
-    if (top < at) {
-      to = top;
-    } else if (bottom > at) {
-      to = math.min(top, bottom);
-    }
-    if (to == null) return;
-    to = to.clamp(position.minScrollExtent, position.maxScrollExtent);
-    if ((to - at).abs() < 1) return;
-    if (context.reduceMotion) {
-      position.jumpTo(to);
-      return;
-    }
-    _revealFrom = at;
-    _revealTo = to;
-    unawaited(_reveals.forward(from: 0));
-  }
-
-  void _revealed() {
-    if (!_scroll.hasClients) return;
-    final position = _scroll.position;
-    // (A finger has the list: it stays the finger's.)
-    if (position.isScrollingNotifier.value) {
-      _reveals.stop();
-      return;
-    }
-    final t = AppMotion.settle.transform(_reveals.value);
-    position.jumpTo(
-      (_revealFrom + (_revealTo - _revealFrom) * t).clamp(
-        position.minScrollExtent,
-        position.maxScrollExtent,
+  Widget _ruleRow(RuleEntry rule) {
+    final key = rule.card.key;
+    return KeyedSubtree(
+      key: ValueKey('grammar-$key'),
+      child: RuleRow(
+        key: _rowOf(key),
+        rule: rule,
+        help: _help,
+        exampleKey: _exampleOf(key),
+        away: _open == key && _wordsFly && _ruleLayer.moving,
+        cameUp: _own.contains(key),
+        now: widget.clock?.call(),
+        onTap: () => _openRule(rule),
       ),
     );
   }
+
+  /// "Fälle" begins with the board of the cases; "Wer sieht wen?" comes with
+  /// A2.
+  CasesPage? _casesOf(RuleGroup group) => group != RuleGroup.cases
+      ? null
+      : CasesPage(
+          who: _level.index >= TopicLevel.a2.index,
+          shows: !_boardShown && !_groupLayer.moving,
+          onShown: () => _boardShown = true,
+        );
 }
 
-/// The title of a rule that came up in the learner's conversations: a small
-/// button in its line.
-class _OwnRule extends StatelessWidget {
-  const _OwnRule({
+/// A page with another one [open] over it: it takes no tap and isn't read, and
+/// once it is [covered] it isn't drawn either. It keeps its place.
+class _Behind extends StatelessWidget {
+  const _Behind({
     super.key,
-    required this.anchor,
-    required this.title,
-    required this.onTap,
+    required this.open,
+    required this.covered,
+    required this.child,
   });
 
-  final GlobalKey anchor;
-  final String title;
-  final VoidCallback onTap;
+  final bool open, covered;
+  final Widget child;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    button: true,
-    attributedLabel: german(title),
-    onTap: onTap,
-    excludeSemantics: true,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: ConstrainedBox(
-        key: anchor,
-        constraints: const BoxConstraints(minHeight: 44),
-        child: Center(
-          widthFactor: 1,
-          child: Text(
-            title,
-            style: context.text.labelMedium?.copyWith(
-              color: context.colors.primary,
-            ),
-          ),
-        ),
+  Widget build(BuildContext context) => Offstage(
+    offstage: covered,
+    child: TickerMode(
+      enabled: !open,
+      child: IgnorePointer(
+        ignoring: open,
+        child: ExcludeSemantics(excluding: open, child: child),
       ),
     ),
   );

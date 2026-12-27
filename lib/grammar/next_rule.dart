@@ -1,12 +1,11 @@
 import '../topics/topic_models.dart' show TopicLevel;
 import 'grammar.dart';
-import 'grammar_learner.dart';
 import 'path.dart';
 import 'rule_practice.dart';
 
 /// Which rule a learner of A0 to A2 practises next (2026-12-21): by the path
 /// ([GrammarPath]) and by what they have practised ([practised], [practice]).
-/// Heute asks it at grammar's turn, and the Grammatik page marks its [next].
+/// Heute asks it at grammar's turn.
 class NextRule {
   NextRule({
     required this.cards,
@@ -15,17 +14,6 @@ class NextRule {
     required this.practice,
     GrammarPath? path,
   }) : path = path ?? GrammarPath.current;
-
-  NextRule.of(
-    GrammarLearner? learner, {
-    required GrammarSet cards,
-    required TopicLevel level,
-  }) : this(
-         cards: cards,
-         level: level,
-         practised: (rule) => learner?.practised(rule) ?? false,
-         practice: (rule) => learner?.practiceOf(rule) ?? RulePractice.none,
-       );
 
   final GrammarSet cards;
   final GrammarPath path;

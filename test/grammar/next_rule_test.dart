@@ -1,17 +1,14 @@
 // The path through the rules of A0 to A2 (2026-12-21), as the backend serves
 // it: the order they are learnt in, which comes next, where to begin when one
 // goes wrong because of another, and which rule a unit's Grammatik shows.
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/course/station.dart';
 import 'package:german_tutor_mobile/course/today.dart';
 import 'package:german_tutor_mobile/grammar/grammar.dart';
 import 'package:german_tutor_mobile/grammar/next_rule.dart';
 import 'package:german_tutor_mobile/grammar/path.dart';
-import 'package:german_tutor_mobile/grammar/practice.dart';
 import 'package:german_tutor_mobile/grammar/rule_practice.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
-import 'package:german_tutor_mobile/screens/grammar_screen.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 
 import '../course/course_harness.dart';
@@ -19,7 +16,6 @@ import '../course/fake_today.dart';
 import '../course/grammar_turn_test.dart' show practised, units;
 import '../review/review_engine_test.dart' show pattern;
 import '../topics/fake_topics.dart';
-import '../topics/topic_harness.dart';
 import 'fake_grammar.dart';
 
 const a0 = TopicLevel.a0, a1 = TopicLevel.a1, a2 = TopicLevel.a2;
@@ -252,59 +248,6 @@ void main() {
         Topic.fromJson(detailJson('bahnhof')).stations,
         isNot(contains(Station.grammar)),
       );
-    });
-  });
-
-  group('the Grammatik page', () {
-    Future<void> open(
-      WidgetTester tester, {
-      CefrLevel level = CefrLevel.a1,
-      Set<String> done = const {},
-    }) async {
-      await show(
-        tester,
-        Material(
-          type: MaterialType.transparency,
-          child: GrammarScreen(
-            cards: cards,
-            level: level,
-            learner: FakeGrammarLearner(
-              marks: {
-                for (final key in done) key: const PracticeMarks(times: 1),
-              },
-            ),
-            onClose: () {},
-          ),
-        ),
-      );
-      await frames(tester, 1500);
-    }
-
-    testWidgets('marks the next rule, once: on a card of its own, with the '
-        'rule\'s title', (tester) async {
-      await open(tester, done: {'gender.noun'});
-      expect(find.text(GrammarScreen.nextUp), findsOneWidget);
-      final next = find.byKey(const ValueKey('grammar-next'));
-      expect(
-        find.descendant(of: next, matching: find.text(GrammarScreen.nextUp)),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: next,
-          matching: find.text(cards['conjugation.ending']!.titleDe),
-        ),
-        findsOneWidget,
-      );
-      expect(find.text(GrammarScreen.nextUpEn), findsOneWidget);
-    });
-
-    testWidgets('not above A2, nor without the path', (tester) async {
-      await open(tester, level: CefrLevel.b1);
-      expect(find.text(GrammarScreen.nextUp), findsNothing);
-      GrammarPath.current = GrammarPath.none;
-      await open(tester);
-      expect(find.text(GrammarScreen.nextUp), findsNothing);
     });
   });
 
