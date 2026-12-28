@@ -24,7 +24,7 @@ const topicsPerLevel = {
   'A2': 4,
   'B1': 8,
   'B2': 8,
-  'C1': 4,
+  'C1': 8,
   'C2': 4,
 };
 
