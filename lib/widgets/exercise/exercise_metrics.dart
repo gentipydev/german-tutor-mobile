@@ -79,6 +79,9 @@ abstract final class ExerciseMetrics {
   /// The foot's one button.
   static const foot = 48.0;
 
+  /// Tiles that show that they can be carried rise so far.
+  static const shows = 20.0;
+
   /// Between the paper and what stands under it; and over and under a word's
   /// forms, where they stand between the two.
   static const under = Space.md, forms = 12.0;
@@ -168,6 +171,14 @@ abstract final class ExerciseTiming {
 
   /// Words that come in where nothing else is by then.
   static const words = AppMotion.enter;
+
+  /// What can be done on a page shows itself this long after the page came, once
+  /// the task has been read; and each of its steps stands so long.
+  static const showsAfter = Duration(milliseconds: 1200);
+  static const showsFor = Duration(milliseconds: 700);
+
+  /// Of several tiles that do so, each sets off this long after the one before it.
+  static const showsNext = Duration(milliseconds: 70);
 
   /// What isn't needed any more goes at once: the answers that weren't picked, and
   /// what is left of a page that is done.

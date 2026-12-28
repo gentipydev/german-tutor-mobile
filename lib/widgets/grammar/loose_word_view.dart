@@ -14,6 +14,7 @@ import '../exercise/exercise_metrics.dart';
 import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
 import '../exercise/in_hand.dart';
+import '../exercise/shows_once.dart';
 import '../exercise/verdict.dart';
 import '../placement/answer_card.dart' show CardLook;
 import '../rise.dart';
@@ -140,9 +141,9 @@ class _LooseWordViewState extends State<LooseWordView>
   String? _was;
 
   /// The spot that is open for it, or that it is in; whether its places show as
-  /// docks.
+  /// docks. [_shown]: that is because it shows itself what can be done with it.
   int? _open;
-  bool _docks = false;
+  bool _docks = false, _shown = false;
 
   /// It is in the learner's hand; where it was picked up; whether it has been
   /// carried at all.
@@ -445,6 +446,7 @@ class _LooseWordViewState extends State<LooseWordView>
     // (A finger that only taps opens nothing.)
     if (!_carried && way.distance < InHand.slop) return;
     _carried = true;
+    KnownGestures.current.add(Gesture.loose);
     final paper = _wordsAt - Offset(0, _offset);
     var open = _magnet.nearest(_tile.at - paper, now: _open);
     // (From below the window it finds no place that isn't in sight.)
@@ -503,6 +505,24 @@ class _LooseWordViewState extends State<LooseWordView>
     });
     context.reduceMotion ? _tile.stand(_home) : _tile.go(_home, speed: speed);
     _slide();
+  }
+
+  /// It rises half way to its sentence, and all of its places there show.
+  void _rises() {
+    setState(() => _docks = _shown = true);
+    final to = _home.shift(
+      Offset(0, (_zones.paper.center.dy - _home.center.dy) * _half),
+    );
+    context.reduceMotion ? _tile.stand(to) : _tile.go(to);
+    _slide();
+  }
+
+  static const _half = 0.4;
+
+  void _settles() {
+    setState(() => _docks = _shown = false);
+    if (_answer != null) return;
+    _held ? _slide() : _goHome();
   }
 
   // ---- The answer --------------------------------------------------------------
@@ -635,6 +655,12 @@ class _LooseWordViewState extends State<LooseWordView>
       scroll: _scroll,
       carrying: _held || _answer != null && !_seated,
       onStay: stay,
+      shows: GestureShow(
+        Gesture.loose,
+        ready: widget.cues.active && _loose && !_inLine && _answer == null,
+        steps: [_rises],
+        ends: _settles,
+      ),
       paper: _paper,
       over: _over,
       verdict: _seated ? Verdict.of(_answer!) : null,
@@ -778,7 +804,7 @@ class _LooseWordViewState extends State<LooseWordView>
               move: context.motion(ExerciseTiming.takeIn),
               onTap: answered ? null : _tap,
               hand: InFinger(onTake: _take, onMove: _carry, onLet: _let),
-              held: _held || _mends.isAnimating && _up > 0.5,
+              held: _held || _shown || _mends.isAnimating && _up > 0.5,
               drawn: (ink) =>
                   LooseLetters(_was ?? ask.word, heads: _heads, ink: ink),
             ),

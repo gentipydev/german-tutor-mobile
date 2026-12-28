@@ -1,7 +1,8 @@
 /// The exercise lab (`lib/main_exercise_lab.dart`): every kind of exercise as a
 /// round of a rule has it, a whole round and its end, answered by hand or by the
 /// lab's own ([LabHand]); light and dark, with large text, on a small phone, with
-/// reduce motion, without the English, and in slow motion.
+/// reduce motion, without the English, and in slow motion; and as on a phone that
+/// knows none of the gestures yet.
 ///
 /// Not part of the app: nothing that `lib/main.dart` reaches imports it.
 library;
@@ -19,6 +20,7 @@ import '../theme/theme_context.dart';
 import '../topics/topic_models.dart' show TopicLevel;
 import '../widgets/ambient_backdrop.dart';
 import '../widgets/course/course_page.dart';
+import '../widgets/exercise/shows_once.dart';
 import '../widgets/grammar/grammar_card_view.dart';
 import '../widgets/grammar/round_end.dart';
 import '../widgets/progress_dot.dart';
@@ -38,6 +40,7 @@ class LabLook {
     this.small = false,
     this.reduceMotion = false,
     this.help = true,
+    this.shows = false,
     this.slow = 1,
     this.stage = RuleStage.choose,
   });
@@ -55,6 +58,10 @@ class LabLook {
   /// English under the German, as at A0 and A1.
   final bool help;
 
+  /// Every gesture is new to the phone, each time something is opened, and shows
+  /// itself ([KnownGestures]).
+  final bool shows;
+
   /// So many times slower, the timers too.
   final double slow;
 
@@ -69,6 +76,7 @@ class LabLook {
     bool? small,
     bool? reduceMotion,
     bool? help,
+    bool? shows,
     double? slow,
     RuleStage? stage,
   }) => LabLook(
@@ -79,6 +87,7 @@ class LabLook {
     small: small ?? this.small,
     reduceMotion: reduceMotion ?? this.reduceMotion,
     help: help ?? this.help,
+    shows: shows ?? this.shows,
     slow: slow ?? this.slow,
     stage: stage ?? this.stage,
   );
@@ -135,6 +144,7 @@ class LabControl extends ChangeNotifier {
       small: on('small'),
       reduceMotion: on('reduceMotion'),
       help: on('help'),
+      shows: on('shows'),
       slow: double.tryParse(what['slow'] ?? ''),
       stage: RuleStage.values.asNameMap()[what['stage']],
     );
@@ -293,6 +303,12 @@ class _LabList extends StatelessWidget {
               look.small,
               look.copyWith(small: !look.small),
             ),
+            toggle(
+              'shows',
+              'new to its gestures',
+              look.shows,
+              look.copyWith(shows: !look.shows),
+            ),
           ]),
           const Divider(),
           for (final what in LabControl.all)
@@ -340,6 +356,9 @@ class _LabStageState extends State<_LabStage> {
   @override
   void initState() {
     super.initState();
+    KnownGestures.current = KnownGestures(
+      widget.look.shows ? const [] : Gesture.values,
+    );
     if (widget.look.answer != LabAnswer.hand && widget.what != 'end') {
       _hand = LabHand(() => _stage.currentContext, drags: widget.look.drags);
       unawaited(_answers(_hand!));

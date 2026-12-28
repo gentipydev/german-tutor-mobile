@@ -37,13 +37,20 @@ reasons are in `DECISIONS.md`.
   (Two pictures of the last commit, `round2_choice_*`, showed the old look and failed
   there: overlooked when its pictures were redrawn. They are right since this one.)
 
+- **Both once more on the simulator**: a quick double tap on an answer counts once; right,
+  wrong and the swipe looked at there. "Weiß nicht", a right loose word and less motion were
+  looked at in exact films from the tests, not on the simulator.
+- **Slice 3, F5**: a gesture shows itself once (`shows_once.dart`): the thread of "Warum?",
+  the loose word, the parts of a word, the deck, the endings. 42 new tests
+  (`shows_once_test.dart`). The seven folders: 5,799 passed, one picture changed as meant
+  (`why_open`: its ring is bigger). Recorded on the simulator in two rounds: light, then
+  dark with large text and with less motion.
+
 ## Next
 
-1. Both slices once more in the lab, on the simulator: record, the weakest points.
-2. Slice 3, F5: a gesture shows itself once.
-3. Slice 4, F10: the page turn. Slice 5, F10: the round's end.
-4. Slice 6: the letter keys. Slice 7, F8: the durations. Slice 8, F9: frame times.
-5. Phase 4: the final checks, the independent reviews, `REPORT.md`.
+1. Slice 4, F10: the page turn. Slice 5, F10: the round's end.
+2. Slice 6: the letter keys. Slice 7, F8: the durations. Slice 8, F9: frame times.
+3. Phase 4: the final checks, the independent reviews, `REPORT.md`.
 
 ## Open
 

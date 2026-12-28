@@ -21,6 +21,7 @@ import 'theme/app_theme.dart';
 import 'theme/system_bars.dart';
 import 'theme/theme_mode_scope.dart';
 import 'tutors/tutor_choice.dart';
+import 'widgets/exercise/shows_once.dart';
 
 Future<void> main() async {
   // A debug build lets Marionette in, so an agent can see and drive the
@@ -52,7 +53,12 @@ Future<void> main() async {
   final sound = AppUnitSound();
   UnitSound.current = sound;
   unawaited(sound.prepare());
-  unawaited(clearOldSettings(DeviceChoiceStore()));
+  final device = DeviceChoiceStore();
+  unawaited(clearOldSettings(device));
+  // (No exercise is reached before they are read.)
+  unawaited(
+    KnownGestures.load(device).then((known) => KnownGestures.current = known),
+  );
   runApp(TutorApp(choice: await TutorChoice.load(), data: data));
 }
 

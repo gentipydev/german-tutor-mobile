@@ -14,6 +14,7 @@ import '../exercise/exercise_metrics.dart';
 import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
 import '../exercise/in_hand.dart';
+import '../exercise/shows_once.dart';
 import '../exercise/verdict.dart';
 import '../exercise/with_paper.dart';
 import '../notebook/notebook_parts.dart';
@@ -599,6 +600,9 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
   /// All of them stand in their columns.
   void allStand() {}
 
+  /// What can be done with a word shows itself once; null: it is plain to see.
+  GestureShow? get shows => null;
+
   /// Under a word that lies there, until it is lifted.
   List<BoxShadow> shadows(BuildContext context) => const [];
 
@@ -681,6 +685,9 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
     // (A finger that only taps is drawn to nothing.)
     if (!_carried && way.distance < InHand.slop) return;
     _carried = true;
+    if (shows case GestureShow(:final gesture)) {
+      KnownGestures.current.add(gesture);
+    }
     final before = opens;
     _drawn.value = drawnTo(word);
     if (opens != null && opens != before) InHand.felt();
@@ -708,6 +715,38 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
           : word.body.go(home, speed: speed ?? Offset.zero);
     });
   }
+
+  /// The word that is asked goes so far beside its place, as if a hand had it, and
+  /// the column on that side is drawn to it.
+  void goesAside(double by) {
+    final word = words[now];
+    if (_aside == null) {
+      _leavesPaper(word);
+      _lifts(word, 1);
+      word.body.moves.addListener(_draws);
+      _aside = word;
+    }
+    final to = sheet.homeOf(word).shift(Offset(by, -_offset));
+    context.reduceMotion ? word.body.stand(to) : word.body.go(to);
+  }
+
+  /// The one that does; it is back again, but for a hand that took it meanwhile.
+  SortWord? _aside;
+  void goesBack() {
+    final word = _aside;
+    if (word == null) return;
+    _aside = null;
+    word.body.moves.removeListener(_draws);
+    if (word.row != null) return;
+    if (!identical(word, held)) {
+      _lifts(word, 0);
+      _drawn.value = (column: null, strength: 0);
+      final home = sheet.homeOf(word).shift(Offset(0, -_offset));
+      context.reduceMotion ? word.body.stand(home) : word.body.go(home);
+    }
+  }
+
+  void _draws() => _drawn.value = drawnTo(_aside!);
 
   /// Nothing is in the hand any more.
   void _putDown() {
@@ -861,6 +900,7 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
     scroll: scroll,
     carrying: held != null,
     keepsBelow: true,
+    shows: shows,
     verdict: _verdict,
     verdicts: const [],
     paper: (context, zones) => paper(context),

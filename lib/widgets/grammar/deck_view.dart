@@ -10,6 +10,7 @@ import '../exercise/exercise_metrics.dart';
 import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
 import '../exercise/in_hand.dart';
+import '../exercise/shows_once.dart';
 import '../rise.dart';
 import '../speech_bubble.dart';
 import '../topics/topic_parts.dart';
@@ -339,6 +340,17 @@ class _SortDeckState extends SortBaseState<SortDeck, _Sheet> {
       leans: !context.reduceMotion,
     );
   }
+
+  /// The first card leans to one side and then to the other, and each time its
+  /// column there expects it.
+  @override
+  GestureShow get shows => GestureShow(
+    Gesture.deck,
+    ready: widget.cues.active && begun && now == 0,
+    steps: [() => goesAside(-_shows), () => goesAside(_shows)],
+    ends: goesBack,
+  );
+  static const _shows = 0.8 * _counts;
 
   /// The card that is asked is in sight, and at the end the rule: where text is
   /// large and the phone small, a long task goes out of it for that.

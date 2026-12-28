@@ -108,7 +108,7 @@ happens with the phone's setting on.
 | What was written lands | the word or the sentence, from its line; the words around it make room, the English steps aside for a whole sentence; the paper goes straight to its place while the keyboard leaves | the line it was typed on → its gap, or where the asked sentence stood | 610 ms | success, if right | at once | which gap it fills |
 | Something wrong becomes right | what stands wrong is lifted, carried, set down; or its letters turn; or it steps down, struck through | where it stood → where it belongs | seen for 260 to 520 ms, then 720 to 1,000 | – | at once, in its place | which word, which letters |
 | A choice is picked | its card opens into the sheet, the others leave | its place → the sheet | 610 ms, others 150 | success, if right | at once | this sentence is what it is about |
-| A gesture shows itself once (F5) | the tile, ring or card, as if a hand took it | its place → towards where it goes → back | up to 1.6 s | – | the places light up, nothing travels | what can be done here |
+| A gesture shows itself once (F5) | the ring, the loose word, the parts, the card or the endings, as if a hand had them; and everywhere they could go shows | its place → towards where it could go → back | 1.2 s after the page came, 0.7 s a step (one or two); the spring | – | the same places, at once | what can be done here, never what is right |
 | The loose word docks (F6) | the pill, its letters growing to the sentence's size | the foot → its place on the line | 360 ms on the spring | dock | at once | where it goes |
 | It is right (F6) | the pill turns sage, then dissolves; the word stays, bold | pill → word | 120 + 300 ms, sign 200 later | success | at once | it is a word of the sentence now |
 | It is wrong (F6) | the page lifts it, carries it over the line, sets it down | the wrong place → its own | seen for 260, then 720 ms | – | at once, in its place | which way it has to go |
@@ -135,7 +135,7 @@ other.
 |---|---|---|---|
 | 1 | **F4, F7, F1, F2, F3**: the sheet, the verdict on it, the rule in sight | `exercise_page`, `exercise_parts`, `exercise_metrics`, `verdict` (new), `answer_pill`, `edge_fade`, `with_paper`, then the views | `exercise_page_test`, new `verdict_test` (words, signs, contrast, labels of all kinds) and `rule_in_sight_test`; all pictures in `test/exercise`, the answered ones in `test/grammar`, `test/review`, `test/topics`, `test/pieces`, `test/course` |
 | 2 | **F6**: the loose word is a bold tile where the answers are | `loose_word_view`, `word_rail`, `rail_painter` | `loose_word_view_test`, `rail_*` pictures |
-| 3 | **F5**: each new gesture shows itself once | new `shows_itself`, `deciding_word_view`, `loose_word_view`, `word_parts_view`, `deck_view`, `endings_view`, a set on the phone | new `shows_itself_test` |
+| 3 | **F5**: each new gesture shows itself once | new `shows_once`, `exercise_page`, `deciding_word_view`, `thread`, `loose_word_view`, `word_parts_view`, `sort_base`, `deck_view`, `endings_view`, the lab; what the phone remembers is read in `main` | new `shows_once_test`, `shows_*.png`, `why_*.png` |
 | 4 | **F10a**: the page turn | `page_turn`, `exercise_page` | `round_swipe_test`, `round_turn_light.png` |
 | 5 | **F10b**: the round's end | `round_end`, `grammar_card_view`, the review's end if it shares it | `round_test`, `round_end_*.png` |
 | 6 | **G1**: letter keys of 48 pt | `task_views` | `task_views_test`, `write_*` pictures |

@@ -12,6 +12,7 @@ import '../notebook/notebook_parts.dart';
 import 'exercise_metrics.dart';
 import 'exercise_parts.dart';
 import 'page_turn.dart';
+import 'shows_once.dart';
 import 'verdict.dart';
 
 /// The room an exercise has for its paper and its answers: between the task and
@@ -315,6 +316,7 @@ class ExercisePage extends StatefulWidget {
     this.carrying = false,
     this.onStay,
     this.keepsBelow = false,
+    this.shows,
   });
 
   /// What to do, and its English for A0 and A1.
@@ -364,6 +366,9 @@ class ExercisePage extends StatefulWidget {
   /// What it is about is in the answers' zone in the end, not on the paper: a
   /// sort's columns. In a round that folds into the page's dot.
   final bool keepsBelow;
+
+  /// A gesture that can't be seen on the page shows itself, once on this phone.
+  final GestureShow? shows;
 
   /// What is [to] down in the window of [scroll] comes to its top, or as far up
   /// as it goes.
@@ -588,7 +593,12 @@ class _ExercisePageState extends State<ExercisePage>
       (zones.answers.top - zones.paper.top).clamp(_leastWay, _mostWay);
 
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) => switch (widget.shows) {
+    final show? => ShowsOnce(show: show, child: _page(context)),
+    null => _page(context),
+  };
+
+  Widget _page(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     // (The foot lies under what is carried over it.)
     verticalDirection: VerticalDirection.up,

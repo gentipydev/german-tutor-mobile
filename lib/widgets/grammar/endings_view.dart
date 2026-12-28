@@ -11,6 +11,7 @@ import '../exercise/exercise_metrics.dart';
 import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
 import '../exercise/in_hand.dart';
+import '../exercise/shows_once.dart';
 import '../exercise/verdict.dart';
 import '../placement/answer_card.dart';
 import '../spoken_language.dart';
@@ -333,6 +334,11 @@ class _EndingsStepViewState extends State<EndingsStepView>
   Offset _heldAt = Offset.zero;
   bool _carried = false, _near = false;
 
+  /// The pills, each at its place; but as they show themselves what can be done with
+  /// them ([_rises]).
+  late final _pills = [for (final _ in widget.step.offer) TileBody(this)];
+  bool _shown = false;
+
   _Table? _table;
   (PageRoom, TextScaler)? _tableFor;
 
@@ -379,6 +385,9 @@ class _EndingsStepViewState extends State<EndingsStepView>
     }
     for (final tile in [..._copies.values, for (final l in _lines) ?l.tile]) {
       tile.dispose();
+    }
+    for (final pill in _pills) {
+      pill.dispose();
     }
     _scroll.dispose();
     super.dispose();
@@ -435,6 +444,32 @@ class _EndingsStepViewState extends State<EndingsStepView>
 
   // ---- In the hand ----------------------------------------------------------
 
+  /// All of them rise towards the table, one after the other, and the place that is
+  /// open there expects them.
+  void _rises() {
+    setState(() => _shown = true);
+    _runs(_expects, 1);
+    for (var i = 0; i < _pills.length; i++) {
+      after(context.motion(ExerciseTiming.showsNext * i), () {
+        if (_shown) _sends(i, -ExerciseMetrics.shows);
+      });
+    }
+  }
+
+  void _settles() {
+    setState(() => _shown = false);
+    if (_held == null) _runs(_expects, 0);
+    for (var i = 0; i < _pills.length; i++) {
+      _sends(i, 0);
+    }
+  }
+
+  /// Pill [i] goes to its place, or so far [down] from it.
+  void _sends(int i, double down) {
+    final to = _table!.pillAt(i).shift(Offset(0, down));
+    context.reduceMotion ? _pills[i].stand(to) : _pills[i].go(to);
+  }
+
   InFinger _handOn(int i) => InFinger(
     onTake: () => _take(i),
     onMove: (way) => _carry(i, way),
@@ -443,7 +478,7 @@ class _EndingsStepViewState extends State<EndingsStepView>
 
   /// The copy of ending [i], from its pill.
   _Tile _copyOf(int i) =>
-      (_copies[i] ??= _Tile(i, this))..body.stand(_table!.pillAt(i));
+      (_copies[i] ??= _Tile(i, this))..body.stand(_pills[i].rect);
 
   void _take(int i) {
     InHand.felt();
@@ -465,6 +500,7 @@ class _EndingsStepViewState extends State<EndingsStepView>
     // (A finger that only taps opens nothing.)
     if (_full || !_carried && way.distance < InHand.slop) return;
     _carried = true;
+    KnownGestures.current.add(Gesture.endings);
     final at = tile.body.at + Offset(0, _offset);
     final near =
         Magnet.pills(
@@ -513,7 +549,7 @@ class _EndingsStepViewState extends State<EndingsStepView>
       if (context.reduceMotion) _away.remove(tile.ending);
     });
     if (!context.reduceMotion) {
-      // (There it lies exactly on its pill, which looks the same.)
+      // (There it lies exactly on its pill, which looks the same by then.)
       tile.body.go(
         _table!.pillAt(tile.ending),
         speed: speed,
@@ -532,10 +568,12 @@ class _EndingsStepViewState extends State<EndingsStepView>
   }
 
   void _lifts(_Tile tile, double to) {
-    for (final c in [tile.lift, _expects]) {
-      context.reduceMotion ? c.value = to : unawaited(c.animateTo(to));
-    }
+    _runs(tile.lift, to);
+    _runs(_expects, to);
   }
+
+  void _runs(AnimationController c, double to) =>
+      context.reduceMotion ? c.value = to : unawaited(c.animateTo(to));
 
   // ---- Answers --------------------------------------------------------------
 
@@ -682,6 +720,9 @@ class _EndingsStepViewState extends State<EndingsStepView>
     _held = null;
     _near = false;
     _away.clear();
+    for (final (i, pill) in _pills.indexed) {
+      pill.stand(_table!.pillAt(i));
+    }
     for (final (i, line) in _lines.indexed) {
       if (line.tile case final tile? when line.now != _Now.stands) {
         final width = _table!.measure.width(_textOf(tile));
@@ -714,6 +755,12 @@ class _EndingsStepViewState extends State<EndingsStepView>
       zones: _lay,
       scroll: _scroll,
       carrying: _held != null,
+      shows: GestureShow(
+        Gesture.endings,
+        ready: widget.cues.active && _row == 0,
+        steps: [_rises],
+        ends: _settles,
+      ),
       paper: (context, zones) => RiseIn(
         progress: _in,
         index: 0,
@@ -793,9 +840,9 @@ class _EndingsStepViewState extends State<EndingsStepView>
   }
 
   List<Widget> _over(BuildContext context, _Table table) => [
-    for (var i = 0; i < widget.step.offer.length; i++)
-      Positioned.fromRect(
-        rect: table.pillAt(i),
+    for (final (i, pill) in _pills.indexed)
+      CarriedTile(
+        body: pill,
         child: RiseIn(
           progress: _in,
           index: i + 1,
@@ -903,17 +950,19 @@ class _EndingsStepViewState extends State<EndingsStepView>
           key: ValueKey('ending-$i'),
           text: widget.step.offer[i],
           style: ExerciseMetrics.answerStyle(context.text, table.pills.size),
-          // (Lit as long as a copy of it is away.)
-          look: _isAway(i) ? CardLook.chosen : CardLook.offered,
+          look: _isLit(i) ? CardLook.chosen : CardLook.offered,
           onTap: _full ? null : () => _tap(i),
           hand: _handOn(i),
+          held: _shown,
         ),
       ),
     ),
   );
 
-  bool _isAway(int i) =>
-      _away.contains(i) ||
+  /// A pill is lit as long as a copy of it is away; no longer than until that comes
+  /// back, or it would still be when it lies there again.
+  bool _isLit(int i) =>
+      _held?.ending == i ||
       _lines.any((l) => l.now == _Now.flies && l.tile?.ending == i);
 }
 

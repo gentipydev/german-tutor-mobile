@@ -140,3 +140,32 @@ Each one in two or three lines: what, why, and what was rejected.
   rule for a moment without its sentence.
 - Tests: new `written_lands_test` (where it starts, that nothing is there twice, that the
   paper never leaps on four phones and sizes, less motion).
+
+## Slice 3: a gesture shows itself once (F5)
+
+- **What can be taken moves as if a hand had it, and everywhere it could go shows, all
+  of it at once.** The thread of Warum? swings under its sentence and every word it could
+  be drawn to is softly marked; the loose word rises and all its docks show; the parts of
+  Wortbau and the endings rise one after the other and the open places expect them; the
+  deck's first card leans to one side and then to the other, each time with its column.
+  None of it says which is right. Rejected: one tile that goes to one place (gives the
+  answer away, or points at a wrong one); words ("Zieh die Karte …": one more line to
+  read, in German for A0); a drawn hand (it isn't part of the sentence).
+- **It begins 1.2 s after the page came, 0.7 s a step** (thread and card take two), on
+  the one spring, without a haptic. The first touch ends it, wherever it is, also on the
+  round's head (a global route: a `Listener` on the page missed that), and still counts:
+  a tile in the air can be taken, a dock that shows can be tapped.
+- **The phone remembers it, each gesture by itself** (`KnownGestures`, one line beside
+  who teaches). Whoever drags has found it; whoever answers sooner sees it on the next
+  such page. Rejected: the learner's document (`LocalMarks`): it goes when they sign out,
+  and what a hand knows doesn't belong to an account.
+- **Not for a screen reader or a switch:** there everything is a button. With less motion
+  it is the same, at once.
+- **The ring to pull is 12 pt wide instead of 9** and hangs 2 pt lower. What finds the
+  finger is the whole lit word, as before.
+- **An ending's pill is only lit as long as its tile is away.** It still was as the tile
+  came back, so it flashed blue under it; before this branch, too.
+- Tests: new `shows_once_test` (five gestures: shows once, goes back, nothing answered or
+  felt, any touch ends it, an answer or a finger in the middle of it counts, less motion,
+  a screen reader, a phone that can't remember). In all other tests every gesture is
+  known, so nothing moves by itself there.

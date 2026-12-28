@@ -15,6 +15,7 @@ import '../exercise/exercise_metrics.dart';
 import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
 import '../exercise/in_hand.dart';
+import '../exercise/shows_once.dart';
 import '../exercise/verdict.dart';
 import '../placement/answer_card.dart' show CardLook;
 import '../spoken_language.dart';
@@ -183,6 +184,9 @@ class _WordPartsViewState extends State<WordPartsView>
 
   /// The tile that was tapped and could go to two places: they show.
   _Tile? _picked;
+
+  /// They show themselves what can be done with them.
+  bool _shown = false;
 
   /// The one that moved last lies over the others.
   _Tile? _last;
@@ -421,6 +425,12 @@ class _WordPartsViewState extends State<WordPartsView>
           if (!tile.used) ...{?tile.at, ..._placesOf(tile)},
     },
     near: {
+      // (Each as wide as the widest that could go there: none of them is meant.)
+      if (_shown)
+        for (final tile in [
+          ..._tiles,
+        ]..sort((a, b) => a.home.width.compareTo(b.home.width)))
+          for (final place in _placesOf(tile)) place: tile.part.text,
       if (_picked case final tile?)
         for (final place in _placesOf(tile)) place: tile.part.text,
       for (final tile in _tiles) ?tile.at: tile.part.text,
@@ -523,6 +533,7 @@ class _WordPartsViewState extends State<WordPartsView>
     // (A finger that only taps opens nothing.)
     if (!_carried && way.distance < InHand.slop) return;
     _carried = true;
+    KnownGestures.current.add(Gesture.parts);
     final now = _near == null ? -1 : _drawing.indexOf(_near!);
     final at = _magnet!.nearest(tile.body.at, now: now < 0 ? null : now);
     final near = at == null ? null : _drawing[at];
@@ -585,6 +596,31 @@ class _WordPartsViewState extends State<WordPartsView>
     context.reduceMotion
         ? tile.body.stand(tile.home)
         : tile.body.go(tile.home, speed: speed == Offset.zero ? null : speed);
+    _slide();
+  }
+
+  /// They rise towards the word, one after the other, and every place that is open
+  /// there expects them.
+  void _rises() {
+    setState(() => _shown = true);
+    _slide();
+    for (final tile in _tiles) {
+      after(context.motion(ExerciseTiming.showsNext * tile.index), () {
+        if (!_shown || identical(tile, _held) || !_can(tile)) return;
+        final to = tile.home.shift(const Offset(0, -ExerciseMetrics.shows));
+        context.reduceMotion ? tile.body.stand(to) : tile.body.go(to);
+      });
+    }
+  }
+
+  void _settles() {
+    setState(() => _shown = false);
+    for (final tile in _tiles) {
+      if (tile.used || tile.at != null || identical(tile, _held)) continue;
+      context.reduceMotion
+          ? tile.body.stand(tile.home)
+          : tile.body.go(tile.home);
+    }
     _slide();
   }
 
@@ -804,6 +840,12 @@ class _WordPartsViewState extends State<WordPartsView>
     scroll: _scroll,
     carrying: _held != null,
     onStay: stay,
+    shows: GestureShow(
+      Gesture.parts,
+      ready: widget.cues.active && _answer == null,
+      steps: [_rises],
+      ends: _settles,
+    ),
     paper: _paper,
     over: _over,
     verdict: _missed || _leaves && _answer == Recall.notYet
@@ -1025,7 +1067,7 @@ class _WordPartsViewState extends State<WordPartsView>
                         onMove: (way) => _carry(tile, way),
                         onLet: (speed) => _let(tile, speed),
                       ),
-                      held: identical(tile, _held),
+                      held: identical(tile, _held) || _shown && can,
                       // (Once it is in, its letters are the word's.)
                       drawn: tile.used
                           ? (_) => const SizedBox.shrink()

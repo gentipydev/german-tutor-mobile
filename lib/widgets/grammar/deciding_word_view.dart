@@ -13,6 +13,7 @@ import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
 import '../exercise/in_hand.dart';
 import '../exercise/set_sentence.dart';
+import '../exercise/shows_once.dart';
 import '../exercise/verdict.dart';
 import '../spoken_language.dart';
 import '../topics/step_cues.dart';
@@ -69,6 +70,12 @@ class _DecidingWordViewState extends State<DecidingWordView>
   late final _warms = AnimationController(
     vsync: this,
     duration: AppMotion.quick,
+  );
+
+  /// All the words the thread could be drawn to show ([_swings]).
+  late final _offers = AnimationController(
+    vsync: this,
+    duration: AppMotion.standard,
   );
   late final _tells = AnimationController(vsync: this);
   late final _ring = AnimationController(vsync: this, duration: AppMotion.ring);
@@ -135,7 +142,7 @@ class _DecidingWordViewState extends State<DecidingWordView>
 
   @override
   void dispose() {
-    for (final c in [_comes, _warms, _tells, _ring]) {
+    for (final c in [_comes, _warms, _offers, _tells, _ring]) {
       c.dispose();
     }
     _thread.dispose();
@@ -156,7 +163,29 @@ class _DecidingWordViewState extends State<DecidingWordView>
     _thread.take(_sheet.hangs[of], _down);
   }
 
+  /// The thread as if a finger had it, a little way to one [side] and then to the
+  /// other, under the sentence; and every word shows that it could be drawn to.
+  void _swings(int side) {
+    _comes.value = 1;
+    _offer(1);
+    final hangs = _sheet.hangs[_of], rest = Thread.restOf(hangs);
+    final to = (rest.dx + side * _swing).clamp(0.0, _sheet.set.width);
+    _thread.take(hangs, Offset(to, rest.dy));
+  }
+
+  static const _swing = 44.0;
+
+  void _settles() {
+    _offer(0);
+    if (!_held) _thread.let();
+  }
+
+  void _offer(double to) => context.reduceMotion
+      ? _offers.value = to
+      : unawaited(_offers.animateTo(to));
+
   void _move(Offset way) {
+    if (way.distance > InHand.slop) KnownGestures.current.add(Gesture.thread);
     final at = _down + way;
     _near = _sheet.reach.nearest(at, now: _near);
     // (Over the lit word itself no other one draws it.)
@@ -304,6 +333,12 @@ class _DecidingWordViewState extends State<DecidingWordView>
       scroll: _scroll,
       carrying: _held,
       onStay: stay,
+      shows: GestureShow(
+        Gesture.thread,
+        ready: widget.cues.active && _answer == null,
+        steps: [() => _swings(-1), () => _swings(1)],
+        ends: _settles,
+      ),
       paper: _paper,
       verdict: !_judged
           ? null
@@ -363,6 +398,7 @@ class _DecidingWordViewState extends State<DecidingWordView>
           on: _on,
           was: _was,
           warms: _warms,
+          offers: _offers,
           answer: _answer,
           tells: _tells,
           colors: StageColors.of(context),
@@ -629,21 +665,23 @@ class _SheetPainter extends CustomPainter {
     required this.on,
     required this.was,
     required this.warms,
+    required this.offers,
     required this.answer,
     required this.tells,
     required this.colors,
-  }) : super(repaint: Listenable.merge([thread, comes, warms, tells]));
+  }) : super(repaint: Listenable.merge([thread, comes, warms, offers, tells]));
 
   final _Sheet sheet;
   final Thread thread;
   final int of;
-  final Animation<double> comes, warms, tells;
+  final Animation<double> comes, warms, offers, tells;
   final int? on, was;
   final _Answer? answer;
   final StageColors colors;
 
-  /// The mark under the finger; and the knob at a thread's end.
-  static const _warm = 0.8, _knob = 4.5;
+  /// The mark under the finger, and that of every word it could go to; and the knob
+  /// at a thread's end.
+  static const _warm = 0.8, _offer = 0.45, _knob = 6.0;
 
   /// How faint a wrong word becomes, and how far lit letters dip, of their
   /// size.
@@ -673,13 +711,15 @@ class _SheetPainter extends CustomPainter {
 
   /// How strong the mark behind [word] is, if the sign doesn't light it.
   double _markOf(int word, double ms) {
-    final warm =
-        _warm *
-        (word == on
-            ? warms.value
-            : word == was
-            ? 1 - warms.value
-            : 0);
+    final warm = math.max(
+      _warm *
+          (word == on
+              ? warms.value
+              : word == was
+              ? 1 - warms.value
+              : 0),
+      sheet.litOf(word) == null ? _offer * offers.value : 0.0,
+    );
     final answer = this.answer;
     if (answer == null) return warm;
     final begins = answer.begins.inMilliseconds;
