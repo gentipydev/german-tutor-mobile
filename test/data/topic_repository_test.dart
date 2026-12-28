@@ -281,8 +281,8 @@ void main() {
     leo.dispose();
   });
 
-  // (The polish of 2026-12-17: the check that draws itself once, and the
-  // one-time peek of the next step.)
+  // (The check that draws itself once, 2026-12-17, and that the learner has
+  // swiped from step to step, 2026-12-27.)
   group('what the phone has shown the learner', () {
     test('is kept on the phone for the next start, and never sent', () async {
       final store = TopicStore(app().topicsFor('mia'), ownerId: 'mia');
@@ -290,17 +290,17 @@ void main() {
       await idle();
       expect(store.marks, isA<TopicRepository>(), reason: 'the phone\'s own');
       expect(store.marks.checksShown, isEmpty);
-      expect(store.marks.peeked, isFalse);
+      expect(store.marks.swiped, isFalse);
       backend.requests.clear();
 
       await store.marks.showChecks(['baecker']);
       expect(store.marks.checksShown, {'baecker'});
-      expect(store.marks.peeked, isFalse);
-      await store.marks.markPeeked();
+      expect(store.marks.swiped, isFalse);
+      await store.marks.markSwiped();
       await store.marks.showChecks(['arzt', 'baecker']);
-      await store.marks.markPeeked();
+      await store.marks.markSwiped();
       expect(store.marks.checksShown, {'baecker', 'arzt'});
-      expect(store.marks.peeked, isTrue);
+      expect(store.marks.swiped, isTrue);
       await idle();
       expect(backend.calls, isEmpty, reason: 'the phone\'s alone');
       expect(await db.select(db.outboxEntries).get(), isEmpty);
@@ -310,7 +310,7 @@ void main() {
       expect(kept.owner, 'mia');
       expect(jsonDecode(kept.body), {
         'checks': ['baecker', 'arzt'],
-        'peeked': true,
+        'swiped': true,
       });
       store.dispose();
 
@@ -319,7 +319,35 @@ void main() {
       final later = TopicStore(app().topicsFor('mia'), ownerId: 'mia');
       await later.load();
       expect(later.marks.checksShown, {'baecker', 'arzt'});
-      expect(later.marks.peeked, isTrue);
+      expect(later.marks.swiped, isTrue);
+      later.dispose();
+    });
+
+    test('a phone from before 2026-12-27 has a mark nobody reads any more: '
+        'the sign of a swipe still has its words there', () async {
+      final mia = TopicStore(app().topicsFor('mia'), ownerId: 'mia');
+      await mia.load();
+      await mia.marks.showChecks(['baecker']);
+      mia.dispose();
+      await (db.update(
+        db.docs,
+      )..where((d) => d.key.equals(TopicRepository.localKey))).write(
+        DocsCompanion(
+          body: Value(
+            jsonEncode({
+              'checks': ['baecker'],
+              'peeked': true,
+            }),
+          ),
+        ),
+      );
+      final later = TopicStore(app().topicsFor('mia'), ownerId: 'mia');
+      await later.load();
+      expect(later.marks.checksShown, {'baecker'});
+      expect(later.marks.swiped, isFalse);
+      await later.marks.markSwiped();
+      expect(later.marks.swiped, isTrue);
+      expect(later.marks.checksShown, {'baecker'});
       later.dispose();
     });
 
@@ -327,7 +355,7 @@ void main() {
       final mia = TopicStore(app().topicsFor('mia'), ownerId: 'mia');
       await mia.load();
       await mia.marks.showChecks(['baecker']);
-      await mia.marks.markPeeked();
+      await mia.marks.markSwiped();
       mia.dispose();
       session = 'leo';
       final data = app();
@@ -335,7 +363,7 @@ void main() {
       final leo = TopicStore(data.topicsFor('leo'), ownerId: 'leo');
       await leo.load();
       expect(leo.marks.checksShown, isEmpty);
-      expect(leo.marks.peeked, isFalse);
+      expect(leo.marks.swiped, isFalse);
       leo.dispose();
     });
 

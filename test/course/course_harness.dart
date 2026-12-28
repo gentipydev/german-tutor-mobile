@@ -189,9 +189,10 @@ Future<void> openUnit(WidgetTester tester, String id) async {
 TrainingView training(WidgetTester tester) =>
     tester.widget<TrainingView>(find.byType(TrainingView));
 
-/// The pill's marks, as the training shows them now.
+/// The pill's marks, as the training shows them now. (A round within a step has
+/// dots of its own, under them.)
 List<StepMark> marks(WidgetTester tester) =>
-    tester.widget<ProgressDots>(find.byType(ProgressDots)).marks;
+    tester.widget<ProgressDots>(find.byType(ProgressDots).first).marks;
 
 /// The step shown (its index); the steps' count on Fertig.
 int pageOf(WidgetTester tester) {
@@ -200,38 +201,16 @@ int pageOf(WidgetTester tester) {
 }
 
 /// On to the next page of a training (or, [back], to the one before), as a
-/// learner gets there since 2026-12-18, when the pages stopped following a
-/// finger: the pill's dot next door; from the last step to Fertig, the flag
-/// after the dots once Fertig was reached in the go, else the step's own way
-/// through ("Weiß nicht" where it has one, then "Weiter"). (It keeps the name
-/// of the swipe it stood for: the tests that use it are unchanged.)
+/// learner gets there since 2026-12-27: a finger across the page, from the last
+/// step to Fertig too, answered or not.
 Future<void> swipe(WidgetTester tester, {bool back = false}) async {
   final at = pageOf(tester);
-  final steps = marks(tester).length;
   final to = back ? at - 1 : at + 1;
-  if (to < 0 || to > steps) fail('no page ${back ? 'before' : 'after'} $at');
-  if (to < steps) {
-    await toStep(tester, to);
-    return;
+  if (to < 0 || to > marks(tester).length) {
+    fail('no page ${back ? 'before' : 'after'} $at');
   }
-  if (find.byKey(ProgressDots.endKey).evaluate().isEmpty) {
-    // Fertig not reached yet: through the last step itself.
-    final unsure = cardOf(null).hitTestable();
-    if (unsure.evaluate().isNotEmpty) {
-      await tester.tap(unsure.first);
-      await tester.pump();
-      await frames(tester, 1800);
-    }
-    final go = find.byType(ContinueButton).hitTestable();
-    if (go.evaluate().isEmpty) fail('no way on from the last step');
-    await tester.tap(go.first);
-    await tester.pump();
-    await frames(tester, 900);
-    return;
-  }
-  await tester.tap(find.byKey(ProgressDots.endKey));
-  await tester.pump();
-  await frames(tester, 900);
+  await drag(tester, back: back);
+  expect(pageOf(tester), to, reason: 'swiped from $at');
 }
 
 /// A tap on the pill's dot of step [i].
@@ -327,7 +306,7 @@ Future<List<Object>> playAsks(
   await frames(tester, 1200);
   // (Wohin oder wo? has its picture to play with first: nothing is asked there.)
   if (find.byType(PlacePlayView).evaluate().isNotEmpty) {
-    await _tap(tester, find.text('Weiter'));
+    await _tap(tester, wayOn());
     await frames(tester, 1200);
   }
   while (shown() != null) {
@@ -340,9 +319,9 @@ Future<List<Object>> playAsks(
       _ => answerTask(tester, now as RuleTask, wrong: bad),
     };
     asked.add(now);
-    // On by itself after a right answer, or by "Weiter".
+    // On by itself after a right answer, or by its way on.
     for (var t = 0; t < 9000 && identical(shown(), now); t += 300) {
-      final go = find.text('Weiter').hitTestable();
+      final go = wayOn();
       if (t > 1200 && go.evaluate().isNotEmpty) await tester.tap(go.first);
       await frames(tester, 300);
     }
@@ -640,8 +619,8 @@ Future<void> answer(
 }
 
 /// On from step [i], if the page hasn't gone on by itself (a right answer
-/// does): "Weiter" where the step has one, else the pill's next dot
-/// ([swipe]: the pages follow no finger since 2026-12-18).
+/// does): its way on where the step offers one, else a swipe. No step has a
+/// button for it (2026-12-27).
 Future<void> onFrom(WidgetTester tester, int i) async {
   // A right answer goes on by itself a moment later.
   await frames(tester, 2000);
@@ -649,7 +628,12 @@ Future<void> onFrom(WidgetTester tester, int i) async {
     await frames(tester, 600);
     return;
   }
-  final go = find.byType(ContinueButton).hitTestable();
+  expect(
+    find.byType(ContinueButton).hitTestable(),
+    findsNothing,
+    reason: 'step $i has the old button',
+  );
+  final go = wayOn();
   if (go.evaluate().isNotEmpty) {
     await tester.ensureVisible(go.first);
     await tester.pump();

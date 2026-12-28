@@ -38,7 +38,7 @@ import 'stage/stage_painter.dart';
 /// colour). Wrong: the word stops at the column's door, then goes to the right
 /// one, where its row stays without a fill: the ones to look at again. The next
 /// word is there at once, and can be sorted while others still fly. The page
-/// waits for "Weiter". With reduce motion a word stands in its column at once.
+/// waits for the learner. With reduce motion a word stands in its column at once.
 abstract class SortBase extends StatefulWidget {
   const SortBase({
     super.key,
@@ -546,14 +546,14 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
   @override
   void didUpdateWidget(T oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _begin();
     if (widget.cues.active && !oldWidget.cues.active) {
-      _begin();
       resumeTimers();
     }
   }
 
   void _begin() {
-    if (begun || !widget.cues.active) return;
+    if (begun || !widget.cues.comes) return;
     begun = true;
     final atOnce = context.reduceMotion || widget.cues.stands;
     if (atOnce) {

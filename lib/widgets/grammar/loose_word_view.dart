@@ -179,14 +179,14 @@ class _LooseWordViewState extends State<LooseWordView>
   @override
   void didUpdateWidget(LooseWordView old) {
     super.didUpdateWidget(old);
+    _begin();
     if (widget.cues.active && !old.cues.active) {
-      _begin();
       resumeTimers();
     }
   }
 
   void _begin() {
-    if (_begun || !widget.cues.active) return;
+    if (_begun || !widget.cues.comes) return;
     _begun = true;
     if (!_loose) {
       after(

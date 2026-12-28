@@ -55,7 +55,7 @@ import 'word_drawings.dart';
 /// learner's to the right one. Another word steps down out of the sentence,
 /// struck through, and the right one takes its place. Of a built sentence the
 /// tiles that stand wrong are lifted, carried and set down ([FlightPlan]).
-/// "Weiter" is there all along, and waits until the learner has read it.
+/// The way on is there all along, and waits until the learner has read it.
 ///
 /// With reduce motion every change is instant, and a word can still be
 /// carried; the pauses stay.
@@ -71,7 +71,7 @@ import 'word_drawings.dart';
 /// On a grammar card (2026-12-21) the rule then shows itself in the answered
 /// sentence ([showOf]): a thin line runs from "mit" to "dem", an ending
 /// lights, and a few words under it say why. The page goes on by itself once
-/// they can have been read; "Weiter" is there from the moment the answer is
+/// they can have been read; the way on is there from the moment the answer is
 /// judged. For a learner of A0 to A2 a wrong answer is told first why it is
 /// wrong ([explains], [WhyWrong]).
 ///
@@ -423,8 +423,8 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
   @override
   void didUpdateWidget(ExerciseStepView old) {
     super.didUpdateWidget(old);
+    _begin();
     if (widget.cues.active && !old.cues.active) {
-      _begin();
       resumeTimers();
     } else if (!widget.cues.active && old.cues.active) {
       hush();
@@ -434,7 +434,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
   /// The cards come in the first time the step is shown (complete at once if
   /// this visit has shown them before).
   void _begin() {
-    if (_begun || !widget.cues.active) return;
+    if (_begun || !widget.cues.comes) return;
     _begun = true;
     if (context.reduceMotion || widget.cues.stands) {
       _dealt.value = 1;

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
@@ -6,7 +8,6 @@ import 'package:german_tutor_mobile/widgets/notebook/notebook_parts.dart';
 import 'package:german_tutor_mobile/widgets/topics/finish_view.dart';
 import 'package:german_tutor_mobile/widgets/topics/score_ring.dart';
 import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
-import 'package:german_tutor_mobile/widgets/light.dart';
 import 'package:german_tutor_mobile/widgets/topics/word_cards.dart';
 import 'package:german_tutor_mobile/widgets/topics/word_drawings.dart';
 
@@ -33,82 +34,116 @@ void main() {
         reduceMotion: reduceMotion,
         textScale: textScale,
       );
-      await frames(tester, 1000);
+      await wordsLand(tester);
       return (nexts: nexts, cues: cues);
     }
 
-    /// The tiles' words, as the page reads: row by row, left to right.
-    List<String> reading(WidgetTester tester) {
-      final tiles = tester.widgetList<WordTile>(find.byType(WordTile)).toList()
-        ..sort((a, b) {
-          final ra = tester.getRect(find.byWidget(a));
-          final rb = tester.getRect(find.byWidget(b));
-          final row = (ra.top - rb.top).abs() < 4
-              ? 0
-              : ra.top.compareTo(rb.top);
-          return row != 0 ? row : ra.left.compareTo(rb.left);
-        });
-      return [for (final t in tiles) t.item.lemma];
-    }
+    Finder cardOfWord(String word) =>
+        find.ancestor(of: find.text(word), matching: find.byType(WordTile));
+    Rect cardRect(WidgetTester tester, String word) =>
+        tester.getRect(cardOfWord(word));
+    const groups = [
+      ('der', ['Kuchen']),
+      ('die', ['Brezel', 'Tüte']),
+      ('das', ['Brot', 'Brötchen', 'Stück']),
+      (WordsStepView.others, ['bezahlen', 'Ich hätte gern']),
+    ];
 
-    testWidgets('nouns grouped by their article (der, die, das), each under '
-        'its chip, then Verben & Sätze; read row by row', (tester) async {
+    testWidgets('the nouns stand under their article, der, die and das side by '
+        'side; Verben & Sätze under them', (tester) async {
       await open(tester);
-      expect(reading(tester), [
-        'Kuchen', // der
-        'Brezel', 'Tüte', // die
-        'Brot', 'Brötchen', 'Stück', // das
-        'bezahlen', 'Ich hätte gern', // Verben & Sätze
-      ]);
-      // The group chips: one per article, each above its own.
-      for (final (article, first) in [
-        ('der', 'Kuchen'),
-        ('die', 'Brezel'),
-        ('das', 'Brot'),
-      ]) {
-        final chip = find.byWidgetPredicate(
-          (w) =>
-              w is ArticleChip &&
-              w.article == article &&
-              find
-                  .ancestor(
-                    of: find.byWidget(w),
-                    matching: find.byType(WordTile),
-                  )
-                  .evaluate()
-                  .isEmpty,
-        );
-        expect(chip, findsOneWidget);
-        expect(
-          tester.getRect(chip).bottom,
-          lessThan(tester.getRect(find.text(first)).top),
-        );
+      expect(find.byType(WordTile), findsNWidgets(8));
+      final heads = {
+        for (final (head, _) in groups) head: tester.getRect(find.text(head)),
+      };
+      // From left to right.
+      expect(heads['der']!.right, lessThan(heads['die']!.left));
+      expect(heads['die']!.right, lessThan(heads['das']!.left));
+      for (final (head, words) in groups.take(3)) {
+        var over = heads[head]!;
+        for (final word in words) {
+          // One under the other, and its article is the nearest.
+          final card = cardRect(tester, word);
+          expect(card.top, greaterThanOrEqualTo(over.bottom), reason: word);
+          final near = heads.entries
+              .take(3)
+              .reduce(
+                (a, b) =>
+                    (a.value.center.dx - card.center.dx).abs() <=
+                        (b.value.center.dx - card.center.dx).abs()
+                    ? a
+                    : b,
+              );
+          expect(near.key, head, reason: word);
+          over = card;
+        }
       }
-      expect(find.text(WordsStepView.others), findsOneWidget);
+      // The rest under all of them.
+      final others = heads[WordsStepView.others]!;
+      for (final (_, words) in groups.take(3)) {
+        for (final word in words) {
+          expect(cardRect(tester, word).bottom, lessThan(others.top));
+        }
+      }
+      for (final word in groups.last.$2) {
+        expect(cardRect(tester, word).top, greaterThanOrEqualTo(others.bottom));
+      }
+    });
+
+    testWidgets('a card is its word alone: the article stands over the group, '
+        'not on each of them again', (tester) async {
+      await open(tester);
+      expect(find.byType(ArticleChip), findsNothing);
+      for (final article in ['der', 'die', 'das']) {
+        expect(find.text(article), findsOneWidget);
+      }
+      for (final (_, words) in groups) {
+        for (final word in words) {
+          expect(
+            find.descendant(of: cardOfWord(word), matching: find.byType(Text)),
+            findsOneWidget,
+            reason: word,
+          );
+        }
+      }
+      // Nothing of its meaning until it's opened.
+      expect(find.text('pretzel'), findsNothing);
+      // Opened, the word has its article beside it: that is how it is learned.
+      await tester.tap(find.text('Brezel'));
+      await tester.pump();
+      await frames(tester, 900);
       expect(
-        tester.getRect(find.text(WordsStepView.others)).bottom,
-        lessThan(tester.getRect(find.text('bezahlen')).top),
+        tester.widget<ArticleChip>(find.byType(ArticleChip)).article,
+        'die',
       );
     });
 
-    testWidgets('a tile is the word and its article chip, text first', (
-      tester,
-    ) async {
+    testWidgets('a screen reader hears each word with its article, group by '
+        'group', (tester) async {
+      final handle = tester.ensureSemantics();
       await open(tester);
-      final brezel = find.ancestor(
-        of: find.text('Brezel'),
-        matching: find.byType(WordTile),
-      );
-      expect(
-        tester
-            .widget<ArticleChip>(
-              find.descendant(of: brezel, matching: find.byType(ArticleChip)),
-            )
-            .article,
+      final heard = [
+        for (final node in tester.semantics.simulatedAccessibilityTraversal())
+          node.label,
+      ];
+      expect(heard, [
+        'Wörter',
+        WordsStepView.hint,
+        'der',
+        'der Kuchen',
         'die',
-      );
-      // Nothing of its meaning until it's opened.
-      expect(find.text('pretzel'), findsNothing);
+        'die Brezel',
+        'die Tüte',
+        'das',
+        'das Brot',
+        'das Brötchen',
+        'das Stück',
+        WordsStepView.others,
+        'bezahlen',
+        'Ich hätte gern',
+        'Weiter',
+      ]);
+      handle.dispose();
     });
 
     test('the groups, in their order', () {
@@ -118,20 +153,39 @@ void main() {
       expect([for (final g in groups) g.items.length], [1, 2, 3, 2]);
     });
 
-    testWidgets('two columns, read row by row; one column at large text', (
-      tester,
-    ) async {
-      await open(tester);
-      final a = tester.getRect(find.text('Brot'));
-      final b = tester.getRect(find.text('Brötchen'));
-      expect((a.top - b.top).abs(), lessThan(4)); // one row
-      expect(b.left, greaterThan(a.right));
+    testWidgets('at large text the groups stand one under the other, and the '
+        'page scrolls', (tester) async {
       await open(tester, help: true, textScale: 2);
       expect(find.text(WordsStepView.hintEn), findsOneWidget);
       expect(tester.takeException(), isNull);
-      final c = tester.getRect(find.text('Brot'));
-      final d = tester.getRect(find.text('Brötchen'));
-      expect(d.top, greaterThan(c.bottom)); // one under the other
+      var bottom = 0.0;
+      for (final (head, words) in groups) {
+        final over = tester.getRect(find.text(head));
+        expect(over.top, greaterThanOrEqualTo(bottom), reason: head);
+        for (final word in words) {
+          expect(
+            cardRect(tester, word).top,
+            greaterThanOrEqualTo(over.bottom),
+            reason: word,
+          );
+          bottom = math.max(bottom, cardRect(tester, word).bottom);
+        }
+      }
+      // The last one is beyond the window, and can be reached.
+      final last = cardOfWord('Ich hätte gern');
+      expect(last.hitTestable(), findsNothing);
+      await tester.ensureVisible(last);
+      await tester.pump();
+      expect(last.hitTestable(), findsOneWidget);
+      // It grows from where it is now, and goes back there.
+      final before = tester.getRect(last);
+      await tester.tap(last);
+      await tester.pump();
+      await frames(tester, 900);
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pump();
+      await frames(tester, 900);
+      expect(tester.getRect(last), before);
     });
 
     testWidgets('a tap grows the tile into its plate; the meaning comes after '
@@ -321,25 +375,21 @@ void main() {
       expect(meaning(), 1);
     });
 
-    testWidgets('an opened word keeps its finished drawing in its tile\'s '
-        'corner', (tester) async {
+    testWidgets('an opened word keeps its finished drawing on its card, over '
+        'the word; nothing else moves', (tester) async {
       await open(tester);
-      WordTile tile(String word) => tester.widget<WordTile>(
-        find
-            .ancestor(of: find.text(word), matching: find.byType(WordTile))
-            .first,
+      WordTile tile(String word) =>
+          tester.widget<WordTile>(cardOfWord(word).first);
+      Finder drawing(String word) => find.descendant(
+        of: cardOfWord(word),
+        matching: find.byType(WordDrawingView),
       );
+      final before = {
+        for (final (_, words) in groups)
+          for (final word in words) word: cardRect(tester, word),
+      };
       expect(tile('Brezel').opened, isFalse);
-      expect(
-        find.descendant(
-          of: find.ancestor(
-            of: find.text('Brezel'),
-            matching: find.byType(WordTile),
-          ),
-          matching: find.byType(WordDrawingView),
-        ),
-        findsNothing,
-      );
+      expect(drawing('Brezel'), findsNothing);
       await tester.tap(find.text('Brezel'));
       await tester.pump();
       await frames(tester, 900);
@@ -347,33 +397,35 @@ void main() {
       await tester.pump();
       await frames(tester, 800);
       expect(tile('Brezel').opened, isTrue);
+      expect(drawing('Brezel'), findsOneWidget);
       expect(
-        find.descendant(
-          of: find.ancestor(
-            of: find.text('Brezel'),
-            matching: find.byType(WordTile),
-          ),
-          matching: find.byType(WordDrawingView),
-        ),
-        findsOneWidget,
+        tester.getRect(drawing('Brezel')).bottom,
+        lessThanOrEqualTo(tester.getRect(find.text('Brezel')).top),
       );
+      expect(tester.getRect(drawing('Brezel')).height, greaterThan(20));
+      expect({
+        for (final word in before.keys) word: cardRect(tester, word),
+      }, before);
     });
 
-    testWidgets('every word opened: one ring of light passes over the grid, '
-        'once', (tester) async {
+    testWidgets('every word opened: the groups\' lights answer, one after the '
+        'other, once', (tester) async {
       await open(tester);
-      double light() =>
-          (tester
-                      .widget<CustomPaint>(
-                        find.byWidgetPredicate(
-                          (w) =>
-                              w is CustomPaint && w.painter is LightWavePainter,
-                        ),
-                      )
-                      .painter!
-                  as LightWavePainter)
-              .progress
-              .value;
+      final lights =
+          tester
+                  .widget<CustomPaint>(
+                    find.byWidgetPredicate(
+                      (w) => w is CustomPaint && w.painter is GroupLights,
+                    ),
+                  )
+                  .painter!
+              as GroupLights;
+      List<double> bright() => [
+        for (var g = 0; g < 4; g++) lights.brightness(g),
+      ];
+      // At rest: der, die and das have theirs, the verbs none.
+      final rest = [1, 1, 1, 0].map((b) => closeTo(b, 1e-6)).toList();
+      expect(bright(), rest);
       // The first word, then on through all of them on the plate.
       await tester.tap(find.text('Kuchen'));
       await tester.pump();
@@ -383,38 +435,51 @@ void main() {
         await tester.pump();
         await frames(tester, 300);
       }
-      expect(light(), 0); // not under the plate
+      expect(bright(), rest); // not under the plate
       await tester.tap(find.byIcon(Icons.close_rounded));
       await tester.pump();
-      await frames(tester, 900);
-      expect(light(), greaterThan(0));
-      await frames(tester, 2000);
-      expect(light(), 1); // passed
+      final most = [1.0, 1.0, 1.0, 0.0], when = [0, 0, 0, 0];
+      for (var t = 0; t < 2600; t += 20) {
+        await tester.pump(const Duration(milliseconds: 20));
+        for (final (g, b) in bright().indexed) {
+          if (b <= most[g]) continue;
+          most[g] = b;
+          when[g] = t;
+        }
+      }
+      expect(most, [
+        greaterThan(1.9),
+        greaterThan(1.9),
+        greaterThan(1.9),
+        greaterThan(0.9),
+      ]);
+      expect(when, orderedEquals([...when]..sort()));
+      expect(when.toSet(), hasLength(4));
+      expect(bright(), rest);
       // Again on the plate and back: no second one.
       await tester.tap(find.text('Kuchen'));
       await tester.pump();
       await frames(tester, 900);
       await tester.tap(find.byIcon(Icons.close_rounded));
       await tester.pump();
-      await frames(tester, 900);
-      expect(light(), 1);
+      for (var t = 0; t < 1200; t += 50) {
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(bright(), rest);
+      }
     });
 
-    // ("Weiter" is back since 2026-12-18, when the steps stopped following
-    // a finger; from 2026-12-17 the learner swiped on. This was 'no
-    // "Weiter": the step itself never goes on'.)
-    testWidgets('"Weiter" goes on at any time, there from the start; the '
-        'step never goes on by itself, and not while a plate is open', (
+    testWidgets('the way on comes once the words lie in their groups; the step '
+        'never goes on by itself, and not while a plate is open', (
       tester,
     ) async {
       final run = await open(tester);
-      expect(find.byType(ContinueButton).hitTestable(), findsOneWidget);
+      expect(wayOn(), findsOneWidget);
       // Opening every word and closing the plate doesn't go on by itself.
       await tester.tap(find.text('Kuchen'));
       await tester.pump();
       await frames(tester, 900);
       // Under the open plate: no way to it.
-      expect(find.byType(ContinueButton).hitTestable(), findsNothing);
+      expect(wayOn(), findsNothing);
       for (var i = 1; i < words.words.length; i++) {
         await tester.tap(find.byIcon(Icons.chevron_right_rounded));
         await tester.pump();
@@ -424,7 +489,7 @@ void main() {
       await tester.pump();
       await frames(tester, 2400);
       expect(run.nexts, isEmpty);
-      await tester.tap(find.byType(ContinueButton));
+      await tester.tap(weiter());
       await tester.pump();
       expect(run.nexts, hasLength(1));
     });

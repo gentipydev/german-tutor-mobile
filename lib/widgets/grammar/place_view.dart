@@ -330,14 +330,14 @@ class _PlacePicturesState extends State<_PlacePictures>
   @override
   void didUpdateWidget(_PlacePictures old) {
     super.didUpdateWidget(old);
+    _begin();
     if (widget.cues.active && !old.cues.active) {
-      _begin();
       resumeTimers();
     }
   }
 
   void _begin() {
-    if (_begun || !widget.cues.active) return;
+    if (_begun || !widget.cues.comes) return;
     _begun = true;
     final reduce = context.reduceMotion;
     if (reduce || widget.cues.stands) {
@@ -637,7 +637,7 @@ class _PlaceWordState extends State<_PlaceWord> with TickerProviderStateMixin {
   }
 
   void _begin() {
-    if (_begun || !widget.cues.active) return;
+    if (_begun || !widget.cues.comes) return;
     _begun = true;
     context.reduceMotion ? _turns.still() : _turns.play();
   }

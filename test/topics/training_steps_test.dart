@@ -14,6 +14,7 @@ import 'package:german_tutor_mobile/widgets/topics/dialogue_view.dart';
 import 'package:german_tutor_mobile/widgets/topics/exercise_view.dart';
 import 'package:german_tutor_mobile/widgets/topics/finish_view.dart';
 import 'package:german_tutor_mobile/widgets/topics/match_view.dart';
+import 'package:german_tutor_mobile/widgets/topics/step_swipe.dart';
 import 'package:german_tutor_mobile/widgets/topics/training_view.dart';
 import 'package:german_tutor_mobile/widgets/topics/word_cards.dart';
 
@@ -23,13 +24,11 @@ import '../grammar/fake_grammar.dart';
 import 'fake_topics.dart';
 import 'topic_harness.dart';
 
-/// Moving between a training's steps (2026-12-18): the pages never follow a
-/// finger. A step's "Weiter" (the words and the expressions have it again),
-/// a right answer, a dot of the pill (any step, forward too: skipping stays
-/// possible, on purpose) and, once Fertig was reached in a go, the flag
-/// after the dots are the ways. Each step keeps its state for the visit,
-/// and the go's result is sent once. (This was training_swipe_test.dart:
-/// round 2's swipe and the one-time peek are gone.)
+/// Moving between a training's steps: a finger across the page (2026-12-27; how
+/// far, how fast: step_swipe_test.dart), a right answer, a dot of the pill (any
+/// step, forward too: skipping stays possible, on purpose), a step's sign of a
+/// swipe, and, once Fertig was reached in a go, the flag after the dots. Each
+/// step keeps its state for the visit, and the go's result is sent once.
 void main() {
   late FakeTopics source;
   late TopicStore store;
@@ -61,20 +60,6 @@ void main() {
     return detail;
   }
 
-  /// A finger across the page, as a learner would swipe (round 2's way).
-  Future<void> drag(WidgetTester tester, {bool back = false}) async {
-    final gesture = await tester.startGesture(
-      tester.getCenter(find.byType(PageView)),
-    );
-    for (var i = 0; i < 10; i++) {
-      await gesture.moveBy(Offset(back ? 30 : -30, 0));
-      await tester.pump(const Duration(milliseconds: 16));
-    }
-    await gesture.up();
-    await tester.pump();
-    await frames(tester, 800);
-  }
-
   /// Where the pages stand (0: the first step, at rest).
   double pager(WidgetTester tester) =>
       tester.widget<PageView>(find.byType(PageView)).controller!.offset;
@@ -85,91 +70,105 @@ void main() {
     await frames(tester, 900);
   }
 
-  testWidgets('a drag across a step changes nothing: not on the words, not '
-      'back, not on the dialogue', (tester) async {
+  testWidgets('a finger across the page goes on, step by step, and back again; '
+      'the words count as done once they are left', (tester) async {
     await open(tester);
     expect(pageOf(tester), 0);
     await drag(tester);
-    expect(pageOf(tester), 0);
-    expect(pager(tester), 0);
-    expect(find.byType(WordsStepView).hitTestable(), findsOneWidget);
-
-    await tapAndWait(tester, weiter());
     expect(pageOf(tester), 1);
-    final at = pager(tester);
+    expect(pager(tester), 390);
+    expect(marks(tester)[0], StepMark.done);
+    expect(find.byType(DialogueStepView).hitTestable(), findsOneWidget);
+    await drag(tester);
+    expect(pageOf(tester), 2);
     await drag(tester, back: true);
     expect(pageOf(tester), 1);
-    expect(pager(tester), at);
-    await drag(tester);
-    expect(pageOf(tester), 1);
-    expect(pager(tester), at);
-    expect(find.byType(DialogueStepView).hitTestable(), findsOneWidget);
+    await drag(tester, back: true);
+    expect(pageOf(tester), 0);
+    expect(find.byType(WordsStepView).hitTestable(), findsOneWidget);
+    // Before the first there is none.
+    await drag(tester, back: true);
+    expect(pageOf(tester), 0);
+    expect(pager(tester), 0);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('"Weiter" on the words: there from the start, under the tiles '
-      'and never over them; it goes on, and the words count as done', (
-    tester,
-  ) async {
+  testWidgets('no "Weiter" on the words: the sign of a swipe, under them and '
+      'never over them; a tap on it goes on, too', (tester) async {
     await open(tester);
     final words = find.byType(WordsStepView);
-    final go = find.descendant(
-      of: words,
-      matching: find.byType(ContinueButton),
-    );
-    expect(go.hitTestable(), findsOneWidget);
-    expect(find.descendant(of: go, matching: find.text('Weiter')), findsOne);
-    final button = tester.getRect(go);
-    final grid = tester.getRect(
-      find
-          .descendant(of: words, matching: find.byType(SingleChildScrollView))
-          .first,
-    );
-    expect(grid.bottom, lessThanOrEqualTo(button.top));
-    await tapAndWait(tester, go);
+    // Not before they lie in their groups.
+    expect(wayOn(), findsNothing);
+    await wordsLand(tester);
+    expect(find.byType(ContinueButton), findsNothing);
+    expect(find.text('Weiter'), findsNothing);
+    final sign = find.descendant(of: words, matching: find.byType(SwipeSign));
+    expect(sign.hitTestable(), findsOneWidget);
+    expect(find.text(SwipeSign.text), findsOneWidget);
+    for (final card
+        in find
+            .descendant(of: words, matching: find.byType(WordTile))
+            .evaluate()) {
+      expect(
+        tester.getRect(find.byWidget(card.widget)).bottom,
+        lessThanOrEqualTo(tester.getRect(sign).top),
+      );
+    }
+    await tapAndWait(tester, sign);
     expect(pageOf(tester), 1);
     expect(marks(tester)[0], StepMark.done);
     expect(find.byType(DialogueStepView).hitTestable(), findsOneWidget);
   });
 
-  testWidgets('not while a word\'s plate is open: a tap where "Weiter" is '
-      'closes the plate, and the step stays; a screen reader doesn\'t find '
-      'it', (tester) async {
-    final handle = tester.ensureSemantics();
-    await open(tester);
-    final where = tester.getCenter(find.byType(ContinueButton));
-    expect(find.semantics.byLabel('Weiter'), findsOne);
-    await tapAndWait(tester, find.text('Brezel'));
-    expect(find.byType(FocusPlate), findsOneWidget);
-    expect(find.byType(ContinueButton).hitTestable(), findsNothing);
-    expect(find.semantics.byLabel('Weiter'), findsNothing);
-    await tester.tapAt(where);
-    await tester.pump();
-    await frames(tester, 900);
-    expect(find.byType(FocusPlate), findsNothing);
-    expect(pageOf(tester), 0);
-    // Closed: it goes on again.
-    await tapAndWait(tester, weiter());
-    expect(pageOf(tester), 1);
-    handle.dispose();
-  });
+  testWidgets(
+    'not while a word\'s plate is open: a tap where the sign is closes '
+    'the plate, a finger across the page moves nothing; a screen reader '
+    'doesn\'t find the way on',
+    (tester) async {
+      final handle = tester.ensureSemantics();
+      await open(tester);
+      await wordsLand(tester);
+      final where = tester.getCenter(find.byType(SwipeSign));
+      expect(find.semantics.byLabel('Weiter'), findsOne);
+      await tapAndWait(tester, find.text('Brezel'));
+      expect(find.byType(FocusPlate), findsOneWidget);
+      expect(wayOn(), findsNothing);
+      expect(find.semantics.byLabel('Weiter'), findsNothing);
+      // Beside the plate, where nothing is but the page.
+      await drag(tester, from: Offset(380, where.dy));
+      expect(pageOf(tester), 0);
+      expect(pager(tester), 0);
+      expect(find.byType(FocusPlate), findsOneWidget);
+      await tester.tapAt(where);
+      await tester.pump();
+      await frames(tester, 900);
+      expect(find.byType(FocusPlate), findsNothing);
+      expect(pageOf(tester), 0);
+      // Closed: it goes on again.
+      await drag(tester);
+      expect(pageOf(tester), 1);
+      handle.dispose();
+    },
+  );
 
-  testWidgets('a preparation\'s expressions have "Weiter" too', (tester) async {
+  testWidgets('a preparation\'s expressions have the sign, too', (
+    tester,
+  ) async {
     final detail = await open(tester, id: 'homeoffice', level: CefrLevel.b1);
     final at = detail.steps.indexWhere((s) => s is ExpressionsStep);
     expect(at, 1);
     await toStep(tester, at);
+    await wordsLand(tester);
     final go = find.descendant(
       of: find.byType(WordsStepView),
-      matching: find.byType(ContinueButton),
+      matching: find.byType(SwipeSign),
     );
-    expect(go.hitTestable(), findsOneWidget);
-    await tapAndWait(tester, go);
+    await tapAndWait(tester, go.hitTestable());
     expect(pageOf(tester), at + 1);
   });
 
   testWidgets('back and on by the dots: the dialogue keeps what was picked '
-      'and resumes where it stopped; the words don\'t rise again', (
+      'and resumes where it stopped; the words don\'t come again', (
     tester,
   ) async {
     final detail = await open(tester);
@@ -177,7 +176,7 @@ void main() {
     final asks = dialogue.lines.where((l) => l.asks).toList();
     expect(marks(tester).first, StepMark.current);
 
-    await tapAndWait(tester, weiter());
+    await drag(tester);
     expect(marks(tester)[1], StepMark.current);
     expect(marks(tester)[0], StepMark.done); // shown and left: done
     final talk = tester.state(find.byType(DialogueStepView));
@@ -186,7 +185,7 @@ void main() {
     await tester.pump();
     await frames(tester, 1200);
 
-    // Back to the words, mid-dialogue: they are as they were, risen.
+    // Back to the words, mid-dialogue: they are as they were.
     await toStep(tester, 0);
     final kuchen = tester.widget<FadeTransition>(
       find
@@ -382,28 +381,34 @@ void main() {
     expect(source.finished, hasLength(1));
   });
 
-  testWidgets('nothing moves by itself on a learner\'s first topic: no peek', (
-    tester,
-  ) async {
+  testWidgets('nothing moves by itself on a learner\'s first topic: the pages '
+      'wait for a finger', (tester) async {
     await open(tester);
-    for (var t = 0; t < 4000; t += 20) {
-      await tester.pump(const Duration(milliseconds: 20));
+    for (var t = 0; t < 8000; t += 40) {
+      await tester.pump(const Duration(milliseconds: 40));
       expect(pager(tester), 0, reason: 'at $t ms');
     }
     expect(pageOf(tester), 0);
-    expect(store.marks.peeked, isFalse, reason: 'nothing marked either');
+    expect(store.marks.swiped, isFalse, reason: 'nothing marked either');
   });
 
-  testWidgets('iOS: a swipe from the left edge leaves the topic, not the '
-      'step', (tester) async {
+  testWidgets('iOS: from the left edge a finger draws the step before back in; '
+      'from the first step it leaves the topic', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     await open(tester);
-    await tapAndWait(tester, weiter());
-    expect(marks(tester)[1], StepMark.current);
-    await tester.dragFrom(const Offset(5, 500), const Offset(200, 0));
-    await tester.pump();
-    await frames(tester, 900);
+    await drag(tester);
+    expect(pageOf(tester), 1);
+    await drag(tester, back: true, from: const Offset(5, 500));
+    expect(find.byType(TrainingView), findsOneWidget);
+    expect(pageOf(tester), 0);
+    // With a word's plate open it closes that first.
+    await wordsLand(tester);
+    await tapAndWait(tester, find.text('Brezel'));
+    await drag(tester, back: true, from: const Offset(5, 500));
+    expect(find.byType(FocusPlate), findsNothing);
+    expect(find.byType(TrainingView), findsOneWidget);
+    await drag(tester, back: true, from: const Offset(5, 500));
     expect(find.byType(TrainingView), findsNothing);
     debugDefaultTargetPlatformOverride = null;
   });

@@ -9,7 +9,7 @@ import 'package:flutter/services.dart';
 import '../../grammar/round_line.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
-import '../continue_button.dart';
+import '../edge_fade.dart';
 import '../exercise/exercise_metrics.dart';
 import '../exercise/exercise_parts.dart';
 import '../exercise/set_sentence.dart';
@@ -18,6 +18,7 @@ import '../notebook/notebook_parts.dart';
 import '../progress_dot.dart';
 import '../speech_bubble.dart';
 import '../spoken_language.dart';
+import '../topics/step_swipe.dart';
 import '../topics/topic_card.dart';
 import 'practice_ring.dart';
 import 'stage/stage_change.dart';
@@ -94,9 +95,6 @@ class _RoundEndState extends State<RoundEnd> with TickerProviderStateMixin {
     duration: TopicCheck.draw,
   );
   final _scroll = ScrollController();
-
-  /// How much of the list is out of sight, over its window and under it.
-  final _hidden = ValueNotifier<(double, double)>((0, 0));
   bool _begun = false;
 
   /// The sentences that are open. (Each until it is tapped again: nothing
@@ -131,7 +129,6 @@ class _RoundEndState extends State<RoundEnd> with TickerProviderStateMixin {
     _opening.dispose();
     _check.dispose();
     _scroll.dispose();
-    _hidden.dispose();
     super.dispose();
   }
 
@@ -182,7 +179,9 @@ class _RoundEndState extends State<RoundEnd> with TickerProviderStateMixin {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _comes(_top(context)),
-          Expanded(child: _list(context, tight ? said : null)),
+          Expanded(
+            child: EdgeFade(child: _sentencesOf(context, tight ? said : null)),
+          ),
           _comes(_foot(context, tight ? null : said)),
         ],
       );
@@ -210,7 +209,7 @@ class _RoundEndState extends State<RoundEnd> with TickerProviderStateMixin {
         ) +
         tall(de, text.bodyMedium, inner) +
         (widget.help ? tall(en, text.bodySmall, inner) : 0) +
-        2 * ContinueButton.height +
+        2 * StepOn.height +
         Space.xl;
   }
 
@@ -266,49 +265,6 @@ class _RoundEndState extends State<RoundEnd> with TickerProviderStateMixin {
       ),
     };
   }
-
-  /// The list, fading out at the edges it goes on behind.
-  Widget _list(BuildContext context, Widget? said) =>
-      NotificationListener<Notification>(
-        onNotification: (now) {
-          final metrics = switch (now) {
-            ScrollMetricsNotification(:final metrics) ||
-            ScrollUpdateNotification(:final metrics) => metrics,
-            _ => null,
-          };
-          if (metrics != null) {
-            _hidden.value = (metrics.extentBefore, metrics.extentAfter);
-          }
-          return false;
-        },
-        child: ValueListenableBuilder(
-          valueListenable: _hidden,
-          builder: (context, hidden, child) => ShaderMask(
-            shaderCallback: (bounds) {
-              final (before, after) = hidden;
-              final fade = math.min(0.5, _fade / bounds.height);
-              Color edge(double beyond) =>
-                  Color.fromRGBO(0, 0, 0, 1 - math.min(1, beyond / _fade));
-              return LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  edge(before),
-                  const Color(0xFF000000),
-                  const Color(0xFF000000),
-                  edge(after),
-                ],
-                stops: [0, fade, 1 - fade, 1],
-              ).createShader(bounds);
-            },
-            blendMode: BlendMode.dstIn,
-            child: child,
-          ),
-          child: _sentencesOf(context, said),
-        ),
-      );
-
-  static const _fade = 24.0;
 
   Widget _sentencesOf(BuildContext context, Widget? said) => ClipRect(
     // (Until they are open the sentences come from over it.)
@@ -382,7 +338,7 @@ class _RoundEndState extends State<RoundEnd> with TickerProviderStateMixin {
             padding: const EdgeInsets.only(bottom: Space.md),
             child: said,
           ),
-        ContinueButton(onPressed: widget.onDone, text: widget.doneText),
+        StepOn(onNext: widget.onDone, text: widget.doneText),
         TextButton(
           onPressed: widget.onAgain,
           child: Semantics(

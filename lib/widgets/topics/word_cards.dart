@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
 import '../../course/unit_clips.dart';
@@ -10,13 +11,15 @@ import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../../topics/topic_models.dart';
 import '../answer_chip.dart';
-import '../continue_button.dart';
-import '../light.dart';
+import '../edge_fade.dart';
 import '../notebook/notebook_parts.dart';
 import '../spoken_language.dart';
 import 'step_cues.dart';
+import 'step_swipe.dart';
 import 'topic_parts.dart';
 import 'word_drawings.dart';
+import 'word_field.dart';
+import 'word_sort.dart';
 
 /// What a tile and its plate show: a topic's word (A0–A2) or a key
 /// expression (B1–C2).
@@ -76,29 +79,33 @@ class PlateItem {
   final bool heard;
 }
 
-/// Wörter (round 2, 2026-12-16), and a preparation's Ausdrücke.
+/// Wörter (round 2, 2026-12-16; the field since 2026-12-27), and a preparation's
+/// Ausdrücke.
 ///
-/// The words in groups: the nouns by their article (der, die, das), each
-/// under a small chip in the notebook's article colour, then "Verben &
-/// Sätze"; a plain two-column grid read row by row (one column at large
-/// text). A tile is the word and its article chip, text first.
+/// The words come as a pile in the middle of the page, turned this way and
+/// that, and sort themselves: der, die and das light up one after the other,
+/// large, and the words of each turn its colour and glide to it ([WordSort]
+/// says how). Then they rest there, der, die and das side by side, each word a
+/// small card in its article's colour, and "Verben & Sätze" under them
+/// ([WordField] says where). No card has its article on it: it stands over
+/// them. A finger that touches the page before that sends them all home.
 ///
-/// A tap grows the tile into a [FocusPlate] (the topic card's opening
-/// motion, smaller): the word's line drawing draws itself stroke by stroke
-/// as a hand would, then its meaning fades in (with the plural for a noun,
-/// or the dialogue's line for a verb or phrase), so the learner guesses
-/// first. ‹ › step to the neighbouring word without closing; a tap outside,
-/// "×", a swipe down or back shrink it back into its tile.
+/// A tap grows the card into a [FocusPlate] (the topic card's opening motion,
+/// smaller): the word's line drawing draws itself stroke by stroke as a hand
+/// would, then its meaning fades in (with the plural for a noun, or the
+/// dialogue's line for a verb or phrase), so the learner guesses first. ‹ ›
+/// step to the neighbouring word without closing; a tap outside, "×", a swipe
+/// down or back shrink it back into its card.
 ///
-/// An opened word keeps a small finished drawing in its tile's corner, so
-/// the grid fills with drawings as the learner explores; once all are
-/// opened, one ring of light passes over the grid. With reduce motion
-/// nothing grows or draws in: everything is there at once.
+/// An opened word keeps its drawing on its card, finished and small, so the
+/// field fills with pictures as the learner explores; once all are opened, the
+/// groups' lights answer, one after the other. With reduce motion nothing sorts
+/// itself, grows or draws in: everything is there at once (as for a screen
+/// reader, which reads group by group).
 ///
-/// "Weiter" (back on 2026-12-18, when the steps stopped following a finger;
-/// away from 2026-12-17): the usual way on, where every step has it, there
-/// from the start. The tiles end above it, never under it; while a word's
-/// plate is open it fades with the grid and takes no tap.
+/// The way on ([StepOn]) comes as the last word lands, and stands under the
+/// field, never over it; while a word's plate is open it fades with the field
+/// and takes no tap.
 ///
 /// (No "Merken" any more, here or on Fertig: a finished topic's words go
 /// into the notebook by themselves.)
@@ -142,9 +149,9 @@ class WordsStepView extends StatefulWidget {
   static const others = 'Verben & Sätze';
   static const othersEn = 'Verbs & phrases';
 
-  /// The tiles in their groups, as the page shows them: der, die, das (each
+  /// The words in their groups, as the page shows them: der, die, das (each
   /// as it comes in the content), then the rest; an expressions step is one
-  /// group with no chip.
+  /// group with no head.
   static List<({String? article, List<PlateItem> items})> groupsOf(
     List<PlateItem> items, {
     bool expressions = false,
@@ -161,8 +168,8 @@ class WordsStepView extends StatefulWidget {
     ];
   }
 
-  /// Whether the grid is one column (large text).
-  static bool oneColumn(BuildContext context) =>
+  /// Whether the learner's text is so large that the words need the room.
+  static bool largeText(BuildContext context) =>
       MediaQuery.textScalerOf(context).scale(16) > 16 * 1.3;
 
   @override
@@ -174,36 +181,54 @@ class _WordsStepViewState extends State<WordsStepView>
   late final List<({String? article, List<PlateItem> items})> _groups =
       WordsStepView.groupsOf(widget.items, expressions: widget.expressions);
 
-  /// Every tile in the page's order: the plate steps through them so.
+  /// Every word in the page's order: the plate steps through them so.
   late final List<PlateItem> _order = [for (final g in _groups) ...g.items];
 
-  late final _in = AnimationController(
+  // How they come.
+  late final _times = SortTimes([
+    for (final (g, group) in _groups.indexed)
+      for (final _ in group.items) g,
+  ]);
+  late final _comes = AnimationController(vsync: this, duration: _times.length)
+    ..addListener(_came);
+
+  /// Runs once a finger was there before they were all in their places.
+  late final _hurries = AnimationController(
     vsync: this,
-    duration: RiseIn.total(_order.length + _groups.length),
-  );
+    duration: SortTimes.home,
+  )..addListener(_came);
+  late final _moves = Listenable.merge([_comes, _hurries]);
+
+  /// The last of them has as good as landed.
+  bool _landed = false;
+
+  // Where they are, made for one window and text size.
+  (Size, TextScaler)? _laidFor;
+  late WordField _field;
+  late WordSort _sort;
+
   late final _grow = AnimationController(
     vsync: this,
     duration: FocusPlate.grow,
   );
   late final _grown = CurvedAnimation(parent: _grow, curve: AppMotion.settle);
-  late final _wave = AnimationController(vsync: this, duration: AppMotion.wave);
 
-  final _stack = GlobalKey(debugLabel: 'words');
-  final _tiles = <int, GlobalKey>{};
+  /// All of them were opened: the groups' lights answer, one after the other.
+  late final _answers = AnimationController(
+    vsync: this,
+    duration: AppMotion.wave,
+  );
   final _scroll = ScrollController();
 
-  /// The tile open in the plate (its place in [_order]).
+  /// The word open in the plate (its place in [_order]).
   int? _at;
 
-  /// The tile the plate grew out of, or goes back to.
+  /// Where its card was as the plate grew out of it, or is as it goes back.
   Rect? _from;
   bool _closing = false, _begun = false, _lit = false;
 
-  /// The tiles opened in this visit: each keeps its drawing in its corner.
+  /// The words opened in this visit: each keeps its drawing on its card.
   final _opened = <int>{};
-
-  GlobalKey _tileKey(int i) =>
-      _tiles.putIfAbsent(i, () => GlobalKey(debugLabel: 'tile $i'));
 
   @override
   void didChangeDependencies() {
@@ -214,39 +239,111 @@ class _WordsStepViewState extends State<WordsStepView>
   @override
   void didUpdateWidget(WordsStepView old) {
     super.didUpdateWidget(old);
-    if (widget.cues.active && !old.cues.active) _begin();
+    _begin();
   }
 
-  /// The tiles come in the first time the step is shown.
+  /// The words come the first time the step can be seen.
   void _begin() {
-    if (_begun || !widget.cues.active) return;
+    if (_begun || !widget.cues.comes) return;
     _begun = true;
-    if (context.reduceMotion || widget.cues.entered) {
-      _in.value = 1;
+    if (context.reduceMotion ||
+        widget.cues.entered ||
+        MediaQuery.accessibleNavigationOf(context)) {
+      _landed = true;
+      _comes.value = 1;
     } else {
-      unawaited(_in.forward());
+      unawaited(_comes.forward());
     }
     widget.cues.onEntered();
   }
 
+  double get _now => _comes.value * _times.length.inMilliseconds;
+
+  void _came() {
+    if (_landed || _now < _times.landed && !_hurries.isCompleted) return;
+    setState(() => _landed = true);
+  }
+
+  /// A finger touches the page: whatever is still on its way goes home.
+  void _hurry() {
+    if (!_begun || _comes.isCompleted || !_hurries.isDismissed) return;
+    _comes.stop();
+    unawaited(_hurries.forward());
+  }
+
+  /// How far they have been hurried home.
+  double get _hurried => AppMotion.settle.transform(_hurries.value);
+
+  WordPose _poseOf(int i) => _comes.isCompleted
+      ? _sort.homeOf(i)
+      : WordPose.lerp(_sort.poseOf(i, _now), _sort.homeOf(i), _hurried);
+
+  /// How much of something is there: by its time [then], or more, the further
+  /// they have been hurried home.
+  double _byNow(double then) => then + (1 - then) * _hurried;
+
   @override
   void dispose() {
     widget.cues.back?.remove(_backPressed);
-    _in.dispose();
+    _comes.dispose();
+    _hurries.dispose();
     _grown.dispose();
     _grow.dispose();
-    _wave.dispose();
+    _answers.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
-  Rect? _rectOf(GlobalKey? key) {
-    final box = key?.currentContext?.findRenderObject() as RenderBox?;
-    final page = _stack.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null || page == null || !box.hasSize || !box.attached) {
-      return null;
-    }
-    return page.globalToLocal(box.localToGlobal(Offset.zero)) & box.size;
+  void _lay(BuildContext context, Size window) {
+    final scaler = MediaQuery.textScalerOf(context);
+    if (_laidFor == (window, scaler)) return;
+    _laidFor = (window, scaler);
+    final text = context.text;
+    _field = WordField.of(
+      groups: [
+        for (final group in _groups)
+          (
+            article: group.article,
+            words: [for (final i in group.items) i.lemma],
+          ),
+      ],
+      heads: [
+        for (final group in _groups)
+          widget.expressions
+              ? Size.zero
+              : _Head.sizeOf(context, group.article, help: widget.help),
+      ],
+      window: window,
+      style: (size) => WordTile.styleOf(text, size),
+      scaler: scaler,
+      pictures: !widget.expressions,
+    );
+    // (They lie under der, die and das, so that each can be seen as it lights
+    // up.)
+    final under = [
+      0.0,
+      if (_field.beside)
+        for (final (g, group) in _groups.indexed)
+          if (group.article != null) _field.heads[g].bottom,
+    ].reduce(math.max);
+    _sort = WordSort(
+      times: _times,
+      homes: _field.cards,
+      window: Rect.fromLTRB(0, under, window.width, window.height),
+      seed: WordSort.seedOf([for (final item in _order) item.lemma]),
+    );
+  }
+
+  double get _scrolled => _scroll.hasClients ? _scroll.offset : 0;
+
+  /// Where card [i] is now, as the page has it.
+  Rect _placeOf(int i) {
+    final home = _field.cards[i], pose = _poseOf(i);
+    return Rect.fromCenter(
+      center: pose.centre.translate(0, -_scrolled),
+      width: home.width * pose.scale,
+      height: home.height * pose.scale,
+    );
   }
 
   // ---- The plate ----------------------------------------------------------------
@@ -254,16 +351,15 @@ class _WordsStepViewState extends State<WordsStepView>
   void _open(int i) {
     if (_at != null || !widget.cues.active) return;
     HapticFeedback.selectionClick();
-    final from = _rectOf(_tiles[i]);
     setState(() {
       _at = i;
-      _from = from;
+      _from = _placeOf(i);
       _closing = false;
       _opened.add(i);
     });
     widget.cues.onModal?.call(true);
     widget.cues.back?.add(_backPressed);
-    if (context.reduceMotion || from == null) {
+    if (context.reduceMotion) {
       _grow.value = 1;
     } else {
       unawaited(_grow.forward(from: 0));
@@ -276,7 +372,7 @@ class _WordsStepViewState extends State<WordsStepView>
     return true;
   }
 
-  /// ‹ › (or a fling on the plate): the neighbouring tile, without closing.
+  /// ‹ › (or a fling on the plate): the neighbouring word, without closing.
   void _step(int by) {
     final at = _at;
     if (at == null || _closing) return;
@@ -290,20 +386,17 @@ class _WordsStepViewState extends State<WordsStepView>
     });
   }
 
-  /// Back into its tile (the one shown now, brought into view first).
+  /// Back into its card (the one shown now, brought into view first).
   Future<void> _close() async {
     final at = _at;
     if (at == null || _closing) return;
     FocusPlate.hush(_order[at]);
-    setState(() => _closing = true);
-    final tile = _tiles[at]?.currentContext;
-    if (tile != null && tile.mounted) {
-      unawaited(Scrollable.ensureVisible(tile, alignment: 0.5));
-      await WidgetsBinding.instance.endOfFrame;
-      if (!mounted) return;
-    }
-    _from = _rectOf(_tiles[at]) ?? _from;
-    if (context.reduceMotion || _from == null) {
+    _bringIn(at);
+    setState(() {
+      _closing = true;
+      _from = _placeOf(at);
+    });
+    if (context.reduceMotion) {
       _grow.value = 0;
     } else {
       try {
@@ -322,211 +415,263 @@ class _WordsStepViewState extends State<WordsStepView>
     widget.cues.onModal?.call(false);
     widget.cues.back?.remove(_backPressed);
     if (!_lit && _opened.length == _order.length) {
-      // All opened: one ring of light over the grid.
       _lit = true;
-      if (!context.reduceMotion) unawaited(_wave.forward(from: 0));
+      if (!context.reduceMotion) unawaited(_answers.forward(from: 0));
     }
+  }
+
+  /// (Where the field is longer than its window.)
+  void _bringIn(int i) {
+    if (!_scroll.hasClients) return;
+    final position = _scroll.position, home = _field.cards[i];
+    if (home.top >= position.pixels &&
+        home.bottom <= position.pixels + position.viewportDimension) {
+      return;
+    }
+    _scroll.jumpTo(
+      (home.center.dy - position.viewportDimension / 2).clamp(
+        0,
+        position.maxScrollExtent,
+      ),
+    );
   }
 
   // ---- The page -------------------------------------------------------------------
 
   @override
   Widget build(BuildContext context) {
-    final one = WordsStepView.oneColumn(context);
     final hint = widget.expressions
         ? WordsStepView.expressionsHint
         : WordsStepView.hint;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        StepHeading(
-          widget.expressions ? 'Ausdrücke' : 'Wörter',
-          english: widget.expressions ? 'Expressions' : 'Words',
-          help: widget.help,
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              GermanText(
-                hint,
-                style: context.text.bodySmall?.copyWith(
-                  color: context.colors.onSurfaceVariant,
-                ),
-              ),
-              if (widget.help) const HelpLine(WordsStepView.hintEn),
-            ],
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) => _hurry(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          StepHeading(
+            widget.expressions ? 'Ausdrücke' : 'Wörter',
+            english: widget.expressions ? 'Expressions' : 'Words',
+            help: widget.help,
           ),
-        ),
-        Expanded(
-          child: Stack(
-            key: _stack,
-            clipBehavior: Clip.none,
-            children: [
-              Positioned.fill(
-                child: AnimatedBuilder(
-                  animation: _grown,
-                  builder: (context, child) =>
-                      Opacity(opacity: 1 - 0.78 * _grown.value, child: child),
-                  child: ExcludeSemantics(
-                    excluding: _at != null,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(
-                          child: Stack(
-                            children: [
-                              Positioned.fill(child: _grid(context, one)),
-                              // All opened: one ring of light passes over the
-                              // grid.
-                              Positioned.fill(
-                                child: IgnorePointer(
-                                  child: RepaintBoundary(
-                                    child: CustomPaint(
-                                      painter: LightWavePainter(
-                                        progress: _wave,
-                                        color: context.tutorColors.success,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.only(
-                            top: Space.sm,
-                            bottom: Space.md,
-                          ),
-                          child: Center(
-                            child: ContinueButton(
-                              onPressed: widget.cues.onNext,
+          // (What to do with them, once they lie still.)
+          AnimatedOpacity(
+            opacity: _landed ? 1 : 0,
+            duration: context.motion(AppMotion.enter),
+            curve: AppMotion.settle,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  GermanText(
+                    hint,
+                    style: context.text.bodySmall?.copyWith(
+                      color: context.colors.onSurfaceVariant,
+                    ),
+                  ),
+                  if (widget.help) const HelpLine(WordsStepView.hintEn),
+                ],
+              ),
+            ),
+          ),
+          Expanded(
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned.fill(
+                  child: AnimatedBuilder(
+                    animation: _grown,
+                    builder: (context, child) =>
+                        Opacity(opacity: 1 - 0.78 * _grown.value, child: child),
+                    child: ExcludeSemantics(
+                      excluding: _at != null,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: LayoutBuilder(
+                              builder: (context, constraints) {
+                                _lay(context, constraints.biggest);
+                                return _words(context);
+                              },
                             ),
                           ),
-                        ),
-                      ],
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: Space.md),
+                            child: Center(
+                              child: StepOn(
+                                shown: _landed,
+                                onNext: widget.cues.onNext,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-              if (_at != null) ...[
-                // A tap outside closes it ("Weiter" under it too).
-                Positioned.fill(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    excludeFromSemantics: true,
-                    onTap: () => unawaited(_close()),
+                if (_at != null) ...[
+                  // A tap outside closes it (where the way on is, too).
+                  Positioned.fill(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      excludeFromSemantics: true,
+                      onTap: () => unawaited(_close()),
+                    ),
                   ),
-                ),
-                _plate(context),
+                  _plate(context),
+                ],
               ],
-            ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The field: the groups' lights, and over them their heads and the words.
+  Widget _words(BuildContext context) {
+    final field = _field, window = _laidFor!.$1;
+    // (Longer than its window: it scrolls, and fades out where it goes on.)
+    final long = field.size.height > window.height;
+    final words = SingleChildScrollView(
+      controller: _scroll,
+      clipBehavior: long ? Clip.hardEdge : Clip.none,
+      child: SizedBox.fromSize(
+        size: field.size,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            if (!widget.expressions)
+              for (final (g, group) in _groups.indexed)
+                _headAt(context, g, group.article),
+            Positioned.fill(child: _cards(context)),
+          ],
+        ),
+      ),
+    );
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        // (Part of the page, not of what scrolls: never cut off.)
+        Positioned.fill(
+          child: IgnorePointer(
+            child: RepaintBoundary(
+              child: CustomPaint(
+                painter: GroupLights(
+                  moves: Listenable.merge([_moves, _scroll, _answers]),
+                  lights: field.lights,
+                  colors: [
+                    for (final group in _groups)
+                      if (group.article case final article?)
+                        context.tutorColors.ofArticle(article).fill
+                      else
+                        // (No article's colour: green would be das.)
+                        context.colors.primary.withValues(alpha: 0.55),
+                  ],
+                  alpha: context.colors.brightness == Brightness.dark
+                      ? 0.42
+                      : 0.30,
+                  brightness: _brightnessOf,
+                  scrolled: () => _scrolled,
+                ),
+              ),
+            ),
           ),
         ),
+        Positioned.fill(child: long ? EdgeFade(child: words) : words),
       ],
     );
   }
 
-  Widget _grid(BuildContext context, bool one) {
-    var index = 0;
-    var step = 0;
-    final count = _order.length + _groups.length;
-    final children = <Widget>[];
-    for (final group in _groups) {
-      if (group.article != null || !widget.expressions) {
-        children.add(
-          Padding(
-            padding: EdgeInsets.only(
-              top: children.isEmpty ? 0 : Space.md,
-              bottom: Space.sm,
-            ),
-            child: RiseIn(
-              progress: _in,
-              index: step++,
-              count: count,
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: group.article == null
-                    ? _OthersChip(help: widget.help)
-                    : ArticleChip(group.article!),
-              ),
-            ),
-          ),
-        );
-      }
-      final tiles = <Widget>[
-        for (final item in group.items)
-          () {
-            final i = index++;
-            return RiseIn(
-              progress: _in,
-              index: step++,
-              count: count,
-              child: KeyedSubtree(
-                key: _tileKey(i),
-                child: WordTile(
-                  item: item,
-                  opened: _opened.contains(i),
-                  hidden: _at == i,
-                  onTap: () => _open(i),
-                ),
-              ),
-            );
-          }(),
-      ];
-      if (one) {
-        for (final tile in tiles) {
-          children.add(
-            Padding(
-              padding: const EdgeInsets.only(bottom: Space.sm),
-              child: tile,
-            ),
-          );
-        }
-      } else {
-        for (var r = 0; r < tiles.length; r += 2) {
-          children.add(
-            Padding(
-              padding: const EdgeInsets.only(bottom: Space.sm),
-              child: IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(child: tiles[r]),
-                    const SizedBox(width: Space.sm),
-                    Expanded(
-                      child: r + 1 < tiles.length
-                          ? tiles[r + 1]
-                          : const SizedBox.shrink(),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        }
-      }
-    }
-    return SingleChildScrollView(
-      controller: _scroll,
-      padding: const EdgeInsets.fromLTRB(
-        Space.lg,
-        Space.xs,
-        Space.lg,
-        Space.lg,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: children,
+  /// How bright the light behind group [g] is. (Without an article it has none,
+  /// but answers with the others.)
+  double _brightnessOf(int g) {
+    final own = _groups[g].article == null
+        ? 0.0
+        : _comes.isCompleted
+        ? 1.0
+        : _byNow(_times.lightOf(g, _now));
+    final answer = SortTimes.part(_answers.value, g * 0.16, 0.52);
+    return own + math.sin(math.pi * answer);
+  }
+
+  /// The words, those on their way over those that lie there.
+  Widget _cards(BuildContext context) {
+    final cards = [
+      for (var i = 0; i < _order.length; i++) _card(context, i, _order[i]),
+    ];
+    return AnimatedBuilder(
+      animation: _moves,
+      builder: (context, _) => Stack(
+        clipBehavior: Clip.none,
+        children: [for (final i in _times.stackedAt(_now)) cards[i]],
       ),
     );
   }
 
-  /// The plate on its way out of its tile (or back), or there: in the room
-  /// the grid had before "Weiter" came back under it (the page less its
-  /// bottom margin), so it opens where it always has.
+  /// (A screen reader goes from group to group, not from row to row.)
+  static OrdinalSortKey _reads(int g, int place) =>
+      OrdinalSortKey(g * 100.0 + place);
+
+  Widget _headAt(BuildContext context, int g, String? article) =>
+      Positioned.fromRect(
+        rect: _field.heads[g],
+        child: AnimatedBuilder(
+          animation: _moves,
+          builder: (context, child) {
+            final t = _comes.isCompleted ? 1.0 : _byNow(_times.headOf(g, _now));
+            return Opacity(
+              opacity: t,
+              child: Transform.translate(
+                offset: Offset(0, 10 * (1 - t)),
+                child: Transform.scale(scale: 0.86 + 0.14 * t, child: child),
+              ),
+            );
+          },
+          child: Semantics(
+            header: true,
+            sortKey: _reads(g, 0),
+            child: _Head(article, help: widget.help),
+          ),
+        ),
+      );
+
+  Widget _card(BuildContext context, int i, PlateItem item) =>
+      Positioned.fromRect(
+        key: ValueKey('word $i'),
+        rect: _field.cards[i],
+        child: AnimatedBuilder(
+          animation: _moves,
+          builder: (context, _) {
+            final pose = _poseOf(i);
+            final way = pose.centre - _field.cards[i].center;
+            return Transform(
+              alignment: Alignment.center,
+              transform: Matrix4.translationValues(way.dx, way.dy, 0)
+                ..rotateZ(pose.turn)
+                ..scaleByDouble(pose.scale, pose.scale, 1, 1),
+              child: FadeTransition(
+                opacity: AlwaysStoppedAnimation(pose.shown),
+                child: WordTile(
+                  item: item,
+                  size: _field.text,
+                  tint: pose.tint,
+                  lift: pose.lift,
+                  opened: _opened.contains(i),
+                  hidden: _at == i,
+                  sortKey: _reads(_times.groups[i], i + 1),
+                  onTap: () => _open(i),
+                ),
+              ),
+            );
+          },
+        ),
+      );
+
+  /// The plate on its way out of its card (or back), or there: in the room the
+  /// field has with its foot (the page less its bottom margin).
   Widget _plate(BuildContext context) => Positioned(
     left: 0,
     top: 0,
@@ -563,12 +708,13 @@ class _WordsStepViewState extends State<WordsStepView>
         selected: false,
         scheme: context.colors,
       );
+      final card = WordTile.colorsFor(context, item.article);
       // The plate's words come in over the last of its growing, and go
       // first as it shrinks.
       final shown = _closing
           ? ((t - 0.55) / 0.45).clamp(0.0, 1.0)
           : ((t - 0.6) / 0.4).clamp(0.0, 1.0);
-      final tileWords = (1 - t / 0.3).clamp(0.0, 1.0);
+      final cardWords = (1 - t / 0.3).clamp(0.0, 1.0);
       return Positioned.fromRect(
         rect: rect,
         child: GestureDetector(
@@ -586,7 +732,8 @@ class _WordsStepViewState extends State<WordsStepView>
           },
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: solidGlass(context),
+              // (Out of its article's colour into the page's light.)
+              color: Color.lerp(card.fill, solidGlass(context), t),
               borderRadius: BorderRadius.circular(radius),
               boxShadow: [
                 BoxShadow(
@@ -607,17 +754,24 @@ class _WordsStepViewState extends State<WordsStepView>
               borderRadius: BorderRadius.circular(radius),
               child: Stack(
                 children: [
-                  if (tileWords > 0 && _from != null)
-                    Positioned(
-                      left: 0,
-                      top: 0,
-                      width: _from!.width,
-                      height: _from!.height,
+                  if (cardWords > 0)
+                    Positioned.fromRect(
+                      rect: Rect.fromCenter(
+                        center: rect.size.center(Offset.zero),
+                        width: from.width,
+                        height: from.height,
+                      ),
                       child: IgnorePointer(
                         child: Opacity(
-                          opacity: tileWords,
+                          opacity: cardWords,
                           child: ExcludeSemantics(
-                            child: WordTile(item: item, onTap: () {}),
+                            child: WordTile(
+                              item: item,
+                              size: _field.text,
+                              opened: _closing,
+                              bare: true,
+                              onTap: () {},
+                            ),
                           ),
                         ),
                       ),
@@ -654,7 +808,7 @@ class _WordsStepViewState extends State<WordsStepView>
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(radius),
                           border: Border.all(
-                            color: glass.edge,
+                            color: Color.lerp(card.edge, glass.edge, t)!,
                             width: glass.edgeWidth,
                           ),
                         ),
@@ -671,84 +825,221 @@ class _WordsStepViewState extends State<WordsStepView>
   );
 }
 
-/// "Verben & Sätze": the group after the nouns, under a quiet chip of the
-/// articles' kind.
-class _OthersChip extends StatelessWidget {
-  const _OthersChip({required this.help});
+/// The head of a group of words: der, die or das, large, in its own colour; the
+/// rest are "Verben & Sätze", quiet.
+class _Head extends StatelessWidget {
+  const _Head(this.article, {required this.help});
 
+  final String? article;
   final bool help;
 
+  static TextStyle _article(BuildContext context) => context
+      .text
+      .headlineMedium!
+      .copyWith(fontSize: 32, height: 1.2, letterSpacing: -0.2);
+
+  static TextStyle _others(BuildContext context) => context.text.labelLarge!
+      .copyWith(color: context.colors.onSurfaceVariant, height: 1.4);
+
+  /// The room it needs.
+  static Size sizeOf(
+    BuildContext context,
+    String? article, {
+    required bool help,
+  }) {
+    final scaler = MediaQuery.textScalerOf(context);
+    if (article != null) {
+      return WordField.measure(article, _article(context), scaler: scaler);
+    }
+    final de = WordField.measure(
+      WordsStepView.others,
+      _others(context),
+      scaler: scaler,
+    );
+    if (!help) return de;
+    final en = WordField.measure(
+      WordsStepView.othersEn,
+      // (As its HelpLine.)
+      context.text.bodySmall!,
+      scaler: scaler,
+    );
+    return Size(math.max(de.width, en.width), de.height + en.height);
+  }
+
   @override
-  Widget build(BuildContext context) {
-    final glass = AnswerChip.colorsFor(selected: false, scheme: context.colors);
-    return Wrap(
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: Space.xs,
-      runSpacing: 2,
+  Widget build(BuildContext context) => switch (article) {
+    final article? => GermanText(
+      article,
+      textAlign: TextAlign.center,
+      style: _article(context)
+          .copyWith(color: context.tutorColors.ofArticle(article).edge),
+    ),
+    null => Column(
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: Space.sm + 1,
-            vertical: 3,
-          ),
-          decoration: ShapeDecoration(
-            color: glass.fill,
-            shape: const StadiumBorder(),
-          ),
-          foregroundDecoration: ShapeDecoration(
-            shape: StadiumBorder(
-              side: BorderSide(color: glass.edge, width: Hairline.state),
-            ),
-          ),
-          child: GermanText(
-            WordsStepView.others,
-            style: context.text.labelMedium?.copyWith(
-              color: context.colors.onSurfaceVariant,
-            ),
-          ),
-        ),
+        GermanText(WordsStepView.others, style: _others(context)),
         if (help) const HelpLine(WordsStepView.othersEn),
       ],
-    );
-  }
+    ),
+  };
 }
 
-/// A word's tile: soft glass with a hairline edge, its article chip and the
-/// word, text first; once opened, its drawing, finished and small, in its
-/// corner.
+/// The light behind each group: its article's colour, all around it, without an
+/// edge. It is behind what can be seen of the group: where the words are
+/// scrolled, none stays behind the page's title.
+class GroupLights extends CustomPainter {
+  GroupLights({
+    required Listenable moves,
+    required this.lights,
+    required this.colors,
+    required this.alpha,
+    required this.brightness,
+    required this.scrolled,
+  }) : super(repaint: moves);
+
+  final List<Rect> lights;
+  final List<Color> colors;
+  final double alpha;
+  final double Function(int g) brightness;
+
+  /// How far the words over them are scrolled.
+  final ValueGetter<double> scrolled;
+
+  static const _soft = 30.0;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final window = Offset.zero & size, up = Offset(0, -scrolled());
+    for (final (g, light) in lights.indexed) {
+      final bright = alpha * brightness(g);
+      final seen = light.shift(up).intersect(window);
+      if (bright <= 0 || seen.isEmpty) continue;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(seen, const Radius.circular(_soft)),
+        Paint()
+          ..color = colors[g].withValues(
+            alpha: colors[g].a * math.min(1, bright),
+          )
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, _soft),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(GroupLights old) => true;
+}
+
+/// A word on its card, in its article's colour; once opened, with its drawing
+/// over it, finished and small. As it comes it has no colour yet ([tint]) and
+/// is off the page ([lift]).
 class WordTile extends StatelessWidget {
   const WordTile({
     super.key,
     required this.item,
+    required this.size,
     required this.onTap,
     this.opened = false,
     this.hidden = false,
+    this.bare = false,
+    this.tint = 1,
+    this.lift = 0,
+    this.sortKey,
   });
 
   final PlateItem item;
+
+  /// How large the word is set.
+  final double size;
   final VoidCallback onTap;
 
-  /// It has been opened in this visit: its drawing in the corner.
+  /// It has been opened in this visit: its drawing is on it.
   final bool opened;
 
-  /// Its plate is open over it: the tile itself is the plate now.
+  /// Its plate is open over it: the card itself is the plate now.
   final bool hidden;
 
-  static const radius = 16.0;
-  static const least = 56.0;
+  /// Its word and its drawing alone (what is under them is the plate's).
+  final bool bare;
+  final double tint, lift;
 
-  /// The corner drawing's size.
-  static const corner = 26.0;
+  /// Where a screen reader reads it.
+  final SemanticsSortKey? sortKey;
+
+  static const radius = 20.0;
+
+  static TextStyle styleOf(TextTheme text, double size) =>
+      text.titleMedium!.copyWith(fontSize: size, height: 1.25);
+
+  /// A card of [article] (null: a verb's, a phrase's): how it is filled, its
+  /// edge and its word.
+  static ({Color fill, Color edge, Color ink}) colorsFor(
+    BuildContext context,
+    String? article,
+  ) {
+    final page = solidGlass(context);
+    if (article == null) {
+      final glass = AnswerChip.colorsFor(
+        selected: false,
+        scheme: context.colors,
+      );
+      return (fill: page, edge: glass.edge, ink: context.colors.onSurface);
+    }
+    final dark = context.colors.brightness == Brightness.dark;
+    final own = context.tutorColors.ofArticle(article);
+    return (
+      fill: Color.alphaBlend(
+        own.fill.withValues(alpha: dark ? 0.82 : 0.46),
+        page,
+      ),
+      edge: own.edge.withValues(alpha: 0.34),
+      ink: own.ink,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final glass = AnswerChip.colorsFor(selected: false, scheme: context.colors);
+    final plain = colorsFor(context, null);
+    final own = colorsFor(context, item.article);
+    final ink = Color.lerp(plain.ink, own.ink, tint)!;
     final drawn = opened && WordDrawings.knows(item.drawing);
+    final dark = context.colors.brightness == Brightness.dark;
+    final shape = BorderRadius.circular(radius);
+    final word = Padding(
+      padding: EdgeInsets.symmetric(horizontal: WordField.insideOf(size)),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (drawn) ...[
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(top: Space.sm, bottom: 2),
+                child: AspectRatio(
+                  aspectRatio: 1,
+                  child: WordDrawingView(
+                    drawing: item.drawing,
+                    stroke: 1.2,
+                    color: ink.withValues(alpha: 0.72),
+                  ),
+                ),
+              ),
+            ),
+          ],
+          GermanText(
+            item.lemma,
+            textAlign: TextAlign.center,
+            style: styleOf(context.text, size).copyWith(color: ink),
+          ),
+          if (drawn) const SizedBox(height: Space.sm),
+        ],
+      ),
+    );
+    if (bare) return word;
     return Semantics(
+      container: true,
       button: true,
       attributedLabel: german(item.full),
       attributedHint: german('Öffnen'),
       excludeSemantics: true,
+      sortKey: sortKey,
       onTap: onTap,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -756,72 +1047,51 @@ class WordTile extends StatelessWidget {
         onTap: onTap,
         child: Opacity(
           opacity: hidden ? 0 : 1,
-          child: Container(
-            constraints: const BoxConstraints(minHeight: least),
-            padding: EdgeInsets.fromLTRB(
-              Space.md - 2,
-              Space.sm + 2,
-              drawn ? corner + Space.sm + 4 : Space.md - 2,
-              Space.sm + 2,
-            ),
+          child: DecoratedBox(
             decoration: BoxDecoration(
-              color: glass.fill,
-              borderRadius: BorderRadius.circular(radius),
+              color: Color.lerp(plain.fill, own.fill, tint),
+              borderRadius: shape,
+              boxShadow: lift <= 0
+                  ? null
+                  : [
+                      BoxShadow(
+                        color: Colors.black.withValues(
+                          alpha: (dark ? 0.34 : 0.10) * lift,
+                        ),
+                        blurRadius: 18 * lift,
+                        offset: Offset(0, 7 * lift),
+                      ),
+                    ],
             ),
-            foregroundDecoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(radius),
-              border: Border.all(color: glass.edge, width: glass.edgeWidth),
-            ),
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Align(
-                  alignment: Alignment.centerLeft,
-                  // The word first, its article chip after it (under it, if
-                  // the tile is too narrow for both).
-                  child: Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: Space.sm,
-                    runSpacing: Space.xs,
-                    children: [
-                      GermanText(
-                        item.lemma,
-                        style: context.text.titleMedium?.copyWith(
-                          color: context.colors.onSurface,
+            child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                borderRadius: shape,
+                border: Border.all(
+                  color: Color.lerp(plain.edge, own.edge, tint)!,
+                  width: Hairline.shape,
+                ),
+              ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  word,
+                  if (opened && !drawn)
+                    // Seen, with no drawing (an expression): a quiet dot.
+                    Positioned(
+                      top: Space.sm + 2,
+                      right: Space.sm + 2,
+                      child: Container(
+                        width: 5,
+                        height: 5,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: context.colors.primary.withValues(alpha: 0.5),
                         ),
                       ),
-                      if (item.article case final article?)
-                        ArticleChip(article),
-                    ],
-                  ),
-                ),
-                if (drawn)
-                  Positioned(
-                    top: -2,
-                    right: -(corner + Space.sm),
-                    width: corner,
-                    height: corner,
-                    child: WordDrawingView(
-                      drawing: item.drawing,
-                      stroke: 1.1,
-                      color: context.colors.primary.withValues(alpha: 0.62),
                     ),
-                  )
-                else if (opened)
-                  // Seen, with no drawing (an expression): a quiet dot.
-                  Positioned(
-                    top: 2,
-                    right: -(Space.sm + 2),
-                    child: Container(
-                      width: 5,
-                      height: 5,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: context.colors.primary.withValues(alpha: 0.5),
-                      ),
-                    ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -1131,7 +1401,7 @@ class _FocusPlateState extends State<FocusPlate> with TickerProviderStateMixin {
                       if (_drawn)
                         SizedBox.square(
                           // At large text the words need the room.
-                          dimension: WordsStepView.oneColumn(context)
+                          dimension: WordsStepView.largeText(context)
                               ? FocusPlate.drawingSideLarge
                               : FocusPlate.drawingSide,
                           child: FadeTransition(

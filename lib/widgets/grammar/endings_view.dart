@@ -30,7 +30,7 @@ import 'stage/stage_painter.dart';
 ///
 /// Right: the ending keeps a sage mark. Wrong: it docks, then rolls over
 /// into the right one, which keeps the accent's mark: the rows to look at
-/// again. The page waits for "Weiter": the table is there to be looked at.
+/// again. The page waits for the learner: the table is there to be looked at.
 /// With reduce motion an ending stands on its stem at once.
 class EndingsStepView extends StatefulWidget {
   const EndingsStepView({
@@ -333,14 +333,14 @@ class _EndingsStepViewState extends State<EndingsStepView>
   @override
   void didUpdateWidget(EndingsStepView old) {
     super.didUpdateWidget(old);
+    _begin();
     if (widget.cues.active && !old.cues.active) {
-      _begin();
       resumeTimers();
     }
   }
 
   void _begin() {
-    if (_begun || !widget.cues.active) return;
+    if (_begun || !widget.cues.comes) return;
     _begun = true;
     if (context.reduceMotion || widget.cues.stands) {
       _in.value = _lines.first.open.value = 1;

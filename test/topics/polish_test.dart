@@ -17,6 +17,7 @@ import 'package:german_tutor_mobile/widgets/loose_columns.dart';
 import 'package:german_tutor_mobile/widgets/progress_dot.dart';
 import 'package:german_tutor_mobile/widgets/topics/dialogue_view.dart';
 import 'package:german_tutor_mobile/widgets/topics/finish_view.dart';
+import 'package:german_tutor_mobile/widgets/topics/step_swipe.dart';
 import 'package:german_tutor_mobile/widgets/topics/topic_card.dart';
 import 'package:german_tutor_mobile/widgets/topics/topic_parts.dart';
 import 'package:german_tutor_mobile/widgets/topics/training_view.dart';
@@ -674,24 +675,24 @@ void main() {
   });
 
   group('what the phone has shown', () {
-    test('for one run of the app: the checks shown add up, the peek is '
-        'marked once', () async {
+    test('for one run of the app: the checks shown add up, the first '
+        'swipe is marked once', () async {
       final marks = MemoryMarks();
       expect(marks.checksShown, isEmpty);
-      expect(marks.peeked, isFalse);
+      expect(marks.swiped, isFalse);
       await marks.showChecks(['baecker']);
       await marks.showChecks(['arzt', 'baecker']);
       expect(marks.checksShown, {'baecker', 'arzt'});
-      await marks.markPeeked();
-      await marks.markPeeked();
-      expect(marks.peeked, isTrue);
+      await marks.markSwiped();
+      await marks.markSwiped();
+      expect(marks.swiped, isTrue);
       // What it starts with is its own copy.
       final given = {'cafe'};
-      final from = MemoryMarks(checksShown: given, peeked: true);
+      final from = MemoryMarks(checksShown: given, swiped: true);
       await from.showChecks(['hallo']);
       expect(given, {'cafe'});
       expect(from.checksShown, {'cafe', 'hallo'});
-      expect(from.peeked, isTrue);
+      expect(from.swiped, isTrue);
     });
 
     test('a store over a source that keeps nothing on the phone remembers '
@@ -705,10 +706,9 @@ void main() {
     });
   });
 
-  // (Until 2026-12-18 the next step peeked in once on a learner's first
-  // topic, and the words had no "Weiter": the learner swiped on. Both went
-  // with the swipe: test/topics/training_steps_test.dart.)
-  group('"Weiter" on the words and the expressions, nothing to keep', () {
+  // (The steps follow the finger again since 2026-12-27, and "Weiter" is the
+  // sign of a swipe: test/topics/step_swipe_test.dart.)
+  group('the way on from the words and the expressions, nothing to keep', () {
     final baecker = detailOf('baecker');
     final homeoffice = detailOf('homeoffice');
 
@@ -727,19 +727,18 @@ void main() {
     List<StepMark> marks(WidgetTester tester) =>
         tester.widget<ProgressDots>(find.byType(ProgressDots)).marks;
 
-    Finder wordsWeiter() => find.descendant(
+    Finder wordsOn() => find.descendant(
       of: find.byType(WordsStepView),
-      matching: find.byType(ContinueButton),
+      matching: find.byType(SwipeSign),
     );
 
-    testWidgets('the words step has its "Weiter" again: a tap goes on', (
+    testWidgets('the words step has its sign: a tap on it goes on', (
       tester,
     ) async {
       await training(tester, baecker);
-      await frames(tester, 1200);
+      await wordsLand(tester);
       expect(find.byType(WordsStepView), findsOneWidget);
-      expect(wordsWeiter(), findsOneWidget);
-      await tester.tap(wordsWeiter());
+      await tester.tap(wordsOn().hitTestable());
       await tester.pump();
       await frames(tester, 800);
       expect(marks(tester)[1], StepMark.current);
@@ -778,15 +777,14 @@ void main() {
       await frames(tester, 1200);
       final at = homeoffice.steps.indexWhere((s) => s is ExpressionsStep);
       expect(at, 1);
-      // Lesen, the first step, goes on with its own "Weiter" once answered;
-      // a dot of the pill leads past it, on purpose.
+      // Lesen, the first step, offers its own way on once answered; a dot of
+      // the pill leads past it, on purpose.
       await tester.tap(dotOf(at));
       await tester.pump();
-      await frames(tester, 800);
+      await wordsLand(tester);
       expect(marks(tester)[at], StepMark.current);
       expect(find.byType(WordsStepView), findsOneWidget);
-      expect(wordsWeiter(), findsOneWidget);
-      await tester.tap(wordsWeiter());
+      await tester.tap(wordsOn().hitTestable());
       await tester.pump();
       await frames(tester, 800);
       expect(marks(tester)[at + 1], StepMark.current);
@@ -878,7 +876,7 @@ class _MarkingTopics extends FakeTopics implements LocalMarks {
   final Set<String> checksShown = {};
 
   @override
-  bool peeked = false;
+  bool swiped = false;
 
   @override
   String? goalDay;
@@ -888,7 +886,7 @@ class _MarkingTopics extends FakeTopics implements LocalMarks {
       checksShown.addAll(ids);
 
   @override
-  Future<void> markPeeked() async => peeked = true;
+  Future<void> markSwiped() async => swiped = true;
 
   @override
   Future<void> markGoalDay(String day) async => goalDay = day;

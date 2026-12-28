@@ -41,7 +41,7 @@ import 'topic_parts.dart';
 /// lifted, carried and set down, one that is wrong turns into the right one
 /// ([SetSentence.into]). Another sentence altogether steps down under the
 /// paper, struck through, and the right one comes in. Then why
-/// ([ChoiceStep.note]); "Weiter" is there all along.
+/// ([ChoiceStep.note]); the way on is there all along.
 ///
 /// On a grammar card (2026-12-21) the rule then shows itself in the right
 /// sentence ([ChoiceStep.show]): the verb is marked and "2" stands under it,
@@ -148,14 +148,14 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
   @override
   void didUpdateWidget(ChoiceStepView old) {
     super.didUpdateWidget(old);
+    _begin();
     if (widget.cues.active && !old.cues.active) {
-      _begin();
       resumeTimers();
     }
   }
 
   void _begin() {
-    if (_begun || !widget.cues.active) return;
+    if (_begun || !widget.cues.comes) return;
     _begun = true;
     if (context.reduceMotion || widget.cues.stands) {
       _in.value = 1;
@@ -263,8 +263,7 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
 
   /// After a right answer the page goes on by itself, once what the rule says
   /// ([at] this moment) can have been read, unless a finger stays on the paper
-  /// ([stay]). A note is there to be read: then
-  /// "Weiter" waits for the learner.
+  /// ([stay]). A note is there to be read: then the page waits for the learner.
   void _goesOn(Duration at) {
     if (_picked != 0 || widget.step.note != null) return;
     final show = _show;

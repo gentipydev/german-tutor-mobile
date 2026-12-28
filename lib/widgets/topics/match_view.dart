@@ -8,11 +8,11 @@ import '../../placement/placement_items.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../../topics/topic_models.dart';
-import '../continue_button.dart';
 import '../placement/answer_card.dart';
 import '../placement/placement_metrics.dart';
 import 'reply_card.dart';
 import 'step_cues.dart';
+import 'step_swipe.dart';
 import 'topic_card_layout.dart';
 import 'topic_parts.dart';
 import 'word_drawings.dart';
@@ -130,15 +130,15 @@ class _MatchStepViewState extends State<MatchStepView>
   @override
   void didUpdateWidget(MatchStepView old) {
     super.didUpdateWidget(old);
+    _begin();
     if (widget.cues.active && !old.cues.active) {
-      _begin();
       resumeTimers();
     }
   }
 
   /// The cards come in the first time the step is shown.
   void _begin() {
-    if (_begun || !widget.cues.active) return;
+    if (_begun || !widget.cues.comes) return;
     _begun = true;
     if (context.reduceMotion || widget.cues.entered) {
       _in.value = 1;
@@ -269,7 +269,7 @@ class _MatchStepViewState extends State<MatchStepView>
 
   void _finish() {
     if (_answers.every((right) => right)) {
-      // On by itself (only if the learner is still here), and "Weiter" for
+      // On by itself (only if the learner is still here), and the way on for
       // when they come back.
       afterIfStill(TopicTiming.onAfterRight, _done);
       _after(TopicTiming.onAfterRight, () => setState(() => _waiting = true));
@@ -301,7 +301,7 @@ class _MatchStepViewState extends State<MatchStepView>
     final rows = _pairs.length;
     final height =
         rows * _rowHeight + (rows - 1) * Space.sm + Space.md + unsure.height;
-    final room = size.height - ContinueButton.height - Space.md;
+    final room = size.height - StepOn.height - Space.md;
     // A little into the free room, not hugging the heading.
     _top = math.max(0, math.min(64, (room - height) * 0.3));
     _unsure = Rect.fromCenter(
@@ -386,17 +386,7 @@ class _MatchStepViewState extends State<MatchStepView>
                     right: 0,
                     bottom: Space.md,
                     child: Center(
-                      child: AnimatedOpacity(
-                        opacity: _waiting ? 1 : 0,
-                        duration: _motion(AppMotion.standard),
-                        child: IgnorePointer(
-                          ignoring: !_waiting,
-                          child: ExcludeSemantics(
-                            excluding: !_waiting,
-                            child: ContinueButton(onPressed: _done),
-                          ),
-                        ),
-                      ),
+                      child: StepOn(shown: _waiting, onNext: _done),
                     ),
                   ),
                 ],

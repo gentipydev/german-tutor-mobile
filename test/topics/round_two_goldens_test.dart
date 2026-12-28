@@ -19,15 +19,14 @@ import 'fake_topics.dart';
 import 'topic_harness.dart';
 
 /// Round 2's pages as they look, light and dark (and at large text where it
-/// matters): the words' grid with drawings collected, a word's plate, an
-/// expression's plate, Lesen, a choice after a wrong pick, Argumente's
-/// statements, a preparation's Fertig with steps skipped, and the topics
-/// page with the learner's level alone, all four of it finished.
+/// matters): the words in their groups with drawings collected (2026-12-27), a
+/// word's plate, an expression's plate, Lesen, a choice after a wrong pick,
+/// Argumente's statements, a preparation's Fertig with steps skipped, and the
+/// topics page with the learner's level alone, all four of it finished.
 ///
-/// (The polish of 2026-12-17 changed the pictures of the words' grid and the
-/// plates (no "Weiter", no bookmark), of Fertig (no "Merken") and of the
-/// topics page (no scores, no "Andere Stufen", no line about the next
-/// level).)
+/// (The polish of 2026-12-17 changed the pictures of the plates (no bookmark),
+/// of Fertig (no "Merken") and of the topics page (no scores, no "Andere
+/// Stufen", no line about the next level).)
 void main() {
   final baecker = detailOf('baecker');
   final homeoffice = detailOf('homeoffice');
@@ -50,7 +49,7 @@ void main() {
         ),
         theme: theme,
       );
-      await frames(tester, 1000);
+      await wordsLand(tester);
       for (final word in ['Brezel', 'bezahlen', 'Kuchen']) {
         await tester.tap(find.text(word));
         await tester.pump();
@@ -74,7 +73,7 @@ void main() {
         ),
         theme: theme,
       );
-      await frames(tester, 1000);
+      await wordsLand(tester);
       await tester.tap(find.text('Brezel'));
       await tester.pump();
       await frames(tester, 3200);
@@ -219,13 +218,26 @@ void main() {
     });
   }
 
+  testWidgets('words at large text, scrolled', (tester) async {
+    await show(
+      tester,
+      page(WordsStepView(step: words, help: true, cues: StepRecorder().cues)),
+      textScale: 2,
+    );
+    await wordsLand(tester);
+    await tester.drag(find.text('Kuchen'), const Offset(0, -330));
+    await frames(tester, 1500);
+    expect(tester.takeException(), isNull);
+    await golden(tester, 'words_large');
+  });
+
   testWidgets('a word\'s plate at large text', (tester) async {
     await show(
       tester,
       page(WordsStepView(step: words, help: true, cues: StepRecorder().cues)),
       textScale: 2,
     );
-    await frames(tester, 1000);
+    await wordsLand(tester);
     await tester.ensureVisible(find.text('bezahlen'));
     await frames(tester, 400);
     await tester.tap(find.text('bezahlen'));
@@ -242,7 +254,7 @@ void main() {
       tester,
       page(WordsStepView.expressions(step: step, cues: StepRecorder().cues)),
     );
-    await frames(tester, 1000);
+    await wordsLand(tester);
     await tester.tap(find.text(step.items[1].de));
     await tester.pump();
     await frames(tester, 2400);

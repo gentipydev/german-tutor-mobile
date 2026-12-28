@@ -8,13 +8,13 @@ import '../../placement/placement_items.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../../topics/topic_models.dart';
-import '../continue_button.dart';
 import '../notebook/notebook_parts.dart';
 import '../placement/answer_card.dart';
 import '../placement/placement_metrics.dart';
 import '../speech_bubble.dart';
 import 'reply_card.dart';
 import 'step_cues.dart';
+import 'step_swipe.dart';
 import 'topic_card_layout.dart';
 import 'topic_parts.dart';
 
@@ -613,17 +613,7 @@ class _DialogueStepViewState extends State<DialogueStepView>
                     right: 0,
                     bottom: Space.md,
                     child: Center(
-                      child: AnimatedOpacity(
-                        opacity: _over ? 1 : 0,
-                        duration: _motion(AppMotion.standard),
-                        child: IgnorePointer(
-                          ignoring: !_over,
-                          child: ExcludeSemantics(
-                            excluding: !_over,
-                            child: ContinueButton(onPressed: _done),
-                          ),
-                        ),
-                      ),
+                      child: StepOn(shown: _over, onNext: _done),
                     ),
                   ),
                 ],

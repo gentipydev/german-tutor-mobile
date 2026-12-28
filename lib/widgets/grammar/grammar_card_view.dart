@@ -20,6 +20,7 @@ import '../notebook/notebook_parts.dart';
 import '../progress_dot.dart';
 import '../spoken_language.dart';
 import '../topics/step_cues.dart';
+import '../topics/step_swipe.dart';
 import '../topics/topic_card.dart';
 import '../topics/topic_parts.dart';
 import 'answer_parts.dart';
@@ -93,9 +94,11 @@ class _Round {
 /// Then "Üben": a round of six exercises at their level, drawn anew each time
 /// ([PracticeRound]), one at a time in the training's own views, each showing
 /// its rule once it's answered. It works from the start, and fills with the
-/// accent once every key was pressed. "Weiter" folds the finished sentence into
-/// its dot in the header, and the next exercise comes up behind it
-/// ([TurningPages]). At the end a quiet "Geübt" in the ring of how much of the
+/// accent once every key was pressed. The way on folds the finished sentence
+/// into its dot in the header, and the next exercise comes up behind it
+/// ([TurningPages]); in a topic that is a swipe to the left, which moves the
+/// topic's steps as long as an exercise is still open ([RoundSwipe]). At the end
+/// a quiet "Geübt" in the ring of how much of the
 /// rule is practised, and the dots open into the round's sentences
 /// ([RoundEnd]). No score: the exercises count for the card alone.
 ///
@@ -198,6 +201,9 @@ class _GrammarCardViewState extends State<GrammarCardView>
   late final _in = AnimationController(vsync: this, duration: RiseIn.total(5));
   var _phase = _Phase.rule;
   bool _begun = false;
+
+  /// Its page counts, or has once: its showcase may play.
+  bool _plays = false;
   int _go = 0;
   final _entered = <int>{};
 
@@ -256,7 +262,8 @@ class _GrammarCardViewState extends State<GrammarCardView>
   }
 
   void _begin() {
-    if (_begun || !widget.cues.active) return;
+    if (widget.cues.active) _plays = true;
+    if (_begun || !widget.cues.comes) return;
     _begun = true;
     if (context.reduceMotion || widget.cues.entered) {
       _in.value = 1;
@@ -439,7 +446,7 @@ class _GrammarCardViewState extends State<GrammarCardView>
               PartScene(
                 rule: widget.card.key,
                 help: widget.help,
-                play: _begun && !widget.held,
+                play: _plays && !widget.held,
                 at: widget.openAt,
                 // (Out of its tile it is there already: nothing rises.)
                 delay: widget.cues.entered ? Duration.zero : RiseIn.total(1),
@@ -598,7 +605,7 @@ class _GrammarCardViewState extends State<GrammarCardView>
               e,
               PartScene(
                 help: widget.help,
-                play: _begun,
+                play: _plays,
                 delay:
                     RiseIn.total(3) +
                     [
@@ -614,8 +621,12 @@ class _GrammarCardViewState extends State<GrammarCardView>
 
   // ---- The picture to play with ------------------------------------------------------
 
-  /// Under the rule's title, as a round's pages are; "Weiter" begins the round.
-  Widget _play(BuildContext context, PlaceStep step) => Column(
+  /// Under the rule's title, as a round's pages are; its way on begins the
+  /// round.
+  Widget _play(BuildContext context, PlaceStep step) =>
+      RoundSwipe(child: RoundLeaf(child: _playPage(context, step)));
+
+  Widget _playPage(BuildContext context, PlaceStep step) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Padding(
@@ -689,17 +700,18 @@ class _GrammarCardViewState extends State<GrammarCardView>
             at: round.at,
             dotOf: (page) => round.placesOfDots()[page],
             onFolded: () => setState(() => round.full = round.at),
-            builder: (context, page) =>
-                page < round.asked.length ? _page(round, page) : _end(round),
+            builder: (context, page) => page < round.asked.length
+                ? RoundLeaf(child: _page(round, page))
+                : _end(round),
           ),
         ),
       ],
     );
-    if (!speaks) return pages;
+    if (!speaks) return RoundSwipe(child: pages);
     return Stack(
       fit: StackFit.expand,
       children: [
-        pages,
+        RoundSwipe(child: pages),
         ReadAloudSwitch(
           line:
               MediaQuery.textScalerOf(context).scale(title.fontSize!) *

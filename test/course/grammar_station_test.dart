@@ -52,7 +52,7 @@ void main() {
     // The topic's questions are what they were.
     expect(detail.questions, asked);
     expect(source.finished, isEmpty);
-    await tester.tap(find.text('Weiter').hitTestable());
+    await tester.tap(wayOn());
     await frames(tester, 1200);
     expect(find.byType(GrammarCardView).hitTestable(), findsNothing);
     await leave(tester);

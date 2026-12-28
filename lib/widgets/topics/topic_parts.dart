@@ -34,11 +34,11 @@ abstract final class TopicTiming {
   static const ripple = Duration(milliseconds: 60);
 
   /// After a right answer the page goes on by itself this long after; after a
-  /// wrong one it waits for "Weiter", so the right one can be read.
+  /// wrong one it waits for the learner, so the right one can be read.
   static const onAfterRight = Duration(milliseconds: 1100);
 
   /// How long the few words that say why stay before the page goes on by
-  /// itself: as long as it takes to read them. "Weiter" is there meanwhile.
+  /// itself: as long as it takes to read them. The way on is there meanwhile.
   static Duration reading(String de, [String en = '']) => Duration(
     milliseconds: (1300 + 45 * (de.length + en.length)).clamp(1800, 4500),
   );
@@ -46,7 +46,7 @@ abstract final class TopicTiming {
   /// One step leaves as the next comes.
   static const stepChange = Duration(milliseconds: 300);
 
-  /// "Weiter", or a dot next door: the next step slides in.
+  /// On by itself, by the sign, or a dot next door: the next step slides in.
   static const pageTurn = Duration(milliseconds: 420);
 
   /// A dot farther off: the page fades out and the step comes in there.

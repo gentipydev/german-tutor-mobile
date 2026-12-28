@@ -131,7 +131,7 @@ abstract final class ExerciseTiming {
   static const reads = Duration(milliseconds: 500);
   static const heard = Duration(milliseconds: 350);
 
-  /// "Weiter" in a round, from the tap until the next exercise stands: the
+  /// On in a round, from the tap or the swipe until the next exercise stands: the
   /// finished paper folds into its dot, and behind it, this long after, the next
   /// one comes up. What else was on the page goes at once.
   static const turn = Duration(milliseconds: 600);
@@ -140,6 +140,6 @@ abstract final class ExerciseTiming {
   static const leaves = Duration(milliseconds: 150);
 
   /// The new page takes a touch this long after the tap, in any case: the second
-  /// tap of a double tap on "Weiter" is no answer.
+  /// tap of a double tap on the way on is no answer.
   static const touch = Duration(milliseconds: 350);
 }

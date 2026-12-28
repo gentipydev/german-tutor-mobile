@@ -6,20 +6,23 @@ import '../../course/unit_sound.dart';
 import '../exercise/exercise_metrics.dart';
 
 /// What a training tells each of its steps (each keeps its state for the
-/// visit; since 2026-12-18 the learner moves between them by "Weiter", the
-/// pill's dots and Fertig's flag, never by a swipe):
+/// visit; the learner moves between them by a swipe, the pill's dots and
+/// Fertig's flag):
 ///
-/// - [active]: it's the page shown now. Its entrance plays the first time
-///   it is; its talk and its timers wait while it isn't.
+/// - [active]: it's the page that counts now. Its talk and its timers wait
+///   while it isn't.
+/// - [comes]: its page can be seen, if only its edge, under a finger that pulls
+///   it in (2026-12-27): its entrance plays the first time it can, so that no
+///   empty page is pulled in.
 /// - [entered]: its entrance has played in this visit already. A step built
 ///   again shows itself complete, and never plays it twice.
 /// - [brought]: the page comes in as a whole (a round's, `TurningPages`): its
 ///   parts stand in it from the start, instead of coming in one by one.
 /// - [onEntered]: say so as it plays.
-/// - [onNext]: go on to the next step ("Weiter", or by itself after a right
-///   answer).
+/// - [onNext]: go on to the next step (its way on, `StepOn`, or by itself after
+///   a right answer).
 /// - [onModal]: something of its own opened over it (a word's plate) or
-///   closed: the dots and "Weiter" hold still meanwhile.
+///   closed: the dots and the pages hold still meanwhile.
 /// - [back]: back closes what's open on it first.
 class StepCues {
   const StepCues({
@@ -28,9 +31,10 @@ class StepCues {
     required this.onEntered,
     required this.onNext,
     this.brought = false,
+    bool? comes,
     this.onModal,
     this.back,
-  });
+  }) : comes = comes ?? active;
 
   /// A step on its own (tests, a single page): shown, not entered yet.
   factory StepCues.alone({VoidCallback? onNext, InnerBack? back}) => StepCues(
@@ -41,7 +45,7 @@ class StepCues {
     back: back,
   );
 
-  final bool active, entered, brought;
+  final bool active, comes, entered, brought;
 
   /// Its parts are in their places from the start.
   bool get stands => entered || brought;
@@ -54,6 +58,11 @@ class StepCues {
 /// first. [pop] is true if something closed.
 class InnerBack {
   final _handlers = <bool Function()>[];
+
+  /// Whether there is a page before the one shown, and a finger can draw it in:
+  /// the screen's left edge is that finger's then, too, and doesn't leave the
+  /// training. (Back itself, the button or the system's, does.)
+  bool Function()? turns;
 
   void add(bool Function() handler) => _handlers.add(handler);
   void remove(bool Function() handler) => _handlers.remove(handler);

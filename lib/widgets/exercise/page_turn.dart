@@ -36,9 +36,9 @@ class PageTurn extends InheritedWidget {
 }
 
 /// The pages of a round (2026-12-23), a thread that runs up through them:
-/// "Weiter" folds the finished paper into its dot in the round's header, and
+/// going on folds the finished paper into its dot in the round's header, and
 /// the next exercise comes up behind it from where the answers are. From the
-/// tap until it stands it takes [ExerciseTiming.turn].
+/// tap or the swipe until it stands it takes [ExerciseTiming.turn].
 ///
 /// The page that goes is a still of itself meanwhile, so nothing is laid out
 /// or faded as a whole. With reduce motion the next page is there at once.

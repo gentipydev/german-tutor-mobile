@@ -19,6 +19,7 @@ import '../progress_dot.dart';
 import '../spoken_language.dart';
 import 'finish_view.dart';
 import 'step_cues.dart';
+import 'step_swipe.dart';
 import 'topic_drawing.dart';
 import 'topic_parts.dart';
 
@@ -26,18 +27,20 @@ import 'topic_parts.dart';
 /// progress pill (the placement check's dots), its drawing and title at the
 /// top.
 ///
-/// Moving between the steps (2026-12-18): the pages never follow a finger.
-/// A step is left by its "Weiter" (the words and the expressions have one
-/// again), by itself after a right answer, by a dot of the pill (any step,
-/// forward too: skipping stays possible, on purpose), by Fertig's "Zurück zu
-/// den Schritten", or by back. Once Fertig has been reached in a go, a small
-/// flag after the dots leads back to it in one tap, so a learner sent back
-/// to a skipped step never has to walk through the later ones again.
+/// Moving between the steps (2026-12-27): the pages follow the finger, on and
+/// back, from anywhere on the page ([StepSwipe] says how far a page has to be
+/// drawn before it turns); the pill goes with them. A step is also left by
+/// itself after a right answer, by a dot of the pill (any step, forward too:
+/// skipping stays possible, on purpose), by Fertig's "Zurück zu den
+/// Schritten", or by back. There is no "Weiter" any more: where a step is done
+/// stands the quiet sign of a swipe ([StepOn]). Once Fertig has been reached in
+/// a go, a small flag after the dots leads back to it in one tap, so a learner
+/// sent back to a skipped step never has to walk through the later ones again.
 ///
 /// Each step keeps its state for the visit: one left halfway shows as it was
-/// left, a dialogue resumes where it stopped, and its entrance plays once.
-/// A skipped step's dot stays open and its questions count as not answered
-/// ([TopicRun]).
+/// left, a dialogue resumes where it stopped, and its entrance plays once, as
+/// soon as its page comes into sight. A skipped step's dot stays open and its
+/// questions count as not answered ([TopicRun]).
 ///
 /// The go's result is sent to the store once ([TopicStore.finished]): at
 /// once when Fertig shows a go with every step done; else when the go ends
@@ -56,10 +59,6 @@ import 'topic_parts.dart';
 /// station done before show as done. Its result is sent once every step is
 /// done, never for half a unit: leaving from Fertig with steps open keeps
 /// the go, to be finished another time. "Nochmal" starts the unit afresh.
-///
-/// (From 2026-12-16 to 2026-12-18 the learner swiped between the steps, and
-/// the next step peeked in once on a learner's first topic, to show there
-/// was more; both are gone.)
 class TrainingView extends StatefulWidget {
   const TrainingView({
     super.key,
@@ -145,7 +144,8 @@ class _TrainingViewState extends State<TrainingView>
   late TopicRun _run = _firstRun();
   late int _seed = _random.nextInt(1 << 30);
   late int _page = _firstPage();
-  late PageController _pages = PageController(initialPage: _page);
+  late PageController _pages = PageController(initialPage: _page)
+    ..addListener(_moved);
   late final _fade = AnimationController(
     vsync: this,
     duration: TopicTiming.jumpFade,
@@ -160,6 +160,15 @@ class _TrainingViewState extends State<TrainingView>
   final _entered = <int>{};
   bool _modal = false, _jumping = false;
   bool _reachedEnd = false, _sent = false;
+
+  /// Where the pages stand (1.3: a third of the way from the second step to
+  /// the third), and the first and the last page that can be seen.
+  late final _at = ValueNotifier<double>(_page.toDouble());
+  late (int, int) _sight = (_page, _page);
+
+  /// The learner has swiped from step to step before, on this phone; and the
+  /// sign that shows it has no words any more ([_learned]).
+  late bool _swipes = _store.marks.swiped, _wordless = _swipes;
 
   /// The learner's results before this go reached Fertig.
   TopicProgress? _before;
@@ -284,6 +293,7 @@ class _TrainingViewState extends State<TrainingView>
     _topicId;
     _elsewhere;
     WidgetsBinding.instance.addObserver(this);
+    _back.turns = () => _page > 0 && !_modal;
     widget.shown?.addListener(_shownChanged);
     if (_shown) _visit(_page);
   }
@@ -322,8 +332,10 @@ class _TrainingViewState extends State<TrainingView>
     _note();
     scheduleMicrotask(_sendIfReached);
     WidgetsBinding.instance.removeObserver(this);
+    _back.turns = null;
     widget.shown?.removeListener(_shownChanged);
     _pages.dispose();
+    _at.dispose();
     _fade.dispose();
     super.dispose();
   }
@@ -412,8 +424,10 @@ class _TrainingViewState extends State<TrainingView>
       _reachedEnd = _sent = _modal = false;
       _before = null;
       _page = 0;
-      _pages = PageController();
+      _sight = (0, 0);
+      _pages = PageController()..addListener(_moved);
     });
+    _at.value = 0;
     WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
     if (_shown) _visit(0);
   }
@@ -430,13 +444,45 @@ class _TrainingViewState extends State<TrainingView>
 
   // ---- Moving between the steps ---------------------------------------------------
 
-  void _changed(int i) {
+  /// Page [i] counts from now on (it may still be on its way).
+  void _turn(int i) {
     if (_page < _end && _run.wasShown(_page)) _left.add(_page);
     setState(() => _page = i);
     if (_shown) _visit(i);
   }
 
-  /// Step [from] says "Weiter": the next page, if it's still the one shown.
+  /// A finger has drawn page [i] in.
+  void _swiped(int i) {
+    _turn(i);
+    _learned();
+  }
+
+  /// From now on the sign of a swipe needs no words. (The one that goes out with
+  /// its page keeps them until it is out of sight.)
+  void _learned() {
+    if (_swipes) return;
+    _swipes = true;
+    if (_atRest) setState(() => _wordless = true);
+    unawaited(_store.marks.markSwiped());
+  }
+
+  void _moved() {
+    if (!_pages.hasClients || !_pages.position.haveDimensions) return;
+    final at = _at.value = _pages.page!;
+    final sight = (at.floor(), at.ceil());
+    if (sight == _sight) return;
+    setState(() {
+      _sight = sight;
+      if (_atRest) _wordless = _swipes;
+    });
+  }
+
+  /// One page, and nothing of another.
+  bool get _atRest => _sight.$1 == _sight.$2;
+
+  bool _inSight(int i) => i == _page || i >= _sight.$1 && i <= _sight.$2;
+
+  /// Step [from] goes on: the next page, if it's still the one shown.
   void _next(int from) {
     if (from != _page || _modal) return;
     unawaited(_goTo(from + 1));
@@ -449,10 +495,12 @@ class _TrainingViewState extends State<TrainingView>
     target = target.clamp(0, _end);
     if (target == _page || _jumping || !_pages.hasClients) return;
     if (context.reduceMotion) {
+      _turn(target);
       _pages.jumpToPage(target);
       return;
     }
     if ((target - _page).abs() == 1) {
+      _turn(target);
       await _pages.animateToPage(
         target,
         duration: TopicTiming.pageTurn,
@@ -463,6 +511,7 @@ class _TrainingViewState extends State<TrainingView>
     setState(() => _jumping = true);
     await _fade.animateTo(0, curve: AppMotion.curve);
     if (!mounted) return;
+    _turn(target);
     _pages.jumpToPage(target);
     setState(() => _jumping = false);
     await _fade.animateTo(1, curve: AppMotion.settle);
@@ -471,7 +520,22 @@ class _TrainingViewState extends State<TrainingView>
   // ---- The page -------------------------------------------------------------------
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SwipesOn(
+    learned: _wordless,
+    help: _detail.helps,
+    onSwiped: _learned,
+    child: StepSwipe(
+      pages: _pages,
+      page: _page,
+      last: _end,
+      // (Not while a word's plate is open over the step.)
+      locked: _modal || _jumping,
+      onTurn: _swiped,
+      child: _training(context),
+    ),
+  );
+
+  Widget _training(BuildContext context) {
     final help = _detail.helps;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -496,8 +560,12 @@ class _TrainingViewState extends State<TrainingView>
                             ? StepMark.done
                             : StepMark.waiting,
                     ],
+                    // (The pill goes with the pages.)
+                    at: _at,
+                    left: _page < _end && _done(_page)
+                        ? StepMark.done
+                        : StepMark.waiting,
                     onTap: (i) => unawaited(_goTo(i)),
-                    // (Not while a word's plate is open over the step.)
                     enabled: !_modal,
                     labelOf: (i) => 'Schritt ${i + 1} von ${_steps.length}',
                     // Fertig, once reached in this go: one tap away.
@@ -543,13 +611,12 @@ class _TrainingViewState extends State<TrainingView>
             child: PageView.builder(
               key: ValueKey('go-$_go'),
               controller: _pages,
-              // Never by a finger (2026-12-18): "Weiter", the dots, the flag.
-              physics: const NeverScrollableScrollPhysics(),
-              onPageChanged: _changed,
+              physics: StepSwipePhysics(home: () => _page),
+              pageSnapping: false,
               itemCount: _steps.length + 1,
               itemBuilder: (context, i) => _KeepAlive(
                 key: ValueKey('page-$_go-$i'),
-                child: TickerMode(enabled: i == _page, child: _pageAt(i)),
+                child: TickerMode(enabled: _inSight(i), child: _pageAt(i)),
               ),
             ),
           ),
@@ -561,6 +628,7 @@ class _TrainingViewState extends State<TrainingView>
   Widget _pageAt(int i) {
     final cues = StepCues(
       active: i == _page && _shown && !_jumping,
+      comes: _inSight(i) && _shown && !_jumping,
       entered: _entered.contains(i),
       onEntered: () => _entered.add(i),
       onNext: () => _next(i),

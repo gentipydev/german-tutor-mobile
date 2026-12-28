@@ -6,31 +6,30 @@ abstract interface class LocalMarks {
   /// The topics whose check has been drawn.
   Set<String> get checksShown;
 
-  /// Whether the next step has peeked in once (a training's one-time peek,
-  /// gone since 2026-12-18 with the swipe between steps: the mark is kept
-  /// as the phone has it, and no longer read).
-  bool get peeked;
+  /// Whether the learner has swiped from one step of a topic to the next: from
+  /// then on the sign that shows it needs no words (2026-12-27).
+  bool get swiped;
 
   /// The day ("2026-12-18") Heute last showed the daily goal reached; null:
   /// never.
   String? get goalDay;
 
   Future<void> showChecks(Iterable<String> ids);
-  Future<void> markPeeked();
+  Future<void> markSwiped();
   Future<void> markGoalDay(String day);
 }
 
 /// The same for one run of the app: for a source that keeps nothing on the
 /// phone (the backend alone, a stand-in in tests).
 class MemoryMarks implements LocalMarks {
-  MemoryMarks({Set<String>? checksShown, this.peeked = false, this.goalDay})
+  MemoryMarks({Set<String>? checksShown, this.swiped = false, this.goalDay})
     : checksShown = {...?checksShown};
 
   @override
   final Set<String> checksShown;
 
   @override
-  bool peeked;
+  bool swiped;
 
   @override
   String? goalDay;
@@ -40,7 +39,7 @@ class MemoryMarks implements LocalMarks {
       checksShown.addAll(ids);
 
   @override
-  Future<void> markPeeked() async => peeked = true;
+  Future<void> markSwiped() async => swiped = true;
 
   @override
   Future<void> markGoalDay(String day) async => goalDay = day;

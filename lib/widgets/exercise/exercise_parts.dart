@@ -13,6 +13,7 @@ import '../light.dart';
 import '../notebook/notebook_parts.dart';
 import '../speech_bubble.dart';
 import '../spoken_language.dart';
+import '../topics/step_swipe.dart';
 import 'exercise_flow.dart';
 import 'exercise_metrics.dart';
 import 'in_hand.dart';
@@ -515,13 +516,13 @@ enum FootStep {
   /// "Prüfen", once there is something to check; "Zeigen".
   check,
 
-  /// "Weiter", from the moment the answer is judged.
+  /// The way on ([StepOn]), from the moment the answer is judged.
   next,
 }
 
 /// The foot: one place at the page's lower edge, for one button at a time.
 ///
-/// Where "Prüfen" was there is "Weiter" a moment later: a second tap that was
+/// Where "Prüfen" was there is the way on a moment later: a second tap that was
 /// a slip doesn't go on past the answer.
 class PageFoot extends StatefulWidget {
   const PageFoot({
@@ -604,7 +605,7 @@ class _PageFootState extends State<PageFoot> {
         child: ContinueButton(onPressed: widget.onCheck!, text: widget.check),
       ),
     ),
-    FootStep.next => ContinueButton(onPressed: _next),
+    FootStep.next => StepOn(onNext: _next),
   };
 }
 

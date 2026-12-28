@@ -35,6 +35,7 @@ import 'package:german_tutor_mobile/widgets/hub/today_card.dart';
 import 'package:german_tutor_mobile/widgets/notebook/notebook_parts.dart';
 import 'package:german_tutor_mobile/widgets/progress_dot.dart';
 import 'package:german_tutor_mobile/widgets/topics/dialogue_view.dart';
+import 'package:german_tutor_mobile/widgets/topics/step_swipe.dart';
 import 'package:german_tutor_mobile/widgets/topics/topic_card.dart';
 import 'package:german_tutor_mobile/widgets/topics/training_view.dart';
 import 'package:german_tutor_mobile/widgets/topics/word_cards.dart';
@@ -207,8 +208,10 @@ void main() {
 
   for (final w in walkers) {
     group(_name(w), () {
-      testWidgets('the words go on by "Weiter", never by a drag; the '
-          'dialogue\'s replies stand on the learner\'s side', (tester) async {
+      testWidgets('the words go on by a swipe or by their sign, back by a '
+          'swipe; the dialogue\'s replies stand on the learner\'s side', (
+        tester,
+      ) async {
         final handle = w.reader ? tester.ensureSemantics() : null;
         final id = _unit(w.level);
         final page = await openCourse(
@@ -224,24 +227,19 @@ void main() {
         expect(find.byType(WordsStepView).hitTestable(), findsOneWidget);
         expect(endMark(), findsNothing);
 
-        // A finger across the page: nothing moves.
-        final gesture = await tester.startGesture(
-          tester.getCenter(find.byType(PageView)),
-        );
-        for (var i = 0; i < 10; i++) {
-          await gesture.moveBy(const Offset(-30, 0));
-          await tester.pump(const Duration(milliseconds: 16));
-        }
-        await gesture.up();
-        await frames(tester, 800);
+        // A finger across the page: on, and back again.
+        await swipe(tester);
+        expect(pageOf(tester), 1);
+        await swipe(tester, back: true);
         expect(pageOf(tester), 0);
 
-        // "Weiter", under the tiles, there from the start.
+        // Or the sign of it, under the words, once they lie in their groups.
         final go = find.descendant(
           of: find.byType(WordsStepView),
-          matching: find.byType(ContinueButton),
+          matching: find.byType(SwipeSign),
         );
-        expect(go.hitTestable(), findsOneWidget);
+        await until(tester, go);
+        expect(find.byType(ContinueButton), findsNothing);
         if (w.reader) {
           expect(find.semantics.byLabel('Weiter'), findsOne);
           expect(find.semantics.byLabel(RegExp('^Schritt 1 von ')), findsOne);

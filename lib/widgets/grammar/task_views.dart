@@ -160,8 +160,8 @@ class _WriteTaskViewState extends State<WriteTaskView>
   @override
   void didUpdateWidget(WriteTaskView old) {
     super.didUpdateWidget(old);
+    _begin();
     if (widget.cues.active && !old.cues.active) {
-      _begin();
       resumeTimers();
     } else if (!widget.cues.active && old.cues.active) {
       _focus.unfocus();
@@ -169,7 +169,7 @@ class _WriteTaskViewState extends State<WriteTaskView>
   }
 
   void _begin() {
-    if (_begun || !widget.cues.active) return;
+    if (_begun || !widget.cues.comes) return;
     _begun = true;
     if (context.reduceMotion || widget.cues.stands) {
       _in.value = 1;
@@ -799,7 +799,7 @@ class _SayTaskViewState extends State<SayTaskView>
   }
 
   void _begin() {
-    if (_begun || !widget.cues.active) return;
+    if (_begun || !widget.cues.comes) return;
     _begun = true;
     if (context.reduceMotion || widget.cues.stands) {
       _in.value = 1;

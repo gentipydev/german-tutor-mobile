@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../../topics/topic_models.dart';
-import '../continue_button.dart';
 import '../notebook/notebook_parts.dart';
 import '../placement/answer_card.dart';
 import '../placement/placement_metrics.dart';
@@ -15,13 +14,14 @@ import '../speech_bubble.dart';
 import '../spoken_language.dart';
 import 'reply_card.dart';
 import 'step_cues.dart';
+import 'step_swipe.dart';
 import 'topic_parts.dart';
 
 /// Lesen (B1–C2): a short text on its paper, then its questions, one after
 /// the other under it: three answers each (and "Weiß nicht"). A right pick
 /// turns sage and sends one ring of light; a wrong one fades where it is
 /// and the right one lights up. Each counts at its first pick ([onAnswer]);
-/// "Weiter" once they're answered (the learner may swipe on before).
+/// the way on once they're answered (the learner may swipe on before).
 class ReadingStepView extends StatefulWidget {
   const ReadingStepView({
     super.key,
@@ -80,14 +80,14 @@ class _ReadingStepViewState extends State<ReadingStepView>
   @override
   void didUpdateWidget(ReadingStepView old) {
     super.didUpdateWidget(old);
+    _begin();
     if (widget.cues.active && !old.cues.active) {
-      _begin();
       resumeTimers();
     }
   }
 
   void _begin() {
-    if (_begun || !widget.cues.active) return;
+    if (_begun || !widget.cues.comes) return;
     _begun = true;
     if (context.reduceMotion || widget.cues.entered) {
       _in.value = 1;
@@ -237,20 +237,10 @@ class _ReadingStepViewState extends State<ReadingStepView>
                       onPick: (o) => _pick(q, o),
                     ),
                   ),
-                AnimatedOpacity(
-                  opacity: _done ? 1 : 0,
-                  duration: context.motion(AppMotion.standard),
-                  child: IgnorePointer(
-                    ignoring: !_done,
-                    child: ExcludeSemantics(
-                      excluding: !_done,
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: Space.md),
-                        child: Center(
-                          child: ContinueButton(onPressed: widget.cues.onNext),
-                        ),
-                      ),
-                    ),
+                Padding(
+                  padding: const EdgeInsets.only(top: Space.md),
+                  child: Center(
+                    child: StepOn(shown: _done, onNext: widget.cues.onNext),
                   ),
                 ),
               ],

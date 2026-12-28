@@ -21,6 +21,7 @@ import '../widgets/spoken_language.dart';
 import '../widgets/topics/topic_card.dart';
 import '../widgets/topics/topic_drawing.dart';
 import '../widgets/topics/step_cues.dart';
+import '../widgets/topics/step_swipe.dart';
 import '../widgets/topics/topic_parts.dart';
 import '../widgets/topics/training_view.dart';
 
@@ -522,6 +523,13 @@ class _TopicsScreenState extends State<TopicsScreen>
     widget.onClose();
   }
 
+  /// A finger that comes in from the left edge goes back; inside a topic it
+  /// first draws its steps back, as it does from anywhere else, and leaves from
+  /// the first.
+  bool _edgeGoes(int way) =>
+      way > 0 &&
+      !(_open != null && !_closing && (_inner.turns?.call() ?? false));
+
   // ---- The page --------------------------------------------------------------
 
   @override
@@ -574,15 +582,23 @@ class _TopicsScreenState extends State<TopicsScreen>
                 top: 0,
                 bottom: 0,
                 width: _edge,
-                child: GestureDetector(
+                child: RawGestureDetector(
                   behavior: HitTestBehavior.translucent,
                   excludeFromSemantics: true,
-                  onHorizontalDragStart: (_) => _swipe = 0,
-                  onHorizontalDragUpdate: (d) => _swipe += d.delta.dx,
-                  onHorizontalDragEnd: (d) {
-                    if (_swipe > _edgeSwipe || (d.primaryVelocity ?? 0) > 400) {
-                      _back();
-                    }
+                  gestures: {
+                    SwipeRecognizer: SwipeRecognizer.factory(
+                      context,
+                      (recognizer) => recognizer
+                        ..goes = _edgeGoes
+                        ..onStart = ((_) => _swipe = 0)
+                        ..onUpdate = ((d) => _swipe += d.delta.dx)
+                        ..onEnd = (d) {
+                          if (_swipe > _edgeSwipe ||
+                              (d.primaryVelocity ?? 0) > 400) {
+                            _back();
+                          }
+                        },
+                    ),
                   },
                 ),
               ),

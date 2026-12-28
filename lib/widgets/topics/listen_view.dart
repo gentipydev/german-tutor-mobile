@@ -10,7 +10,6 @@ import '../../theme/theme_context.dart';
 import '../../topics/topic_models.dart';
 import '../../tutors/tutor.dart';
 import '../../tutors/tutors.dart';
-import '../continue_button.dart';
 import '../notebook/notebook_parts.dart';
 import '../placement/answer_card.dart';
 import '../placement/placement_metrics.dart';
@@ -19,6 +18,7 @@ import '../spoken_language.dart';
 import '../spoken_text.dart';
 import 'hear_views.dart';
 import 'step_cues.dart';
+import 'step_swipe.dart';
 import 'topic_parts.dart';
 
 /// Hören (the course, 2026-12-17): the unit's dialogue as a scene, before
@@ -31,7 +31,7 @@ import 'topic_parts.dart';
 /// with the line it was in); for A0–A1 the tap also shows its English
 /// under it. Leaving the step stops the scene; coming back goes on with the
 /// line it stopped in. Once the last line has been heard to its end the
-/// step is done ([onHeard]), and "Weiter" and "Noch einmal" come.
+/// step is done ([onHeard]), and the way on and "Noch einmal" come.
 ///
 /// Whose voice: a line's recording as [UnitClips.line] picks it (the
 /// partner's lines the learner's tutor's where both tutors have them). With
@@ -395,7 +395,7 @@ class _ListenStepViewState extends State<ListenStepView>
                           child: const Text(ListenStepView.again),
                         ),
                       ),
-                      ContinueButton(onPressed: widget.cues.onNext),
+                      StepOn(onNext: widget.cues.onNext),
                     ],
                   ),
                 )

@@ -115,14 +115,14 @@ class _DecidingWordViewState extends State<DecidingWordView>
   @override
   void didUpdateWidget(DecidingWordView old) {
     super.didUpdateWidget(old);
+    _begin();
     if (widget.cues.active && !old.cues.active) {
-      _begin();
       resumeTimers();
     }
   }
 
   void _begin() {
-    if (_begun || !widget.cues.active) return;
+    if (_begun || !widget.cues.comes) return;
     _begun = true;
     _run(_comes, at: widget.cues.stands ? 1 : 0);
     widget.cues.onEntered();

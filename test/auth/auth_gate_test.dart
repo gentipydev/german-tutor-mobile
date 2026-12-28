@@ -690,8 +690,7 @@ void main() {
     final b1 = topicsAt('B1').first;
     await tester.tap(find.text(b1['title_de'] as String));
     await _frames(tester, 1600);
-    // To its last step by the pill's dot, and through it to Fertig (since
-    // 2026-12-18 the steps follow no finger: this swiped past them all).
+    // To its last step by the pill's dot, and through it to Fertig.
     final detail = TopicDetail.fromJson({
       ...b1,
       'help': false,

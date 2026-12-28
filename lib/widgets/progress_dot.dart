@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:ui' show lerpDouble;
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/app_tokens.dart';
@@ -68,6 +72,9 @@ class ProgressDot extends StatelessWidget {
 /// [leastGap] (2026-12-18). After the dots, [end]: a small flag for where the
 /// run ends (a training's Fertig, once reached), its own tap area a finger
 /// wide.
+///
+/// Where the steps are pages that follow a finger ([at], 2026-12-27), the pill
+/// goes with them: half a page over, it is half way to the next dot.
 class ProgressDots extends StatelessWidget {
   const ProgressDots({
     super.key,
@@ -75,6 +82,8 @@ class ProgressDots extends StatelessWidget {
     this.wrap,
     this.onTap,
     this.labelOf,
+    this.at,
+    this.left = StepMark.done,
     this.end,
     this.onEnd,
     this.endLabel = 'Fertig',
@@ -93,6 +102,14 @@ class ProgressDots extends StatelessWidget {
 
   /// What a tappable dot is called for a screen reader ("Schritt 3 von 9").
   final String Function(int i)? labelOf;
+
+  /// Where the pages of the tappable dots stand, in steps (1.3: a third of the
+  /// way from the second to the third); null: the pill moves by itself as
+  /// [marks] change.
+  final ValueListenable<double>? at;
+
+  /// With [at]: what the current step's dot is once the pill has left it.
+  final StepMark left;
 
   /// The end mark after the tappable dots (a training's Fertig, 2026-12-18):
   /// [StepMark.current] while the end is the page shown, else
@@ -158,9 +175,16 @@ class ProgressDots extends StatelessWidget {
   Widget build(BuildContext context) {
     final wrap = this.wrap;
     final onTap = this.onTap;
-    Widget dot(int i, StepMark mark) => wrap == null
-        ? ProgressDot(mark: mark)
-        : wrap(i, ProgressDot(mark: mark));
+    Widget dot(int i, StepMark mark, [double? share]) {
+      final Widget dot = share == null
+          ? ProgressDot(mark: mark)
+          : _PillShare(
+              share: share,
+              mark: mark == StepMark.current ? left : mark,
+            );
+      return wrap == null ? dot : wrap(i, dot);
+    }
+
     if (onTap == null) {
       return ExcludeSemantics(
         child: Row(
@@ -178,7 +202,7 @@ class ProgressDots extends StatelessWidget {
           withEnd: end != null,
         );
         final tap = enabled ? onTap : null;
-        final row = Row(
+        Widget row([double Function(int i)? shareOf]) => Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             for (final (i, mark) in marks.indexed)
@@ -206,7 +230,7 @@ class ProgressDots extends StatelessWidget {
                       horizontal: between / 2,
                       vertical: (OrbSize.minTapTarget - ProgressDot.size) / 2,
                     ),
-                    child: dot(i, mark),
+                    child: dot(i, mark, shareOf?.call(i)),
                   ),
                 ),
               ),
@@ -227,10 +251,121 @@ class ProgressDots extends StatelessWidget {
             ),
           ],
         );
-        return ExcludeSemantics(excluding: !enabled, child: row);
+        return ExcludeSemantics(
+          excluding: !enabled,
+          child: switch (at) {
+            final at? => _PillFollows(
+              at: at,
+              count: marks.length,
+              builder: (context, shareOf) => row(shareOf),
+            ),
+            null => row(),
+          },
+        );
       },
     );
   }
+}
+
+/// A dot with its [share] of the pill (1: all of it), and without it as [mark].
+class _PillShare extends StatelessWidget {
+  const _PillShare({required this.share, required this.mark});
+
+  final double share;
+  final StepMark mark;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: lerpDouble(ProgressDot.size, ProgressDot.pill, share),
+    height: ProgressDot.size,
+    decoration: BoxDecoration(
+      color: context.colors.primary.withValues(
+        alpha: lerpDouble(
+          ProgressDot.fullness(mark),
+          ProgressDot.fullness(StepMark.current),
+          share,
+        ),
+      ),
+      borderRadius: BorderRadius.circular(ProgressDot.size / 2),
+    ),
+  );
+}
+
+/// Says how much of the pill each dot has while the pages stand [at] somewhere
+/// between two of them. Where they jump far (a dot that is tapped), it slides
+/// over by itself.
+class _PillFollows extends StatefulWidget {
+  const _PillFollows({
+    required this.at,
+    required this.count,
+    required this.builder,
+  });
+
+  final ValueListenable<double> at;
+  final int count;
+  final Widget Function(BuildContext context, double Function(int i) shareOf)
+  builder;
+
+  @override
+  State<_PillFollows> createState() => _PillFollowsState();
+}
+
+class _PillFollowsState extends State<_PillFollows>
+    with SingleTickerProviderStateMixin {
+  late final _slides = AnimationController(
+    vsync: this,
+    duration: ProgressDot._change,
+    value: 1,
+  )..addListener(() => setState(() {}));
+  late double _at = widget.at.value;
+
+  /// The shares it slides from.
+  List<double> _from = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    widget.at.addListener(_moved);
+  }
+
+  @override
+  void didUpdateWidget(_PillFollows old) {
+    super.didUpdateWidget(old);
+    if (old.at == widget.at) return;
+    old.at.removeListener(_moved);
+    widget.at.addListener(_moved);
+    _at = widget.at.value;
+  }
+
+  @override
+  void dispose() {
+    widget.at.removeListener(_moved);
+    _slides.dispose();
+    super.dispose();
+  }
+
+  void _moved() {
+    final to = widget.at.value;
+    if ((to - _at).abs() > 1 && !context.reduceMotion) {
+      _from = [for (var i = 0; i < widget.count; i++) _shareOf(i)];
+      _at = to;
+      unawaited(_slides.forward(from: 0));
+    } else {
+      setState(() => _at = to);
+    }
+  }
+
+  double _near(int i) => (1 - (i - _at).abs()).clamp(0.0, 1.0);
+
+  double _shareOf(int i) {
+    final t = AppMotion.settle.transform(_slides.value);
+    return t >= 1 || i >= _from.length
+        ? _near(i)
+        : _from[i] + (_near(i) - _from[i]) * t;
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _shareOf);
 }
 
 /// Where a training's run of steps ends (Fertig): a small flag after the

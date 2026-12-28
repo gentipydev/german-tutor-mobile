@@ -35,7 +35,7 @@ import 'stage/stage_timing.dart';
 ///
 /// The thing follows the finger along its way; thrown, it goes on to where it
 /// was thrown. A tap moves it by itself: in, to and fro, out again. Nothing is
-/// judged here, and "Weiter" is there from the start. With reduce motion each
+/// judged here, and the way on is there from the start. With reduce motion each
 /// state is there at once; dragging still works.
 class PlacePlayView extends StatefulWidget {
   const PlacePlayView({
@@ -135,7 +135,7 @@ class _PlacePlayViewState extends State<PlacePlayView>
   }
 
   void _begin() {
-    if (_begun || !widget.cues.active) return;
+    if (_begun || !widget.cues.comes) return;
     _begun = true;
     if (context.reduceMotion || widget.cues.stands) {
       _in.value = 1;

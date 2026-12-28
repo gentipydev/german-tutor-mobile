@@ -11,7 +11,6 @@ import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../../topics/topic_models.dart';
 import '../answer_chip.dart';
-import '../continue_button.dart';
 import '../exercise/answer_pill.dart';
 import '../light.dart';
 import '../notebook/notebook_parts.dart';
@@ -20,6 +19,7 @@ import '../spoken_language.dart';
 import 'reading_view.dart';
 import 'reply_card.dart';
 import 'step_cues.dart';
+import 'step_swipe.dart';
 import 'topic_parts.dart';
 
 /// The speaker of a listening step (the course, 2026-12-17): a round piece
@@ -192,7 +192,7 @@ mixin HearsClips<T extends StatefulWidget> on State<T>, TickerProvider {
 ///
 /// As every exercise: right turns sage, sends one ring of light and the
 /// page goes on by itself; wrong fades where it is and the right one lights
-/// up, then "Weiter". Once answered, what was heard is shown (the word with
+/// up, then the way on. Once answered, what was heard is shown (the word with
 /// its article; the line's English for A0–A1).
 class HearStepView extends StatefulWidget {
   const HearStepView({
@@ -287,8 +287,8 @@ class _HearStepViewState extends State<HearStepView>
   @override
   void didUpdateWidget(HearStepView old) {
     super.didUpdateWidget(old);
+    _begin();
     if (widget.cues.active && !old.cues.active) {
-      _begin();
       resumeTimers();
     } else if (!widget.cues.active && old.cues.active) {
       hush();
@@ -296,7 +296,7 @@ class _HearStepViewState extends State<HearStepView>
   }
 
   void _begin() {
-    if (_begun || !widget.cues.active) return;
+    if (_begun || !widget.cues.comes) return;
     _begun = true;
     final soon = context.reduceMotion || widget.cues.entered;
     if (soon) {
@@ -494,17 +494,7 @@ class _HearStepViewState extends State<HearStepView>
         Padding(
           padding: const EdgeInsets.only(bottom: Space.md, top: Space.xs),
           child: Center(
-            child: AnimatedOpacity(
-              opacity: _waiting ? 1 : 0,
-              duration: context.motion(AppMotion.standard),
-              child: IgnorePointer(
-                ignoring: !_waiting,
-                child: ExcludeSemantics(
-                  excluding: !_waiting,
-                  child: ContinueButton(onPressed: widget.cues.onNext),
-                ),
-              ),
-            ),
+            child: StepOn(shown: _waiting, onNext: widget.cues.onNext),
           ),
         ),
       ],
