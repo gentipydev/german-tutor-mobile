@@ -325,8 +325,8 @@ void main() {
     /// The page shows [level]'s topics of the fixture, and no other's.
     void expectOnly(String level) {
       final own = [for (final t in topicsAt(level)) t['title_de'] as String];
-      expect(own, hasLength(4));
-      expect(find.byType(TopicCard), findsNWidgets(4));
+      expect(own, hasLength(topicsPerLevel[level]!));
+      expect(find.byType(TopicCard), findsNWidgets(own.length));
       for (final other in LevelTopics.levels) {
         for (final t in topicsAt(other)) {
           expect(
@@ -339,7 +339,7 @@ void main() {
     }
 
     for (final (level, code) in [(CefrLevel.a1, 'A1'), (CefrLevel.b2, 'B2')]) {
-      testWidgets('$code: its four cards, no other level\'s, no "Andere '
+      testWidgets('$code: its own cards, no other level\'s, no "Andere '
           'Stufen"', (tester) async {
         await _page(tester, _store(FakeTopics()), level: level);
         await frames(tester, 2400);
@@ -352,7 +352,7 @@ void main() {
         expect(find.textContaining('Stufen'), findsNothing);
         expect(find.textContaining('Weiter mit'), findsNothing);
         expect(find.textContaining('80'), findsNothing);
-        // Nothing under the four cards to scroll to.
+        // Nothing under its cards to scroll to.
         final list = tester.state<ScrollableState>(
           find.byType(Scrollable).first,
         );
@@ -363,7 +363,7 @@ void main() {
       });
     }
 
-    testWidgets('a change of level shows that level\'s four', (tester) async {
+    testWidgets('a change of level shows that level\'s cards', (tester) async {
       final store = _store(FakeTopics());
       await _page(tester, store, level: CefrLevel.a1);
       await frames(tester, 2400);
@@ -450,12 +450,12 @@ void main() {
           textScale: scale,
         );
         await frames(tester, 2400);
-        expect(widths(tester), hasLength(4));
+        expect(widths(tester), hasLength(topicsPerLevel['A2']!));
         expect(widths(tester), everyElement(closeTo(column, 0.01)));
       });
     }
 
-    testWidgets('all four finished, each with a full score: four checks, and '
+    testWidgets('all finished, each with a full score: a check on each, and '
         'no word about another level', (tester) async {
       final source = FakeTopics();
       for (final t in topicsAt('A1')) {
@@ -464,7 +464,7 @@ void main() {
       await _page(tester, _store(source), level: CefrLevel.a1);
       await frames(tester, 2400);
       expectOnly('A1');
-      expect(find.byType(TopicCheck), findsNWidgets(4));
+      expect(find.byType(TopicCheck), findsNWidgets(topicsPerLevel['A1']!));
       expect(find.textContaining('Weiter mit'), findsNothing);
       expect(find.textContaining('80'), findsNothing);
       expect(find.byType(TextButton), findsNothing);

@@ -1,5 +1,5 @@
 {
- "version": "2084e5665928b17c",
+ "version": "bfcc0d9f6ce23400",
  "topics": [
   {
    "id": "hallo",
@@ -6184,6 +6184,223 @@
    "course": null
   },
   {
+   "id": "bargeld",
+   "level": "B2",
+   "format": "prepare",
+   "title_de": "Bargeld oder Karte?",
+   "title_en": "Cash or card?",
+   "blurb_de": "Bequemlichkeit oder Datenschutz beim Bezahlen",
+   "blurb_en": "Convenience or privacy when paying",
+   "drawing": "bargeld",
+   "minutes": 7,
+   "step_count": 8,
+   "questions": 13,
+   "steps": [
+    {
+     "kind": "reading",
+     "title": "Bitte nur mit Karte",
+     "text": "An der Tür eines kleinen Cafés in Rostock hängt seit Kurzem ein Schild: „Bitte nur mit Karte oder Handy“. Drinnen riecht es wie immer nach Kaffee und Zimtschnecken, aber die alte Kasse ist verschwunden.\n\nDer Besitzer Jovan Petrović ist mit der Umstellung zufrieden. Zweimal sei nachts bei ihm eingebrochen worden, erzählt er. Jetzt liege kein Geld mehr im Café, und auch das lange Münzenzählen am Abend falle weg. Seine Zeit brauche er für die Gäste, nicht für die Bank.\n\nDie Studentin Thea Krüger ist von dem Schild weniger begeistert. Jeden Montag hebt sie einen festen Betrag ab, mit dem sie die ganze Woche auskommt. Mit der Karte verliere sie schnell den Überblick, sagt sie. Außerdem gehe es niemanden etwas an, wann und wo sie ihren Kaffee trinke. Und wer nur Bargeld dabeihabe, müsse wieder gehen.\n\nAn diesem Morgen wird an der Theke lange über das Schild diskutiert. Eine ältere Dame hält währenddessen ihr Handy an das Kartengerät, und hinter ihr zählt ein junger Mann schon seine Münzen.",
+     "questions": [
+      {
+       "question": "Welchen Vorteil sieht Jovan Petrović?",
+       "options": [
+        "Einbrecher finden bei ihm kein Geld mehr.",
+        "Er braucht weniger Personal als früher.",
+        "Seine Gäste geben mehr Geld aus."
+       ]
+      },
+      {
+       "question": "Was ist Thea Krüger wichtig?",
+       "options": [
+        "Dass niemand etwas über ihre Gewohnheiten erfährt.",
+        "Dass der Kaffee nicht teurer wird.",
+        "Dass sie im Café ihre Ruhe hat."
+       ]
+      },
+      {
+       "question": "Was zeigt die Szene an der Theke?",
+       "options": [
+        "Wie jemand bezahlt, hängt nicht unbedingt vom Alter ab.",
+        "Ältere Menschen kommen mit dem Handy schlecht zurecht.",
+        "Im Café nimmt man jetzt doch wieder Münzen an."
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "expressions",
+     "items": [
+      {
+       "de": "mit der Zeit gehen",
+       "en": "to move with the times",
+       "example": "Ein Café, das mit der Zeit geht, nimmt auch Karten."
+      },
+      {
+       "de": "jemandem zu umständlich sein",
+       "en": "to be too much hassle for someone",
+       "example": "Kleingeld zu zählen, ist mir zu umständlich."
+      },
+      {
+       "de": "auf Nummer sicher gehen",
+       "en": "to play it safe",
+       "example": "Wer auf Nummer sicher gehen will, hat immer etwas Bargeld dabei."
+      },
+      {
+       "de": "den Überblick verlieren",
+       "en": "to lose track",
+       "example": "Wer viele Rechnungen bekommt, verliert schnell den Überblick."
+      },
+      {
+       "de": "Spuren hinterlassen",
+       "en": "to leave traces",
+       "example": "Wer mit Karte zahlt, hinterlässt bei jedem Einkauf Spuren."
+      },
+      {
+       "de": "jemanden ausschließen",
+       "en": "to exclude someone",
+       "example": "Ein Geschäft sollte niemanden ausschließen, nur weil er kein Konto hat."
+      },
+      {
+       "de": "Man darf nicht vergessen, dass …",
+       "en": "We mustn't forget that …",
+       "example": "Man darf nicht vergessen, dass auch Bargeld Kosten verursacht."
+      }
+     ]
+    },
+    {
+     "kind": "choice",
+     "prompt": "Welcher Satz passt, wenn man bei der Bank anruft?",
+     "sentence": "Meine Karte ist weg, was jetzt?",
+     "options": [
+      "Guten Tag, ich habe gerade meine Bankkarte verloren und möchte sie sperren lassen.",
+      "Hallo, meine Karte ist weg, könnt ihr die mal eben sperren?",
+      "Guten Tag, ich habe meine Bankkarte verloren und möchte sie kündigen."
+     ],
+     "note": "Eine verlorene Karte lässt man „sperren“, damit niemand mit ihr bezahlen kann; „kündigen“ heißt: einen Vertrag beenden. „Könnt ihr mal eben …?“ ist für die Bank zu locker.",
+     "en": null,
+     "skill": "register"
+    },
+    {
+     "kind": "gap",
+     "sentence": "Ich habe mir die Nummer der Bank notiert, für den ___, dass meine Karte gestohlen wird.",
+     "options": [
+      "Fall",
+      "Grund",
+      "Zweck"
+     ],
+     "en": null,
+     "note": "„Für den Fall, dass …“ nennt eine Situation, die vielleicht eintritt. Bei „Grund“ heißt es „aus dem Grund, dass …“, und ein „Zweck“ ist ein Ziel, das man erreichen will.",
+     "skill": "connector"
+    },
+    {
+     "kind": "build",
+     "sentence": "Der Wirt nimmt nur noch Karten, um abends ___ ___ ___ ___ ___.",
+     "tiles": [
+      "kein Geld",
+      "mehr",
+      "zählen",
+      "zu",
+      "müssen"
+     ],
+     "en": null,
+     "note": "Bei zwei Infinitiven steht „zu“ vor dem letzten, hier vor dem Modalverb: zählen zu müssen.",
+     "skill": "order"
+    },
+    {
+     "kind": "gap",
+     "sentence": "Wer kontaktlos zahlt, muss bei kleinen ___ meist keine PIN eingeben.",
+     "options": [
+      "Beträgen",
+      "Beiträgen",
+      "Verträgen"
+     ],
+     "en": null,
+     "note": "Ein „Betrag“ ist eine Geldsumme. Einen „Beitrag“ zahlt man zum Beispiel an einen Verein, und einen „Vertrag“ unterschreibt man.",
+     "skill": "synonym"
+    },
+    {
+     "kind": "choice",
+     "prompt": "Was bedeutet der Satz?",
+     "sentence": "Ich gehe lieber auf Nummer sicher.",
+     "options": [
+      "Ich möchte kein Risiko eingehen.",
+      "Ich merke mir meine Geheimnummer.",
+      "Ich komme lieber etwas später."
+     ],
+     "note": "„Auf Nummer sicher gehen“ heißt: die vorsichtige Lösung wählen.",
+     "en": null,
+     "skill": "idiom"
+    },
+    {
+     "kind": "argue",
+     "question": "Bargeld behalten oder nur noch digital zahlen?",
+     "points": [
+      {
+       "id": "a",
+       "de": "Beim Bezahlen mit Bargeld entstehen keine Daten.",
+       "after": "entstehen beim Bezahlen mit Bargeld keine Daten."
+      },
+      {
+       "id": "b",
+       "de": "Bargeld funktioniert auch ohne Strom und Internet.",
+       "after": "funktioniert Bargeld auch ohne Strom und Internet."
+      },
+      {
+       "id": "c",
+       "de": "Mit Bargeld bleibt man unabhängiger.",
+       "after": "bleibt man mit Bargeld unabhängiger."
+      },
+      {
+       "id": "d",
+       "de": "Man muss kein Geld mehr abheben, zählen oder zur Bank bringen.",
+       "after": "muss man kein Geld mehr abheben, zählen oder zur Bank bringen."
+      },
+      {
+       "id": "e",
+       "de": "Eine verlorene Karte kann man sperren lassen, verlorenes Bargeld dagegen ist weg.",
+       "after": "kann man eine verlorene Karte sperren lassen, verlorenes Bargeld dagegen ist weg."
+      },
+      {
+       "id": "f",
+       "de": "Das Bezahlen wird bequemer und sicherer.",
+       "after": "wird das Bezahlen bequemer und sicherer."
+      }
+     ],
+     "sides": [
+      {
+       "view": "Für das Bargeld",
+       "points": [
+        "a",
+        "b",
+        "c"
+       ],
+       "conclusion": "c",
+       "connectors": [
+        "Zum einen",
+        "Zum anderen",
+        "Daher"
+       ]
+      },
+      {
+       "view": "Für das digitale Bezahlen",
+       "points": [
+        "d",
+        "e",
+        "f"
+       ],
+       "conclusion": "f",
+       "connectors": [
+        "Erstens",
+        "Zweitens",
+        "Deshalb"
+       ]
+      }
+     ]
+    }
+   ],
+   "course": null
+  },
+  {
    "id": "klimaschutz",
    "level": "B2",
    "format": "prepare",
@@ -6382,6 +6599,438 @@
       },
       {
        "view": "Aufgabe der Politik",
+       "points": [
+        "d",
+        "e",
+        "f"
+       ],
+       "conclusion": "f",
+       "connectors": [
+        "Erstens",
+        "Zweitens",
+        "Deshalb"
+       ]
+      }
+     ]
+    }
+   ],
+   "course": null
+  },
+  {
+   "id": "ausbildung_studium",
+   "level": "B2",
+   "format": "prepare",
+   "title_de": "Ausbildung oder Studium?",
+   "title_en": "Apprenticeship or degree?",
+   "blurb_de": "Zwei Wege in den Beruf vergleichen",
+   "blurb_en": "Comparing two routes into a career",
+   "drawing": "ausbildung_studium",
+   "minutes": 7,
+   "step_count": 8,
+   "questions": 13,
+   "steps": [
+    {
+     "kind": "reading",
+     "title": "Fünf Jahre nach dem Abitur",
+     "text": "Vor fünf Jahren haben Miriam Kessler und Dario Conti in Erfurt zusammen Abitur gemacht. Heute sind beide in ihre alte Schule gekommen, um den Abschlussklassen von ihrem Weg zu erzählen.\n\nMiriam hat sich damals für eine Ausbildung zur Dachdeckerin entschieden. Dank ihres Ausbildungsgehalts habe sie früh auf eigenen Beinen gestanden, erzählt sie. Außerdem habe sie jeden Abend gesehen, was sie geschafft habe. Inzwischen leitet sie kleine Baustellen und bereitet sich auf die Meisterprüfung vor. Manchmal ärgert es sie allerdings, wenn Leute glauben, sie sei für ein Studium wohl nicht klug genug gewesen.\n\nDario studiert Biologie und schreibt gerade seine Masterarbeit. An der Universität habe er gelernt, Fragen zu stellen, auf die noch niemand eine Antwort kenne, sagt er. Zweimal in der Woche arbeitet er in einem Labor, in dem ein neues Medikament entwickelt wird. Ohne Studium hätte er die Stelle nicht bekommen. Nur wo er nächstes Jahr leben werde, wisse er noch nicht, gibt er zu.\n\n„Und wer von euch hat es jetzt besser gemacht?“, will eine Schülerin am Ende wissen. Die beiden sehen sich an und müssen lachen.",
+     "questions": [
+      {
+       "question": "Was ärgert Miriam?",
+       "options": [
+        "Dass manche sie wegen ihrer Ausbildung unterschätzen.",
+        "Dass sie neben der Arbeit noch lernen muss.",
+        "Dass sie in ihrem Beruf zu wenig verdient."
+       ]
+      },
+      {
+       "question": "Was hat Dario an der Universität gelernt?",
+       "options": [
+        "Nach Dingen zu fragen, die noch nicht erforscht sind.",
+        "Auf jede Frage sofort eine Antwort zu finden.",
+        "Vor vielen Menschen frei zu sprechen."
+       ]
+      },
+      {
+       "question": "Wie reagieren die beiden auf die letzte Frage?",
+       "options": [
+        "Sie geben keine klare Antwort.",
+        "Sie halten beide Miriams Weg für besser.",
+        "Sie ärgern sich über die Schülerin."
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "expressions",
+     "items": [
+      {
+       "de": "eine Ausbildung abschließen",
+       "en": "to complete an apprenticeship",
+       "example": "Im Sommer schließt mein Bruder seine Ausbildung zum Koch ab."
+      },
+      {
+       "de": "auf eigenen Beinen stehen",
+       "en": "to stand on your own two feet",
+       "example": "Seit ich arbeite, stehe ich auf eigenen Beinen."
+      },
+      {
+       "de": "jemandem stehen viele Türen offen",
+       "en": "many doors are open to someone",
+       "example": "Mit einem guten Abschluss stehen dir viele Türen offen."
+      },
+      {
+       "de": "praktische Erfahrung sammeln",
+       "en": "to gain practical experience",
+       "example": "In den Semesterferien sammelt meine Cousine praktische Erfahrung in einem Labor."
+      },
+      {
+       "de": "gute Aufstiegschancen haben",
+       "en": "to have good career prospects",
+       "example": "Im Handwerk hat man gute Aufstiegschancen: Mit dem Meisterbrief kann man einen eigenen Betrieb führen."
+      },
+      {
+       "de": "etwas voraussetzen",
+       "en": "to require something",
+       "example": "Der Arztberuf setzt ein langes Studium voraus."
+      },
+      {
+       "de": "Entscheidend ist für mich, …",
+       "en": "What matters most to me is …",
+       "example": "Entscheidend ist für mich, ob mir die Arbeit Spaß macht."
+      }
+     ]
+    },
+    {
+     "kind": "gap",
+     "sentence": "___ ich die Zusage für den Ausbildungsplatz habe, kündige ich meinen Nebenjob.",
+     "options": [
+      "Sobald",
+      "Solange",
+      "Seit"
+     ],
+     "en": null,
+     "note": "„Sobald“ heißt: sofort, wenn etwas passiert ist. „Solange“ heißt: in der ganzen Zeit, in der etwas gilt, und „seit“ nennt den Anfang von etwas, das noch andauert.",
+     "skill": "connector"
+    },
+    {
+     "kind": "build",
+     "sentence": "Jugendliche, ___ ___ ___ ___, beginnen seltener ein Studium.",
+     "tiles": [
+      "deren",
+      "Eltern",
+      "nie",
+      "studiert haben"
+     ],
+     "en": null,
+     "note": "„Deren“ bezieht sich auf „Jugendliche“ (Plural), und das Nomen danach steht ohne Artikel: deren Eltern. Das Verb kommt ans Ende des Relativsatzes.",
+     "skill": "order"
+    },
+    {
+     "kind": "gap",
+     "sentence": "Nach zwei Semestern hat er sein Studium endgültig ___.",
+     "options": [
+      "abgebrochen",
+      "unterbrochen",
+      "aufgehört"
+     ],
+     "en": null,
+     "note": "„Abbrechen“ heißt: vor dem Abschluss ganz aufhören; „unterbrechen“ heißt: eine Pause machen. „Aufhören“ hat kein Akkusativobjekt: Er hat mit dem Studium aufgehört.",
+     "skill": "synonym"
+    },
+    {
+     "kind": "choice",
+     "prompt": "Welcher Text passt in eine E-Mail an die Berufsberatung?",
+     "sentence": "Ich weiß nicht, was ich werden soll.",
+     "options": [
+      "Ich schwanke noch zwischen einer Ausbildung und einem Studium. Wann hätten Sie Zeit für ein Gespräch?",
+      "Ich wäre Ihnen sehr dankbar, wenn du mir bei der Entscheidung helfen könntest.",
+      "Meine Eltern nerven total, deshalb bräuchte ich mal einen Termin bei Ihnen."
+     ],
+     "note": "Höfliche Formen allein reichen nicht: „Ihnen“ und „du“ darf man nicht mischen, und „nerven total“ ist für eine offizielle E-Mail zu umgangssprachlich.",
+     "en": null,
+     "skill": "register"
+    },
+    {
+     "kind": "gap",
+     "sentence": "Seit sie ausgezogen ist und selbst Geld verdient, steht sie auf ___.",
+     "options": [
+      "eigenen Beinen",
+      "dem Schlauch",
+      "dem Spiel"
+     ],
+     "en": null,
+     "note": "„Auf eigenen Beinen stehen“ heißt: selbstständig sein. Wer „auf dem Schlauch steht“, versteht etwas gerade nicht, und was „auf dem Spiel steht“, kann man verlieren.",
+     "skill": "idiom"
+    },
+    {
+     "kind": "argue",
+     "question": "Ausbildung oder Studium?",
+     "points": [
+      {
+       "id": "a",
+       "de": "Bei einer Ausbildung im Betrieb verdient man vom ersten Tag an Geld.",
+       "after": "verdient man bei einer Ausbildung im Betrieb vom ersten Tag an Geld."
+      },
+      {
+       "id": "b",
+       "de": "Nach der Ausbildung findet man meist schnell eine feste Stelle.",
+       "after": "findet man nach der Ausbildung meist schnell eine feste Stelle."
+      },
+      {
+       "id": "c",
+       "de": "Man steht früh auf eigenen Beinen.",
+       "after": "steht man früh auf eigenen Beinen."
+      },
+      {
+       "id": "d",
+       "de": "Nach dem Studium verdient man oft mehr.",
+       "after": "verdient man nach dem Studium oft mehr."
+      },
+      {
+       "id": "e",
+       "de": "Viele Berufe setzen ein Studium voraus.",
+       "after": "setzen viele Berufe ein Studium voraus."
+      },
+      {
+       "id": "f",
+       "de": "Ein Studium lohnt sich auf lange Sicht.",
+       "after": "lohnt sich ein Studium auf lange Sicht."
+      }
+     ],
+     "sides": [
+      {
+       "view": "Für die Ausbildung",
+       "points": [
+        "a",
+        "b",
+        "c"
+       ],
+       "conclusion": "c",
+       "connectors": [
+        "Zum einen",
+        "Zum anderen",
+        "Daher"
+       ]
+      },
+      {
+       "view": "Für das Studium",
+       "points": [
+        "d",
+        "e",
+        "f"
+       ],
+       "conclusion": "f",
+       "connectors": [
+        "Erstens",
+        "Zweitens",
+        "Deshalb"
+       ]
+      }
+     ]
+    }
+   ],
+   "course": null
+  },
+  {
+   "id": "ernaehrung",
+   "level": "B2",
+   "format": "prepare",
+   "title_de": "Weniger Fleisch essen?",
+   "title_en": "Should we eat less meat?",
+   "blurb_de": "Ernährung zwischen Privatsache und Verantwortung",
+   "blurb_en": "What we eat: a private matter or a shared responsibility?",
+   "drawing": "ernaehrung",
+   "minutes": 7,
+   "step_count": 8,
+   "questions": 13,
+   "steps": [
+    {
+     "kind": "reading",
+     "title": "Streit in der Kantine",
+     "text": "Im Frühjahr hat die Kantine einer Ulmer Maschinenfabrik einen fleischfreien Donnerstag eingeführt. Auf dem Speiseplan standen dann zum Beispiel Linsencurry, Käsespätzle oder Gemüselasagne. Beim Mittagessen gab es bald nur noch ein Thema.\n\nDie Idee kam von Stefan Wirth aus dem Lager. Die Fleischproduktion belaste die Umwelt, sagt er, weil sie so viel Wasser und Fläche brauche, und vielen Tieren gehe es in den Ställen schlecht. Ein einziger Tag in der Woche sei ein guter Anfang. Außerdem habe er dadurch Gerichte entdeckt, die er sonst nie probiert hätte.\n\nNele Hoffmann, die in der Buchhaltung arbeitet, brachte von da an donnerstags ihr eigenes Essen mit. Sie lasse sich beim Essen ungern Vorschriften machen, erklärt sie, und ein vegetarisches Gericht habe es auch vorher schon jeden Tag gegeben. Wer sein Mittagessen bezahle, solle es auch selbst auswählen dürfen.\n\nNach einer Umfrage im Betrieb gibt es donnerstags nun doch wieder Fleisch, aber nur auf Bestellung. Am ersten Donnerstag saß auch Nele Hoffmann wieder in der Kantine. Auf ihrem Teller lagen Käsespätzle.",
+     "questions": [
+      {
+       "question": "Wie begründet Stefan Wirth seinen Vorschlag?",
+       "options": [
+        "Die Fleischproduktion schade der Umwelt und den Tieren.",
+        "Vegetarische Gerichte seien für die Firma billiger.",
+        "Weniger Fleisch sei gesünder für alle im Betrieb."
+       ]
+      },
+      {
+       "question": "Was stört Nele Hoffmann?",
+       "options": [
+        "Dass andere bestimmen, was sie isst.",
+        "Dass ihr vegetarisches Essen nicht schmeckt.",
+        "Dass das Mittagessen teurer geworden ist."
+       ]
+      },
+      {
+       "question": "Was überrascht am Ende der Geschichte?",
+       "options": [
+        "Nele isst freiwillig ein Gericht ohne Fleisch.",
+        "Nele bringt donnerstags weiter ihr eigenes Essen mit.",
+        "Donnerstags kommt niemand mehr in die Kantine."
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "expressions",
+     "items": [
+      {
+       "de": "sich ausgewogen ernähren",
+       "en": "to eat a balanced diet",
+       "example": "Auch mit wenig Fleisch kann man sich ausgewogen ernähren."
+      },
+      {
+       "de": "jemandem Vorschriften machen",
+       "en": "to tell someone what to do",
+       "example": "Beim Essen lasse ich mir von niemandem Vorschriften machen."
+      },
+      {
+       "de": "die Umwelt belasten",
+       "en": "to harm the environment",
+       "example": "Lange Transportwege belasten die Umwelt."
+      },
+      {
+       "de": "mit gutem Beispiel vorangehen",
+       "en": "to set a good example",
+       "example": "Wenn die Eltern mit gutem Beispiel vorangehen, machen die Kinder oft mit."
+      },
+      {
+       "de": "in den sauren Apfel beißen",
+       "en": "to bite the bullet",
+       "example": "Für die Umwelt muss man manchmal in den sauren Apfel beißen."
+      },
+      {
+       "de": "Das muss jeder selbst wissen.",
+       "en": "That's up to the individual.",
+       "example": "Ob man Fleisch isst oder nicht, muss jeder selbst wissen."
+      },
+      {
+       "de": "Es spricht einiges dafür, … zu …",
+       "en": "There is quite a lot to be said for …",
+       "example": "Es spricht einiges dafür, öfter selbst zu kochen."
+      }
+     ]
+    },
+    {
+     "kind": "gap",
+     "sentence": "Der Salat schmeckt gut, ___ macht er nicht lange satt.",
+     "options": [
+      "allerdings",
+      "aber",
+      "obwohl"
+     ],
+     "en": null,
+     "note": "Nach „allerdings“ steht hier direkt das Verb. Nach „aber“ bleibt die normale Wortstellung (aber er macht …), und nach „obwohl“ steht das Verb am Ende.",
+     "skill": "connector"
+    },
+    {
+     "kind": "choice",
+     "prompt": "Welcher Satz passt in eine E-Mail an die Leitung der Kantine?",
+     "sentence": "Das vegetarische Essen ist langweilig.",
+     "options": [
+      "Wäre es möglich, die vegetarischen Gerichte etwas abwechslungsreicher zu gestalten?",
+      "Das vegetarische Zeug schmeckt echt nach nichts, lasst euch mal was Neues einfallen!",
+      "Ich erwarte, dass Sie ab morgen endlich vernünftig kochen."
+     ],
+     "note": "Kritik klingt höflicher, wenn man sie als Frage im Konjunktiv II formuliert: „Wäre es möglich, … zu …?“",
+     "en": null,
+     "skill": "register"
+    },
+    {
+     "kind": "gap",
+     "sentence": "Die Ärztin hat ihm dringend ___, weniger Fleisch zu essen.",
+     "options": [
+      "geraten",
+      "beraten",
+      "verraten"
+     ],
+     "en": null,
+     "note": "„Raten“ steht mit Dativ und „zu“; „beraten“ steht mit Akkusativ (sie hat ihn beraten), und „verraten“ heißt: ein Geheimnis weitersagen.",
+     "skill": "synonym"
+    },
+    {
+     "kind": "build",
+     "sentence": "Die Köchin hat das Fleisch weggelassen, ohne ___ ___ ___ ___ ___.",
+     "tiles": [
+      "dass",
+      "die Gäste",
+      "etwas",
+      "gemerkt",
+      "haben"
+     ],
+     "en": null,
+     "note": "Es gibt zwei verschiedene Subjekte (die Köchin, die Gäste). Deshalb steht „ohne dass“ und nicht „ohne … zu“, und das Verb kommt ans Ende.",
+     "skill": "order"
+    },
+    {
+     "kind": "choice",
+     "prompt": "Was bedeutet der Satz?",
+     "sentence": "Da müssen wir wohl in den sauren Apfel beißen.",
+     "options": [
+      "Wir müssen etwas Unangenehmes tun.",
+      "Wir müssen uns gesünder ernähren.",
+      "Wir müssen endlich die Wahrheit sagen."
+     ],
+     "note": "„In den sauren Apfel beißen“ heißt: etwas Unangenehmes tun, weil es nicht anders geht.",
+     "en": null,
+     "skill": "idiom"
+    },
+    {
+     "kind": "argue",
+     "question": "Weniger Fleisch: Privatsache oder Aufgabe für alle?",
+     "points": [
+      {
+       "id": "a",
+       "de": "Jeder Mensch hat andere Bedürfnisse und Vorlieben.",
+       "after": "hat jeder Mensch andere Bedürfnisse und Vorlieben."
+      },
+      {
+       "id": "b",
+       "de": "Umweltbewusst essen kann man auch ohne Vorschriften.",
+       "after": "kann man auch ohne Vorschriften umweltbewusst essen."
+      },
+      {
+       "id": "c",
+       "de": "Jeder sollte selbst entscheiden, was er isst.",
+       "after": "sollte jeder selbst entscheiden, was er isst."
+      },
+      {
+       "id": "d",
+       "de": "Die Fleischproduktion verbraucht viel Wasser und Fläche.",
+       "after": "verbraucht die Fleischproduktion viel Wasser und Fläche."
+      },
+      {
+       "id": "e",
+       "de": "Die Folgen für das Klima treffen auch Menschen, die kein Fleisch essen.",
+       "after": "treffen die Folgen für das Klima auch Menschen, die kein Fleisch essen."
+      },
+      {
+       "id": "f",
+       "de": "Wir sollten alle seltener Fleisch essen.",
+       "after": "sollten wir alle seltener Fleisch essen."
+      }
+     ],
+     "sides": [
+      {
+       "view": "Ernährung ist Privatsache",
+       "points": [
+        "a",
+        "b",
+        "c"
+       ],
+       "conclusion": "c",
+       "connectors": [
+        "Zum einen",
+        "Zum anderen",
+        "Daher"
+       ]
+      },
+      {
+       "view": "Ernährung geht alle an",
        "points": [
         "d",
         "e",
@@ -6599,6 +7248,221 @@
       },
       {
        "view": "KI als Risiko",
+       "points": [
+        "d",
+        "e",
+        "f"
+       ],
+       "conclusion": "f",
+       "connectors": [
+        "Erstens",
+        "Zweitens",
+        "Deshalb"
+       ]
+      }
+     ]
+    }
+   ],
+   "course": null
+  },
+  {
+   "id": "handy_schule",
+   "level": "B2",
+   "format": "prepare",
+   "title_de": "Handys in der Schule",
+   "title_en": "Phones at school",
+   "blurb_de": "Für und gegen ein Handyverbot in der Schule",
+   "blurb_en": "For and against banning phones in schools",
+   "drawing": "handy_schule",
+   "minutes": 7,
+   "step_count": 8,
+   "questions": 13,
+   "steps": [
+    {
+     "kind": "reading",
+     "title": "Die Kiste auf dem Lehrerpult",
+     "text": "Jeden Morgen um kurz vor acht wandern in der Klasse 8b einer Potsdamer Schule achtundzwanzig Handys in eine Holzkiste. Erst nach der letzten Stunde bekommen die Jugendlichen sie zurück.\n\nDie Schulleiterin Karin Voss hat diese Regel vor einem Jahr eingeführt. Seitdem werde auf dem Pausenhof wieder mehr geredet, gespielt und manchmal auch gestritten, erzählt sie. Im Unterricht könnten sich viele besser konzentrieren, weil nicht ständig neue Nachrichten ankämen.\n\nDie Klassensprecherin Lina Aksoy hält wenig von der Kiste. An ihrer früheren Schule habe man das Handy im Unterricht oft gezielt eingesetzt, sagt sie, etwa für digitale Karten oder kurze Filme, und abgelenkt habe das kaum jemanden. Wer den vernünftigen Umgang mit dem Gerät lernen solle, müsse es in der Schule auch benutzen dürfen.\n\nSeit letzter Woche liegen neunundzwanzig Handys in der Kiste. Die 8b hatte verlangt, dass die Regel für alle gilt. Nun gibt auch Karin Voss jeden Morgen ihres ab. Ob die Kiste im nächsten Schuljahr bleibt, ist trotzdem noch offen.",
+     "questions": [
+      {
+       "question": "Was hat sich laut Karin Voss verändert?",
+       "options": [
+        "Die Jugendlichen beschäftigen sich in den Pausen mehr miteinander.",
+        "Die Jugendlichen kommen morgens pünktlicher zur Schule.",
+        "Auf dem Pausenhof gibt es keinen Streit mehr."
+       ]
+      },
+      {
+       "question": "Was meint Lina Aksoy?",
+       "options": [
+        "In der Schule soll man lernen, das Handy sinnvoll zu nutzen.",
+        "Im Unterricht ist das Handy nur ein Spielzeug.",
+        "Jeder soll sein Handy in der Pause zurückbekommen."
+       ]
+      },
+      {
+       "question": "Warum liegt jetzt ein Handy mehr in der Kiste?",
+       "options": [
+        "Weil die Regel auch für die Schulleiterin gilt.",
+        "Weil eine neue Schülerin in die Klasse gekommen ist.",
+        "Weil jemand zwei Geräte mitgebracht hat."
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "expressions",
+     "items": [
+      {
+       "de": "sich leicht ablenken lassen",
+       "en": "to be easily distracted",
+       "example": "Beim Lernen lasse ich mich leicht vom Handy ablenken."
+      },
+      {
+       "de": "ganz bei der Sache sein",
+       "en": "to be fully focused",
+       "example": "Nach der Pause waren alle wieder ganz bei der Sache."
+      },
+      {
+       "de": "etwas gezielt einsetzen",
+       "en": "to use something for a specific purpose",
+       "example": "Gute Lehrkräfte setzen Filme gezielt im Unterricht ein."
+      },
+      {
+       "de": "klare Regeln aufstellen",
+       "en": "to set clear rules",
+       "example": "Am ersten Schultag stellt die Klasse gemeinsam klare Regeln auf."
+      },
+      {
+       "de": "jemandem ein Dorn im Auge sein",
+       "en": "to be a thorn in someone's side",
+       "example": "Klingelnde Handys im Unterricht sind vielen Lehrkräften ein Dorn im Auge."
+      },
+      {
+       "de": "den Umgang mit etwas lernen",
+       "en": "to learn how to handle something",
+       "example": "Kinder müssen den Umgang mit Geld erst lernen."
+      },
+      {
+       "de": "Ich halte wenig davon, … zu …",
+       "en": "I don't think much of the idea of …",
+       "example": "Ich halte wenig davon, alles sofort zu verbieten."
+      }
+     ]
+    },
+    {
+     "kind": "gap",
+     "sentence": "Mein Akku war leer, ___ ich niemanden anrufen konnte.",
+     "options": [
+      "sodass",
+      "damit",
+      "indem"
+     ],
+     "en": null,
+     "note": "„Sodass“ nennt eine Folge, „damit“ ein Ziel und „indem“ das Mittel, mit dem man etwas erreicht.",
+     "skill": "connector"
+    },
+    {
+     "kind": "choice",
+     "prompt": "Welche Nachricht passt in den Klassenchat?",
+     "sentence": "Die sechste Stunde entfällt morgen.",
+     "options": [
+      "Leute, morgen fällt die sechste Stunde aus!",
+      "Hiermit teile ich euch mit, dass die sechste Stunde morgen entfällt.",
+      "Sehr geehrte Mitschülerinnen und Mitschüler, morgen entfällt die sechste Stunde."
+     ],
+     "note": "Im Klassenchat schreibt man kurz und locker. „Hiermit teile ich mit“ und „Sehr geehrte …“ gehören in offizielle Briefe.",
+     "en": null,
+     "skill": "register"
+    },
+    {
+     "kind": "gap",
+     "sentence": "Unter dem Tisch hat er ___ eine Nachricht geschrieben.",
+     "options": [
+      "heimlich",
+      "geheim",
+      "geheimnisvoll"
+     ],
+     "en": null,
+     "note": "„Heimlich“ tut man etwas, das niemand merken soll. „Geheim“ ist zum Beispiel ein Passwort, und „geheimnisvoll“ ist, was rätselhaft wirkt.",
+     "skill": "synonym"
+    },
+    {
+     "kind": "build",
+     "sentence": "Die Schule ___ ___ ___ ___.",
+     "tiles": [
+      "hätte",
+      "uns vorher",
+      "fragen",
+      "sollen"
+     ],
+     "en": null,
+     "note": "So sagt man, was in der Vergangenheit besser gewesen wäre: „hätte“ auf Platz zwei und am Ende zwei Infinitive, das Modalverb zuletzt.",
+     "skill": "order"
+    },
+    {
+     "kind": "gap",
+     "sentence": "Das Graffiti an der Turnhalle ist dem Hausmeister ein ___ im Auge.",
+     "options": [
+      "Dorn",
+      "Nagel",
+      "Stein"
+     ],
+     "en": null,
+     "note": "Was einem „ein Dorn im Auge“ ist, das ärgert einen, und man möchte es am liebsten loswerden.",
+     "skill": "idiom"
+    },
+    {
+     "kind": "argue",
+     "question": "Handys in der Schule: verbieten oder nutzen?",
+     "points": [
+      {
+       "id": "a",
+       "de": "Nachrichten und Spiele lenken vom Unterricht ab.",
+       "after": "lenken Nachrichten und Spiele vom Unterricht ab."
+      },
+      {
+       "id": "b",
+       "de": "Ohne Handy kann niemand heimlich fotografieren.",
+       "after": "kann ohne Handy niemand heimlich fotografieren."
+      },
+      {
+       "id": "c",
+       "de": "Von einem Verbot profitiert die ganze Klasse.",
+       "after": "profitiert die ganze Klasse von einem Verbot."
+      },
+      {
+       "id": "d",
+       "de": "In fast jedem Beruf braucht man heute digitale Kenntnisse.",
+       "after": "braucht man heute in fast jedem Beruf digitale Kenntnisse."
+      },
+      {
+       "id": "e",
+       "de": "Den richtigen Umgang mit dem Handy lernt man nur durch Übung.",
+       "after": "lernt man den richtigen Umgang mit dem Handy nur durch Übung."
+      },
+      {
+       "id": "f",
+       "de": "Das Handy gehört als Werkzeug in den Unterricht.",
+       "after": "gehört das Handy als Werkzeug in den Unterricht."
+      }
+     ],
+     "sides": [
+      {
+       "view": "Handys verbieten",
+       "points": [
+        "a",
+        "b",
+        "c"
+       ],
+       "conclusion": "c",
+       "connectors": [
+        "Zum einen",
+        "Zum anderen",
+        "Daher"
+       ]
+      },
+      {
+       "view": "Handys nutzen",
        "points": [
         "d",
         "e",
