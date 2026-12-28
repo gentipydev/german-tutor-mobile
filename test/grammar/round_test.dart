@@ -1,6 +1,7 @@
 // A round of a rule has a thread (2026-12-23): "Weiter" folds the finished
 // sentence into its dot, the next exercise comes up from the answers, and in
 // the end the dots open into the round's sentences.
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -49,6 +50,12 @@ List<PracticeItem> mixed() => [
 ];
 
 List<PracticeItem> gaps() => accusativePractice().take(6).toList();
+
+/// Two tables: what was sorted stands under its sheet.
+List<PracticeItem> tables() => [
+  for (final item in mixed())
+    if (item.kind case 'sort' || 'endings') item,
+];
 
 /// A round of [items], begun: its first exercise is in its place.
 Future<(FakeGrammarLearner, List<String>)> begin(
@@ -103,8 +110,10 @@ Future<void> answerNow(WidgetTester tester, {bool wrong = false}) async {
   await until(tester, find.text('Weiter'));
 }
 
+/// On to the next page: it is built, and both of them set off.
 Future<void> next(WidgetTester tester) async {
   await tester.tap(weiter());
+  await tester.pump();
   await tester.pump();
 }
 
@@ -143,8 +152,24 @@ Finder papers() => find.byWidgetPredicate(
   (w) => w is CustomPaint && '${w.painter.runtimeType}' == '_OpeningPaper',
 );
 
-/// How many dark points there are between the header and the foot: words.
-Future<int> words(WidgetTester tester) async {
+/// The page that shows, or comes: a part of it, and its sheet.
+Finder coming(Type what) => find.descendant(
+  of: find.byWidgetPredicate((w) => w is SingleStepView && w.cues.active),
+  matching: find.byType(what),
+);
+Rect sheet(WidgetTester tester) => tester.getRect(
+  find.byKey(PageTurn.maybeOf(tester.element(coming(PageTask)))!.leaf),
+);
+
+/// The paper of the page that goes.
+Rect going(WidgetTester tester) {
+  final still = find.byType(SnapshotWidget).last;
+  final painter = tester.widget<SnapshotWidget>(still).painter as dynamic;
+  return (painter.at as Rect).shift(tester.getTopLeft(still));
+}
+
+/// The screen as it is painted now: how wide, and its points.
+Future<(int, Uint8List)> painted(WidgetTester tester) async {
   final box = tester.renderObject<RenderRepaintBoundary>(
     find
         .ancestor(
@@ -158,7 +183,12 @@ Future<int> words(WidgetTester tester) async {
     final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
     return (image.width, data!.buffer.asUint8List());
   });
-  final (wide, all) = bytes!;
+  return bytes!;
+}
+
+/// How many dark points there are between the header and the foot: words.
+Future<int> words(WidgetTester tester) async {
+  final (wide, all) = await painted(tester);
   var dark = 0;
   for (var i = 4 * wide * 130; i < 4 * wide * 700; i += 4) {
     if (all[i] + all[i + 1] + all[i + 2] < 200) dark++;
@@ -231,6 +261,96 @@ void main() {
         expect(marks(tester).indexOf(StepMark.current), i + 1);
         await frames(tester, 700);
       }
+    });
+
+    testWidgets('both pages are one movement: the next one is right behind the '
+        'one that goes, and never on it', (tester) async {
+      for (final (name, items, size, scale) in [
+        ('gaps', gaps(), const Size(390, 844), 1.0),
+        ('tables', tables(), const Size(390, 844), 1.0),
+        // (Here the task comes with its sheet.)
+        ('small', gaps(), const Size(320, 568), 1.6),
+        ('small tables', tables(), const Size(320, 568), 1.6),
+      ]) {
+        await begin(tester, items, size: size, textScale: scale);
+        await answerNow(tester, wrong: true);
+        await frames(tester, 2000);
+        await next(tester);
+        final task = find.descendant(
+          of: coming(ComesUp),
+          matching: find.byType(PageTask),
+        );
+        expect(task, scale > 1 ? findsOneWidget : findsNothing);
+        var was = double.infinity;
+        for (var t = 0; t < 400; t += 20) {
+          final now = scale > 1 ? tester.getRect(task).top : sheet(tester).top;
+          expect(now, lessThan(was), reason: '$name at $t ms');
+          expect(
+            now - going(tester).bottom,
+            inExclusiveRange(0, 120),
+            reason: '$name at $t ms',
+          );
+          was = now;
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        await frames(tester, 1000);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('both set off once the next page is there: what it takes to '
+        'build that is no part of their way', (tester) async {
+      await begin(tester, gaps());
+      await answerNow(tester);
+      await frames(tester, 2000);
+      final stood = sheet(tester);
+      await tester.tap(weiter());
+      await tester.pump();
+      // (A long frame.)
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(going(tester), stood);
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(going(tester).top, lessThan(stood.top));
+      await frames(tester, 1000);
+    });
+
+    testWidgets('a task that is asked again stays as it is, and another one '
+        'takes its place', (tester) async {
+      await begin(tester, gaps());
+      await answerNow(tester);
+      await frames(tester, 2000);
+      final task = tester.getRect(coming(PageTask));
+      // (Its first words: the paper goes past on the right.)
+      Future<List<int>> head() async {
+        final (wide, all) = await painted(tester);
+        return [
+          for (var y = task.top.toInt(); y < task.top + 24; y++)
+            ...all.getRange(4 * (y * wide + 24), 4 * (y * wide + 120)),
+        ];
+      }
+
+      final before = await head();
+      await next(tester);
+      for (var t = 0; t < 600; t += 40) {
+        // (The shadow of the paper that goes past is as faint as that.)
+        for (final (i, point) in (await head()).indexed) {
+          if ((point - before[i]).abs() > 6) fail('$t ms: another picture');
+        }
+        await tester.pump(const Duration(milliseconds: 40));
+      }
+
+      await tester.pumpWidget(const SizedBox());
+      await begin(tester, mixed());
+      await answerNow(tester);
+      await next(tester);
+      expect(
+        find.ancestor(
+          of: coming(PageTask),
+          matching: find.byType(ComesInSight),
+        ),
+        findsOneWidget,
+      );
+      await frames(tester, 1000);
     });
 
     testWidgets('every kind comes and goes, on every phone', (tester) async {
@@ -333,7 +453,9 @@ void main() {
         for (final paper in tester.widgetList<CustomPaint>(papers()))
           ((paper.painter! as dynamic).opens as Animation<double>).value,
       ];
-      await tester.pump(const Duration(milliseconds: 270));
+      // (Once the last paper is in its dot, 2026-12-28: some 30 ms later than when
+      // it had a time of its own.)
+      await tester.pump(const Duration(milliseconds: 300));
       expect(opens(), everyElement(0));
       await tester.pump(const Duration(milliseconds: 20));
       await tester.pump(const Duration(milliseconds: 1));

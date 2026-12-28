@@ -586,11 +586,10 @@ class _ExercisePageState extends State<ExercisePage>
     }
   }
 
-  /// How far under its place a round's page begins to come up: where its
-  /// answers are, but not from further than that.
-  static const _leastWay = 96.0, _mostWay = 260.0;
-  static double _wayOf(PageZones zones) =>
-      (zones.answers.top - zones.paper.top).clamp(_leastWay, _mostWay);
+  /// How far under its place a round's page begins to come up, if what moves of it
+  /// begins at [top] there: right behind what goes before it.
+  static double _wayOf(PageTurn turn, double top) =>
+      math.max(0, turn.behind - top) + Space.md;
 
   @override
   Widget build(BuildContext context) => switch (widget.shows) {
@@ -603,7 +602,7 @@ class _ExercisePageState extends State<ExercisePage>
     // (The foot lies under what is carried over it.)
     verticalDirection: VerticalDirection.up,
     children: [
-      _inSight(widget.foot, begin: 0.5, end: 1),
+      _inSight(widget.foot, begin: 0.6, end: 0.95),
       Expanded(
         child: NotificationListener(
           onNotification: _heard,
@@ -678,6 +677,13 @@ class _ExercisePageState extends State<ExercisePage>
               final zones = widget.zones(context, its);
               _sentence = zones.paper.top + SentencePaper.top;
               final turn = PageTurn.maybeOf(context);
+              final over = along
+                  ? 0.0
+                  : task(_way).heightIn(context, size.width);
+              final head = along
+                  ? null
+                  : (task: widget.task, small: _way.isSmall, height: over);
+              turn?.heads(head);
               final stack = Listener(
                 key: _zoned,
                 behavior: HitTestBehavior.translucent,
@@ -694,7 +700,10 @@ class _ExercisePageState extends State<ExercisePage>
                           Positioned.fill(
                             child: ComesUp(
                               turn: turn,
-                              from: _wayOf(zones),
+                              from: _wayOf(
+                                turn,
+                                along ? 0 : over + zones.sheet.top,
+                              ),
                               child: Stack(
                                 clipBehavior: Clip.none,
                                 children: _parts(
@@ -712,7 +721,11 @@ class _ExercisePageState extends State<ExercisePage>
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (!along) _inSight(task(_way), begin: 0.3, end: 0.8),
+                  if (!along)
+                    // (What the page before asked, too, stays there.)
+                    turn?.before == head
+                        ? task(_way)
+                        : _inSight(task(_way), begin: 0.15, end: 0.5),
                   Expanded(
                     child: zones.room.height <= its.height + 0.5
                         ? stack
@@ -780,7 +793,7 @@ class _ExercisePageState extends State<ExercisePage>
                   Positioned.fromRect(
                     rect: zones.answers,
                     child: IgnorePointer(
-                      child: SizedBox.expand(key: turn.leaf),
+                      child: SizedBox.expand(key: turn.table),
                     ),
                   ),
                 ...over,
@@ -814,7 +827,7 @@ class _ExercisePageState extends State<ExercisePage>
               0,
             ),
             child: KeyedSubtree(
-              key: widget.keepsBelow ? null : turn?.leaf,
+              key: turn?.leaf,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

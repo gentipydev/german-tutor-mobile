@@ -12,33 +12,58 @@ import '../speech_bubble.dart';
 import 'exercise_metrics.dart';
 import 'exercise_parts.dart';
 
+/// What stands at the head of a page, over all that moves on it: what is asked, how
+/// large, and how much room it has there.
+typedef PageHead = ({String task, bool small, double height});
+
 /// What a page of a round knows of how it comes and goes ([TurningPages]).
 class PageTurn extends InheritedWidget {
   const PageTurn({
     super.key,
     required this.leaf,
+    required this.table,
     required this.comes,
+    required this.behind,
+    required this.heads,
+    this.before,
     required super.child,
   });
 
-  /// On what folds into the page's dot: the paper with the finished sentence.
-  final GlobalKey leaf;
+  /// On what folds into the page's dot: the sheet with the finished sentence, and
+  /// a table that stands under it.
+  final GlobalKey leaf, table;
 
   /// The page comes up as this runs 0 → 1; complete: it came in another way.
   final Animation<double> comes;
+
+  /// So far down reaches what goes as this page comes: it comes right behind that.
+  final double behind;
+
+  /// The page tells what stands at its head (null: nothing does); and what stood
+  /// there on the page [before] it. The same one stays as the pages change under it.
+  final ValueChanged<PageHead?> heads;
+  final PageHead? before;
 
   static PageTurn? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<PageTurn>();
 
   @override
   bool updateShouldNotify(PageTurn old) =>
-      old.leaf != leaf || old.comes != comes;
+      old.leaf != leaf ||
+      old.table != table ||
+      old.comes != comes ||
+      old.behind != behind ||
+      old.before != before;
 }
 
 /// The pages of a round (2026-12-23), a thread that runs up through them:
 /// going on folds the finished paper into its dot in the round's header, and
-/// the next exercise comes up behind it from where the answers are. From the
-/// tap or the swipe until it stands it takes [ExerciseTiming.turn].
+/// the next exercise comes up right behind it.
+///
+/// Both are one movement (2026-12-28): they set off together, from the tap or the
+/// swipe on, the next page where the one before it ends, and come to rest together,
+/// on the app's one spring ([ExerciseTiming.turn]). So there is always a page to
+/// look at, and it always goes the same way.
 ///
 /// The page that goes is a still of itself meanwhile, so nothing is laid out
 /// or faded as a whole. With reduce motion the next page is there at once.
@@ -74,15 +99,6 @@ class _TurningPagesState extends State<TurningPages>
     duration: ExerciseTiming.turn,
   )..addListener(_onTurn);
 
-  late final _comes = CurvedAnimation(
-    parent: _turn,
-    curve: Interval(
-      ExerciseTiming.comesAfter.inMilliseconds /
-          ExerciseTiming.turn.inMilliseconds,
-      1,
-    ),
-  );
-
   late _Page _now = _Page(widget.at, kAlwaysCompleteAnimation);
 
   /// The page that goes.
@@ -92,8 +108,8 @@ class _TurningPagesState extends State<TurningPages>
   /// Until then no touch reaches the page that comes.
   Timer? _untouched;
 
-  /// The paper is as good as there after this much of its way.
-  static const _there = 0.62;
+  /// The paper is as good as in its dot after this much of its way.
+  static const _there = 0.97;
 
   @override
   void didUpdateWidget(TurningPages old) {
@@ -113,10 +129,22 @@ class _TurningPagesState extends State<TurningPages>
       });
       return;
     }
-    _gone = _now..fold(_foldOf(_now));
-    _now = _Page(widget.at, _comes);
+    final fold = _foldOf(_now);
+    _gone = _now..fold(fold);
+    final next = _now = _Page(
+      widget.at,
+      _turn,
+      behind: fold.paper?.bottom ?? context.size!.height / 2,
+      before: _now.head,
+    );
     _folded = false;
-    unawaited(_turn.forward(from: 0).then((_) => setState(_end)));
+    _turn.value = 0;
+    // (Once the next page is built: that takes longer than a frame, and the way
+    // would begin with a leap.)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _now != next) return;
+      unawaited(_turn.forward().then((_) => setState(_end)));
+    });
   }
 
   /// The page before is no longer seen. (If another turn begins before this one
@@ -138,11 +166,7 @@ class _TurningPagesState extends State<TurningPages>
       WidgetsBinding.instance.addPostFrameCallback((_) => page.dispose());
 
   void _onTurn() {
-    if (_folded ||
-        _turn.value * ExerciseTiming.turn.inMilliseconds <
-            ExerciseTiming.fold.inMilliseconds * _there) {
-      return;
-    }
+    if (_folded || _Fold.wayAt(_turn.value) < _there) return;
     _folded = true;
     widget.onFolded?.call();
   }
@@ -150,24 +174,24 @@ class _TurningPagesState extends State<TurningPages>
   /// Where the paper of [page] is, and where it goes.
   _Fold _foldOf(_Page page) {
     final own = context.findRenderObject()! as RenderBox;
-    final dot = widget.dotOf(page.at), leaf = _leafOf(page, own);
-    final scheme = context.colors;
+    final dot = widget.dotOf(page.at), scheme = context.colors;
     return _Fold(
       turn: _turn,
-      leaf: dot == null ? null : leaf,
+      sheet: dot == null ? null : _partOf(page.leaf, own),
+      table: dot == null ? null : _partOf(page.table, own),
       dot: dot == null ? Rect.zero : own.globalToLocal(dot.topLeft) & dot.size,
-      paper: SpeechBubble.fillFor(scheme),
       shadows: SpeechBubble.shadowsFor(scheme),
       ink: scheme.primary.withValues(
         alpha: ProgressDot.fullness(StepMark.current),
       ),
+      stays: () => _now.head == page.head ? page.head?.height ?? 0 : 0,
     );
   }
 
-  /// What shows of the page's paper, from the page's top left corner; null: it
-  /// has none.
-  static Rect? _leafOf(_Page page, RenderBox own) {
-    final leaf = page.leaf.currentContext?.findRenderObject();
+  /// What shows of a part of the page's paper, from the page's top left corner;
+  /// null: it has none.
+  static Rect? _partOf(GlobalKey part, RenderBox own) {
+    final leaf = part.currentContext?.findRenderObject();
     if (leaf is! RenderBox || !leaf.hasSize) return null;
     Rect placeOf(RenderBox box) =>
         box.localToGlobal(Offset.zero, ancestor: own) & box.size;
@@ -186,7 +210,6 @@ class _TurningPagesState extends State<TurningPages>
     _untouched?.cancel();
     _gone?.dispose();
     _now.dispose();
-    _comes.dispose();
     _turn.dispose();
     super.dispose();
   }
@@ -210,7 +233,11 @@ class _TurningPagesState extends State<TurningPages>
                   mode: SnapshotMode.permissive,
                   child: PageTurn(
                     leaf: page.leaf,
+                    table: page.table,
                     comes: page.comes,
+                    behind: page.behind,
+                    heads: (head) => page.head = head,
+                    before: page.before,
                     child: widget.builder(context, page.at),
                   ),
                 ),
@@ -223,11 +250,16 @@ class _TurningPagesState extends State<TurningPages>
 }
 
 class _Page {
-  _Page(this.at, this.comes);
+  _Page(this.at, this.comes, {this.behind = 0, this.before});
 
   final int at;
   Animation<double> comes;
-  final leaf = GlobalKey();
+  final double behind;
+
+  /// What stands at its head, and stood there [before] it came.
+  PageHead? head;
+  final PageHead? before;
+  final leaf = GlobalKey(), table = GlobalKey();
   final still = SnapshotController();
   final painter = _LeavingPainter();
 
@@ -244,41 +276,74 @@ class _Page {
   }
 }
 
-/// How a page goes: its [leaf] into the [dot], what else is on it where it is.
+/// How a page goes: its [sheet] and the [table] under it into the [dot], as one;
+/// what else is on it goes out where it is.
 class _Fold {
-  const _Fold({
+  _Fold({
     required this.turn,
-    required this.leaf,
+    required this.sheet,
+    required this.table,
     required this.dot,
-    required this.paper,
-    required this.shadows,
     required this.ink,
+    required this.shadows,
+    required this.stays,
   });
 
   /// Runs over [ExerciseTiming.turn].
   final Animation<double> turn;
-  final Rect? leaf;
+  final Rect? sheet, table;
   final Rect dot;
-  final Color paper, ink;
+  final Color ink;
   final List<BoxShadow> shadows;
 
-  double _after(Duration d) => math.min(
-    1,
-    turn.value * ExerciseTiming.turn.inMicroseconds / d.inMicroseconds,
-  );
+  /// So much at the page's head is there on the next one, too, which has it now.
+  final double Function() stays;
 
-  /// The paper's way, and how much is left of what stood around it.
-  double get way => AppMotion.settle.transform(_after(ExerciseTiming.fold));
+  /// Both of them; null: the page has nothing that folds.
+  late final Rect? paper = switch ((sheet, table)) {
+    (final sheet?, final table?) => sheet.expandToInclude(table),
+    (final one, final other) => one ?? other,
+  };
+
+  /// All of the paper, where it is now; and a [part] of it there.
+  Rect get at => Rect.lerp(paper, dot, way)!;
+  Rect partAt(Rect part) {
+    final from = paper!, to = at;
+    final wide = to.width / from.width, tall = to.height / from.height;
+    return Rect.fromLTWH(
+      to.left + (part.left - from.left) * wide,
+      to.top + (part.top - from.top) * tall,
+      part.width * wide,
+      part.height * tall,
+    );
+  }
+
+  /// The paper's way at [turn]: that of the page behind it, but it goes into its dot
+  /// as fast as it still is, where that comes to rest.
+  static double wayAt(double turn) =>
+      math.min(1, AppMotion.settle.transform(turn) / 0.95);
+  double get way => wayAt(turn.value);
+
+  /// How much is left of what stood around it. (Gone before the next page is where
+  /// that was.)
   double get rest =>
-      1 - Curves.easeOut.transform(_after(ExerciseTiming.leaves));
+      1 - Curves.easeOut.transform(math.min(1, turn.value / 0.16));
 
-  /// The paper is in its dot, which has begun to shrink.
-  double get gone =>
-      ((_after(ExerciseTiming.fold) - 0.72) / 0.28).clamp(0.0, 1.0);
+  /// It takes the colour of its dot once it is hardly larger than a word; and there it
+  /// goes out.
+  double get turns => ((way - 0.78) / 0.17).clamp(0.0, 1.0);
+  double get gone => ((way - 0.93) / 0.07).clamp(0.0, 1.0);
+
+  /// What stays behind has no edge of the paper and no shadow of it: so far around
+  /// that it is left out.
+  static const around = 8.0;
 }
 
 class _LeavingPainter extends SnapshotPainter {
   _Fold? _fold;
+
+  /// Where its paper is now.
+  Rect get at => _fold!.at;
 
   void goes(_Fold fold) {
     _fold = fold;
@@ -308,8 +373,8 @@ class _LeavingPainter extends SnapshotPainter {
     Size sourceSize,
     double pixelRatio,
   ) {
-    final _Fold(:leaf, :dot, :paper, :shadows, :ink, :way, :rest, :gone) =
-        _fold!;
+    final fold = _fold!;
+    final _Fold(:sheet, :table, :way, :rest, :gone) = fold;
     final canvas = context.canvas
       ..save()
       ..translate(offset.dx, offset.dy);
@@ -322,13 +387,15 @@ class _LeavingPainter extends SnapshotPainter {
       r.bottom * pixelRatio,
     );
     if (rest > 0) {
-      canvas.save();
-      if (leaf != null) {
+      canvas
+        ..save()
+        ..clipRect(Rect.fromLTRB(0, fold.stays(), size.width, size.height));
+      for (final part in [?sheet, ?table]) {
         canvas.clipPath(
           Path()
             ..fillType = PathFillType.evenOdd
             ..addRect(page)
-            ..addRRect(_round(leaf, 0)),
+            ..addRRect(_round(part, 0).inflate(_Fold.around)),
         );
       }
       canvas
@@ -340,40 +407,37 @@ class _LeavingPainter extends SnapshotPainter {
         )
         ..restore();
     }
-    if (leaf != null && gone < 1) {
-      final rect = Rect.lerp(leaf, dot, way)!, shape = _round(rect, way);
-      final shown = 1 - gone, solid = math.min(1, 1.2 * (1 - rest));
-      for (final shadow in shadows) {
-        canvas.drawRRect(
-          shape.shift(shadow.offset * (1 - way)),
-          shadow.toPaint()
-            ..color = shadow.color.withValues(
-              alpha: shadow.color.a * (1 - way) * solid,
-            ),
-        );
+    if (gone < 1) {
+      for (final part in [?sheet, ?table]) {
+        final at = fold.partAt(part), shape = _round(at, way);
+        // (A table is several cards: one shadow for all would show between them.)
+        for (final shadow in part == sheet ? fold.shadows : const []) {
+          canvas.drawRRect(
+            shape.shift(shadow.offset * (1 - way)),
+            shadow.toPaint()
+              ..color = shadow.color.withValues(
+                alpha: shadow.color.a * (1 - way),
+              ),
+          );
+        }
+        canvas
+          ..save()
+          ..clipRRect(shape)
+          ..drawImageRect(
+            image,
+            inImage(part),
+            at,
+            still..color = Color.fromRGBO(0, 0, 0, 1 - gone),
+          )
+          ..drawRRect(
+            shape,
+            Paint()
+              ..color = fold.ink.withValues(
+                alpha: fold.ink.a * (1 - gone) * fold.turns,
+              ),
+          )
+          ..restore();
       }
-      canvas
-        ..save()
-        ..clipRRect(shape)
-        ..drawRRect(
-          shape,
-          Paint()..color = paper.withValues(alpha: solid * shown),
-        )
-        ..drawImageRect(
-          image,
-          inImage(leaf),
-          rect,
-          still..color = Color.fromRGBO(0, 0, 0, shown),
-        )
-        // (It turns into the dot it goes to.)
-        ..drawRRect(
-          shape,
-          Paint()
-            ..color = ink.withValues(
-              alpha: ink.a * shown * ((way - 0.6) / 0.4).clamp(0.0, 1.0),
-            ),
-        )
-        ..restore();
     }
     canvas.restore();
   }
@@ -423,7 +487,7 @@ class ComesInSight extends StatelessWidget {
     super.key,
     required this.turn,
     this.begin = 0,
-    this.end = 0.4,
+    this.end = 0.25,
     required this.child,
   });
 

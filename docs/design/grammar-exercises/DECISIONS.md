@@ -169,3 +169,29 @@ Each one in two or three lines: what, why, and what was rejected.
   felt, any touch ends it, an answer or a finger in the middle of it counts, less motion,
   a screen reader, a phone that can't remember). In all other tests every gesture is
   known, so nothing moves by itself there.
+
+## Slice 4: the page turn is one movement (F10)
+
+- **What goes and what comes are one strip.** Both set off together and come to rest
+  together, on the one spring, in the 600 ms it always took; the next page begins where
+  the one before it ends, measured (`PageTurn.behind`), so they never lie on each other
+  and there is always a page to look at. Before, the paper folded in 460 ms and the next
+  page began 140 ms later and at most 260 pt below its place: for some 100 ms there was
+  next to nothing on the screen. Rejected: pages side by side (that is how the topic's
+  steps move; here a finished sentence goes into its dot).
+- **All that is finished goes into the dot as one:** the sheet with its verdict and its
+  rule, and the table that was sorted under it. Before, only the table folded there, while
+  the sheet above it faded where it stood.
+- **A task that is asked again stays as it is,** to the pixel. It used to go out and come
+  in again with the same words.
+- **Both set off once the next page is built.** That takes longer than a frame, and the
+  way began with a leap; on the simulator the paper was a third smaller in its first
+  frame.
+- **The paper keeps its look until it is hardly larger than a word,** then takes the dot's
+  colour. Before, it flew as a blue block of some 90 pt.
+- `ExerciseTiming.fold` and `comesAfter` are gone: there is one time for the turn.
+- Tests: `round_test` holds that the next page only goes up and is never on the one that
+  goes (sentence and table, 390×844, and 320×568 at 1.6, where the task moves, too), that a
+  long first frame takes nothing from the way, and that a task that stays is the same
+  picture all the time. Its helper `next` pumps the frame in which the page is built; the
+  dots of the end open 30 ms later than they did, as the last paper takes that much longer.

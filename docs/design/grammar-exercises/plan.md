@@ -114,7 +114,7 @@ happens with the phone's setting on.
 | It is wrong (F6) | the page lifts it, carries it over the line, sets it down | the wrong place → its own | seen for 260, then 720 ms | – | at once, in its place | which way it has to go |
 | "Zeigen", said aloud | what was asked leaves, the sentence comes in, then its rule | – | 150, then 270, the rule from 280 ms on | – | at once | the sentence first, then why |
 | It is knocked loose (F6) | the plain word turns bold and goes down; its letters change if its form does | its place → the foot | 150 + 360 ms | – | at once | "esse" is "essen" where it is alone |
-| Going on (F10) | the whole sheet folds into its dot; the next page follows it up | page → dot, foot → page | 600 ms | – | at once | that sentence is done, one more |
+| Going on (F10) | the sheet with its verdict and rule, and a table under it, as one; right behind it the next page. A task that is asked again stays | page → its dot; where that page ends → its place | 600 ms, both | – | at once | that sentence is done, one more |
 | The round ends (F10) | the dots open into the sentences | dots → list | 460 ms, 70 ms apart | – | at once | these are the sentences of the round |
 
 From the last touch until the finished sentence stands and its rule begins to show
@@ -136,7 +136,7 @@ other.
 | 1 | **F4, F7, F1, F2, F3**: the sheet, the verdict on it, the rule in sight | `exercise_page`, `exercise_parts`, `exercise_metrics`, `verdict` (new), `answer_pill`, `edge_fade`, `with_paper`, then the views | `exercise_page_test`, new `verdict_test` (words, signs, contrast, labels of all kinds) and `rule_in_sight_test`; all pictures in `test/exercise`, the answered ones in `test/grammar`, `test/review`, `test/topics`, `test/pieces`, `test/course` |
 | 2 | **F6**: the loose word is a bold tile where the answers are | `loose_word_view`, `word_rail`, `rail_painter` | `loose_word_view_test`, `rail_*` pictures |
 | 3 | **F5**: each new gesture shows itself once | new `shows_once`, `exercise_page`, `deciding_word_view`, `thread`, `loose_word_view`, `word_parts_view`, `sort_base`, `deck_view`, `endings_view`, the lab; what the phone remembers is read in `main` | new `shows_once_test`, `shows_*.png`, `why_*.png` |
-| 4 | **F10a**: the page turn | `page_turn`, `exercise_page` | `round_swipe_test`, `round_turn_light.png` |
+| 4 | **F10a**: the page turn | `page_turn`, `exercise_page`, `exercise_metrics` | `round_test`, `round_swipe_test`, `round_turn_light.png` |
 | 5 | **F10b**: the round's end | `round_end`, `grammar_card_view`, the review's end if it shares it | `round_test`, `round_end_*.png` |
 | 6 | **G1**: letter keys of 48 pt | `task_views` | `task_views_test`, `write_*` pictures |
 | 7 | **F8**: the audit, and one name for what means the same | `exercise_metrics`, views | an audit table here; no picture changes |

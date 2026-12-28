@@ -75,9 +75,9 @@ class RoundEnd extends StatefulWidget {
   static const yours = 'Deine Sätze', yoursEn = 'Your sentences';
   static const again = 'Kommt bald wieder.', againEn = 'Comes back soon.';
 
-  /// Between two dots that open; each takes as long as a paper that folds.
+  /// Between two dots that open; and how long each takes.
   static const step = Duration(milliseconds: 70);
-  static const open = ExerciseTiming.fold;
+  static const open = Duration(milliseconds: 460);
 
   static Duration openingOf(int count) => open + step * math.max(0, count - 1);
 

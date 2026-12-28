@@ -46,9 +46,13 @@ reasons are in `DECISIONS.md`.
   (`why_open`: its ring is bigger). Recorded on the simulator in two rounds: light, then
   dark with large text and with less motion.
 
+- **Slice 4, F10a**: the page turn is one movement (`page_turn.dart`). Recorded on the
+  simulator in two rounds (right, then with misses), and in exact films light, dark and at
+  320×568 with large text. 3 new tests; one picture changed as meant (`round_turn_light`).
+
 ## Next
 
-1. Slice 4, F10: the page turn. Slice 5, F10: the round's end.
+1. Slice 5, F10: the round's end.
 2. Slice 6: the letter keys. Slice 7, F8: the durations. Slice 8, F9: frame times.
 3. Phase 4: the final checks, the independent reviews, `REPORT.md`.
 

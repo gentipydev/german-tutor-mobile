@@ -185,11 +185,8 @@ abstract final class ExerciseTiming {
   static const leaves = Duration(milliseconds: 150);
 
   /// On in a round, from the tap or the swipe until the next exercise stands: the
-  /// finished paper folds into its dot, and behind it, this long after, the next
-  /// one comes up.
+  /// finished paper folds into its dot, and right behind it the next one comes up.
   static const turn = Duration(milliseconds: 600);
-  static const fold = Duration(milliseconds: 460);
-  static const comesAfter = Duration(milliseconds: 140);
 
   /// The new page takes a touch this long after the tap, in any case: the second
   /// tap of a double tap on the way on is no answer.
