@@ -15,6 +15,7 @@ import '../exercise/exercise_metrics.dart';
 import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
 import '../exercise/in_hand.dart';
+import '../exercise/verdict.dart';
 import '../placement/answer_card.dart' show CardLook;
 import '../spoken_language.dart';
 import '../topics/step_cues.dart';
@@ -281,6 +282,7 @@ class _WordPartsViewState extends State<WordPartsView>
       scaler: scaler,
       width: inner,
       sizes: sizes,
+      larger: ExerciseMetrics.larger(scaler, tall: room.tall),
       hangs: hangsUnder(ask.show),
     );
     double paperOf(ExerciseFlow flow) => SentencePaper.heightOf(
@@ -297,7 +299,7 @@ class _WordPartsViewState extends State<WordPartsView>
       width: width,
       largest: flow.size,
       least: WordPartsView.leastTile,
-      most: room.height / 2,
+      most: room.free / 2,
     );
     WordSite siteIn(double most, ExerciseFlow flow) => WordSite.of(
       ask,
@@ -318,11 +320,11 @@ class _WordPartsViewState extends State<WordPartsView>
       // (With large text on a small phone it is rather smaller than out of
       // sight.)
       for (final size in ExerciseMetrics.belowLeast(scaler)) {
-        if (besides(_flow) + siteIn(0, _flow).height <= room.height) break;
+        if (besides(_flow) + siteIn(0, _flow).height <= room.free) break;
         _flow = flowIn([size]);
       }
     }
-    final paper = paperOf(_flow), free = room.height - besides(_flow);
+    final paper = paperOf(_flow), free = room.free - besides(_flow);
     _rows = rowsBy(_flow);
     // (The gap is as wide as its word from the start: nothing in the sentence
     // moves as that comes.)
@@ -349,8 +351,8 @@ class _WordPartsViewState extends State<WordPartsView>
     final reason = [
       for (final why in [null, ...whys]) tall(why, ask.show),
     ].reduce(math.max);
-    final under = told == 0 ? 0.0 : ExerciseMetrics.under + told;
-    final kept = free - room.lead - under;
+    final under = PageZones.said(room.verdict, told);
+    final kept = room.height - room.lead - besides(_flow) - under;
     final keeps = kept >= siteIn(WordPartsView.large, _flow).height;
     _site = siteIn(keeps ? kept : free, _flow);
     _zones = PageZones.of(
@@ -369,7 +371,10 @@ class _WordPartsViewState extends State<WordPartsView>
     }
     // The word stands in the middle of what is left over the tiles, near enough
     // for a thumb.
-    final from = math.min(_zones.answers.top, _zones.paper.bottom + under);
+    final from = math.min(
+      _zones.answers.top,
+      math.max(_zones.sheet.bottom, _zones.paper.bottom + under),
+    );
     final spare = first - from - _site.height;
     _siteAt = Offset(
       _zones.answers.left,
@@ -636,19 +641,18 @@ class _WordPartsViewState extends State<WordPartsView>
       _missed = tile.missed = true;
       _why = widget.explains ? ask.whyNot(tile.part, _on) : null;
     });
-    final why = _why;
-    if (why == null || !_zones.scrolls) return;
+    if (!_zones.scrolls) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final top = _zones.paper.bottom + ExerciseMetrics.under;
-      final height = PageReason.heightOf(
-        why: why,
+      final why = PageReason.heightOf(
+        why: _why,
         help: widget.help,
         text: context.text,
         scaler: MediaQuery.textScalerOf(context),
         width: _flow.width,
       );
-      _bring(top, top + height);
+      final top = _zones.paper.bottom, verdict = _laidFor!.$1.verdict;
+      _bring(top, top + PageZones.said(verdict, why));
     });
   }
 
@@ -802,6 +806,11 @@ class _WordPartsViewState extends State<WordPartsView>
     onStay: stay,
     paper: _paper,
     over: _over,
+    verdict: _missed || _leaves && _answer == Recall.notYet
+        ? Verdict.missed
+        : _landed
+        ? Verdict.right
+        : null,
     tells: _missed,
     reason: PageReason.says(ask.show, _why)
         ? AnimatedSwitcher(
@@ -931,6 +940,7 @@ class _WordPartsViewState extends State<WordPartsView>
                 colors: StageColors.of(context),
                 tile: _lookOf(context, CardLook.chosen).ink,
                 look: _lookOf(context, _pill),
+                gaps: LookEdge.broken(_pill) ? 1 : 0,
               ),
             ),
           ),

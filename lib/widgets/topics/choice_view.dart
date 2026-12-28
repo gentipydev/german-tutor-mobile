@@ -14,6 +14,7 @@ import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
 import '../exercise/in_hand.dart';
 import '../exercise/set_sentence.dart';
+import '../exercise/verdict.dart';
 import '../grammar/answer_parts.dart';
 import '../grammar/stage/stage_change.dart';
 import '../grammar/stage/stage_timing.dart';
@@ -28,11 +29,13 @@ import 'topic_parts.dart';
 /// at B1 to C2 the formal one, the fitting opinion phrase, the near-synonym,
 /// the idiom, the style.
 ///
-/// The three sentences are cards where the thumb is. On the paper is the place
-/// for the one that is right, and what it means; or the sentence the question
-/// is about ([ChoiceStep.sentence]). The one that is picked moves up and
-/// becomes the paper, the others leave. Right: it turns sage, one ring of
-/// light leaves it, and the page goes on by itself.
+/// The three sentences are cards where the thumb is. Over them the sheet says
+/// what the right one means (A0 and A1), or the sentence the question is about
+/// ([ChoiceStep.sentence]); where there is neither, there is no sheet yet, and
+/// the cards are as large as the page lets them be (2026-12-28: an empty box
+/// used to wait there). The one that is picked moves up and opens into the
+/// sheet, the others leave. Right: it turns sage, one ring of light leaves it,
+/// and the page goes on by itself.
 ///
 /// Wrong (2026-12-23): it stands there with the reason under it, then it
 /// becomes right in front of the learner. The word that stands wrong is
@@ -125,7 +128,6 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
   late List<Rect> _homes;
   late PageZones _zones;
   double _paperHeight = 0;
-  bool _bare = false;
 
   bool get _wrong => _picked != null && _picked! > 0;
   String get _meaning => widget.help ? widget.step.en : '';
@@ -271,8 +273,16 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
 
   // ---- The layout ---------------------------------------------------------------
 
-  /// Over and under a card's words; less where they are set smaller.
-  static double _padOf(SetSentence s) => s.size < 16 ? 8 : 12;
+  /// Over and under a card's words: less where they are set smaller; more, but
+  /// not more than that, where nothing else is on the page.
+  static const _pad = 12.0, _smallPad = 8.0, _mostPad = 32.0;
+
+  /// What the right sentence means, while that is the question: as large as it
+  /// can be with the cards under it.
+  static const _askedSizes = [20.0, 18.0, 16.0, 14.0];
+  double _askedSize = _askedSizes.first;
+  static TextStyle _askedStyle(TextTheme text, double size) =>
+      ExerciseMetrics.cardStyle(text, size);
 
   PageZones _lay(BuildContext context, PageRoom room) {
     final scaler = MediaQuery.textScalerOf(context);
@@ -288,6 +298,7 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
       style: given,
       scaler: scaler,
       width: inner,
+      larger: ExerciseMetrics.larger(scaler, tall: room.tall),
       mends: true,
       head: SentencePaper.top,
     );
@@ -302,51 +313,85 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
       null => null,
     };
     double paperOf(double sentence) =>
-        SentencePaper.top + sentence + SentencePaper.bottom;
-    final meaning = Meaning.heightOf(
-      _meaning,
-      text: text,
-      scaler: scaler,
-      width: inner,
+        (SentencePaper.top + sentence + SentencePaper.bottom).ceilToDouble();
+    _paperHeight = paperOf(
+      _block +
+          Meaning.heightOf(_meaning, text: text, scaler: scaler, width: inner),
     );
-    _paperHeight = (paperOf(_block) + meaning).ceilToDouble();
-    final about = switch (_about) {
-      final about? => paperOf(about.height).ceilToDouble(),
-      null => null,
-    };
-
     // The cards: smaller only where they would take the paper's room.
-    const gap = ExerciseMetrics.between;
-    double cardOf(SetSentence s) => math
-        .max(ExerciseMetrics.pill, s.letters + 2 * _padOf(s))
+    const gap = ExerciseMetrics.between, last = ExerciseMetrics.last;
+    final count = step.options.length;
+    final alone = _about == null && _meaning.isEmpty;
+    double cardOf(SetSentence s, [double? pad]) => math
+        .max(
+          ExerciseMetrics.pill,
+          s.letters + 2 * (pad ?? (s.size < 16 ? _smallPad : _pad)),
+        )
         .ceilToDouble();
     double tall(List<SetSentence> set) =>
-        set.fold(0.0, (sum, s) => sum + cardOf(s)) + gap * (set.length - 1);
-    _onCard = SetSentence.all(
-      step.options,
-      show: _show,
-      hangs: false,
-      style: (size) => ExerciseMetrics.cardStyle(text, size),
-      scaler: scaler,
-      width: inner,
-      sizes: ExerciseMetrics.withLarge(ExerciseMetrics.cardText, scaler),
-      tall: tall,
-      most: math.max(
-        room.height * 0.55,
-        room.height - (about ?? _paperHeight) - gap - ExerciseMetrics.last,
-      ),
-    );
-    // (With no room for the place of a sentence, its meaning stands alone.)
-    _bare =
-        about == null &&
-        tall(_onCard) + gap + ExerciseMetrics.last + _paperHeight > room.height;
-    final open =
-        about ??
-        (!_bare
-            ? _paperHeight
-            : _meaning.isEmpty
-            ? 0
-            : paperOf(meaning).ceilToDouble());
+        set.fold(0.0, (sum, s) => sum + cardOf(s)) + gap * (count - 1);
+    final sizes = ExerciseMetrics.withLarge(ExerciseMetrics.cardText, scaler);
+    // (Sentences are compared word under word: with large text each keeps to one
+    // line, as long as that is still large.)
+    final onOne = [
+      for (final size in sizes)
+        if (scaler.scale(size) >= 1.2 * sizes.first) size,
+    ];
+    // What the sheet says while the question is open.
+    var open = 0.0;
+    for (final size in alone ? _askedSizes.take(1) : _askedSizes) {
+      _askedSize = size;
+      open = switch (_about) {
+        final about? => paperOf(about.height),
+        null when alone => 0,
+        null => paperOf(
+          ExerciseMetrics.heightOf(
+            '“$_meaning”',
+            _askedStyle(text, size),
+            scaler: scaler,
+            width: inner,
+          ),
+        ),
+      };
+      List<SetSentence> set(
+        List<double> sizes, {
+        double Function(List<SetSentence> set)? tall,
+      }) => SetSentence.all(
+        step.options,
+        show: _show,
+        hangs: false,
+        style: (size) => ExerciseMetrics.cardStyle(text, size),
+        scaler: scaler,
+        width: inner,
+        sizes: sizes,
+        larger: ExerciseMetrics.larger(
+          scaler,
+          tall: room.tall,
+          sizes: alone ? const [26, 24, 22, 20] : const [20],
+        ),
+        lines: 1,
+        tall: tall,
+        most: math.max(
+          room.free * 0.55,
+          room.free - (alone ? _paperHeight : open) - gap - last,
+        ),
+      );
+      final short = onOne.isEmpty ? null : set(onOne);
+      _onCard = short != null && short.every((s) => s.lines == 1)
+          ? short
+          : set(sizes, tall: tall);
+      if (_about != null || open + gap + tall(_onCard) + last <= room.free) {
+        break;
+      }
+    }
+    final pad = !alone || !room.tall
+        ? null
+        : ((room.free * _share - tall(_onCard)) / (2 * count) + _pad).clamp(
+            _pad,
+            _mostPad,
+          );
+    final heights = [for (final s in _onCard) cardOf(s, pad)];
+    final cards = heights.fold(0.0, (sum, h) => sum + h) + gap * (count - 1);
     double reasonOf(int option) =>
         PageReason.heightOf(
           show: _show,
@@ -366,37 +411,51 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
                     width: inner,
                   ) +
                   Space.sm);
+    // (The sheet keeps the sentence's place from the start. Where the cards
+    // leave no room for that, it is as large as what it says.)
+    final keeps =
+        _about == null && cards + gap + last + _paperHeight <= room.free;
     _zones = PageZones.of(
       room,
-      over: about == null ? _onPaper.first.over : 0,
-      paper: open,
-      answered: about == null ? _paperHeight : about + gap + _paperHeight,
-      answers: tall(_onCard),
-      reason: [for (var o = 0; o < step.options.length; o++) reasonOf(o)]
-          .reduce(math.max),
+      over: _about == null ? _onPaper.first.over : 0,
+      paper: keeps ? _paperHeight : open,
+      answered: _about == null ? _paperHeight : open + _paperHeight,
+      answers: cards,
+      reason: [for (var o = 0; o < count; o++) reasonOf(o)].reduce(math.max),
     );
     var top = _zones.answers.top;
-    _homes = List.filled(step.options.length, Rect.zero);
+    _homes = List.filled(count, Rect.zero);
     for (final o in _order) {
-      final height = cardOf(_onCard[o]);
-      _homes[o] = Rect.fromLTWH(_zones.answers.left, top, width, height);
-      top += height + gap;
+      _homes[o] = Rect.fromLTWH(_zones.answers.left, top, width, heights[o]);
+      top += heights[o] + gap;
     }
     return _zones;
   }
 
+  /// So much of the page the cards take where nothing else is on it.
+  static const _share = 0.66;
+
   static TextStyle _struckStyle(TextTheme text) =>
       ExerciseMetrics.reasonStyle(text);
 
-  /// Where the picked card goes: it becomes the paper, or a second one under
-  /// the sentence the question is about.
-  Rect get _place => Rect.fromLTWH(
-    _zones.paper.left,
-    _zones.paper.top +
-        (_about == null ? 0 : _zones.paper.height + ExerciseMetrics.between),
-    _zones.paper.width,
-    _paperHeight,
-  );
+  /// Where the picked card goes: it opens into the sheet; or it goes to its place
+  /// on that, under the sentence the question is about.
+  Rect get _place {
+    final PageZones(:paper, :sheet) = _zones;
+    return _about == null
+        ? Rect.fromLTRB(
+            sheet.left,
+            sheet.top,
+            sheet.right,
+            paper.top + _paperHeight + sheet.bottom - paper.bottom,
+          )
+        : Rect.fromLTWH(paper.left, paper.bottom, paper.width, _paperHeight);
+  }
+
+  /// How far down there its words begin.
+  double get _wordsIn =>
+      SentencePaper.top +
+      (_about == null ? _zones.paper.top - _zones.sheet.top : 0);
 
   // ---- The page -----------------------------------------------------------------
 
@@ -414,6 +473,11 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
       scroll: _scroll,
       onStay: stay,
       paper: _paper,
+      verdict: !_landed
+          ? null
+          : _picked == 0
+          ? Verdict.right
+          : Verdict.missed,
       reason: !parks && !says
           ? null
           : Column(
@@ -472,22 +536,40 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
   }
 
   Widget _paper(BuildContext context, PageZones zones) {
-    final about = _about;
-    final place = _landed ? _become(context) : _waiting(context);
-    if (about == null) return place;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        PagePaper(
-          height: zones.paper.height,
-          child: _inset(SentenceWords(about, sign: kAlwaysDismissedAnimation)),
+    if (_about case final about?) {
+      return PagePaper(
+        height: zones.paper.height + (_picked == null ? 0 : _paperHeight),
+        resize: ExerciseTiming.way,
+        ring: _picked == 0 ? _ring : null,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              height: zones.paper.height,
+              child: _inset(
+                SentenceWords(about, sign: kAlwaysDismissedAnimation),
+              ),
+            ),
+            if (_landed) _sentence(context),
+          ],
         ),
-        if (_picked != null) ...[
-          const SizedBox(height: ExerciseMetrics.between),
-          if (_landed) place else SizedBox(height: _paperHeight),
-        ],
-      ],
-    );
+      );
+    }
+    // (The card that has become the sheet looks as that does already: it is
+    // another one than the sheet that asked.)
+    return _landed
+        ? PagePaper(
+            key: const ValueKey('landed'),
+            height: _paperHeight,
+            ring: _picked == 0 ? _ring : null,
+            child: _sentence(context),
+          )
+        : _meaning.isEmpty
+        ? SizedBox(height: zones.paper.height)
+        : PagePaper(
+            height: zones.paper.height,
+            child: SizedBox(height: zones.paper.height, child: _asked(context)),
+          );
   }
 
   static Widget _inset(Widget child) => Padding(
@@ -502,73 +584,65 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
 
   double get _block => _onPaper.map((s) => s.height).reduce(math.max);
 
-  /// The paper before a sentence is picked: its place, and what it means.
-  Widget _waiting(BuildContext context) => _bare && _meaning.isEmpty
-      ? const SizedBox.shrink()
-      : PagePaper(
-          height: _bare ? _zones.paper.height : _paperHeight,
-          child: _inset(
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (!_bare)
-                  SizedBox(
-                    height: _block,
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: Space.sm),
-                      child: Semantics(
-                        attributedLabel: german('…'),
-                        child: const EmptyPlace(radius: 14),
-                      ),
-                    ),
-                  ),
-                if (_meaning.isNotEmpty) Meaning(_meaning),
-              ],
-            ),
+  /// What the right sentence means, before one is picked: in the sheet's middle,
+  /// from the edge on where the sentence will begin.
+  Widget _asked(BuildContext context) => AnimatedOpacity(
+    opacity: _picked == null ? 1 : 0,
+    duration: context.motion(AppMotion.quick),
+    child: OnSheet(
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Semantics(
+          attributedLabel: english(_meaning),
+          excludeSemantics: true,
+          child: Text(
+            '“$_meaning”',
+            style: _askedStyle(
+              context.text,
+              _askedSize,
+            ).copyWith(color: context.colors.onSurfaceVariant),
           ),
-        );
-
-  /// The paper once a sentence has become it.
-  Widget _become(BuildContext context) {
-    final right = _shown == 0;
-    return PagePaper(
-      height: _paperHeight,
-      sage: right,
-      ring: _picked == 0 ? _ring : null,
-      child: _inset(
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(
-              height: _block,
-              child: switch (_change) {
-                final change? => MendingSentence(
-                  change,
-                  progress: _becomes,
-                  says: widget.step.options[_shown],
-                ),
-                null => AnimatedSwitcher(
-                  duration: context.motion(AppMotion.enter),
-                  reverseDuration: context.motion(AppMotion.quick),
-                  switchInCurve: AppMotion.settle,
-                  layoutBuilder: (current, before) => Stack(
-                    alignment: Alignment.topLeft,
-                    children: [...before, ?current],
-                  ),
-                  child: Semantics(
-                    key: ValueKey(_shown),
-                    liveRegion: right,
-                    child: SentenceWords(
-                      _onPaper[_shown],
-                      sign: right ? _sign : kAlwaysDismissedAnimation,
-                    ),
-                  ),
-                ),
-              },
-            ),
-            if (_meaning.isNotEmpty) Meaning(_meaning),
-          ],
         ),
+      ),
+    ),
+  );
+
+  /// The sentence on the sheet, once a card has brought it there.
+  Widget _sentence(BuildContext context) {
+    final right = _shown == 0;
+    return _inset(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: _block,
+            child: switch (_change) {
+              final change? => MendingSentence(
+                change,
+                progress: _becomes,
+                says: widget.step.options[_shown],
+              ),
+              null => AnimatedSwitcher(
+                duration: context.motion(AppMotion.enter),
+                reverseDuration: context.motion(AppMotion.quick),
+                switchInCurve: AppMotion.settle,
+                layoutBuilder: (current, before) => Stack(
+                  alignment: Alignment.topLeft,
+                  children: [...before, ?current],
+                ),
+                child: Semantics(
+                  key: ValueKey(_shown),
+                  liveRegion: right,
+                  child: SentenceWords(
+                    _onPaper[_shown],
+                    sign: right ? _sign : kAlwaysDismissedAnimation,
+                  ),
+                ),
+              ),
+            },
+          ),
+          if (_meaning.isNotEmpty) Meaning(_meaning),
+        ],
       ),
     );
   }
@@ -608,8 +682,11 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
           to: _place,
           card: _onCard[goes],
           paper: _onPaper[goes],
+          wordsIn: _wordsIn,
           meaning: _meaning,
-          sage: goes == 0,
+          meaningIn: _wordsIn + _block,
+          opens: _about == null,
+          sage: _picked == 0,
         ),
     ];
   }
@@ -670,8 +747,8 @@ class OptionCard extends StatelessWidget {
       Offset(ExerciseMetrics.inset, (height - sentence.letters) / 2);
 }
 
-/// The picked card on its way up: it becomes the paper, its sentence growing
-/// with it.
+/// The picked card on its way up: it opens into the sheet, or lies down on it,
+/// and its sentence grows with it.
 class _Rising extends StatelessWidget {
   const _Rising({
     required this.up,
@@ -679,7 +756,10 @@ class _Rising extends StatelessWidget {
     required this.to,
     required this.card,
     required this.paper,
+    required this.wordsIn,
     required this.meaning,
+    required this.meaningIn,
+    required this.opens,
     required this.sage,
   });
 
@@ -687,19 +767,26 @@ class _Rising extends StatelessWidget {
   final Rect from, to;
   final SetSentence card, paper;
 
-  /// What it means, which stands on the paper all along.
+  /// What it means, which stands under it there; and so far down there the two
+  /// begin.
   final String meaning;
+  final double wordsIn, meaningIn;
+
+  /// It becomes the sheet; else there is one, and it only lies down on that.
+  final bool opens;
 
   /// It is the right one: it comes in sage.
   final bool sage;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = context.colors, right = context.tutorColors.success;
+    final scheme = context.colors;
     final fill = SpeechBubble.fillFor(scheme);
-    final end = sage
-        ? Color.alphaBlend(right.withValues(alpha: 0.10), fill)
-        : fill;
+    final end = sheetLook(
+      sage && opens ? Verdict.right : null,
+      scheme: scheme,
+      tutor: context.tutorColors,
+    );
     return AnimatedBuilder(
       animation: up,
       builder: (context, _) {
@@ -711,7 +798,7 @@ class _Rising extends StatelessWidget {
           child: IgnorePointer(
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: Color.lerp(fill, end, told),
+                color: Color.lerp(fill, end.fill, told),
                 borderRadius: BorderRadius.circular(
                   OptionCard.radius +
                       (PagePaper.radius - OptionCard.radius) * p,
@@ -719,16 +806,18 @@ class _Rising extends StatelessWidget {
                 border: Border.all(
                   color: Color.lerp(
                     scheme.primary.withValues(alpha: 0.8),
-                    right.withValues(alpha: sage ? 0.8 : 0),
+                    end.edge,
                     told,
                   )!,
                   width: Hairline.state,
                 ),
-                boxShadow: BoxShadow.lerpList(
-                  null,
-                  SpeechBubble.shadowsFor(scheme),
-                  p,
-                ),
+                boxShadow: !opens
+                    ? null
+                    : BoxShadow.lerpList(
+                        null,
+                        SpeechBubble.shadowsFor(scheme),
+                        p,
+                      ),
               ),
               child: CustomPaint(
                 painter: GrowingWords(
@@ -736,26 +825,32 @@ class _Rising extends StatelessWidget {
                   to: paper,
                   p: p,
                   fromAt: OptionCard.wordsAt(card, from.height),
-                  toAt: const Offset(ExerciseMetrics.inset, SentencePaper.top),
+                  toAt: Offset(ExerciseMetrics.inset, wordsIn),
                   ink: scheme.onSurface,
                 ),
                 child: meaning.isEmpty
                     ? null
-                    : Align(
-                        alignment: Alignment.bottomLeft,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            ExerciseMetrics.inset,
-                            0,
-                            ExerciseMetrics.inset,
-                            SentencePaper.bottom,
-                          ),
-                          child: Opacity(
-                            opacity: const Interval(
-                              0.4,
-                              0.8,
-                            ).transform(up.value),
-                            child: Meaning(meaning),
+                    // (It is laid out where it will stand, and the card opens
+                    // over it.)
+                    : ClipRect(
+                        child: OverflowBox(
+                          alignment: Alignment.topLeft,
+                          minHeight: to.height,
+                          maxHeight: to.height,
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              ExerciseMetrics.inset,
+                              meaningIn,
+                              ExerciseMetrics.inset,
+                              0,
+                            ),
+                            child: Opacity(
+                              opacity: const Interval(
+                                0.4,
+                                0.8,
+                              ).transform(up.value),
+                              child: Meaning(meaning),
+                            ),
                           ),
                         ),
                       ),

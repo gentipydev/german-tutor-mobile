@@ -11,6 +11,7 @@ import '../exercise/exercise_metrics.dart';
 import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
 import '../exercise/in_hand.dart';
+import '../exercise/verdict.dart';
 import '../placement/answer_card.dart';
 import '../spoken_language.dart';
 import '../topics/step_cues.dart';
@@ -29,8 +30,9 @@ import 'stage/stage_painter.dart';
 /// decides.
 ///
 /// Right: the ending keeps a sage mark. Wrong: it docks, then rolls over
-/// into the right one, which keeps the accent's mark: the rows to look at
-/// again. The page waits for the learner: the table is there to be looked at.
+/// into the right one, which keeps the mark of what was put right (amber, its edge
+/// a broken line): the rows to look at again. The page waits for the learner: the
+/// table is there to be looked at.
 /// With reduce motion an ending stands on its stem at once.
 class EndingsStepView extends StatefulWidget {
   const EndingsStepView({
@@ -68,7 +70,8 @@ class EndingsStepView extends StatefulWidget {
 /// The table's measures: where every row, pill and letter stands. The rows
 /// from the paper's top left corner, the pills from the room's.
 class _Table {
-  /// Its letters as large as they can be, its rows as far apart.
+  /// Its letters as large as they can be, its rows as far apart. (On a page with
+  /// the height for it larger still, as long as nothing has to be scrolled.)
   factory _Table.of(
     EndingsStep step, {
     required TextTheme text,
@@ -77,7 +80,15 @@ class _Table {
     required bool help,
   }) {
     late _Table table;
-    for (final way in _ways) {
+    final larger = [
+      for (final size in ExerciseMetrics.larger(
+        scaler,
+        tall: room.tall,
+        sizes: const [28, 25],
+      ))
+        (size: size, beside: 0.72 * size, between: 24.0),
+    ];
+    for (final way in [...larger, ..._ways]) {
       for (final air in [16.0, 10.0, 5.0]) {
         table = _Table._(
           step,
@@ -93,7 +104,10 @@ class _Table {
         if (table._fits == null) break;
         if (!table.zones.scrolls) break;
       }
-      if (table._fits != null) break;
+      if (table._fits != null &&
+          !(larger.contains(way) && table.zones.scrolls)) {
+        break;
+      }
     }
     return table;
   }
@@ -136,10 +150,11 @@ class _Table {
       scaler: scaler,
       width: width,
       most: math.max(
-        room.height / 3,
-        room.height - paper - ExerciseMetrics.between - ExerciseMetrics.last,
+        room.free / 3,
+        room.free - paper - ExerciseMetrics.between - ExerciseMetrics.last,
       ),
     );
+    final inner = width - 2 * ExerciseMetrics.inset;
     zones = PageZones.of(
       room,
       paper: paper,
@@ -149,7 +164,7 @@ class _Table {
         help: help,
         text: text,
         scaler: scaler,
-        width: width - 2 * ExerciseMetrics.inset,
+        width: inner,
       ),
     );
   }
@@ -705,6 +720,12 @@ class _EndingsStepViewState extends State<EndingsStepView>
         count: widget.step.offer.length + 1,
         child: _paper(context, _table!),
       ),
+      verdict: !_told
+          ? null
+          : _lines.every((l) => l.right)
+          ? Verdict.right
+          : Verdict.some,
+      verdicts: const [Verdict.right, Verdict.some],
       reason: switch (widget.step.why) {
         final why? => PageReason(shown: _told, help: widget.help, decides: why),
         null => null,
@@ -748,6 +769,11 @@ class _EndingsStepViewState extends State<EndingsStepView>
                     muted: scheme.onSurfaceVariant,
                     sage: context.tutorColors.successContainer,
                     onSage: context.tutorColors.onSuccessContainer,
+                    mended: exerciseLook(
+                      CardLook.reveal,
+                      scheme: scheme,
+                      tutor: context.tutorColors,
+                    ),
                   ),
                 ),
               ),
@@ -843,15 +869,25 @@ class _EndingsStepViewState extends State<EndingsStepView>
   }
 
   /// Row [i] for a screen reader: with its gap while it is open, whole once
-  /// it is filled.
+  /// it is filled, and then whether that wasn't known. The open one says first how
+  /// the one before it went.
   Widget _said(int i) {
-    final row = _rows[i];
-    final filled = _lines[i].now == _Now.stands;
+    String whole(int i) =>
+        '${_rows[i].before}${_rows[i].ending}${_rows[i].after}';
+    final EndingRow(:who, :before, :after) = _rows[i];
+    final open = i == _row, line = _lines[i];
     return Semantics(
       container: true,
-      liveRegion: i == _row,
+      liveRegion: open,
       attributedLabel: german(
-        '${row.who}: ${row.before}${filled ? row.ending : ' … '}${row.after}',
+        [
+          if (open && i > 0)
+            Verdict.before(right: _lines[i - 1].right, its: whole(i - 1)),
+          '$who: ',
+          line.now == _Now.stands ? whole(i) : '$before … $after',
+          if (line.now == _Now.stands && !line.right)
+            ', ${Verdict.missed.de.toLowerCase()}',
+        ].join(),
       ),
     );
   }
@@ -894,6 +930,7 @@ class _RowsPainter extends CustomPainter {
     required this.muted,
     required this.sage,
     required this.onSage,
+    required this.mended,
   }) : super(
          repaint: Listenable.merge([
            expects,
@@ -915,6 +952,9 @@ class _RowsPainter extends CustomPainter {
   final Animation<double> alike;
   final StageColors colors;
   final Color muted, sage, onSage;
+
+  /// How an ending looks that was put there for the learner.
+  final ExerciseLook mended;
 
   /// Of the rows still to come, this much shows.
   static const _later = 0.4;
@@ -983,7 +1023,7 @@ class _RowsPainter extends CustomPainter {
     final line = lines[i], row = table.step.rows[i], measure = table.measure;
     final lit = _settle(line.mark.value), m = line.mend.value;
     if (lit > 0) {
-      final fill = line.right ? sage : colors.mark;
+      final fill = line.right ? sage : mended.fill;
       // Together with the others that are the same: a line around it, and it
       // swells a little.
       final together = _together(i);
@@ -994,12 +1034,15 @@ class _RowsPainter extends CustomPainter {
         fill.withValues(alpha: fill.a * lit),
         swell: 2.5 * together,
         line: colors.line.withValues(alpha: 0.8 * together),
+        broken: line.right
+            ? null
+            : mended.edge.withValues(alpha: mended.edge.a * lit),
       );
     }
     if (m == 0 && line.land.value < 1) return;
     final ink = Color.lerp(
       colors.ink,
-      line.right ? onSage : colors.onMark,
+      line.right ? onSage : mended.ink,
       LaidText.step(lit),
     )!;
     void letters(String text, Offset at, double part) => _text(
@@ -1039,6 +1082,7 @@ class _RowsPainter extends CustomPainter {
     Color fill, {
     required double swell,
     required Color line,
+    Color? broken,
   }) {
     final box = RRect.fromRectAndRadius(
       Rect.fromLTRB(
@@ -1050,6 +1094,15 @@ class _RowsPainter extends CustomPainter {
       const Radius.circular(_round),
     );
     canvas.drawRRect(box, Paint()..color = fill);
+    if (broken != null) {
+      paintEdge(
+        canvas,
+        box,
+        color: broken,
+        width: LookEdge.widthOf(CardLook.reveal),
+        gaps: 1,
+      );
+    }
     if (line.a == 0) return;
     canvas.drawRRect(
       box,

@@ -13,6 +13,7 @@ import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart';
 import 'package:german_tutor_mobile/widgets/exercise/form_strip.dart';
 import 'package:german_tutor_mobile/widgets/exercise/set_sentence.dart';
 import 'package:german_tutor_mobile/widgets/exercise/turning_word.dart';
+import 'package:german_tutor_mobile/widgets/exercise/verdict.dart';
 import 'package:german_tutor_mobile/widgets/grammar/task_views.dart';
 import 'package:german_tutor_mobile/widgets/placement/answer_card.dart';
 import 'package:german_tutor_mobile/widgets/topics/choice_view.dart';
@@ -478,7 +479,7 @@ void main() {
     });
 
     testWidgets('a sentence in the wrong order becomes right on the paper, '
-        'which is sage then', (tester) async {
+        'which still says that it was missed', (tester) async {
       await write(
         tester,
         _heute,
@@ -488,13 +489,12 @@ void main() {
       await frames(tester, 1100);
       MendingSentence mending() =>
           tester.widget(find.byType(MendingSentence).last);
-      PagePaper paper() => tester.widget(find.byType(PagePaper));
       // (Written as it is meant: with its capital and its full stop.)
       expect(mending().says, 'Heute ich gehe ins Kino.');
-      expect(paper().sage, isFalse);
+      expect(verdictOf(tester), Verdict.missed);
       await frames(tester, 2600);
       expect(mending().says, 'Heute gehe ich ins Kino.');
-      expect(paper().sage, isTrue);
+      expect(verdictOf(tester), Verdict.missed);
       expect(_seen(tester, find.text('Das Verb steht auf Position 2.')), _full);
     });
 
@@ -570,8 +570,9 @@ void main() {
         await frames(tester, 3400);
         final strip = tester.getRect(find.byType(FormStrip));
         final paper = _paper(tester);
-        expect(strip.left, closeTo(paper.left, 0.5));
-        expect(strip.right, closeTo(paper.right, 0.5));
+        // (On the sheet, like all that is said under the sentence.)
+        expect(strip.left, closeTo(paper.left + ExerciseMetrics.inset, 0.5));
+        expect(strip.right, closeTo(paper.right - ExerciseMetrics.inset, 0.5));
         expect(strip.top, greaterThan(paper.bottom));
         expect(weiter(), findsOneWidget);
         // None of its words is wider than its cell.

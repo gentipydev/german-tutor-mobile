@@ -24,8 +24,8 @@ Finder placeOf(PartPlace place) => find.byKey(ValueKey('place-${place.name}'));
 
 /// Each of [asks] on a small phone at large text:
 /// the word and every tile are in sight, and large enough for a finger; a wrong
-/// part is tried in every third one; the right ones build the word; and it
-/// stands in its sentence then, in sight.
+/// part is tried in every third one; the right ones build the word; it stands in
+/// its sentence then, in sight, and a moment later the rule is.
 Future<void> everyWordFits(
   WidgetTester tester,
   Iterable<WordParts> asks, {
@@ -106,6 +106,7 @@ Future<void> everyWordFits(
     expect(pill.top, greaterThanOrEqualTo(0), reason: why);
     expect(pill.bottom, lessThanOrEqualTo(foot.top), reason: why);
     expect(find.text('Weiter').hitTestable(), findsOneWidget, reason: why);
+    await ruleComesInSight(tester, reason: why);
   }
   await tester.pumpWidget(const SizedBox());
   await frames(tester, 200);

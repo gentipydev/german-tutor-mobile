@@ -17,6 +17,7 @@ import 'package:german_tutor_mobile/widgets/exercise/exercise_metrics.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_page.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart';
 import 'package:german_tutor_mobile/widgets/exercise/set_sentence.dart';
+import 'package:german_tutor_mobile/widgets/exercise/verdict.dart';
 import 'package:german_tutor_mobile/widgets/grammar/answer_parts.dart';
 import 'package:german_tutor_mobile/widgets/grammar/deciding_word_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/rail_painter.dart';
@@ -76,8 +77,6 @@ List<Rect> answersOf(WidgetTester tester) => [
     if (e.findAncestorWidgetOfExactType<OptionCard>() == null &&
         !e.findAncestorWidgetOfExactType<IgnorePointer>()!.ignoring)
       _rectOf(e),
-  // (The word that is loose.)
-  for (final e in find.byKey(const ValueKey('loose')).evaluate()) _rectOf(e),
   // (The words of a sentence on its paper.)
   for (var i = 0; find.byKey(ValueKey('word-$i')).evaluate().isNotEmpty; i++)
     if (find.byType(DecidingWordView).evaluate().isNotEmpty)
@@ -109,6 +108,7 @@ Iterable<(Color, bool)> edgesOf(WidgetTester tester) sync* {
     final side = switch ((e.widget as DecoratedBox).decoration) {
       BoxDecoration(border: Border(:final top)) => top,
       ShapeDecoration(shape: RoundedRectangleBorder(:final side)) => side,
+      ShapeDecoration(shape: LookEdge(:final side)) => side,
       _ => BorderSide.none,
     };
     if (side.style == BorderStyle.none || side.width == 0) continue;
@@ -180,18 +180,28 @@ void main() {
             final lowest = answers
                 .map((r) => r.bottom)
                 .reduce((a, b) => a > b ? a : b);
-            if (kind.onPaper) {
-              // What one touches is on the paper: just above the middle.
+            if (kind.why) {
+              // What one touches is on the paper: lower than another sentence, in
+              // the middle of its sheet.
               if (scale == 1) {
                 final paper = tester.getRect(find.byType(PagePaper));
+                final sheet = tester.widget<PageSheet>(find.byType(PageSheet));
                 final task = tester.getRect(find.byType(PageTask));
-                final middle = (task.bottom + foot.top) / 2;
-                // (A small phone has its loose word and its rule under it.)
-                final over = kind.rail && size.height < 600 ? 60 : 40;
+                final room = foot.top - task.bottom;
                 expect(
                   paper.center.dy,
-                  inInclusiveRange(middle - over, middle),
+                  greaterThan(task.bottom + room * PageZones.third),
                 );
+                expect(
+                  paper.center.dy,
+                  lessThanOrEqualTo(task.bottom + room / 2),
+                );
+                if (size.height > 600) {
+                  expect(
+                    paper.center.dy,
+                    closeTo(paper.top + (sheet.least - sheet.above) / 2, 1),
+                  );
+                }
               }
             } else {
               expect(lowest, greaterThan(low * 2 / 3));
@@ -276,12 +286,13 @@ void main() {
 
           await openKind(tester, kind, dark: dark);
           // (A sentence to say has none before it is said; one whose words are
-          // touched, only the ring at its thread's end; and a loose word's tile
-          // is drawn, but its docks have one.)
-          expect(look(), kind.say || kind.onPaper ? 0 : greaterThan(0));
+          // touched, only the ring at its thread's end.)
+          expect(look(), kind.say || kind.why ? 0 : greaterThan(0));
           if (kind.rail) {
+            // (Its loose word's, and with that its docks'.)
+            expect(look(), 1);
             await showDocks(tester);
-            expect(look(), 4);
+            expect(look(), 5);
             await tester.tap(find.byKey(const ValueKey('loose')));
             await frames(tester, 900);
           }
@@ -452,7 +463,8 @@ void main() {
         const PageRoom(320, 380),
         paper: 150,
         answers: 52,
-        reason: 202,
+        // (With the room around it, which the sheet has on both sides.)
+        reason: 186,
         over: over,
       );
       expect(just(0).scrolls, isFalse);
@@ -513,14 +525,33 @@ void main() {
   });
 
   group('the pills', () {
-    PillRows rows(List<String> texts, {double width = 342, double scale = 1}) =>
-        PillRows.of(
-          texts,
-          text: AppTheme.light.textTheme,
-          scaler: TextScaler.linear(scale),
-          width: width,
-          most: 400,
-        );
+    PillRows rows(
+      List<String> texts, {
+      double width = 342,
+      double scale = 1,
+      double largest = double.infinity,
+    }) => PillRows.of(
+      texts,
+      text: AppTheme.light.textTheme,
+      scaler: TextScaler.linear(scale),
+      width: width,
+      most: 400,
+      largest: largest,
+    );
+
+    testWidgets(
+      'are never larger than their sentence; and where a word as wide '
+      'as the paper made that one tiny, they have their least size',
+      (tester) async {
+        expect(rows(['ist'], largest: 26).size, 20);
+        expect(rows(['ist'], largest: 18).size, 18);
+        for (final scale in [1.0, 1.6]) {
+          final tiny = rows(['zurückgekommen'], scale: scale, largest: 9);
+          expect(tiny.size, scale == 1 ? 14 : 12);
+          expect(tiny.pills.single.left, greaterThanOrEqualTo(0));
+        }
+      },
+    );
 
     testWidgets('52 high and 12 apart, in the middle; none is left alone in a '
         'last row', (tester) async {

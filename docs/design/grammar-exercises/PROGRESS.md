@@ -18,9 +18,25 @@ reasons are in `DECISIONS.md`.
   suite: 7,717 passed, 3 skipped, 0 failed. No golden changed but the three that
   showed the voice; those are gone.
 
+- **Phase 1** (`research.md`) and **Phase 2** (`plan.md`: the measured problems, the
+  design of each slice, the motion table).
+- **Slice 1, F4 + F7 + F1 + F2 + F3**: the paper is one sheet that holds the
+  sentence, the verdict and the rule (`exercise_page.dart`); a verdict with a word,
+  a shape and a colour on every page (`verdict.dart`); edges by one rule
+  (`exerciseLook`, `LookEdge`); the page goes on to the rule by itself where it
+  doesn't fit (`rule_in_sight_test.dart`: 17 kinds, 8 looks, right and wrong).
+- **Slice 2, F6**: the loose word of the Satzbahn is a pill like any other.
+- Tests of both: analyzer clean; `test/exercise` 583 passed; `test/grammar`,
+  `topics`, `review`, `pieces`, `course`, `screens` 5,152 passed. 150 pictures
+  changed as meant; each was looked at beside its old one before it was redrawn.
+
 ## Next
 
-- Phase 1 (`research.md`), Phase 2 (`plan.md`), Phase 3 (the slices).
+1. Both slices in the lab: record the motion, two rounds, the weakest points.
+2. Slice 3, F5: a gesture shows itself once.
+3. Slice 4, F10: the page turn. Slice 5, F10: the round's end.
+4. Slice 6: the letter keys. Slice 7, F8: the durations. Slice 8, F9: frame times.
+5. Phase 4: the final checks, the independent reviews, `REPORT.md`.
 
 ## Open
 

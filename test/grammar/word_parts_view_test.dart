@@ -709,8 +709,10 @@ void main() {
           await tester.pump(const Duration(milliseconds: 16));
           expect(tester.takeException(), isNull);
           final now = paper().top;
-          // (A jump would be a whole reason's height.)
-          expect((now - last).abs(), lessThan(16));
+          // (A jump would be the height of the verdict or a reason, 75 pt or
+          // more. The spring does 8 % of its way in a frame at the most, and the
+          // way is as long as those two together.)
+          expect((now - last).abs(), lessThan(20));
           last = now;
         }
       }
@@ -726,11 +728,14 @@ void main() {
       await tester.tap(placeOf(PartPlace.between));
       await goes(900);
       await tester.tap(tileOf(_kauf, 't'));
-      await goes(2600);
+      await goes(1900);
       expect(word, findsNothing);
       final stands = tester.getRect(cardOf('eingekauft').last);
       expect(stands.top, greaterThanOrEqualTo(window.top));
       expect(stands.bottom, lessThanOrEqualTo(foot.top));
+      // Then the rule does.
+      await goes(1500);
+      expectRuleInSight(tester);
       await close(tester);
     });
   });

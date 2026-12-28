@@ -14,12 +14,12 @@ import '../exercise/exercise_metrics.dart';
 import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
 import '../exercise/in_hand.dart';
+import '../exercise/verdict.dart';
 import '../exercise/with_paper.dart';
 import '../notebook/notebook_parts.dart';
 import '../placement/answer_card.dart';
 import '../spoken_language.dart';
 import '../topics/step_cues.dart';
-import '../topics/topic_card.dart';
 import '../topics/topic_parts.dart';
 import 'answer_parts.dart';
 import 'rule_words.dart';
@@ -161,6 +161,9 @@ class SortWord {
   }
 }
 
+/// The words to sort, all set at one size.
+typedef SortWords = ({StageMeasure measure, Map<SortWord, StageLayout> words});
+
 /// A sort's measures, from the room's top left corner: its columns and every
 /// word's row in them. What stands over them, each page measures itself.
 abstract class SortSheet {
@@ -231,21 +234,92 @@ abstract class SortSheet {
   bool hasRoom(double over) =>
       height + over + ExerciseMetrics.last + gap <= room.height - room.lead;
 
-  /// How tall what decides is on its paper, [help]: with its English.
+  /// At the end the verdict stands on the paper as large as a word did, where
+  /// there is the room. (With large text it is that large in one line.)
+  bool get large => room.tall && scaler.scale(1) < 1.3;
+
+  /// How tall the paper is for that.
+  double get heightOfEnd;
+
+  /// How tall it is there, with what decides under it; [help]: and with their
+  /// English.
   double heightOfRule({required bool help}) {
-    final why = step.why;
-    if (why == null) return 0;
-    double tall(String t, TextStyle? style) => ExerciseMetrics.heightOf(
-      t,
-      style,
+    final inner = width - 2 * ExerciseMetrics.inset;
+    final verdict = VerdictLine.heightOf(
+      help: help,
+      text: text,
       scaler: scaler,
-      width: width - 2 * ExerciseMetrics.inset,
+      width: inner,
+      verdicts: const [Verdict.right, Verdict.some],
+      large: large,
     );
-    return tall(
-          why.de,
-          RuleWords.styleOf(text, large: true)?.copyWith(height: 1.4),
-        ) +
-        (help ? tall(why.en, text.bodySmall) + 4 : 0);
+    double tall(String t, TextStyle? style) =>
+        ExerciseMetrics.heightOf(t, style, scaler: scaler, width: inner);
+    return switch (step.why) {
+      null => verdict,
+      final why =>
+        verdict +
+            ExerciseMetrics.forms +
+            tall(
+              why.de,
+              RuleWords.styleOf(text, large: true)?.copyWith(height: 1.4),
+            ) +
+            (help ? tall(why.en, text.bodySmall) + 4 : 0),
+    };
+  }
+
+  /// All the words as they are asked, as large as each other, in lines at most
+  /// [width] long: the largest of [sizes] at which none needs more than two of
+  /// them; and where the page has the height, the largest of [larger] at which
+  /// none needs more than then. (Set like the words in the columns, they only
+  /// get smaller there.)
+  SortWords setAll(
+    Iterable<double> sizes, {
+    required double width,
+    required List<double> larger,
+  }) {
+    SortWords at(double size) {
+      final measure = StageMeasure(
+        style: small.style.copyWith(fontSize: size),
+        scaler: scaler,
+      );
+      return (
+        measure: measure,
+        words: {
+          for (final word in words)
+            word: StageLayout.of(
+              word.frames.take(1).toList(),
+              measure: measure,
+              maxWidth: width,
+              below: 0,
+            ),
+        },
+      );
+    }
+
+    int? lines(SortWords set) =>
+        set.words.values.any((l) => l.size.width > width + 0.5)
+        ? null
+        : set.words.values
+              .map((l) => l.frames.first.words.last.line + 1)
+              .reduce(math.max);
+
+    late SortWords set;
+    for (final size in sizes) {
+      set = at(size);
+      final needs = lines(set);
+      if (needs == null) continue;
+      if (size <= ExerciseMetrics.sentence.last) break;
+      if (needs <= ExerciseMetrics.lines) break;
+    }
+    return set.measure.style.fontSize! < ExerciseMetrics.sentence.first
+        ? set
+        : ExerciseMetrics.grown(
+            set,
+            ExerciseMetrics.larger(scaler, tall: room.tall, sizes: larger),
+            at: at,
+            lines: lines,
+          );
   }
 
   PageZones get zones;
@@ -450,10 +524,6 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
     duration: RiseIn.total(_rising),
   );
   late final ring = AnimationController(vsync: this, duration: AppMotion.ring);
-  late final check = AnimationController(
-    vsync: this,
-    duration: TopicCheck.draw,
-  );
   late final _count = List.filled(widget.step.columns.length, 0);
 
   /// What is over the columns comes in first, then these.
@@ -581,7 +651,6 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
     }
     comes.dispose();
     ring.dispose();
-    check.dispose();
     scroll.dispose();
     _drawn.dispose();
     super.dispose();
@@ -735,13 +804,10 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
     if (told) allStand();
     if (context.reduceMotion) {
       word.fill.value = 1;
-      if (told) check.value = 1;
       return;
     }
     unawaited(word.fill.forward());
-    if (!told) return;
-    unawaited(check.forward());
-    if (all) {
+    if (told && all) {
       after(TopicTiming.ringAfter, () => unawaited(ring.forward(from: 0)));
     }
   }
@@ -795,6 +861,8 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
     scroll: scroll,
     carrying: held != null,
     keepsBelow: true,
+    verdict: _verdict,
+    verdicts: const [],
     paper: (context, zones) => paper(context),
     over: (context, zones) => _over(context),
     foot: PageFoot(
@@ -883,58 +951,87 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
       return (
         fill: word.right ? colors.fill : null,
         edge: colors.edge,
-        edgeWidth: Hairline.state,
+        broken: !word.right,
         ink: word.right ? colors.ink : scheme.onSurface,
       );
     }
-    final colors = PlacementCard.colorsFor(
-      word.right ? CardLook.right : CardLook.idle,
+    final colors = exerciseLook(
+      word.right ? CardLook.right : CardLook.reveal,
       scheme: scheme,
       tutor: tutor,
     );
     return (
-      fill: word.right ? colors.fill : null,
-      edge: word.right ? colors.edge : tutor.success.withValues(alpha: 0.8),
-      edgeWidth: Hairline.state,
+      fill: colors.fill,
+      edge: colors.edge,
+      broken: !word.right,
       ink: colors.ink,
     );
   }
 
-  /// The word that is asked as a screen reader says it, and what it means.
+  /// The word that is asked as a screen reader says it, and what it means; and
+  /// first how the one before it went.
   Widget asked() {
     final item = words[now].item, help = widget.help ? item.en : '';
+    final before = switch (now == 0 ? null : words[now - 1]) {
+      SortWord(:final right, :final item) => Verdict.before(
+        right: right,
+        its: item.then ?? '${item.de}, ${widget.step.columns[item.column].de}',
+      ),
+      null => '',
+    };
+    final asks = german('$before${item.de}');
     return Semantics(
       key: ValueKey(now),
       container: true,
       liveRegion: true,
-      attributedLabel: help.isEmpty
-          ? german(item.de)
-          : german(item.de) + english(', $help'),
+      attributedLabel: help.isEmpty ? asks : asks + english(', $help'),
       child: const SizedBox.expand(),
     );
   }
 
-  /// What decides, once all of them stand in their columns.
+  /// How it went, once all of them stand in their columns.
+  Verdict? get _verdict => !told
+      ? null
+      : words.every((w) => w.right)
+      ? Verdict.right
+      : Verdict.some;
+
+  /// That, and what decides: in the sheet's middle, where the words were.
   Widget decides() {
-    final why = widget.step.why;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: ExerciseMetrics.inset),
+    final verdict = switch (_verdict) {
+      final verdict? => VerdictLine(
+        verdict,
+        help: widget.help,
+        centred: true,
+        large: sheet.large,
+      ),
+      null => null,
+    };
+    return OnSheet(
+      least: sheet.heightOfEnd,
       child: Center(
-        child: why == null
-            ? told
-                  ? ExcludeSemantics(
-                      child: TopicCheck(progress: check, size: 30),
-                    )
-                  : null
-            : AnswerWords(
+        child: switch (widget.step.why) {
+          null => SaidLast(shown: told, child: verdict ?? const SizedBox()),
+          final why => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ?verdict,
+              const SizedBox(height: ExerciseMetrics.forms),
+              SaidLast(
                 shown: told,
-                child: RuleWords(
-                  de: why.de,
-                  en: why.en,
-                  help: widget.help,
-                  large: true,
+                child: AnswerWords(
+                  shown: told,
+                  child: RuleWords(
+                    de: why.de,
+                    en: why.en,
+                    help: widget.help,
+                    large: true,
+                  ),
                 ),
               ),
+            ],
+          ),
+        },
       ),
     );
   }
@@ -947,17 +1044,22 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
       scheme: context.colors,
       tutor: context.tutorColors,
     );
-    final holds = [
+    String holds({required bool right}) => [
       for (final w in words)
-        if (w.item.column == c && w.row != null) w.item.then ?? w.item.de,
-    ];
+        if (w.item.column == c && w.row != null && w.right == right)
+          w.item.then ?? w.item.de,
+    ].join(', ');
+    final knew = holds(right: true), missed = holds(right: false);
     final round = BorderRadius.circular(16);
     return Semantics(
       container: true,
       button: !done,
       enabled: !done,
       attributedLabel: german(
-        holds.isEmpty ? column.de : '${column.de}: ${holds.join(', ')}',
+        [
+          knew.isEmpty ? column.de : '${column.de}: $knew',
+          if (missed.isNotEmpty) '${Verdict.missed.de}: $missed',
+        ].join('. '),
       ),
       onTap: done ? null : () => sort(c),
       excludeSemantics: true,
@@ -1025,7 +1127,7 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
 }
 
 /// A sorted word's row.
-typedef SortLook = ({Color? fill, Color edge, double edgeWidth, Color ink});
+typedef SortLook = ({Color? fill, Color edge, bool broken, Color ink});
 
 /// One word on its tile, or its card: as it comes in, in the hand, on its way
 /// to a column; there the tile is its row, and the word turns into its finished
@@ -1130,12 +1232,12 @@ class SortWordPainter extends CustomPainter {
         Paint()..color = fill.withValues(alpha: fill.a * lit),
       );
     }
-    canvas.drawRRect(
-      box.deflate(look.edgeWidth / 2),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = look.edgeWidth
-        ..color = look.edge.withValues(alpha: look.edge.a * lit),
+    paintEdge(
+      canvas,
+      box,
+      color: look.edge.withValues(alpha: look.edge.a * lit),
+      width: LookEdge.widthOf(look.broken ? CardLook.reveal : CardLook.right),
+      gaps: look.broken ? 1 : 0,
     );
   }
 

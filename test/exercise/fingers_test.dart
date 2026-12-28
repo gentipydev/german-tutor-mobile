@@ -247,7 +247,7 @@ void main() {
         said(tester),
         containsAll([
           'ich: lerne',
-          'du: lernst',
+          'du: lernst, noch nicht',
           'er, sie, es: lernt',
           'wir: lernen',
         ]),
@@ -477,7 +477,13 @@ void main() {
               matching: find.byType(DecoratedBox),
             ),
           )
-          .map((d) => (d.decoration as BoxDecoration).boxShadow)
+          .map(
+            (d) => switch (d.decoration) {
+              BoxDecoration(:final boxShadow) => boxShadow,
+              ShapeDecoration(:final shadows) => shadows,
+              _ => null,
+            },
+          )
           .nonNulls;
       expect(shadows.single, hasLength(2));
       // (Over the foot, too: the page's last child is drawn first.)
@@ -642,9 +648,15 @@ void main() {
               'kann',
             ]);
           case _eight:
-            expect(said(tester).where((s) => s.contains(': ')), hasLength(1));
+            // (One column has a word; what is asked now says how that went.)
+            expect(
+              said(
+                tester,
+              ).where((s) => s.contains(': ') && !s.startsWith('Noch nicht: ')),
+              hasLength(1),
+            );
           case _endings:
-            expect(said(tester), contains('ich: lerne'));
+            expect(said(tester), contains('ich: lerne, noch nicht'));
         }
         await tester.pumpWidget(const SizedBox());
       }
@@ -858,7 +870,12 @@ void main() {
           '"Weiter"', (tester) async {
         final log = await open(tester, data);
         await pick(tester);
-        await frames(tester, data == _heute ? 1100 : 500);
+        // (A choice's card is the paper once it has opened.)
+        await frames(tester, switch (data) {
+          _heute => 1100,
+          _choice => 700,
+          _ => 500,
+        });
         expect(log.nexts, isEmpty);
         await tester.tapAt(
           tester.getRect(find.byType(PagePaper)).topRight +

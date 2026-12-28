@@ -162,7 +162,11 @@ void main() {
       final first = await sort(tester, step, wrong: true);
       await frames(tester, 2000);
       final column = step.items.firstWhere((i) => i.de == first).column;
-      expect(_said(tester), contains('${step.columns[column].de}: $first'));
+      // (And its column says that it was.)
+      expect(
+        _said(tester),
+        contains('${step.columns[column].de}. Noch nicht: $first'),
+      );
       expect(log.answers, isEmpty);
       for (var n = 1; n < 4; n++) {
         await sort(tester, step);
@@ -178,9 +182,14 @@ void main() {
       final step = Pieces.parse(_articles) as SortStep;
       final log = await open(tester, step);
       await until(tester, _column(0));
+      // (What the columns hold: "das: Bett. Noch nicht: Auto".)
       List<String> sorted() => [
         for (final s in _said(tester))
-          if (RegExp(r'^(der|die|das): ').hasMatch(s)) ...s.split(', '),
+          if (RegExp(r'^(der|die|das)[:.] ').hasMatch(s))
+            ...s
+                .substring(3)
+                .split(RegExp(r'[:.,] (?:Noch nicht: )?'))
+                .where((word) => word.isNotEmpty),
       ];
       await tester.tap(find.text('Weiß nicht').hitTestable());
       // At once again, before the next word can be read: that was a slip.
@@ -288,12 +297,12 @@ void main() {
       await pick(tester, 2);
       await frames(tester, 700);
       // (Not yet: the wrong one is still being taken in.)
-      expect(_said(tester), isNot(contains('ich: lerne')));
+      expect(_said(tester), isNot(contains(startsWith('ich: lerne'))));
       await frames(tester, 1200);
-      expect(_said(tester), contains('ich: lerne'));
+      expect(_said(tester), contains('ich: lerne, noch nicht'));
       await tester.tap(find.text('Weiß nicht').hitTestable());
       await frames(tester, 1200);
-      expect(_said(tester), contains('du: lernst'));
+      expect(_said(tester), contains('du: lernst, noch nicht'));
       await pick(tester, 2);
       await frames(tester, 900);
       await pick(tester, 3);
@@ -351,7 +360,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 300));
       }
       expect(log.answers, {0: false});
-      expect(_said(tester), contains('er, sie, es: lernt'));
+      expect(_said(tester), contains('er, sie, es: lernt, noch nicht'));
     });
   });
 

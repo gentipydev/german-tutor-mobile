@@ -15,6 +15,37 @@ abstract final class ExerciseMetrics {
   static const sentence = [26.0, 24.0, 22.0, 20.0];
   static const lines = 2, mostLines = 3;
 
+  /// Where a page has the height ([PageRoom.tall]) the sentence is what fills it
+  /// (2026-12-28): it is set larger than that, as long as it needs no more lines
+  /// for it. (With large text it is that large already.)
+  static List<double> larger(
+    TextScaler scaler, {
+    required bool tall,
+    List<double> sizes = const [32, 29],
+  }) => [
+    if (tall)
+      for (final size in sizes)
+        if (scaler.scale(size) <= _largest) size,
+  ];
+  static const _largest = 42.0;
+
+  /// What is set [at] the largest of the [larger] sizes at which it still needs
+  /// the lines it needs in [usual]; that, if there is none.
+  static T grown<T>(
+    T usual,
+    List<double> larger, {
+    required T Function(double size) at,
+    required int? Function(T set) lines,
+  }) {
+    final most = lines(usual);
+    if (most == null) return usual;
+    for (final size in larger) {
+      final set = at(size);
+      if (lines(set) case final needs? when needs <= most) return set;
+    }
+    return usual;
+  }
+
   /// A word alone on its paper: what der, die or das belongs to.
   static const noun = [36.0, 32.0, 28.0, 24.0, 20.0];
 
@@ -121,6 +152,11 @@ abstract final class ExerciseTiming {
 
   /// The reason comes in this long after the forms over it.
   static const why = Duration(milliseconds: 120);
+
+  /// Where there is no room for the sentence and its rule at once, the page goes on
+  /// to the rule this long after that showed itself: the sentence's sign is drawn by
+  /// then, and seen.
+  static const seesSign = Duration(milliseconds: 1100);
 
   /// Words that come in where nothing else is by then.
   static const words = AppMotion.enter;

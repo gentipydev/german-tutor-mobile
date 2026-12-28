@@ -1,7 +1,8 @@
 // The real delivery (the content repo's `delivery/grammar/`) and our own
 // practice (the backend's `content/practice/`), as a learner meets them: every
-// exercise opens and is answered on a small phone at large text, and every rule
-// is played for a whole round at every level it has.
+// exercise opens and is answered on a small phone at large text, with its rule in
+// sight in the end, and every rule is played for a whole round at every level it
+// has.
 //
 // The phone has a German voice there, as most have, and nothing uses it.
 //
@@ -172,6 +173,7 @@ void deliveryTests(TopicLevel level) {
         expect(tester.takeException(), isNull, reason: item.info.id);
         expect(log.answers, {0: n % 3 != 0}, reason: item.info.id);
         _inside(tester, item.info.id);
+        await ruleComesInSight(tester, reason: item.info.id);
         n++;
       }
     }
@@ -238,6 +240,9 @@ void deliveryTests(TopicLevel level) {
           expect(tester.takeException(), isNull, reason: why);
           expect(answers, [!wrong], reason: why);
           _inside(tester, why);
+          if (ask.step != null || stage == RuleStage.write) {
+            await ruleComesInSight(tester, reason: why);
+          }
         }
       }
     }

@@ -14,6 +14,7 @@ import '../spoken_language.dart';
 import 'exercise_metrics.dart';
 import 'in_hand.dart';
 import 'turning_word.dart';
+import 'verdict.dart';
 
 /// Everything on an exercise's page that can be tapped looks the same: the
 /// paper's fill, and a thin edge in the primary ([CardLook.offered]).
@@ -35,9 +36,15 @@ ExerciseLook exerciseLook(
   Color over(Color color) => Color.alphaBlend(color, paper);
   final dark = scheme.brightness == Brightness.dark;
   return switch (look) {
-    CardLook.idle || CardLook.offered || CardLook.dimmed => (
+    CardLook.offered || CardLook.dimmed => (
       fill: paper,
       edge: scheme.primary.withValues(alpha: 0.8),
+      ink: scheme.onSurface,
+    ),
+    // (It only stands there: nobody has judged it, or will.)
+    CardLook.idle => (
+      fill: paper,
+      edge: scheme.onSurfaceVariant.withValues(alpha: 0.8),
       ink: scheme.onSurface,
     ),
     CardLook.chosen => (
@@ -45,10 +52,16 @@ ExerciseLook exerciseLook(
       edge: scheme.primary.withValues(alpha: 0.8),
       ink: scheme.primary,
     ),
-    CardLook.right || CardLook.reveal => (
+    CardLook.right => (
       fill: over(tutor.success.withValues(alpha: dark ? 0.22 : 0.16)),
       edge: tutor.success.withValues(alpha: 0.8),
       ink: tutor.onSuccessContainer,
+    ),
+    // (What stands there for the learner: [LookEdge] draws its edge broken.)
+    CardLook.reveal => (
+      fill: over(tutor.correction.withValues(alpha: dark ? 0.18 : 0.10)),
+      edge: tutor.correction,
+      ink: scheme.onSurface,
     ),
     CardLook.struck => (
       fill: paper,
@@ -108,7 +121,8 @@ class AnswerPill extends StatefulWidget {
   final String? english;
 
   /// What stands on it instead of its letters, in their ink: [text] is what is
-  /// read out then.
+  /// read out then. (As they turn into those of a new [text], it draws them
+  /// itself.)
   final Widget Function(Color ink)? drawn;
 
   /// Beside its word: among the answers, and in the sentence; there [snug]
@@ -183,15 +197,21 @@ class _AnswerPillState extends State<AnswerPill> {
         duration: change,
         curve: AppMotion.settle,
         builder: (context, ink, _) => switch (_was) {
-          _ when widget.drawn != null => widget.drawn!(ink!),
-          final was? => TurningWord(
-            key: ValueKey(widget.text),
-            from: was,
-            to: widget.text,
-            style: widget.style,
-            ink: ink!,
-            onTurned: () => setState(() => _was = null),
+          // (Its size may be on its way as well.)
+          final was? => Transform.scale(
+            scale:
+                DefaultTextStyle.of(context).style.fontSize! /
+                widget.style.fontSize!,
+            child: TurningWord(
+              key: ValueKey(widget.text),
+              from: was,
+              to: widget.text,
+              style: widget.style,
+              ink: ink!,
+              onTurned: () => setState(() => _was = null),
+            ),
           ),
+          null when widget.drawn != null => widget.drawn!(ink!),
           null => Text(
             widget.text,
             maxLines: 1,
@@ -230,9 +250,8 @@ class _AnswerPillState extends State<AnswerPill> {
                   color: look.fill,
                   borderRadius: BorderRadius.circular(radius),
                 ),
-                foregroundDecoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(radius),
-                  border: Border.all(color: look.edge, width: Hairline.state),
+                foregroundDecoration: ShapeDecoration(
+                  shape: LookEdge.of(widget.look, look.edge, radius: radius),
                 ),
                 // (Its word is as wide as its box says, give or take a hair, and
                 // while both are on their way.)
@@ -367,11 +386,11 @@ class PillRows {
         if (rows.pills.every((p) => p.top == 0 && p.left >= -0.5)) return rows;
       }
     }
-    for (final size in ExerciseMetrics.withLarge(
-      ExerciseMetrics.pillText,
-      scaler,
-    )) {
-      if (size > largest) continue;
+    final sizes = ExerciseMetrics.withLarge(ExerciseMetrics.pillText, scaler);
+    for (final size in sizes) {
+      // (The least is never too large: a sentence is only smaller than that for a
+      // word as wide as the paper, on a small phone.)
+      if (size > largest && size != sizes.last) continue;
       rows = PillRows._at(
         size,
         texts,

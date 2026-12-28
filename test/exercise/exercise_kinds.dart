@@ -98,8 +98,9 @@ Future<void> answerKind(WidgetTester tester, Kind kind) async {
   } else {
     await answer(tester, kind.exercise, wrong: true);
   }
-  // (Until what was wrong has become right, and its sign stands.)
-  await frames(tester, 3600);
+  // (Until what was wrong has become right, its sign stands, and the page has gone
+  // on to the rule where it has no room for both.)
+  await frames(tester, 4800);
 }
 
 /// The loose word shows its places.

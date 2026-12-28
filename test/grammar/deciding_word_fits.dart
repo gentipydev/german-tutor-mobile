@@ -7,8 +7,8 @@ import 'package:german_tutor_mobile/widgets/grammar/deciding_word_view.dart';
 import '../topics/topic_harness.dart';
 
 /// Each of [asks] on a small phone at large text:
-/// the lit word is in sight from the start, every word can be touched, and it
-/// is answered, every third time wrongly.
+/// the lit word is in sight from the start, every word can be touched, it is
+/// answered, every third time wrongly, and the rule comes into sight.
 Future<void> everyOneFits(
   WidgetTester tester,
   Iterable<DecidingWord> asks, {
@@ -59,6 +59,7 @@ Future<void> everyOneFits(
     expect(tester.takeException(), isNull, reason: why);
     expect(log.answers, {0: !wrong}, reason: why);
     expect(find.text('Weiter').hitTestable(), findsOneWidget, reason: why);
+    await ruleComesInSight(tester, reason: why);
   }
   await tester.pumpWidget(const SizedBox());
   await frames(tester, 200);

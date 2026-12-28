@@ -11,7 +11,8 @@ import '../topics/topic_harness.dart';
 
 /// Each of [asks] on a small phone at large text: as
 /// the word is tapped all its places are in sight and can be touched; it is
-/// answered, every third time wrongly; and the word stands in sight then.
+/// answered, every third time wrongly; the word stands in sight then, and a
+/// moment later the rule.
 Future<void> everyLooseWordFits(
   WidgetTester tester,
   Iterable<LooseWord> asks, {
@@ -83,6 +84,7 @@ Future<void> everyLooseWordFits(
     expect(stands.bottom, lessThan(foot.top), reason: why);
     expect(stands.right, lessThanOrEqualTo(paper.right - 16), reason: why);
     expect(find.text('Weiter').hitTestable(), findsOneWidget, reason: why);
+    await ruleComesInSight(tester, reason: why);
   }
   await tester.pumpWidget(const SizedBox());
   await frames(tester, 200);

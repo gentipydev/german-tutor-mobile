@@ -12,6 +12,8 @@ import '../exercise/exercise_metrics.dart';
 import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
 import '../exercise/in_hand.dart';
+import '../exercise/set_sentence.dart';
+import '../exercise/verdict.dart';
 import '../placement/answer_card.dart';
 import '../spoken_language.dart';
 import '../topics/step_cues.dart';
@@ -19,7 +21,6 @@ import '../topics/topic_parts.dart';
 import 'stage/stage_change.dart';
 import 'stage/stage_layout.dart';
 import 'stage/stage_painter.dart';
-import 'stage/word_flight.dart';
 
 /// Satz umbauen (2026-12-21): a sentence on its paper, what to make of it
 /// above, and its words where the thumb is. The learner taps the word that
@@ -68,28 +69,18 @@ class ChangeStepView extends StatefulWidget {
     required TextScaler scaler,
     required double width,
     String? rule,
+    List<double> larger = const [],
   }) {
     final ChangeStep(:from, :to, :tap) = step;
-    late StageMeasure measure;
-    late StageLayout layout;
-    for (final size in [...ExerciseMetrics.sentence, 18.0, 16.0, 14.0, 12.0]) {
-      measure = StageMeasure(style: styleOf(text, size), scaler: scaler);
-      layout = FlightPlan.layOut(
-        [from.under(rule), to.under(rule)],
-        measure: measure,
-        maxWidth: width,
-        head: SentencePaper.top,
-        // (The verb that stays second doesn't move: the others do.)
-        pin: from.indexOf(tap) == to.indexOf(tap) ? tap : null,
-      );
-      if (layout.size.width > width + 0.5) continue;
-      if (size <= ExerciseMetrics.sentence.last) break;
-      final lines = layout.frames
-          .map((f) => f.words.last.line + 1)
-          .reduce(math.max);
-      if (lines <= ExerciseMetrics.lines) break;
-    }
-    return (measure: measure, layout: layout);
+    return setFrames(
+      [from.under(rule), to.under(rule)],
+      text: text,
+      scaler: scaler,
+      width: width,
+      larger: larger,
+      // (The verb that stays second doesn't move: the others do.)
+      pin: from.indexOf(tap) == to.indexOf(tap) ? tap : null,
+    );
   }
 
   @override
@@ -217,6 +208,7 @@ class _ChangeStepViewState extends State<ChangeStepView>
       scaler: scaler,
       width: inner,
       rule: widget.rule,
+      larger: ExerciseMetrics.larger(scaler, tall: room.tall),
     );
     _measure = measure;
     _layout = layout;
@@ -241,8 +233,8 @@ class _ChangeStepViewState extends State<ChangeStepView>
       width: width,
       largest: _measure.style.fontSize!,
       most: math.max(
-        room.height / 2,
-        room.height - paper - ExerciseMetrics.between - ExerciseMetrics.last,
+        room.free / 2,
+        room.free - paper - ExerciseMetrics.between - ExerciseMetrics.last,
       ),
     );
     return _zones = PageZones.of(
@@ -278,6 +270,11 @@ class _ChangeStepViewState extends State<ChangeStepView>
       scroll: _scroll,
       onStay: stay,
       paper: _paper,
+      verdict: !_moved
+          ? null
+          : _right
+          ? Verdict.right
+          : Verdict.missed,
       reason: PageReason.says(show, null)
           ? PageReason(shown: _stands, help: widget.help, show: show)
           : null,

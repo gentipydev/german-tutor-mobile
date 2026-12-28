@@ -2,14 +2,21 @@
 // to its place in a sentence, and the others that make room for it; what is
 // seen, felt and heard of that; how a wrong place is put right; and the
 // sentence that stood there before a new word knocked this one loose.
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/grammar/loose_word.dart';
 import 'package:german_tutor_mobile/review/review_scheduler.dart' show Recall;
+import 'package:german_tutor_mobile/widgets/edge_fade.dart';
+import 'package:german_tutor_mobile/widgets/exercise/answer_pill.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_metrics.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_page.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart';
+import 'package:german_tutor_mobile/widgets/exercise/verdict.dart';
+import 'package:german_tutor_mobile/widgets/placement/answer_card.dart'
+    show CardLook;
 import 'package:german_tutor_mobile/widgets/grammar/loose_word_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/rail_painter.dart';
 import 'package:german_tutor_mobile/widgets/grammar/word_rail.dart';
@@ -116,11 +123,18 @@ Offset middleOf(WidgetTester tester, int place) {
       Offset(rail.closed.middles[s], rail.middleOf(rail.spots[s].line));
 }
 
-/// The loose word on the page, once it is on the paper.
-Offset seatedAt(WidgetTester tester) =>
-    painter(tester).tile!.at +
-    painter(tester).at +
-    tester.getTopLeft(_sentence);
+/// The loose word on the page: on its pill, or once it is one of the sentence's.
+Offset seatedAt(WidgetTester tester) => switch (painter(tester).tile) {
+  final word? => word.at + painter(tester).at + tester.getTopLeft(_sentence),
+  null => tester.getCenter(tile),
+};
+
+/// Its pill.
+final Finder _pill = find.descendant(
+  of: tile,
+  matching: find.byType(AnswerPill),
+);
+AnswerPill pill(WidgetTester tester) => tester.widget(_pill);
 
 /// A finger takes the word to [place], and stays there.
 Future<TestGesture> carryTo(WidgetTester tester, int place) {
@@ -137,8 +151,6 @@ String says(WidgetTester tester) => tester
     .attributedLabel!
     .string;
 
-bool sage(WidgetTester tester) =>
-    tester.widget<PagePaper>(find.byType(PagePaper)).sage;
 PageReason reason(WidgetTester tester) =>
     tester.widget<PageReason>(find.byType(PageReason));
 
@@ -151,10 +163,113 @@ Future<void> close(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 1));
 }
 
+/// How large its letters are now, and how heavy.
+TextStyle letters(WidgetTester tester) => tester
+    .widget<DefaultTextStyle>(
+      find.descendant(of: _pill, matching: find.byType(DefaultTextStyle)).first,
+    )
+    .style;
+
 void main() {
+  group('its pill', () {
+    testWidgets('is like every other one: bold, 52 pt tall, among the answers '
+        'over the foot, and clear of the sheet', (tester) async {
+      for (final (size, scale) in [
+        (const Size(390, 844), 1.0),
+        (const Size(390, 844), 1.6),
+        (const Size(320, 568), 1.0),
+        (const Size(320, 568), 1.6),
+      ]) {
+        final why = '$size x$scale';
+        await open(tester, help: true, size: size, scale: scale);
+        final its = pill(tester), at = tester.getRect(tile);
+        expect(its.look, CardLook.offered, reason: why);
+        expect(letters(tester).fontWeight, FontWeight.w700, reason: why);
+        expect(
+          letters(tester).fontSize,
+          ExerciseMetrics.pillText.first,
+          reason: why,
+        );
+        expect(at.height, ExerciseMetrics.pill, reason: why);
+        expect(at.center.dx, moreOrLessEquals(size.width / 2), reason: why);
+        final foot = tester.getRect(find.byType(PageFoot));
+        expect(
+          foot.top - at.bottom,
+          moreOrLessEquals(ExerciseMetrics.last),
+          reason: why,
+        );
+        // (On the smallest phone the sheet goes on behind its window's edge.)
+        final sheet = tester.widget<PageSheet>(find.byType(PageSheet));
+        final paper = tester.getRect(find.byType(PagePaper));
+        final window = tester.getRect(find.byType(EdgeFade).first);
+        expect(
+          math.min(paper.top + sheet.least, window.bottom),
+          lessThanOrEqualTo(at.top - ExerciseMetrics.between),
+          reason: why,
+        );
+        await tester.tap(tile);
+        await tester.pump();
+        expect(pill(tester).look, CardLook.chosen, reason: why);
+        await close(tester);
+      }
+    });
+
+    testWidgets('grows into its line on the way, and becomes a word of the '
+        'sentence without a jump', (tester) async {
+      await open(tester);
+      final rail = painter(tester).rail;
+      await tester.tap(tile);
+      await frames(tester, 700);
+      await tester.tap(dock(5));
+      await tester.pump();
+      expect(pill(tester).look, CardLook.chosen);
+      await tester.pump(const Duration(milliseconds: 60));
+      final size = letters(tester).fontSize!;
+      expect(size, greaterThan(ExerciseMetrics.pillText.first));
+      expect(size, lessThan(rail.size));
+      Offset? seat;
+      var ms = 60;
+      while (painter(tester).tile == null) {
+        seat = tester.getCenter(tile);
+        await tester.pump(const Duration(milliseconds: 8));
+        expect(ms += 8, lessThan(800));
+      }
+      expect(letters(tester).fontSize, rail.size);
+      expect(pill(tester).look, CardLook.right);
+      // (Its pill is over it for a moment, with the same letters.)
+      expect(tile, findsOneWidget);
+      expect((seatedAt(tester) - seat!).distance, lessThan(1.5));
+      expect((seatedAt(tester) - tester.getCenter(tile)).distance, 0);
+      await frames(tester, 400);
+      expect(tile, findsNothing);
+      expect(painter(tester).rail.bold.style.fontWeight, FontWeight.w700);
+      await close(tester);
+    });
+
+    testWidgets('says by its look whose place it is at', (tester) async {
+      await open(tester);
+      await letGo(tester, await carryTo(tester, 3));
+      expect(pill(tester).look, CardLook.chosen);
+      // At a wrong place it only stands there.
+      await frames(tester, 400);
+      expect(pill(tester).look, CardLook.idle);
+      // What the page puts right is what was right.
+      await frames(tester, 1100);
+      expect(pill(tester).look, CardLook.reveal);
+      expect(pill(tester).held, isTrue);
+      await close(tester);
+
+      await open(tester);
+      await tester.tap(find.text('Weiß nicht'));
+      await tester.pump();
+      expect(pill(tester).look, CardLook.reveal);
+      await close(tester);
+    });
+  });
+
   group('carried', () {
     testWidgets('it is where the finger is, and the nearest gap opens, as wide '
-        'as the tile', (tester) async {
+        'as its pill will be there', (tester) async {
       final log = await open(tester);
       final rail = painter(tester).rail;
       expect(lefts(tester), closed(tester));
@@ -168,7 +283,7 @@ void main() {
       expect(open3[2], rest[2]);
       expect(
         open3[3] - rest[3],
-        moreOrLessEquals(rail.tile.width + rail.measure.space, epsilon: 0.1),
+        moreOrLessEquals(rail.seated.width + rail.measure.space, epsilon: 0.1),
       );
       expect(log.answers, isEmpty);
       // On to the next one: the first closes, that one opens.
@@ -194,7 +309,7 @@ void main() {
       await frames(tester, 1300);
       expect(says(tester), 'Er schläft, weil er krank ist.');
       expect(tile, findsNothing);
-      expect(sage(tester), isTrue);
+      expect(verdictOf(tester), Verdict.right);
       expect(reason(tester).shown, isTrue);
       expect(reason(tester).told, isFalse);
       expect(log.nexts, 0);
@@ -329,7 +444,7 @@ void main() {
         ms += 10;
         expect(ms, lessThanOrEqualTo(1600));
       }
-      expect(painter(tester).solid.value, 0);
+      expect(tile, findsNothing);
       // It stands where the word stands in the finished sentence.
       final rail = painter(tester).rail;
       await frames(tester, 300);
@@ -360,7 +475,7 @@ void main() {
         expect(reason(tester).told, isTrue);
         expect(reason(tester).why!.de, '„ist“ steht hier direkt nach „weil“.');
         expect(reason(tester).shown, isFalse);
-        expect(sage(tester), isFalse);
+        expect(verdictOf(tester), Verdict.missed);
         final stood = seatedAt(tester);
         // (It can be read first.)
         await frames(tester, 750);
@@ -370,7 +485,7 @@ void main() {
           await tester.pump(const Duration(milliseconds: 50));
           final at = seatedAt(tester);
           // (Set down, its letters close up to the others.)
-          if (painter(tester).solid.value < 1) continue;
+          if (painter(tester).tile != null) continue;
           expect(at.dx, greaterThanOrEqualTo(last - 0.1));
           last = at.dx;
           if (at.dy < highest) highest = at.dy;
@@ -381,9 +496,9 @@ void main() {
         await frames(tester, 1200);
         expect(reason(tester).shown, isTrue);
         expect(reason(tester).told, isTrue);
-        expect(painter(tester).solid.value, 0);
+        expect(tile, findsNothing);
         // The paper stays as it is: nothing is red, nothing shakes.
-        expect(sage(tester), isFalse);
+        expect(verdictOf(tester), Verdict.missed);
         await frames(tester, 20000);
         expect(log.nexts, 0);
         await tester.tap(_weiter);
@@ -411,7 +526,7 @@ void main() {
         await frames(tester, 500);
         expect(says(tester), startsWith('Wir sind gekommen'));
         expect(reason(tester).why, isNull);
-        expect(sage(tester), isFalse);
+        expect(verdictOf(tester), Verdict.nearly);
         await frames(tester, 2500);
         expect(says(tester), 'Wir sind mit dem Rad gekommen.');
         expect(reason(tester).shown, isTrue);
@@ -428,7 +543,7 @@ void main() {
       expect(says(tester), 'Er schläft, weil er krank ist.');
       expect(reason(tester).shown, isTrue);
       expect(reason(tester).why, isNull);
-      expect(sage(tester), isFalse);
+      expect(verdictOf(tester), Verdict.missed);
     });
 
     testWidgets('it counts once: nothing can be carried or tapped after that', (
@@ -453,7 +568,8 @@ void main() {
       final log = await open(tester);
       await letGo(tester, await carryTo(tester, 3));
       await frames(tester, 1500);
-      expect(painter(tester).up.isAnimating, isTrue);
+      expect(pill(tester).held, isTrue);
+      expect(painter(tester).tile, isNull);
       await tester.tap(_weiter);
       expect(log.nexts, 1);
       await close(tester);
@@ -492,7 +608,14 @@ void main() {
         expect(says(tester), 'Ich kann heute nichts.');
         expect(seen(), 1);
         expect(tile, findsOneWidget);
-        await frames(tester, 1300);
+        // It leaves the line as it stood there, and turns into its new form on
+        // the way to the answers.
+        expect(pill(tester).text, 'esse');
+        expect(letters(tester).fontSize, painter(tester).rail.size);
+        await frames(tester, 100);
+        expect(pill(tester).text, 'essen');
+        await frames(tester, 1200);
+        expect(letters(tester).fontSize, ExerciseMetrics.pillText.first);
         expect(painter(tester).comes.value, 1);
         expect(painter(tester).drops.value, 1);
         expect(
@@ -551,9 +674,9 @@ void main() {
     await letGo(tester, await carryTo(tester, own.at));
     await frames(tester, 1300);
     expect(find.byType(PageReason), findsNothing);
-    expect(sage(tester), isTrue);
+    expect(verdictOf(tester), Verdict.right);
     expect(says(tester), 'Heute bleibe ich im Bett.');
-    expect(painter(tester).solid.value, 0);
+    expect(tile, findsNothing);
     await frames(tester, 3000);
     expect(log.nexts, 1);
   });
@@ -611,10 +734,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 16));
       await tester.pump();
       expect(log.answers, [Recall.knew]);
-      expect(sage(tester), isTrue);
+      expect(verdictOf(tester), Verdict.right);
       expect(reason(tester).shown, isTrue);
       expect(painter(tester).sign.value, 1);
-      expect(painter(tester).solid.value, 0);
+      expect(tile, findsNothing);
       expect(says(tester), 'Er schläft, weil er krank ist.');
       await frames(tester, 7000);
       expect(log.nexts, 1);
@@ -635,7 +758,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 16));
       await tester.pump();
       expect(says(tester), 'Er schläft, weil er krank ist.');
-      expect(painter(tester).up.isAnimating, isFalse);
+      expect(tile, findsNothing);
       expect(reason(tester).shown, isTrue);
     });
   });

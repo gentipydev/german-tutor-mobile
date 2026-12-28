@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/grammar/deciding_word.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_page.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart';
+import 'package:german_tutor_mobile/widgets/exercise/verdict.dart';
 import 'package:german_tutor_mobile/widgets/grammar/deciding_word_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/stage/stage_pose.dart';
 import 'package:german_tutor_mobile/widgets/grammar/thread.dart';
@@ -96,8 +97,6 @@ double played(WidgetTester tester) =>
     (painter(tester).tells.value as double) *
     (painter(tester).answer.all as Duration).inMilliseconds;
 
-bool sage(WidgetTester tester) =>
-    tester.widget<PagePaper>(find.byType(PagePaper)).sage;
 bool told(WidgetTester tester) =>
     tester.widget<PageReason>(find.byType(PageReason)).shown;
 Finder get _weiter => find.text('Weiter').hitTestable();
@@ -135,7 +134,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 300));
         expect(_weiter, findsOneWidget);
         await frames(tester, 1000);
-        expect(sage(tester), isTrue);
+        expect(verdictOf(tester), Verdict.right);
         expect(told(tester), isTrue);
         expect(log.firsts, isEmpty);
         await frames(tester, 6000);
@@ -308,9 +307,9 @@ void main() {
       // The finished sentence with its sign, 1.6 s after the finger at most.
       expect(answer.stands, lessThanOrEqualTo(const Duration(seconds: 1)));
       expect(answer.all, lessThanOrEqualTo(const Duration(milliseconds: 1600)));
-      expect(sage(tester), isFalse);
+      expect(verdictOf(tester), isNull);
       await frames(tester, 400);
-      expect(sage(tester), isTrue);
+      expect(verdictOf(tester), Verdict.right);
       expect(told(tester), isFalse);
       await frames(tester, 400);
       expect(told(tester), isTrue);
@@ -355,7 +354,7 @@ void main() {
       await frames(tester, 900);
       expect(told(tester), isTrue);
       // The paper stays as it is: nothing is red, nothing shakes.
-      expect(sage(tester), isFalse);
+      expect(verdictOf(tester), Verdict.missed);
       await frames(tester, 20000);
       expect(log.nexts, isEmpty);
       await tester.tap(_weiter);
@@ -459,7 +458,7 @@ void main() {
       expect(log.answers, {0: true});
       expect(painter(tester).tells.value, 1);
       await atOnce(tester);
-      expect(sage(tester), isTrue);
+      expect(verdictOf(tester), Verdict.right);
       expect(told(tester), isTrue);
       await frames(tester, 6000);
       expect(log.firsts, [true]);

@@ -20,6 +20,7 @@ import '../exercise/exercise_parts.dart';
 import '../exercise/form_strip.dart';
 import '../exercise/in_hand.dart';
 import '../exercise/turning_word.dart';
+import '../exercise/verdict.dart';
 import '../exercise/with_paper.dart';
 import '../grammar/stage/answered_sentence.dart';
 import '../grammar/stage/stage_layout.dart';
@@ -487,13 +488,16 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       scaler: scaler,
       width: inner,
       sizes: _article ? ExerciseMetrics.noun : ExerciseMetrics.sentence,
+      larger: _article
+          ? const []
+          : ExerciseMetrics.larger(scaler, tall: room.tall),
       lines: _article ? 1 : ExerciseMetrics.lines,
       centred: _article,
       hangs: hangsUnder(_show),
     );
     _signed = null;
     _head = switch (widget.step) {
-      ArticleStep() when _drawing != null => room.height < 400 ? 68 : 104,
+      ArticleStep() when _drawing != null => room.free < 400 ? 68 : 104,
       HearBuildStep() => 56,
       _ => widget.head?.height(room, inner).ceilToDouble() ?? 0,
     };
@@ -512,8 +516,8 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       largest: _flow.size,
       // (The paper has the first right to the room, up to a half of it.)
       most: math.max(
-        room.height / 2,
-        room.height - paper - ExerciseMetrics.between - ExerciseMetrics.last,
+        room.free / 2,
+        room.free - paper - ExerciseMetrics.between - ExerciseMetrics.last,
       ),
     );
     _zones = PageZones.of(
@@ -550,12 +554,8 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       scaler: scaler,
       width: width,
     );
-    double forms(FormRow? row) => FormStrip.roomOf(
-      row,
-      text: text,
-      scaler: scaler,
-      width: width + 2 * ExerciseMetrics.inset,
-    );
+    double forms(FormRow? row) =>
+        FormStrip.roomOf(row, text: text, scaler: scaler, width: width);
     if (!_build) {
       return [
         forms(_formsOf(null)) + tall(null),
@@ -1429,6 +1429,11 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       carrying: _held != null,
       onStay: stay,
       paper: _paper,
+      verdict: !_judged
+          ? null
+          : _outcome == _Outcome.right
+          ? Verdict.right
+          : Verdict.missed,
       forms: switch (_forms) {
         final row? => FormStrip(
           row,

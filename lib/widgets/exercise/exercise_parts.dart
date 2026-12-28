@@ -17,21 +17,83 @@ import '../topics/step_swipe.dart';
 import 'exercise_flow.dart';
 import 'exercise_metrics.dart';
 import 'in_hand.dart';
+import 'verdict.dart';
 
-/// The paper of an exercise, as wide as the page. [sage]: what stands on it is
-/// right; [ring]: the light that leaves it once for the learner's own answer.
+/// What an exercise's page tells the paper on it ([PagePaper]): how far its
+/// sheet goes past what stands on it, and how the exercise went.
+///
+/// The sentence, the verdict and the reason stand on one sheet (2026-12-28). The
+/// view puts the sentence there, the page what comes to stand under it: so the
+/// sheet reaches on under those, and its lower edge goes down as they come
+/// ([said]), while the sentence stays where it is.
+class PageSheet extends InheritedWidget {
+  const PageSheet({
+    super.key,
+    required this.above,
+    required this.least,
+    required this.said,
+    required this.verdict,
+    required super.child,
+  });
+
+  /// So much of the sheet is over the sentence's own paper; and it reaches at
+  /// least so far down from the top of that.
+  final double above, least;
+
+  /// How far it reaches under it for what is said there, by now.
+  final ValueListenable<double> said;
+  final Verdict? verdict;
+
+  static PageSheet? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PageSheet>();
+
+  @override
+  bool updateShouldNotify(PageSheet old) =>
+      old.above != above ||
+      old.least != least ||
+      old.said != said ||
+      old.verdict != verdict;
+}
+
+/// In the middle of the sheet, wherever the paper on it stands: a question, or
+/// how it all went. [least]: how tall it is in any case.
+class OnSheet extends StatelessWidget {
+  const OnSheet({super.key, this.least = 0, required this.child});
+
+  final double least;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final sheet = PageSheet.maybeOf(context), above = sheet?.above ?? 0;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned(
+          left: ExerciseMetrics.inset,
+          right: ExerciseMetrics.inset,
+          top: -above,
+          height: math.max(least, above + (sheet?.least ?? 0)),
+          child: child,
+        ),
+      ],
+    );
+  }
+}
+
+/// The paper of an exercise, as wide as the page, on the page's sheet
+/// ([PageSheet]). [ring]: the light that leaves it once for the learner's own
+/// answer.
 class PagePaper extends StatelessWidget {
   const PagePaper({
     super.key,
     required this.child,
-    this.sage = false,
     this.ring,
     this.height,
     this.resize = Duration.zero,
   });
 
   final Widget child;
-  final bool sage;
   final Animation<double>? ring;
 
   /// Null: as tall as what stands on it. Else what stands on it begins at its
@@ -43,44 +105,101 @@ class PagePaper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = context.colors, right = context.tutorColors.success;
-    final paper = SpeechBubble.fillFor(scheme);
-    return LightRing(
-      progress: ring ?? kAlwaysDismissedAnimation,
-      color: right,
-      radius: radius,
-      child: AnimatedContainer(
-        duration: context.motion(AppMotion.standard),
-        decoration: BoxDecoration(
-          color: sage
-              ? Color.alphaBlend(right.withValues(alpha: 0.10), paper)
-              : paper,
-          borderRadius: BorderRadius.circular(radius),
-          boxShadow: SpeechBubble.shadowsFor(scheme),
+    final scheme = context.colors, tutor = context.tutorColors;
+    final sheet = PageSheet.maybeOf(context);
+    final look = sheetLook(sheet?.verdict, scheme: scheme, tutor: tutor);
+    return TweenAnimationBuilder<SheetLook>(
+      tween: _LookTween(end: look),
+      duration: context.motion(AppMotion.standard),
+      builder: (context, look, child) => CustomPaint(
+        painter: _PageSheetPainter(
+          look: look,
+          shadows: SpeechBubble.shadowsFor(scheme),
+          ring: ring,
+          light: tutor.success,
+          above: sheet?.above ?? 0,
+          least: sheet?.least ?? 0,
+          said: sheet?.said,
         ),
-        foregroundDecoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(radius),
-          border: Border.all(
-            color: right.withValues(alpha: sage ? 0.8 : 0),
-            width: Hairline.state,
-          ),
-        ),
-        child: height == null
-            ? child
-            : AnimatedContainer(
-                duration: context.motion(resize),
-                curve: AppMotion.settle,
-                height: height,
-                child: OverflowBox(
-                  minHeight: 0,
-                  maxHeight: double.infinity,
-                  alignment: Alignment.topCenter,
-                  child: child,
-                ),
-              ),
+        child: child,
       ),
+      child: height == null
+          ? child
+          : AnimatedContainer(
+              duration: context.motion(resize),
+              curve: AppMotion.settle,
+              height: height,
+              child: OverflowBox(
+                minHeight: 0,
+                maxHeight: double.infinity,
+                alignment: Alignment.topCenter,
+                child: child,
+              ),
+            ),
     );
   }
+}
+
+class _LookTween extends Tween<SheetLook> {
+  _LookTween({super.end});
+
+  @override
+  SheetLook lerp(double t) => (
+    fill: Color.lerp(begin!.fill, end!.fill, t)!,
+    edge: Color.lerp(begin!.edge, end!.edge, t)!,
+  );
+}
+
+/// The sheet under a paper: past its upper and lower edge, as far as the page
+/// says.
+class _PageSheetPainter extends CustomPainter {
+  _PageSheetPainter({
+    required this.look,
+    required this.shadows,
+    required this.ring,
+    required this.light,
+    required this.above,
+    required this.least,
+    required this.said,
+  }) : super(repaint: Listenable.merge([ring, said]));
+
+  final SheetLook look;
+  final List<BoxShadow> shadows;
+  final Animation<double>? ring;
+  final Color light;
+  final double above, least;
+  final ValueListenable<double>? said;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final shape = RRect.fromLTRBR(
+      0,
+      -above,
+      size.width,
+      math.max(least, size.height + math.max(0, said?.value ?? 0)),
+      const Radius.circular(PagePaper.radius),
+    );
+    if (ring case final ring?) {
+      LightRing.paint(canvas, shape, ring.value, color: light);
+    }
+    for (final shadow in shadows) {
+      canvas.drawRRect(
+        shape.shift(shadow.offset).inflate(shadow.spreadRadius),
+        shadow.toPaint(),
+      );
+    }
+    canvas.drawRRect(shape, Paint()..color = look.fill);
+    paintEdge(canvas, shape, color: look.edge, width: Hairline.state);
+  }
+
+  @override
+  bool shouldRepaint(_PageSheetPainter old) =>
+      old.look != look ||
+      old.ring != ring ||
+      old.above != above ||
+      old.least != least ||
+      old.said != said ||
+      !listEquals(old.shadows, shadows);
 }
 
 /// What a sentence means, on its paper under it, for A0 and A1.
@@ -372,6 +491,47 @@ class EmptyPlace extends StatelessWidget {
   }
 }
 
+/// What an answered page says last: the rule, above all. Once it is [shown] the
+/// page brings all of it into sight, if it isn't ([SaidNow]).
+class SaidLast extends StatefulWidget {
+  const SaidLast({super.key, required this.shown, required this.child});
+
+  final bool shown;
+  final Widget child;
+
+  @override
+  State<SaidLast> createState() => _SaidLastState();
+}
+
+/// [what] is said now.
+class SaidNow extends Notification {
+  const SaidNow(this.what);
+
+  final RenderObject what;
+}
+
+class _SaidLastState extends State<SaidLast> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.shown) _tell();
+  }
+
+  @override
+  void didUpdateWidget(SaidLast old) {
+    super.didUpdateWidget(old);
+    if (widget.shown && !old.shown) _tell();
+  }
+
+  /// (Once the page is laid out with it.)
+  void _tell() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted) SaidNow(context.findRenderObject()!).dispatch(context);
+  });
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 /// What stands under an answered exercise, on the sentence's left edge: after
 /// a wrong answer why it is wrong ([why]), then why the right one is right
 /// ([show], in the accent as the sign over it), and at B1 and above the longer
@@ -457,12 +617,23 @@ class PageReason extends StatelessWidget {
         ),
       ),
     );
-    final parts = [
-      if (why case final why?)
-        part(told ?? shown, [
-          GermanText(why.de, style: reason),
-          if (help && why.en.isNotEmpty) HelpLine(why.en),
-        ]),
+    Widget column(List<Widget> parts) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final (i, part) in parts.indexed) ...[
+          if (i > 0) const SizedBox(height: Space.sm),
+          part,
+        ],
+      ],
+    );
+    final first = switch (why) {
+      final why? => part(told ?? shown, [
+        GermanText(why.de, style: reason),
+        if (help && why.en.isNotEmpty) HelpLine(why.en),
+      ]),
+      null => null,
+    };
+    final then = [
       if (_ruleOf(show, decides) case (final de, final en))
         part(shown, [
           GermanText(
@@ -475,15 +646,11 @@ class PageReason extends StatelessWidget {
         ]),
       if (note case final note?) part(shown, [GermanText(note, style: reason)]),
     ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final (i, part) in parts.indexed) ...[
-          if (i > 0) const SizedBox(height: Space.sm),
-          part,
-        ],
-      ],
-    );
+    return column([
+      if (first != null)
+        then.isEmpty ? SaidLast(shown: told ?? shown, child: first) : first,
+      if (then.isNotEmpty) SaidLast(shown: shown, child: column(then)),
+    ]);
   }
 }
 

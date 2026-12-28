@@ -13,6 +13,7 @@ import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
 import '../exercise/in_hand.dart';
 import '../exercise/set_sentence.dart';
+import '../exercise/verdict.dart';
 import '../spoken_language.dart';
 import '../topics/step_cues.dart';
 import '../topics/topic_parts.dart';
@@ -88,7 +89,7 @@ class _DecidingWordViewState extends State<DecidingWordView>
   int? _on, _was;
 
   _Answer? _answer;
-  bool _begun = false, _sage = false, _told = false;
+  bool _begun = false, _judged = false, _told = false;
 
   // The layout, made for one size and text scale.
   (PageRoom, TextScaler)? _laidFor;
@@ -209,12 +210,10 @@ class _DecidingWordViewState extends State<DecidingWordView>
     }
     _tells.duration = answer.all;
     _run(_tells);
-    if (right) {
-      after(context.motion(answer.begins), () {
-        setState(() => _sage = true);
-        if (!context.reduceMotion) unawaited(_ring.forward(from: 0));
-      });
-    }
+    after(context.motion(answer.begins), () {
+      setState(() => _judged = true);
+      if (right && !context.reduceMotion) unawaited(_ring.forward(from: 0));
+    });
     final stands = context.motion(answer.stands);
     after(stands, () => setState(() => _told = true));
     if (!right) return;
@@ -263,13 +262,14 @@ class _DecidingWordViewState extends State<DecidingWordView>
       scaler: scaler,
       width: inner,
       sizes: sizes,
+      larger: ExerciseMetrics.larger(scaler, tall: room.tall),
       tall: tall,
-      most: room.height,
+      most: room.free,
     );
     var set = setIn(ExerciseMetrics.sentence).single;
     // (With large text on a small phone it is rather smaller than out of sight.)
     if (ExerciseMetrics.belowLeast(scaler) case final small
-        when room.last && small.isNotEmpty && paperOf(set) > room.height) {
+        when room.last && small.isNotEmpty && paperOf(set) > room.free) {
       set = setIn(small, (set) => paperOf(set.single)).single;
     }
     final paper = paperOf(set);
@@ -305,6 +305,11 @@ class _DecidingWordViewState extends State<DecidingWordView>
       carrying: _held,
       onStay: stay,
       paper: _paper,
+      verdict: !_judged
+          ? null
+          : _answer!.right
+          ? Verdict.right
+          : Verdict.missed,
       reason: PageReason.says(ask.show, null)
           ? PageReason(shown: _told, help: widget.help, show: ask.show)
           : null,
@@ -318,7 +323,6 @@ class _DecidingWordViewState extends State<DecidingWordView>
 
   Widget _paper(BuildContext context, PageZones zones) => PagePaper(
     height: zones.paper.height,
-    sage: _sage,
     ring: _ring,
     child: SizedBox(
       height: zones.paper.height,

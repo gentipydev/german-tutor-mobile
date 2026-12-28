@@ -269,8 +269,8 @@ class PlacedSign {
     (final n, final shown, final ranges) => [
       for (final r in ranges)
         (
-          left: measure.before(frame[id]!.text, r.from),
-          right: measure.before(frame[id]!.text, r.to),
+          left: (frame[id]!.own ?? measure).before(frame[id]!.text, r.from),
+          right: (frame[id]!.own ?? measure).before(frame[id]!.text, r.to),
           strength: show!.strengthOf(n),
           article: shown.article,
         ),

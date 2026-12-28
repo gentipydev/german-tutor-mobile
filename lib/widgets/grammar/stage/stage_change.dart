@@ -398,7 +398,7 @@ class StageChange {
       letters: [
         for (var j = 0; j < b.text.length; j++)
           (
-            at: Offset(measure.before(b.text, j), 0),
+            at: Offset((b.own ?? measure).before(b.text, j), 0),
             seen: come,
             lit: _now.lights(b.id, j) ? lit : 0.0,
           ),
@@ -565,6 +565,7 @@ class StageChange {
   /// keep their distance and look the same are painted as one.
   Iterable<PosedLetters> _runsOf(_Seen seen, Offset at) sync* {
     final text = seen.word.text, letters = seen.letters;
+    final measure = seen.word.own ?? this.measure;
     var start = 0;
     while (start < text.length) {
       final first = letters[start];

@@ -15,7 +15,6 @@ import '../topics/step_cues.dart';
 import '../topics/topic_parts.dart';
 import 'deck_view.dart';
 import 'sort_base.dart';
-import 'stage/rule_scene_view.dart';
 import 'stage/stage_layout.dart';
 
 /// Sortieren (2026-12-21): words into two or three columns. Two are asked as a
@@ -117,30 +116,20 @@ class _Sheet extends SortSheet {
     // On the paper: all of them as large as each other, on their tiles.
     final inner = width - 2 * ExerciseMetrics.inset;
     final most = inner - 2 * (_tile.width - _over);
-    for (final size in [...ExerciseMetrics.sentence, 18.0, 16.0, 14.0, 12.0]) {
-      if (size > largest) continue;
-      big = StageMeasure(
-        // (Set like the words in the columns, it only gets smaller there.)
-        style: RuleSceneView.styleOf(text)
-            .copyWith(fontSize: size, height: small.style.height),
-        scaler: scaler,
-      );
-      for (final word in words) {
-        onPaper[word] = StageLayout.of(
-          word.frames.take(1).toList(),
-          measure: big,
-          maxWidth: most,
-          below: 0,
-        );
-      }
-      if (onPaper.values.any((l) => l.size.width > most + 0.5)) continue;
-      if (size <= ExerciseMetrics.sentence.last) break;
-      if (onPaper.values.every(
-        (l) => l.frames.first.words.last.line < ExerciseMetrics.lines,
-      )) {
-        break;
-      }
-    }
+    // (A word alone on its paper is as large as a noun is on its own.)
+    final (:measure, words: set) = setAll(
+      const [
+        ...ExerciseMetrics.sentence,
+        18.0,
+        16.0,
+        14.0,
+        12.0,
+      ].where((size) => size <= largest),
+      width: most,
+      larger: const [36, 32, 29],
+    );
+    big = measure;
+    onPaper = set;
     final letters = onPaper.values.map((l) => l.size.height).reduce(math.max);
     final meaning = !help
         ? 0.0
@@ -196,11 +185,13 @@ class _Sheet extends SortSheet {
 
   @override
   late StageMeasure big;
-  final onPaper = <SortWord, StageLayout>{};
+  late final Map<SortWord, StageLayout> onPaper;
 
   /// The room for a word's English under it.
   late final double under;
   late final double _paperHeight;
+  @override
+  double get heightOfEnd => _paperHeight;
   @override
   late final PageZones zones;
   Rect get paper => zones.paper;

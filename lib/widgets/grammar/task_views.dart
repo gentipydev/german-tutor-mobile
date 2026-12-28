@@ -20,6 +20,7 @@ import '../exercise/form_strip.dart';
 import '../exercise/in_hand.dart';
 import '../exercise/set_sentence.dart';
 import '../exercise/turning_word.dart';
+import '../exercise/verdict.dart';
 import '../notebook/notebook_parts.dart';
 import '../placement/answer_card.dart';
 import '../spoken_language.dart';
@@ -396,7 +397,7 @@ class _WriteTaskViewState extends State<WriteTaskView>
     // (Answered, it stays as it is while the keyboard goes.)
     if (_result == null || _answeredFor != (width, scaler)) {
       final most =
-          room.height - spare - (room.last ? 0 : ExerciseMetrics.overKeys);
+          room.free - spare - (room.last ? 0 : ExerciseMetrics.overKeys);
       _answeredFor = (width, scaler);
       if (_sheets.length > 24) _sheets.clear();
       _sheet = _sheets[(width, scaler, (most / 4).floor(), room.last)] ??=
@@ -409,6 +410,7 @@ class _WriteTaskViewState extends State<WriteTaskView>
             writes: true,
             most: most,
             last: room.last,
+            larger: ExerciseMetrics.larger(scaler, tall: room.tall),
           );
     }
     final open = _result == null;
@@ -417,36 +419,38 @@ class _WriteTaskViewState extends State<WriteTaskView>
     final ends = AppMotion.settle.transform(_ends.value);
     final look = _look, answered = _mending?.tall ?? _sheet.answered;
     // (What was struck, or the word that was meant, is a line or two.)
-    final says =
-        (_mine != null && _onPaper ? 0 : 2 * ExerciseMetrics.touch) +
-        FormStrip.roomOf(
-          _forms,
-          text: text,
-          scaler: scaler,
-          width: room.width - 2 * ExerciseMetrics.side,
-        );
+    final says = open
+        ? 0.0
+        : (_mine != null && _onPaper ? 0 : 2 * ExerciseMetrics.touch) +
+              FormStrip.roomOf(
+                _forms,
+                text: text,
+                scaler: scaler,
+                width: width,
+              ) +
+              PageReason.heightOf(
+                show: _task.show,
+                why: _why,
+                help: widget.help,
+                text: text,
+                scaler: scaler,
+                width: width,
+              );
     return PageZones.of(
       room,
       whole: open,
       spare: spare,
       over: (_mending?.over ?? 0) * ends,
       paper: _sheet.open + (answered - _sheet.open) * ends,
+      verdict: room.verdict * ends,
       reason: open
           ? look == null
                 ? 0
                 : AppMotion.settle.transform(_looks.value) *
                       (tall(look.de, ExerciseMetrics.reasonStyle(text)) +
                           (widget.help ? tall(look.en, text.bodySmall) : 0))
-          : ends *
-                (says +
-                    PageReason.heightOf(
-                      show: _task.show,
-                      why: _why,
-                      help: widget.help,
-                      text: text,
-                      scaler: scaler,
-                      width: width,
-                    )),
+          : ends * says,
+      ends: open ? null : answered + PageZones.said(room.verdict, says),
       keyboard: (up / 240).clamp(0.0, 1.0),
     );
   }
@@ -490,8 +494,6 @@ class _WriteTaskViewState extends State<WriteTaskView>
               mending: _mending,
               becomes: _becomes,
               stands: _stands,
-              // (Of two orders that may both be right none is.)
-              sage: _right || _stands && _result == Recall.notYet,
             ),
           ),
           forms: switch (_forms) {
@@ -502,6 +504,15 @@ class _WriteTaskViewState extends State<WriteTaskView>
             ),
             null => null,
           },
+          // (Of two orders that may both be right neither is judged.)
+          verdict: open || _unclear != null
+              ? null
+              : _right
+              ? Verdict.right
+              : Verdict.missed,
+          verdicts: open || _unclear != null
+              ? const []
+              : const [Verdict.missed],
           reason: open ? _looking(context) : _written(context),
           foot: open
               ? RiseIn(progress: _in, index: 1, count: 2, child: _foot())
@@ -836,6 +847,7 @@ class _SayTaskViewState extends State<SayTaskView>
       scaler: scaler,
       width: inner,
       seed: widget.seed,
+      larger: ExerciseMetrics.larger(scaler, tall: room.tall),
     );
     _rows = PillRows.of(
       [for (final (_, de, _) in SayTaskView.answers) de],
@@ -845,7 +857,7 @@ class _SayTaskViewState extends State<SayTaskView>
       text: text,
       scaler: scaler,
       width: width,
-      most: math.max(room.height / 3, room.height - _sheet.open - 28),
+      most: math.max(room.free / 3, room.free - _sheet.open - 28),
     );
     return _zones = PageZones.of(
       room,
@@ -873,6 +885,7 @@ class _SayTaskViewState extends State<SayTaskView>
       taskEn: en,
       help: widget.help,
       answered: _shown,
+      verdicts: const [],
       zones: _lay,
       scroll: _scroll,
       paper: (context, zones) => RiseIn(
@@ -885,6 +898,7 @@ class _SayTaskViewState extends State<SayTaskView>
           height: zones.paper.height,
           done: _shown,
           sign: _sign,
+          judged: false,
         ),
       ),
       reason: PageReason.says(task.show, null)
@@ -943,6 +957,7 @@ class TaskSheet {
     bool writes = false,
     double most = double.infinity,
     bool last = false,
+    List<double> larger = const [],
   }) {
     TaskSheet at(double size, {bool tight = false}) => TaskSheet._(
       task,
@@ -959,7 +974,15 @@ class TaskSheet {
       final sheet = at(size);
       if (!sheet._fits || sheet.open > most) continue;
       if (size == sizes.last || sheet._lines <= ExerciseMetrics.lines) {
-        return sheet;
+        return size < sizes.first
+            ? sheet
+            : ExerciseMetrics.grown(
+                sheet,
+                larger,
+                at: at,
+                lines: (sheet) =>
+                    sheet._fits && sheet.open <= most ? sheet._lines : null,
+              );
       }
     }
     // Over a keyboard: without the room its finished sentence will need; and
@@ -1192,13 +1215,13 @@ class TaskPaper extends StatelessWidget {
     required this.sign,
     this.right,
     this.known = false,
+    this.judged = true,
     this.place,
     this.waits = false,
     this.mine,
     this.mending,
     this.becomes = kAlwaysDismissedAnimation,
     this.stands = true,
-    this.sage = false,
   });
 
   final RuleTask task;
@@ -1210,6 +1233,9 @@ class TaskPaper extends StatelessWidget {
   /// The learner wrote it right: light leaves the paper as this runs.
   final Animation<double>? right;
   final bool known;
+
+  /// The page says how it went; else the learner will (said aloud).
+  final bool judged;
   final Widget? place;
 
   /// Done, but what is right is still to come: the sentence stands as it was
@@ -1223,9 +1249,8 @@ class TaskPaper extends StatelessWidget {
   final MendingSheet? mending;
   final Animation<double> becomes;
 
-  /// What is right stands there by now; [sage]: and is shown to be right, a
-  /// whole sentence by its paper.
-  final bool stands, sage;
+  /// What is right stands there by now.
+  final bool stands;
 
   @override
   Widget build(BuildContext context) {
@@ -1236,7 +1261,6 @@ class TaskPaper extends StatelessWidget {
     final whole = sheet.whole != null;
     return PagePaper(
       height: height,
-      sage: right != null || sage && whole,
       ring: right,
       child: Padding(
         padding: EdgeInsets.symmetric(
@@ -1336,7 +1360,9 @@ class TaskPaper extends StatelessWidget {
       pill: AnswerPill(
         text: word,
         style: sheet.bold,
-        look: known
+        look: !judged
+            ? CardLook.idle
+            : known
             ? CardLook.right
             : stands
             ? CardLook.reveal

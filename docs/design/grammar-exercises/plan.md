@@ -1,0 +1,150 @@
+# Grammar exercises: the plan
+
+What is wrong, what it becomes, and in which order. The rules (section 3 of the
+brief) are quoted as R1 to R12. Reasons and rejected ways are in `DECISIONS.md`.
+
+## 1. The findings, checked at `bf59261`
+
+| | Finding | Checked | Evidence |
+|---|---|---|---|
+| F0 | The phone's voice reads in grammar | **yes**, fixed | `97635ef`; `test/exercise/no_phone_voice_test.dart` |
+| F1 | A miss ends up looking like a right answer | **yes** | `exerciseLook`: `right` and `reveal` were one colour. In the "before" pictures `hear_build`, `parts`, `place`, `change` and `say` are the same to the pixel but for the answer; `gap`, `article`, `build`, `choice`, `parts_two`, `place_word` differ only by a reason. A sort with misses ended with a green check, endings marked a miss in the accent, the round's end with the accent's edge |
+| F2 | The verdict is never put into words | **yes** | No view had a label or a live region that says right or wrong; only the finished sentence and the reason |
+| F3 | The rule is cut off at large text | **yes, and wider than said** | At 1.6 on 390×844 the foot cut `build`, `choice`, `place_word`. On 320×568 no rule at all was in sight in `gap`, `build`, `choice`, `change`, `place`, `place_word`, `rail`, `parts_two`; `write` and `article` cut the row of forms |
+| F4 | The page feels empty | **yes** | Measured at 390×844: the paper took 11 to 24 % of the page (now 40 to 49 %). In `gap` a bare band of 109 pt stood over it and one of 232 pt under it; the sentence was 26 pt at most |
+| F5 | New gestures aren't discoverable | **yes** | Only `CaseBoard` shows itself. Warum?, Satzbahn, Wortbau, the deck and endings have no hint; the deck's only sign is the edge of the next card |
+| F6 | The same control looks different | **yes** | `RailInk` draws the loose word in the sentence's regular weight, `LooseWordView.home` puts it 76 pt under the paper; `AnswerPill` is bold and stands over the foot |
+| F7 | Choice shows an empty box | **yes, worst at A2** | No choice in the 42 cards has a `sentence` (A0 8, A1 44, A2 30 exercises). With English the box held one small line; at A2 it was only empty |
+| F8 | Timing is scattered | **yes** | 83 literal durations in the exercise views and their parts, 26 of them in the shared timing classes (`ExerciseTiming`, `StageTiming`, `PressTiming`): 57 outside. Audit table: slice 7 |
+| F9 | Smoothness isn't measured | **yes** | `integration_test/` has one file, the data layer |
+| F10 | Page turn and round's end | **yes** | The turn: the paper folds, but the reason under it fades by itself, so one page leaves in two ways. The end: "Kommt bald wieder" on each missed card, and once more at the foot, in the accent that marks rules |
+
+**Found on the way, in scope:**
+
+- *G1.* The letter keys ä ö ü ß are 40 pt wide (R6: 48).
+- *G2.* What the learner says aloud was shown in sage before anyone had judged it.
+- *G3.* A picked choice became the paper with a jump in its English line.
+
+## 2. F1 with F2, and F4: two and more versions, one choice
+
+**F1, how a miss looks.** Built and compared on `gap`, `build`, `change`, `sort`,
+`endings` and `place_word`, right and wrong, in light, dark and greyscale:
+
+| | Version | Judged |
+|---|---|---|
+| A | Amber word on an amber sheet | Looks like dirt on the cream page; in dark mode it is louder than a success |
+| B | Neutral grey word, white sheet | Calm, but in colour the eye doesn't find what was put right |
+| **C** | **Amber word on the white sheet; right: sage word on a sage sheet** | **Chosen.** Right and missed differ four times: sheet, sign, edge, word. Three of them need no colour |
+
+The greyscale test rests on shape: a check on a full round against an open loop
+with an arrow ("it comes back"), and a whole edge against a broken one.
+
+**F2, a visible verdict?** Yes: one line under the sentence, "Richtig" or "Noch
+nicht", with its sign. It costs one line, it is the same on every page, and it is
+what a screen reader says as well. No count, no praise, no reproach (R1).
+
+**F4, the composition.** Built and compared on all 17 kinds:
+
+| | Version | Judged |
+|---|---|---|
+| V1 | Same zones, larger type | The bands stay |
+| V2 | The paper fills the page | The sentence floats; answers and paper become one block |
+| V3 | The paper grows when it is answered | The sentence moves as the answer lands (R5) |
+| **V4** | **A sheet from the task down, the sentence in its middle** | **Chosen**, with the sentence a third of the way down. At 29 % it stood too near the task |
+
+The sheet begins 16 pt under the task and ends as far under the sentence as over
+it. What is said later (verdict, forms, reason, rule) comes onto the same sheet,
+whose lower edge goes down for it, so the sentence never moves. On a tall phone
+the sentence is up to 32 pt where it needs no more lines for that. Answers keep
+their place over the foot.
+
+**F7** follows from it: with English the meaning is the question, 20 pt, in the
+middle of the sheet. Without it there is no sheet; the three sentences are the
+page, and the picked one opens into the sheet.
+
+**F3** follows, too: what is said has its room measured beforehand. If it needs
+the task's room the task leaves as a whole; if that isn't enough the finished
+sentence is seen with its sign for 1.1 s, then the window goes on to the rule and
+the page no longer turns by itself. What is hidden fades at the edge (`EdgeFade`).
+
+**F6** is one control for one thing: the loose word is an `AnswerPill` from the
+tray until it is a word of the sentence. It is bold (the code's rule for what the
+learner puts in), stands where all answers stand, and takes the same looks:
+offered, chosen as it docks, neutral at a wrong place, amber with a broken edge
+while the page carries it to its own, sage where it was right. Then it dissolves
+into the sentence, where it stays bold.
+
+## 3. What each state looks like
+
+| State | Fill | Edge | Shape or sign | Words | Haptic | Screen reader |
+|---|---|---|---|---|---|---|
+| **Open** | paper | accent .8, .75 pt, whole | a bold pill or card; an empty place is a pale round slot | the task | – | button, "dem" |
+| **Picked up** | paper, 4 % larger, shadow | accent | it follows the finger, the place it would go to opens | – | selection click, at each new place again | not needed: a double tap does the same |
+| **Chosen** | accent 12 % (dark 18 %) | accent | it stands in its place | "Prüfen" at the foot, where there is something to check | light impact as it docks | "dem", selected |
+| **Checking** | as chosen | as chosen | nothing else moves, 360 ms | – | – | – |
+| **Right** | word sage 16 %, sheet sage 10 % | sage, whole, on both | check on a full round, drawn once; one ring of light | "Richtig" | success | "Richtig, Right" |
+| **Nearly** (typed, or a place people use, too) | sheet white | – | open loop | "Fast" | – | "Fast, Nearly" |
+| **Missed** | sheet white; the wrong word as it was chosen | – | open loop with an arrow | "Noch nicht", some of several: "Noch nicht alle" | – | "Noch nicht, Not yet" |
+| **Corrected** | word amber 10 % (dark 18 %) | amber, 1.25 pt, **broken** | what was wrong turns into it, or stands under it, struck through | why, then the rule | – | the finished sentence, why, the rule |
+| **"Weiß nicht"** | as corrected | as corrected | open loop with an arrow | "Noch nicht", the rule | – | "Noch nicht, Not yet", the sentence, the rule |
+
+- The accent marks rules and what can be touched, never a verdict.
+- der, die and das keep their own colours in every state (R7). There the sheet,
+  the sign and the broken edge say how it went.
+- "Laut sagen" is judged by the learner: what is shown is neutral until then.
+
+## 4. What moves
+
+One curve, `AppMotion.settle`, unless it says otherwise. *Less motion* is what
+happens with the phone's setting on.
+
+| Moment | What moves | From → to | Takes | Haptic | Less motion | It teaches |
+|---|---|---|---|---|---|---|
+| An answer lands | the word | the foot → its gap | 610 ms | dock | at once | which gap it fills |
+| It is judged | sheet and word take their look | paper → sage or amber, edge whole or broken | 300 ms | success, if right | at once | right, or not yet |
+| The verdict comes | its sign draws itself, the word is there first | nothing → check or loop | 420 ms | – | at once | how it went |
+| Something is said under the sentence | the sheet's lower edge | where it was → under the last line | 610 ms | – | at once | that this belongs to the sentence |
+| The rule doesn't fit | the window; the task leaves as a whole | where it was → the rule's last line | 610 ms | – | at once | there is more above |
+| A choice is picked | its card opens into the sheet, the others leave | its place → the sheet | 610 ms, others 300 | success, if right | at once | this sentence is what it is about |
+| A gesture shows itself once (F5) | the tile, ring or card, as if a hand took it | its place → towards where it goes → back | up to 1.6 s | – | the places light up, nothing travels | what can be done here |
+| The loose word docks (F6) | the pill, its letters growing to the sentence's size | the foot → its place on the line | 360 ms on the spring | dock | at once | where it goes |
+| It is right (F6) | the pill turns sage, then dissolves; the word stays, bold | pill → word | 120 + 300 ms, sign 200 later | success | at once | it is a word of the sentence now |
+| It is wrong (F6) | the page lifts it, carries it over the line, sets it down | the wrong place → its own | read 900, then 950 ms | – | at once, in its place | which way it has to go |
+| It is knocked loose (F6) | the plain word turns bold and goes down; its letters change if its form does | its place → the foot | 150 + 360 ms | – | at once | "esse" is "essen" where it is alone |
+| Going on (F10) | the whole sheet folds into its dot; the next page follows it up | page → dot, foot → page | 600 ms | – | at once | that sentence is done, one more |
+| The round ends (F10) | the dots open into the sentences | dots → list | 460 ms, 70 ms apart | – | at once | these are the sentences of the round |
+
+From the tap to the finished sentence: 610 ms where it was right, at most 1.6 s
+where something is put right (R3).
+
+## 5. The slices, in order
+
+F1 to F4 and F7 share one sheet, so they are built in one go: else every picture
+would change twice. They are committed in the order in which they rest on each
+other.
+
+| | Slice | Files | Tests and pictures |
+|---|---|---|---|
+| 1 | **F4, F7, F1, F2, F3**: the sheet, the verdict on it, the rule in sight | `exercise_page`, `exercise_parts`, `exercise_metrics`, `verdict` (new), `answer_pill`, `edge_fade`, `with_paper`, then the views | `exercise_page_test`, new `verdict_test` (words, signs, contrast, labels of all kinds) and `rule_in_sight_test`; all pictures in `test/exercise`, the answered ones in `test/grammar`, `test/review`, `test/topics`, `test/pieces`, `test/course` |
+| 2 | **F6**: the loose word is a bold tile where the answers are | `loose_word_view`, `word_rail`, `rail_painter` | `loose_word_view_test`, `rail_*` pictures |
+| 3 | **F5**: each new gesture shows itself once | new `shows_itself`, `deciding_word_view`, `loose_word_view`, `word_parts_view`, `deck_view`, `endings_view`, a set on the phone | new `shows_itself_test` |
+| 4 | **F10a**: the page turn | `page_turn`, `exercise_page` | `round_swipe_test`, `round_turn_light.png` |
+| 5 | **F10b**: the round's end | `round_end`, `grammar_card_view`, the review's end if it shares it | `round_test`, `round_end_*.png` |
+| 6 | **G1**: letter keys of 48 pt | `task_views` | `task_views_test`, `write_*` pictures |
+| 7 | **F8**: the audit, and one name for what means the same | `exercise_metrics`, views | an audit table here; no picture changes |
+| 8 | **F9**: frame timings | new `integration_test/exercise_frames_test.dart` with its driver | a run on the simulator (it proves the test, not the smoothness) |
+
+After each: analyzer, the five test folders, the lab with Marionette, two
+recordings with their three weakest points, `PROGRESS.md`, a commit.
+
+## 6. Against the brief
+
+- **R1** no red, no count, no haptic for a miss: the table above. **R3** one curve,
+  no bounce, 1.6 s. **R4** a column for it. **R5** the sentence keeps its place.
+  **R6** contrast is held by tests for every new colour. **R9** marks, stages and
+  judging aren't touched: `Verdict` only reads `Recall`. **R11** nothing new.
+- **R12**: the tests that said "a mended sentence turns sage" and "a sort ends with
+  a check" held the look F1 is about. They now hold the verdict itself, which is
+  more exact; each is listed in `DECISIONS.md`.
+- **Done means**: the blind test rests on section 3, the rule at 1.6 on F3, the
+  hints on slice 3, the recordings on section 4.

@@ -32,3 +32,74 @@ Each one in two or three lines: what, why, and what was rejected.
   themselves to the frame as on a phone without a voice, and the source can't
   reach `UnitSound.say`. The delivery tests also expect silence now, for every rule
   at every stage.
+
+## Slice 1: one sheet, a verdict on it, the rule in sight (F4, F7, F1, F2, F3)
+
+- **A miss is amber on a white sheet, with an open loop and a broken edge; a right
+  answer sage on a sage sheet, with a check and a whole edge** (`verdict.dart`,
+  `CardLook.reveal`). Right and missed differ in four things, three of which need no
+  colour. Rejected: an amber sheet (looks like dirt on the cream page, louder than a
+  success in dark mode); a grey word (the eye doesn't find what was put right).
+- **One visible line says how it went:** "Richtig", "Fast", "Noch nicht", "Noch
+  nicht alle", with its English at A0 and A1. A screen reader says the same words.
+  "Weiß nicht" gets "Noch nicht", too: it comes back like any other miss. Never a
+  count.
+- **The sheet begins under the task, and the sentence has its middle there, a third
+  of the way down** (`PageZones`). Rejected: only larger type (the blank bands stay),
+  a paper as tall as the page (the sentence floats), a paper that grows as the answer
+  lands (the sentence would move, R5).
+- **What the learner touches on the paper itself (Warum?) stands at 40 %, not at a
+  third:** nearer to the thumb, and the middle of its sheet, which ends at 80 %. The
+  loose word's sentence stood there, too; its pill is at the foot now, so it has a
+  third like every other.
+- **What is said under the sentence has its room measured beforehand.** If it needs
+  the task's room, the task leaves as a whole: it is there or it isn't, never cut in
+  half. On 390×844 at normal text nothing moves at all; on 320×568 the sentence goes
+  up by the task's height (26 to 73 pt), smoothly and only there.
+- **Where sentence and rule don't both fit** (large text), the finished sentence is
+  seen with its sign for 1.1 s, then the page goes on to the rule, and from then on it
+  waits for the learner instead of turning by itself. Rejected: smaller letters for
+  the reason (large text is what the learner asked for).
+- **Choice has no empty box.** The meaning is the question, 20 pt, in the middle of
+  the sheet; without English there is no sheet, and the picked card opens into it.
+  Its sentences keep to one line each at large text as long as their letters are still
+  a fifth larger than at normal text.
+- **What was said aloud is neutral until the learner has judged it** (it used to turn
+  sage before that).
+
+**Tests that held the old design, and what they hold now:**
+
+- `exercise_page_test`: a sentence's room is 186, not 202 (the sheet has its room on
+  both sides of the reason); Warum?'s sentence is held to the middle of its sheet
+  instead of "at most 40 pt over the middle of the page"; the edges count the loose
+  word's as well.
+- `fingers_test`: shadows are read from both kinds of decoration; a choice is touched
+  at 700 ms, as its card is the paper by then; labels begin with the verdict.
+- `repair_test`: the row of forms stands inside the sheet.
+- `deck_view_test`: missed rows are found by their broken edge, not by a missing
+  fill; the card is larger (36 pt on 264×168, on a small phone 30 pt on 212×112).
+- `word_parts_view_test`: the letters may move 20 pt in a frame, not 16, as they are
+  larger; a jump would be 75 at least.
+- `card_exercises_test`, `answered_sentence_test`, `deciding_word_view_test`,
+  `course_harness.sortedNow`: labels and lines with the verdict in front.
+- `loose_word_fits`, `word_parts_fits`, `deciding_word_fits`, `deck_fits`,
+  `delivery`: ask for every real sentence whether its rule is in sight, too.
+- New: `verdict_test` (words, signs, contrast, labels of all kinds) and
+  `rule_in_sight_test` (17 kinds, four phones and sizes, right, wrong, "Weiß nicht").
+
+## Slice 2: the loose word is a pill like any other (F6)
+
+- **It is an `AnswerPill` in the answers' zone, 52 pt tall, bold, until it is a word
+  of the sentence.** The code has a rule for that ("What the learner puts in stands
+  in bold"), and the loose word was the one exception. The only reason found for its
+  old place was a shorter way for the finger; but there it lay half on the sheet's
+  edge now.
+- **It dissolves into the sentence only after its verdict was seen on it:** a right
+  one is sage for 120 ms first. Rejected: handing the tile over to the paper's painter
+  as before (two drawings of one thing, which must match to the pixel).
+- **Its docks are 48 pt apart, not 44** (R6), and may lie 8 pt over the line's end for
+  that.
+- Tests: `word_rail_test` and `loose_word_view_test` hold the pill instead of the
+  painted tile: its size, that it is clear of the sheet, grows and becomes a word
+  without a jump, and its looks. In `exercise_page_test` its page is held to what holds
+  for every page with its answers at the foot, not to Warum?'s any more.

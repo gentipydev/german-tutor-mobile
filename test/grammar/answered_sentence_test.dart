@@ -12,6 +12,7 @@ import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/ambient_backdrop.dart';
 import 'package:german_tutor_mobile/widgets/exercise/answer_pill.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart';
+import 'package:german_tutor_mobile/widgets/exercise/verdict.dart';
 import 'package:german_tutor_mobile/widgets/grammar/stage/answered_sentence.dart';
 import 'package:german_tutor_mobile/widgets/grammar/stage/stage_painter.dart';
 import 'package:german_tutor_mobile/widgets/placement/answer_card.dart';
@@ -263,7 +264,7 @@ void main() {
     expect(painter.pose.tags.single.text, '2');
     final tag = painter.pose.tags.single.at + at.topLeft;
     expect(tag.dy + 14, lessThan(paper.bottom));
-    expect(tester.widget<PagePaper>(find.byType(PagePaper)).sage, isTrue);
+    expect(verdictOf(tester), Verdict.right);
   });
 
   testWidgets('der, die, das have their colours from the start; answered, the '

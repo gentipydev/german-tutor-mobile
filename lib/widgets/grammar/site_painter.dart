@@ -8,6 +8,8 @@ import '../../theme/app_tokens.dart';
 import '../exercise/answer_pill.dart';
 import '../exercise/exercise_parts.dart' show EmptyPlace;
 import '../exercise/in_hand.dart';
+import '../exercise/verdict.dart';
+import '../placement/answer_card.dart' show CardLook;
 import 'stage/laid_text.dart';
 import 'stage/stage_layout.dart';
 import 'stage/stage_painter.dart';
@@ -36,6 +38,7 @@ class SitePainter extends CustomPainter {
     required this.colors,
     required this.tile,
     required this.look,
+    this.gaps = 0,
   }) : super(
          repaint: Listenable.merge([
            row,
@@ -67,6 +70,9 @@ class SitePainter extends CustomPainter {
   /// The ink a part has on its tile, and how the word looks on its pill.
   final Color tile;
   final ExerciseLook look;
+
+  /// How far the edge it has there is a broken line ([LookEdge]).
+  final double gaps;
 
   /// So far a letter gives way as its dots land.
   static const _dips = 2.5;
@@ -144,20 +150,23 @@ class SitePainter extends CustomPainter {
     );
     final box = RRect.fromRectAndRadius(rect, Radius.circular(radius));
     Color shown(Color color) => color.withValues(alpha: color.a * solid);
-    canvas
-      ..drawRRect(
-        box,
-        Paint()..color = shown(Color.lerp(colors.paper, look.fill, sage)!),
-      )
-      ..drawRRect(
-        box.deflate(Hairline.state / 2),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = Hairline.state
-          ..color = shown(
-            Color.lerp(colors.line.withValues(alpha: 0.45), look.edge, sage)!,
-          ),
-      );
+    canvas.drawRRect(
+      box,
+      Paint()..color = shown(Color.lerp(colors.paper, look.fill, sage)!),
+    );
+    paintEdge(
+      canvas,
+      box,
+      color: shown(
+        Color.lerp(colors.line.withValues(alpha: 0.45), look.edge, sage)!,
+      ),
+      width: lerpDouble(
+        Hairline.state,
+        gaps > 0 ? LookEdge.widthOf(CardLook.reveal) : Hairline.state,
+        sage,
+      )!,
+      gaps: gaps * sage,
+    );
   }
 
   void _write(
@@ -324,7 +333,8 @@ class SitePainter extends CustomPainter {
       old.small != small ||
       old.colors != colors ||
       old.tile != tile ||
-      old.look != look;
+      old.look != look ||
+      old.gaps != gaps;
 }
 
 /// The two dots on their tile, as large as they are in the word.

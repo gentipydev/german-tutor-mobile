@@ -14,7 +14,8 @@ import 'stage/stage_pose.dart';
 import 'stage/stage_timing.dart';
 import 'word_rail.dart';
 
-/// How words and the tile of a loose one are drawn, on the paper and over it.
+/// How the words of a sentence with a loose one are drawn, on the paper and on
+/// that one's pill.
 @immutable
 class RailInk {
   const RailInk(this.measure, this.colors);
@@ -63,39 +64,6 @@ class RailInk {
   void heading(Canvas canvas, String word, Offset at, double t) =>
       turning(canvas, word, LooseWord.opening(word), at, t);
 
-  /// The tile, [solid] of it, [up] over the paper; [picked]: how far it is lit
-  /// because its places show.
-  void tile(
-    Canvas canvas,
-    Rect rect, {
-    required double solid,
-    double up = 0,
-    double picked = 0,
-  }) {
-    if (solid <= 0) return;
-    final radius = rect.height / 2;
-    StagePainter.paintShadow(
-      canvas,
-      rect,
-      colors,
-      strength: up * solid,
-      radius: radius,
-    );
-    StagePainter.paintTile(
-      canvas,
-      rect,
-      colors,
-      solid: solid,
-      radius: radius,
-      edge: 0.8,
-    );
-    if (picked <= 0) return;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(rect, Radius.circular(radius)),
-      Paint()..color = colors.line.withValues(alpha: 0.12 * picked),
-    );
-  }
-
   /// The loose [word] in the middle of [rect].
   void loose(Canvas canvas, String word, Rect rect, double heads) => heading(
     canvas,
@@ -114,41 +82,58 @@ class RailInk {
   );
 }
 
-/// The tile among the answers, in the hand, and in the air.
-class LooseTilePainter extends CustomPainter {
-  LooseTilePainter({
-    required this.word,
-    required this.solid,
+/// The letters of the loose word on its pill, as large as that has them by now:
+/// the first one turns into a capital letter as [heads] runs to 1.
+class LooseLetters extends StatelessWidget {
+  const LooseLetters(
+    this.word, {
+    super.key,
     required this.heads,
-    required this.up,
-    required this.picked,
     required this.ink,
-  }) : super(repaint: Listenable.merge([solid, heads]));
+  });
 
-  /// Null: its letters are drawn by others.
-  final String? word;
-  final Animation<double> solid, heads;
-  final double up, picked;
+  final String word;
+  final Animation<double> heads;
+  final Color ink;
+
+  @override
+  Widget build(BuildContext context) {
+    final measure = StageMeasure(
+      style: DefaultTextStyle.of(context).style,
+      scaler: MediaQuery.textScalerOf(context),
+    );
+    return CustomPaint(
+      size: Size(measure.width(LooseWord.opening(word)), measure.height),
+      painter: _LoosePainter(
+        word,
+        heads,
+        RailInk(measure, StageColors.of(context).withInk(ink)),
+      ),
+    );
+  }
+}
+
+class _LoosePainter extends CustomPainter {
+  _LoosePainter(this.word, this.heads, this.ink) : super(repaint: heads);
+
+  final String word;
+  final Animation<double> heads;
   final RailInk ink;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    ink.tile(canvas, rect, solid: solid.value, up: up, picked: picked);
-    if (word case final word?) ink.loose(canvas, word, rect, heads.value);
-  }
+  void paint(Canvas canvas, Size size) =>
+      ink.loose(canvas, word, Offset.zero & size, heads.value);
 
   @override
-  bool shouldRepaint(LooseTilePainter old) =>
+  bool shouldRepaint(_LoosePainter old) =>
       old.word != word ||
-      old.up != up ||
-      old.picked != picked ||
       old.ink.colors != ink.colors ||
-      !identical(old.ink.measure, ink.measure);
+      old.ink.measure.style != ink.measure.style ||
+      old.ink.measure.scaler != ink.measure.scaler;
 }
 
 /// The sentence on its rail: the old one, and what becomes of it; the others as
-/// they make room; and the loose word, once it is on the paper.
+/// they make room; and the loose word, once it is one of them.
 class RailPainter extends CustomPainter {
   RailPainter({
     required this.rail,
@@ -160,8 +145,6 @@ class RailPainter extends CustomPainter {
     required this.tile,
     required this.place,
     required this.at,
-    required this.solid,
-    required this.up,
     required this.sign,
     required this.ruled,
     required this.ink,
@@ -171,8 +154,6 @@ class RailPainter extends CustomPainter {
            comes,
            drops,
            heads,
-           solid,
-           up,
            sign,
            ?tile?.moves,
          ]),
@@ -180,13 +161,13 @@ class RailPainter extends CustomPainter {
 
   final WordRail rail;
   final SprungRow row;
-  final Animation<double> comes, drops, heads, solid, up, sign;
+  final Animation<double> comes, drops, heads, sign;
 
   /// False: the old sentence stands there.
   final bool loose;
 
-  /// The loose word on the paper, [at] from there; null: it isn't on it. Its
-  /// [place], or the one that is open for it.
+  /// The loose word as one of the sentence's, [at] from there; null: it is on its
+  /// pill still, over the paper. Its [place], or the one that is open for it.
   final TileBody? tile;
   final int? place;
   final Offset at;
@@ -207,9 +188,8 @@ class RailPainter extends CustomPainter {
         : _words(canvas, frame.words);
     final tile = this.tile;
     if (tile == null) return words(rail.frame(lefts));
-    final on = tile.rect.shift(at);
     final bare = Rect.fromCenter(
-      center: on.center,
+      center: tile.at + at,
       width: rail.bareAt(place!),
       height: rail.measure.height,
     );
@@ -219,19 +199,10 @@ class RailPainter extends CustomPainter {
       bare: bare,
       show: ruled ? ask.show : null,
     );
-    void lifted() {
-      ink.tile(
-        canvas,
-        on,
-        solid: solid.value,
-        up: up.isAnimating ? StageTiming.up(up.value * StageTiming.landed) : 0,
-      );
-    }
-
+    final its = RailInk(rail.bold, ink.colors);
     if (!ruled) {
       words(frame);
-      lifted();
-      return ink.loose(canvas, ask.word, on, heads.value);
+      return its.loose(canvas, ask.word, bare, heads.value);
     }
     final pose = StageChange(null, frame, rail.measure).poseAt(sign.value);
     bool isLoose(PosedLetters run) => run.word == WordRail.loose;
@@ -256,9 +227,8 @@ class RailPainter extends CustomPainter {
       colors: ink.colors,
       tag: rail.tags,
     ).paint(canvas, size);
-    lifted();
     for (final run in pose.letters.where(isLoose)) {
-      StagePainter.paintLetters(canvas, run, rail.measure, ink.colors);
+      StagePainter.paintLetters(canvas, run, rail.bold, ink.colors);
     }
   }
 

@@ -479,8 +479,10 @@ String sortedNow(WidgetTester tester) {
   )) {
     final said = s.properties.attributedLabel?.string;
     if (s.properties.liveRegion != true || said == null) continue;
+    // (First how the one before it went.)
+    final asks = said.replaceFirst(RegExp(r'^(Richtig|Noch nicht: .+)\. '), '');
     for (final item in step.items) {
-      if (said == item.de || said == '${item.de}, ${item.en}') return item.de;
+      if (asks == item.de || asks == '${item.de}, ${item.en}') return item.de;
     }
   }
   fail('no word to sort');

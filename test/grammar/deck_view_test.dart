@@ -12,12 +12,12 @@ import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/exercise/answer_pill.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart';
 import 'package:german_tutor_mobile/widgets/exercise/in_hand.dart';
+import 'package:german_tutor_mobile/widgets/exercise/verdict.dart';
 import 'package:german_tutor_mobile/widgets/grammar/answer_parts.dart';
 import 'package:german_tutor_mobile/widgets/grammar/deck_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/sort_base.dart';
 import 'package:german_tutor_mobile/widgets/placement/answer_card.dart';
 import 'package:german_tutor_mobile/widgets/topics/single_step.dart';
-import 'package:german_tutor_mobile/widgets/topics/topic_card.dart';
 
 import '../course/course_harness.dart';
 import '../exercise/finger.dart';
@@ -249,8 +249,8 @@ void main() {
       expect(word.turn.value, 1);
     });
 
-    testWidgets('and the end shows which ones those were: they stand without '
-        'the sage', (tester) async {
+    testWidgets('and the end shows which ones those were: they stand there as '
+        'everything that was put right, not in sage', (tester) async {
       final log = await open(tester);
       final wrong = <String>{};
       for (var n = 0; n < 8; n++) {
@@ -262,22 +262,18 @@ void main() {
       await frames(tester, 2500);
       expect({
         for (final p in _painters(tester))
-          if (p.look.fill == null) p.word.item.de,
+          if (p.look.broken) p.word.item.de,
       }, wrong);
-      final sage = _painters(tester)
-          .map((p) => p.look.fill)
-          .nonNulls
-          .toSet()
-          .single;
       final context = tester.element(_weiter);
-      expect(
-        sage,
-        PlacementCard.colorsFor(
-          CardLook.right,
+      for (final SortWordPainter(:look) in _painters(tester)) {
+        final its = exerciseLook(
+          look.broken ? CardLook.reveal : CardLook.right,
           scheme: context.colors,
           tutor: context.tutorColors,
-        ).fill,
-      );
+        );
+        expect((look.fill, look.edge, look.ink), (its.fill, its.edge, its.ink));
+      }
+      expect(verdictOf(tester), Verdict.some);
     });
 
     testWidgets('"Weiß nicht" sends a card straight to its own', (
@@ -296,22 +292,29 @@ void main() {
   });
 
   group('the deck', () {
-    testWidgets('the first card has its word in 30 pt; two more lie under it, '
-        'each 9 pt lower and 5 % smaller', (tester) async {
-      await open(tester);
-      final [third, second, first] = _deck(tester);
-      expect(_sheet(tester).big.style.fontSize, 30);
-      expect(first.item.de, sortedNow(tester));
-      final card = first.body.rect;
-      expect(card.width, 230);
-      expect(card.height, 112);
-      for (final (d, under) in [second, third].indexed) {
-        final off = under.body.rect.center - card.center;
-        expect(off, Offset(0, 9.0 * (d + 1)));
-        expect(
-          under.body.rect.width,
-          moreOrLessEquals(card.width * (1 - 0.05 * (d + 1))),
-        );
+    testWidgets('the first card has its word in 36 pt, on a small phone in 30; '
+        'two more lie under it, each 9 pt lower and 5 % smaller', (
+      tester,
+    ) async {
+      for (final (phone, letters, size) in const [
+        (Size(390, 844), 36, Size(264, 168)),
+        (Size(320, 568), 30, Size(212, 112)),
+      ]) {
+        await open(tester, size: phone);
+        final [third, second, first] = _deck(tester);
+        expect(_sheet(tester).big.style.fontSize, letters);
+        expect(first.item.de, sortedNow(tester));
+        final card = first.body.rect;
+        expect(card.size, size);
+        for (final (d, under) in [second, third].indexed) {
+          final off = under.body.rect.center - card.center;
+          expect(off, Offset(0, 9.0 * (d + 1)));
+          expect(
+            under.body.rect.width,
+            moreOrLessEquals(card.width * (1 - 0.05 * (d + 1))),
+          );
+        }
+        await tester.pumpWidget(const SizedBox());
       }
     });
 
@@ -600,8 +603,8 @@ void main() {
       expect([for (var c = 0; c < 2; c++) tester.getRect(column(c))], columns);
     });
 
-    testWidgets('where nothing says what decides, a check, but not after a '
-        'wrong one', (tester) async {
+    testWidgets('where nothing says what decides, it says how it went all the '
+        'same', (tester) async {
       for (final wrong in [false, true]) {
         await open(tester, data: _bare);
         for (var n = 0; n < 8; n++) {
@@ -609,8 +612,9 @@ void main() {
           await frames(tester, 270);
         }
         await frames(tester, 2000);
-        expect(find.byType(TopicCheck), wrong ? findsNothing : findsOneWidget);
-        expect(find.byType(PagePaper), wrong ? findsNothing : findsOneWidget);
+        expect(verdictOf(tester), wrong ? Verdict.some : Verdict.right);
+        expect(find.byType(VerdictLine), findsOneWidget);
+        expect(find.byType(PagePaper), findsOneWidget);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
       }
