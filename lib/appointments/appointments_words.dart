@@ -85,7 +85,6 @@ abstract final class AppointmentWords {
     en: 'Delete this appointment?',
   );
   static const Both keep = (de: 'Behalten', en: 'Keep it');
-  static const listen = 'Anhören';
 
   /// "Geprüft am 24.12.2026 · § 17 BMG".
   static Both checked(DateTime day, String source) => (

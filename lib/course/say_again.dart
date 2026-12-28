@@ -28,7 +28,7 @@ enum SentenceVoice {
   /// Its clip is there.
   ready,
 
-  /// No clip: the phone's own voice says it.
+  /// There is no clip: it isn't practised.
   none;
 
   static SentenceVoice of(Object? name) => switch (name) {
@@ -179,14 +179,18 @@ class SentenceSound {
       Duration(microseconds: pcm.length ~/ 2 * 1000000 ~/ rate);
 }
 
-/// A sentence of the round; without a [sound] the phone's own voice says it.
+/// A sentence of the round, with the tutor's voice for it.
 @immutable
 class RoundSentence {
-  const RoundSentence({required this.ord, required this.sentence, this.sound});
+  const RoundSentence({
+    required this.ord,
+    required this.sentence,
+    required this.sound,
+  });
 
   final int ord;
   final String sentence;
-  final SentenceSound? sound;
+  final SentenceSound sound;
 }
 
 /// What the learner practises after a call: one to three sentences.
@@ -202,26 +206,21 @@ class SayAgainRound {
   static const most = 3;
 }
 
-/// Gets a conversation's round ready while its card shows.
+/// Gets a conversation's round ready while its card shows. The sentences are
+/// those the tutor has read: one without a clip, or with one the app can't
+/// read, is left out (the phone's own voice says none, 2026-12-28).
 class SayAgainDesk {
-  SayAgainDesk(
-    this._source, {
-    required this.phoneSpeaks,
-    this.waits = const [3, 2, 2, 3, 3, 4, 4, 5, 5],
-  });
+  SayAgainDesk(this._source, {this.waits = const [3, 2, 2, 3, 3, 4, 4, 5, 5]});
 
   final SayAgainSource _source;
 
-  /// Whether the phone has a German voice, for a sentence without a clip.
-  final bool Function() phoneSpeaks;
-
   /// Seconds between two looks for the tutor's voice. After the last one the
-  /// round goes on with the phone's.
+  /// round goes on with what is there.
   final List<int> waits;
 
-  /// The round of [talk]; null: there is none (nothing to say again, no
-  /// voice for any of it, no network, or a backend that doesn't know it yet).
-  /// Stops looking once it isn't [wanted] any more.
+  /// The round of [talk]; null: there is none (nothing to say again, the
+  /// tutor's voice for none of it, no network, or a backend that doesn't know
+  /// it yet). Stops looking once it isn't [wanted] any more.
   Future<SayAgainRound?> roundOf(
     String talk, {
     required bool Function() wanted,
@@ -245,10 +244,13 @@ class SayAgainDesk {
       }
     }
     final ready = <RoundSentence>[];
-    for (final s in sentences.take(SayAgainRound.most)) {
-      final sound = await _soundOf(s);
-      if (sound == null && !phoneSpeaks()) continue;
-      ready.add(RoundSentence(ord: s.ord, sentence: s.sentence, sound: sound));
+    for (final s in sentences) {
+      if (ready.length == SayAgainRound.most) break;
+      if (await _soundOf(s) case final sound?) {
+        ready.add(
+          RoundSentence(ord: s.ord, sentence: s.sentence, sound: sound),
+        );
+      }
     }
     if (ready.isEmpty || !wanted()) return null;
     return SayAgainRound(talk: talk, sentences: ready);

@@ -33,11 +33,10 @@ class PlateItem {
     this.example,
     this.exampleEn,
     this.clip,
-    this.heard = false,
   });
 
   /// [w], with its recording ([clip]) if [topic] has one in [tutor]'s
-  /// voice or another's: a word can be heard (the course, 2026-12-17).
+  /// voice or another's: then it can be heard (the course, 2026-12-17).
   factory PlateItem.ofWord(TopicWord w, {String? topic, String? tutor}) =>
       PlateItem(
         lemma: w.de,
@@ -50,7 +49,6 @@ class PlateItem {
         clip: topic == null || w.id == null
             ? null
             : UnitClips.current.word(topic, w.id!, tutor: tutor),
-        heard: true,
       );
 
   factory PlateItem.ofExpression(TopicExpression e) =>
@@ -71,12 +69,9 @@ class PlateItem {
   /// With its article: "die Brezel".
   String get full => article == null ? lemma : '$article $lemma';
 
-  /// Its recording (the word with its article); null: none.
+  /// Its recording (the word with its article), in a tutor's voice; null: it
+  /// can't be heard.
   final UnitClip? clip;
-
-  /// A word (not an expression): it can be heard, in its recording or the
-  /// phone's German voice.
-  final bool heard;
 }
 
 /// Wörter (round 2, 2026-12-16; the field since 2026-12-27), and a preparation's
@@ -1106,12 +1101,12 @@ class WordTile extends StatelessWidget {
 /// learner guesses first. An expression shows its example, then its
 /// meaning. "×", ‹ ›.
 ///
-/// A word can be heard (3.11, 2026-12-17): a speaker in the top-right
-/// corner, opposite "×" ("Anhören"), or a tap on the word itself, plays it
-/// with its article, in its recording ([PlateItem.clip]) or, for a word
-/// without one, in the phone's German voice; while it plays its drawing
-/// pulses faintly, and a second tap stops it. Without either the speaker
-/// isn't there. Stepping to another word, or closing, stops it.
+/// A word a tutor has recorded can be heard (3.11, 2026-12-17): a speaker in
+/// the top-right corner, opposite "×" ("Anhören"), or a tap on the word itself,
+/// plays it with its article ([PlateItem.clip]); while it plays its drawing
+/// pulses faintly, and a second tap stops it. Stepping to another word, or
+/// closing, stops it. Without a recording the speaker isn't there, and the word
+/// is only read: the phone's own voice says none (2026-12-28).
 class FocusPlate extends StatefulWidget {
   const FocusPlate({
     super.key,
@@ -1153,15 +1148,9 @@ class FocusPlate extends StatefulWidget {
   /// One faint pulse of the drawing while the word plays.
   static const pulse = Duration(milliseconds: 620);
 
-  /// Whether [item] can be heard on this phone.
-  static bool hearable(PlateItem item) =>
-      item.heard && (item.clip != null || UnitSound.current.canSay);
-
   /// Whether [item] is what plays now.
-  static bool playing(PlateItem item) {
-    final now = UnitSound.current.playing.value;
-    return now != null && (now == item.clip || now == item.full);
-  }
+  static bool playing(PlateItem item) =>
+      item.clip != null && UnitSound.current.playing.value == item.clip;
 
   /// Stops [item] if it is what plays (and nothing else).
   static void hush(PlateItem item) {
@@ -1257,16 +1246,12 @@ class _FocusPlateState extends State<FocusPlate> with TickerProviderStateMixin {
 
   /// The speaker, or the word, tapped: it plays; a second tap stops it.
   void _hear() {
-    final item = widget.item;
-    if (!FocusPlate.hearable(item)) return;
+    final clip = widget.item.clip;
+    if (clip == null) return;
     HapticFeedback.selectionClick();
-    if (FocusPlate.playing(item)) {
-      unawaited(_sound.stop());
-    } else if (item.clip case final clip?) {
-      unawaited(_sound.play(clip));
-    } else {
-      unawaited(_sound.say(item.full));
-    }
+    unawaited(
+      FocusPlate.playing(widget.item) ? _sound.stop() : _sound.play(clip),
+    );
   }
 
   void _begin() {
@@ -1309,7 +1294,7 @@ class _FocusPlateState extends State<FocusPlate> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     final item = widget.item;
     final (:at, :of) = widget.place;
-    final hearable = FocusPlate.hearable(item);
+    final hearable = item.clip != null;
     final muted = context.colors.onSurfaceVariant;
     final meaning = Text(
       item.meaning,

@@ -62,7 +62,6 @@ import 'package:supabase_flutter/supabase_flutter.dart'
     show AuthChangeEvent, AuthState, Session, User;
 
 import '../course/course_harness.dart' show answer, onFrom, toStep;
-import '../course/fake_sound.dart';
 import '../data/fake_backend.dart';
 import '../topics/fake_topics.dart';
 
@@ -279,7 +278,7 @@ class _Talk extends LiveTutorSession {
   }
 }
 
-/// A learner's sentences to say again, without a clip: the phone says them.
+/// A learner's sentence to say again, read by the tutor (a tenth of a second).
 class _SayAgain implements SayAgainSource {
   _SayAgain(this.owner, this.asked);
 
@@ -289,7 +288,14 @@ class _SayAgain implements SayAgainSource {
   @override
   Future<List<SentenceToSay>> ask(String talk) async {
     asked.add('$owner asks for $talk');
-    return [SentenceToSay(ord: 0, sentence: 'Satz von $owner.')];
+    return [
+      SentenceToSay(
+        ord: 0,
+        sentence: 'Satz von $owner.',
+        voice: SentenceVoice.ready,
+        clip: PackedClip(rate: 24000, samples: 2400, data: Uint8List(1200)),
+      ),
+    ];
   }
 
   @override
@@ -490,6 +496,22 @@ Future<void> _frames(WidgetTester tester, int ms) async {
   }
 }
 
+/// The card after a call offers the sentences. (Their clips are unpacked beside
+/// the app's own thread, so in real time.)
+Future<void> _sentencesReady(WidgetTester tester) async {
+  await _frames(tester, 1500);
+  for (var i = 0; i < 300; i++) {
+    if (find.text(RecapCard.sayAgain).hitTestable().evaluate().isNotEmpty) {
+      return;
+    }
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await _frames(tester, 16);
+  }
+  fail('the sentences never came');
+}
+
 /// From the tutor page: its menu (unless it's open already, back from a page
 /// it led to), then the card [title].
 Future<void> _fromMenu(WidgetTester tester, String title) async {
@@ -602,12 +624,11 @@ void main() {
 
     testWidgets('tapped with the sentences to say again open: they go, and it '
         'starts', (tester) async {
-      useSound(sound: FakeUnitSound(canSay: true));
       final run = await _start(tester, signedIn: 'mia');
       run.mic.now = MicPermission.granted;
       await _launch(tester);
       run.talks.single.talked('talk-mia');
-      await _frames(tester, 1500);
+      await _sentencesReady(tester);
       await tester.tap(find.text(RecapCard.sayAgain));
       await _frames(tester, 2000);
       expect(find.byType(SayAgainScreen), findsOneWidget);
@@ -1261,11 +1282,10 @@ void main() {
 
   testWidgets('"Noch einmal sagen" on that card: the sentences, with the same '
       'tutor in the same place, and back', (tester) async {
-    useSound(sound: FakeUnitSound(canSay: true));
     final run = await _start(tester, signedIn: 'mia');
     await _launch(tester);
     run.talks.single.talked('talk-mia');
-    await _frames(tester, 1500);
+    await _sentencesReady(tester);
     expect(run.sayAgain, ['mia asks for talk-mia']);
     final tutor = find.byType(TutorCharacter);
     final face = tester.state(tutor);
@@ -1295,11 +1315,10 @@ void main() {
   testWidgets('a session that ends while the sentences show: they go', (
     tester,
   ) async {
-    useSound(sound: FakeUnitSound(canSay: true));
     final run = await _start(tester, signedIn: 'mia');
     await _launch(tester);
     run.talks.single.talked('talk-mia');
-    await _frames(tester, 1500);
+    await _sentencesReady(tester);
     await tester.tap(find.text(RecapCard.sayAgain));
     await _frames(tester, 2000);
     expect(find.byType(SayAgainScreen), findsOneWidget);

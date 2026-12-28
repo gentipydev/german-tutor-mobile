@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -364,9 +365,15 @@ void main() {
     expect(tester.getRect(card).top, greaterThan(chin));
   });
 
-  const round = SayAgainRound(
+  final round = SayAgainRound(
     talk: 'c1',
-    sentences: [RoundSentence(ord: 0, sentence: 'Heute gehe ich ins Kino.')],
+    sentences: [
+      RoundSentence(
+        ord: 0,
+        sentence: 'Heute gehe ich ins Kino.',
+        sound: SentenceSound(rate: 24000, pcm: Uint8List(2), frames: const []),
+      ),
+    ],
   );
   final again = find.text(RecapCard.sayAgain);
 

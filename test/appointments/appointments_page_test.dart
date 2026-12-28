@@ -5,6 +5,7 @@ import 'package:german_tutor_mobile/course/minutes_reminder.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/live/call_request.dart';
 
+import '../course/fake_sound.dart';
 import '../places/fake_host.dart';
 import 'appointments_harness.dart';
 
@@ -100,6 +101,21 @@ void main() {
     await tap(tester, 'Uhrzeit wählen');
     await tap(tester, 'OK');
     expect(find.text('9:00 Uhr'), findsOneWidget);
+  });
+
+  testWidgets('the three sentences are to read: no speaker beside them, on a '
+      'phone with a German voice too', (tester) async {
+    final sound = useSound(sound: FakeUnitSound(canSay: true));
+    await toMatter(tester);
+    await tap(tester, 'ein Konto eröffnen');
+    await tap(tester, 'Weiter');
+    const sentence = 'Können Sie das bitte langsamer sagen?';
+    expect(find.text(sentence), findsOneWidget);
+    expect(find.byIcon(Icons.volume_up_outlined), findsNothing);
+    expect(find.byIcon(Icons.volume_up_rounded), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('Anhören')), findsNothing);
+    await tap(tester, sentence);
+    expect(sound.played, isEmpty);
   });
 
   testWidgets('the rehearsal is a conversation of its own', (tester) async {

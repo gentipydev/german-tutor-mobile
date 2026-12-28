@@ -1,8 +1,8 @@
 // Words you can hear (3.11, point 3; the course, phase 2, 2026-12-17): on
 // the word plate a speaker in the top-right corner, opposite "×", plays the
 // word with its article, as does a tap on the word; its drawing pulses
-// faintly while it plays; a second tap stops it. A word without a
-// recording is said in the phone's German voice; without one, no speaker.
+// faintly while it plays; a second tap stops it. A word without a recording
+// can't be heard, whatever voice the phone has (since 2026-12-28).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/course/unit_clips.dart';
@@ -134,37 +134,33 @@ void main() {
     expect(sound.playing.value, isNull);
   });
 
-  testWidgets('a word without a recording is said in the phone\'s German '
-      'voice', (tester) async {
+  testWidgets('a word without a recording: no speaker, and a tap on it says '
+      'nothing, on a phone with a German voice too', (tester) async {
     final sound = useSound(
       clips: FakeUnitClips(without: {'baecker/w_brezel'}),
       sound: FakeUnitSound(canSay: true),
     );
-    await open(tester, 'Brezel');
-    await tester.tap(speaker);
-    await tester.pump();
-    expect(sound.played, ['die Brezel']);
-    expect(sound.playing.value, 'die Brezel');
-    await frames(tester, 700);
-    expect(sound.playing.value, isNull);
-  });
-
-  testWidgets('no recording and no German voice on the phone: no speaker', (
-    tester,
-  ) async {
-    final sound = useSound(clips: UnitClips.none, sound: FakeUnitSound());
+    final haptics = recordHaptics(tester);
     await open(tester, 'Brezel');
     expect(speaker, findsNothing);
     expect(find.bySemanticsLabel('Anhören'), findsNothing);
-    // And the word itself plays nothing.
-    await tester.tap(
-      find.descendant(
-        of: find.byType(FocusPlate),
-        matching: find.text('Brezel'),
-      ),
+    haptics.clear();
+    final word = find.descendant(
+      of: find.byType(FocusPlate),
+      matching: find.text('Brezel'),
     );
+    await tester.tap(word);
     await tester.pump();
     expect(sound.played, isEmpty);
+    expect(haptics, isEmpty);
+    // What it means and its plural stand there as ever.
+    await frames(tester, 2500);
+    expect(find.text('Plural: die Brezeln').hitTestable(), findsOneWidget);
+    // Its neighbour has its recording, and so its speaker.
+    await tester.tap(find.byIcon(Icons.chevron_right_rounded));
+    await tester.pump();
+    await frames(tester, 900);
+    expect(speaker, findsOneWidget);
   });
 
   testWidgets('an expression (B1–C2) has no speaker', (tester) async {

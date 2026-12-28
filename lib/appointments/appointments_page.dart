@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../course/minutes_reminder.dart';
-import '../course/unit_sound.dart';
 import '../live/call_request.dart';
 import '../places/place.dart';
 import '../theme/app_tokens.dart';
@@ -79,7 +78,6 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
 
   @override
   void dispose() {
-    unawaited(UnitSound.current.stop());
     _desk
       ..removeListener(_changed)
       ..dispose();
@@ -232,7 +230,6 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
   Future<void> _practise(Appointment a) async {
     if (_calling) return;
     setState(() => _calling = true);
-    await UnitSound.current.stop();
     final played = await _desk.bring(a);
     if (!mounted) return;
     final name = _desk.placeOf(a.place)?.name ?? AppointmentWords.title;
@@ -658,7 +655,8 @@ class _Lines extends StatelessWidget {
   }
 }
 
-/// One of the three sentences; the phone's voice says it where it has one.
+/// One of the three sentences, to read (the phone's voice said it until
+/// 2026-12-28).
 class _Sentence extends StatelessWidget {
   const _Sentence(this.phrase, {required this.help});
 
@@ -668,35 +666,6 @@ class _Sentence extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: Space.sm),
-    child: NotebookCard(
-      child: Row(
-        children: [
-          Expanded(child: _Lines(phrase, help: help, large: true)),
-          if (UnitSound.current.canSay)
-            ValueListenableBuilder(
-              valueListenable: UnitSound.current.playing,
-              builder: (context, playing, _) => Semantics(
-                attributedLabel: german(
-                  '${AppointmentWords.listen}: ${phrase.de}',
-                ),
-                button: true,
-                onTap: _say,
-                excludeSemantics: true,
-                child: IconButton(
-                  onPressed: _say,
-                  color: context.colors.primary,
-                  icon: Icon(
-                    playing == phrase.de
-                        ? Icons.volume_up_rounded
-                        : Icons.volume_up_outlined,
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    ),
+    child: NotebookCard(child: _Lines(phrase, help: help, large: true)),
   );
-
-  void _say() => unawaited(UnitSound.current.say(phrase.de));
 }

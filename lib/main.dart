@@ -47,8 +47,8 @@ Future<void> main() async {
   // The units' recordings this app has (a small index per tutor): the
   // course's pages ask it as they're built.
   UnitClips.current = await BundledUnitClips.load();
-  // What plays them, and the phone's German voice for a word without one
-  // (found in the background).
+  // What plays them, and the phone's German voice for the grammar exercises'
+  // finished sentences (found in the background).
   final sound = AppUnitSound();
   UnitSound.current = sound;
   unawaited(sound.prepare());

@@ -81,7 +81,7 @@ class _Source implements SayAgainSource {
   }
 }
 
-/// What was heard, in order: the tutor's clips, the phone's voice, the takes.
+/// What was heard, in order: the tutor's clips and the takes.
 final _heard = <String>[];
 
 class _SilentClip extends VoiceClip {
@@ -256,15 +256,11 @@ void main() {
     final coming = [sentence(0, voice: SentenceVoice.coming)];
     final ready = [sentence(0, voice: SentenceVoice.ready, clip: true)];
 
-    Future<SayAgainRound?> round(
-      _Source source, {
-      bool phone = false,
-      bool Function()? wanted,
-    }) => SayAgainDesk(
-      source,
-      phoneSpeaks: () => phone,
-      waits: const [0, 0, 0],
-    ).roundOf('t1', wanted: wanted ?? () => true);
+    Future<SayAgainRound?> round(_Source source, {bool Function()? wanted}) =>
+        SayAgainDesk(
+          source,
+          waits: const [0, 0, 0],
+        ).roundOf('t1', wanted: wanted ?? () => true);
 
     test('waits for the tutor\'s voice', () async {
       final source = _Source([
@@ -274,40 +270,53 @@ void main() {
       ]);
       final got = (await round(source))!;
       expect(source.asked, ['ask t1', 'read t1', 'read t1']);
-      expect(got.sentences.single.sound, isNotNull);
-    });
-
-    test('the voice doesn\'t come: the phone\'s, or none at all', () async {
-      final got = (await round(_Source([coming]), phone: true))!;
       expect(got.sentences.single.sentence, 'Satz 0.');
-      expect(got.sentences.single.sound, isNull);
-      expect(await round(_Source([coming])), isNull);
     });
 
-    test('a phone without a German voice: only what the tutor says', () async {
+    test('a sentence without a clip is left out, as is one whose clip can\'t '
+        'be read', () async {
+      final broken = SentenceToSay(
+        ord: 2,
+        sentence: 'Satz 2.',
+        voice: SentenceVoice.ready,
+        // (Ten samples are five bytes.)
+        clip: PackedClip(rate: 24000, samples: 10, data: Uint8List(2)),
+      );
       final got = (await round(
         _Source([
-          [...ready, sentence(1)],
+          [sentence(1), broken, ...ready],
         ]),
       ))!;
       expect([for (final s in got.sentences) s.ord], [0]);
     });
 
+    test('the tutor\'s voice for none of them: there is no round', () async {
+      expect(await round(_Source([coming])), isNull);
+      expect(
+        await round(
+          _Source([
+            [sentence(0), sentence(1)],
+          ]),
+        ),
+        isNull,
+      );
+    });
+
     test('nothing to say again, or a backend that doesn\'t know it', () async {
-      expect(await round(_Source([<SentenceToSay>[]]), phone: true), isNull);
+      expect(await round(_Source([<SentenceToSay>[]])), isNull);
       const unknown = ApiException(ApiFailure.notFound, '', 404);
-      expect(await round(_Source([unknown]), phone: true), isNull);
+      expect(await round(_Source([unknown])), isNull);
     });
 
     test('not wanted any more: it stops looking', () async {
       final source = _Source([coming]);
-      expect(await round(source, phone: true, wanted: () => false), isNull);
+      expect(await round(source, wanted: () => false), isNull);
       expect(source.asked, ['ask t1']);
     });
 
     test('a "practised" that fails is let go', () async {
       final source = _Source([const ApiException(ApiFailure.offline)]);
-      await SayAgainDesk(source, phoneSpeaks: () => true).practised('t1', 2);
+      await SayAgainDesk(source).practised('t1', 2);
       expect(source.asked, ['practised t1 2']);
     });
   });
@@ -316,6 +325,8 @@ void main() {
     late _Takes takes;
     late List<int> practised;
     late int left;
+    late FakeUnitSound phone;
+    tearDown(() => expect(phone.played, isEmpty));
     final orb = find.byType(TutorOrb);
     final fits = find.text(ProbeScreen.fits);
     final take = find.byKey(const ValueKey('say-again-take'));
@@ -330,16 +341,16 @@ void main() {
       }
     }
 
-    /// The page with two sentences: the first in the tutor's voice, the
-    /// second in the phone's.
+    /// The page with two sentences; the clips of [broken] ("say_again_0") can't
+    /// be played. (The phone has a German voice of its own: it says nothing.)
     Future<void> open(
       WidgetTester tester, {
       bool help = true,
       double textScale = 1,
       Size size = const Size(402, 874),
-      bool loads = true,
+      Set<String> broken = const {},
     }) async {
-      useSound(sound: FakeUnitSound(canSay: true));
+      phone = useSound(sound: FakeUnitSound(canSay: true));
       _heard.clear();
       takes = _Takes();
       practised = [];
@@ -361,13 +372,13 @@ void main() {
               talk: 't1',
               sentences: [
                 RoundSentence(ord: 0, sentence: first, sound: _sound),
-                const RoundSentence(ord: 2, sentence: second),
+                RoundSentence(ord: 2, sentence: second, sound: _sound),
               ],
             ),
             recorder: () => takes,
             player: _Player.new,
             voice: (name, sound, lipSync) =>
-                _SilentClip(name, name, lipSync, loads: loads),
+                _SilentClip(name, name, lipSync, loads: !broken.contains(name)),
             onPractised: practised.add,
             onDone: () => left++,
           ),
@@ -415,9 +426,10 @@ void main() {
       expect(_heard.skip(3), ['take', 'say_again_0']);
 
       await tester.tap(fits);
-      await wait(tester, 1500);
+      await wait(tester, 1800);
       expect(find.text('Noch einmal sagen · 2 von 2'), findsOneWidget);
       expect(find.text(second), findsOneWidget);
+      expect(_heard.last, 'say_again_1');
       expect(practised, [0]); // once
       await say(tester);
       expect(practised, [0, 2]);
@@ -440,8 +452,8 @@ void main() {
       expect(_heard.last, 'take');
       await tester.tap(fits);
       await wait(tester, 1500);
-      // Not the first sentence's voice after it: the next one, on the phone.
-      expect(_heard, ['say_again_0', 'take']);
+      // Not the first sentence's voice after it: the next one's.
+      expect(_heard, ['say_again_0', 'take', 'say_again_1']);
       expect(find.text(second), findsOneWidget);
     });
 
@@ -477,12 +489,39 @@ void main() {
       expect(find.text(second), findsOneWidget);
     });
 
-    testWidgets('a clip that won\'t load: the phone says it', (tester) async {
-      await open(tester, loads: false);
-      await wait(tester, 1500);
-      expect(_heard, isEmpty);
-      expect(find.text(ProbeScreen.tapToSpeak), findsOneWidget);
+    testWidgets('a clip that won\'t load: its sentence is left out', (
+      tester,
+    ) async {
+      await open(tester, broken: {'say_again_0'});
+      await wait(tester, 1900);
+      expect(find.text(first), findsNothing);
+      expect(find.text(second), findsOneWidget);
+      // One sentence: nothing to count.
+      expect(find.text(SayAgainScreen.title), findsOneWidget);
+      expect(_heard, ['say_again_1']);
+      await say(tester);
+      expect(practised, [2]);
+      await tester.tap(fits);
+      await wait(tester, 500);
+      expect(find.text(ProbeScreen.done), findsOneWidget);
     });
+
+    testWidgets(
+      'none of them loads: back to the tutor, and nothing was shown',
+      (tester) async {
+        await open(tester, broken: {'say_again_0', 'say_again_1'});
+        for (var t = 0; t < 1500; t += 50) {
+          await tester.pump(const Duration(milliseconds: 50));
+          expect(find.text(first), findsNothing);
+          expect(find.text(second), findsNothing);
+          expect(orb, findsNothing);
+        }
+        expect(left, 1);
+        expect(_heard, isEmpty);
+        expect(practised, isEmpty);
+        expect(takes.asked, ['discard']);
+      },
+    );
 
     testWidgets('left while recording: the take is gone', (tester) async {
       await open(tester);
