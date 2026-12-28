@@ -12,6 +12,7 @@ import '../notebook/notebook_parts.dart';
 import 'exercise_metrics.dart';
 import 'exercise_parts.dart';
 import 'page_turn.dart';
+import 'same_paper.dart';
 import 'shows_once.dart';
 import 'verdict.dart';
 
@@ -826,8 +827,9 @@ class _ExercisePageState extends State<ExercisePage>
               zones.room.width - zones.sheet.right,
               0,
             ),
-            child: KeyedSubtree(
+            child: PaperHere(
               key: turn?.leaf,
+              radius: PagePaper.radius,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

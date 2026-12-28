@@ -235,8 +235,12 @@ void main() {
       // Two of six missed: nearly, so it stays at this stage.
       expect(who.outcomes, [Recall.nearly]);
       expect(who.practiceOf(endingRule).stage, RuleStage.build);
-      // What comes back is said in the end, twice.
+      // What comes back is said in the end, twice; and how it is asked then.
       expect(find.text(RoundEnd.again), findsNWidgets(2));
+      expect(
+        find.text(GrammarCardView.nextTime[RuleStage.build]!.$1),
+        findsOneWidget,
+      );
     });
 
     testWidgets('all of it known: the rule moves on, and next time it is '

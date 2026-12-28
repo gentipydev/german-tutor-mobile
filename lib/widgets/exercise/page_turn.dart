@@ -12,6 +12,22 @@ import '../speech_bubble.dart';
 import 'exercise_metrics.dart';
 import 'exercise_parts.dart';
 
+/// What shows of a [part] of a page, from the top left corner of its [page]; null:
+/// there is no such part, or nothing of it shows.
+Rect? showsOf(RenderObject? part, RenderBox page) {
+  if (part is! RenderBox || !part.hasSize) return null;
+  Rect placeOf(RenderBox box) =>
+      box.localToGlobal(Offset.zero, ancestor: page) & box.size;
+  var shows = placeOf(part).intersect(Offset.zero & page.size);
+  // (Not what is scrolled out of its window.)
+  var window = RenderAbstractViewport.maybeOf(part);
+  while (window is RenderBox) {
+    shows = shows.intersect(placeOf(window! as RenderBox));
+    window = RenderAbstractViewport.maybeOf(window.parent);
+  }
+  return shows.width > 0 && shows.height > 0 ? shows : null;
+}
+
 /// What stands at the head of a page, over all that moves on it: what is asked, how
 /// large, and how much room it has there.
 typedef PageHead = ({String task, bool small, double height});
@@ -85,8 +101,9 @@ class TurningPages extends StatefulWidget {
   /// (Also for the page that goes, as long as it can be seen.)
   final Widget Function(BuildContext context, int page) builder;
 
-  /// The paper of the page before is in its dot.
+  /// The paper of the page before is in its dot ([folds] after the page began to go).
   final VoidCallback? onFolded;
+  static const folds = Duration(milliseconds: 310);
 
   @override
   State<TurningPages> createState() => _TurningPagesState();
@@ -177,8 +194,12 @@ class _TurningPagesState extends State<TurningPages>
     final dot = widget.dotOf(page.at), scheme = context.colors;
     return _Fold(
       turn: _turn,
-      sheet: dot == null ? null : _partOf(page.leaf, own),
-      table: dot == null ? null : _partOf(page.table, own),
+      sheet: dot == null
+          ? null
+          : showsOf(page.leaf.currentContext?.findRenderObject(), own),
+      table: dot == null
+          ? null
+          : showsOf(page.table.currentContext?.findRenderObject(), own),
       dot: dot == null ? Rect.zero : own.globalToLocal(dot.topLeft) & dot.size,
       shadows: SpeechBubble.shadowsFor(scheme),
       ink: scheme.primary.withValues(
@@ -186,23 +207,6 @@ class _TurningPagesState extends State<TurningPages>
       ),
       stays: () => _now.head == page.head ? page.head?.height ?? 0 : 0,
     );
-  }
-
-  /// What shows of a part of the page's paper, from the page's top left corner;
-  /// null: it has none.
-  static Rect? _partOf(GlobalKey part, RenderBox own) {
-    final leaf = part.currentContext?.findRenderObject();
-    if (leaf is! RenderBox || !leaf.hasSize) return null;
-    Rect placeOf(RenderBox box) =>
-        box.localToGlobal(Offset.zero, ancestor: own) & box.size;
-    var shows = placeOf(leaf).intersect(Offset.zero & own.size);
-    // (What is scrolled out of its window isn't in the still.)
-    var window = RenderAbstractViewport.maybeOf(leaf);
-    while (window is RenderBox) {
-      shows = shows.intersect(placeOf(window! as RenderBox));
-      window = RenderAbstractViewport.maybeOf(window.parent);
-    }
-    return shows.width > 0 && shows.height > 0 ? shows : null;
   }
 
   @override

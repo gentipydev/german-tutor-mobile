@@ -195,3 +195,35 @@ Each one in two or three lines: what, why, and what was rejected.
   long first frame takes nothing from the way, and that a task that stays is the same
   picture all the time. Its helper `next` pumps the frame in which the page is built; the
   dots of the end open 30 ms later than they did, as the last paper takes that much longer.
+
+## Slice 5: the round's end, and the way in (F10)
+
+- **The end says three things, each once and in its place:** the sentences (what was
+  practised), "Kommt bald wieder." on the missed ones (what comes back), and over the way on
+  how the rule is asked next time (what comes next). Rejected: that line under "Geübt" (a
+  dense head, an empty band over the button); a broken amber edge round a missed card (the
+  loudest thing on the page).
+- **What comes back has the sign it had on its page,** the amber loop, instead of the accent,
+  which marks rules. At the foot it isn't said again.
+- **What comes next is said after every round, from the second stage on.** It used to be
+  there only when the rule had just moved on, and one miss hid it even then. At the first
+  stage nothing is new; there the missed sentences say that they come back.
+- **All six sentences are in sight at 390×844,** also with two misses; before, four were.
+  "Deine Sätze" is gone (it said nothing new), the ring stands where the dots were, and "Noch
+  eine Runde" is a quiet link beside the button, like "Regel lesen" on the rule's page. So
+  "Weiter" stays where every page of the round had it.
+- **The dots begin to open 100 ms after the last page begins to go,** not after it is gone:
+  the page was empty for some 240 ms. A sentence on its way passes behind those that are
+  there, and its words come once its paper is as good as in its place.
+- **From the rule to its exercises, and back, the paper stays** (`SamePaper`), and so does the
+  title, one word that travels and never two that fade: only the words on the paper change. Before, the page was nearly blank for a moment, though
+  both have the same sheet in nearly the same place. Rejected: the rule folding into a dot (it
+  isn't an exercise that is done).
+- **"Üben" tapped twice is no answer:** "Weiß nicht" stands where "Üben" was, and from 300 ms
+  on a second tap counted as a miss. Now the page waits `ExerciseTiming.touch`, as at a turn.
+- Tests: `round_test` and `grammar_card_test` held "Deine Sätze", the line at the foot and the
+  accent's edge; they hold the new end now (signs, what is said at each stage, all six in
+  sight, "Weiter" in its place, 48 pt, when the dots open, who passes behind whom), and the
+  way in (paper and title in every frame, the double tap, back halfway, less motion).
+  `task_views_test` held that nothing is said at the last stage; it says how it is asked
+  again.

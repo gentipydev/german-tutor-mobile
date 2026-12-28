@@ -523,10 +523,11 @@ void main() {
   });
 
   group('a whole round', () {
-    for (final (stage, moves) in [
+    for (final (stage, comes) in [
       (RuleStage.build, 'Nächstes Mal: selbst schreiben.'),
       (RuleStage.write, 'Nächstes Mal: laut sagen.'),
-      (RuleStage.say, null),
+      // (There is no stage after it: it is asked like that again.)
+      (RuleStage.say, 'Nächstes Mal: laut sagen.'),
     ]) {
       testWidgets('at ${stage.name}', (tester) async {
         final who = FakeGrammarLearner(done: {rule})
@@ -560,12 +561,9 @@ void main() {
         expect(who.outcomes, [Recall.knew]);
         await frames(tester, 1200);
         expect(find.text(GrammarCardView.practised), findsOneWidget);
-        if (moves != null) {
-          expect(find.text(moves), findsOneWidget);
-          expect(who.practice[rule]!.stage, stage.next);
-        } else {
-          expect(find.textContaining('Nächstes Mal'), findsNothing);
-        }
+        expect(find.textContaining('Nächstes Mal'), findsOneWidget);
+        expect(find.text(comes), findsOneWidget);
+        expect(who.practice[rule]!.stage, stage.next);
         expect(tester.takeException(), isNull);
       });
     }

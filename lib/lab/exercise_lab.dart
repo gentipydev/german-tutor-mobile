@@ -457,7 +457,6 @@ class _LabEnd extends StatelessWidget {
         lines: endLines,
         missed: const {1, 3},
         help: help,
-        opens: true,
         dots: [
           for (final place in places)
             (
@@ -466,7 +465,7 @@ class _LabEnd extends StatelessWidget {
             ),
         ],
         shares: (before: 0.4, now: 0.7),
-        says: (GrammarCardView.comesBack, GrammarCardView.comesBackEn),
+        says: GrammarCardView.nextTime[RuleStage.build],
         doneText: 'Fertig',
         onDone: onDone,
         againText: GrammarCardView.anotherRound,

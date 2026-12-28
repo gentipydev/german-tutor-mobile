@@ -1,27 +1,36 @@
 // A round of a rule has a thread (2026-12-23): "Weiter" folds the finished
 // sentence into its dot, the next exercise comes up from the answers, and in
 // the end the dots open into the round's sentences.
-import 'dart:typed_data';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/grammar/practice.dart';
 import 'package:german_tutor_mobile/grammar/rule_ask.dart';
+import 'package:german_tutor_mobile/grammar/rule_practice.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
+import 'package:german_tutor_mobile/theme/theme_context.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/ambient_backdrop.dart';
 import 'package:german_tutor_mobile/widgets/continue_button.dart';
+import 'package:german_tutor_mobile/widgets/course/course_page.dart';
 import 'package:german_tutor_mobile/widgets/exercise/answer_pill.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_metrics.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_page.dart';
 import 'package:german_tutor_mobile/widgets/exercise/page_turn.dart';
+import 'package:german_tutor_mobile/widgets/exercise/same_paper.dart';
+import 'package:german_tutor_mobile/widgets/exercise/verdict.dart';
 import 'package:german_tutor_mobile/widgets/grammar/grammar_card_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/round_end.dart';
 import 'package:german_tutor_mobile/widgets/grammar/rule_ask_view.dart';
+import 'package:german_tutor_mobile/widgets/grammar/showcase_foot.dart';
+import 'package:german_tutor_mobile/widgets/grammar/stage/rule_scene_view.dart';
 import 'package:german_tutor_mobile/widgets/notebook/notebook_parts.dart';
 import 'package:german_tutor_mobile/widgets/progress_dot.dart';
+import 'package:german_tutor_mobile/widgets/speech_bubble.dart';
 import 'package:german_tutor_mobile/widgets/topics/single_step.dart';
 import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
 
@@ -57,7 +66,12 @@ List<PracticeItem> tables() => [
     if (item.kind case 'sort' || 'endings') item,
 ];
 
-/// A round of [items], begun: its first exercise is in its place.
+/// The rule that is practised here.
+const rule = 'case.accusative';
+
+/// A round of [items], begun: its first exercise is in its place. [framed]: with
+/// the row over it that the app's page has, and its ×. [stage]: how the rule is
+/// asked by now.
 Future<(FakeGrammarLearner, List<String>)> begin(
   WidgetTester tester,
   List<PracticeItem> items, {
@@ -65,21 +79,23 @@ Future<(FakeGrammarLearner, List<String>)> begin(
   Size size = const Size(390, 844),
   double textScale = 1,
   bool reduceMotion = false,
+  bool framed = false,
+  RuleStage stage = RuleStage.choose,
 }) async {
   final who = FakeGrammarLearner(), log = <String>[];
+  who.practice[rule] = RulePractice(stage: stage);
+  final card = GrammarCardView(
+    card: fixtureStages()[rule]!.practising(items),
+    help: true,
+    level: TopicLevel.a1,
+    seed: 1,
+    learner: who,
+    cues: StepCues.alone(onNext: () => log.add('next')),
+    onDone: () => log.add('done'),
+  );
   await show(
     tester,
-    page(
-      GrammarCardView(
-        card: fixtureStages()['case.accusative']!.practising(items),
-        help: true,
-        level: TopicLevel.a1,
-        seed: 1,
-        learner: who,
-        cues: StepCues.alone(onNext: () => log.add('next')),
-        onDone: () => log.add('done'),
-      ),
-    ),
+    framed ? CoursePageFrame(onClose: () {}, child: card) : page(card),
     theme: theme,
     size: size,
     textScale: textScale,
@@ -118,9 +134,13 @@ Future<void> next(WidgetTester tester) async {
 }
 
 /// To the last exercise of the round, that one answered too.
-Future<void> toTheLast(WidgetTester tester, {int of = 6}) async {
+Future<void> toTheLast(
+  WidgetTester tester, {
+  int of = 6,
+  Set<int> wrong = const {},
+}) async {
   for (var i = 0; i < of; i++) {
-    await answerNow(tester);
+    await answerNow(tester, wrong: wrong.contains(i));
     if (i + 1 < of) {
       await next(tester);
       await frames(tester, 700);
@@ -131,16 +151,38 @@ Future<void> toTheLast(WidgetTester tester, {int of = 6}) async {
 List<StepMark> marks(WidgetTester tester) =>
     tester.widget<ProgressDots>(find.byType(ProgressDots)).marks;
 
+/// What [parent] finds, from the top of the screen down. (The sentences of a
+/// round's end are built from below, as those over them are painted over them.)
+class Downwards extends FinderBase<Element> with ChainedFinderMixin<Element> {
+  Downwards(this.parent);
+
+  @override
+  final Finder parent;
+
+  @override
+  String describeMatch(Plurality plurality) =>
+      '${parent.describeMatch(plurality)}, from the top down';
+
+  @override
+  Iterable<Element> filter(Iterable<Element> parentCandidates) {
+    double top(Element e) =>
+        (e.renderObject! as RenderBox).localToGlobal(Offset.zero).dy;
+    return parentCandidates.toList()..sort((a, b) => top(a).compareTo(top(b)));
+  }
+}
+
 /// What a screen reader has of each sentence in the end.
 List<SemanticsProperties> cards(WidgetTester tester) => [
   for (final s in tester.widgetList<Semantics>(
-    find.descendant(
-      of: find.byType(SingleChildScrollView),
-      matching: find.byWidgetPredicate(
-        (w) =>
-            w is Semantics &&
-            w.container &&
-            w.properties.attributedLabel != null,
+    Downwards(
+      find.descendant(
+        of: find.byType(SingleChildScrollView),
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is Semantics &&
+              w.container &&
+              w.properties.attributedLabel != null,
+        ),
       ),
     ),
   ))
@@ -148,9 +190,20 @@ List<SemanticsProperties> cards(WidgetTester tester) => [
 ];
 
 /// The papers the sentences stand on.
-Finder papers() => find.byWidgetPredicate(
-  (w) => w is CustomPaint && '${w.painter.runtimeType}' == '_OpeningPaper',
+FinderBase<Element> papers() => Downwards(
+  find.byWidgetPredicate(
+    (w) => w is CustomPaint && '${w.painter.runtimeType}' == '_OpeningPaper',
+  ),
 );
+
+/// How far each of them is open.
+List<double> opens(WidgetTester tester) => [
+  for (final paper in tester.widgetList<CustomPaint>(papers()))
+    ((paper.painter! as dynamic).opens as Animation<double>).value,
+];
+
+/// The way on, at the foot.
+Finder onwards() => find.widgetWithText(ContinueButton, 'Weiter');
 
 /// The page that shows, or comes: a part of it, and its sheet.
 Finder coming(Type what) => find.descendant(
@@ -197,6 +250,183 @@ Future<int> words(WidgetTester tester) async {
 }
 
 void main() {
+  group('from the rule to its exercises', () {
+    /// The rule's card at rest, with its "back".
+    Future<InnerBack> open(
+      WidgetTester tester, {
+      ThemeData? theme,
+      bool reduceMotion = false,
+    }) async {
+      final back = InnerBack();
+      await show(
+        tester,
+        page(
+          GrammarCardView(
+            card: fixtureStages()[rule]!.practising(gaps()),
+            help: true,
+            level: TopicLevel.a1,
+            learner: FakeGrammarLearner(),
+            cues: StepCues.alone(back: back),
+            onDone: () {},
+          ),
+        ),
+        theme: theme,
+        reduceMotion: reduceMotion,
+      );
+      await frames(tester, 6000);
+      return back;
+    }
+
+    /// Where the paper of [page] shows its fill and nothing else: near its lower
+    /// corner on the right.
+    Offset onPaper(WidgetTester tester, Type page) =>
+        tester
+            .getRect(
+              find.descendant(
+                of: find.byType(page),
+                matching: find.byType(PaperHere),
+              ),
+            )
+            .bottomRight -
+        const Offset(16, 28);
+
+    for (final (name, theme) in [
+      ('light', AppTheme.light),
+      ('dark', AppTheme.dark),
+    ]) {
+      testWidgets('the paper and the title stay, and only their words change: '
+          'there and back, $name', (tester) async {
+        final back = await open(tester, theme: theme);
+        final title = tester.getRect(find.text('Akkusativ')).deflate(1);
+        final fill = SpeechBubble.fillFor(
+          tester.element(find.byType(GrammarCardView)).colors,
+        );
+
+        /// How far the paper is from its own colour there, and how much of the
+        /// title shows.
+        Future<(double, int)> look(Offset at) async {
+          final (wide, all) = await painted(tester);
+          final i = 4 * (at.dy.round() * wide + at.dx.round());
+          final off = [
+            for (final (k, want) in [fill.r, fill.g, fill.b].indexed)
+              (all[i + k] - 255 * want).abs(),
+          ].reduce(math.max);
+          final ground = all[4 * (title.top.ceil() * wide + 4) + 1];
+          var ink = 0;
+          for (var y = title.top.ceil(); y < title.bottom; y++) {
+            for (var x = title.left.ceil(); x < title.right; x++) {
+              ink += (all[4 * (y * wide + x) + 1] - ground).abs();
+            }
+          }
+          return (off, ink);
+        }
+
+        Future<void> change(
+          Type from,
+          Type to,
+          Future<void> Function() go,
+        ) async {
+          final at = onPaper(tester, from);
+          final (_, before) = await look(at);
+          await go();
+          await tester.pump();
+          final then = onPaper(tester, to);
+          final seen = <int>[];
+          for (var t = 0; t < 500; t += 20) {
+            await tester.pump(const Duration(milliseconds: 20));
+            // (On both papers.)
+            final (off, ink) = await look(at.dy < then.dy ? at : then);
+            expect(off, lessThan(4), reason: '$to after $t ms');
+            seen.add(ink);
+          }
+          expect(find.byType(from), findsNothing);
+          final least = math.min(before, seen.last);
+          expect(seen.reduce(math.min), greaterThan(0.9 * least));
+        }
+
+        await change(
+          RuleSceneView,
+          ExercisePage,
+          () => tester.tap(find.text(GrammarCardView.practise)),
+        );
+        await change(ExercisePage, RuleSceneView, () async => back.pop());
+      });
+    }
+
+    testWidgets('the second tap of a double tap on "Üben" is no answer', (
+      tester,
+    ) async {
+      for (var after = 40; after < 350; after += 60) {
+        await open(tester);
+        final at = tester.getCenter(find.text(GrammarCardView.practise));
+        await tester.tapAt(at);
+        await tester.pump();
+        await tester.pump(Duration(milliseconds: after));
+        await tester.tapAt(at);
+        await frames(tester, 1500);
+        // ("Weiß nicht" stands there now.)
+        expect(verdictOf(tester), isNull, reason: 'after $after ms');
+        expect(marks(tester).first, StepMark.current);
+        await tester.tapAt(at);
+        await frames(tester, 1500);
+        expect(verdictOf(tester), Verdict.missed);
+        await tester.pumpWidget(const SizedBox());
+        await frames(tester, 500);
+      }
+    });
+
+    testWidgets('back on the way there: the rule is there again, whole', (
+      tester,
+    ) async {
+      final back = await open(tester);
+
+      /// How much of a page shows.
+      double shows(Type page) {
+        final whole = find.ancestor(
+          of: find.byType(page),
+          matching: find.descendant(
+            of: find.byType(SamePaper),
+            matching: find.byType(FadeTransition),
+          ),
+        );
+        // (The outermost one there.)
+        return tester.widgetList<FadeTransition>(whole).last.opacity.value;
+      }
+
+      for (final after in [20, 140, 200, 300]) {
+        await tester.tap(find.text(GrammarCardView.practise));
+        await tester.pump();
+        await tester.pump(Duration(milliseconds: after));
+        final was = shows(ExercisePage);
+        expect(back.pop(), isTrue);
+        await tester.pump();
+        // (What is there of the exercise goes from where it was: no flash.)
+        expect(shows(ExercisePage), closeTo(was, 0.001));
+        expect(shows(RuleSceneView), 0);
+        await frames(tester, 1000);
+        expect(find.byType(ExercisePage), findsNothing);
+        expect(
+          find.text(GrammarCardView.practise).hitTestable(),
+          findsOneWidget,
+        );
+      }
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('with reduce motion it is there at once', (tester) async {
+      final back = await open(tester, reduceMotion: true);
+      await tester.tap(find.text(GrammarCardView.practise));
+      await tester.pump();
+      expect(find.byType(RuleSceneView), findsNothing);
+      expect(find.byType(ExercisePage), findsOneWidget);
+      back.pop();
+      await tester.pump();
+      expect(find.byType(ExercisePage), findsNothing);
+      expect(find.byType(RuleSceneView), findsOneWidget);
+      await tester.pump(ExerciseTiming.touch);
+    });
+  });
+
   group('from one exercise to the next', () {
     testWidgets('it stands after 0.6 s, and takes an answer before', (
       tester,
@@ -262,6 +492,29 @@ void main() {
         await frames(tester, 700);
       }
     });
+
+    testWidgets(
+      'a paper is in its dot after the time a round\'s end counts on',
+      (tester) async {
+        await begin(tester, gaps());
+        await answerNow(tester);
+        await next(tester);
+        var ms = 0;
+        while (marks(tester).first != StepMark.done) {
+          await tester.pump(const Duration(milliseconds: 10));
+          ms += 10;
+        }
+        expect(ms, closeTo(TurningPages.folds.inMilliseconds, 10));
+        await frames(tester, 1000);
+        // (So however short a round is, its last dot opens after that.)
+        for (var count = 1; count <= 6; count++) {
+          expect(
+            RoundEnd.lastOf(count),
+            greaterThanOrEqualTo(TurningPages.folds),
+          );
+        }
+      },
+    );
 
     testWidgets('both pages are one movement: the next one is right behind the '
         'one that goes, and never on it', (tester) async {
@@ -402,13 +655,17 @@ void main() {
   });
 
   group('the end', () {
-    testWidgets('two mistakes: exactly these two are marked', (tester) async {
+    /// The loops on it: the sign of what comes back.
+    Finder loops() => find.byWidgetPredicate(
+      (w) => w is CustomPaint && w.painter is VerdictSign,
+    );
+
+    testWidgets('two mistakes: exactly these two come back, with the sign they '
+        'had on their pages', (tester) async {
       await begin(tester, gaps());
       final steps = await playAsks(tester, wrong: {1, 4});
-      await frames(tester, 1500);
+      await frames(tester, 2000);
       expect(find.text(RoundEnd.practised), findsOneWidget);
-      expect(find.text(RoundEnd.yours), findsOneWidget);
-      expect(find.text(RoundEnd.yoursEn), findsOneWidget);
       expect(find.text(RoundEnd.again), findsNWidgets(2));
       expect(
         [for (final card in cards(tester)) card.attributedLabel!.string],
@@ -421,57 +678,171 @@ void main() {
             ].join(' '),
         ],
       );
-      expect(
-        [
-          for (final paper in tester.widgetList<CustomPaint>(papers()))
-            (paper.painter! as dynamic).edge != null,
-        ],
-        [false, true, false, false, true, false],
-      );
-      expect(find.text(GrammarCardView.comesBack), findsOneWidget);
+      for (var i = 0; i < 6; i++) {
+        final loop = find.descendant(of: papers().at(i), matching: loops());
+        if (i != 1 && i != 4) {
+          expect(loop, findsNothing, reason: '$i');
+          continue;
+        }
+        final sign = tester.widget<CustomPaint>(loop).painter! as VerdictSign;
+        expect(sign.verdict, Verdict.missed);
+        expect(sign.t, 1);
+        expect(sign.ink, tester.element(loop).tutorColors.correction);
+      }
     });
 
     testWidgets('nothing missed: nothing is marked', (tester) async {
       await begin(tester, gaps());
       await playAsks(tester);
-      await frames(tester, 1500);
+      await frames(tester, 2000);
       expect(papers(), findsNWidgets(6));
       expect(find.text(RoundEnd.again), findsNothing);
-      expect(find.text(GrammarCardView.comesBack), findsNothing);
+      expect(loops(), findsNothing);
     });
 
-    testWidgets('the dots open one after the other, 70 ms apart', (
-      tester,
-    ) async {
+    testWidgets('it says how the rule is asked next time, also when something '
+        'was missed', (tester) async {
+      for (final (at, wrong, next) in [
+        (RuleStage.choose, <int>{}, RuleStage.build),
+        (RuleStage.choose, {3}, RuleStage.build),
+        // (Nearly: as before. Its forms are picked again, which needs no word:
+        // what was missed says that it comes back.)
+        (RuleStage.choose, {1, 4}, RuleStage.choose),
+        (RuleStage.build, {1, 4}, RuleStage.build),
+        // (Hardly any: a step back.)
+        (RuleStage.write, {0, 1, 2, 3}, RuleStage.build),
+      ]) {
+        final (who, _) = await begin(tester, gaps(), stage: at);
+        await playAsks(tester, wrong: wrong);
+        await frames(tester, 2000);
+        expect(who.practiceOf(rule).stage, next, reason: '$at, $wrong');
+        for (final MapEntry(key: stage, value: (de, en))
+            in GrammarCardView.nextTime.entries) {
+          final once = stage == next ? findsOneWidget : findsNothing;
+          expect(find.text(de), once, reason: '$at, $wrong');
+          expect(find.text(en), once, reason: '$at, $wrong');
+        }
+        expect(find.text(RoundEnd.again), findsNWidgets(wrong.length));
+        await tester.pumpWidget(const SizedBox());
+        await frames(tester, 500);
+      }
+    });
+
+    testWidgets('one glance: all six sentences are in sight, and the way on is '
+        'where every page had it', (tester) async {
+      await begin(tester, gaps(), framed: true, stage: RuleStage.build);
+      await toTheLast(tester, wrong: {1, 4});
+      final way = tester.getRect(onwards());
+      await next(tester);
+      await frames(tester, 2000);
+      expect(find.text(RoundEnd.again), findsNWidgets(2));
+      expect(
+        find.text(GrammarCardView.nextTime[RuleStage.build]!.$1),
+        findsOneWidget,
+      );
+      final list = tester.getRect(find.byType(SingleChildScrollView));
+      expect(papers(), findsNWidgets(6));
+      for (var i = 0; i < 6; i++) {
+        final at = tester.getRect(papers().at(i));
+        expect(at.top, greaterThanOrEqualTo(list.top), reason: '$i');
+        expect(at.bottom, lessThanOrEqualTo(list.bottom), reason: '$i');
+      }
+      expect(tester.getRect(onwards()), way);
+    });
+
+    testWidgets('what can be touched is as large as a finger', (tester) async {
+      await begin(tester, mixed());
+      await playAsks(tester);
+      await frames(tester, 2000);
+      final link = find.byType(FootLink);
+      for (final at in [
+        for (var i = 0; i < 6; i++) tester.getSize(papers().at(i)),
+        tester.getSize(onwards()),
+        tester.getSize(link),
+      ]) {
+        expect(at.height, greaterThanOrEqualTo(48));
+        expect(at.width, greaterThanOrEqualTo(48));
+      }
+      // Another round.
+      await tester.tap(link);
+      await frames(tester, 1500);
+      expect(find.byType(RoundEnd), findsNothing);
+      expect(marks(tester).indexOf(StepMark.current), 0);
+    });
+
+    testWidgets('the dots open one after the other, 70 ms apart, from where the '
+        'header had them', (tester) async {
       await begin(tester, gaps());
       await toTheLast(tester);
-      final dots = tester.getRect(find.byType(ProgressDots));
-      await next(tester);
-      final since = <double>[];
-      // (Where a paper is on its way, by its painter's own time.)
-      List<double> opens() => [
-        for (final paper in tester.widgetList<CustomPaint>(papers()))
-          ((paper.painter! as dynamic).opens as Animation<double>).value,
+      final row = tester.getTopLeft(find.byType(ProgressDots));
+      final dots = [
+        for (final at in ProgressDots.placesOf(marks(tester))) at.shift(row),
       ];
-      // (Once the last paper is in its dot, 2026-12-28: some 30 ms later than when
-      // it had a time of its own.)
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(opens(), everyElement(0));
-      await tester.pump(const Duration(milliseconds: 20));
-      await tester.pump(const Duration(milliseconds: 1));
-      for (final paper in tester.widgetList<CustomPaint>(papers())) {
-        since.add(((paper.painter! as dynamic).from() as Rect).width);
+      await next(tester);
+      // They are there in every frame, and wait until the last page gives way.
+      Rect from(int i) {
+        final paper = tester.widget<CustomPaint>(papers().at(i));
+        return ((paper.painter! as dynamic).from() as Rect).shift(
+          tester.getTopLeft(papers().at(i)),
+        );
       }
-      expect(since, [7, 7, 7, 7, 7, 18]);
-      await tester.pump(const Duration(milliseconds: 230));
-      final now = opens();
+
+      for (var i = 0; i < 6; i++) {
+        expect((from(i).topLeft - dots[i].topLeft).distance, lessThan(0.01));
+        expect(from(i).size, dots[i].size);
+      }
+      expect([
+        for (final paper in tester.widgetList<CustomPaint>(papers()))
+          (paper.painter! as dynamic).begun,
+      ], everyElement(isTrue));
+      await tester.pump(RoundEnd.leadOf(6));
+      expect(opens(tester), everyElement(0));
+      await tester.pump(const Duration(milliseconds: 250));
+      final now = opens(tester);
+      expect(now.first, closeTo(250 / 460, 0.002));
       for (var i = 1; i < 4; i++) {
         expect(now[i - 1] - now[i], closeTo(70 / 460, 0.002));
       }
+      expect(now.last, 0);
       await tester.pump(RoundEnd.openingOf(6));
-      expect(opens(), everyElement(1));
-      expect(dots.right, lessThan(390));
+      expect(opens(tester), everyElement(1));
     });
+
+    testWidgets(
+      'a sentence on its way passes behind those that come before it: '
+      'their words only ever get clearer',
+      (tester) async {
+        await begin(tester, gaps());
+        await toTheLast(tester);
+        await next(tester);
+        while (opens(tester).first < 0.7) {
+          await tester.pump(const Duration(milliseconds: 10));
+        }
+        // (Where the first one's paper is already, and its words come in.)
+        final card = tester.getRect(papers().first);
+        Future<int> ink() async {
+          final (wide, all) = await painted(tester);
+          var ink = 0;
+          for (var y = card.top.ceil() + 8; y < card.bottom - 8; y++) {
+            for (var x = card.left.ceil() + 60; x < card.right - 40; x++) {
+              ink += 255 - all[4 * (y * wide + x) + 1];
+            }
+          }
+          return ink;
+        }
+
+        var was = await ink();
+        final first = was;
+        while (opens(tester).last < 1) {
+          await tester.pump(const Duration(milliseconds: 20));
+          final now = await ink();
+          // (To a hair: the edges of letters are rounded.)
+          expect(now, greaterThan(was * 0.99), reason: '${opens(tester)}');
+          was = now;
+        }
+        expect(was, greaterThan(2 * first));
+      },
+    );
 
     testWidgets('"Weiter" tapped twice does not leave it out', (tester) async {
       for (final apart in [80, 250, 400]) {
@@ -590,9 +961,10 @@ void main() {
           mixed(),
           size: const Size(320, 568),
           textScale: scale,
+          framed: true,
         );
-        await playAsks(tester, wrong: {0, 3});
-        await frames(tester, 1500);
+        await playAsks(tester, wrong: {3});
+        await frames(tester, 2000);
         final list = find.byType(SingleChildScrollView);
         expect(find.byType(Scrollable), findsOneWidget);
         final fixed = [
@@ -621,10 +993,18 @@ void main() {
           expect(tester.takeException(), isNull);
         }
         expect([for (final f in fixed) tester.getRect(f)], places);
+        // How it goes on: at the foot, or with large text under the sentences.
+        final said = find.text(GrammarCardView.nextTime[RuleStage.build]!.$1);
         expect(
-          tester.getRect(find.text(GrammarCardView.comesBack)).left,
-          greaterThanOrEqualTo(0),
+          find.descendant(of: list, matching: said),
+          scale > 1 ? findsOneWidget : findsNothing,
         );
+        if (scale > 1) await tester.ensureVisible(said);
+        await tester.pump();
+        final at = tester.getRect(said);
+        expect(at.left, greaterThanOrEqualTo(24));
+        expect(at.right, lessThanOrEqualTo(320 - 24));
+        expect(at.bottom, lessThanOrEqualTo(places[1].top));
         await tester.pumpWidget(const SizedBox());
         await frames(tester, 500);
       }
@@ -641,10 +1021,7 @@ void main() {
           tester.getRect(find.byElementPredicate((x) => x == e)),
       ];
       expect(places, hasLength(6));
-      expect([
-        for (final paper in tester.widgetList<CustomPaint>(papers()))
-          ((paper.painter! as dynamic).opens as Animation<double>).value,
-      ], everyElement(1));
+      expect(opens(tester), everyElement(1));
       final first = papers().first;
       await tester.pump(ExerciseTiming.touch);
       await tester.tapAt(
@@ -698,6 +1075,27 @@ void main() {
         await expectLater(
           find.byType(AmbientWash),
           matchesGoldenFile('goldens/round_end_$name.png'),
+        );
+      });
+    }
+
+    for (final (name, theme) in [
+      ('light', AppTheme.light),
+      ('dark', AppTheme.dark),
+    ]) {
+      testWidgets('the end at one glance, $name', (tester) async {
+        await begin(
+          tester,
+          gaps(),
+          theme: theme,
+          framed: true,
+          stage: RuleStage.build,
+        );
+        await playAsks(tester, wrong: {1, 4});
+        await frames(tester, 2000);
+        await expectLater(
+          find.byType(AmbientWash),
+          matchesGoldenFile('goldens/round_end_glance_$name.png'),
         );
       });
     }

@@ -50,11 +50,16 @@ reasons are in `DECISIONS.md`.
   simulator in two rounds (right, then with misses), and in exact films light, dark and at
   320×568 with large text. 3 new tests; one picture changed as meant (`round_turn_light`).
 
+- **Slice 5, F10b**: the round's end in one glance (`round_end.dart`), and the paper that stays
+  on the way in from a rule's card (`same_paper.dart`). Recorded on the simulator in two
+  rounds (light, all right; dark, with misses) and with less motion; a double tap on "Üben"
+  tried there; in exact films also 320×568 with large text, there and back. 12 new tests;
+  four pictures changed as meant, two new ones.
+
 ## Next
 
-1. Slice 5, F10: the round's end.
-2. Slice 6: the letter keys. Slice 7, F8: the durations. Slice 8, F9: frame times.
-3. Phase 4: the final checks, the independent reviews, `REPORT.md`.
+1. Slice 6: the letter keys. Slice 7, F8: the durations. Slice 8, F9: frame times.
+2. Phase 4: the final checks, the independent reviews, `REPORT.md`.
 
 ## Open
 

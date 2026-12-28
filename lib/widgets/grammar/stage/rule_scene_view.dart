@@ -10,6 +10,7 @@ import '../../../grammar/scene.dart';
 import '../../../grammar/showcase.dart';
 import '../../../theme/app_tokens.dart';
 import '../../../theme/theme_context.dart';
+import '../../exercise/same_paper.dart';
 import '../../notebook/notebook_parts.dart';
 import '../../speech_bubble.dart';
 import '../../spoken_language.dart';
@@ -544,7 +545,10 @@ class _RuleSceneViewState extends State<RuleSceneView>
             children: [
               Positioned.fromRect(
                 rect: layout.paper,
-                child: _paper(context, layout, change, colors),
+                child: PaperHere(
+                  radius: _paperRadius,
+                  child: _paper(context, layout, change, colors),
+                ),
               ),
               Positioned.fromRect(
                 rect: layout.keysBox,
@@ -617,6 +621,8 @@ class _RuleSceneViewState extends State<RuleSceneView>
     _cast.lightOf(widget.scene, i),
   );
 
+  static const _paperRadius = 26.0;
+
   Widget _paper(
     BuildContext context,
     ShowcaseLayout layout,
@@ -624,7 +630,6 @@ class _RuleSceneViewState extends State<RuleSceneView>
     StageColors colors,
   ) {
     final scheme = context.colors;
-    const radius = 26.0;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       // (A screen reader has the keys.)
@@ -633,7 +638,7 @@ class _RuleSceneViewState extends State<RuleSceneView>
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: SpeechBubble.fillFor(scheme),
-          borderRadius: BorderRadius.circular(radius),
+          borderRadius: BorderRadius.circular(_paperRadius),
           boxShadow: SpeechBubble.shadowsFor(scheme),
         ),
         child: Stack(
@@ -645,7 +650,7 @@ class _RuleSceneViewState extends State<RuleSceneView>
                     from: _lightOf(context, change.from),
                     to: _lightOf(context, _at),
                     progress: _press,
-                    radius: radius,
+                    radius: _paperRadius,
                   ),
                 ),
               ),

@@ -27,8 +27,6 @@ class ShowcaseFoot extends StatelessWidget {
   final bool help;
   final VoidCallback onPractise, onRead;
 
-  static const height = 48.0;
-
   @override
   Widget build(BuildContext context) {
     final scheme = context.colors;
@@ -41,9 +39,14 @@ class ShowcaseFoot extends StatelessWidget {
         Space.lg,
         small ? Space.sm : Space.md,
       ),
-      child: _Foot(
+      child: FootWithLink(
         button: _practise(context, scheme),
-        link: _read(context, scheme),
+        says: GrammarCardView.practise,
+        link: FootLink(
+          GrammarCardView.read,
+          en: help ? GrammarCardView.readEn : null,
+          onTap: onRead,
+        ),
       ),
     );
   }
@@ -86,79 +89,168 @@ class ShowcaseFoot extends StatelessWidget {
           ),
         ),
       );
+}
 
-  Widget _read(BuildContext context, ColorScheme scheme) => Semantics(
-    container: true,
-    button: true,
-    attributedLabel: help
-        ? german(GrammarCardView.read) + english(', ${GrammarCardView.readEn}')
-        : german(GrammarCardView.read),
-    onTap: onRead,
-    excludeSemantics: true,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onRead,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: height),
-        child: Center(
-          widthFactor: 1,
-          child: Text(
-            GrammarCardView.read,
-            textAlign: TextAlign.center,
-            style: context.text.bodySmall!.copyWith(
-              color: scheme.onSurfaceVariant,
-              decoration: TextDecoration.underline,
-              decorationColor: scheme.onSurfaceVariant.withValues(alpha: 0.4),
+/// A second way at a page's foot, small and quiet beside the first.
+class FootLink extends StatelessWidget {
+  const FootLink(this.text, {super.key, this.en, required this.onTap});
+
+  final String text;
+
+  /// Its English for a screen reader; null: none.
+  final String? en;
+  final VoidCallback onTap;
+
+  static TextStyle styleOf(TextTheme text) => text.bodySmall!;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = context.colors.onSurfaceVariant;
+    return Semantics(
+      container: true,
+      button: true,
+      attributedLabel: switch (en) {
+        final en? => german(text) + english(', $en'),
+        null => german(text),
+      },
+      onTap: onTap,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: FootWithLink.height),
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Text(
+              text,
+              textAlign: TextAlign.center,
+              textWidthBasis: TextWidthBasis.longestLine,
+              style: styleOf(context.text).copyWith(
+                color: ink,
+                decoration: TextDecoration.underline,
+                decorationColor: ink.withValues(alpha: 0.4),
+              ),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
-/// The button in the middle of the page, the link at its right end; where
-/// both don't fit beside each other (large text), one under the other.
-class _Foot extends StatelessWidget {
-  const _Foot({required this.button, required this.link});
+/// The foot of a rule's page and of its round's end: the [button] in the middle
+/// of the page, under the thumb, and the [link] at its right end. Where both don't
+/// fit beside each other (large text), they make room for each other, or one
+/// stands under the other.
+class FootWithLink extends StatelessWidget {
+  const FootWithLink({
+    super.key,
+    required this.button,
+    required this.says,
+    required this.link,
+    this.pinned = false,
+  });
 
-  final Widget button, link;
+  /// The button, and what it [says]: that says how wide it is.
+  final Widget button;
+  final String says;
+  final FootLink link;
+
+  /// The button stays in the middle, where the pages before had it: the link takes
+  /// two lines beside it if it has to, and else stands under it.
+  final bool pinned;
+
+  static const height = 48.0;
+
+  /// The room for a link of [text] beside a button that [says] that much; null: it
+  /// has none there.
+  static double? _besideOf(
+    BuildContext context,
+    String text, {
+    required String says,
+    required double width,
+    required int lines,
+  }) {
+    T laid<T>(
+      String words,
+      TextStyle style,
+      double width,
+      T Function(TextPainter) read,
+    ) {
+      final painter = TextPainter(
+        text: TextSpan(text: words, style: style),
+        textDirection: TextDirection.ltr,
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout(maxWidth: width);
+      final value = read(painter);
+      painter.dispose();
+      return value;
+    }
+
+    // (Its arrow and the room round both.)
+    final middle =
+        laid(says, context.text.labelLarge!, double.infinity, (p) => p.width) +
+        76;
+    final room = (width - middle) / 2 - Space.sm;
+    if (room <= 0) return null;
+    return laid(
+          text,
+          FootLink.styleOf(context.text),
+          room,
+          (p) =>
+              p.minIntrinsicWidth <= room &&
+              p.computeLineMetrics().length <= lines,
+        )
+        ? room
+        : null;
+  }
+
+  /// How tall a [pinned] one is, [width] wide.
+  static double heightOf(
+    BuildContext context, {
+    required String says,
+    required String link,
+    required double width,
+  }) => _besideOf(context, link, says: says, width: width, lines: 2) == null
+      ? 2 * height
+      : height;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final style = context.text.bodySmall!;
-      double wide(String words, TextStyle style) {
-        final painter = TextPainter(
-          text: TextSpan(text: words, style: style),
-          textDirection: TextDirection.ltr,
-          textScaler: MediaQuery.textScalerOf(context),
-          maxLines: 1,
-        )..layout();
-        final width = painter.width;
-        painter.dispose();
-        return width;
-      }
-
-      // (Its arrow and the room round both.)
-      final middle =
-          wide(GrammarCardView.practise, context.text.labelLarge!) + 76;
-      final side = wide(GrammarCardView.read, style);
-      if (middle / 2 + Space.sm + side <= constraints.maxWidth / 2) {
+      final room = _besideOf(
+        context,
+        link.text,
+        says: says,
+        width: constraints.maxWidth,
+        lines: pinned ? 2 : 1,
+      );
+      if (room != null) {
         return Stack(
           alignment: Alignment.center,
           children: [
             Center(heightFactor: 1, child: button),
-            Positioned(right: 0, child: link),
+            Align(
+              alignment: Alignment.centerRight,
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: room),
+                child: link,
+              ),
+            ),
           ],
         );
       }
-      return Wrap(
-        alignment: WrapAlignment.center,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: Space.md,
-        children: [button, link],
-      );
+      return pinned
+          ? Column(mainAxisSize: MainAxisSize.min, children: [button, link])
+          : Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: Space.md,
+              children: [button, link],
+            );
     },
   );
 }
