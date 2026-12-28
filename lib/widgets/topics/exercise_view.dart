@@ -347,7 +347,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
   ({PlacedFrame from, PlacedFrame to, FlightPlan ways, double offset})? _plan;
   late final _ordering = AnimationController(
     vsync: this,
-    duration: StageTiming.change * StageTiming.landed,
+    duration: ExerciseTiming.mends * StageTiming.landed,
   )..addListener(_carryOn);
 
   /// What the rule shows in the answered sentence, and how far it is; null
@@ -897,10 +897,13 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
     if (_outcome == _Outcome.unsure && !_build) _forms = _formsOf(null);
     widget.onAnswer(_outcome == _Outcome.right);
     setState(() {
-      // The cards not picked fade back where they are, all alike.
+      // The cards not picked fade back where they are, all alike; and they are
+      // gone at once, for the sheet comes down to them. (Not where one of them is
+      // still to come: that would give it away before it is judged.)
       for (final other in _cards) {
         if (identical(other, card) || _fill.contains(other)) continue;
         other.look = CardLook.dimmed;
+        if (_waits == null) _leaves(other);
       }
       if (card != null && !_build) {
         // Into the gap, which opens to its width.
@@ -1022,17 +1025,10 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       _judged = true;
       if (outcome == _Outcome.right) _isRight(reduce);
       if (outcome == _Outcome.unsure) _comesRight();
-      // The rest leave. (A word that is still to come stays only where its way
-      // is free: it would go right over what is said under the sentence.)
-      final waits =
-          outcome == _Outcome.wrong && !_build && _turns == null && !_tells
-          ? _correct
-          : null;
+      // The rest leave.
       for (final other in _cards) {
-        if (_fill.contains(other) || identical(other, waits)) continue;
-        other
-          ..opacity = 0
-          ..gone = true;
+        if (_fill.contains(other) || identical(other, _waits)) continue;
+        _leaves(other);
       }
     });
     if (_article && outcome != _Outcome.wrong) _drawAgain();
@@ -1045,12 +1041,12 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       case _Outcome.wrong:
         if (_why != null) {
           after(
-            _forms == null || reduce ? Duration.zero : ExerciseTiming.why,
+            _motion(ExerciseTiming.why),
             () => setState(() => _told = true),
           );
         }
         after(
-          _tells ? ExerciseTiming.readsWhy : ExerciseTiming.seesWrong,
+          _tells ? ExerciseTiming.seesWhy : ExerciseTiming.seesWrong,
           _mend,
         );
         return;
@@ -1076,6 +1072,18 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
 
   /// Whether something is said, or shown, about what was wrong.
   bool get _tells => _why != null || _forms != null;
+
+  /// The right word, where it is still to come into the gap from its place. (Only
+  /// where its way is free: it would go right over what is said under the sentence.)
+  _Card? get _waits => switch (_outcome) {
+    _Outcome.unsure => _correct,
+    _Outcome.wrong when !_build && _turns == null && !_tells => _correct,
+    _ => null,
+  };
+
+  void _leaves(_Card card) => card
+    ..opacity = 0
+    ..gone = true;
 
   void _drawAgain() {
     if (context.reduceMotion) {
@@ -1243,13 +1251,13 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       after(
         alone
             ? TopicTiming.swap
-            : StageTiming.change * StageTiming.comeFrom(flight: flight),
+            : ExerciseTiming.mends * StageTiming.comeFrom(flight: flight),
         () => setState(() => comes.forEach(_riseInto)),
       );
     }
     final stands = alone
         ? ExerciseTiming.ruleAfterWrong
-        : StageTiming.change *
+        : ExerciseTiming.mends *
               (comes.isEmpty
                   ? StageTiming.landed
                   : StageTiming.came(flight: flight));
@@ -1626,7 +1634,9 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
           ignoring: !tappable,
           child: AnimatedOpacity(
             opacity: card.opacity,
-            duration: _motion(card.gone ? TopicTiming.away : TopicTiming.aside),
+            duration: _motion(
+              card.gone ? ExerciseTiming.leaves : TopicTiming.aside,
+            ),
             child: RepaintBoundary(
               child: ListenableBuilder(
                 listenable: _plan?.ways[_idOf(card)] == null

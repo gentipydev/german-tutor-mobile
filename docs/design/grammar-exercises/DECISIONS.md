@@ -103,3 +103,40 @@ Each one in two or three lines: what, why, and what was rejected.
   painted tile: its size, that it is clear of the sheet, grows and becomes a word
   without a jump, and its looks. In `exercise_page_test` its page is held to what holds
   for every page with its answers at the foot, not to Warum?'s any more.
+
+## 1.6 s, whatever the answer (R3)
+
+- **A wrong answer took up to 2.8 s, also before this branch** (until the last word is at
+  rest; by that measure 1.9 s now). It stood 900 ms with
+  its reason under it, then changed over 1,300 ms. Now it is seen to be wrong for 260
+  ms, or 520 where its forms show which one it was, and changes in 1,000 ms
+  (`ExerciseTiming.seesWrong`, `seesWhy`, `mends`). The reason isn't lost: it stays
+  under the finished sentence, and the page waits. Rejected: letting everything move at
+  once (nobody sees what moved), and a shorter way (the letters would flash).
+- **A rule's stage keeps its 1,300 ms** (`StageChange.pace`): there the change is what
+  the learner came to look at.
+- **Answers that weren't picked are gone in 150 ms, from the tap on**, so that the sheet
+  never goes down over what is still there. What is said shows only as far as the sheet
+  is there (`_RenderSaid`).
+- Tests: new `time_to_sentence_test`; `repair_test` and `loose_word_view_test` look at
+  the same things at earlier moments, and `topic_harness` waits as long as it takes now.
+
+## What is written goes into the sentence
+
+- **The word or the sentence goes from the line it was typed on to its place**
+  (`TaskSheet.asked`, `wrote`, `FlowSentence.from`). Before, the asked and the finished
+  sentence lay over each other for a quarter of a second, and the paper sank 30 pt and
+  came back while the keyboard left. Rejected: a cross-fade with better timing (two
+  sentences in one place are never readable).
+- **The paper goes straight to where it will stand** (`PageZones.comingFrom`): the page
+  is laid out for the room it has without the keyboard, from the first frame on.
+- **Once it is answered, the task stays as large as it was** (`_Way.follows`). At text
+  size 1.6 it grew back as soon as the keyboard gave room, in one frame, and pushed the
+  sentence down by 14 to 85 pt just as the answer landed (R5).
+- **The hint for a second try has its room before the sentence's size is chosen**, so
+  the sentence stays in sight above it; the page scrolls to the hint only where there is
+  no room for both. `RuleTask.looks` only measures; judging isn't touched (R9).
+- **"Zeigen" shows the sentence first, then its rule.** Both used to come at once, the
+  rule for a moment without its sentence.
+- Tests: new `written_lands_test` (where it starts, that nothing is there twice, that the
+  paper never leaps on four phones and sizes, less motion).

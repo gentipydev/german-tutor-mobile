@@ -28,12 +28,13 @@ class CaughtFrame extends PlacedFrame {
 /// they stand, the new sentence's sign draws itself.
 class StageChange {
   /// Without [from] the sentence stands already, and only its sign comes in.
-  /// [carry]: as in [FlightPlan.of].
+  /// [carry]: as in [FlightPlan.of]. [pace]: how long its words take, all in all.
   factory StageChange(
     PlacedFrame? from,
     PlacedFrame to,
     StageMeasure measure, {
     Set<String> carry = const {},
+    Duration pace = StageTiming.change,
   }) {
     if (from == null) {
       return StageChange._(
@@ -44,6 +45,7 @@ class StageChange {
         ways: [for (final w in to.words) _Way(to: w)],
         alone: false,
         stands: 0,
+        pace: pace,
         duration: StageTiming.sign,
       );
     }
@@ -93,8 +95,8 @@ class StageChange {
         );
       }
     }
-    final words = StageTiming.change * rests;
-    final sign = StageTiming.change * stands + StageTiming.draw;
+    final words = pace * rests;
+    final sign = pace * stands + StageTiming.draw;
     return StageChange._(
       from: from,
       to: to,
@@ -103,6 +105,7 @@ class StageChange {
       ways: ways,
       alone: alone,
       stands: stands,
+      pace: pace,
       duration: to.show != null && sign > words ? sign : words,
     );
   }
@@ -113,6 +116,7 @@ class StageChange {
     required this.measure,
     required this.plan,
     required this.stands,
+    required this.pace,
     required this.duration,
     required this._ways,
     required this._alone,
@@ -128,9 +132,13 @@ class StageChange {
   /// How its words get to their places; null: they stand already.
   final FlightPlan? plan;
 
+  /// How long the words take: every share of [StageTiming] is one of this.
+  final Duration pace;
+
   /// From when on the words stand and the sign draws itself, as a share of
-  /// [StageTiming.change].
+  /// [pace]; and how long after it began that is.
   final double stands;
+  Duration get standsAfter => pace * stands;
 
   /// All of it, the sign too.
   final Duration duration;
@@ -205,16 +213,15 @@ class StageChange {
     );
   }
 
-  /// The share of [StageTiming.change] that has passed at [t] of [duration].
-  double _wordsAt(double t) => from == null
-      ? 1
-      : t * duration.inMicroseconds / StageTiming.change.inMicroseconds;
+  /// The share of [pace] that has passed at [t] of [duration].
+  double _wordsAt(double t) =>
+      from == null ? 1 : t * duration.inMicroseconds / pace.inMicroseconds;
 
   /// The sign's own time at [t] of [duration].
   double _signAt(double t) => from == null
       ? t
       : ((_wordsAt(t) - stands) *
-                StageTiming.change.inMicroseconds /
+                pace.inMicroseconds /
                 StageTiming.draw.inMicroseconds)
             .clamp(0.0, 1.0);
 

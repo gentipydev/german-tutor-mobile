@@ -120,6 +120,9 @@ class _WriteTaskViewState extends State<WriteTaskView>
   Written? _first;
   RuleReason? _look;
 
+  /// There is no room for that, all in all: the page has to scroll to it.
+  bool _hides = false;
+
   /// How it went; null while open.
   Recall? _result;
   RuleReason? _why;
@@ -234,14 +237,16 @@ class _WriteTaskViewState extends State<WriteTaskView>
     }
   }
 
-  /// The help in sight, above the keyboard.
+  /// The help in sight, above the keyboard. (Where the page makes room for it, it
+  /// comes into sight with that.)
   void _showHelp() => WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (_help.currentContext case final help? when help.mounted) {
+    if (_help.currentContext case final help? when help.mounted && _hides) {
       unawaited(
         Scrollable.ensureVisible(
           help,
           alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-          duration: context.motion(AppMotion.ring),
+          duration: context.motion(ExerciseTiming.way),
+          curve: AppMotion.settle,
         ),
       );
     }
@@ -267,8 +272,7 @@ class _WriteTaskViewState extends State<WriteTaskView>
       _mended = _stands = !wrong;
     });
     widget.onAnswer(result);
-    final reduce = context.reduceMotion;
-    final right = result != Recall.notYet && unclear == null;
+    final reduce = context.reduceMotion, right = _right;
     if (reduce) {
       _ends.value = 1;
     } else {
@@ -279,11 +283,12 @@ class _WriteTaskViewState extends State<WriteTaskView>
         context.motion(ExerciseTiming.why),
         () => setState(() => _told = true),
       );
+      // (Of a whole sentence it is seen where the word goes that stood wrong.)
       after(
         context.motion(ExerciseTiming.takeIn) +
-            (_why == null && _forms == null
+            (_mending != null || _why == null && _forms == null
                 ? ExerciseTiming.seesWrong
-                : ExerciseTiming.readsWhy),
+                : ExerciseTiming.seesWhy),
         _mend,
       );
       return;
@@ -292,10 +297,11 @@ class _WriteTaskViewState extends State<WriteTaskView>
       InHand.right();
       if (!reduce) unawaited(_ring.forward(from: 0));
     }
+    // (Once the word has come from its line.)
     final at = reduce
         ? Duration.zero
         : right
-        ? ExerciseTiming.rule
+        ? ExerciseTiming.way
         : ExerciseTiming.ruleAfterWrong;
     _rule(at);
     if (right) {
@@ -337,11 +343,15 @@ class _WriteTaskViewState extends State<WriteTaskView>
     final at = _turns
         ? TurningWord.reads
         : change != null
-        ? StageTiming.change * change.stands
+        ? change.standsAfter
         : Duration.zero;
     after(at, () => setState(() => _stands = true));
     _rule(at == Duration.zero ? ExerciseTiming.ruleAfterWrong : at);
   }
+
+  /// What the learner wrote is what stands in the sentence now: it goes there from
+  /// the line it was written on.
+  bool get _comesIn => _right || _mine != null && _onPaper;
 
   /// How the learner's sentence becomes the right one; null: it is another.
   MendingSheet? get _mending {
@@ -379,6 +389,9 @@ class _WriteTaskViewState extends State<WriteTaskView>
   late TaskSheet _sheet;
   (double, TextScaler)? _answeredFor;
 
+  /// How the page stood while it was open, and how tall the task was in its window.
+  (PageZones, double)? _stood;
+
   PageZones _lay(BuildContext context, PageRoom room) {
     final scaler = MediaQuery.textScalerOf(context);
     final text = context.text;
@@ -395,6 +408,11 @@ class _WriteTaskViewState extends State<WriteTaskView>
           view.padding.bottom / dots,
     );
     // (Answered, it stays as it is while the keyboard goes.)
+    double tall(String s, TextStyle? style) =>
+        ExerciseMetrics.heightOf(s, style, scaler: scaler, width: width);
+    double helps(RuleReason look) =>
+        tall(look.de, ExerciseMetrics.reasonStyle(text)) +
+        (widget.help ? tall(look.en, text.bodySmall) : 0);
     if (_result == null || _answeredFor != (width, scaler)) {
       final most =
           room.free - spare - (room.last ? 0 : ExerciseMetrics.overKeys);
@@ -409,13 +427,12 @@ class _WriteTaskViewState extends State<WriteTaskView>
             seed: widget.seed,
             writes: true,
             most: most,
+            helps: PageZones.said(0, helps(_task.looks)),
             last: room.last,
             larger: ExerciseMetrics.larger(scaler, tall: room.tall),
           );
     }
     final open = _result == null;
-    double tall(String s, TextStyle? style) =>
-        ExerciseMetrics.heightOf(s, style, scaler: scaler, width: width);
     final ends = AppMotion.settle.transform(_ends.value);
     final look = _look, answered = _mending?.tall ?? _sheet.answered;
     // (What was struck, or the word that was meant, is a line or two.)
@@ -436,23 +453,48 @@ class _WriteTaskViewState extends State<WriteTaskView>
                 scaler: scaler,
                 width: width,
               );
-    return PageZones.of(
-      room,
-      whole: open,
-      spare: spare,
-      over: (_mending?.over ?? 0) * ends,
-      paper: _sheet.open + (answered - _sheet.open) * ends,
-      verdict: room.verdict * ends,
-      reason: open
-          ? look == null
-                ? 0
-                : AppMotion.settle.transform(_looks.value) *
-                      (tall(look.de, ExerciseMetrics.reasonStyle(text)) +
-                          (widget.help ? tall(look.en, text.bodySmall) : 0))
-          : ends * says,
-      ends: open ? null : answered + PageZones.said(room.verdict, says),
-      keyboard: (up / 240).clamp(0.0, 1.0),
+    if (open) {
+      PageZones at(double reason) => PageZones.of(
+        room,
+        whole: true,
+        spare: spare,
+        paper: _sheet.open,
+        verdict: 0,
+        reason: reason,
+        keyboard: (up / 240).clamp(0.0, 1.0),
+      );
+      final most = look == null ? 0.0 : helps(look);
+      _hides = most > 0 && at(most).scrolls;
+      final zones = at(AppMotion.settle.transform(_looks.value) * most);
+      _stood = (zones, room.lead);
+      return zones;
+    }
+    // Answered, the page is laid out for the room it has without the keyboard, and
+    // the paper goes straight there, however that leaves. (Behind it is the screen's
+    // lower edge, which the page keeps free.)
+    final edge =
+        math.max(0.0, view.viewPadding.bottom - view.padding.bottom) / dots;
+    final there = PageZones.of(
+      PageRoom(
+        room.width,
+        room.height + math.max(0, up - edge),
+        lead: room.lead,
+        last: room.last,
+        verdict: room.verdict,
+      ),
+      over: _mending?.over ?? 0,
+      paper: answered,
+      reason: says,
     );
+    return switch (_stood) {
+      (final stood, final lead) when ends < 1 || up > 0 => there.comingFrom(
+        stood,
+        ends,
+        down: room.lead - lead,
+        height: room.height,
+      ),
+      _ => there,
+    };
   }
 
   bool get _right =>
@@ -489,6 +531,7 @@ class _WriteTaskViewState extends State<WriteTaskView>
               known: _right,
               sign: _sign,
               place: _place(context),
+              written: _comesIn,
               waits: !open && !_mended && !_onPaper,
               mine: _turns && !_mended ? _mine : null,
               mending: _mending,
@@ -567,7 +610,7 @@ class _WriteTaskViewState extends State<WriteTaskView>
           fillColor: color.withValues(alpha: 0.06),
           isDense: true,
           contentPadding: EdgeInsets.symmetric(
-            horizontal: TaskSheet.beside,
+            horizontal: TaskSheet.beside - TaskSheet.fields,
             vertical: _sheet.around,
           ),
           border: line(EmptyPlace.edge),
@@ -762,7 +805,7 @@ class SayTaskView extends StatefulWidget {
 }
 
 class _SayTaskViewState extends State<SayTaskView>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, StepTimers {
   late final _in = AnimationController(vsync: this, duration: RiseIn.total(1));
   late final _sign = AnimationController(
     vsync: this,
@@ -775,7 +818,10 @@ class _SayTaskViewState extends State<SayTaskView>
     duration: RiseIn.total(SayTaskView.answers.length),
   );
   final _scroll = ScrollController();
-  bool _begun = false, _shown = false, _answered = false;
+  bool _begun = false, _shown = false, _ruled = false, _answered = false;
+
+  @override
+  bool get stepActive => widget.cues.active;
 
   // The layout, made for one size and text scale.
   (PageRoom, TextScaler, bool)? _laidFor;
@@ -793,6 +839,7 @@ class _SayTaskViewState extends State<SayTaskView>
   void didUpdateWidget(SayTaskView old) {
     super.didUpdateWidget(old);
     _begin();
+    if (widget.cues.active && !old.cues.active) resumeTimers();
   }
 
   void _begin() {
@@ -819,12 +866,21 @@ class _SayTaskViewState extends State<SayTaskView>
     if (_shown) return;
     unawaited(HapticFeedback.selectionClick());
     setState(() => _shown = true);
-    if (context.reduceMotion) {
-      _sign.value = _asks.value = 1;
+    final reduce = context.reduceMotion;
+    if (reduce) {
+      _asks.value = 1;
     } else {
-      unawaited(_sign.forward());
       unawaited(_asks.forward());
     }
+    // (First the sentence, then what it shows.)
+    after(context.motion(ExerciseTiming.rule), () {
+      setState(() => _ruled = true);
+      if (reduce) {
+        _sign.value = 1;
+      } else {
+        unawaited(_sign.forward());
+      }
+    });
   }
 
   void _answer(Recall recall) {
@@ -902,7 +958,7 @@ class _SayTaskViewState extends State<SayTaskView>
         ),
       ),
       reason: PageReason.says(task.show, null)
-          ? PageReason(shown: _shown, help: widget.help, show: task.show)
+          ? PageReason(shown: _ruled, help: widget.help, show: task.show)
           : null,
       over: (context, zones) => [
         if (_shown)
@@ -956,6 +1012,7 @@ class TaskSheet {
     required int seed,
     bool writes = false,
     double most = double.infinity,
+    double helps = 0,
     bool last = false,
     List<double> larger = const [],
   }) {
@@ -970,19 +1027,23 @@ class TaskSheet {
       tight: tight,
     );
     const sizes = ExerciseMetrics.sentence;
-    for (final size in sizes) {
-      final sheet = at(size);
-      if (!sheet._fits || sheet.open > most) continue;
-      if (size == sizes.last || sheet._lines <= ExerciseMetrics.lines) {
-        return size < sizes.first
-            ? sheet
-            : ExerciseMetrics.grown(
-                sheet,
-                larger,
-                at: at,
-                lines: (sheet) =>
-                    sheet._fits && sheet.open <= most ? sheet._lines : null,
-              );
+    // (With room for what helps with a second try, if that can be had: then the
+    // sentence stays in sight over it.)
+    for (final most in [most - helps, if (helps > 0) most]) {
+      for (final size in sizes) {
+        final sheet = at(size);
+        if (!sheet._fits || sheet.open > most) continue;
+        if (size == sizes.last || sheet._lines <= ExerciseMetrics.lines) {
+          return size < sizes.first
+              ? sheet
+              : ExerciseMetrics.grown(
+                  sheet,
+                  larger,
+                  at: at,
+                  lines: (sheet) =>
+                      sheet._fits && sheet.open <= most ? sheet._lines : null,
+                );
+        }
       }
     }
     // Over a keyboard: without the room its finished sentence will need; and
@@ -1081,10 +1142,11 @@ class TaskSheet {
       text: TextSpan(text: task.answer, style: bold),
       textDirection: TextDirection.ltr,
       textScaler: scaler,
-    )..layout(maxWidth: width - 2 * beside - 4);
+    )..layout(maxWidth: width - 2 * beside - _caret);
     this.lines = gap ? 1 : answer.computeLineMetrics().length.clamp(1, 3);
-    final line = answer.preferredLineHeight;
+    final line = _line = answer.preferredLineHeight;
     answer.dispose();
+    _under = sentence + meaning + words + gapOver;
     _around = frame + meaning;
     // (While it is written the paper has other things to hold.)
     open =
@@ -1094,7 +1156,8 @@ class TaskSheet {
                 words +
                 (writes ? gapOver + this.lines * line + 2 * around : 0))
             .ceilToDouble();
-    answered = (_around + math.max(done, tight ? 0 : sentence)).ceilToDouble();
+    finished = math.max(done, tight ? 0 : sentence);
+    answered = (_around + finished).ceilToDouble();
   }
 
   /// Whole sentences, set as the finished one is.
@@ -1138,8 +1201,81 @@ class TaskSheet {
   bool takes(String word) =>
       flow!.layout([word]).runs.every((run) => run.rect.right <= width + 0.5);
 
-  /// Around what is written in its place, and that place's corners.
-  static const beside = 12.0, round = 14.0;
+  /// How far from the edge of its place a word is written, of which a text field
+  /// adds so much by itself; the caret's room after it; and that place's corners.
+  static const beside = 16.0, fields = 4.0, _caret = 3.0, round = 14.0;
+
+  /// How far under the sentence's first line the place to write in begins; and how
+  /// tall it is.
+  late final double _under, _line;
+  double get place => lines * _line + 2 * around;
+
+  /// Where the words of [flow] stand while the task is asked ([span]), and the line
+  /// of its gap. The finished sentence comes from there: so none of its words is
+  /// ever there twice.
+  late final FlowPlaces asked = _places(flow!);
+
+  FlowPlaces _places(ExerciseFlow flow) {
+    const ink = Color(0xFF000000);
+    final span = this.span(line: ink, ink: ink);
+    final painter = TextPainter(
+      text: span,
+      textDirection: TextDirection.ltr,
+      textScaler: flow.plain.scaler,
+    )..layout(maxWidth: width);
+    final set = painter.computeLineMetrics();
+    Rect box(int from, int to) {
+      final box = painter
+          .getBoxesForSelection(
+            TextSelection(baseOffset: from, extentOffset: to),
+          )
+          .first
+          .toRect();
+      final line = set.firstWhere(
+        (line) => box.center.dy < line.baseline + line.descent,
+        orElse: () => set.last,
+      );
+      return Rect.fromLTWH(
+        box.left,
+        line.baseline - line.ascent,
+        box.width,
+        flow.plain.height,
+      );
+    }
+
+    // (What stands in the gap's place is longer than its three marks.)
+    final shown = task.shown, at = shown.indexOf('___');
+    final more = span.toPlainText().length - shown.length;
+    var from = 0;
+    final words = <Rect>[];
+    for (final word in flow.words) {
+      from = shown.indexOf(word, from);
+      final start = from < at ? from : from + more;
+      words.add(box(start, start + word.length));
+      from += word.length;
+    }
+    final line = box(at, at + 6);
+    painter.dispose();
+    return (
+      words: words,
+      gap: Rect.fromCenter(
+        center: line.center,
+        width: line.width,
+        height: flow.slotHeight,
+      ),
+    );
+  }
+
+  /// Where a [word] is that the learner has written, as a pill in the gap has it.
+  Rect wrote(String word) => Rect.fromLTWH(
+    beside - flow!.beside,
+    _under + place / 2 - flow!.slotHeight / 2,
+    flow!.widthOf(word),
+    flow!.slotHeight,
+  );
+
+  /// The same of a sentence: its first line's top left corner.
+  Offset get wroteAt => Offset(beside, _under + around);
 
   final RuleTask task;
 
@@ -1160,18 +1296,20 @@ class TaskSheet {
   late final bool _fits;
   late final int _lines;
 
-  /// The room of the sentence; of the paper while the task is open, and then.
-  late final double sentence, open, answered;
+  /// The room of the sentence, asked and [finished]; and of the paper, [open] and
+  /// [answered].
+  late final double sentence, finished, open, answered;
 
   /// How many the place to write in has.
   late final int lines;
 
   /// The sentence with its gap and the word's plain form after it, as a
-  /// textbook has them ("Ich habe ______ (ein) Bruder.").
-  TextSpan span({required Color line, required Color ink}) {
+  /// textbook has them ("Ich habe ______ (ein) Bruder."). [words]: its own words'
+  /// ink, if it isn't the page's.
+  TextSpan span({required Color line, required Color ink, Color? words}) {
     final parts = task.shown.split('___');
     return TextSpan(
-      style: given,
+      style: words == null ? given : given.copyWith(color: words),
       children: parts.length == 1
           ? [TextSpan(text: task.shown)]
           : [
@@ -1205,6 +1343,10 @@ class TaskSheet {
 /// what it means, the words to use, and the [place] to write in; [done], the
 /// finished sentence with its rule, or what the learner wrote on its way there
 /// ([mine], [mending]).
+///
+/// What was [written] goes from its line into the sentence, as every answer goes to
+/// its gap, and the words around it make room (2026-12-28: until then the one
+/// sentence faded into the other).
 class TaskPaper extends StatelessWidget {
   const TaskPaper({
     super.key,
@@ -1217,6 +1359,7 @@ class TaskPaper extends StatelessWidget {
     this.known = false,
     this.judged = true,
     this.place,
+    this.written = false,
     this.waits = false,
     this.mine,
     this.mending,
@@ -1238,6 +1381,9 @@ class TaskPaper extends StatelessWidget {
   final bool judged;
   final Widget? place;
 
+  /// What stands in the sentence once it is [done] is what the learner wrote.
+  final bool written;
+
   /// Done, but what is right is still to come: the sentence stands as it was
   /// asked.
   final bool waits;
@@ -1256,9 +1402,34 @@ class TaskPaper extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = context.colors;
     final said = task.shown.replaceFirst('___', '…');
-    // (A gap is filled where it is, the words around it stay. Of two whole
-    // sentences the one leaves before the other comes.)
-    final whole = sheet.whole != null;
+    final there = done && !waits;
+    // (Of a sentence with a gap only the gap goes: its words are the finished one's
+    // from now on.)
+    final asked = ExcludeSemantics(
+      excluding: there,
+      child: AnimatedOpacity(
+        opacity: there ? 0 : 1,
+        duration: context.motion(ExerciseTiming.leaves),
+        child: Semantics(
+          attributedLabel: german(
+            task.cue == null ? said : '$said (${task.cue})',
+          ),
+          excludeSemantics: true,
+          child: SizedBox(
+            width: double.infinity,
+            child: Text.rich(
+              sheet.span(
+                line: scheme.primary,
+                ink: scheme.onSurfaceVariant,
+                words: there && sheet.flow != null
+                    ? Colors.transparent
+                    : scheme.onSurface,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
     return PagePaper(
       height: height,
       ring: right,
@@ -1267,69 +1438,68 @@ class TaskPaper extends StatelessWidget {
           horizontal: ExerciseMetrics.inset,
           vertical: sheet.edge,
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
+        // (What comes from its line goes over all that lies between.)
+        child: Stack(
+          clipBehavior: Clip.none,
           children: [
-            ConstrainedBox(
-              constraints: BoxConstraints(minHeight: sheet.sentence),
-              child: AnimatedSwitcher(
-                duration: context.motion(AppMotion.standard),
-                switchInCurve: whole ? const Interval(0.4, 1) : Curves.linear,
-                switchOutCurve: whole ? const Interval(0.6, 1) : Curves.linear,
-                layoutBuilder: (current, before) => Stack(
-                  alignment: Alignment.topLeft,
-                  children: [...before, ?current],
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  height: there
+                      ? math.max(sheet.finished, mending?.words ?? 0)
+                      : sheet.sentence,
                 ),
-                child: done && !waits
-                    ? KeyedSubtree(
-                        key: const ValueKey('done'),
-                        child: _finished(context),
-                      )
-                    : Semantics(
-                        key: const ValueKey('open'),
-                        attributedLabel: german(
-                          task.cue == null ? said : '$said (${task.cue})',
-                        ),
-                        excludeSemantics: true,
-                        child: SizedBox(
-                          width: double.infinity,
-                          child: Text.rich(
-                            sheet.span(
-                              line: scheme.primary,
-                              ink: scheme.onSurfaceVariant,
-                            ),
-                            style: TextStyle(color: scheme.onSurface),
-                          ),
-                        ),
+                if (task.en.isNotEmpty) _means(context, passed: there),
+                if (!done) ...[
+                  if (sheet.mixed.isNotEmpty) ...[
+                    SizedBox(height: sheet.gapOver),
+                    GermanText(
+                      sheet.mixed,
+                      style: context.text.bodyMedium?.copyWith(
+                        color: scheme.primary,
                       ),
-              ),
+                    ),
+                  ],
+                  if (place case final place?) ...[
+                    SizedBox(height: sheet.gapOver),
+                    place,
+                  ],
+                ],
+              ],
             ),
-            if (task.en.isNotEmpty) Meaning(task.en),
-            if (!done) ...[
-              if (sheet.mixed.isNotEmpty) ...[
-                SizedBox(height: sheet.gapOver),
-                GermanText(
-                  sheet.mixed,
-                  style: context.text.bodyMedium?.copyWith(
-                    color: scheme.primary,
-                  ),
-                ),
-              ],
-              if (place case final place?) ...[
-                SizedBox(height: sheet.gapOver),
-                place,
-              ],
-            ],
+            Positioned(top: 0, left: 0, right: 0, child: asked),
+            if (there)
+              Positioned(top: 0, left: 0, right: 0, child: _finished(context)),
           ],
         ),
       ),
     );
   }
 
+  /// What it means. A whole sentence on its way up goes over that, so it leaves for
+  /// as long.
+  Widget _means(BuildContext context, {required bool passed}) =>
+      TweenAnimationBuilder(
+        tween: Tween<double>(
+          end: passed && written && sheet.whole != null ? 1 : 0,
+        ),
+        duration: context.motion(ExerciseTiming.way),
+        builder: (context, t, child) => Opacity(
+          opacity: t == 0 ? 1 : math.max(1 - 5 * t, 2.5 * t - 1.5).clamp(0, 1),
+          child: child,
+        ),
+        child: Meaning(task.en),
+      );
+
+  /// What isn't the learner's comes in once what was asked has left.
+  static const _after = Interval(0.35, 1, curve: AppMotion.settle);
+
   Widget _finished(BuildContext context) {
-    if (mending case final mending?) {
-      return SizedBox(
+    final move = context.motion(ExerciseTiming.way);
+    final Widget? sentence = switch ((mending, sheet.whole)) {
+      (final mending?, _) => SizedBox(
         width: double.infinity,
         height: mending.words,
         child: MendingSentence(
@@ -1337,13 +1507,26 @@ class TaskPaper extends StatelessWidget {
           progress: becomes,
           says: stands ? task.full : mending.wrong,
         ),
-      );
-    }
-    if (sheet.whole case final whole?) {
-      return SentenceWords(whole, sign: sign);
+      ),
+      (_, final whole?) => SentenceWords(whole, sign: sign),
+      _ => null,
+    };
+    if (sentence != null) {
+      return written
+          ? TweenAnimationBuilder<Offset>(
+              tween: Tween(
+                begin: move == Duration.zero ? null : sheet.wroteAt,
+                end: Offset.zero,
+              ),
+              duration: move,
+              curve: AppMotion.settle,
+              builder: (context, at, child) =>
+                  Transform.translate(offset: at, child: child),
+              child: sentence,
+            )
+          : ComesIn(shown: true, curve: _after, child: sentence);
     }
     final flow = sheet.flow!, word = mine ?? task.answer;
-    final move = context.motion(ExerciseTiming.way);
     final signed = switch (task.show) {
       final show? => AnsweredSentence.maybe(
         show: show,
@@ -1352,24 +1535,29 @@ class TaskPaper extends StatelessWidget {
       ),
       null => null,
     };
+    final pill = AnswerPill(
+      text: word,
+      style: sheet.bold,
+      look: !judged
+          ? CardLook.idle
+          : known
+          ? CardLook.right
+          : stands
+          ? CardLook.reveal
+          : CardLook.chosen,
+      move: move,
+      onTap: null,
+    );
     return FlowSentence(
       flow: flow,
       fills: [word],
       empty: const [false],
       move: move,
-      pill: AnswerPill(
-        text: word,
-        style: sheet.bold,
-        look: !judged
-            ? CardLook.idle
-            : known
-            ? CardLook.right
-            : stands
-            ? CardLook.reveal
-            : CardLook.chosen,
-        move: move,
-        onTap: null,
+      from: (
+        words: sheet.asked.words,
+        gap: written ? sheet.wrote(word) : sheet.asked.gap,
       ),
+      pill: written ? pill : ComesIn(shown: true, curve: _after, child: pill),
       sign: signed == null || mine != null
           ? null
           : AnimatedBuilder(

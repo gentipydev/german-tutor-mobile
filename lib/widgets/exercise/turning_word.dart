@@ -33,7 +33,7 @@ class TurningWord extends StatefulWidget {
   final VoidCallback onTurned;
 
   /// From when on the new word can be read.
-  static final reads = StageTiming.change * _reads;
+  static final reads = ExerciseTiming.mends * _reads;
   static final _reads = StageTiming.lettersCame(
     StageTiming.lettersFrom(room: false, flight: false, air: false),
   );
@@ -81,7 +81,12 @@ class _TurningWordState extends State<TurningWord>
         0,
       ),
     ], null);
-    _change = StageChange(alone(widget.from), alone(widget.to), _measure);
+    _change = StageChange(
+      alone(widget.from),
+      alone(widget.to),
+      _measure,
+      pace: ExerciseTiming.mends,
+    );
   }
 
   @override

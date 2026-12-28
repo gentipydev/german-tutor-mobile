@@ -208,6 +208,16 @@ class RuleTask {
     );
   }
 
+  /// That, as long as it mostly is: for the room it takes under what is written.
+  RuleReason get looks {
+    final words = sentenceWords(full);
+    return look(
+      kind == TaskKind.word
+          ? answer
+          : [words.first, ...words.skip(1).toList().reversed].join(' '),
+    );
+  }
+
   /// [typed] as a whole sentence: of one to finish it may be the end alone.
   String _whole(String typed) =>
       kind == TaskKind.words && _words(typed) <= _words(answer)

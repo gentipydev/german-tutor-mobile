@@ -29,10 +29,17 @@ reasons are in `DECISIONS.md`.
 - Tests of both: analyzer clean; `test/exercise` 583 passed; `test/grammar`,
   `topics`, `review`, `pieces`, `course`, `screens` 5,152 passed. 150 pictures
   changed as meant; each was looked at beside its old one before it was redrawn.
+- **Second pass over the motion of both**, from films of all kinds: 1.6 s whatever the
+  answer, what is written lands in its sentence, the task never grows as an answer lands,
+  nothing said stands outside the sheet. New tests `time_to_sentence_test`,
+  `written_lands_test`. Seven folders (exercise, grammar, topics, review, pieces, course,
+  screens): 5,758 passed.
+  (Two pictures of the last commit, `round2_choice_*`, showed the old look and failed
+  there: overlooked when its pictures were redrawn. They are right since this one.)
 
 ## Next
 
-1. Both slices in the lab: record the motion, two rounds, the weakest points.
+1. Both slices once more in the lab, on the simulator: record, the weakest points.
 2. Slice 3, F5: a gesture shows itself once.
 3. Slice 4, F10: the page turn. Slice 5, F10: the round's end.
 4. Slice 6: the letter keys. Slice 7, F8: the durations. Slice 8, F9: frame times.

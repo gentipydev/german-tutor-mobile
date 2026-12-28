@@ -130,8 +130,9 @@ bool hangsUnder(RuleShow? show) => switch (show?.sign) {
   _ => true,
 };
 
-/// When things happen on an exercise's page: from a tap to the finished
-/// sentence with its sign it takes at most 1.6 s.
+/// When things happen on an exercise's page. Whatever the answer, at most 1.6 s
+/// after the learner's last tap the finished sentence stands there and its rule
+/// begins to show itself (`time_to_sentence_test.dart`).
 abstract final class ExerciseTiming {
   /// Something on its way to its place: the app's one spring from rest
   /// (`AppMotion.settle`), nine tenths there after half of it.
@@ -145,12 +146,19 @@ abstract final class ExerciseTiming {
   static const rule = Duration(milliseconds: 280);
   static const ruleAfterWrong = Duration(milliseconds: 480);
 
-  /// Something wrong stands this long with the reason under it before it
-  /// becomes right; and where there is none to read.
-  static const readsWhy = Duration(milliseconds: 900);
+  /// Something wrong stands this long before it becomes right: long enough to see
+  /// that it is, and among its forms which one it was. (Until 2026-12-28 it was
+  /// 900 ms, to read why; but that stays there, to be read in peace.) And where its
+  /// forms aren't shown, or the page carries it to its place in full sight.
+  static const seesWhy = Duration(milliseconds: 520);
   static const seesWrong = Duration(milliseconds: 260);
 
-  /// The reason comes in this long after the forms over it.
+  /// Then its words change places, or their letters turn, step by step as on a
+  /// rule's stage ([StageTiming.change]), only a little faster.
+  static const mends = Duration(milliseconds: 1000);
+
+  /// The reason comes in this long after what is over it: by then the sheet is on
+  /// its way down.
   static const why = Duration(milliseconds: 120);
 
   /// Where there is no room for the sentence and its rule at once, the page goes on
@@ -161,13 +169,16 @@ abstract final class ExerciseTiming {
   /// Words that come in where nothing else is by then.
   static const words = AppMotion.enter;
 
+  /// What isn't needed any more goes at once: the answers that weren't picked, and
+  /// what is left of a page that is done.
+  static const leaves = Duration(milliseconds: 150);
+
   /// On in a round, from the tap or the swipe until the next exercise stands: the
   /// finished paper folds into its dot, and behind it, this long after, the next
-  /// one comes up. What else was on the page goes at once.
+  /// one comes up.
   static const turn = Duration(milliseconds: 600);
   static const fold = Duration(milliseconds: 460);
   static const comesAfter = Duration(milliseconds: 140);
-  static const leaves = Duration(milliseconds: 150);
 
   /// The new page takes a touch this long after the tap, in any case: the second
   /// tap of a double tap on the way on is no answer.

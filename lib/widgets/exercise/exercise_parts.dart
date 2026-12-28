@@ -330,9 +330,14 @@ class SentencePaper extends StatelessWidget {
   );
 }
 
+/// Where the words of a sentence with a gap stand, and that gap, from its first
+/// line's top left corner.
+typedef FlowPlaces = ({List<Rect> words, Rect gap});
+
 /// The words of a sentence with gaps where they stand, and its gaps, without
 /// the learner's words ([SentencePaper]); or with [pill], the one in its only
-/// gap.
+/// gap. [from]: where all of them come from when it is first seen; null: they stand
+/// at their places.
 class FlowSentence extends StatelessWidget {
   const FlowSentence({
     super.key,
@@ -345,6 +350,7 @@ class FlowSentence extends StatelessWidget {
     this.sign,
     this.pill,
     this.over,
+    this.from,
   });
 
   final ExerciseFlow flow;
@@ -352,6 +358,7 @@ class FlowSentence extends StatelessWidget {
   final List<bool> empty;
   final Duration move;
   final Curve curve;
+  final FlowPlaces? from;
   final ValueListenable<bool>? expecting;
   final Widget? sign, pill;
 
@@ -362,6 +369,16 @@ class FlowSentence extends StatelessWidget {
   Widget build(BuildContext context) {
     final laid = flow.layout(fills);
     final style = flow.plain.style.copyWith(color: context.colors.onSurface);
+    Widget goes(String key, Rect to, Rect? from, Widget child) =>
+        TweenAnimationBuilder<Rect?>(
+          key: ValueKey(key),
+          tween: RectTween(begin: move == Duration.zero ? null : from, end: to),
+          duration: move,
+          curve: curve,
+          builder: (context, rect, child) =>
+              Positioned.fromRect(rect: rect!, child: child!),
+          child: child,
+        );
     var gap = 0;
     // (As it is read by now: with "…" where a word is missing.)
     final spoken = [
@@ -385,13 +402,12 @@ class FlowSentence extends StatelessWidget {
           children: [
             if (sign case final sign?) Positioned.fill(child: sign),
             for (final (i, word) in flow.words.indexed)
-              AnimatedPositioned.fromRect(
-                key: ValueKey('word-$i'),
-                rect: laid.words[i],
-                duration: move,
-                curve: curve,
+              goes(
+                'word-$i',
+                laid.words[i],
+                from?.words[i],
                 // Never wrapped by a rounding hair: it has its width.
-                child: OverflowBox(
+                OverflowBox(
                   maxWidth: double.infinity,
                   alignment: Alignment.centerLeft,
                   child: Text(
@@ -420,13 +436,7 @@ class FlowSentence extends StatelessWidget {
                 ),
               ),
             if (pill case final pill?)
-              AnimatedPositioned.fromRect(
-                key: const ValueKey('pill'),
-                rect: laid.slots.single,
-                duration: move,
-                curve: curve,
-                child: pill,
-              ),
+              goes('pill', laid.slots.single, from?.gap, pill),
             if (over case final over?) Positioned.fill(child: over),
           ],
         ),
@@ -489,6 +499,48 @@ class EmptyPlace extends StatelessWidget {
       null => place(false),
     };
   }
+}
+
+/// Something said on the sheet: it comes in as soon as it is [shown], also where it
+/// is there from its first frame on.
+class ComesIn extends StatefulWidget {
+  const ComesIn({
+    super.key,
+    required this.shown,
+    this.duration = ExerciseTiming.words,
+    this.curve = AppMotion.settle,
+    required this.child,
+  });
+
+  final bool shown;
+  final Duration duration;
+  final Curve curve;
+  final Widget child;
+
+  @override
+  State<ComesIn> createState() => _ComesInState();
+}
+
+class _ComesInState extends State<ComesIn> {
+  /// It has had a frame without it.
+  late bool _begun = !widget.shown;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_begun) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _begun = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedOpacity(
+    opacity: widget.shown && (_begun || context.reduceMotion) ? 1 : 0,
+    duration: context.motion(widget.duration),
+    curve: widget.curve,
+    child: widget.child,
+  );
 }
 
 /// What an answered page says last: the rule, above all. Once it is [shown] the
@@ -604,10 +656,8 @@ class PageReason extends StatelessWidget {
         .copyWith(color: ink);
     Widget part(bool shown, List<Widget> words) => ExcludeSemantics(
       excluding: !shown,
-      child: AnimatedOpacity(
-        opacity: shown ? 1 : 0,
-        duration: context.motion(ExerciseTiming.words),
-        curve: AppMotion.settle,
+      child: ComesIn(
+        shown: shown,
         child: Semantics(
           liveRegion: shown,
           child: Column(

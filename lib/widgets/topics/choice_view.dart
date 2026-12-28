@@ -129,6 +129,9 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
   late PageZones _zones;
   double _paperHeight = 0;
 
+  /// How far the sheet reaches under the sentence, by which one was picked.
+  late List<double> _saidHeights;
+
   bool get _wrong => _picked != null && _picked! > 0;
   String get _meaning => widget.help ? widget.step.en : '';
 
@@ -206,16 +209,16 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
         if (right) unawaited(_ring.forward(from: 0));
       });
     }
-    final lands = _motion(ExerciseTiming.way);
     if (_wrong) {
+      // (It has been read already: once it stands, it is seen that it is wrong.)
       after(
-        lands +
-            (_why == null ? ExerciseTiming.seesWrong : ExerciseTiming.readsWhy),
+        _motion(ExerciseTiming.way) + ExerciseTiming.seesWrong * 0.6,
         _mend,
       );
       return;
     }
-    final at = lands + _motion(const Duration(milliseconds: 60));
+    final at =
+        _motion(ExerciseTiming.way) + _motion(const Duration(milliseconds: 60));
     _rule(at);
     _goesOn(at);
   }
@@ -249,7 +252,7 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
     _becomes.duration = change.duration;
     unawaited(_becomes.forward());
     after(
-      StageTiming.change * change.stands,
+      change.standsAfter,
       () => setState(() {
         _shown = 0;
         _ruled = true;
@@ -415,13 +418,15 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
     // leave no room for that, it is as large as what it says.)
     final keeps =
         _about == null && cards + gap + last + _paperHeight <= room.free;
+    final reasons = [for (var o = 0; o < count; o++) reasonOf(o)];
+    _saidHeights = [for (final r in reasons) PageZones.said(room.verdict, r)];
     _zones = PageZones.of(
       room,
       over: _about == null ? _onPaper.first.over : 0,
       paper: keeps ? _paperHeight : open,
       answered: _about == null ? _paperHeight : open + _paperHeight,
       answers: cards,
-      reason: [for (var o = 0; o < count; o++) reasonOf(o)].reduce(math.max),
+      reason: reasons.reduce(math.max),
     );
     var top = _zones.answers.top;
     _homes = List.filled(count, Rect.zero);
@@ -438,8 +443,9 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
   static TextStyle _struckStyle(TextTheme text) =>
       ExerciseMetrics.reasonStyle(text);
 
-  /// Where the picked card goes: it opens into the sheet; or it goes to its place
-  /// on that, under the sentence the question is about.
+  /// Where the picked card goes: it opens into the sheet, with the room for what
+  /// will be said on that; or it goes to its place there, under the sentence the
+  /// question is about.
   Rect get _place {
     final PageZones(:paper, :sheet) = _zones;
     return _about == null
@@ -447,7 +453,7 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
             sheet.left,
             sheet.top,
             sheet.right,
-            paper.top + _paperHeight + sheet.bottom - paper.bottom,
+            _zones.endWith(_saidHeights[math.max(0, _picked ?? 0)]),
           )
         : Rect.fromLTWH(paper.left, paper.bottom, paper.width, _paperHeight);
   }
@@ -665,7 +671,7 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
                   excluding: _picked != null,
                   child: AnimatedOpacity(
                     opacity: _picked == null ? 1 : 0,
-                    duration: context.motion(TopicTiming.away),
+                    duration: context.motion(ExerciseTiming.leaves),
                     child: OptionCard(
                       sentence: _onCard[o],
                       onTap: _picked == null ? () => _pick(o) : null,

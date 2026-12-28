@@ -226,7 +226,13 @@ class SetSentence {
   /// rule is about gets its place: rather it is carried than what is in its way.
   StageChange into(SetSentence right) {
     assert(mends);
-    return StageChange(frame, right.frame, measure, carry: right.frame.signed);
+    return StageChange(
+      frame,
+      right.frame,
+      measure,
+      carry: right.frame.signed,
+      pace: ExerciseTiming.mends,
+    );
   }
 
   PlacedFrame get frame => _layout.frames.single;

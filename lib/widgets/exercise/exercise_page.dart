@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
@@ -237,6 +238,45 @@ class PageZones {
 
   /// How much taller the paper itself becomes once it is answered.
   final double grown;
+
+  /// These, while the paper and its sheet are at [t] of their way here from where
+  /// they [stood], now [down] from there; the page has only so much [height] as yet
+  /// (the keyboard leaves).
+  PageZones comingFrom(
+    PageZones stood,
+    double t, {
+    required double down,
+    required double height,
+  }) {
+    double way(double from, double to) => from + down + (to - from - down) * t;
+    final top = way(stood.paper.top, paper.top);
+    return PageZones._(
+      room: Size(room.width, height),
+      paper: Rect.fromLTWH(paper.left, top, paper.width, paper.height),
+      sheet: Rect.fromLTRB(
+        sheet.left,
+        math.min(top, way(stood.sheet.top, sheet.top)),
+        sheet.right,
+        math.max(top + paper.height, way(stood.sheet.bottom, sheet.bottom)),
+      ),
+      answers: answers,
+      openEnd: openEnd,
+      answeredEnd: answeredEnd,
+      scrolls: scrolls,
+      crowded: crowded,
+      long: long,
+      grown: grown,
+    );
+  }
+
+  /// The sheet goes on so far under the paper at least. (One that has grown has
+  /// taken that up: the window doesn't go on under it.)
+  double under({required bool answered}) =>
+      math.max(0, sheet.bottom - paper.bottom - (answered ? grown : 0));
+
+  /// Where the sheet ends once it is answered, with so much [said] on it.
+  double endWith(double said) =>
+      paper.bottom + grown + math.max(under(answered: true), said);
 }
 
 /// The one page every exercise stands on (2026-12-23): a gap, a sentence to
@@ -602,10 +642,17 @@ class _ExercisePageState extends State<ExercisePage>
               }
 
               if (_foundFor != (size, scaler)) {
-                _foundFor = (size, scaler);
                 final before = _way;
+                // (As the keyboard goes, what is answered stays as it stands.)
+                final stays =
+                    widget.answered &&
+                    _foundFor?.$1.width == size.width &&
+                    _foundFor?.$2 == scaler;
+                _foundFor = (size, scaler);
                 _way = _Way.values.firstWhere(
-                  (way) => way.suits(widget.zones(context, room(way))),
+                  (way) =>
+                      (!stays || way.follows(before)) &&
+                      way.suits(widget.zones(context, room(way))),
                 );
                 if (widget.answered && (before.inWindow || _way.inWindow)) {
                   // (The keyboard goes, and the page gets its room back.)
@@ -740,14 +787,7 @@ class _ExercisePageState extends State<ExercisePage>
     PageTask? task,
     PageTurn? turn,
   ) {
-    // The sheet goes on so far under the paper at least. (One that has grown has
-    // taken that up: the window doesn't go on under it.)
-    final under = math.max(
-      0.0,
-      zones.sheet.bottom -
-          zones.paper.bottom -
-          (widget.answered ? zones.grown : 0),
-    );
+    final under = zones.under(answered: widget.answered);
     final column = SingleChildScrollView(
       controller: widget.scroll,
       physics: zones.scrolls ? null : const NeverScrollableScrollPhysics(),
@@ -780,6 +820,7 @@ class _ExercisePageState extends State<ExercisePage>
                   ),
                   _Said(
                     least: under,
+                    reaches: _said,
                     onHeight: (height) => _says(height, under),
                     child: _underSentence(context),
                   ),
@@ -860,21 +901,24 @@ class _ExercisePageState extends State<ExercisePage>
 }
 
 /// What is said under the sentence: it has its room at once, and says how tall it
-/// is, so that the sheet can go down to it.
+/// is, so that the sheet can go down to it. It shows as far as the sheet is there:
+/// nothing of it stands on the bare page.
 class _Said extends SingleChildRenderObjectWidget {
   const _Said({
     required this.least,
+    required this.reaches,
     required this.onHeight,
     required super.child,
   });
 
-  /// The sheet goes on under the sentence so far in any case.
+  /// The sheet goes on under the sentence so far in any case; and so far by now.
   final double least;
+  final ValueListenable<double> reaches;
   final ValueChanged<double> onHeight;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderSaid(least, onHeight);
+      _RenderSaid(least, reaches, onHeight);
 
   @override
   void updateRenderObject(BuildContext context, _RenderSaid renderObject) =>
@@ -884,7 +928,37 @@ class _Said extends SingleChildRenderObjectWidget {
 }
 
 class _RenderSaid extends RenderProxyBox {
-  _RenderSaid(this._least, this.onHeight);
+  _RenderSaid(this._least, this._reaches, this.onHeight);
+
+  final ValueListenable<double> _reaches;
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _reaches.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    _reaches.removeListener(markNeedsPaint);
+    super.detach();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final reaches = math.max(_least, _reaches.value);
+    if (reaches >= child!.size.height - 0.5) {
+      layer = null;
+      return super.paint(context, offset);
+    }
+    layer = context.pushClipRect(
+      needsCompositing,
+      offset,
+      Offset.zero & Size(size.width, reaches),
+      super.paint,
+      oldLayer: layer as ClipRectLayer?,
+    );
+  }
 
   double _least;
   set least(double value) {
@@ -927,6 +1001,14 @@ enum _Way {
 
   /// The task is in the paper's window.
   bool get inWindow => this != whole && this != small;
+
+  /// Whether a page that stood as [before] may go over to it once it is answered,
+  /// when there is suddenly more room: the task stays as large as it was, and where
+  /// it was, but that it may leave. (Else it would grow in one frame, and push the
+  /// sentence down as the answer lands.)
+  bool follows(_Way before) =>
+      this == along ||
+      isSmall == before.isSmall && (inWindow || !before.inWindow);
 
   /// Whether a page with [zones] has its room this way.
   bool suits(PageZones zones) => switch (this) {

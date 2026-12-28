@@ -1,6 +1,8 @@
 // How the exercises of every kind (lib/lab/exercise_kinds.dart, which the lab
 // shows too) are opened and answered: what exercise_page_test.dart measures and
 // draws.
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/lab/exercise_kinds.dart';
@@ -59,10 +61,13 @@ Future<void> openKind(
 void keyboard(WidgetTester tester, double up) {
   // (A phone that small has no notch and no line at its lower edge.)
   final small = tester.view.physicalSize.height < 700 * 3;
+  final top = small ? 20.0 : 47.0, edge = small ? 0.0 : 34.0;
   tester.view.viewInsets = FakeViewPadding(bottom: up * 3);
+  tester.view.viewPadding = FakeViewPadding(top: top * 3, bottom: edge * 3);
+  // (On its way it covers that line bit by bit.)
   tester.view.padding = FakeViewPadding(
-    top: (small ? 20 : 47) * 3,
-    bottom: small || up > 0 ? 0 : 34 * 3,
+    top: top * 3,
+    bottom: math.max(0, edge - up) * 3,
   );
 }
 

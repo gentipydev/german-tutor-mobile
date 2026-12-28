@@ -192,7 +192,7 @@ void expectRuleInSight(WidgetTester tester, {String? reason}) {
 /// The same with less motion, from just after the answer on: what is wrong is read
 /// first, then the rule shows itself, and then the page goes on to it.
 Future<void> ruleComesInSight(WidgetTester tester, {String? reason}) async {
-  await tester.pump(ExerciseTiming.readsWhy * 2);
+  await tester.pump(ExerciseTiming.seesWhy * 2);
   await tester.pump(ExerciseTiming.seesSign);
   await tester.pump();
   expect(tester.takeException(), isNull, reason: reason);

@@ -184,17 +184,19 @@ void main() {
       expect(_strip(tester).mended, isFalse);
       expect(_cells(tester), ['der', 'den', 'dem']);
       final paper = _paper(tester);
-      // The reason comes under it.
-      await frames(tester, 500);
-      expect(_seen(tester, find.text('„den Bus“ ist Akkusativ.')), _full);
+      // The reason comes under it, and can be read by the time anything changes.
+      await frames(tester, 450);
+      expect(
+        _seen(tester, find.text('„den Bus“ ist Akkusativ.')),
+        greaterThan(0.95),
+      );
       expect(_seen(tester, find.text('mit + Dativ')), 0);
       // It still says what the learner said.
-      await frames(tester, 300);
       expect(cardOf('den'), findsOneWidget);
       expect(lookOf(tester, 'den'), CardLook.chosen);
       expect(_strip(tester).mended, isFalse);
       // The letters turn where they are, the marker goes along.
-      await frames(tester, 200);
+      await frames(tester, 150);
       expect(cardOf('den'), findsNothing);
       expect(_turning(), isTrue);
       expect(_strip(tester).mended, isTrue);
@@ -312,11 +314,11 @@ void main() {
       await _open(tester, _warte, rule: 'preposition.verb');
       await tester.tap(cardOf('für'));
       await tester.pump();
-      await frames(tester, 1150);
+      await frames(tester, 850);
       expect(lookOf(tester, 'für'), CardLook.chosen);
       expect(find.byType(FormStrip), findsNothing);
       final why = find.textContaining('gehört zu anderen Verben');
-      expect(_seen(tester, why), _full);
+      expect(_seen(tester, why), greaterThan(0.95));
       final reason = tester.getRect(why);
       for (var t = 0; t < 2000; t += 50) {
         await tester.pump(const Duration(milliseconds: 50));
@@ -339,14 +341,18 @@ void main() {
       await tester.tap(replyOf('Heute ich gehe ins Kino.'));
       await tester.pump();
       expect(log.answers, {0: false});
-      await frames(tester, 1400);
+      // (It was read on its card: it stands only until it is seen that it is wrong.)
+      await frames(tester, 750);
       MendingSentence mending() =>
           tester.widget(find.byType(MendingSentence).last);
       expect(mending().says, 'Heute ich gehe ins Kino.');
       expect(mending().progress.value, 0);
-      expect(_seen(tester, find.textContaining('hier zwei Teile')), _full);
-      // The verb is lifted, carried and set down.
-      await frames(tester, 600);
+      // The verb is lifted, carried and set down; why, can be read meanwhile.
+      await frames(tester, 400);
+      expect(
+        _seen(tester, find.textContaining('hier zwei Teile')),
+        greaterThan(0.95),
+      );
       final change = mending().change;
       expect([for (final f in change.plan!.flights) ...f.words], ['w1']);
       expect(change.poseAt(mending().progress.value).flying, isNotEmpty);
@@ -386,7 +392,7 @@ void main() {
       (tester) async {
         await _open(tester, _kann, rule: 'word_order.verb_final');
         await build(tester, ['kann', 'schwimmen', 'schon', 'gut']);
-        await frames(tester, 1000);
+        await frames(tester, 450);
         expect(lookOf(tester, 'schwimmen'), CardLook.chosen);
         // (The pill as it is drawn: a finger's reach is larger.)
         Rect at(String tile) => tester.getRect(
@@ -469,7 +475,7 @@ void main() {
       tester,
     ) async {
       await write(tester, _mit, 'case.dative_preposition', 'den');
-      await frames(tester, 1000);
+      await frames(tester, 850);
       expect(cardOf('den'), findsOneWidget);
       expect(_cells(tester), ['der', 'den', 'dem']);
       await frames(tester, 2400);
@@ -486,7 +492,7 @@ void main() {
         'word_order.verb_second',
         'heute ich gehe ins kino',
       );
-      await frames(tester, 1100);
+      await frames(tester, 600);
       MendingSentence mending() =>
           tester.widget(find.byType(MendingSentence).last);
       // (Written as it is meant: with its capital and its full stop.)
@@ -526,7 +532,7 @@ void main() {
       await tester.pump();
       expect(_seen(tester, find.text('„den Bus“ ist Akkusativ.')), _full);
       // (There is time to read it, too.)
-      await tester.pump(ExerciseTiming.readsWhy);
+      await tester.pump(ExerciseTiming.seesWhy);
       await tester.pump();
       expect(_turning(), isFalse);
       expect(lookOf(tester, 'dem'), CardLook.reveal);
@@ -543,7 +549,7 @@ void main() {
       );
       await tester.tap(replyOf('Heute ich gehe ins Kino.'));
       await tester.pump();
-      await tester.pump(ExerciseTiming.readsWhy);
+      await tester.pump(ExerciseTiming.seesWhy);
       await tester.pump();
       final mending = tester.widget<MendingSentence>(
         find.byType(MendingSentence).last,

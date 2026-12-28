@@ -105,17 +105,25 @@ happens with the phone's setting on.
 | The verdict comes | its sign draws itself, the word is there first | nothing → check or loop | 420 ms | – | at once | how it went |
 | Something is said under the sentence | the sheet's lower edge | where it was → under the last line | 610 ms | – | at once | that this belongs to the sentence |
 | The rule doesn't fit | the window; the task leaves as a whole | where it was → the rule's last line | 610 ms | – | at once | there is more above |
-| A choice is picked | its card opens into the sheet, the others leave | its place → the sheet | 610 ms, others 300 | success, if right | at once | this sentence is what it is about |
+| What was written lands | the word or the sentence, from its line; the words around it make room, the English steps aside for a whole sentence; the paper goes straight to its place while the keyboard leaves | the line it was typed on → its gap, or where the asked sentence stood | 610 ms | success, if right | at once | which gap it fills |
+| Something wrong becomes right | what stands wrong is lifted, carried, set down; or its letters turn; or it steps down, struck through | where it stood → where it belongs | seen for 260 to 520 ms, then 720 to 1,000 | – | at once, in its place | which word, which letters |
+| A choice is picked | its card opens into the sheet, the others leave | its place → the sheet | 610 ms, others 150 | success, if right | at once | this sentence is what it is about |
 | A gesture shows itself once (F5) | the tile, ring or card, as if a hand took it | its place → towards where it goes → back | up to 1.6 s | – | the places light up, nothing travels | what can be done here |
 | The loose word docks (F6) | the pill, its letters growing to the sentence's size | the foot → its place on the line | 360 ms on the spring | dock | at once | where it goes |
 | It is right (F6) | the pill turns sage, then dissolves; the word stays, bold | pill → word | 120 + 300 ms, sign 200 later | success | at once | it is a word of the sentence now |
-| It is wrong (F6) | the page lifts it, carries it over the line, sets it down | the wrong place → its own | read 900, then 950 ms | – | at once, in its place | which way it has to go |
+| It is wrong (F6) | the page lifts it, carries it over the line, sets it down | the wrong place → its own | seen for 260, then 720 ms | – | at once, in its place | which way it has to go |
+| "Zeigen", said aloud | what was asked leaves, the sentence comes in, then its rule | – | 150, then 270, the rule from 280 ms on | – | at once | the sentence first, then why |
 | It is knocked loose (F6) | the plain word turns bold and goes down; its letters change if its form does | its place → the foot | 150 + 360 ms | – | at once | "esse" is "essen" where it is alone |
 | Going on (F10) | the whole sheet folds into its dot; the next page follows it up | page → dot, foot → page | 600 ms | – | at once | that sentence is done, one more |
 | The round ends (F10) | the dots open into the sentences | dots → list | 460 ms, 70 ms apart | – | at once | these are the sentences of the round |
 
-From the tap to the finished sentence: 610 ms where it was right, at most 1.6 s
-where something is put right (R3).
+From the last touch until the finished sentence stands and its rule begins to show
+itself: at most 1.6 s, whatever the answer (R3). `time_to_sentence_test.dart` holds it
+for every kind, right, wrong and "Weiß nicht"; the slowest is the loose word at a wrong
+place, 1.53 s. Until the very last word is at rest it takes up to 1.9 s; by that measure
+a wrong answer took up to 2.8 s at `bf59261`, as it was shown for 900 ms with its reason
+first. Now the reason stays beside the finished sentence and can be read there, for as
+long as the learner likes.
 
 ## 5. The slices, in order
 

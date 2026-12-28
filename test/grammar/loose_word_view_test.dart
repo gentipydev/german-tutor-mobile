@@ -254,7 +254,7 @@ void main() {
       await frames(tester, 400);
       expect(pill(tester).look, CardLook.idle);
       // What the page puts right is what was right.
-      await frames(tester, 1100);
+      await frames(tester, 500);
       expect(pill(tester).look, CardLook.reveal);
       expect(pill(tester).held, isTrue);
       await close(tester);
@@ -477,8 +477,8 @@ void main() {
         expect(reason(tester).shown, isFalse);
         expect(verdictOf(tester), Verdict.missed);
         final stood = seatedAt(tester);
-        // (It can be read first.)
-        await frames(tester, 750);
+        // (It is seen there first.)
+        await frames(tester, 150);
         expect(seatedAt(tester), isAt(stood));
         var highest = stood.dy, last = stood.dx;
         for (var ms = 0; ms < 1200; ms += 50) {
@@ -567,7 +567,7 @@ void main() {
     ) async {
       final log = await open(tester);
       await letGo(tester, await carryTo(tester, 3));
-      await frames(tester, 1500);
+      await frames(tester, 900);
       expect(pill(tester).held, isTrue);
       expect(painter(tester).tile, isNull);
       await tester.tap(_weiter);
@@ -754,7 +754,7 @@ void main() {
       await tester.pump();
       expect(reason(tester).told, isTrue);
       expect(says(tester), 'Er schläft, weil ist er krank.');
-      await tester.pump(ExerciseTiming.readsWhy);
+      await tester.pump(ExerciseTiming.seesWhy);
       await tester.pump(const Duration(milliseconds: 16));
       await tester.pump();
       expect(says(tester), 'Er schläft, weil er krank ist.');

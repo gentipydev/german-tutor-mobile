@@ -126,7 +126,7 @@ class _LooseWordViewState extends State<LooseWordView>
   final _scroll = ScrollController();
 
   static const _in = AppMotion.enter;
-  static final _carries = StageTiming.change * StageTiming.landed;
+  static final _carries = ExerciseTiming.mends * StageTiming.landed;
 
   // ---- What is known -----------------------------------------------------------
 
@@ -560,10 +560,7 @@ class _LooseWordViewState extends State<LooseWordView>
         if (!context.reduceMotion) unawaited(_ring.forward(from: 0));
         after(context.motion(LooseWordView.sage), _join);
       case Recall.nearly || Recall.notYet:
-        after(
-          _told ? ExerciseTiming.readsWhy : ExerciseTiming.seesWrong,
-          _mend,
-        );
+        after(ExerciseTiming.seesWrong, _mend);
     }
   }
 
