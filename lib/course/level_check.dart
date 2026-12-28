@@ -38,10 +38,14 @@ class CheckItem {
 /// A core rule of the level with its grammar card, and the unit it goes with.
 typedef CoreRule = ({GrammarCard card, String topicId});
 
-/// The Stufen-Check (the course, phase 4): mixed exercises from all of a
-/// level's units, offered once they are done. Passing it offers the next level;
+/// The Stufen-Check (the course, phase 4): mixed exercises from a level's
+/// units, offered once its core is done. Passing it offers the next level;
 /// the learner decides. Its outcome is a card of the course's state
 /// ("check:a1"), so another phone knows it too.
+///
+/// A level's first [coreUnits] units are its **core** (2026-12-28). The units
+/// after them ("Mehr Themen") are extra: the check never waits for them, and
+/// asks from one only once the learner has finished it ([askedOf]).
 ///
 /// Since 2026-12-21 it asks every core rule of the level ([GrammarPath.coreOf])
 /// once, and [rest] exercises more for words and listening. To pass, 70 % is
@@ -58,6 +62,20 @@ abstract final class LevelCheck {
 
   /// The share right each area needs.
   static const passArea = 0.5;
+
+  /// How many units make a level's core: its first ones, by their number.
+  static const coreUnits = 4;
+
+  /// Whether [unit] belongs to its level's core (a topic with no number in the
+  /// course isn't one of the extra ones).
+  static bool isCore(Topic unit) => (unit.course?.unit ?? 0) <= coreUnits;
+
+  /// Which of a level's [units] its check asks: the core, and those beyond it
+  /// that the learner has finished.
+  static List<Topic> askedOf(List<Topic> units) => [
+    for (final unit in units)
+      if (isCore(unit) || unit.finished) unit,
+  ];
 
   static String keyOf(CefrLevel level) => 'check:${level.wire.toLowerCase()}';
 
@@ -112,12 +130,17 @@ abstract final class LevelCheck {
   }
 
   /// [rest] of words and listening, evenly from the units, [least] of each
-  /// first.
+  /// first. With more units than places for one area, the words begin further
+  /// on: so every unit is asked something.
   static List<CheckItem> _besides(List<List<CheckItem>> perUnit) {
+    final on = math.max(0, perUnit.length - rest ~/ 2);
     final by = {
       for (final area in [CheckArea.words, CheckArea.listening])
         area: _evenly([
-          for (final mine in perUnit)
+          for (final mine
+              in area == CheckArea.words
+                  ? [...perUnit.skip(on), ...perUnit.take(on)]
+                  : perUnit)
             [
               for (final item in mine)
                 if (item.area == area) item,
@@ -237,8 +260,9 @@ abstract final class LevelCheck {
     if (units.isEmpty || after(level) == null) return CheckStanding.closed;
     final kept = cards[keyOf(level)];
     if (kept?.state['passed'] == true) return CheckStanding.passed;
-    final done = units.where((u) => u.finished).length;
-    if (done < order.checkAfter(units.length)) return CheckStanding.closed;
+    final core = units.where(isCore);
+    final done = core.where((u) => u.finished).length;
+    if (done < order.checkAfter(core.length)) return CheckStanding.closed;
     return kept == null ? CheckStanding.open : CheckStanding.tried;
   }
 }
@@ -263,7 +287,8 @@ class CheckScore {
 }
 
 enum CheckStanding {
-  /// Units are still to be done (or there is no level after this one).
+  /// Units of the core are still to be done (or there is no level after this
+  /// one).
   closed,
 
   /// Open, not taken yet.

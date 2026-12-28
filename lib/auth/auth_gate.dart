@@ -1532,7 +1532,7 @@ class _AuthGateState extends State<AuthGate> {
     );
   }
 
-  /// The Stufen-Check under the level's units, once it is open.
+  /// The Stufen-Check under the level's core units, once it is open.
   WidgetBuilder? _checkCard(String user) {
     final level = _level;
     final standing = _deskFor(user).check;

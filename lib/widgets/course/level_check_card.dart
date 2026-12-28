@@ -7,8 +7,9 @@ import '../../theme/theme_context.dart';
 import '../../screens/level_check_screen.dart';
 import '../notebook/notebook_parts.dart';
 
-/// The Stufen-Check on the Themen page, under the level's units once it is
-/// open: what it is, or (passed) the next level waiting.
+/// The Stufen-Check on the Themen page, under the units of the level's core
+/// once it is open: what it is, or (passed) the next level waiting. (It asks
+/// "Bereit?", not "Alles fertig?": more topics may follow under it.)
 class LevelCheckCard extends StatelessWidget {
   const LevelCheckCard({
     super.key,
@@ -22,8 +23,8 @@ class LevelCheckCard extends StatelessWidget {
   final bool passed, help;
   final VoidCallback onTap;
 
-  static const line = 'Alles fertig? Ein kurzer Check, dann geht es weiter.';
-  static const lineEn = 'All done? A short check, then on you go.';
+  static const line = 'Bereit? Ein kurzer Check, dann geht es weiter.';
+  static const lineEn = 'Ready? A short check, then on you go.';
   static const passedLine = 'Die nächste Stufe wartet auf dich.';
   static const passedLineEn = 'The next level is waiting for you.';
 
