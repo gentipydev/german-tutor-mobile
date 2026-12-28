@@ -15,7 +15,6 @@ import '../exercise/exercise_metrics.dart';
 import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
 import '../exercise/in_hand.dart';
-import '../exercise/said_sentence.dart';
 import '../placement/answer_card.dart' show CardLook;
 import '../spoken_language.dart';
 import '../topics/step_cues.dart';
@@ -212,10 +211,6 @@ class _WordPartsViewState extends State<WordPartsView>
   Offset _siteAt = Offset.zero;
   Rect _gap = Rect.zero;
 
-  /// What can be heard of it once it is answered; null: nothing.
-  late final String? _says = SaidSentence.of(widget.ask.full);
-  SpeakerRoom _speaker = SentenceSpeaker.none;
-
   String get _meaning => widget.help ? ask.en : '';
 
   /// All of its parts are in.
@@ -288,21 +283,12 @@ class _WordPartsViewState extends State<WordPartsView>
       sizes: sizes,
       hangs: hangsUnder(ask.show),
     );
-    double paperOf(ExerciseFlow flow) {
-      _speaker = SentenceSpeaker.roomOn(
-        speaks: _says != null,
-        meaning: _meaning,
-        last: flow.layout([ask.word]).runs.last.rect.right,
-        width: inner,
-      );
-      return SentencePaper.heightOf(
-        flow,
-        meaning: _meaning,
-        text: text,
-        scaler: scaler,
-        speaker: _speaker,
-      );
-    }
+    double paperOf(ExerciseFlow flow) => SentencePaper.heightOf(
+      flow,
+      meaning: _meaning,
+      text: text,
+      scaler: scaler,
+    );
 
     PillRows rowsBy(ExerciseFlow flow) => PillRows.of(
       [for (final tile in _tiles) tile.part.text],
@@ -834,11 +820,6 @@ class _WordPartsViewState extends State<WordPartsView>
             ),
           )
         : null,
-    said: SaidSentence.maybe(
-      _says,
-      stands: _landed,
-      active: widget.cues.active,
-    ),
     foot: PageFoot(
       step: _answer == null ? FootStep.unsure : FootStep.next,
       onUnsure: _help,
@@ -862,7 +843,6 @@ class _WordPartsViewState extends State<WordPartsView>
       empty: [!_landed],
       move: context.motion(ExerciseTiming.way),
       meaning: _meaning,
-      speaker: _speaker,
       sign: signed == null
           ? null
           : AnimatedBuilder(
@@ -886,24 +866,15 @@ class _WordPartsViewState extends State<WordPartsView>
               onTap: null,
             )
           : null,
-      over: _landed
-          ? Stack(
-              fit: StackFit.expand,
-              clipBehavior: Clip.none,
-              children: [
-                if (signed != null && signed.underlined.isNotEmpty)
-                  CustomPaint(
-                    painter: CardUnderlinePainter(
-                      sentence: signed,
-                      t: _sign,
-                      color: context.colors.primary,
-                    ),
-                  ),
-                if (_says case final says?)
-                  SaidMark.on(_flow, fills, says, show: ask.show),
-              ],
-            )
-          : null,
+      over: signed == null || signed.underlined.isEmpty
+          ? null
+          : CustomPaint(
+              painter: CardUnderlinePainter(
+                sentence: signed,
+                t: _sign,
+                color: context.colors.primary,
+              ),
+            ),
     );
   }
 

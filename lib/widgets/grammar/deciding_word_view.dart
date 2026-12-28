@@ -12,7 +12,6 @@ import '../exercise/exercise_metrics.dart';
 import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
 import '../exercise/in_hand.dart';
-import '../exercise/said_sentence.dart';
 import '../exercise/set_sentence.dart';
 import '../spoken_language.dart';
 import '../topics/step_cues.dart';
@@ -95,10 +94,6 @@ class _DecidingWordViewState extends State<DecidingWordView>
   (PageRoom, TextScaler)? _laidFor;
   late PageZones _zones;
   late _Sheet _sheet;
-
-  /// What can be heard of it once it is answered; null: nothing.
-  late final String? _says = SaidSentence.of(widget.ask.sentence);
-  SpeakerRoom _speaker = SentenceSpeaker.none;
 
   String get _meaning => widget.help ? widget.ask.en : '';
 
@@ -248,27 +243,15 @@ class _DecidingWordViewState extends State<DecidingWordView>
     final text = context.text, ask = widget.ask;
     final inner =
         room.width - 2 * (ExerciseMetrics.side + ExerciseMetrics.inset);
-    double paperOf(SetSentence set) {
-      _speaker = SentenceSpeaker.roomOn(
-        speaks: _says != null,
-        meaning: _meaning,
-        last: set.frame.words.last.rect.right,
-        width: inner,
-      );
-      final meaning = Meaning.heightOf(
-        _meaning,
-        text: text,
-        scaler: scaler,
-        width: inner,
-        beside: _speaker.beside,
-      );
-      return (SentencePaper.top +
-              set.height +
-              _speaker.under +
-              meaning +
-              SentencePaper.bottom)
-          .ceilToDouble();
-    }
+    final meaning = Meaning.heightOf(
+      _meaning,
+      text: text,
+      scaler: scaler,
+      width: inner,
+    );
+    double paperOf(SetSentence set) =>
+        (SentencePaper.top + set.height + meaning + SentencePaper.bottom)
+            .ceilToDouble();
 
     List<SetSentence> setIn(
       List<double> sizes, [
@@ -325,11 +308,6 @@ class _DecidingWordViewState extends State<DecidingWordView>
       reason: PageReason.says(ask.show, null)
           ? PageReason(shown: _told, help: widget.help, show: ask.show)
           : null,
-      said: SaidSentence.maybe(
-        _says,
-        stands: _told,
-        active: widget.cues.active,
-      ),
       foot: PageFoot(
         step: _answer == null ? FootStep.unsure : FootStep.next,
         onUnsure: () => _give(null),
@@ -357,17 +335,8 @@ class _DecidingWordViewState extends State<DecidingWordView>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SizedBox(
-                  height: _sheet.set.height,
-                  child: Heard(
-                    _sheet.set.frame,
-                    says: _says,
-                    show: widget.ask.show,
-                    child: _sentence(context),
-                  ),
-                ),
-                if (_meaning.isNotEmpty)
-                  Meaning(_meaning, beside: _speaker.beside),
+                SizedBox(height: _sheet.set.height, child: _sentence(context)),
+                if (_meaning.isNotEmpty) Meaning(_meaning),
               ],
             ),
           ),

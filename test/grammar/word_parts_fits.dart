@@ -8,7 +8,6 @@ import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart';
 import 'package:german_tutor_mobile/widgets/grammar/word_parts_view.dart';
 import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
 
-import '../course/fake_sound.dart';
 import '../topics/topic_harness.dart';
 
 /// The tile with [part] on it, in a [WordPartsView] of [seed].
@@ -23,7 +22,7 @@ Finder tileOf(WordParts ask, String part, {int seed = 0}) {
 /// tile was tapped that could go to both.
 Finder placeOf(PartPlace place) => find.byKey(ValueKey('place-${place.name}'));
 
-/// Each of [asks] on a small phone at large text, with a German voice on it:
+/// Each of [asks] on a small phone at large text:
 /// the word and every tile are in sight, and large enough for a finger; a wrong
 /// part is tried in every third one; the right ones build the word; and it
 /// stands in its sentence then, in sight.
@@ -32,7 +31,6 @@ Future<void> everyWordFits(
   Iterable<WordParts> asks, {
   required bool help,
 }) async {
-  useSound(sound: FakeUnitSound(canSay: true));
   for (final (n, ask) in asks.indexed) {
     final answers = <Recall>[], why = ask.full;
     await show(

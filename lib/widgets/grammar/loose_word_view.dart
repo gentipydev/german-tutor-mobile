@@ -13,7 +13,6 @@ import '../exercise/exercise_metrics.dart';
 import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
 import '../exercise/in_hand.dart';
-import '../exercise/said_sentence.dart';
 import '../exercise/turning_word.dart';
 import '../rise.dart';
 import '../spoken_language.dart';
@@ -161,10 +160,6 @@ class _LooseWordViewState extends State<LooseWordView>
   /// How far the paper was scrolled when the tile set off to it.
   double _from = 0;
 
-  /// What can be heard of it once it is answered; null: nothing.
-  late final String? _says = SaidSentence.of(widget.ask.sentence);
-  SpeakerRoom _speaker = SentenceSpeaker.none;
-
   String get _meaning => widget.help ? widget.ask.en : '';
 
   @override
@@ -235,27 +230,15 @@ class _LooseWordViewState extends State<LooseWordView>
     final text = context.text, ask = widget.ask;
     final inner =
         room.width - 2 * (ExerciseMetrics.side + ExerciseMetrics.inset);
-    double paperOf(WordRail rail) {
-      _speaker = SentenceSpeaker.roomOn(
-        speaks: _says != null,
-        meaning: _meaning,
-        last: rail.finished(rail.right).words.last.rect.right,
-        width: inner,
-      );
-      final meaning = Meaning.heightOf(
-        _meaning,
-        text: text,
-        scaler: scaler,
-        width: inner,
-        beside: _speaker.beside,
-      );
-      return (SentencePaper.top +
-              rail.height +
-              _speaker.under +
-              meaning +
-              SentencePaper.bottom)
-          .ceilToDouble();
-    }
+    final meaning = Meaning.heightOf(
+      _meaning,
+      text: text,
+      scaler: scaler,
+      width: inner,
+    );
+    double paperOf(WordRail rail) =>
+        (SentencePaper.top + rail.height + meaning + SentencePaper.bottom)
+            .ceilToDouble();
 
     // (With the tile under it: both are what the learner touches.)
     double all(WordRail rail) =>
@@ -647,11 +630,6 @@ class _LooseWordViewState extends State<LooseWordView>
               why: _why,
             )
           : null,
-      said: SaidSentence.maybe(
-        _says,
-        stands: _ruled,
-        active: widget.cues.active,
-      ),
       foot: PageFoot(
         step: _answer == null ? FootStep.unsure : FootStep.next,
         onUnsure: () {
@@ -714,15 +692,7 @@ class _LooseWordViewState extends State<LooseWordView>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    SizedBox(
-                      height: _rail.height,
-                      child: Heard(
-                        _rail.finished(_answer == null ? _rail.right : _open!),
-                        says: _says,
-                        show: widget.ask.show,
-                        child: sentence,
-                      ),
-                    ),
+                    SizedBox(height: _rail.height, child: sentence),
                     // (Of the new sentence: not under the old one.)
                     if (_meaning.isNotEmpty)
                       ExcludeSemantics(
@@ -730,7 +700,7 @@ class _LooseWordViewState extends State<LooseWordView>
                         child: AnimatedOpacity(
                           opacity: _loose ? 1 : 0,
                           duration: context.motion(ExerciseTiming.words),
-                          child: Meaning(_meaning, beside: _speaker.beside),
+                          child: Meaning(_meaning),
                         ),
                       ),
                   ],

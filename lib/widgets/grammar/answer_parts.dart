@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
 import '../../theme/app_tokens.dart';
@@ -40,6 +41,42 @@ class _PressableState extends State<Pressable> {
         duration: context.motion(AppMotion.quick),
         curve: Curves.easeOutCubic,
         child: widget.child,
+      ),
+    ),
+  );
+}
+
+/// Something small to tap, with the room a finger needs around it.
+class CornerButton extends StatelessWidget {
+  const CornerButton({
+    super.key,
+    required this.label,
+    required this.onTap,
+    required this.child,
+    this.toggled,
+  });
+
+  /// What a screen reader calls it.
+  final AttributedString label;
+  final VoidCallback onTap;
+  final Widget child;
+
+  /// It is on or off; null: it isn't that kind.
+  final bool? toggled;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    button: true,
+    toggled: toggled,
+    attributedLabel: label,
+    onTap: onTap,
+    excludeSemantics: true,
+    child: Pressable(
+      onTap: onTap,
+      child: SizedBox.square(
+        dimension: OrbSize.minTapTarget,
+        child: Center(child: child),
       ),
     ),
   );

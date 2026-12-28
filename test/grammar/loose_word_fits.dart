@@ -7,10 +7,9 @@ import 'package:german_tutor_mobile/widgets/grammar/loose_word_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/rail_painter.dart';
 import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
 
-import '../course/fake_sound.dart';
 import '../topics/topic_harness.dart';
 
-/// Each of [asks] on a small phone at large text, with a German voice on it: as
+/// Each of [asks] on a small phone at large text: as
 /// the word is tapped all its places are in sight and can be touched; it is
 /// answered, every third time wrongly; and the word stands in sight then.
 Future<void> everyLooseWordFits(
@@ -18,7 +17,6 @@ Future<void> everyLooseWordFits(
   Iterable<LooseWord> asks, {
   required bool help,
 }) async {
-  useSound(sound: FakeUnitSound(canSay: true));
   final tile = find.byKey(const ValueKey('loose'));
   final sentence = find.byWidgetPredicate(
     (w) => w is CustomPaint && w.painter is RailPainter,

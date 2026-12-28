@@ -14,7 +14,6 @@ import '../exercise/exercise_metrics.dart';
 import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
 import '../exercise/in_hand.dart';
-import '../exercise/said_sentence.dart';
 import '../light.dart';
 import '../placement/answer_card.dart';
 import '../spoken_language.dart';
@@ -303,10 +302,6 @@ class _PlacePicturesState extends State<_PlacePictures>
   PlaceSentence get _asked => widget.step.asked;
   RuleShow? get _show => _asked.show?.under(widget.rule);
 
-  /// What can be heard of it once it is answered; null: nothing.
-  late final String? _says = SaidSentence.of(_asked.de);
-  SpeakerRoom _speaker = SentenceSpeaker.none;
-
   /// What it means shows once it is answered: before, it would say which
   /// picture it is.
   String get _meaning => widget.help ? _asked.en : '';
@@ -425,12 +420,6 @@ class _PlacePicturesState extends State<_PlacePictures>
     );
     final frame = _lines.layout.frames.single;
     _change = StageChange(null, frame, _lines.measure);
-    _speaker = SentenceSpeaker.roomOn(
-      speaks: _says != null,
-      meaning: _meaning,
-      last: frame.words.last.rect.right,
-      width: inner,
-    );
     final paper =
         (SentencePaper.top +
                 _lines.layout.size.height +
@@ -439,9 +428,7 @@ class _PlacePicturesState extends State<_PlacePictures>
                   text: text,
                   scaler: scaler,
                   width: inner,
-                  beside: _speaker.beside,
                 ) +
-                _speaker.under +
                 SentencePaper.bottom)
             .ceilToDouble();
     _card = (width - ExerciseMetrics.between) / 2;
@@ -489,11 +476,6 @@ class _PlacePicturesState extends State<_PlacePictures>
         ? PageReason(shown: _ruled, help: widget.help, show: _show)
         : null,
     over: _over,
-    said: SaidSentence.maybe(
-      _says,
-      stands: _stands,
-      active: widget.cues.active,
-    ),
     foot: PageFoot(
       step: _judged
           ? FootStep.next
@@ -508,7 +490,6 @@ class _PlacePicturesState extends State<_PlacePictures>
   Widget _paper(BuildContext context, PageZones zones) {
     final colors = StageColors.of(context);
     final tag = context.text.labelMedium!.copyWith(height: 1.2);
-    final frame = _lines.layout.frames.single;
     return RiseIn(
       progress: _in,
       index: 0,
@@ -528,20 +509,15 @@ class _PlacePicturesState extends State<_PlacePictures>
                 container: true,
                 attributedLabel: german(_asked.de),
                 excludeSemantics: true,
-                child: Heard(
-                  frame,
-                  says: _says,
-                  show: _show,
-                  child: AnimatedBuilder(
-                    animation: _sign,
-                    builder: (context, _) => CustomPaint(
-                      size: Size.fromHeight(_lines.layout.size.height),
-                      painter: StagePainter(
-                        pose: _change.poseAt(_ruled ? _sign.value : 0),
-                        measure: _lines.measure,
-                        colors: colors,
-                        tag: tag,
-                      ),
+                child: AnimatedBuilder(
+                  animation: _sign,
+                  builder: (context, _) => CustomPaint(
+                    size: Size.fromHeight(_lines.layout.size.height),
+                    painter: StagePainter(
+                      pose: _change.poseAt(_ruled ? _sign.value : 0),
+                      measure: _lines.measure,
+                      colors: colors,
+                      tag: tag,
                     ),
                   ),
                 ),
@@ -553,10 +529,9 @@ class _PlacePicturesState extends State<_PlacePictures>
                   child: AnimatedOpacity(
                     opacity: _stands ? 1 : 0,
                     duration: context.motion(ExerciseTiming.words),
-                    child: Meaning(_meaning, beside: _speaker.beside),
+                    child: Meaning(_meaning),
                   ),
                 ),
-              SizedBox(height: _speaker.under),
             ],
           ),
         ),

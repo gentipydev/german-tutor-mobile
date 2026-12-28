@@ -24,7 +24,6 @@ import 'package:german_tutor_mobile/widgets/topics/single_step.dart';
 import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
 
 import '../course/course_harness.dart';
-import '../course/fake_sound.dart';
 import '../topics/topic_harness.dart';
 import 'fake_grammar.dart';
 
@@ -417,16 +416,11 @@ void main() {
     expect(foot(tester).filled, isTrue);
     await tester.pumpWidget(const SizedBox());
 
-    // Without a tap: it can be left at once, and its voice stops.
-    final sound = useSound(sound: FakeUnitSound(canSay: true));
+    // Without a tap: it can be left at once.
     await open(tester, 'case.accusative', from: withGaps(12, scene: true));
     await frames(tester, 1000);
-    await tester.tap(find.byIcon(Icons.volume_up_outlined));
-    await tester.pump();
-    expect(sound.playing.value, isNotNull);
     await tester.tap(find.text('Üben'));
     await tester.pump();
-    expect(sound.playing.value, isNull);
     await frames(tester, 1500);
     expect(find.byType(SingleStepView), findsOneWidget);
     await tester.pumpWidget(const SizedBox());

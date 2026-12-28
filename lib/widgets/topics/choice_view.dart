@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../grammar/round_line.dart';
 import '../../grammar/scene.dart' show RuleShow;
 import '../../grammar/why_wrong.dart';
 import '../../theme/app_tokens.dart';
@@ -14,7 +13,6 @@ import '../exercise/exercise_metrics.dart';
 import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
 import '../exercise/in_hand.dart';
-import '../exercise/said_sentence.dart';
 import '../exercise/set_sentence.dart';
 import '../grammar/answer_parts.dart';
 import '../grammar/stage/stage_change.dart';
@@ -128,10 +126,6 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
   late PageZones _zones;
   double _paperHeight = 0;
   bool _bare = false;
-
-  /// What can be heard of it once it is answered; null: nothing.
-  late final String? _says = SaidSentence.of(RoundLine.sentenceOf(widget.step));
-  SpeakerRoom _speaker = SentenceSpeaker.none;
 
   bool get _wrong => _picked != null && _picked! > 0;
   String get _meaning => widget.help ? widget.step.en : '';
@@ -309,23 +303,13 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
     };
     double paperOf(double sentence) =>
         SentencePaper.top + sentence + SentencePaper.bottom;
-    _speaker = SentenceSpeaker.roomOn(
-      speaks: _says != null,
-      meaning: _meaning,
-      last: _onPaper.first.frame.words.last.rect.right,
-      width: inner,
-    );
     final meaning = Meaning.heightOf(
       _meaning,
       text: text,
       scaler: scaler,
       width: inner,
-      beside: _speaker.beside,
     );
-    _paperHeight =
-        (paperOf(math.max(_block, _onPaper.first.height + _speaker.under)) +
-                meaning)
-            .ceilToDouble();
+    _paperHeight = (paperOf(_block) + meaning).ceilToDouble();
     final about = switch (_about) {
       final about? => paperOf(about.height).ceilToDouble(),
       null => null,
@@ -448,11 +432,6 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
               ],
             ),
       over: _over,
-      said: SaidSentence.maybe(
-        _says,
-        stands: _ruled,
-        active: widget.cues.active,
-      ),
       foot: PageFoot(
         step: _judged
             ? FootStep.next
@@ -543,8 +522,7 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
                       ),
                     ),
                   ),
-                if (_meaning.isNotEmpty)
-                  Meaning(_meaning, beside: _speaker.beside),
+                if (_meaning.isNotEmpty) Meaning(_meaning),
               ],
             ),
           ),
@@ -563,41 +541,32 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
           children: [
             SizedBox(
               height: _block,
-              child: Heard(
-                _change?.to ?? _onPaper.first.frame,
-                show: _show,
-                // (Where the question is what a sentence means, that one is said:
-                // it stands over the paper.)
-                says: _says == SaidSentence.of(widget.step.options.first)
-                    ? _says
-                    : null,
-                child: switch (_change) {
-                  final change? => MendingSentence(
-                    change,
-                    progress: _becomes,
-                    says: widget.step.options[_shown],
+              child: switch (_change) {
+                final change? => MendingSentence(
+                  change,
+                  progress: _becomes,
+                  says: widget.step.options[_shown],
+                ),
+                null => AnimatedSwitcher(
+                  duration: context.motion(AppMotion.enter),
+                  reverseDuration: context.motion(AppMotion.quick),
+                  switchInCurve: AppMotion.settle,
+                  layoutBuilder: (current, before) => Stack(
+                    alignment: Alignment.topLeft,
+                    children: [...before, ?current],
                   ),
-                  null => AnimatedSwitcher(
-                    duration: context.motion(AppMotion.enter),
-                    reverseDuration: context.motion(AppMotion.quick),
-                    switchInCurve: AppMotion.settle,
-                    layoutBuilder: (current, before) => Stack(
-                      alignment: Alignment.topLeft,
-                      children: [...before, ?current],
-                    ),
-                    child: Semantics(
-                      key: ValueKey(_shown),
-                      liveRegion: right,
-                      child: SentenceWords(
-                        _onPaper[_shown],
-                        sign: right ? _sign : kAlwaysDismissedAnimation,
-                      ),
+                  child: Semantics(
+                    key: ValueKey(_shown),
+                    liveRegion: right,
+                    child: SentenceWords(
+                      _onPaper[_shown],
+                      sign: right ? _sign : kAlwaysDismissedAnimation,
                     ),
                   ),
-                },
-              ),
+                ),
+              },
             ),
-            if (_meaning.isNotEmpty) Meaning(_meaning, beside: _speaker.beside),
+            if (_meaning.isNotEmpty) Meaning(_meaning),
           ],
         ),
       ),
@@ -640,7 +609,6 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
           card: _onCard[goes],
           paper: _onPaper[goes],
           meaning: _meaning,
-          beside: _speaker.beside,
           sage: goes == 0,
         ),
     ];
@@ -712,7 +680,6 @@ class _Rising extends StatelessWidget {
     required this.card,
     required this.paper,
     required this.meaning,
-    required this.beside,
     required this.sage,
   });
 
@@ -720,10 +687,8 @@ class _Rising extends StatelessWidget {
   final Rect from, to;
   final SetSentence card, paper;
 
-  /// What it means, which stands on the paper all along; and what stays free
-  /// there for the speaker.
+  /// What it means, which stands on the paper all along.
   final String meaning;
-  final double beside;
 
   /// It is the right one: it comes in sage.
   final bool sage;
@@ -790,7 +755,7 @@ class _Rising extends StatelessWidget {
                               0.4,
                               0.8,
                             ).transform(up.value),
-                            child: Meaning(meaning, beside: beside),
+                            child: Meaning(meaning),
                           ),
                         ),
                       ),

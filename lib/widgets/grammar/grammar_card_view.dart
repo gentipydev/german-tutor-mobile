@@ -27,7 +27,6 @@ import 'answer_parts.dart';
 import 'grammar_example_view.dart';
 import 'place_play_view.dart';
 import 'practice_ring.dart';
-import 'read_aloud_switch.dart';
 import 'round_end.dart';
 import 'rule_ask_view.dart';
 import 'showcase_foot.dart';
@@ -665,61 +664,47 @@ class _GrammarCardViewState extends State<GrammarCardView>
     final title = context.text.labelMedium!.copyWith(
       color: context.colors.onSurfaceVariant,
     );
-    final speaks = ReadAloudSwitch.stands;
-    final pages = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // (It stays as the exercises change under it: the pill moves on.)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
-          child: Row(
-            children: [
-              Expanded(
-                child: GermanText(
-                  widget.card.titleDe,
-                  maxLines: 1,
-                  style: title,
+    return RoundSwipe(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // (It stays as the exercises change under it: the pill moves on.)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
+            child: Row(
+              children: [
+                Expanded(
+                  child: GermanText(
+                    widget.card.titleDe,
+                    maxLines: 1,
+                    style: title,
+                  ),
                 ),
-              ),
-              // (In the end they have opened into their sentences.)
-              if (round.full < round.asked.length)
-                Semantics(
-                  attributedLabel: round.over
-                      ? null
-                      : german(
-                          'Übung ${round.at + 1} von ${round.asked.length}',
-                        ),
-                  child: ProgressDots(key: round.dots, marks: round.marks),
-                ),
-              if (speaks) const SizedBox(width: ReadAloudSwitch.room),
-            ],
+                // (In the end they have opened into their sentences.)
+                if (round.full < round.asked.length)
+                  Semantics(
+                    attributedLabel: round.over
+                        ? null
+                        : german(
+                            'Übung ${round.at + 1} von ${round.asked.length}',
+                          ),
+                    child: ProgressDots(key: round.dots, marks: round.marks),
+                  ),
+              ],
+            ),
           ),
-        ),
-        Expanded(
-          child: TurningPages(
-            at: round.at,
-            dotOf: (page) => round.placesOfDots()[page],
-            onFolded: () => setState(() => round.full = round.at),
-            builder: (context, page) => page < round.asked.length
-                ? RoundLeaf(child: _page(round, page))
-                : _end(round),
+          Expanded(
+            child: TurningPages(
+              at: round.at,
+              dotOf: (page) => round.placesOfDots()[page],
+              onFolded: () => setState(() => round.full = round.at),
+              builder: (context, page) => page < round.asked.length
+                  ? RoundLeaf(child: _page(round, page))
+                  : _end(round),
+            ),
           ),
-        ),
-      ],
-    );
-    if (!speaks) return RoundSwipe(child: pages);
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        RoundSwipe(child: pages),
-        ReadAloudSwitch(
-          line:
-              MediaQuery.textScalerOf(context).scale(title.fontSize!) *
-              title.height!,
-          help: widget.help,
-          shown: !round.over,
-        ),
-      ],
+        ],
+      ),
     );
   }
 

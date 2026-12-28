@@ -3,8 +3,7 @@
 // exercise opens and is answered on a small phone at large text, and every rule
 // is played for a whole round at every level it has.
 //
-// The phone has a German voice there, as most have: every paper has room for its
-// speaker, and a round its switch.
+// The phone has a German voice there, as most have, and nothing uses it.
 //
 // It reads the content repo's checkout beside this one (or DELIVERY, a
 // folder), and is skipped where there is none. A test file per level, so they
@@ -311,7 +310,7 @@ void deliveryTests(TopicLevel level) {
     testWidgets(
       'a whole round of every rule, ${stage.name}',
       (tester) async {
-        useSound(sound: FakeUnitSound(canSay: true));
+        final sound = useSound(sound: FakeUnitSound(canSay: true));
         final ways = <AskWay>{};
         for (final MapEntry(key: rule, value: items) in practiceAt(
           level,
@@ -345,6 +344,7 @@ void deliveryTests(TopicLevel level) {
           expect(who.marksOf(rule).right, hasLength(5), reason: why);
           expect(who.marksOf(rule).missed, hasLength(1), reason: why);
           expect(tester.takeException(), isNull, reason: why);
+          expect(sound.played.whereType<String>(), isEmpty, reason: why);
           ways.addAll(asked.whereType<RuleAsk>().map((a) => a.way));
           await tester.pumpWidget(const SizedBox());
           await frames(tester, 300);

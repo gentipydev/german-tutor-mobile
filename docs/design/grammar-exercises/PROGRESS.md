@@ -13,12 +13,18 @@ reasons are in `DECISIONS.md`.
 - The exercise lab: `flutter run -t lib/main_exercise_lab.dart`. The 17 kinds
   moved from the tests to `lib/lab/exercise_kinds.dart`; tests and lab share them.
 - "Before" pictures: 17 kinds × open, right, wrong, "Weiß nicht" × 8 looks.
+- **F0**: the phone's voice is out of the grammar exercises, with the speaker, the
+  switch, the mark that followed the spoken word and the room they took. Full
+  suite: 7,717 passed, 3 skipped, 0 failed. No golden changed but the three that
+  showed the voice; those are gone.
 
 ## Next
 
-- F0 as its own commit, with the full suite.
-- Then Phase 1 (`research.md`), Phase 2 (`plan.md`), Phase 3 (the slices).
+- Phase 1 (`research.md`), Phase 2 (`plan.md`), Phase 3 (the slices).
 
 ## Open
 
-- Nothing yet.
+- Where the phone's voice is still used, on purpose: the vocabulary cards
+  (`lib/widgets/topics/word_cards.dart`), "Say again"
+  (`lib/screens/say_again_screen.dart`), the appointments
+  (`lib/appointments/appointments_page.dart`).

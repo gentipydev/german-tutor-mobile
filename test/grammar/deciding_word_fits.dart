@@ -4,10 +4,9 @@ import 'package:german_tutor_mobile/grammar/deciding_word.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart';
 import 'package:german_tutor_mobile/widgets/grammar/deciding_word_view.dart';
 
-import '../course/fake_sound.dart';
 import '../topics/topic_harness.dart';
 
-/// Each of [asks] on a small phone at large text, with a German voice on it:
+/// Each of [asks] on a small phone at large text:
 /// the lit word is in sight from the start, every word can be touched, and it
 /// is answered, every third time wrongly.
 Future<void> everyOneFits(
@@ -15,7 +14,6 @@ Future<void> everyOneFits(
   Iterable<DecidingWord> asks, {
   required bool help,
 }) async {
-  useSound(sound: FakeUnitSound(canSay: true));
   for (final (n, ask) in asks.indexed) {
     final log = StepRecorder(), why = ask.sentence;
     await show(

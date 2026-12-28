@@ -12,7 +12,6 @@ import '../exercise/exercise_metrics.dart';
 import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
 import '../exercise/in_hand.dart';
-import '../exercise/said_sentence.dart';
 import '../placement/answer_card.dart';
 import '../spoken_language.dart';
 import '../topics/step_cues.dart';
@@ -115,10 +114,6 @@ class _ChangeStepViewState extends State<ChangeStepView>
   /// The word tapped; '' for "Weiß nicht"; null while open.
   String? _picked;
   bool get _right => _picked == widget.step.tap;
-
-  /// What can be heard of it once it is answered; null: nothing.
-  late final String? _says = SaidSentence.of(widget.step.to.text);
-  SpeakerRoom _speaker = SentenceSpeaker.none;
 
   // The layout, made for one size and text scale.
   (PageRoom, TextScaler)? _laidFor;
@@ -228,12 +223,6 @@ class _ChangeStepViewState extends State<ChangeStepView>
     final [first, last] = _layout.frames;
     _from = StageChange(null, first, _measure);
     _change = StageChange(first, last, _measure);
-    _speaker = SentenceSpeaker.roomOn(
-      speaks: _says != null,
-      meaning: _meaning,
-      last: last.words.last.rect.right,
-      width: inner,
-    );
     final paper =
         (SentencePaper.top +
                 _layout.size.height +
@@ -242,9 +231,7 @@ class _ChangeStepViewState extends State<ChangeStepView>
                   text: text,
                   scaler: scaler,
                   width: inner,
-                  beside: _speaker.beside,
                 ) +
-                _speaker.under +
                 SentencePaper.bottom)
             .ceilToDouble();
     _rows = PillRows.of(
@@ -295,11 +282,6 @@ class _ChangeStepViewState extends State<ChangeStepView>
           ? PageReason(shown: _stands, help: widget.help, show: show)
           : null,
       over: _over,
-      said: SaidSentence.maybe(
-        _says,
-        stands: _stands,
-        active: widget.cues.active,
-      ),
       foot: PageFoot(
         step: _picked == null ? FootStep.unsure : FootStep.next,
         onUnsure: () => _pick(''),
@@ -335,20 +317,15 @@ class _ChangeStepViewState extends State<ChangeStepView>
                   (_moved ? widget.step.to : widget.step.from).text,
                 ),
                 excludeSemantics: true,
-                child: Heard(
-                  _layout.frames.last,
-                  says: _says,
-                  show: widget.step.to.show,
-                  child: AnimatedBuilder(
-                    animation: _t,
-                    builder: (context, _) => CustomPaint(
-                      size: Size.fromHeight(_layout.size.height),
-                      painter: StagePainter(
-                        pose: way.poseAt(_moved ? _t.value : 1),
-                        measure: _measure,
-                        colors: colors,
-                        tag: tag,
-                      ),
+                child: AnimatedBuilder(
+                  animation: _t,
+                  builder: (context, _) => CustomPaint(
+                    size: Size.fromHeight(_layout.size.height),
+                    painter: StagePainter(
+                      pose: way.poseAt(_moved ? _t.value : 1),
+                      measure: _measure,
+                      colors: colors,
+                      tag: tag,
                     ),
                   ),
                 ),
@@ -360,7 +337,7 @@ class _ChangeStepViewState extends State<ChangeStepView>
                   child: AnimatedOpacity(
                     opacity: _stands ? 1 : 0,
                     duration: context.motion(ExerciseTiming.words),
-                    child: Meaning(_meaning, beside: _speaker.beside),
+                    child: Meaning(_meaning),
                   ),
                 ),
             ],
