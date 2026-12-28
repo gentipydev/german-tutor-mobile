@@ -10,7 +10,7 @@ import 'topic_drawings_data.dart';
 /// Each topic's fine line drawing: hand-made strokes in a [box] of 120 × 80,
 /// drawn in the order a hand would draw them. The first four (2026-12-15: a
 /// pretzel and a loaf, a stethoscope, a sun and a bike, a train and a
-/// clock) are drawn in code here; round 2's are data ([topicStrokes], SVG
+/// clock) are drawn in code here; all others are data ([topicStrokes], SVG
 /// path data, `SvgPath`). An id it doesn't know draws nothing, so new
 /// content never breaks an older app.
 abstract final class TopicDrawings {

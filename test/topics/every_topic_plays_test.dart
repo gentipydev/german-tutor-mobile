@@ -13,7 +13,7 @@ import '../grammar/fake_grammar.dart';
 import 'fake_topics.dart';
 import 'topic_harness.dart';
 
-/// Every topic of every level (the fixture's 28, A0–C2) plays from its
+/// Every topic of every level (all the fixture's, A0–C2) plays from its
 /// first step to Fertig the way a learner goes: each step answered, then on by
 /// itself, or with a finger where it waits (since 2026-12-27). Once without a
 /// tutor's recordings; the course's units (A0–A2) once more with them and
