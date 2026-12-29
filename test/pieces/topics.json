@@ -1,5 +1,5 @@
 {
- "version": "da691b10c62f39bf",
+ "version": "99553f0a9f132571",
  "topics": [
   {
    "id": "hallo",
@@ -4956,7 +4956,7 @@
       "Könnten Sie heute bitte ohne mich in die Stadt gehen? Ich möchte allein sein.",
       "Ihr seid mir viel zu langsam, heute gehe ich allein los. Bis irgendwann!"
      ],
-     "note": "Im Gruppenchat mit Freunden schreibt man „ihr“, nicht „Sie“. Freundlich klingt es, wenn man auch etwas für später vorschlägt.",
+     "note": "Im Gruppenchat mit Freunden schreibt man „ihr“, nicht „Sie“. „Ihr seid mir viel zu langsam“ ist ein Vorwurf; freundlich klingt es, wenn man etwas für später vorschlägt.",
      "en": null,
      "skill": "register",
      "id": "reisen.choice.2",
@@ -7938,7 +7938,7 @@
       "Das vegetarische Zeug schmeckt echt nach nichts, lasst euch mal was Neues einfallen!",
       "Ich erwarte, dass Sie ab morgen endlich vernünftig kochen."
      ],
-     "note": "Kritik klingt höflicher, wenn man sie als Frage im Konjunktiv II formuliert: „Wäre es möglich, … zu …?“",
+     "note": "Höflich klingt Kritik als Frage im Konjunktiv II: „Wäre es möglich, …?“ „Zeug“ und „lasst euch mal“ sind zu umgangssprachlich, und „Ich erwarte, dass …“ klingt wie ein Befehl.",
      "en": null,
      "skill": "register",
      "id": "ernaehrung.choice.1",
@@ -8488,7 +8488,7 @@
       "Stein"
      ],
      "en": null,
-     "note": "Was einem „ein Dorn im Auge“ ist, das ärgert einen, und man möchte es am liebsten loswerden.",
+     "note": "Was einem „ein Dorn im Auge“ ist, das ärgert einen so sehr, dass man es loswerden möchte; die Wendung gibt es nur mit „Dorn“.",
      "skill": "idiom",
      "id": "handy_schule.gap.3",
      "type": "gap",
@@ -10303,7 +10303,7 @@
       "Das Betreten der Uferwiese ist zum Schutz vor den Pflanzen untersagt.",
       "Runter von der Wiese, aber ein bisschen plötzlich!"
      ],
-     "note": "Amtliche Schilder sind oft im Nominalstil formuliert: „Das Betreten … ist untersagt.“ „Schutz vor den Pflanzen“ hieße, dass die Pflanzen gefährlich sind.",
+     "note": "Amtliche Schilder sind oft im Nominalstil formuliert: „Das Betreten … ist untersagt.“ „Schutz vor den Pflanzen“ hieße, dass die Pflanzen gefährlich sind, und „Runter von der Wiese“ ist zu grob.",
      "en": null,
      "skill": "register",
      "id": "tourismus.choice.1",
@@ -10369,7 +10369,7 @@
       "Wegen eines einzigen Störenfrieds das ganze Fest abzubrechen, hieße, das Kind mit der Wanne auszuschütten.",
       "Man hat nur den einen Störenfried nach Hause geschickt und so das Kind mit dem Bade ausgeschüttet."
      ],
-     "note": "„Das Kind mit dem Bade ausschütten“ heißt, mit dem Schlechten auch das Gute abzuschaffen; die Wendung gibt es nur mit „Bade“.",
+     "note": "„Das Kind mit dem Bade ausschütten“ heißt, mit dem Schlechten auch das Gute abzuschaffen; mit „Wanne“ gibt es die Wendung nicht.",
      "en": null,
      "skill": "idiom",
      "id": "tourismus.choice.2",
@@ -11048,7 +11048,7 @@
       {
        "question": "Womit begründet Samuel Adeyemi seine Genauigkeit?",
        "options": [
-        "Wer wandert, muss sich auf seine Karten verlassen können.",
+        "Wer wandert, muss sich auf die Karte verlassen können.",
         "Nach dem Druck lässt sich an einer Karte nichts mehr ändern.",
         "Wegen falscher Karten hat der Verlag schon Kunden verloren."
        ]
@@ -11199,7 +11199,7 @@
       "Kurz vor Mitternacht sollte man auch einmal sieben gerade sein lassen.",
       "Er rechnet jede Quittung einzeln nach, weil er gern fünf gerade sein lässt."
      ],
-     "note": "„Fünf gerade sein lassen“ heißt, es nicht so genau zu nehmen; die Wendung gibt es nur mit „fünf“.",
+     "note": "„Fünf gerade sein lassen“ heißt, es nicht so genau zu nehmen; mit „sieben“ gibt es die Wendung nicht.",
      "en": null,
      "skill": "idiom",
      "id": "perfektionismus.choice.2",
@@ -11420,7 +11420,7 @@
       "wie"
      ],
      "en": null,
-     "note": "Nach „umso mehr“ leitet „als“ einen besonderen Grund ein: Das freut mich umso mehr, als ich nicht damit gerechnet habe. Die Wendung ist gehoben und heißt: besonders deshalb, weil …",
+     "note": "Nach „umso mehr“ nennt „als“ den Grund, nicht „dass“ oder „wie“: Das freut mich umso mehr, als ich nicht damit gerechnet habe. Das ist gehoben und heißt: besonders deshalb, weil …",
      "skill": "connector",
      "id": "uebersetzen.gap.1",
      "type": "gap",
@@ -11548,8 +11548,8 @@
       },
       {
        "id": "d",
-       "de": "Wörtlich übertragene Wortspiele bleiben oft unverständlich.",
-       "after": "bleiben wörtlich übertragene Wortspiele oft unverständlich."
+       "de": "Wörtlich übertragene Wortspiele sind oft unverständlich.",
+       "after": "sind wörtlich übertragene Wortspiele oft unverständlich."
       },
       {
        "id": "e",
@@ -11912,7 +11912,7 @@
        "options": [
         "Ihr erster Versuch ist gründlich misslungen.",
         "Ohne den Kredit gäbe es die Firma nicht mehr.",
-        "Die Fotografin hat ihre Firma gerettet."
+        "Die Fotografin hat die Firma gerettet."
        ]
       },
       {
