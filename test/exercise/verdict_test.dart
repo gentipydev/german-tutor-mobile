@@ -277,6 +277,34 @@ void main() {
         );
       }
     });
+
+    test('a noun that was missed keeps the colour of its article, $name', () {
+      final scheme = theme.colorScheme;
+      final tutor = theme.extension<TutorColors>()!;
+      final paper = SpeechBubble.fillFor(scheme);
+      for (final article in ['der', 'die', 'das']) {
+        ExerciseLook as(CardLook look) =>
+            exerciseLook(look, scheme: scheme, tutor: tutor, article: article);
+        final right = as(CardLook.right), shown = as(CardLook.reveal);
+        expect(shown.edge, right.edge);
+        expect(shown.ink, right.ink);
+        // Between the paper and one that was right.
+        for (final part in [
+          (Color c) => c.r,
+          (Color c) => c.g,
+          (Color c) => c.b,
+        ]) {
+          final all = part(right.fill) - part(paper);
+          expect(part(shown.fill) - part(paper), closeTo(all * 0.45, 0.01));
+        }
+        // Its broken edge is seen from its own side as well.
+        expect(
+          contrast(shown.edge, shown.fill),
+          greaterThanOrEqualTo(3),
+          reason: article,
+        );
+      }
+    });
   }
 
   testWidgets(

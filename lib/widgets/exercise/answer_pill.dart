@@ -30,11 +30,18 @@ ExerciseLook exerciseLook(
   String? article,
 }) {
   final paper = SpeechBubble.fillFor(scheme);
+  Color over(Color color) => Color.alphaBlend(color, paper);
   if (article != null) {
     final (:fill, :ink, :edge) = tutor.ofArticle(article);
-    return (fill: fill, edge: edge, ink: ink);
+    // (Its colour is what the learner is to take along, also where the word stands
+    // there for them: paler then.)
+    final shown = look == CardLook.reveal;
+    return (
+      fill: shown ? over(fill.withValues(alpha: 0.45)) : fill,
+      edge: edge,
+      ink: ink,
+    );
   }
-  Color over(Color color) => Color.alphaBlend(color, paper);
   final dark = scheme.brightness == Brightness.dark;
   return switch (look) {
     CardLook.offered || CardLook.dimmed => (

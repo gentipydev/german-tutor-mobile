@@ -37,9 +37,10 @@ import 'stage/stage_painter.dart';
 ///
 /// Right: its row turns sage (in a column of der, die or das, that article's
 /// colour). Wrong: the word stops at the column's door, then goes to the right
-/// one, where its row stays without a fill: the ones to look at again. The next
-/// word is there at once, and can be sorted while others still fly. The page
-/// waits for the learner. With reduce motion a word stands in its column at once.
+/// one, where its row has a broken edge and is paler: the ones to look at again.
+/// The next word is there at once, and can be sorted while others still fly. The
+/// page waits for the learner. With reduce motion a word stands in its column at
+/// once.
 abstract class SortBase extends StatefulWidget {
   const SortBase({
     super.key,
@@ -980,24 +981,15 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
     );
   }
 
-  /// How a sorted word's row looks: filled when it was right, an outline
-  /// when it was shown.
+  /// How a sorted word's row looks: as every answer does, in its article's colour in
+  /// a column of der, die or das. (Until 2026-12-29 one that was missed had no fill
+  /// there, and with that lost the very colour that was missed.)
   SortLook _lookOf(SortWord word) {
-    final scheme = context.colors, tutor = context.tutorColors;
-    final article = widget.step.columns[word.item.column].article;
-    if (article != null) {
-      final colors = PlacementCard.articleColors(article, tutor);
-      return (
-        fill: word.right ? colors.fill : null,
-        edge: colors.edge,
-        broken: !word.right,
-        ink: word.right ? colors.ink : scheme.onSurface,
-      );
-    }
     final colors = exerciseLook(
       word.right ? CardLook.right : CardLook.reveal,
-      scheme: scheme,
-      tutor: tutor,
+      scheme: context.colors,
+      tutor: context.tutorColors,
+      article: widget.step.columns[word.item.column].article,
     );
     return (
       fill: colors.fill,
