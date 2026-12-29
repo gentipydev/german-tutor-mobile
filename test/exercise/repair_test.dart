@@ -273,8 +273,8 @@ void main() {
       await tester.pump(const Duration(seconds: 9));
     });
 
-    testWidgets('without reasons (from B1 on) the letters still turn, sooner, '
-        'and there is no strip', (tester) async {
+    testWidgets('without reasons (from B1 on) the letters still turn, once '
+        'what decides has shown itself, and there is no strip', (tester) async {
       await _open(
         tester,
         _mit,
@@ -284,7 +284,7 @@ void main() {
       );
       await tester.tap(cardOf('den'));
       await tester.pump();
-      await frames(tester, 550);
+      await frames(tester, 800);
       expect(cardOf('den'), findsOneWidget);
       await frames(tester, 250);
       expect(_turning(), isTrue);

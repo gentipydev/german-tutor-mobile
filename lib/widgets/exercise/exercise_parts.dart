@@ -436,7 +436,14 @@ class FlowSentence extends StatelessWidget {
                   curve: empty[i]
                       ? const Interval(0, 0.5)
                       : const Interval(0.5, 1),
-                  child: EmptyPlace(expecting: expecting),
+                  // (Where the words come from elsewhere they have to leave it first.)
+                  child: from == null
+                      ? EmptyPlace(expecting: expecting)
+                      : Appears(
+                          shown: true,
+                          curve: Appears.after,
+                          child: EmptyPlace(expecting: expecting),
+                        ),
                 ),
               ),
             if (pill case final pill?)
@@ -514,6 +521,9 @@ class Appears extends StatefulWidget {
   final bool shown;
   final Curve curve;
   final Widget child;
+
+  /// Once what stood in its place has left.
+  static const after = Interval(0.35, 1, curve: AppMotion.settle);
 
   @override
   State<Appears> createState() => _AppearsState();

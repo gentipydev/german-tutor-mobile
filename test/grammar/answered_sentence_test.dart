@@ -206,13 +206,15 @@ void main() {
     expect(log.firsts, [true]);
   });
 
-  testWidgets('wrong: the rule shows once the right word is in its place, '
+  testWidgets('wrong: the rule says why once the right word is in its place, '
       'under the struck one its reason, and the page waits', (tester) async {
     final step = Pieces.parse(_mit);
     final log = await open(tester, step);
     await answer(tester, step, wrong: true);
-    expect(hasSign(tester), isFalse);
+    // (What decides shows itself before that: reason_first_test.dart.)
+    expect(shownWhy(tester), 0);
     await frames(tester, 2000);
+    expect(shownWhy(tester), 1);
     expect(hasSign(tester), isTrue);
     final struck = tester.getRect(cardOf('den'));
     final why = tester.getRect(find.text('mit + Dativ'));

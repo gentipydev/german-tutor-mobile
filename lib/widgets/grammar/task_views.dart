@@ -30,7 +30,6 @@ import '../topics/topic_parts.dart';
 import 'answer_parts.dart';
 import 'stage/answered_sentence.dart';
 import 'stage/stage_change.dart';
-import 'stage/stage_painter.dart';
 import 'stage/stage_timing.dart';
 
 /// Schreiben (2026-12-21): a rule's word or sentence written by the learner,
@@ -276,8 +275,12 @@ class _WriteTaskViewState extends State<WriteTaskView>
   }) {
     if (_result != null) return;
     _focus.unfocus();
+    final reduce = context.reduceMotion;
     final typed = given ? _text.text.trim() : '';
     final wrong = result == Recall.notYet && typed.isNotEmpty;
+    final leads = reduce || result != Recall.notYet
+        ? 0.0
+        : _sheet.signs(leads: true)?.leads ?? 0;
     setState(() {
       _result = result;
       _why = why;
@@ -289,10 +292,10 @@ class _WriteTaskViewState extends State<WriteTaskView>
       if (result == Recall.notYet) {
         _forms = _task.formsOf(_mine, rule: widget.rule);
       }
-      _mended = _stands = !wrong;
+      _mended = _stands = !wrong && leads == 0;
     });
     widget.onAnswer(result);
-    final reduce = context.reduceMotion, right = _right;
+    final right = _right;
     if (reduce) {
       _ends.value = 1;
     } else {
@@ -303,12 +306,24 @@ class _WriteTaskViewState extends State<WriteTaskView>
         context.motion(ExerciseTiming.why),
         () => setState(() => _told = true),
       );
+    }
+    // (What stands around the gap says which word it is: that shows itself first.)
+    if (leads > 0) {
+      after(
+        ExerciseTiming.takeIn + ExerciseTiming.why,
+        () => unawaited(
+          _sign.animateTo(leads, duration: StageTiming.sign * leads),
+        ),
+      );
+    }
+    if (!_mended) {
       // (Of a whole sentence it is seen where the word goes that stood wrong.)
       after(
         ExerciseTiming.beforeMending(
           context,
           ExerciseTiming.takeIn +
-              (_mending != null || _why == null && _forms == null
+              (leads == 0 &&
+                      (_mending != null || _why == null && _forms == null)
                   ? ExerciseTiming.seesWrong
                   : ExerciseTiming.seesWhy),
         ),
@@ -1257,6 +1272,20 @@ class TaskSheet {
     );
   }
 
+  /// The finished sentence for its rule's sign, with [on] in its gap meanwhile; null: a
+  /// whole one, or a rule without a sign. [leads]: it begins with what decides.
+  AnsweredSentence? signs({String? on, bool leads = false}) =>
+      switch ((task.show, flow)) {
+        (final show?, final flow?) => AnsweredSentence.maybe(
+          show: show,
+          flow: flow,
+          fills: [task.answer],
+          on: [on ?? task.answer],
+          leads: leads,
+        ),
+        _ => null,
+      };
+
   /// Whether [word] has room in the gap of its line.
   bool takes(String word) =>
       flow!.layout([word]).runs.every((run) => run.rect.right <= width + 0.5);
@@ -1444,8 +1473,8 @@ class TaskPaper extends StatelessWidget {
   /// What stands in the sentence once it is [done] is what the learner wrote.
   final bool written;
 
-  /// Done, but what is right is still to come: the sentence stands as it was
-  /// asked.
+  /// Done, but what is right is still to come: a whole sentence stands as it was
+  /// asked, and a gap is a place for a word.
   final bool waits;
 
   /// The learner's wrong word in the gap, before it turns into the right one.
@@ -1462,11 +1491,11 @@ class TaskPaper extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = context.colors;
     final said = task.shown.replaceFirst('___', '…');
-    final there = done && !waits;
+    final there = done && (!waits || sheet.flow != null);
     // (Of a sentence with a gap only the gap goes: its words are the finished one's
     // from now on.)
     final asked = ExcludeSemantics(
-      excluding: there,
+      excluding: done && !waits,
       child: AnimatedOpacity(
         opacity: there ? 0 : 1,
         duration: context.motion(ExerciseTiming.leaves),
@@ -1553,9 +1582,6 @@ class TaskPaper extends StatelessWidget {
         child: Meaning(task.en),
       );
 
-  /// What isn't the learner's comes in once what was asked has left.
-  static const _after = Interval(0.35, 1, curve: AppMotion.settle);
-
   Widget _finished(BuildContext context) {
     final move = context.motion(ExerciseTiming.way);
     final Widget? sentence = switch ((mending, sheet.whole)) {
@@ -1584,17 +1610,10 @@ class TaskPaper extends StatelessWidget {
                   Transform.translate(offset: at, child: child),
               child: sentence,
             )
-          : Appears(shown: true, curve: _after, child: sentence);
+          : Appears(shown: true, curve: Appears.after, child: sentence);
     }
     final flow = sheet.flow!, word = mine ?? task.answer;
-    final signed = switch (task.show) {
-      final show? => AnsweredSentence.maybe(
-        show: show,
-        flow: flow,
-        fills: [task.answer],
-      ),
-      null => null,
-    };
+    final signed = sheet.signs(on: word, leads: judged && !known);
     final pill = AnswerPill(
       text: word,
       style: sheet.bold,
@@ -1608,30 +1627,25 @@ class TaskPaper extends StatelessWidget {
       move: move,
       onTap: null,
     );
-    return FlowSentence(
-      flow: flow,
-      fills: [word],
-      empty: const [false],
-      move: move,
-      from: (
-        words: sheet.asked.words,
-        gap: written ? sheet.wrote(word) : sheet.asked.gap,
+    return ExcludeSemantics(
+      excluding: waits,
+      child: FlowSentence(
+        flow: flow,
+        fills: [word],
+        empty: [waits],
+        move: move,
+        from: (
+          words: sheet.asked.words,
+          gap: written ? sheet.wrote(word) : flow.layout([word]).slots.single,
+        ),
+        pill: waits
+            ? null
+            : written
+            ? pill
+            : Appears(shown: true, curve: Appears.after, child: pill),
+        sign: signed == null ? null : SentenceSign(signed, t: sign, move: move),
+        over: signed == null ? null : SignedLetters(signed, t: sign),
       ),
-      pill: written ? pill : Appears(shown: true, curve: _after, child: pill),
-      sign: signed == null || mine != null
-          ? null
-          : AnimatedBuilder(
-              animation: sign,
-              builder: (context, _) => CustomPaint(
-                painter: StagePainter(
-                  pose: signed.poseAt(sign.value),
-                  measure: flow.plain,
-                  colors: StageColors.of(context),
-                  tag: context.text.labelMedium!.copyWith(height: 1.2),
-                  words: false,
-                ),
-              ),
-            ),
     );
   }
 }

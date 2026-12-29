@@ -899,20 +899,7 @@ class _WordPartsViewState extends State<WordPartsView>
       empty: [!_landed],
       move: context.motion(ExerciseTiming.way),
       meaning: _meaning,
-      sign: signed == null
-          ? null
-          : AnimatedBuilder(
-              animation: _sign,
-              builder: (context, _) => CustomPaint(
-                painter: StagePainter(
-                  pose: signed.poseAt(_sign.value),
-                  measure: _flow.plain,
-                  colors: StageColors.of(context),
-                  tag: context.text.labelMedium!.copyWith(height: 1.2),
-                  words: false,
-                ),
-              ),
-            ),
+      sign: signed == null ? null : SentenceSign(signed, t: _sign),
       pill: _landed
           ? AnswerPill(
               text: ask.word,
@@ -922,15 +909,7 @@ class _WordPartsViewState extends State<WordPartsView>
               onTap: null,
             )
           : null,
-      over: signed == null || signed.underlined.isEmpty
-          ? null
-          : CustomPaint(
-              painter: CardUnderlinePainter(
-                sentence: signed,
-                t: _sign,
-                color: context.colors.primary,
-              ),
-            ),
+      over: signed == null ? null : SignedLetters(signed, t: _sign),
     );
   }
 

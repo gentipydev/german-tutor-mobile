@@ -24,7 +24,6 @@ import '../exercise/verdict.dart';
 import '../exercise/with_paper.dart';
 import '../grammar/stage/answered_sentence.dart';
 import '../grammar/stage/stage_layout.dart';
-import '../grammar/stage/stage_painter.dart';
 import '../grammar/stage/stage_timing.dart';
 import '../grammar/stage/word_flight.dart';
 import '../placement/answer_card.dart';
@@ -338,6 +337,10 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
   /// The learner's wrong word where it is another form of the right one, and
   /// turns into it; and that one's own card.
   ({_Card card, _Card instead})? _turns;
+
+  /// The word that decides has begun to show itself, though what is wrong still stands
+  /// there: what comes of it is seen after it.
+  bool _leads = false;
 
   /// What was wrong is right now, or on its way there.
   bool _mended = false;
@@ -1020,23 +1023,39 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
   void _react() {
     final outcome = _outcome!;
     final reduce = context.reduceMotion;
+    // (Of a sentence to build only the order is wrong: its rule is seen once that is
+    // right.)
+    final leads =
+        !reduce &&
+        !_build &&
+        outcome != _Outcome.right &&
+        (_signs?.leads ?? 0) > 0;
     setState(() {
       // (The way on is there as soon as it is judged.)
       _judged = true;
       if (outcome == _Outcome.right) _isRight(reduce);
-      if (outcome == _Outcome.unsure) _comesRight();
+      if (outcome == _Outcome.unsure && !leads) _comesRight();
       // The rest leave.
       for (final other in _cards) {
         if (_fill.contains(other) || identical(other, _waits)) continue;
         _leaves(other);
       }
     });
-    if (_article && outcome != _Outcome.wrong) _drawAgain();
+    if (_article && outcome == _Outcome.right) _drawAgain();
+    if (leads) after(ExerciseTiming.why, _lead);
     switch (outcome) {
       case _Outcome.right:
         break;
       case _Outcome.unsure:
-        _rule(reduce ? Duration.zero : ExerciseTiming.ruleAfterWrong);
+        if (leads) {
+          after(ExerciseTiming.seesWhy, () => setState(_comesRight));
+        }
+        _rule(
+          reduce
+              ? Duration.zero
+              : (leads ? ExerciseTiming.seesWhy : Duration.zero) +
+                    ExerciseTiming.ruleAfterWrong,
+        );
         return;
       case _Outcome.wrong:
         if (_why != null) {
@@ -1048,7 +1067,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
         after(
           ExerciseTiming.beforeMending(
             context,
-            _tells ? ExerciseTiming.seesWhy : ExerciseTiming.seesWrong,
+            leads || _tells ? ExerciseTiming.seesWhy : ExerciseTiming.seesWrong,
           ),
           _mend,
         );
@@ -1115,7 +1134,9 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
 
   /// Not known: what is right comes into the sentence.
   void _comesRight() {
+    if (_article) _drawAgain();
     _mended = true;
+    _signed = null;
     if (_build) {
       _fill.setAll(0, _rightOrder());
       for (final tile in _built) {
@@ -1129,8 +1150,17 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
 
   // ---- What was wrong becomes right -----------------------------------------
 
+  /// What decides lights up, and its line runs to the gap: when it arrives, the right
+  /// word takes the place of what was there, or of nothing.
+  void _lead() {
+    final to = _signs!.leads;
+    setState(() => _leads = true);
+    unawaited(_sign.animateTo(to, duration: StageTiming.sign * to));
+  }
+
   void _mend() {
     if (_article) _drawAgain();
+    _signed = null;
     final before = List.of(_fill), from = _build ? _frameOf(before) : null;
     if (_turns case (:final card, :final instead)) card.says = instead.text;
     final right = _build ? _rightOrder() : null;
@@ -1391,14 +1421,20 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
     }
   });
 
-  /// The answered sentence for the rule's sign, as it is laid out now.
-  AnsweredSentence? get _signedNow => !_ruled || _show == null
+  /// The answered sentence for the rule's sign, as it is laid out now: with the right
+  /// words, on the pills of those that are still in their gaps.
+  AnsweredSentence? get _signs => _show == null
       ? null
       : _signed ??= AnsweredSentence.maybe(
           show: _show,
           flow: _flow,
-          fills: [for (final card in _fill) card!.says],
+          fills: _build
+              ? [for (final card in _fill) card!.says]
+              : [_correct.text],
+          on: [for (final card in _fill) card?.says],
+          leads: !_build && _outcome != _Outcome.right,
         );
+  AnsweredSentence? get _signedNow => _ruled || _leads ? _signs : null;
 
   /// The colour a word has: of der, die and das its own, from the start; in a
   /// sentence, its rule's, once that shows itself.
@@ -1497,18 +1533,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       ring: _shines() ? _ring : null,
       sign: signed == null
           ? null
-          : AnimatedBuilder(
-              animation: _sign,
-              builder: (context, _) => CustomPaint(
-                painter: StagePainter(
-                  pose: signed.poseAt(_sign.value),
-                  measure: _flow.plain,
-                  colors: StageColors.of(context),
-                  tag: context.text.labelMedium!.copyWith(height: 1.2),
-                  words: false,
-                ),
-              ),
-            ),
+          : SentenceSign(signed, t: _sign, move: _flowMove, curve: _flowCurve),
     );
   }
 
@@ -1579,16 +1604,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       for (final card in cards)
         if (_under(card)) _pill(card),
       for (final card in over) _pill(card),
-      if (signed != null && signed.underlined.isNotEmpty)
-        _overWords(
-          CustomPaint(
-            painter: CardUnderlinePainter(
-              sentence: signed,
-              t: _sign,
-              color: context.colors.primary,
-            ),
-          ),
-        ),
+      if (signed != null) _overWords(SignedLetters(signed, t: _sign)),
     ];
   }
 

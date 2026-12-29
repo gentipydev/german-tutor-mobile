@@ -75,6 +75,9 @@ extension SignTiming on RuleShow {
     }
   }
 
+  /// From when on the [n]th word lights.
+  double lightsFrom(int n) => _when(n).$1;
+
   /// How far the [n]th word has lit at [t], 0–1.
   double litAt(int n, double t) {
     final (from, to) = _when(n);
@@ -91,10 +94,13 @@ extension SignTiming on RuleShow {
   double strengthOf(int n) =>
       sign == RuleSign.link && n == 0 && words[n].article == null ? 0.6 : 1;
 
-  /// How far a sign's lines are drawn at [t], 0–1.
-  static double drawnAt(double t) => const Interval(
+  /// A sign's lines have arrived by now, as a rule.
+  static const arrives = 0.8;
+
+  /// How far a sign's lines are drawn at [t], 0–1; they have arrived [by] then.
+  static double drawnAt(double t, {double by = arrives}) => Interval(
     0.12,
-    0.8,
+    by,
     curve: Curves.easeInOutCubic,
   ).transform(t.clamp(0.0, 1.0));
 }
@@ -119,17 +125,23 @@ class StagePose {
   /// Only the sign of [show] at [t] of its own time, over a sentence that
   /// others draw, whose [words] stand where they say. A line that has to go
   /// over a line's end runs out at [right] and comes in again at [left].
+  ///
+  /// [turns]: whose turn it is when, where that isn't the sign's own order; its lines
+  /// have arrived [by] then, drawn [back] from where they end.
   factory StagePose.over(
     RuleShow show,
     List<SignedWord> words,
     double t, {
     required double left,
     required double right,
+    List<int>? turns,
+    double by = SignTiming.arrives,
+    bool back = false,
   }) {
     assert(words.length == show.words.length);
     final marks = <PosedMark>[], tags = <PosedTag>[];
     for (final (n, w) in words.indexed) {
-      final lit = show.litAt(n, t);
+      final lit = show.litAt(turns?[n] ?? n, t);
       if (lit <= 0) continue;
       if (w.marked) {
         for (final box in w.lit) {
@@ -150,9 +162,9 @@ class StagePose {
         ));
       }
     }
-    final drawn = SignTiming.drawnAt(t);
+    final drawn = SignTiming.drawnAt(t, by: by);
     PosedLine line(Path path) =>
-        (path: path, drawn: drawn, opacity: 1, end: show.end, back: false);
+        (path: path, drawn: drawn, opacity: 1, end: show.end, back: back);
     return StagePose(
       marks: marks,
       lines: [

@@ -259,10 +259,11 @@ class ExerciseFlow {
     );
   }
 
-  /// The sentence with [fills] in its gaps; null: an empty one.
-  FlowLayout layout(List<String?> fills) {
+  /// The sentence with [fills] in its gaps; null: an empty one. [on]: the words on
+  /// whose pills they stand meanwhile, where those are still in them.
+  FlowLayout layout(List<String?> fills, {List<String?>? on}) {
     assert(fills.length == slots);
-    double slotOf(int slot) => switch (fills[slot]) {
+    double slotOf(int slot) => switch ((on ?? fills)[slot]) {
       final fill? => widthOf(fill),
       null => rest,
     };
