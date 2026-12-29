@@ -418,7 +418,7 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
                 ),
               ],
             )
-          : const NotebookPlaceholders(),
+          : const NotebookPlaceholders(inList: true),
     for (final place in _desk.places)
       Padding(
         padding: const EdgeInsets.only(bottom: Space.sm),
@@ -506,7 +506,7 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
       child: _Lines(AppointmentWords.writing, help: _help, quiet: true),
     ),
     const SizedBox(height: Space.md),
-    const NotebookPlaceholders(),
+    const NotebookPlaceholders(rows: 3, inList: true),
   ];
 
   List<Widget> _theirs(BuildContext context) {

@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/appointments/appointments_place.dart';
+import 'package:german_tutor_mobile/appointments/appointments_words.dart';
 import 'package:german_tutor_mobile/course/minutes_reminder.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/live/call_request.dart';
+import 'package:german_tutor_mobile/widgets/notebook/notebook_parts.dart';
 
 import '../course/fake_sound.dart';
 import '../places/fake_host.dart';
@@ -122,6 +124,38 @@ void main() {
     await tester.pump();
     expect(alerts.pending, isNotNull);
   });
+
+  testWidgets(
+    'while the places and the sentences are on their way, quiet blocks '
+    'stand in their place',
+    (tester) async {
+      void waits() {
+        expect(tester.takeException(), isNull);
+        final blocks = find.byType(NotebookPlaceholders);
+        expect(blocks, findsOneWidget);
+        expect(tester.getSize(blocks).height, greaterThan(150));
+      }
+
+      backend.holds = Completer();
+      await show(tester, page());
+      await tap(tester, 'Morgen');
+      await tap(tester, 'Weiß ich noch nicht');
+      await tap(tester, 'Weiter');
+      waits();
+      backend.holds!.complete();
+      await settle(tester);
+      await tap(tester, 'Bank');
+      await tap(tester, 'ein Konto eröffnen');
+
+      backend.holds = Completer();
+      await tap(tester, 'Weiter');
+      expect(find.text(AppointmentWords.writing.de), findsOneWidget);
+      waits();
+      backend.holds!.complete();
+      await settle(tester);
+      expect(find.text('Jetzt üben'), findsOneWidget);
+    },
+  );
 
   testWidgets('the calendar and the clock are German', (tester) async {
     await show(tester, page());
