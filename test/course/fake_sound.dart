@@ -45,6 +45,18 @@ Map<String, String> fixtureClipTexts() {
   return out;
 }
 
+/// The units whose words and lines nobody has recorded yet (2026-12-28). They
+/// are whole without their sound (unit_without_recordings_test.dart). Recorded
+/// by german-tutor-backend/scripts/record_units.py, a unit goes from this list,
+/// and the tests of the recordings ask for its own.
+const notRecorded = {'deutschkurs', 'uhrzeit', 'wetter', 'adresse'};
+
+/// [fixtureClipTexts] of the units that have been recorded.
+Map<String, String> recordedClipTexts() => {
+  for (final MapEntry(:key, :value) in fixtureClipTexts().entries)
+    if (!notRecorded.contains(key.split('/').first)) key: value,
+};
+
 /// Recordings for tests: every word and line of the fixture's units in
 /// [tutors]' voices (all of them but [without]; with [only], just those).
 /// A word lasts 700 ms; a line 250 ms a word and 400 more, its words

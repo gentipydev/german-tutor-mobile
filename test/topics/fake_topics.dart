@@ -19,7 +19,7 @@ List<Json> _topics() => [
 
 /// How many topics each level has.
 const topicsPerLevel = {
-  'A0': 4,
+  'A0': 8,
   'A1': 4,
   'A2': 4,
   'B1': 8,

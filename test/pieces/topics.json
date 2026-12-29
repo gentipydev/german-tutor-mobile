@@ -1,5 +1,5 @@
 {
- "version": "47ae62307a736863",
+ "version": "fefeb30be3eedaa7",
  "topics": [
   {
    "id": "hallo",
@@ -1095,6 +1095,1100 @@
      "opening": {
       "m": "Wir spielen: Du bist auf dem Markt, ich bin der Verkäufer.",
       "f": "Wir spielen: Du bist auf dem Markt, ich bin die Verkäuferin."
+     }
+    }
+   }
+  },
+  {
+   "id": "deutschkurs",
+   "rev": 1,
+   "level": "A0",
+   "format": "training",
+   "title_de": "Im Deutschkurs",
+   "title_en": "In the German class",
+   "blurb_de": "Nach einem Wort fragen",
+   "blurb_en": "Asking what something is called",
+   "drawing": "deutschkurs",
+   "minutes": 2,
+   "step_count": 8,
+   "questions": 9,
+   "steps": [
+    {
+     "kind": "words",
+     "words": [
+      {
+       "id": "frage",
+       "de": "Frage",
+       "article": "die",
+       "pos": "noun",
+       "plural": "Fragen",
+       "en": "question",
+       "drawing": "question",
+       "example": null
+      },
+      {
+       "id": "heft",
+       "de": "Heft",
+       "article": "das",
+       "pos": "noun",
+       "plural": "Hefte",
+       "en": "exercise book",
+       "drawing": "exercise_book",
+       "example": null
+      },
+      {
+       "id": "buch",
+       "de": "Buch",
+       "article": "das",
+       "pos": "noun",
+       "plural": "Bücher",
+       "en": "book",
+       "drawing": "book",
+       "example": null
+      },
+      {
+       "id": "stift",
+       "de": "Stift",
+       "article": "der",
+       "pos": "noun",
+       "plural": "Stifte",
+       "en": "pen, pencil",
+       "drawing": "pen",
+       "example": null
+      },
+      {
+       "id": "tafel",
+       "de": "Tafel",
+       "article": "die",
+       "pos": "noun",
+       "plural": "Tafeln",
+       "en": "board",
+       "drawing": "board",
+       "example": null
+      },
+      {
+       "id": "auf_deutsch",
+       "de": "auf Deutsch",
+       "article": null,
+       "pos": "phrase",
+       "plural": null,
+       "en": "in German",
+       "drawing": "in_german",
+       "example": {
+        "de": "Wie heißt das auf Deutsch, bitte?",
+        "en": "What's this called in German, please?"
+       }
+      }
+     ],
+     "id": "deutschkurs.words.1",
+     "type": "words",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "listen",
+     "id": "deutschkurs.listen.1",
+     "type": "listen",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "dialogue",
+     "partner": {
+      "de": "Lehrerin",
+      "en": "Teacher"
+     },
+     "lines": [
+      {
+       "id": "l1",
+       "who": "partner",
+       "de": "Guten Morgen! Hast du eine Frage?",
+       "en": "Good morning! Do you have a question?",
+       "choices": null
+      },
+      {
+       "id": "l2",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Ja! Wie heißt das auf Deutsch, bitte?",
+         "en": "Yes! What's this called in German, please?"
+        },
+        {
+         "de": "Ja! Zwei Kaffee mit Milch, bitte.",
+         "en": "Yes! Two coffees with milk, please."
+        },
+        {
+         "de": "Ja! Ich komme aus Spanien.",
+         "en": "Yes! I'm from Spain."
+        }
+       ]
+      },
+      {
+       "id": "l3",
+       "who": "partner",
+       "de": "Das ist ein Heft. Hier, bitte!",
+       "en": "That's an exercise book. Here you are!",
+       "choices": null
+      },
+      {
+       "id": "l4",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Ah, ein Heft! Vielen Dank!",
+         "en": "Ah, an exercise book! Thank you very much!"
+        },
+        {
+         "de": "Ah, ein Tee! Vielen Dank!",
+         "en": "Ah, a tea! Thank you very much!"
+        },
+        {
+         "de": "Ah, zwei Euro! Vielen Dank!",
+         "en": "Ah, two euros! Thank you very much!"
+        }
+       ]
+      }
+     ],
+     "id": "deutschkurs.dialogue.1",
+     "type": "dialogue",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "hear_word",
+     "word": "heft",
+     "options": [
+      "heft",
+      "buch",
+      "stift"
+     ],
+     "id": "deutschkurs.hear_word.1",
+     "type": "hear_word",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "article",
+     "noun": "Heft",
+     "article": "das",
+     "en": "the exercise book",
+     "id": "deutschkurs.article.1",
+     "type": "article",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "match",
+     "pairs": [
+      {
+       "de": "das Buch",
+       "en": "book",
+       "drawing": "book"
+      },
+      {
+       "de": "der Stift",
+       "en": "pen",
+       "drawing": "pen"
+      },
+      {
+       "de": "die Tafel",
+       "en": "board",
+       "drawing": "board"
+      }
+     ],
+     "pictures": true,
+     "id": "deutschkurs.match.1",
+     "type": "match",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Ich ___ eine Frage.",
+     "options": [
+      "habe",
+      "hast",
+      "haben"
+     ],
+     "en": "I have a question.",
+     "note": null,
+     "skill": null,
+     "id": "deutschkurs.gap.1",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "hear_pick",
+     "line": "l3",
+     "options": [
+      "Das ist ein Heft. Hier, bitte!",
+      "Das ist ein Buch. Hier, bitte!",
+      "Das ist ein Stift. Hier, bitte!"
+     ],
+     "en": "That's an exercise book. Here you are!",
+     "id": "deutschkurs.hear_pick.1",
+     "type": "hear_pick",
+     "v": 1,
+     "rev": 1
+    }
+   ],
+   "course": {
+    "unit": 5,
+    "mission": {
+     "role": {
+      "m": "Lehrer",
+      "f": "Lehrerin",
+      "en": "teacher"
+     },
+     "situation": {
+      "de": "Du bist im Deutschkurs und fragst nach einem Wort.",
+      "en": "You're in your German class and ask what something is called."
+     },
+     "phrases": [
+      {
+       "de": "Ich habe eine Frage.",
+       "en": "I have a question."
+      },
+      {
+       "de": "Wie heißt … auf Deutsch?",
+       "en": "What's … in German?"
+      },
+      {
+       "de": "Ah, ein Heft! Vielen Dank!",
+       "en": "Ah, an exercise book! Thank you very much!"
+      }
+     ],
+     "opening": {
+      "m": "Wir spielen: Du bist im Deutschkurs, ich bin der Lehrer.",
+      "f": "Wir spielen: Du bist im Deutschkurs, ich bin die Lehrerin."
+     }
+    }
+   }
+  },
+  {
+   "id": "uhrzeit",
+   "rev": 1,
+   "level": "A0",
+   "format": "training",
+   "title_de": "Wie spät ist es?",
+   "title_en": "What time is it?",
+   "blurb_de": "Nach der Uhrzeit fragen",
+   "blurb_en": "Asking the time",
+   "drawing": "uhrzeit",
+   "minutes": 2,
+   "step_count": 8,
+   "questions": 9,
+   "steps": [
+    {
+     "kind": "words",
+     "words": [
+      {
+       "id": "uhr",
+       "de": "Uhr",
+       "article": "die",
+       "pos": "noun",
+       "plural": "Uhren",
+       "en": "clock, watch",
+       "drawing": "clock",
+       "example": null
+      },
+      {
+       "id": "bus",
+       "de": "Bus",
+       "article": "der",
+       "pos": "noun",
+       "plural": "Busse",
+       "en": "bus",
+       "drawing": "bus",
+       "example": null
+      },
+      {
+       "id": "mittag",
+       "de": "Mittag",
+       "article": "der",
+       "pos": "noun",
+       "plural": "Mittage",
+       "en": "midday, noon",
+       "drawing": "midday",
+       "example": null
+      },
+      {
+       "id": "abend",
+       "de": "Abend",
+       "article": "der",
+       "pos": "noun",
+       "plural": "Abende",
+       "en": "evening",
+       "drawing": "evening",
+       "example": null
+      },
+      {
+       "id": "spaet",
+       "de": "spät",
+       "article": null,
+       "pos": "adjective",
+       "plural": null,
+       "en": "late",
+       "drawing": "late",
+       "example": {
+        "de": "Oh, es ist schon spät!",
+        "en": "Oh, it's late already!"
+       }
+      },
+      {
+       "id": "entschuldigung",
+       "de": "Entschuldigung",
+       "article": null,
+       "pos": "phrase",
+       "plural": null,
+       "en": "excuse me",
+       "drawing": "excuse_me",
+       "example": {
+        "de": "Entschuldigung! Wie spät ist es?",
+        "en": "Excuse me! What time is it?"
+       }
+      }
+     ],
+     "id": "uhrzeit.words.1",
+     "type": "words",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "listen",
+     "id": "uhrzeit.listen.1",
+     "type": "listen",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "dialogue",
+     "partner": {
+      "de": "Mann",
+      "en": "Man"
+     },
+     "lines": [
+      {
+       "id": "l1",
+       "who": "partner",
+       "de": "Guten Abend! Oh, es ist schon spät!",
+       "en": "Good evening! Oh, it's late already!",
+       "choices": null
+      },
+      {
+       "id": "l2",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Entschuldigung! Wie spät ist es?",
+         "en": "Excuse me! What time is it?"
+        },
+        {
+         "de": "Entschuldigung! Was kostet die Tasse?",
+         "en": "Excuse me! How much is the cup?"
+        },
+        {
+         "de": "Entschuldigung! Wo ist der Stift?",
+         "en": "Excuse me! Where's the pen?"
+        }
+       ]
+      },
+      {
+       "id": "l3",
+       "who": "partner",
+       "de": "Es ist jetzt acht Uhr. Da kommt der Bus!",
+       "en": "It's eight o'clock now. Here comes the bus!",
+       "choices": null
+      },
+      {
+       "id": "l4",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Acht Uhr? Vielen Dank!",
+         "en": "Eight o'clock? Thank you very much!"
+        },
+        {
+         "de": "Acht Euro? Das ist billig!",
+         "en": "Eight euros? That's cheap!"
+        },
+        {
+         "de": "Zehn Uhr? Vielen Dank!",
+         "en": "Ten o'clock? Thank you very much!"
+        }
+       ]
+      }
+     ],
+     "id": "uhrzeit.dialogue.1",
+     "type": "dialogue",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "hear_word",
+     "word": "bus",
+     "options": [
+      "bus",
+      "mittag",
+      "abend"
+     ],
+     "id": "uhrzeit.hear_word.1",
+     "type": "hear_word",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "article",
+     "noun": "Uhr",
+     "article": "die",
+     "en": "the clock",
+     "id": "uhrzeit.article.1",
+     "type": "article",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "match",
+     "pairs": [
+      {
+       "de": "der Bus",
+       "en": "bus",
+       "drawing": "bus"
+      },
+      {
+       "de": "der Mittag",
+       "en": "midday",
+       "drawing": "midday"
+      },
+      {
+       "de": "der Abend",
+       "en": "evening",
+       "drawing": "evening"
+      }
+     ],
+     "pictures": true,
+     "id": "uhrzeit.match.1",
+     "type": "match",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "___ spät ist es in Tokio?",
+     "options": [
+      "Wie",
+      "Was",
+      "Wann"
+     ],
+     "en": "What time is it in Tokyo?",
+     "note": null,
+     "skill": null,
+     "id": "uhrzeit.gap.1",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "hear_pick",
+     "line": "l3",
+     "options": [
+      "Es ist jetzt acht Uhr. Da kommt der Bus!",
+      "Es ist jetzt zehn Uhr. Da kommt der Bus!",
+      "Es ist jetzt elf Uhr. Da kommt der Bus!"
+     ],
+     "en": "It's eight o'clock now. Here comes the bus!",
+     "id": "uhrzeit.hear_pick.1",
+     "type": "hear_pick",
+     "v": 1,
+     "rev": 1
+    }
+   ],
+   "course": {
+    "unit": 6,
+    "mission": {
+     "role": {
+      "m": "Mann",
+      "f": "Frau",
+      "en": "person at the bus stop"
+     },
+     "situation": {
+      "de": "Du wartest auf den Bus und fragst nach der Uhrzeit.",
+      "en": "You're waiting for the bus and ask what time it is."
+     },
+     "phrases": [
+      {
+       "de": "Entschuldigung! Wie spät ist es?",
+       "en": "Excuse me! What time is it?"
+      },
+      {
+       "de": "Schon … Uhr? Vielen Dank!",
+       "en": "… o'clock already? Thank you very much!"
+      },
+      {
+       "de": "Oh, da kommt der Bus!",
+       "en": "Oh, here comes the bus!"
+      }
+     ],
+     "opening": {
+      "m": "Wir spielen: Wir warten beide auf den Bus.",
+      "f": "Wir spielen: Wir warten beide auf den Bus."
+     }
+    }
+   }
+  },
+  {
+   "id": "wetter",
+   "rev": 1,
+   "level": "A0",
+   "format": "training",
+   "title_de": "Das Wetter heute",
+   "title_en": "Today's weather",
+   "blurb_de": "Über das Wetter sprechen",
+   "blurb_en": "Talking about the weather",
+   "drawing": "wetter",
+   "minutes": 2,
+   "step_count": 8,
+   "questions": 9,
+   "steps": [
+    {
+     "kind": "words",
+     "words": [
+      {
+       "id": "regen",
+       "de": "Regen",
+       "article": "der",
+       "pos": "noun",
+       "plural": null,
+       "en": "rain",
+       "drawing": "rain",
+       "example": null
+      },
+      {
+       "id": "schnee",
+       "de": "Schnee",
+       "article": "der",
+       "pos": "noun",
+       "plural": null,
+       "en": "snow",
+       "drawing": "snow",
+       "example": null
+      },
+      {
+       "id": "wind",
+       "de": "Wind",
+       "article": "der",
+       "pos": "noun",
+       "plural": "Winde",
+       "en": "wind",
+       "drawing": "wind",
+       "example": null
+      },
+      {
+       "id": "sonne",
+       "de": "Sonne",
+       "article": "die",
+       "pos": "noun",
+       "plural": null,
+       "en": "sun",
+       "drawing": "sun",
+       "example": null
+      },
+      {
+       "id": "kalt",
+       "de": "kalt",
+       "article": null,
+       "pos": "adjective",
+       "plural": null,
+       "en": "cold",
+       "drawing": "cold",
+       "example": {
+        "de": "Heute ist es kalt.",
+        "en": "It's cold today."
+       }
+      },
+      {
+       "id": "warm",
+       "de": "warm",
+       "article": null,
+       "pos": "adjective",
+       "plural": null,
+       "en": "warm",
+       "drawing": "warm",
+       "example": {
+        "de": "Aber morgen ist es warm.",
+        "en": "But it'll be warm tomorrow."
+       }
+      }
+     ],
+     "id": "wetter.words.1",
+     "type": "words",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "listen",
+     "id": "wetter.listen.1",
+     "type": "listen",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "dialogue",
+     "partner": {
+      "de": "Taxifahrerin",
+      "en": "Taxi driver"
+     },
+     "lines": [
+      {
+       "id": "l1",
+       "who": "partner",
+       "de": "Guten Tag! Heute ist es kalt.",
+       "en": "Hello! It's cold today.",
+       "choices": null
+      },
+      {
+       "id": "l2",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Ja, der Wind ist kalt!",
+         "en": "Yes, the wind is cold!"
+        },
+        {
+         "de": "Ja, die Tasse ist billig!",
+         "en": "Yes, the cup is cheap!"
+        },
+        {
+         "de": "Ja, das ist ein Stift!",
+         "en": "Yes, that's a pen!"
+        }
+       ]
+      },
+      {
+       "id": "l3",
+       "who": "partner",
+       "de": "Aber morgen ist es warm. Die Sonne scheint!",
+       "en": "But it'll be warm tomorrow. The sun will be shining!",
+       "choices": null
+      },
+      {
+       "id": "l4",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Warm? Oh, wie schön!",
+         "en": "Warm? Oh, how lovely!"
+        },
+        {
+         "de": "Milch? Ja, bitte!",
+         "en": "Milk? Yes, please!"
+        },
+        {
+         "de": "Tom? Ich heiße Lena!",
+         "en": "Tom? My name is Lena!"
+        }
+       ]
+      }
+     ],
+     "id": "wetter.dialogue.1",
+     "type": "dialogue",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "hear_word",
+     "word": "regen",
+     "options": [
+      "regen",
+      "schnee",
+      "wind"
+     ],
+     "id": "wetter.hear_word.1",
+     "type": "hear_word",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "article",
+     "noun": "Wind",
+     "article": "der",
+     "en": "the wind",
+     "id": "wetter.article.1",
+     "type": "article",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "match",
+     "pairs": [
+      {
+       "de": "der Regen",
+       "en": "rain",
+       "drawing": "rain"
+      },
+      {
+       "de": "der Schnee",
+       "en": "snow",
+       "drawing": "snow"
+      },
+      {
+       "de": "die Sonne",
+       "en": "sun",
+       "drawing": "sun"
+      }
+     ],
+     "pictures": true,
+     "id": "wetter.match.1",
+     "type": "match",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "In Berlin ___ es heute warm.",
+     "options": [
+      "ist",
+      "sind",
+      "bin"
+     ],
+     "en": "It's warm in Berlin today.",
+     "note": null,
+     "skill": null,
+     "id": "wetter.gap.1",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "hear_pick",
+     "line": "l3",
+     "options": [
+      "Aber morgen ist es warm. Die Sonne scheint!",
+      "Aber morgen ist es kalt. Die Sonne scheint!",
+      "Aber heute ist es warm. Die Sonne scheint!"
+     ],
+     "en": "But it'll be warm tomorrow. The sun will be shining!",
+     "id": "wetter.hear_pick.1",
+     "type": "hear_pick",
+     "v": 1,
+     "rev": 1
+    }
+   ],
+   "course": {
+    "unit": 7,
+    "mission": {
+     "role": {
+      "m": "Taxifahrer",
+      "f": "Taxifahrerin",
+      "en": "taxi driver"
+     },
+     "situation": {
+      "de": "Du sitzt im Taxi und sprichst über das Wetter.",
+      "en": "You're in a taxi, talking about the weather."
+     },
+     "phrases": [
+      {
+       "de": "Heute ist es …",
+       "en": "It's … today."
+      },
+      {
+       "de": "Und morgen? Regen?",
+       "en": "And tomorrow? Rain?"
+      },
+      {
+       "de": "Oh, wie schön!",
+       "en": "Oh, how lovely!"
+      }
+     ],
+     "opening": {
+      "m": "Wir spielen: Du sitzt im Taxi, ich bin der Fahrer.",
+      "f": "Wir spielen: Du sitzt im Taxi, ich bin die Fahrerin."
+     }
+    }
+   }
+  },
+  {
+   "id": "adresse",
+   "rev": 1,
+   "level": "A0",
+   "format": "training",
+   "title_de": "Adresse und Telefonnummer",
+   "title_en": "Address and phone number",
+   "blurb_de": "Eine Pizza am Telefon bestellen",
+   "blurb_en": "Ordering a pizza by phone",
+   "drawing": "adresse",
+   "minutes": 2,
+   "step_count": 8,
+   "questions": 9,
+   "steps": [
+    {
+     "kind": "words",
+     "words": [
+      {
+       "id": "adresse",
+       "de": "Adresse",
+       "article": "die",
+       "pos": "noun",
+       "plural": "Adressen",
+       "en": "address",
+       "drawing": "address",
+       "example": null
+      },
+      {
+       "id": "strasse",
+       "de": "Straße",
+       "article": "die",
+       "pos": "noun",
+       "plural": "Straßen",
+       "en": "street, road",
+       "drawing": "street",
+       "example": null
+      },
+      {
+       "id": "haus",
+       "de": "Haus",
+       "article": "das",
+       "pos": "noun",
+       "plural": "Häuser",
+       "en": "house",
+       "drawing": "house",
+       "example": null
+      },
+      {
+       "id": "handy",
+       "de": "Handy",
+       "article": "das",
+       "pos": "noun",
+       "plural": "Handys",
+       "en": "mobile phone",
+       "drawing": "phone",
+       "example": null
+      },
+      {
+       "id": "telefonnummer",
+       "de": "Telefonnummer",
+       "article": "die",
+       "pos": "noun",
+       "plural": "Telefonnummern",
+       "en": "phone number",
+       "drawing": "phone_number",
+       "example": null
+      },
+      {
+       "id": "null",
+       "de": "null",
+       "article": null,
+       "pos": "other",
+       "plural": null,
+       "en": "zero",
+       "drawing": "zero",
+       "example": {
+        "de": "Null acht null, zwei fünf acht.",
+        "en": "Zero eight zero, two five eight."
+       }
+      }
+     ],
+     "id": "adresse.words.1",
+     "type": "words",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "listen",
+     "id": "adresse.listen.1",
+     "type": "listen",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "dialogue",
+     "partner": {
+      "de": "Pizzabäcker",
+      "en": "Pizza chef"
+     },
+     "lines": [
+      {
+       "id": "l1",
+       "who": "partner",
+       "de": "Eine Pizza, gern! Und die Adresse, bitte?",
+       "en": "One pizza, certainly! And the address, please?",
+       "choices": null
+      },
+      {
+       "id": "l2",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Gartenstraße fünf.",
+         "en": "Number five, Gartenstraße."
+        },
+        {
+         "de": "Fünf Uhr? Vielen Dank!",
+         "en": "Five o'clock? Thank you very much!"
+        },
+        {
+         "de": "Fünf Tassen, bitte!",
+         "en": "Five cups, please!"
+        }
+       ]
+      },
+      {
+       "id": "l3",
+       "who": "partner",
+       "de": "Danke! Und die Telefonnummer?",
+       "en": "Thank you! And the phone number?",
+       "choices": null
+      },
+      {
+       "id": "l4",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Null acht null, zwei fünf acht.",
+         "en": "Zero eight zero, two five eight."
+        },
+        {
+         "de": "Es ist jetzt acht Uhr.",
+         "en": "It's eight o'clock now."
+        },
+        {
+         "de": "Ja, mit Milch und Zucker.",
+         "en": "Yes, with milk and sugar."
+        }
+       ]
+      }
+     ],
+     "id": "adresse.dialogue.1",
+     "type": "dialogue",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "hear_word",
+     "word": "strasse",
+     "options": [
+      "strasse",
+      "haus",
+      "adresse"
+     ],
+     "id": "adresse.hear_word.1",
+     "type": "hear_word",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "article",
+     "noun": "Haus",
+     "article": "das",
+     "en": "the house",
+     "id": "adresse.article.1",
+     "type": "article",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "match",
+     "pairs": [
+      {
+       "de": "die Telefonnummer",
+       "en": "phone number",
+       "drawing": "phone_number"
+      },
+      {
+       "de": "die Straße",
+       "en": "street",
+       "drawing": "street"
+      },
+      {
+       "de": "das Handy",
+       "en": "mobile phone",
+       "drawing": "phone"
+      }
+     ],
+     "pictures": true,
+     "id": "adresse.match.1",
+     "type": "match",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Wo ___ Sie?",
+     "options": [
+      "wohnen",
+      "wohne",
+      "wohnst"
+     ],
+     "en": "Where do you live?",
+     "note": null,
+     "skill": null,
+     "id": "adresse.gap.1",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "hear_pick",
+     "line": "l4",
+     "options": [
+      "Null acht null, zwei fünf acht.",
+      "Null fünf null, zwei fünf acht.",
+      "Null acht null, zwei fünf zwei."
+     ],
+     "en": "Zero eight zero, two five eight.",
+     "id": "adresse.hear_pick.1",
+     "type": "hear_pick",
+     "v": 1,
+     "rev": 1
+    }
+   ],
+   "course": {
+    "unit": 8,
+    "mission": {
+     "role": {
+      "m": "Pizzabäcker",
+      "f": "Pizzabäckerin",
+      "en": "pizza chef"
+     },
+     "situation": {
+      "de": "Du wohnst in der Gartenstraße fünf und bestellst am Telefon eine Pizza.",
+      "en": "You live at number five, Gartenstraße, and order a pizza by phone."
+     },
+     "phrases": [
+      {
+       "de": "Eine Pizza, bitte!",
+       "en": "A pizza, please!"
+      },
+      {
+       "de": "Gartenstraße fünf.",
+       "en": "Number five, Gartenstraße."
+      },
+      {
+       "de": "Null acht null, zwei fünf acht.",
+       "en": "Zero eight zero, two five eight."
+      }
+     ],
+     "opening": {
+      "m": "Wir spielen: Du bestellst eine Pizza, ich bin der Pizzabäcker.",
+      "f": "Wir spielen: Du bestellst eine Pizza, ich bin die Pizzabäckerin."
      }
     }
    }

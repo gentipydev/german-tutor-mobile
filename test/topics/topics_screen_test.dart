@@ -507,9 +507,8 @@ void main() {
     await tester.tap(find.text('Nochmal versuchen'));
     await tester.pump();
     await frames(tester, 600);
-    // Their level's four, and no others (no "Andere Stufen" since
-    // 2026-12-17).
-    expect(find.byType(TopicCard), findsNWidgets(4));
+    // Their level's, and no others (no "Andere Stufen" since 2026-12-17).
+    expect(find.byType(TopicCard), findsNWidgets(topicsAt('A1').length));
   });
 
   testWidgets('a topic that can\'t be read opens to a quiet line', (

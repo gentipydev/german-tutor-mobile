@@ -27,11 +27,11 @@ class _Shuffled extends FakeTopics {
 /// it was.
 void main() {
   group('as the course', () {
-    testWidgets('a fresh learner: four units in order, three open marks each, '
+    testWidgets('a fresh learner: the units in order, three open marks each, '
         '"Als Nächstes" on the first', (tester) async {
       await openCourse(tester);
       expect(shownOrder(tester), unitsOf('A0'));
-      expect(find.byType(StationMarks), findsNWidgets(4));
+      expect(find.byType(StationMarks), findsNWidgets(unitsOf('A0').length));
       for (final id in unitsOf('A0')) {
         final marks = marksOn(tester, id)!;
         expect(marks.stations, [
@@ -128,7 +128,7 @@ void main() {
       );
     });
 
-    testWidgets('every unit of the level finished: four checks, no "Als '
+    testWidgets('every unit of the level finished: a check on each, no "Als '
         'Nächstes"', (tester) async {
       final source = FakeTopics();
       for (final id in unitsOf('A0')) {
@@ -137,7 +137,7 @@ void main() {
       await openCourse(tester, source: source);
       expect(upNextOn(tester), isEmpty);
       expect(find.text(TopicCard.upNextLabel), findsNothing);
-      expect(find.byType(TopicCheck), findsNWidgets(4));
+      expect(find.byType(TopicCheck), findsNWidgets(unitsOf('A0').length));
       for (final id in unitsOf('A0')) {
         expect(filledOn(tester, id), 3, reason: id);
       }

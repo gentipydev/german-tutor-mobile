@@ -1,7 +1,11 @@
 // A unit nobody has recorded (2026-12-28): it is whole without its sound. No
 // speaker on its words, no Hören and no listening exercise, no Probe, on its
 // card, in its training and on Fertig, and it can be finished. The phone's own
-// voice, where it has a German one, says nothing of it.
+// voice, where it has a German one, says nothing of it. So three of the recorded
+// units, on a phone without the recordings, and every unit that isn't recorded
+// yet, with those the app ships.
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -33,28 +37,29 @@ void main() {
             w.icon == Icons.volume_up_outlined),
   );
 
-  for (final (id, level, stations) in const [
-    (
-      'hallo',
-      CefrLevel.a0,
-      [Station.words, Station.dialogue, Station.exercises],
+  final shipped = BundledUnitClips({
+    'emma': BundledUnitClips.parse(
+      'emma',
+      jsonDecode(File('assets/audio/units/emma/index.json').readAsStringSync()),
     ),
-    (
-      'supermarkt',
-      CefrLevel.a1,
-      [Station.words, Station.dialogue, Station.exercises, Station.grammar],
-    ),
-    (
-      'arzt',
-      CefrLevel.a2,
-      [Station.words, Station.dialogue, Station.exercises, Station.grammar],
-    ),
+  });
+
+  for (final (id, level, clips) in [
+    ('hallo', CefrLevel.a0, UnitClips.none),
+    ('supermarkt', CefrLevel.a1, UnitClips.none),
+    ('arzt', CefrLevel.a2, UnitClips.none),
+    for (final level in [CefrLevel.a0, CefrLevel.a1, CefrLevel.a2])
+      for (final id in unitsOf(level.code))
+        if (notRecorded.contains(id)) (id, level, shipped),
   ]) {
+    final stations = [
+      Station.words,
+      Station.dialogue,
+      Station.exercises,
+      if (level != CefrLevel.a0) Station.grammar,
+    ];
     testWidgets('$id (${level.code}): from its card to Fertig', (tester) async {
-      final sound = useSound(
-        clips: UnitClips.none,
-        sound: FakeUnitSound(canSay: true),
-      );
+      final sound = useSound(clips: clips, sound: FakeUnitSound(canSay: true));
       GrammarSet.current = fixtureGrammar();
       addTearDown(() => GrammarSet.current = GrammarSet.none);
       final source = FakeTopics();

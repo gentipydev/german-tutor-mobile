@@ -40,7 +40,7 @@ import 'fake_today.dart';
 void main() {
   group('the Stufen-Check', () {
     final items = LevelCheck.draw([
-      for (final id in unitsOf('A1')) unit(id, {}),
+      for (final id in coreOf('A1')) unit(id, {}),
     ], math.Random(3));
 
     Future<List<Object>> open(

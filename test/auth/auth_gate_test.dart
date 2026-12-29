@@ -762,7 +762,7 @@ void main() {
     await _fromMenu(tester, 'Themen');
     await _frames(tester, 1500);
     expect(run.topicStores.map((s) => s.ownerId), ['mia', 'jan']);
-    expect(find.byType(TopicCard), findsNWidgets(4));
+    expect(find.byType(TopicCard), findsNWidgets(topicsAt('A1').length));
     expect(find.byType(TopicCheck), findsNothing); // not hers
     await tester.pump(const Duration(seconds: 3));
   });

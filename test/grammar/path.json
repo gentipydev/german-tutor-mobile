@@ -1,5 +1,5 @@
 {
- "version": "1455b7e4076be8c9",
+ "version": "7d7347fc96dd4c7e",
  "steps": [
   {
    "pattern": "pronoun.subject",
@@ -375,6 +375,14 @@
   "woher.gap.1": "conjugation.ending",
   "zahlen.article.1": "gender.noun",
   "zahlen.gap.1": "conjugation.ending",
+  "deutschkurs.article.1": "gender.noun",
+  "deutschkurs.gap.1": "conjugation.sein_haben",
+  "uhrzeit.article.1": "gender.noun",
+  "uhrzeit.gap.1": "question.word",
+  "wetter.article.1": "gender.noun",
+  "wetter.gap.1": "conjugation.sein_haben",
+  "adresse.article.1": "gender.noun",
+  "adresse.gap.1": "conjugation.ending",
   "baecker.gap.1": "conjugation.sein_haben",
   "baecker.article.1": "gender.noun",
   "baecker.build.1": "word_order.verb_second",

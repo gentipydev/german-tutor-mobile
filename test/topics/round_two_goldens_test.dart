@@ -22,7 +22,7 @@ import 'topic_harness.dart';
 /// matters): the words in their groups with drawings collected (2026-12-27), a
 /// word's plate, an expression's plate, Lesen, a choice after a wrong pick,
 /// Argumente's statements, a preparation's Fertig with steps skipped, and the
-/// topics page with the learner's level alone, all four of it finished.
+/// topics page with the learner's level alone, all of it finished.
 ///
 /// (The polish of 2026-12-17 changed the pictures of the plates (no bookmark),
 /// of Fertig (no "Merken") and of the topics page (no scores, no "Andere
@@ -189,7 +189,7 @@ void main() {
     // (2026-12-17: this was "their level, the next suggested": the page
     // shows the learner's level alone now, a finished topic with its check,
     // and no line about the next level, whatever their results.)
-    testWidgets('the topics page: their level alone, all four finished, '
+    testWidgets('the topics page: their level alone, all of it finished, '
         '$name', (tester) async {
       final source = FakeTopics(help: name == 'light');
       for (final t in topicsAt('A1')) {
@@ -212,8 +212,8 @@ void main() {
         theme: theme,
       );
       await frames(tester, 2600);
-      expect(find.byType(TopicCard), findsNWidgets(4));
-      expect(find.byType(TopicCheck), findsNWidgets(4));
+      expect(find.byType(TopicCard), findsNWidgets(topicsAt('A1').length));
+      expect(find.byType(TopicCheck), findsNWidgets(topicsAt('A1').length));
       await golden(tester, 'list_levels_$name');
     });
   }

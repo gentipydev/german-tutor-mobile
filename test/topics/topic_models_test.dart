@@ -27,7 +27,7 @@ void main() {
     // Four for every level, in level order.
     expect(
       [for (final l in TopicLevel.values) list.at(l).length],
-      [4, 4, 4, 8, 8, 8, 8],
+      [8, 4, 4, 8, 8, 8, 8],
     );
     expect(
       list.topics.map((t) => t.level.index),

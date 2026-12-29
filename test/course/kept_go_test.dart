@@ -171,7 +171,13 @@ void main() {
 
     test('units come in course order; without the course, as they come', () {
       final a1 = level('A1');
-      final shuffled = [a1[2], a1[0], a1[3], a1[1]];
+      final shuffled = [
+        a1[2],
+        a1[0],
+        a1[3],
+        a1[1],
+        ...a1.skip(4).toList().reversed,
+      ];
       expect(
         TopicsScreen.ordered(shuffled, course: true).map((t) => t.id),
         a1.map((t) => t.id),
@@ -234,9 +240,7 @@ void main() {
       final all = {Station.words, Station.dialogue, Station.exercises};
       final done = level(
         'A0',
-        stations: {
-          for (final id in ['hallo', 'cafe', 'woher', 'zahlen']) id: all,
-        },
+        stations: {for (final unit in level('A0')) unit.id: all},
       );
       final plan = planOver(done, level: CefrLevel.a0);
       expect(plan.items.whereType<TodayLevelCheck>(), hasLength(1));

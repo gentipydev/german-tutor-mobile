@@ -21,7 +21,7 @@ import 'package:german_tutor_mobile/screens/audio_lip_sync.dart';
 import 'package:german_tutor_mobile/tutors/tutors.dart';
 import 'package:german_tutor_mobile/widgets/tutor_lip_sync.dart';
 
-import '../course/fake_sound.dart' show fixtureClipTexts;
+import '../course/fake_sound.dart' show recordedClipTexts;
 import '../elsewhere.dart';
 import 'masters.dart';
 import 'mp4.dart';
@@ -34,7 +34,7 @@ const _priming = 2112;
 const _unitVoices = ['emma'];
 
 /// Every clip the app plays: both tutors' lines, the lip-sync demo's, and
-/// the units' words and lines (`UnitSound`, since 2026-12-17).
+/// the recorded units' words and lines (`UnitSound`, since 2026-12-17).
 final _played = <String>{
   for (final tutor in Tutors.all) ...[
     for (final g in tutor.lines.greetings.all) ...[g.clip, g.aloneClip],
@@ -47,7 +47,7 @@ final _played = <String>{
   ],
   ...AudioLipSyncPlayer.defaultClips,
   for (final tutor in _unitVoices)
-    for (final key in fixtureClipTexts().keys) 'audio/units/$tutor/$key.m4a',
+    for (final key in recordedClipTexts().keys) 'audio/units/$tutor/$key.m4a',
 };
 
 /// A unit's word (`audio/units/<tutor>/<topic>/w_*.m4a`): only heard, never

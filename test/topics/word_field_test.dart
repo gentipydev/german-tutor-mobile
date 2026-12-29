@@ -12,8 +12,8 @@ import 'package:german_tutor_mobile/widgets/topics/word_cards.dart';
 import 'fake_topics.dart';
 import 'topic_harness.dart';
 
-/// Where a topic's words rest (2026-12-27), for every topic of the fixture (28,
-/// A0–C2) on the phones they are read on and at the text sizes learners set: no
+/// Where a topic's words rest (2026-12-27), for every topic of the fixture
+/// (A0–C2) on the phones they are read on and at the text sizes learners set: no
 /// card over another, every one a finger wide, each under its own article, and
 /// all of it on the page of an ordinary iPhone without scrolling.
 void main() {

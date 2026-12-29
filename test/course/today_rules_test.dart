@@ -446,12 +446,13 @@ void main() {
 
   group('the Stufen-Check\'s draw', () {
     for (final level in ['A0', 'A1', 'A2']) {
-      test('$level: twelve mixed exercises, as many from each unit', () {
-        final all = [for (final id in unitsOf(level)) unit(id, {})];
+      test('$level: twelve mixed exercises, as many from each '
+          'unit of the core', () {
+        final all = [for (final id in coreOf(level)) unit(id, {})];
         for (var seed = 0; seed < 20; seed++) {
           final items = LevelCheck.draw(all, math.Random(seed));
           expect(items, hasLength(12));
-          for (final id in unitsOf(level)) {
+          for (final id in coreOf(level)) {
             expect(items.where((i) => i.topicId == id), hasLength(3));
           }
           expect(items.every((i) => SingleStepView.shows(i.step)), isTrue);

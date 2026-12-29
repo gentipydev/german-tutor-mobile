@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:german_tutor_mobile/course/level_check.dart';
 import 'package:german_tutor_mobile/course/station.dart';
 import 'package:german_tutor_mobile/grammar/rule_ask.dart';
 import 'package:german_tutor_mobile/grammar/rule_task.dart';
@@ -40,6 +41,11 @@ const allThree = {Station.words, Station.dialogue, Station.exercises};
 List<String> unitsOf(String level) => [
   for (final t in topicsAt(level)) t['id'] as String,
 ];
+
+/// Those of them that make the level's core, which the Stufen-Check asks
+/// ([LevelCheck.askedOf]); the ones after them are extra.
+List<String> coreOf(String level) =>
+    unitsOf(level).take(LevelCheck.coreUnits).toList();
 
 /// A topic's title, as its card says it.
 String titleOf(String id) => detailJson(id)['title_de'] as String;
@@ -123,10 +129,11 @@ Finder unitCard(String id) => find.byWidgetPredicate(
 TopicCard cardWidget(WidgetTester tester, String id) =>
     tester.widget<TopicCard>(unitCard(id));
 
-/// The topics on the page, in the order the page gives them (the first
-/// comes in first: top left, then top right, …).
+/// The topics on the page, in the order the page gives them: top left, then
+/// top right, then the next of each column. The first ones come in in that
+/// order, and none before one over it.
 List<String> shownOrder(WidgetTester tester) {
-  final byIndex = <int, String>{};
+  final columns = <int, List<({double top, int turn, String id})>>{};
   for (final element in find.byType(TopicCard).evaluate()) {
     final card = element.widget as TopicCard;
     RiseIn? rise;
@@ -137,9 +144,27 @@ List<String> shownOrder(WidgetTester tester) {
       }
       return true;
     });
-    if (rise != null) byIndex[rise!.index] = card.topic.id;
+    if (rise == null) continue;
+    final at = tester.getRect(find.byWidget(card));
+    (columns[at.left.round()] ??= []).add((
+      top: at.top,
+      turn: rise!.index,
+      id: card.topic.id,
+    ));
   }
-  return [for (final i in byIndex.keys.toList()..sort()) byIndex[i]!];
+  for (final column in columns.values) {
+    column.sort((a, b) => a.top.compareTo(b.top));
+  }
+  final inTurn = [for (final x in columns.keys.toList()..sort()) columns[x]!];
+  final rows = inTurn.fold(0, (n, column) => math.max(n, column.length));
+  final shown = [
+    for (var row = 0; row < rows; row++)
+      for (final column in inTurn)
+        if (row < column.length) column[row],
+  ];
+  final turns = [for (final card in shown) card.turn];
+  expect(turns, [...turns]..sort());
+  return [for (final card in shown) card.id];
 }
 
 /// [id]'s station marks, as its card shows them; null: none.

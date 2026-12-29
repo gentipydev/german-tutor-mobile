@@ -18,19 +18,20 @@ void main() {
   setUp(() => GrammarSet.current = fixtureGrammar());
   tearDown(() => GrammarSet.current = GrammarSet.none);
 
-  test('nine of the twelve units have one, after their exercises', () {
-    var with_ = 0;
+  test('every unit from A1 on has one, and one at A0, after their '
+      'exercises', () {
+    final with_ = <String>{};
     for (final level in ['A0', 'A1', 'A2']) {
       for (final id in unitsOf(level)) {
         final detail = TopicDetail.fromJson(detailJson(id));
         if (!detail.topic.stations.contains(Station.grammar)) continue;
-        with_++;
+        with_.add(id);
         expect(detail.stationOfStep.last, Station.grammar);
         expect(detail.steps.last.questions, 0);
         expect((detail.steps.last as GrammarStep).card, isNotNull);
       }
     }
-    expect(with_, 9);
+    expect(with_, {'woher', ...unitsOf('A1'), ...unitsOf('A2')});
   });
 
   testWidgets('the rest done, the unit opens at it; its exercises answered, '

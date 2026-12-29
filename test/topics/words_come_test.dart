@@ -222,7 +222,10 @@ void main() {
         }
         expect(tester.takeException(), isNull, reason: id);
       }
-      expect(topics, 12);
+      expect(
+        topics,
+        topicsPerLevel['A0']! + topicsPerLevel['A1']! + topicsPerLevel['A2']!,
+      );
     });
   }
 

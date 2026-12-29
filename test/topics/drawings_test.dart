@@ -135,7 +135,15 @@ void main() {
       // Every other drawing is some word's.
       expect(
         WordDrawings.ids.toSet().difference(WordDrawings.ofWords.toSet()),
-        {'card', 'prescription', 'counter', 'order', 'search'},
+        {
+          'card',
+          'prescription',
+          'counter',
+          'order',
+          'search',
+          'board',
+          'excuse_me',
+        },
       );
       expect(WordDrawings.ofWords, everyElement(predicate(WordDrawings.knows)));
     });
