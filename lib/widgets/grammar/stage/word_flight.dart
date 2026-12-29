@@ -223,9 +223,9 @@ class FlightPlan {
       }
     }
     return (
-      above: over
-          ? math.max(0, liftOf(measure) + measure.scaler.scale(4) - head)
-          : 0,
+      // (Letters larger than [lift] rise further; but they stand only on a tall
+      // page, and its sheet has that room by itself.)
+      above: over ? math.max(0, measure.scaler.scale(lift + 4) - head) : 0,
       below: between ? StageLayout.underLine : null,
     );
   }
@@ -244,7 +244,8 @@ class FlightPlan {
   /// The words that share a tile with word [id] while it is in the air.
   List<String>? tileOf(String id) => _groupOf[id];
 
-  /// How high a word is lifted, before the text's scale.
+  /// How high a word is lifted, before the text's scale: this much at least,
+  /// and as much as its letters are large ([liftOf]).
   static const lift = 26.0;
 
   /// A tile reaches this far past its words, on either side.
@@ -267,8 +268,12 @@ class FlightPlan {
   static double upAt(Flight flight, double t, PlacedFrame a) =>
       flight.side * StageTiming.upFrom(a[flight.words.first]!.up.abs(), t);
 
-  /// The whole lift, and a tile's reach, as the text is scaled.
-  static double liftOf(StageMeasure measure) => measure.scaler.scale(lift);
+  /// The whole lift, and a tile's reach, as the text is scaled. (A tile that is
+  /// lifted by the size of its letters passes clear of those that stay. By less,
+  /// and it hides them: at 32 points, lifted by 26, almost a third of the verb it
+  /// passes, which is the word the rule is about; 2026-12-29.)
+  static double liftOf(StageMeasure measure) =>
+      measure.scaler.scale(math.max(lift, measure.style.fontSize ?? lift));
   static double padOf(StageMeasure measure) => measure.scaler.scale(pad);
 
   /// Whether two flights would come too close: their letters, or once their

@@ -422,6 +422,43 @@ void main() {
       },
     );
 
+    test('a word in the air passes clear of those that stay, however large '
+        'they are', () async {
+      var most = 0.0, passed = 0;
+      for (final size in [...ExerciseMetrics.sentence, 29.0, 32.0]) {
+        for (final (right, wrong) in [
+          ('Heute trinke ich Tee.', 'Ich trinke heute Tee.'),
+          ('Heute gehe ich ins Kino.', 'Heute ich gehe ins Kino.'),
+        ]) {
+          final set = SetSentence.all(
+            [right, wrong],
+            style: (size) => ExerciseMetrics.givenStyle(_text, size),
+            scaler: TextScaler.noScaling,
+            width: 400,
+            sizes: [size],
+            mends: true,
+            head: SentencePaper.top,
+          );
+          final change = set.last.into(set.first);
+          final ink = TextInk(set.first.measure.style);
+          for (var i = 0; i <= 100; i++) {
+            final pose = change.poseAt(i / 100);
+            for (final f in pose.flying.where((f) => f.solid > 0.95)) {
+              for (final l in pose.letters.where((l) => l.opacity > 0.5)) {
+                final box = (ink[l.text] ?? await ink.look(l.text)).shift(l.at);
+                final both = box.intersect(f.tile);
+                if (both.width <= 1) continue;
+                passed++;
+                most = math.max(most, both.height / box.height);
+              }
+            }
+          }
+        }
+      }
+      expect(passed, greaterThan(100));
+      expect(most, lessThan(0.05));
+    });
+
     test('a word is lifted 26 points, more with larger text', () {
       double highest(StageChange change) => [
         for (var i = 0; i <= 100; i++)
