@@ -114,9 +114,12 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 3));
     await settle(tester);
-    expect(find.text('Nicht gesendet.'), findsOneWidget);
+    expect(
+      find.text('Noch nicht gesendet. Sprechi versucht es weiter.'),
+      findsOneWidget,
+    );
     await tap(tester, 'Ändern');
-    expect(find.text('Nicht gesendet.'), findsNothing);
+    expect(find.textContaining('gesendet'), findsNothing);
     final field = tester.widget<TextField>(find.byType(TextField));
     expect(field.controller!.text, 'Hallo Nico!');
     backend.reachable = true;
@@ -132,6 +135,30 @@ void main() {
     await settle(tester);
     expect(find.text('Na!'), findsOneWidget);
     expect(find.text('Es kam keine Antwort.'), findsNothing);
+    backend.ends();
+    await leave(tester);
+  });
+
+  testWidgets('one written without a connection goes once the app is back', (
+    tester,
+  ) async {
+    await open(tester);
+    backend.reachable = false;
+    await write(tester, 'Hallo Nico!');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 3));
+    await settle(tester);
+    expect(find.text('Nochmal senden'), findsOneWidget);
+    // The learner turns the network on in the phone's settings.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    backend.reachable = true;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await settle(tester);
+    expect(find.text('Nochmal senden'), findsNothing);
+    backend.answers('Hallo Nico!', 'Na!');
+    await settle(tester);
+    expect(find.text('Na!'), findsOneWidget);
+    expect(backend.messages.map((m) => m.$1).toSet(), hasLength(1));
     backend.ends();
     await leave(tester);
   });

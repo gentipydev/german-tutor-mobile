@@ -73,6 +73,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) _desk.keepDraft(_field.text);
+    if (state == AppLifecycleState.resumed) unawaited(_desk.open());
   }
 
   @override
@@ -169,7 +170,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
             HintButton(
               text: ChatWords.retry.de,
               hint: _help ? ChatWords.retry.en : null,
-              onPressed: () => unawaited(_desk.load()),
+              onPressed: () => unawaited(_desk.open()),
             ),
           ],
         ),
@@ -267,9 +268,11 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     crossAxisAlignment: CrossAxisAlignment.end,
     children: [
       ChatNote(
-        _desk.sending == Sending.noAnswer
-            ? ChatWords.noAnswer
-            : ChatWords.failed,
+        switch (_desk) {
+          ChatDesk(sending: Sending.noAnswer) => ChatWords.noAnswer,
+          ChatDesk(waits: true) => ChatWords.waits,
+          _ => ChatWords.failed,
+        },
         help: _help,
         live: true,
       ),
