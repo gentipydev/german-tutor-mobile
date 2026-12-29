@@ -76,8 +76,8 @@ reasons are in `DECISIONS.md`.
 - **Phase 4, the reviews**: the blind test got all 320 of 320. The critique's ten points and
   the code review's 32 findings are worked off, each checked first; what was kept as it is, and
   why, is in `DECISIONS.md`. What a learner sees of it: "Noch nicht ganz"; words in the air pass
-  clear of those that stay; at the second try in writing nothing moves (the sentence fell by up to
-  181 pt); with less motion a wrong answer stands 0.7 s with its verdict; a second tap on "Weiß
+  clear of those that stay; at the second try in writing nothing leaps (the sentence fell by up to
+  181 pt in one frame); with less motion a wrong answer stands 0.7 s with its verdict; a second tap on "Weiß
   nicht" doesn't leave the answer out; a sorted word turns in 520 ms everywhere; a missed noun
   keeps the colour of its article; the reason says "bei dir"; a change only offers words that can
   still be the answer; after a miss what decides shows itself before the word changes; a closed
@@ -87,12 +87,13 @@ reasons are in `DECISIONS.md`.
   than this branch). Every test that looks for the rule looks for that, too. Then all 6,831 pages
   that the real exercises make were measured once while open, on two phones at 1.0 and 1.6: nothing
   stands on anything else.
-- Tests since then, folder by folder on the state of `6b334b8`: `exercise` 809, `grammar` 930,
-  `topics`, `pieces`, `review` and `course` 1,703 passed, 0 failed; analyzer clean.
-
-## Next
-
-The full suite once more, the after pictures of all kinds, `REPORT.md`.
+- **The last look, frame by frame**, found flaws in motion that no picture shows, some older than
+  this branch: words read through each other as the deck comes in; Wortbau's sheet behind the word
+  being built; words that leapt on a scrolled page; the paper that was there in one frame where the
+  answers had stood; a sheet that nearly stood still each time more was said; a carried word cut at
+  the window's edge. Each has a test that fails without its fix: `reads_clear_test`, `no_leap_test`,
+  `same_frame_test`, `onto_paper_test`, `sheet_goes_down_test`, `stays_in_window_test`,
+  `edge_fade_test`. They go through the kinds, right, wrong and "Weiß nicht", on both phones.
 
 ## Open
 

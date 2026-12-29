@@ -104,29 +104,36 @@ happens with the phone's setting on.
 |---|---|---|---|---|---|---|
 | An answer lands | the word | the foot → its gap | 610 ms | dock | at once | which gap it fills |
 | What landed becomes a part (F8) | a sorted word, a picked ending: the tile goes, the word stays | tile → a row of its column, the ending of its word | 240 ms | – | at once | it belongs there now |
-| The last answer is given (F8) | what is left to pick from | there → gone | 150 ms | – | at once | that was all of it |
+| The last answer is given (F8) | what is left to pick from; the word that changes a sentence stays until that stands, where the sheet leaves it its place | there → gone | 150 ms | – | at once | that was all of it |
 | It is judged | sheet and word take their look | paper → sage or amber, edge whole or broken | 300 ms | success, if right | at once | right, or not yet |
 | The verdict comes | its sign draws itself, the word is there first | nothing → check or loop | 420 ms | – | at once | how it went |
-| Something is said under the sentence | the sheet's lower edge | where it was → under the last line | 610 ms | – | at once | that this belongs to the sentence |
+| Something is said under the sentence | the sheet's lower edge | where it was → under the last line; in Wortbau after a wrong part under its reason, and under the rule as the word leaves | 610 ms | – | at once | that this belongs to the sentence |
+| The answers have gone, and the page is longer than its window | the window opens to where they stood; where new answers come it closes, and they come after that | its edge fades where it was → what was behind it comes in | 150, then 300 ms; closing 150 | – | at once | there is more of the paper |
 | The rule doesn't fit | the window; the task leaves as a whole | where it was → the rule's last line | 610 ms, once the sign was seen for 1.1 s; said aloud: once it is judged | – | at once | there is more above |
 | The hint for a second try | the hint, under the line to write on; where there is no room for both the task leaves | – | 420 ms, the window 610 | – | at once | what the word looks like, not which it is |
-| What was written lands | the word or the sentence, from its line; the words around it make room, the English steps aside for a whole sentence; the paper goes straight to its place while the keyboard leaves | the line it was typed on → its gap, or where the asked sentence stood | 610 ms | success, if right | at once | which gap it fills |
+| What was written lands | the word or the sentence, from its line; the words around it make room, the English goes down with them, or steps aside for a whole sentence; the place to write in is gone after 150 ms; the paper goes straight to its place while the keyboard leaves | the line it was typed on → its gap, or where the asked sentence stood | 610 ms | success, if right | at once | which gap it fills |
 | What decides shows itself first, after a miss and after "Weiß nicht" (gaps, picked or written) | the word outside the gap lights up, its line runs to the gap; only then the word there changes, or comes; the mark on its ending is last | the word that decides → the gap | from 120 ms after the verdict; the line arrives after 450, the word changes from 400 on | – | all at once | why it has to be this word |
-| Something wrong becomes right | what stands wrong is lifted, carried, set down, clear of the words that stay; or its letters turn; or it steps down, struck through | where it stood → where it belongs | seen for 260 to 520 ms, then 720 to 1,000 | – | it stands for 0.7 s with its verdict, then what is right is there | which word, which letters |
-| A choice is picked | its card opens into the sheet, the others leave | its place → the sheet | 610 ms, others 150 | success, if right | at once | this sentence is what it is about |
+| Something wrong becomes right | what stands wrong is lifted, carried, set down, clear of the words that stay and never over the task or out of sight; or its letters turn; or it steps down, struck through. A word that has no free way fades where it stands, and comes in at its place | where it stood → where it belongs | seen for 260 to 520 ms, then 720 to 1,000 | – | it stands for 0.7 s with its verdict, then what is right is there | which word, which letters |
+| One text takes another's place (the reason for another wrong part; a wrong sentence and the right one) | the one goes, then the other comes | – | 150 ms, the other within 420 | – | at once | that this holds now, not the one before |
+| A choice is picked | its card opens into the sheet, from the size it was pressed to; the others leave | its place → the sheet | 610 ms, others 150 | success, if right | at once | this sentence is what it is about |
 | A gesture shows itself once (F5) | the ring, the loose word, the parts, the card or the endings, as if a hand had them; and everywhere they could go shows | its place → towards where it could go → back | 1.2 s after the page came, 0.7 s a step (one or two); the spring | – | the same places, at once | what can be done here, never what is right |
-| The loose word docks (F6) | the pill, its letters growing to the sentence's size | the foot → its place on the line | 360 ms on the spring | dock | at once | where it goes |
+| The loose word docks (F6) | the pill, its letters growing to the sentence's size; the other places leave | the foot → its place on the line | 360 ms on the spring, the places 150 | dock | at once | where it goes |
 | It is right (F6) | the pill turns sage, then dissolves; the word stays, bold | pill → word | 120 + 300 ms, sign 200 later | success | at once | it is a word of the sentence now |
 | It is wrong (F6) | the page lifts it, carries it over the line, sets it down | the wrong place → its own | seen for 260, then 720 ms | – | it stands for 0.7 s, then it is in its place | which way it has to go |
-| "Zeigen", said aloud | what was asked leaves, the sentence comes in, then its rule | – | 150, then 270, the rule from 280 ms on | – | at once | the sentence first, then why |
+| "Zeigen", said aloud | what was asked leaves, the sentence comes in, then its rule; the three answers once the paper has left their place | – | 150, then 270, the rule from 280 ms on | – | at once | the sentence first, then why |
 | It is knocked loose (F6) | the plain word turns bold, becomes a pill and goes down; its letters change if its form does | its place → the foot | 150 + 360 ms | – | at once | "esse" is "essen" where it is alone |
+| The deck comes in | its cards, the last one first; each has its word as soon as the card over it is all there | a little lower → its place | 420 ms a card, 60 ms apart | – | at once | one word after the other |
 | A sorted word gets its finished form | its article comes, or its ending; on the deck while it flies | "Tisch" → "der Tisch" | 520 ms | – | at once | what its column means for it |
-| Another button at the foot (G1) | the one goes, the other comes in its place | – | 300 ms: the one is gone after 120, the other begins after 90 | – | at once | what can be done now |
+| Another button at the foot (G1) | the one goes as it was, pressed or not; the other comes in its place | – | 300 ms: the one is gone after 120, the other begins after 90 | – | at once | what can be done now |
 | The rule has been shown (F8) | "Üben" fills | outline → full | 300 ms | – | at once | now it is your turn |
 | Going on (F10) | the sheet with its verdict and rule, and a table under it, as one; right behind it the next page. A task that is asked again stays | page → its dot; where that page ends → its place | 600 ms, both | – | at once | that sentence is done, one more |
 | The round ends (F10) | the dots open into the sentences, each behind those before it; then the ring draws itself where they were | dots → list | from 100 ms after the last page began to go; 460 ms each, 70 ms apart | – | at once | these are the sentences of the round |
 | A row of the end opens, and closes | its paper grows, the sentence gets its sign, the rule comes; of a table the words leave and the table comes, where each has its place | one row → all it has to say | 420 ms | – | at once | what the rule was in this one |
 | Into the exercises, and back (F10) | the words on the paper; the paper and the title stay and go to where the next page has them | the rule's page ↔ the exercise's | 420 ms, the old words gone after 150 | – | at once | the same rule, now you do it |
+
+What is on its way when it gets a new goal (the sheet's edge, the paper in its window) goes
+on as fast as it goes: `SettleCurve.going`. On paper longer than its window, what lies over
+it goes along with it, and nothing looks different in the very frame an answer lands.
 
 From the last touch until the finished sentence stands and its rule begins to show
 itself: at most 1.6 s, whatever the answer (R3). `time_to_sentence_test.dart` holds it

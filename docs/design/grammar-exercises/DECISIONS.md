@@ -44,7 +44,8 @@ Each one in two or three lines: what, why, and what was rejected.
   colour. Rejected: an amber sheet (looks like dirt on the cream page, louder than a
   success in dark mode); a grey word (the eye doesn't find what was put right).
 - **One visible line says how it went:** "Richtig", "Fast", "Noch nicht", "Noch
-  nicht alle", with its English at A0 and A1. A screen reader says the same words.
+  nicht alle" ("Noch nicht ganz" since the blind test), with its English at A0 and A1.
+  A screen reader says the same words.
   "Weiß nicht" gets "Noch nicht", too: it comes back like any other miss. Never a
   count.
 - **The sheet begins under the task, and the sentence has its middle there, a third
@@ -219,9 +220,9 @@ Each one in two or three lines: what, why, and what was rejected.
   the page was empty for some 240 ms. A sentence on its way passes behind those that are
   there, and its words come once its paper is as good as in its place.
 - **From the rule to its exercises, and back, the paper stays** (`SamePaper`), and so does the
-  title, one word that travels and never two that fade: only the words on the paper change. Before, the page was nearly blank for a moment, though
-  both have the same sheet in nearly the same place. Rejected: the rule folding into a dot (it
-  isn't an exercise that is done).
+  title, one word that travels and never two that fade: only the words on the paper change.
+  Before, the page was nearly blank for a moment, though both have the same sheet in nearly the
+  same place. Rejected: the rule folding into a dot (it isn't an exercise that is done).
 - **"Üben" tapped twice is no answer:** "Weiß nicht" stands where "Üben" was, and from 300 ms
   on a second tap counted as a miss. Now the page waits `ExerciseTiming.touch`, as at a turn.
 - Tests: `round_test` and `grammar_card_test` held "Deine Sätze", the line at the foot and the
@@ -355,9 +356,10 @@ checked in the code, in films or over the real content first.
   the word. Rejected: the same after a right answer (the learner has found it, and the sign keeps
   the rule's own order), for sentences to build (there the way of the word shows it), and in a
   choice (of 200 real wrong options 25 have a deciding word beside what changes).
-- **At the second try in writing nothing moves any more.** The hint and the answer were one thing
-  to the page, so the sentence fell by up to 181 pt; the hint pushed the line to write on out of
-  sight on a small phone. The hint is shorter now and shows one letter more than is right.
+- **At the second try in writing nothing leaps any more.** The hint and the answer were one thing
+  to the page, so the sentence fell by up to 181 pt in a single frame; now it glides to its place
+  as after the first try. The hint pushed the line to write on out of sight on a small phone; it is
+  shorter now, and shows one letter more than is right.
 - **What waits its turn can be read:** the rows of a table of endings at 4.9:1, not 2:1, the lines
   something goes to at more than 3:1.
 - **A closed row at the round's end says which words were sorted,** not only "der die das".
@@ -422,7 +424,60 @@ lab says so, and the widget tests hold the real sizes.
   gap. It had the largest letters and the room of its question, and the rule stood on the words of
   its answer: 49 of 923 real ones, at 1.6 on the small phone, also before this branch. No test had
   seen it, as nothing overflowed; `expectRuleInSight` looks for it now, on all pages.
+- **As the deck comes in, no word shines through the card over it.** A deck is dealt from below,
+  and for 0.2 s two or three words were read through each other, also before this branch. Each
+  card shows its word now as soon as the one over it is all there. Rejected: the first card first
+  (then it isn't a deck).
+- **In Wortbau the sheet ends over the word that is being built.** The rule had its room under the
+  reason from the start, as on every page; but here the learner goes on building after a miss, and
+  the sheet ran behind the word for as long as that took. That came with this branch's one sheet,
+  and no picture showed it: they are of open and finished pages. The rule gets its room as the word
+  leaves (`PageReason.alone`). Rejected: a smaller word, or the reason beside it.
+- **In a changed sentence the word that was tapped goes with the others where the sheet needs its
+  place,** on the small phone. It lay on the verdict there, and was read through the rule as it
+  left. Then every kind was gone through frame by frame, right, wrong and "Weiß nicht", on both
+  phones at 1.0 and 1.6: what still lies on something said is a word on its way, or one that is
+  about to fly.
+- **One text has left before the next can be read.** The reason in Wortbau, after a second wrong
+  part, and a wrong sentence that steps down for the right one were read through each other for a
+  tenth of a second. Now the one goes in 150 ms and the other comes after it, in the same time as
+  before. Rejected: a cross-fade that is only shorter (it blurs just as much). `reads_clear_test.dart`
+  looks for text read through text in all kinds.
+- **Nothing leaps.** Three things went from standing still to somewhere else within one frame. When
+  a built sentence is put right, its words that have no free way fell by as much as the page had
+  been scrolled (161 pt on the small phone at 1.6), and the one tapped last slid over the English
+  line as it faded. And what a written sentence means was up to 89 pt further down. The code of the
+  first two is older than this branch, but they show only on a scrolled page, which is more frequent
+  since the task leaves as an answer lands. Now a tile and its place are shifted together
+  (`TileBody.shift`), and the meaning goes along with its words. `no_leap_test.dart` looks at every
+  word of every kind in every frame, for all three answers.
+- **In the frame an answer lands, nothing looks different yet.** Compared picture by picture, a
+  millisecond before and at that moment, 12 of the 17 kinds had 17 to 244 patches of 12 pt that
+  changed at once: the paper was there where the answers had stood, the pressed button was gone,
+  the places for a loose word vanished, a picked card jumped to its full size. Now it is two at the
+  most (a tile's shadow). Where the page is longer than its window, that opens (`EdgeFade.opens`):
+  the edge where it was fades in 150 ms, what is behind it comes in within 300. Where new answers
+  come ("Laut sagen"), it closes, and they come once it has. `same_frame_test.dart` holds it.
+- **What is on its way keeps its speed.** First the verdict, then the rule send the sheet's edge
+  and the paper further while they are still going, and each time both nearly stood still and set
+  off again. The app's one curve can begin as fast as a thing goes (`SettleCurve.going`); from rest
+  it is what it was. Rejected: to wait for the first way to end (the rule comes later), and a
+  spring simulation beside the curve (a second kind of motion).
+- **A word on its way to the paper is whole until it is there.** On a small phone its place can be
+  out of sight, and it was cut like its place from the start: gone in one frame. A word struck
+  through there was never seen to step down (`onto_paper_test.dart`).
+- **A word that is carried keeps to the room between the task and its sentence.** With large text
+  on the small phone it was cut to a third of itself by the window's edge while it passed over the
+  first line, and it is the word the rule is about. It is lifted less there (`FlightPlan.of`,
+  `room`), and covers a little more of the word it passes (`stays_in_window_test.dart`). Rejected:
+  the paper standing lower (it pushes the reason out of sight), and the word over the round's dots.
+- **In a table of endings each row has its own light.** One animation lit them all, so the row just
+  answered lost its fill in one frame.
+- **Tests that looked at something that is elsewhere now, and hold the same:**
+  `sheet_goes_down_test` measures the sheet's real lower edge, `no_leap_test` counts the letter keys
+  as part of the keyboard they leave with, `shows_once_test` asks the rows of a table whose turn it
+  is, not their painter.
 - **Tests that held the old order:** `answered_sentence_test` (the sign waited for the right word)
   and `repair_test` (from B1 on, without a reason to read, the letters turned sooner; now what
-  decides is seen first there, too);
-  `spoken_test` has the rule of the lab's written sentence, which has a sign now like all real ones.
+  decides is seen first there, too). `spoken_test` has the rule of the lab's written sentence,
+  which has a sign now like all real ones.
