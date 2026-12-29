@@ -229,7 +229,7 @@ void main() {
 
   group('one wrong', () {
     testWidgets('goes to the column that was picked, stops at its edge for '
-        '0.3 s, and glides over to its own', (tester) async {
+        '0.26 s, and glides over to its own', (tester) async {
       await open(tester);
       final de = await swipe(tester, wrong: true);
       final word = _wordOf(tester, de), sheet = _sheet(tester);
@@ -240,10 +240,10 @@ void main() {
         await tester.pump(const Duration(milliseconds: 10));
         if ((word.body.at - door).distance < 12) stops += 10;
         // (It doesn't become the finished form before it leaves.)
-        if (stops > 0 && stops < 280) expect(word.turning, isFalse);
+        if (stops > 0 && stops < 240) expect(word.turning, isFalse);
         if (word.there && came == 0) came = t;
       }
-      expect(stops, inInclusiveRange(290, 400));
+      expect(stops, inInclusiveRange(250, 360));
       expect(came, inInclusiveRange(700, 1300));
       expect(word.body.at, sheet.rowOf(own, word.row!).center);
       expect(word.turn.value, 1);

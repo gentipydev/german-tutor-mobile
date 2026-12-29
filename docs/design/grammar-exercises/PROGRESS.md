@@ -62,11 +62,18 @@ reasons are in `DECISIONS.md`.
   "Weiß nicht" and "Prüfen" lay over each other while one took the other's place; the one is
   gone now before the other can be read. Two new tests; each fails without its change.
 
+- **Slice 7, F8, one time for one thing**: every time in the exercises is in a table in
+  `plan.md`; seven meanings that had several times or names have one. Looked at in exact films
+  of the endings, the changed sentence, Wortbau, the table and the deck, and two of them
+  recorded on the simulator. Seven folders: 5,816 passed; the one that failed held the old
+  0.3 s at the deck's door and holds 0.26 s now. No picture changed.
+
 ## Next
 
-1. Slice 7, F8: the durations.
-2. Slice 8, F9: frame times.
-3. Phase 4: the final checks, the independent reviews, `REPORT.md`.
+1. Slice 8, F9: frame times. (The test and its driver are written, not yet run.)
+2. Phase 4: the final checks, the independent reviews, `REPORT.md`. For the screen reader
+   already found: what is struck through is read as if it stood there; in "Warum?" the
+   sentence is read between its words.
 
 ## Open
 

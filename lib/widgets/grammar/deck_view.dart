@@ -321,8 +321,6 @@ class _SortDeckState extends SortBaseState<SortDeck, _Sheet> {
   @override
   bool get turnsOnItsWay => true;
   @override
-  Duration get atTheDoor => const Duration(milliseconds: 300);
-  @override
   double get tint => 0.16;
   @override
   bool get keeps => true;

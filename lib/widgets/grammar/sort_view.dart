@@ -229,9 +229,10 @@ class _SortOnPaperState extends SortBaseState<_SortOnPaper, _Sheet> {
   @override
   Duration get turnTakes => const Duration(milliseconds: 900);
   @override
-  Duration get atTheDoor => const Duration(milliseconds: 260);
-  @override
   double get tint => 0.12;
+
+  /// The paper is half in by then, and the first word comes onto it.
+  static const _firstAfter = Duration(milliseconds: 240);
 
   /// The word that leaves is off the paper's middle by then.
   static const _clears = Duration(milliseconds: 90);
@@ -253,7 +254,7 @@ class _SortOnPaperState extends SortBaseState<_SortOnPaper, _Sheet> {
       words.first.rise.value = 1;
       return;
     }
-    after(const Duration(milliseconds: 240), () {
+    after(_firstAfter, () {
       unawaited(words.first.rise.forward());
       after(AppMotion.enter * TopicTiming.ready, counts);
     });

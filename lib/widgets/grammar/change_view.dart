@@ -56,10 +56,14 @@ class ChangeStepView extends StatefulWidget {
   static TextStyle styleOf(TextTheme text, [double size = 24]) =>
       ExerciseMetrics.givenStyle(text, size);
 
-  /// How long a pick is seen before the sentence moves, which takes [change]:
-  /// from the tap to the sign it is at most 1.6 s.
-  static Duration holdFor(Duration change) =>
-      Duration(milliseconds: (1600 - change.inMilliseconds).clamp(60, 300));
+  /// How long a pick is seen before the sentence moves, which takes [change]: until it
+  /// has its colour, but no longer than [ExerciseTiming.most] leaves for it.
+  static Duration holdFor(Duration change) {
+    final left = ExerciseTiming.most - change;
+    return left < AppMotion.standard
+        ? Duration(milliseconds: math.max(60, left.inMilliseconds))
+        : AppMotion.standard;
+  }
 
   /// Both its sentences on a paper with lines [width] long: as large as they
   /// can be at two lines.
@@ -361,7 +365,7 @@ class _ChangeStepViewState extends State<ChangeStepView>
                 opacity: (word.id == widget.step.tap ? _stands : _moved)
                     ? 0
                     : 1,
-                duration: context.motion(TopicTiming.away),
+                duration: context.motion(ExerciseTiming.leaves),
                 child: AnswerPill(
                   key: ValueKey('change-${word.id}'),
                   text: bareWord(word.text),

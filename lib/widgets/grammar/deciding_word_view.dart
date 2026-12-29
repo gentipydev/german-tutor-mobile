@@ -485,15 +485,11 @@ class _Answer {
 
   /// The thread is tight, or gone: now light runs back along it, or the right
   /// line draws itself.
-  Duration get begins => Duration(
-    milliseconds: right
-        ? drawn
-              ? 220
-              : 320
-        : word == null
-        ? 60
-        : 260,
-  );
+  Duration get begins => switch (word) {
+    _ when right => Duration(milliseconds: drawn ? 220 : 320),
+    null => const Duration(milliseconds: 60),
+    _ => ExerciseTiming.seesWrong,
+  };
 
   /// The rule's line stands.
   Duration get stands => begins + (right ? light : StageTiming.draw);

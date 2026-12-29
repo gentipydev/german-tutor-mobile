@@ -133,10 +133,15 @@ bool hangsUnder(RuleShow? show) => switch (show?.sign) {
   _ => true,
 };
 
-/// When things happen on an exercise's page. Whatever the answer, at most 1.6 s
-/// after the learner's last tap the finished sentence stands there and its rule
-/// begins to show itself (`time_to_sentence_test.dart`).
+/// When things happen on an exercise's page. What means the same on two pages has one
+/// time, and it is here; what only one of them does has a name there (2026-12-29: all
+/// of them are listed in `docs/design/grammar-exercises/plan.md`).
 abstract final class ExerciseTiming {
+  /// Whatever the answer, at most this long after the learner's last tap the finished
+  /// sentence stands there and its rule begins to show itself
+  /// (`time_to_sentence_test.dart`).
+  static const most = Duration(milliseconds: 1600);
+
   /// Something on its way to its place: the app's one spring from rest
   /// (`AppMotion.settle`), nine tenths there after half of it.
   static const way = Duration(milliseconds: 610);
@@ -152,7 +157,8 @@ abstract final class ExerciseTiming {
   /// Something wrong stands this long before it becomes right: long enough to see
   /// that it is, and among its forms which one it was. (Until 2026-12-28 it was
   /// 900 ms, to read why; but that stays there, to be read in peace.) And where its
-  /// forms aren't shown, or the page carries it to its place in full sight.
+  /// forms aren't shown, or the page carries it to its place in full sight, from a
+  /// wrong place in the sentence or from another column's door.
   static const seesWhy = Duration(milliseconds: 520);
   static const seesWrong = Duration(milliseconds: 260);
 
@@ -180,9 +186,14 @@ abstract final class ExerciseTiming {
   /// Of several tiles that do so, each sets off this long after the one before it.
   static const showsNext = Duration(milliseconds: 70);
 
-  /// What isn't needed any more goes at once: the answers that weren't picked, and
-  /// what is left of a page that is done.
+  /// What isn't needed any more goes at once: the answers that weren't picked, all of
+  /// them where there is nothing left to answer, and what is left of a page that is
+  /// done.
   static const leaves = Duration(milliseconds: 150);
+
+  /// What came flying becomes a part of what it lies on: a row of its column, the
+  /// ending of its word.
+  static const joins = Duration(milliseconds: 240);
 
   /// On in a round, from the tap or the swipe until the next exercise stands: the
   /// finished paper folds into its dot, and right behind it the next one comes up.

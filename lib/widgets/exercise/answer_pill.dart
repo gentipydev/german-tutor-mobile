@@ -135,8 +135,6 @@ class AnswerPill extends StatefulWidget {
   /// How much shows of one that isn't in the running any more.
   static const dimmed = 0.42;
 
-  static const _change = Duration(milliseconds: 300);
-
   @override
   State<AnswerPill> createState() => _AnswerPillState();
 }
@@ -186,7 +184,7 @@ class _AnswerPillState extends State<AnswerPill> {
       article: widget.look == CardLook.struck ? null : widget.article,
     );
     final struck = widget.look == CardLook.struck;
-    final change = context.motion(AnswerPill._change);
+    final change = context.motion(AppMotion.standard);
     final hint = widget.english;
     final words = AnimatedDefaultTextStyle(
       duration: widget.move,

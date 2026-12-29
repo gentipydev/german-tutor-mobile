@@ -101,6 +101,8 @@ happens with the phone's setting on.
 | Moment | What moves | From → to | Takes | Haptic | Less motion | It teaches |
 |---|---|---|---|---|---|---|
 | An answer lands | the word | the foot → its gap | 610 ms | dock | at once | which gap it fills |
+| What landed becomes a part (F8) | a sorted word, a picked ending: the tile goes, the word stays | tile → a row of its column, the ending of its word | 240 ms | – | at once | it belongs there now |
+| The last answer is given (F8) | what is left to pick from | there → gone | 150 ms | – | at once | that was all of it |
 | It is judged | sheet and word take their look | paper → sage or amber, edge whole or broken | 300 ms | success, if right | at once | right, or not yet |
 | The verdict comes | its sign draws itself, the word is there first | nothing → check or loop | 420 ms | – | at once | how it went |
 | Something is said under the sentence | the sheet's lower edge | where it was → under the last line | 610 ms | – | at once | that this belongs to the sentence |
@@ -114,6 +116,8 @@ happens with the phone's setting on.
 | It is wrong (F6) | the page lifts it, carries it over the line, sets it down | the wrong place → its own | seen for 260, then 720 ms | – | at once, in its place | which way it has to go |
 | "Zeigen", said aloud | what was asked leaves, the sentence comes in, then its rule | – | 150, then 270, the rule from 280 ms on | – | at once | the sentence first, then why |
 | It is knocked loose (F6) | the plain word turns bold and goes down; its letters change if its form does | its place → the foot | 150 + 360 ms | – | at once | "esse" is "essen" where it is alone |
+| Another button at the foot (G1) | the one goes, the other comes in its place | – | 300 ms: the one is gone after 120, the other begins after 90 | – | at once | what can be done now |
+| The rule has been shown (F8) | "Üben" fills | outline → full | 300 ms | – | at once | now it is your turn |
 | Going on (F10) | the sheet with its verdict and rule, and a table under it, as one; right behind it the next page. A task that is asked again stays | page → its dot; where that page ends → its place | 600 ms, both | – | at once | that sentence is done, one more |
 | The round ends (F10) | the dots open into the sentences, each behind those before it; then the ring draws itself where they were | dots → list | from 100 ms after the last page began to go; 460 ms each, 70 ms apart | – | at once | these are the sentences of the round |
 | Into the exercises, and back (F10) | the words on the paper; the paper and the title stay and go to where the next page has them | the rule's page ↔ the exercise's | 420 ms, the old words gone after 150 | – | at once | the same rule, now you do it |
@@ -125,6 +129,55 @@ place, 1.53 s. Until the very last word is at rest it takes up to 1.9 s; by that
 a wrong answer took up to 2.8 s at `bf59261`, as it was shown for 900 ms with its reason
 first. Now the reason stays beside the finished sentence and can be read there, for as
 long as the learner likes.
+
+### Every time, and what it means (F8)
+
+At `bf59261` 83 times were written as numbers in the exercises and their parts, 57 of them
+outside the shared classes (`ExerciseTiming`, `StageTiming`, `PressTiming`). Most of them say
+where they stand what they mean, and are right there. The trouble was the same thing with two
+times. So: one name where the meaning is the same, and everything else keeps its own.
+
+**Merged:**
+
+| What it means | It was, in ms | It is |
+|---|---|---|
+| Something wrong is seen before it is put right | 260 for the endings, at the table's doors and on the thread, 300 at the deck's; four numbers | `ExerciseTiming.seesWrong`, 260 |
+| Answers nobody needs any more go | 300 in the changed sentence, the endings and Wortbau (150 there for a part in use), 150 elsewhere | `ExerciseTiming.leaves`, 150 |
+| What came flying becomes a part of what it lies on | 240, twice: a row of its column, the ending of its word | `ExerciseTiming.joins`, 240 |
+| Something is said on the sheet | 600 in the table and the deck, 420 elsewhere | `SaidWords`: `ExerciseTiming.words`, 420 |
+| A control changes its look | 400 for "Üben", 300 for an answer, by a number of its own | `AppMotion.standard`, 300 |
+| A picked sentence lies on the sheet, and its rule begins | 610 + 60; with less motion 110 | `takeIn + rule`, 640; `why`, 120 |
+| The longest anyone waits for the finished sentence | a bare 1600 in the changed sentence | `ExerciseTiming.most` |
+
+**Kept, because each means something of its own** (33 of the 51 that are left; the other 18
+belong to the rule's own page, whose scenes play by themselves while nobody waits):
+
+| Where | ms | What it is |
+|---|---|---|
+| A finger (`InHand.slip`, `ExerciseTiming.touch`) | 250, 350 | A second tap that is a slip: on the same page, and on one that is only coming |
+| Table | 900 | The noun gets its article, or the word its form, in its row: to be read |
+| | 240, 90 | The first word waits for half of the paper's way, the next until the middle is free |
+| Deck | 520 | The same turn, but on its way: as long as the card flies |
+| Endings | 620, 640 | One ending rolls away, the other in; the same endings light up together |
+| Satzbahn | 650, in a round 1150 | The old sentence is read before a word is knocked out of it |
+| | 150 | The new word has begun to drop: the other one leaves. (Not `leaves`: it is needed) |
+| | 120, 200 | The word is seen in sage before it becomes a word; its sign comes after that |
+| Wortbau | 420 | A wrong part sits there. Longer than `seesWrong`: the learner reads the word it makes, and tries again; nobody waits, it can be taken at once |
+| | 260 | It is on its way home before it dims |
+| | 330 | Two dots fall onto their letter |
+| | 100 or 150, 200, 40, 380 | The whole word: it begins to light, is lit, rests, flies into the sentence |
+| | 600 | With less motion it stands instead of flying |
+| | 260 | "Weiß nicht": one part after the other |
+| Warum? | 320, or 220 where a finger drew the thread; 60 without one | Until light runs along the thread, or the right line draws itself |
+| | 420, 480, 240 | The light's way; the letters it reaches dip; a word picked wrongly comes back |
+| Changed sentence | 60 at least | A pick is seen, however little time is left |
+| Article | 1100 | The noun's drawing, once more after the answer |
+| Page turn | 310 | The paper is in its dot |
+| Round's end | 100, 70, 460 | The first dot waits for the page; from one to the next; how long each opens |
+
+Between things that come one after another there are three steps, each for its own kind: 45
+(parts of one thing, `AppMotion.enterStep`), 60 (cards, `TopicTiming.cardStep`), 70 (tiles
+that show a gesture, and the end's sentences: two things that happen to be alike).
 
 ## 5. The slices, in order
 
@@ -140,7 +193,7 @@ other.
 | 4 | **F10a**: the page turn | `page_turn`, `exercise_page`, `exercise_metrics` | `round_test`, `round_swipe_test`, `round_turn_light.png` |
 | 5 | **F10b**: the round's end, and the way in | `round_end`, `grammar_card_view`, `showcase_foot`, new `same_paper`, `rule_scene_view` | `round_test`, `grammar_card_test`, `round_end_*.png`, `card_done_light.png` |
 | 6 | **G1**: letter keys of 48 pt | `task_views` | `task_views_test`, `write_*` pictures |
-| 7 | **F8**: the audit, and one name for what means the same | `exercise_metrics`, views | an audit table here; no picture changes |
+| 7 | **F8**: the audit, and one name for what means the same | `exercise_metrics`, views | the audit table above; no picture changes |
 | 8 | **F9**: frame timings | new `integration_test/exercise_frames_test.dart` with its driver | a run on the simulator (it proves the test, not the smoothness) |
 
 After each: analyzer, the five test folders, the lab with Marionette, two

@@ -217,8 +217,7 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
       );
       return;
     }
-    final at =
-        _motion(ExerciseTiming.way) + _motion(const Duration(milliseconds: 60));
+    final at = _motion(ExerciseTiming.takeIn + ExerciseTiming.rule);
     _rule(at);
     _goesOn(at);
   }
@@ -247,7 +246,7 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
     if (change == null || context.reduceMotion) {
       _becomes.value = 1;
       setState(() => _shown = 0);
-      return _rule(_motion(const Duration(milliseconds: 110)));
+      return _rule(_motion(ExerciseTiming.why));
     }
     _becomes.duration = change.duration;
     unawaited(_becomes.forward());

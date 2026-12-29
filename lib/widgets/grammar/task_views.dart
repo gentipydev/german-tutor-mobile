@@ -1534,7 +1534,7 @@ class TaskPaper extends StatelessWidget {
                   Transform.translate(offset: at, child: child),
               child: sentence,
             )
-          : ComesIn(shown: true, curve: _after, child: sentence);
+          : Appears(shown: true, curve: _after, child: sentence);
     }
     final flow = sheet.flow!, word = mine ?? task.answer;
     final signed = switch (task.show) {
@@ -1567,7 +1567,7 @@ class TaskPaper extends StatelessWidget {
         words: sheet.asked.words,
         gap: written ? sheet.wrote(word) : sheet.asked.gap,
       ),
-      pill: written ? pill : ComesIn(shown: true, curve: _after, child: pill),
+      pill: written ? pill : Appears(shown: true, curve: _after, child: pill),
       sign: signed == null || mine != null
           ? null
           : AnimatedBuilder(

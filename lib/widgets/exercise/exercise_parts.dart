@@ -501,10 +501,10 @@ class EmptyPlace extends StatelessWidget {
   }
 }
 
-/// Something said on the sheet: it comes in as soon as it is [shown], also where it
-/// is there from its first frame on.
-class ComesIn extends StatefulWidget {
-  const ComesIn({
+/// Something on the sheet that comes in as soon as it is [shown], also where it is
+/// there from its first frame on.
+class Appears extends StatefulWidget {
+  const Appears({
     super.key,
     required this.shown,
     this.duration = ExerciseTiming.words,
@@ -518,10 +518,10 @@ class ComesIn extends StatefulWidget {
   final Widget child;
 
   @override
-  State<ComesIn> createState() => _ComesInState();
+  State<Appears> createState() => _AppearsState();
 }
 
-class _ComesInState extends State<ComesIn> {
+class _AppearsState extends State<Appears> {
   /// It has had a frame without it.
   late bool _begun = !widget.shown;
 
@@ -540,6 +540,24 @@ class _ComesInState extends State<ComesIn> {
     duration: context.motion(widget.duration),
     curve: widget.curve,
     child: widget.child,
+  );
+}
+
+/// Words that say how it was or why. They have their room from the start, come in once
+/// they are [shown], and a screen reader reads them out then.
+class SaidWords extends StatelessWidget {
+  const SaidWords({super.key, required this.shown, required this.child});
+
+  final bool shown;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    excluding: !shown,
+    child: Appears(
+      shown: shown,
+      child: Semantics(liveRegion: shown, child: child),
+    ),
   );
 }
 
@@ -654,17 +672,11 @@ class PageReason extends StatelessWidget {
     final ink = context.colors.onSurface;
     final reason = ExerciseMetrics.reasonStyle(context.text)
         .copyWith(color: ink);
-    Widget part(bool shown, List<Widget> words) => ExcludeSemantics(
-      excluding: !shown,
-      child: ComesIn(
-        shown: shown,
-        child: Semantics(
-          liveRegion: shown,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: words,
-          ),
-        ),
+    Widget part(bool shown, List<Widget> words) => SaidWords(
+      shown: shown,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: words,
       ),
     );
     Widget column(List<Widget> parts) => Column(

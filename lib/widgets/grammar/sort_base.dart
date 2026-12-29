@@ -82,10 +82,7 @@ class SortWord {
   }) : body = TileBody(vsync),
        rise = AnimationController(vsync: vsync, duration: AppMotion.enter),
        lift = AnimationController(vsync: vsync, duration: AppMotion.quick),
-       fill = AnimationController(
-         vsync: vsync,
-         duration: const Duration(milliseconds: 240),
-       ),
+       fill = AnimationController(vsync: vsync, duration: ExerciseTiming.joins),
        turn = AnimationController(vsync: vsync, duration: turnTakes);
 
   final SortItem item;
@@ -566,9 +563,6 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
   Duration get turnTakes;
   bool get turnsOnItsWay => false;
 
-  /// How long a wrong word stops at the column's door.
-  Duration get atTheDoor;
-
   /// How much of the accent a column takes that draws a word.
   double get tint;
 
@@ -793,7 +787,7 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
       word.body.go(
         sheet.doorOf(column),
         speed: speed,
-        onDock: () => after(atTheDoor, () => _goesHome(word)),
+        onDock: () => after(ExerciseTiming.seesWrong, () => _goesHome(word)),
       );
     }
   }
@@ -1059,7 +1053,7 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
               const SizedBox(height: ExerciseMetrics.forms),
               SaidLast(
                 shown: told,
-                child: AnswerWords(
+                child: SaidWords(
                   shown: told,
                   child: RuleWords(
                     de: why.de,

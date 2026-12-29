@@ -1047,9 +1047,7 @@ class _WordPartsViewState extends State<WordPartsView>
             excluding: gone,
             child: AnimatedOpacity(
               opacity: gone ? 0 : 1,
-              duration: context.motion(
-                tile.used ? AppMotion.quick : TopicTiming.away,
-              ),
+              duration: context.motion(ExerciseTiming.leaves),
               child: RepaintBoundary(
                 child: MergeSemantics(
                   child: Semantics(

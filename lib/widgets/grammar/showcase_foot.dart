@@ -54,8 +54,8 @@ class ShowcaseFoot extends StatelessWidget {
   Widget _practise(BuildContext context, ColorScheme scheme) =>
       TweenAnimationBuilder(
         tween: Tween<double>(end: filled ? 1 : 0),
-        duration: context.motion(const Duration(milliseconds: 400)),
-        curve: Curves.easeOut,
+        duration: context.motion(AppMotion.standard),
+        curve: AppMotion.settle,
         builder: (context, full, child) => FilledButton(
           onPressed: () {
             HapticFeedback.lightImpact();

@@ -256,16 +256,13 @@ enum _Now { waits, flies, docked, turns, stands }
 class _Line {
   _Line(TickerProvider vsync)
     : open = AnimationController(vsync: vsync, duration: AppMotion.standard),
-      land = AnimationController(
-        vsync: vsync,
-        duration: const Duration(milliseconds: 240),
-      ),
-      mend = AnimationController(
-        vsync: vsync,
-        duration: const Duration(milliseconds: 620),
-      ),
+      land = AnimationController(vsync: vsync, duration: ExerciseTiming.joins),
+      mend = AnimationController(vsync: vsync, duration: _rolls),
       mark = AnimationController(vsync: vsync, duration: AppMotion.standard),
       width = AnimationController.unbounded(vsync: vsync, value: _Table.narrow);
+
+  /// One ending rolls away, the other in.
+  static const _rolls = Duration(milliseconds: 620);
 
   _Now now = _Now.waits;
 
@@ -621,17 +618,15 @@ class _EndingsStepViewState extends State<EndingsStepView>
       );
   }
 
-  /// A wrong one is taken in this long, then it turns into the right one.
-  static const _takenIn = Duration(milliseconds: 260);
-
-  /// What was picked is on the stem.
+  /// What was picked is on the stem. (A wrong one is seen there, then it turns into
+  /// the right one.)
   void _docks(_Line line) {
     if (line.now != _Now.flies) return;
     unawaited(line.land.forward());
     if (line.right) return _stands(line);
     setState(() => line.now = _Now.docked);
     _widens(_lines.indexOf(line));
-    after(_takenIn, () => _turns(line));
+    after(ExerciseTiming.seesWrong, () => _turns(line));
   }
 
   /// The right ending rolls in.
@@ -941,7 +936,7 @@ class _EndingsStepViewState extends State<EndingsStepView>
 
   Widget _pill(int i, _Table table) => AnimatedOpacity(
     opacity: _full ? 0 : 1,
-    duration: context.motion(TopicTiming.away),
+    duration: context.motion(ExerciseTiming.leaves),
     child: IgnorePointer(
       ignoring: _full,
       child: ExcludeSemantics(

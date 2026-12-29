@@ -101,24 +101,3 @@ class OneThenNext extends StatelessWidget {
     child: child,
   );
 }
-
-/// The few words that say why, coming in where nothing else is by then.
-class AnswerWords extends StatelessWidget {
-  const AnswerWords({super.key, required this.shown, required this.child});
-
-  final bool shown;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => IgnorePointer(
-    child: ExcludeSemantics(
-      excluding: !shown,
-      child: AnimatedOpacity(
-        opacity: shown ? 1 : 0,
-        duration: context.motion(const Duration(milliseconds: 600)),
-        curve: const Interval(0.3, 1, curve: Curves.easeOut),
-        child: Semantics(liveRegion: shown, child: child),
-      ),
-    ),
-  );
-}

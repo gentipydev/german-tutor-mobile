@@ -243,3 +243,23 @@ Each one in two or three lines: what, why, and what was rejected.
   `word_parts_view_test` has a new one for the part that is wrong.
 - **At the writing page's foot the one button is gone before the other can be read**, as at
   every other page's foot. Both faded at the same time, one over the other.
+
+## Slice 7: one time for one thing (F8)
+
+- **Merged only what means the same; the list is in `plan.md`.** Seven meanings had more than
+  one time or name; they have one now. 33 other times in the exercises keep theirs, with a
+  name where they stand. Rejected: a class with all of them (most are used once, and are
+  understood only beside the animation they belong to), and fewer, rounder numbers (520 at
+  the deck and 900 at the table are both "a word turns", but one of them flies meanwhile).
+- **A wrong word stops at the deck's door for 260 ms, not 300,** as it does everywhere else.
+- **Answers go in 150 ms where there is nothing left to pick, not 300.** They were still
+  there, half pale, while the sentence already moved, and drew the eye away from it.
+- **A wrong part in Wortbau keeps its 420 ms.** It looks like the same thing and isn't: there
+  the learner reads the word it makes and tries again, and doesn't wait for it (it can be
+  taken at once).
+- **`SaidWords`** is how something is said on the sheet, for the rule under a sentence and for
+  the table's and the deck's. The latter came in after a wait of their own, as if they were
+  something else, and only they took no touches, which nothing needed.
+- No picture changed. `deck_view_test` held the 0.3 s at the wrong column's door; it holds
+  0.26 s now, as narrowly as before. `time_to_sentence_test` keeps its own 1600: it holds the
+  brief's number, not the code's.
