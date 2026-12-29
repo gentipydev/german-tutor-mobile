@@ -6,6 +6,7 @@ import '../../grammar/loose_word.dart';
 import '../../grammar/scene.dart';
 import '../../theme/app_tokens.dart';
 import '../exercise/exercise_metrics.dart';
+import '../exercise/exercise_parts.dart' show EmptyPlace;
 import '../exercise/in_hand.dart';
 import 'stage/stage_change.dart';
 import 'stage/stage_layout.dart';
@@ -257,7 +258,7 @@ class RailPainter extends CustomPainter {
     if (seen <= 0) return;
     final paint = Paint()
       ..strokeWidth = Hairline.state
-      ..color = ink.colors.line.withValues(alpha: 0.4 * seen);
+      ..color = ink.colors.line.withValues(alpha: EmptyPlace.edge * seen);
     final measure = rail.measure, n = ask.others.length;
     for (final line in {for (final spot in rail.spots) spot.line}) {
       final starts =

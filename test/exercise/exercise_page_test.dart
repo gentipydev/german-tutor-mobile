@@ -20,6 +20,8 @@ import 'package:german_tutor_mobile/widgets/exercise/set_sentence.dart';
 import 'package:german_tutor_mobile/widgets/exercise/verdict.dart';
 import 'package:german_tutor_mobile/widgets/grammar/answer_parts.dart';
 import 'package:german_tutor_mobile/widgets/grammar/deciding_word_view.dart';
+import 'package:german_tutor_mobile/widgets/grammar/endings_view.dart'
+    show EndingsStepView;
 import 'package:german_tutor_mobile/widgets/grammar/rail_painter.dart';
 import 'package:german_tutor_mobile/widgets/grammar/stage/stage_layout.dart';
 import 'package:german_tutor_mobile/widgets/grammar/stage/stage_painter.dart';
@@ -755,12 +757,18 @@ void main() {
           }
         }
       }
-      // An empty place, and the line to write on.
-      final line = scheme.primary.withValues(alpha: EmptyPlace.edge);
-      expect(
-        contrast(Color.alphaBlend(line, paper), paper),
-        greaterThanOrEqualTo(3),
-      );
+      double over(Color color, Color under) =>
+          contrast(Color.alphaBlend(color, under), under);
+      // An empty place, over the paper and over itself; and the lines to write on, and
+      // that a word goes on, which are as strong.
+      final place = EmptyPlace.look(scheme.primary, 0);
+      for (final under in [paper, Color.alphaBlend(place.fill, paper)]) {
+        expect(over(place.line, under), greaterThanOrEqualTo(3));
+      }
+      // A table's rows before their turn.
+      final waits = EndingsStepView.waiting(scheme.onSurfaceVariant);
+      expect(over(waits.words, paper), greaterThanOrEqualTo(4.5));
+      expect(over(waits.line, paper), greaterThanOrEqualTo(3));
     });
   }
 

@@ -64,6 +64,14 @@ class EndingsStepView extends StatefulWidget {
         : ('Welche Endung passt?', 'Which ending fits?');
   }
 
+  /// How a row looks before its turn: grey, and its place has only a line. (Its
+  /// words hold 4.5:1 on the paper, the line 3:1: the table is there to be read then,
+  /// too.)
+  static ({Color words, Color line}) waiting(Color muted) => (
+    words: muted.withValues(alpha: muted.a * 0.8),
+    line: muted.withValues(alpha: muted.a * 0.65),
+  );
+
   @override
   State<EndingsStepView> createState() => _EndingsStepViewState();
 }
@@ -998,8 +1006,6 @@ class _RowsPainter extends CustomPainter {
   /// How an ending looks that was put there for the learner.
   final ExerciseLook mended;
 
-  /// Of the rows still to come, this much shows.
-  static const _later = 0.4;
 
   static double _settle(double t) =>
       AppMotion.settle.transform(t.clamp(0.0, 1.0));
@@ -1009,15 +1015,16 @@ class _RowsPainter extends CustomPainter {
     for (final (i, row) in table.step.rows.indexed) {
       final line = lines[i];
       final top = table.textTop(i), left = table.endingLeft(i);
-      final at = _later + (1 - _later) * _settle(line.open.value);
+      final open = _settle(line.open.value);
+      final waits = EndingsStepView.waiting(muted).words;
       _text(
         canvas,
         row.who,
         table.who,
         Offset(table.left, top + (table.measure.height - table.who.height) / 2),
-        muted.withValues(alpha: muted.a * at),
+        Color.lerp(waits, muted, open)!,
       );
-      final ink = colors.ink.withValues(alpha: colors.ink.a * at);
+      final ink = Color.lerp(waits, colors.ink, open)!;
       _text(
         canvas,
         row.before,
@@ -1034,20 +1041,35 @@ class _RowsPainter extends CustomPainter {
           left + width - 1.5,
           top + table.measure.height + 2,
         ),
-        at * (1 - _settle(line.land.value)),
-        i == this.row ? expects.value : 0,
+        open: open,
+        shown: 1 - _settle(line.land.value),
+        expects: i == this.row ? expects.value : 0,
       );
-      _ending(canvas, i, Offset(left, top), at);
+      _ending(canvas, i, Offset(left, top));
       _text(canvas, row.after, table.measure, Offset(left + width, top), ink);
     }
   }
 
-  /// The place of an ending: a soft pill with a thin line, [shown] of it.
-  void _place(Canvas canvas, Rect at, double shown, double expects) {
+  /// The place of an ending, [shown] of it: a thin line, and once its row is [open] a
+  /// soft pill in the colour of what can be filled.
+  void _place(
+    Canvas canvas,
+    Rect at, {
+    required double open,
+    required double shown,
+    required double expects,
+  }) {
     if (shown <= 0) return;
     final round = Radius.circular(math.min(9, (at.width + 3) / 2));
     final box = RRect.fromRectAndRadius(at, round);
-    final (:fill, :line) = EmptyPlace.look(colors.line, expects, shown: shown);
+    final now = EmptyPlace.look(colors.line, expects, shown: shown);
+    final waits = EndingsStepView.waiting(muted).line;
+    final fill = now.fill.withValues(alpha: now.fill.a * open);
+    final line = Color.lerp(
+      waits.withValues(alpha: waits.a * shown),
+      now.line,
+      open,
+    )!;
     canvas
       ..drawRRect(box, Paint()..color = fill)
       ..drawRRect(
@@ -1061,7 +1083,7 @@ class _RowsPainter extends CustomPainter {
 
   /// What stands on the stem of row [i], from [at] on: what was picked, once
   /// it isn't a tile any more; the right one, rolling in for a wrong one.
-  void _ending(Canvas canvas, int i, Offset at, double shown) {
+  void _ending(Canvas canvas, int i, Offset at) {
     final line = lines[i], row = table.step.rows[i], measure = table.measure;
     final lit = _settle(line.mark.value), m = line.mend.value;
     if (lit > 0) {
@@ -1087,13 +1109,8 @@ class _RowsPainter extends CustomPainter {
       line.right ? onSage : mended.ink,
       LaidText.step(lit),
     )!;
-    void letters(String text, Offset at, double part) => _text(
-      canvas,
-      text,
-      measure,
-      at,
-      ink.withValues(alpha: ink.a * shown * part),
-    );
+    void letters(String text, Offset at, double part) =>
+        _text(canvas, text, measure, at, ink.withValues(alpha: ink.a * part));
 
     // (The last hair of its way it is a part of the word already.)
     final docked = at + (line.tile?.body.off ?? Offset.zero);
