@@ -442,6 +442,50 @@ void main() {
       expect(log.answers, [Recall.notYet]);
       await close(tester);
     });
+
+    testWidgets('can be taken from right where it is wrong, or tapped there: '
+        'nobody waits until it is home', (tester) async {
+      Future<void> goesWrong() async {
+        await open(tester, _kauf);
+        await tap(tester, _kauf, 'ge');
+        await tester.tap(placeOf(PartPlace.front));
+        while (reason(tester).why == null) {
+          await tester.pump(const Duration(milliseconds: 10));
+        }
+        await frames(tester, 300);
+        expect(
+          tester.getCenter(tileOf(_kauf, 'ge')),
+          offsetMoreOrLessEquals(
+            slot(tester, PartPlace.front).center,
+            epsilon: 1.5,
+          ),
+        );
+      }
+
+      await goesWrong();
+      final from = tester.getCenter(tileOf(_kauf, 'ge'));
+      final finger = await tester.startGesture(from);
+      await move(tester, finger, const Offset(0, 60));
+      expect(pill(tester, _kauf, 'ge').held, isTrue);
+      // (It would have gone home by now.)
+      await frames(tester, 600);
+      expect(
+        tester.getCenter(tileOf(_kauf, 'ge')),
+        isAt(from + const Offset(0, 60)),
+      );
+      final to = slot(tester, PartPlace.between).center;
+      await move(tester, finger, to - from - const Offset(0, 60));
+      await letGo(tester, finger);
+      await frames(tester, 600);
+      expect(made(tester), 'eingekauf');
+      await close(tester);
+
+      await goesWrong();
+      await tester.tap(tileOf(_kauf, 'ge'));
+      await frames(tester, 700);
+      expect(made(tester), 'eingekauf');
+      await close(tester);
+    });
   });
 
   group('the finished word', () {

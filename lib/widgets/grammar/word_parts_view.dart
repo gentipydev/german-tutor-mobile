@@ -484,8 +484,12 @@ class _WordPartsViewState extends State<WordPartsView>
 
   // ---- In the hand -------------------------------------------------------------
 
+  /// [tile] can be taken and tapped: at home, on its way there, and right where it
+  /// is wrong, as long as there is somewhere else for it.
   bool _can(_Tile tile) =>
-      _answer == null && tile.at == null && _placesOf(tile).isNotEmpty;
+      _answer == null &&
+      (tile.at == null || tile.docked && tile.strays) &&
+      _placesOf(tile).isNotEmpty;
 
   void _take(_Tile tile) {
     InHand.felt();

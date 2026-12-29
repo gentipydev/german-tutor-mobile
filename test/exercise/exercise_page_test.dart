@@ -66,6 +66,11 @@ double lettersOf(WidgetTester tester) {
 
 final _header = find.byType(ProgressDots);
 
+/// The foot of the page to write on: the letters its keyboard hides, and the button.
+final _rowOverKeys = find
+    .ancestor(of: find.byType(UnsureButton), matching: find.byType(Row))
+    .first;
+
 /// Everything the learner can answer with now, without the foot.
 List<Rect> answersOf(WidgetTester tester) => [
   for (final e in find.byType(AnswerPill).evaluate())
@@ -137,7 +142,7 @@ void main() {
           final low = size.height - (kind.write ? Kind.keyboardOn(size) : 0);
           final foot = tester.getRect(
             find.byType(PageFoot).evaluate().isEmpty
-                ? find.byType(OverflowBar)
+                ? _rowOverKeys
                 : find.byType(PageFoot),
           );
           expect(foot.bottom, lessThanOrEqualTo(low + 0.5));
@@ -152,7 +157,7 @@ void main() {
             for (final tall in [false, true]) {
               keyboard(tester, Kind.keyboardOn(size, tall: tall));
               await frames(tester, 600);
-              final row = tester.getRect(find.byType(OverflowBar));
+              final row = tester.getRect(_rowOverKeys);
               expect(row.height, lessThan(60));
               final place = tester.getRect(find.byType(TextField));
               expect(place.bottom, lessThanOrEqualTo(row.top));
@@ -209,7 +214,9 @@ void main() {
             for (final (i, a) in answers.indexed) {
               expect(a.left, greaterThanOrEqualTo(0));
               expect(a.right, lessThanOrEqualTo(size.width));
-              expect(a.height, greaterThanOrEqualTo(43));
+              // (But for what a double can't hold.)
+              expect(a.height, greaterThan(ExerciseMetrics.touch - 0.1));
+              expect(a.width, greaterThan(ExerciseMetrics.touch - 0.1));
               for (final b in answers.skip(i + 1)) {
                 expect(a.deflate(0.5).overlaps(b.deflate(0.5)), isFalse);
               }

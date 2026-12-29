@@ -359,7 +359,7 @@ class PillRows {
   /// larger than [largest]): smaller only where they would be taller than
   /// [most] in all, or one wider than the zone; and two or three, where a
   /// little smaller they stand in one row. [least]: so wide each of them is,
-  /// also with a single letter on it.
+  /// also with a single letter on it: never narrower than a finger.
   factory PillRows.of(
     List<String> texts, {
     required TextTheme text,
@@ -368,7 +368,7 @@ class PillRows {
     required double most,
     List<String?>? english,
     double largest = double.infinity,
-    double least = 0,
+    double least = ExerciseMetrics.touch,
   }) {
     late PillRows rows;
     if (texts.length <= 3) {

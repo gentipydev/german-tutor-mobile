@@ -298,6 +298,37 @@ void main() {
       await frames(tester, 500);
     });
 
+    testWidgets('one button at a time: the one is gone before the other can be '
+        'read', (tester) async {
+      await write(tester, gap);
+      double seen(String button) => tester
+          .widget<FadeTransition>(
+            find
+                .ancestor(
+                  of: find.text(button),
+                  matching: find.byType(FadeTransition),
+                )
+                .first,
+          )
+          .opacity
+          .value;
+      for (final (text, button) in [
+        ('e', WriteTaskView.check),
+        ('', 'Weiß nicht'),
+      ]) {
+        await tester.enterText(find.byType(TextField), text);
+        await tester.pump();
+        for (var ms = 0; ms <= 300; ms += 20) {
+          final both = [seen('Weiß nicht'), seen(WriteTaskView.check)]..sort();
+          expect(both.first, lessThan(0.2), reason: '$button after $ms ms');
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        expect(seen(button), 1);
+      }
+      await tester.pumpWidget(const SizedBox());
+      await frames(tester, 500);
+    });
+
     testWidgets('the keyboard\'s own key checks too', (tester) async {
       final (answers, _) = await write(tester, gap);
       await tester.enterText(find.byType(TextField), 'einen');

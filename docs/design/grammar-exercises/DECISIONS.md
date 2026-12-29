@@ -227,3 +227,19 @@ Each one in two or three lines: what, why, and what was rejected.
   way in (paper and title in every frame, the double tap, back halfway, less motion).
   `task_views_test` held that nothing is said at the last stage; it says how it is asked
   again.
+
+## Slice 6: finger-wide (G1)
+
+- **ä ö ü ß take 48 × 48 pt each, also at 320 pt with large text**, and stay in one row
+  with the button, on the paper's left edge where there is room for that. They were 40 wide.
+  Rejected: a second row for them (over a keyboard there is no room for two), and a narrower
+  gap between the visible keys (then they read as one bar).
+- **No answer is narrower than 48 pt** (`PillRows`): with large text on a small phone the
+  endings "e" and "t" were 45 and 39 wide.
+- **In Wortbau a part can be taken, or tapped, right where it is wrong.** It sits there for
+  0.42 s and then goes home; until now a finger had to wait for that (R5: no tap is lost).
+- Tests: `exercise_page_test` asks for 48 pt in both directions for every answer of the 17
+  kinds, on both phones and at both sizes; it used to ask for 43 in height.
+  `word_parts_view_test` has a new one for the part that is wrong.
+- **At the writing page's foot the one button is gone before the other can be read**, as at
+  every other page's foot. Both faded at the same time, one over the other.

@@ -56,10 +56,17 @@ reasons are in `DECISIONS.md`.
   tried there; in exact films also 320×568 with large text, there and back. 12 new tests;
   four pictures changed as meant, two new ones.
 
+- **Slice 6, finger-wide**: ä ö ü ß take 48 × 48 pt on every phone, no answer is narrower than
+  that, and in Wortbau a part can be taken right where it is wrong. Tried on the simulator.
+  Seven folders: 5,811 passed, five pictures changed as meant. Seen there: on the writing page
+  "Weiß nicht" and "Prüfen" lay over each other while one took the other's place; the one is
+  gone now before the other can be read. Two new tests; each fails without its change.
+
 ## Next
 
-1. Slice 6: the letter keys. Slice 7, F8: the durations. Slice 8, F9: frame times.
-2. Phase 4: the final checks, the independent reviews, `REPORT.md`.
+1. Slice 7, F8: the durations.
+2. Slice 8, F9: frame times.
+3. Phase 4: the final checks, the independent reviews, `REPORT.md`.
 
 ## Open
 

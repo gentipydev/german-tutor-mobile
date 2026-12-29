@@ -645,20 +645,18 @@ class _WriteTaskViewState extends State<WriteTaskView>
   };
 
   /// Right over the keyboard: its missing letters, and one button: the way out
-  /// while nothing is written, "Prüfen" from the first letter on.
+  /// while nothing is written, "Prüfen" from the first letter on. All of it in one
+  /// row, whatever the phone: over a keyboard there is no room for two.
   Widget _foot() {
-    // (A small phone has no room for two rows over its keyboard.)
     final small = MediaQuery.sizeOf(context).width < 360;
     final side = small ? Space.sm : Space.md;
     final row = ValueListenableBuilder(
       valueListenable: _text,
       builder: (context, value, _) {
         final typed = value.text.trim();
-        return OverflowBar(
-          alignment: MainAxisAlignment.spaceBetween,
-          overflowAlignment: OverflowBarAlignment.center,
+        return Row(
           children: [
-            _LetterKeys(onLetter: _put),
+            Expanded(child: _LetterKeys(onLetter: _put)),
             // (One place, as wide as the wider one.)
             Stack(
               alignment: Alignment.center,
@@ -683,10 +681,22 @@ class _WriteTaskViewState extends State<WriteTaskView>
       },
     );
     return Padding(
-      padding: EdgeInsets.fromLTRB(side, 0, side, side),
-      child: small
-          ? MediaQuery.withClampedTextScaling(maxScaleFactor: 1.2, child: row)
-          : row,
+      padding: EdgeInsets.only(right: side, bottom: side),
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: small ? 1.2 : 2,
+        child: small
+            ? FilledButtonTheme(
+                data: FilledButtonThemeData(
+                  style: FilledButtonTheme.of(context).style?.copyWith(
+                    padding: const WidgetStatePropertyAll(
+                      EdgeInsets.symmetric(horizontal: Space.md),
+                    ),
+                  ),
+                ),
+                child: row,
+              )
+            : row,
+      ),
     );
   }
 
@@ -1607,13 +1617,18 @@ class _Right extends StatelessWidget {
   }
 }
 
-/// ä ö ü ß, for a keyboard that hides them.
+/// ä ö ü ß, for a keyboard that hides them. Each takes a touch on
+/// [ExerciseMetrics.touch] in both directions, and shows as a somewhat smaller key.
+/// The first one stands on the paper's edge as far as there is room for that.
 class _LetterKeys extends StatelessWidget {
   const _LetterKeys({required this.onLetter});
 
   final ValueChanged<String> onLetter;
 
   static const letters = ['ä', 'ö', 'ü', 'ß'];
+
+  /// So much of a key's place shows nothing, on each side.
+  static const _around = 4.0;
 
   @override
   Widget build(BuildContext context) {
@@ -1622,49 +1637,63 @@ class _LetterKeys extends StatelessWidget {
       scheme: context.colors,
       tutor: context.tutorColors,
     );
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final letter in letters)
-          Semantics(
-            button: true,
-            attributedLabel: german(letter),
-            onTap: () => onLetter(letter),
-            excludeSemantics: true,
-            child: Pressable(
-              onTap: () => onLetter(letter),
-              child: Container(
-                width: 40,
-                height: ExerciseMetrics.touch,
-                alignment: Alignment.center,
-                child: Container(
-                  width: 34,
-                  height: 36,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: look.fill,
-                    borderRadius: BorderRadius.circular(11),
-                    border: Border.all(color: look.edge, width: Hairline.state),
-                  ),
-                  child: Text(
-                    letter,
-                    textScaler: MediaQuery.textScalerOf(context)
-                        .clamp(maxScaleFactor: 1.4),
-                    style: context.text.bodyLarge?.copyWith(
-                      color: look.ink,
-                      height: 1.1,
-                    ),
+    Widget key(String letter, double width) => Semantics(
+      button: true,
+      attributedLabel: german(letter),
+      onTap: () => onLetter(letter),
+      excludeSemantics: true,
+      child: Pressable(
+        onTap: () => onLetter(letter),
+        child: SizedBox(
+          width: width,
+          height: ExerciseMetrics.touch,
+          child: Padding(
+            padding: const EdgeInsets.all(_around),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: look.fill,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: look.edge, width: Hairline.state),
+              ),
+              child: Center(
+                child: Text(
+                  letter,
+                  textScaler: MediaQuery.textScalerOf(context)
+                      .clamp(maxScaleFactor: 1.4),
+                  style: context.text.bodyLarge?.copyWith(
+                    color: look.ink,
+                    height: 1.1,
                   ),
                 ),
               ),
             ),
           ),
-      ],
+        ),
+      ),
+    );
+    return LayoutBuilder(
+      builder: (context, room) {
+        final width = math.min(
+          ExerciseMetrics.touch,
+          room.maxWidth / letters.length,
+        );
+        final spare = room.maxWidth - width * letters.length;
+        return Padding(
+          padding: EdgeInsets.only(
+            left: math.min(spare / 2, ExerciseMetrics.side - _around),
+          ),
+          child: Row(
+            children: [for (final letter in letters) key(letter, width)],
+          ),
+        );
+      },
     );
   }
 }
 
-/// A button that isn't of use yet: pale, or ([gone]) not there.
+/// A button that isn't of use yet: pale, or ([gone]) not there. (Where one goes and
+/// another comes in its place, the one is gone before the other can be read, as at
+/// every page's foot.)
 class _Quiet extends StatelessWidget {
   const _Quiet({required this.quiet, required this.child, this.gone = false});
 
@@ -1679,6 +1708,9 @@ class _Quiet extends StatelessWidget {
         ? 0
         : 0.45,
     duration: context.motion(AppMotion.standard),
+    curve: quiet && gone
+        ? const Interval(0, 0.4, curve: Curves.easeOut)
+        : const Interval(0.3, 1, curve: Curves.easeOut),
     child: IgnorePointer(
       ignoring: quiet,
       child: ExcludeSemantics(excluding: quiet, child: child),
