@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
@@ -392,17 +393,14 @@ class ExercisePage extends StatefulWidget {
   static Future<void> bring(
     BuildContext context,
     ScrollController scroll,
-    double to,
-  ) async {
+    double to, {
+    Curve curve = AppMotion.settle,
+  }) async {
     if (!scroll.hasClients) return;
     final at = math.min(to, scroll.position.maxScrollExtent);
     if ((scroll.offset - at).abs() < 0.5) return;
     if (context.reduceMotion) return scroll.jumpTo(at);
-    await scroll.animateTo(
-      at,
-      duration: ExerciseTiming.way,
-      curve: AppMotion.settle,
-    );
+    await scroll.animateTo(at, duration: ExerciseTiming.way, curve: curve);
   }
 
   @override
@@ -433,14 +431,11 @@ class _ExercisePageState extends State<ExercisePage>
     if (_anew || context.reduceMotion || from == to) {
       _said.value = height;
     } else {
+      // (More may be said while it is on its way.)
+      const time = ExerciseTiming.way;
+      final on = SettleCurve.going(_said.velocity, way: to - from, time: time);
       _said.value = from;
-      unawaited(
-        _said.animateTo(
-          to,
-          duration: ExerciseTiming.way,
-          curve: AppMotion.settle,
-        ),
-      );
+      unawaited(_said.animateTo(to, duration: time, curve: on));
     }
   }
 
@@ -535,7 +530,7 @@ class _ExercisePageState extends State<ExercisePage>
     // (Asked again on its way there, it doesn't begin anew.)
     if (to == _aim && scroll.position.isScrollingNotifier.value) return;
     _aim = to;
-    ExercisePage.bring(context, scroll, to).whenComplete(() {
+    _brings(scroll, to).whenComplete(() {
       // (Not when it only goes on to somewhere else.)
       if (mounted && _from != null && (_aim ?? to) == to) {
         setState(() => _from = null);
@@ -592,8 +587,35 @@ class _ExercisePageState extends State<ExercisePage>
         continue;
       }
       if (its) _aim = to;
-      ExercisePage.bring(context, scroll, to);
+      its ? _brings(scroll, to) : ExercisePage.bring(context, scroll, to);
     }
+  }
+
+  /// Goes along with the paper wherever the page brings it: a scroll view doesn't tell
+  /// how fast it goes.
+  late final _pace = AnimationController.unbounded(vsync: this);
+
+  /// The paper goes on to there in its window. (On its way to somewhere else it goes on
+  /// as fast as it goes. Until 2026-12-29 it stood still for a moment, and set off
+  /// again.)
+  Future<void> _brings(ScrollController scroll, double to) async {
+    const time = ExerciseTiming.way;
+    if (_pace.isAnimating) {
+      // (At the beginning of a frame one way goes over into the other. In between two
+      // of them it would stand still for one.)
+      final frame = Completer<void>();
+      SchedulerBinding.instance.scheduleFrameCallback((_) => frame.complete());
+      await frame.future;
+      if (!mounted || !scroll.hasClients || _aim != to) return;
+    }
+    final at = scroll.offset;
+    final goal = math.min(to, scroll.position.maxScrollExtent);
+    final on = SettleCurve.going(_pace.velocity, way: goal - at, time: time);
+    _pace.value = at;
+    if (!context.reduceMotion) {
+      unawaited(_pace.animateTo(goal, duration: time, curve: on));
+    }
+    await ExercisePage.bring(context, scroll, to, curve: on);
   }
 
   /// What has to be scrolled for [what] to be in sight, and how far at least: the
@@ -625,6 +647,7 @@ class _ExercisePageState extends State<ExercisePage>
       // (The learner looks round for themselves.)
       case ScrollStartNotification(dragDetails: _?):
         _shows?.cancel();
+        _pace.stop();
         _aim = _last = null;
       default:
     }
@@ -637,6 +660,7 @@ class _ExercisePageState extends State<ExercisePage>
     _whole.dispose();
     _said.dispose();
     _opens.dispose();
+    _pace.dispose();
     super.dispose();
   }
 

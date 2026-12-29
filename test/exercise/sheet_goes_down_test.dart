@@ -88,6 +88,59 @@ void main() {
       }
     }
   });
+
+  // (Until 2026-12-29 the rule came while the sheet was on its way for the verdict, and
+  // its edge nearly stood still, and set off again.)
+  group('more is said while it is on its way, and it goes on', () {
+    for (final (name, size, scale) in const [
+      ('gap', Size(320, 568), 1.6),
+      ('article', Size(320, 568), 1.6),
+      ('endings', Size(320, 568), 1.6),
+      ('why', Size(320, 568), 1.6),
+      ('rail', Size(320, 568), 1.6),
+      ('place_word', Size(320, 568), 1.6),
+      // (There it is the paper that goes on in its window.)
+      ('say', Size(390, 844), 1.6),
+    ]) {
+      testWidgets(name, (tester) async {
+        final kind = kinds.firstWhere((kind) => kind.name == name);
+        for (final how in [LabAnswer.wrong, LabAnswer.unsure]) {
+          await openKind(tester, kind, size: size, scale: scale);
+          final stage = tester.element(find.byType(RoundFrame));
+          final done = LabHand(() => stage).answer(how);
+          ExercisePage page() => tester.widget(find.byType(ExercisePage));
+          while (!page().answered) {
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+          final edge = <double>[], paper = <double>[];
+          for (var t = 0; t < 4000; t += 16) {
+            edge.add(_edge(tester));
+            paper.add(page().scroll!.offset);
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+          await done;
+          await tester.pumpWidget(const SizedBox());
+          await frames(tester, 300);
+          expect(_stops(edge), isEmpty, reason: 'its edge, ${how.name}');
+          // (A finger's own scrolling ends as the answer lands.)
+          final its = paper.skip(3).toList();
+          expect(_stops(its), isEmpty, reason: 'the paper, ${how.name}');
+          expect(edge.last - edge.first + paper.last, greaterThan(20));
+        }
+      });
+    }
+  });
+}
+
+/// Where it slows down and speeds up again on its way, [at] being where it was in each
+/// frame.
+List<String> _stops(List<double> at) {
+  final went = [for (var i = 1; i < at.length; i++) (at[i] - at[i - 1]).abs()];
+  return [
+    for (var i = 1; i < went.length - 1; i++)
+      if (went[i] < went[i - 1] - 0.8 && went[i + 1] > went[i] + 0.4)
+        '${went[i - 1]}, ${went[i]}, ${went[i + 1]} after ${i * 16} ms',
+  ];
 }
 
 /// Where the sheet ends, on the paper as it isn't scrolled.
