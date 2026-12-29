@@ -365,6 +365,46 @@ void main() {
       expect(first.row, isNotNull);
       expect(_deck(tester).last, second);
     });
+
+    testWidgets('as it comes in no word shines through the card over it; it is '
+        'there as soon as that card is', (tester) async {
+      await show(
+        tester,
+        page(
+          SingleStepView(
+            step: _step,
+            help: true,
+            seed: 3,
+            rule: null,
+            cues: StepRecorder().cues,
+            onAnswer: (_) {},
+          ),
+        ),
+      );
+      // The cards, the first one last, and whether each has its word.
+      List<bool> worded() => [
+        for (final e in sortWords.evaluate())
+          ((paints..paragraph()) as Matcher).matches(e.renderObject, {}),
+      ];
+      bool all(SortWord card) => card.rise.value == 1;
+      var alone = 0, before = 0;
+      for (var ms = 0; ms < 700; ms += 16) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final [third, second, first] = _deck(tester);
+        final words = worded();
+        if (words.last && !words[1]) alone++;
+        if (!words.last && first.rise.value == 0) before++;
+        if (words[1]) expect(first.rise.value, greaterThan(0.5));
+        if (words[0]) expect(second.rise.value, greaterThan(0.5));
+        if (all(first) && all(second) && all(third)) {
+          expect(words, [true, true, true]);
+        }
+      }
+      // (It wasn't there at once: the first card's word came by itself.)
+      expect(alone, greaterThan(5));
+      expect(before, greaterThan(3));
+      expect(worded(), [true, true, true]);
+    });
   });
 
   group('in the hand', () {

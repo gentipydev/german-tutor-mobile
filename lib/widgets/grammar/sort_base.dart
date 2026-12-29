@@ -930,6 +930,7 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
                 child: CustomPaint(
                   painter: SortWordPainter(
                     word: word,
+                    cover: _coverOf(word),
                     sheet: sheet,
                     scroll: scroll,
                     colors: colors,
@@ -961,6 +962,13 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
         if (word.body.moving) word,
       ?held,
     ];
+  }
+
+  /// The card that lies over [word] in the deck; null: it is the first one, or
+  /// sorted.
+  SortWord? _coverOf(SortWord word) {
+    final i = words.indexOf(word);
+    return i > now ? words[i - 1] : null;
   }
 
   Widget _grip() {
@@ -1163,6 +1171,7 @@ typedef SortLook = ({Color? fill, Color edge, bool broken, Color ink});
 class SortWordPainter extends CustomPainter {
   SortWordPainter({
     required this.word,
+    required this.cover,
     required this.sheet,
     required this.scroll,
     required this.colors,
@@ -1173,10 +1182,13 @@ class SortWordPainter extends CustomPainter {
     required this.shown,
   }) : sorted = word.row != null,
        turning = word.turning,
-       super(repaint: Listenable.merge([word.moves, scroll]));
+       super(repaint: Listenable.merge([word.moves, cover?.rise, scroll]));
 
   final SortWord word;
   final SortSheet sheet;
+
+  /// The card that lies over this one ([_shinesThrough]).
+  final SortWord? cover;
 
   /// How far the paper is scrolled, on a page that is too long for its room.
   final ScrollController scroll;
@@ -1196,10 +1208,18 @@ class SortWordPainter extends CustomPainter {
   static double _settle(double t) =>
       AppMotion.settle.transform(t.clamp(0.0, 1.0)).clamp(0.0, 1.0);
 
+  /// How much of [word] is there as it comes in.
+  static double _seen(SortWord word) => LaidText.step(_settle(word.rise.value));
+
+  /// A deck is dealt from below: until the card over this one is all there, one
+  /// would read the two words through each other. So this one has none yet
+  /// (2026-12-29).
+  bool get _shinesThrough => cover != null && _seen(cover!) < 1;
+
   @override
   void paint(Canvas canvas, Size size) {
     if (!shown || word.rise.value <= 0) return;
-    final came = _settle(word.rise.value), seen = LaidText.step(came);
+    final came = _settle(word.rise.value), seen = _seen(word);
     final lit = _settle(word.fill.value), up = word.lift.value;
     // How far the tile has turned into its row.
     final p = sorted ? SortSheet.wayOf(word) : 0.0;
@@ -1247,8 +1267,10 @@ class SortWordPainter extends CustomPainter {
       edge: sheet.edgeOf(word),
     );
     if (lit > 0) _paintRow(canvas, tile, radius, lit);
-    _paintMeaning(canvas, p, seen);
-    _paintLetters(canvas, tile, p, lit, seen);
+    if (!_shinesThrough) {
+      _paintMeaning(canvas, p, seen);
+      _paintLetters(canvas, tile, p, lit, seen);
+    }
     canvas.restore();
   }
 
@@ -1337,6 +1359,7 @@ class SortWordPainter extends CustomPainter {
       old.turning != turning ||
       old.held != held ||
       old.shown != shown ||
+      !identical(old.cover, cover) ||
       !identical(old.sheet, sheet) ||
       old.colors != colors ||
       old.muted != muted ||
