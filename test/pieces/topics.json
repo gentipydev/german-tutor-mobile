@@ -1,5 +1,5 @@
 {
- "version": "45d2ea1a1f10de76",
+ "version": "083c32cbfe0cc742",
  "topics": [
   {
    "id": "hallo",
@@ -7667,6 +7667,1992 @@
      "opening": {
       "m": "Wir spielen: Du rufst im Friseursalon an, ich bin der Friseur.",
       "f": "Wir spielen: Du rufst im Friseursalon an, ich bin die Friseurin."
+     }
+    }
+   }
+  },
+  {
+   "id": "kleidung",
+   "rev": 1,
+   "level": "A2",
+   "format": "training",
+   "title_de": "Kleidung kaufen",
+   "title_en": "Buying clothes",
+   "blurb_de": "Etwas anprobieren und umtauschen",
+   "blurb_en": "Trying things on and exchanging them",
+   "drawing": "kleidung",
+   "minutes": 5,
+   "step_count": 15,
+   "questions": 18,
+   "steps": [
+    {
+     "kind": "words",
+     "words": [
+      {
+       "id": "pullover",
+       "de": "Pullover",
+       "article": "der",
+       "pos": "noun",
+       "plural": "Pullover",
+       "en": "jumper, sweater",
+       "drawing": "jumper",
+       "example": null
+      },
+      {
+       "id": "hemd",
+       "de": "Hemd",
+       "article": "das",
+       "pos": "noun",
+       "plural": "Hemden",
+       "en": "shirt",
+       "drawing": "shirt",
+       "example": null
+      },
+      {
+       "id": "hose",
+       "de": "Hose",
+       "article": "die",
+       "pos": "noun",
+       "plural": "Hosen",
+       "en": "trousers",
+       "drawing": "trousers",
+       "example": null
+      },
+      {
+       "id": "kassenbon",
+       "de": "Kassenbon",
+       "article": "der",
+       "pos": "noun",
+       "plural": "Kassenbons",
+       "en": "receipt",
+       "drawing": "receipt",
+       "example": null
+      },
+      {
+       "id": "umkleidekabine",
+       "de": "Umkleidekabine",
+       "article": "die",
+       "pos": "noun",
+       "plural": "Umkleidekabinen",
+       "en": "changing room",
+       "drawing": "changing_room",
+       "example": null
+      },
+      {
+       "id": "groesse",
+       "de": "Größe",
+       "article": "die",
+       "pos": "noun",
+       "plural": "Größen",
+       "en": "size",
+       "drawing": "size",
+       "example": null
+      },
+      {
+       "id": "anprobieren",
+       "de": "anprobieren",
+       "article": null,
+       "pos": "verb",
+       "plural": null,
+       "en": "to try on",
+       "drawing": "try_on",
+       "example": {
+        "de": "Kann ich es gleich anprobieren?",
+        "en": "Can I try it on now?"
+       }
+      },
+      {
+       "id": "umtauschen",
+       "de": "umtauschen",
+       "article": null,
+       "pos": "verb",
+       "plural": null,
+       "en": "to exchange",
+       "drawing": "exchange",
+       "example": {
+        "de": "Ich möchte diesen Pullover umtauschen.",
+        "en": "I'd like to exchange this jumper."
+       }
+      },
+      {
+       "id": "eng",
+       "de": "eng",
+       "article": null,
+       "pos": "adjective",
+       "plural": null,
+       "en": "tight",
+       "drawing": "tight",
+       "example": {
+        "de": "Ich möchte diesen Pullover umtauschen. Er ist mir leider zu eng.",
+        "en": "I'd like to exchange this jumper. Unfortunately it's too tight for me."
+       }
+      }
+     ],
+     "id": "kleidung.words.1",
+     "type": "words",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "listen",
+     "id": "kleidung.listen.1",
+     "type": "listen",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "dialogue",
+     "partner": {
+      "de": "Verkäuferin",
+      "en": "Shop assistant"
+     },
+     "lines": [
+      {
+       "id": "l1",
+       "who": "partner",
+       "de": "Guten Tag! Kann ich Ihnen helfen?",
+       "en": "Hello! Can I help you?",
+       "choices": null
+      },
+      {
+       "id": "l2",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Ja, bitte. Ich möchte diesen Pullover umtauschen. Er ist mir leider zu eng.",
+         "en": "Yes, please. I'd like to exchange this jumper. Unfortunately it's too tight for me."
+        },
+        {
+         "de": "Ja, bitte. Ich möchte diesen Zug nehmen. Er fährt direkt nach Köln.",
+         "en": "Yes, please. I'd like to take this train. It goes direct to Cologne."
+        },
+        {
+         "de": "Ja, bitte. Ich suche eine Wohnung. Mein Zimmer ist leider zu klein.",
+         "en": "Yes, please. I'm looking for a flat. Unfortunately my room is too small."
+        }
+       ]
+      },
+      {
+       "id": "l3",
+       "who": "partner",
+       "de": "Kein Problem, haben Sie den Kassenbon noch?",
+       "en": "No problem, do you still have the receipt?",
+       "choices": null
+      },
+      {
+       "id": "l4",
+       "who": "learner",
+       "de": "Ja, hier ist er. Haben Sie den Pullover auch in Größe L?",
+       "en": "Yes, here it is. Do you have the jumper in size L as well?",
+       "choices": null
+      },
+      {
+       "id": "l5",
+       "who": "partner",
+       "de": "Leider nicht mehr. Aber wie gefällt Ihnen dieses blaue Hemd?",
+       "en": "Not any more, I'm afraid. But how do you like this blue shirt?",
+       "choices": null
+      },
+      {
+       "id": "l6",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Das ist wirklich schön. Kann ich es gleich anprobieren?",
+         "en": "It's really nice. Can I try it on now?"
+        },
+        {
+         "de": "Das ist wirklich schön. Hat es auch einen Balkon?",
+         "en": "It's really nice. Does it have a balcony too?"
+        },
+        {
+         "de": "Das ist wirklich schön. Kann es schon laufen?",
+         "en": "It's really lovely. Can it walk yet?"
+        }
+       ]
+      },
+      {
+       "id": "l7",
+       "who": "partner",
+       "de": "Natürlich, die Umkleidekabine ist dort hinten neben der Kasse.",
+       "en": "Of course, the changing room is back there next to the till.",
+       "choices": null
+      },
+      {
+       "id": "l8",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "So, das Hemd passt mir gut. Welche Hose passt dazu?",
+         "en": "Right, the shirt fits me well. Which trousers go with it?"
+        },
+        {
+         "de": "So, das Hemd passt mir gut. Welches Gemüse ist heute frisch?",
+         "en": "Right, the shirt fits me well. Which vegetables are fresh today?"
+        },
+        {
+         "de": "So, das Hemd passt mir gut. Welcher Film läuft heute Abend?",
+         "en": "Right, the shirt fits me well. Which film is on tonight?"
+        }
+       ]
+      },
+      {
+       "id": "l9",
+       "who": "partner",
+       "de": "Probieren Sie doch mal diese graue Hose an, sie ist heute günstiger.",
+       "en": "Why don't you try on these grey trousers? They're cheaper today.",
+       "choices": null
+      },
+      {
+       "id": "l10",
+       "who": "learner",
+       "de": "Die Farbe gefällt mir, aber die Hose ist mir zu lang.",
+       "en": "I like the colour, but the trousers are too long for me.",
+       "choices": null
+      },
+      {
+       "id": "l11",
+       "who": "partner",
+       "de": "Wir können die Hose bis Freitag kürzer machen, das kostet nichts.",
+       "en": "We can shorten the trousers by Friday. It won't cost you anything.",
+       "choices": null
+      },
+      {
+       "id": "l12",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Nein, danke, ich nehme nur das Hemd. Es passt ja zu jeder Hose!",
+         "en": "No, thank you, I'll just take the shirt. It goes with any trousers!"
+        },
+        {
+         "de": "Nein, danke, ich nehme nur die Suppe. Fisch esse ich nicht.",
+         "en": "No, thank you, I'll just have the soup. I don't eat fish."
+        },
+        {
+         "de": "Nein, danke, ich nehme keine Tablette. Mir geht es schon besser.",
+         "en": "No, thank you, I won't take a tablet. I'm feeling better already."
+        }
+       ]
+      }
+     ],
+     "id": "kleidung.dialogue.1",
+     "type": "dialogue",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Wie gefällt dir ___ Pullover?",
+     "options": [
+      "dieser",
+      "diesen",
+      "dieses"
+     ],
+     "en": "How do you like this jumper?",
+     "note": null,
+     "skill": null,
+     "id": "kleidung.gap.1",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "article",
+     "noun": "Größe",
+     "article": "die",
+     "en": "the size",
+     "id": "kleidung.article.1",
+     "type": "article",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "build",
+     "sentence": "Er tauscht die Hose um, ___ ___ ___ ___.",
+     "tiles": [
+      "weil",
+      "sie",
+      "zu eng",
+      "ist"
+     ],
+     "en": "He's exchanging the trousers because they're too tight.",
+     "note": null,
+     "skill": null,
+     "id": "kleidung.build.1",
+     "type": "build",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "hear_pick",
+     "line": "l9",
+     "options": [
+      "Probieren Sie doch mal diese graue Hose an, sie ist heute günstiger.",
+      "Probieren Sie doch mal diese blaue Hose an, sie ist heute günstiger.",
+      "Probieren Sie doch mal diese graue Hose an, sie ist morgen günstiger."
+     ],
+     "en": "Why don't you try on these grey trousers? They're cheaper today.",
+     "id": "kleidung.hear_pick.1",
+     "type": "hear_pick",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "match",
+     "pairs": [
+      {
+       "de": "der Pullover",
+       "en": "jumper",
+       "drawing": null
+      },
+      {
+       "de": "die Größe",
+       "en": "size",
+       "drawing": null
+      },
+      {
+       "de": "der Kassenbon",
+       "en": "receipt",
+       "drawing": null
+      },
+      {
+       "de": "die Umkleidekabine",
+       "en": "changing room",
+       "drawing": null
+      }
+     ],
+     "pictures": false,
+     "id": "kleidung.match.1",
+     "type": "match",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "___ Größe haben Sie, M oder L?",
+     "options": [
+      "Welche",
+      "Welcher",
+      "Was"
+     ],
+     "en": "What size are you, M or L?",
+     "note": null,
+     "skill": null,
+     "id": "kleidung.gap.2",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "article",
+     "noun": "Hemd",
+     "article": "das",
+     "en": "the shirt",
+     "id": "kleidung.article.2",
+     "type": "article",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "hear_build",
+     "line": "l6",
+     "sentence": "Das ist wirklich schön. ___ ___ ___ ___ ___?",
+     "tiles": [
+      "Kann",
+      "ich",
+      "es",
+      "gleich",
+      "anprobieren"
+     ],
+     "en": "It's really nice. Can I try it on now?",
+     "id": "kleidung.hear_build.1",
+     "type": "hear_build",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "build",
+     "sentence": "Im Geschäft ___ ___ ___ ___.",
+     "tiles": [
+      "probiert",
+      "sie",
+      "jedes Kleid",
+      "an"
+     ],
+     "en": "In the shop she tries on every dress.",
+     "note": null,
+     "skill": null,
+     "id": "kleidung.build.2",
+     "type": "build",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Die Schuhe passen ___ leider nicht.",
+     "options": [
+      "mir",
+      "mich",
+      "ich"
+     ],
+     "en": "Unfortunately the shoes don't fit me.",
+     "note": null,
+     "skill": null,
+     "id": "kleidung.gap.3",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "hear_pick",
+     "line": "l11",
+     "options": [
+      "Wir können die Hose bis Freitag kürzer machen, das kostet nichts.",
+      "Wir können die Hose bis Freitag länger machen, das kostet nichts.",
+      "Wir können die Hose bis Montag kürzer machen, das kostet nichts."
+     ],
+     "en": "We can shorten the trousers by Friday. It won't cost you anything.",
+     "id": "kleidung.hear_pick.2",
+     "type": "hear_pick",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "grammar",
+     "pattern": "article.dieser",
+     "id": "kleidung.grammar.1",
+     "type": "grammar",
+     "v": 1,
+     "rev": 1
+    }
+   ],
+   "course": {
+    "unit": 5,
+    "mission": {
+     "role": {
+      "m": "Verkäufer",
+      "f": "Verkäuferin",
+      "en": "shop assistant"
+     },
+     "situation": {
+      "de": "Du möchtest einen Pullover umtauschen und suchst etwas Neues.",
+      "en": "You want to exchange a jumper and are looking for something new."
+     },
+     "phrases": [
+      {
+       "de": "Ich möchte diesen Pullover umtauschen.",
+       "en": "I'd like to exchange this jumper."
+      },
+      {
+       "de": "Kann ich das in Größe … anprobieren?",
+       "en": "Can I try this on in size …?"
+      },
+      {
+       "de": "Welche Hose passt dazu?",
+       "en": "Which trousers go with it?"
+      }
+     ],
+     "opening": {
+      "m": "Wir spielen: Du bist in einem Modegeschäft, ich bin der Verkäufer.",
+      "f": "Wir spielen: Du bist in einem Modegeschäft, ich bin die Verkäuferin."
+     }
+    }
+   }
+  },
+  {
+   "id": "reparatur",
+   "rev": 1,
+   "level": "A2",
+   "format": "training",
+   "title_de": "Etwas ist kaputt",
+   "title_en": "Something is broken",
+   "blurb_de": "Mit dem Hausmeister telefonieren",
+   "blurb_en": "Phoning the caretaker",
+   "drawing": "reparatur",
+   "minutes": 5,
+   "step_count": 15,
+   "questions": 18,
+   "steps": [
+    {
+     "kind": "words",
+     "words": [
+      {
+       "id": "heizung",
+       "de": "Heizung",
+       "article": "die",
+       "pos": "noun",
+       "plural": "Heizungen",
+       "en": "heating, radiator",
+       "drawing": "radiator",
+       "example": null
+      },
+      {
+       "id": "dusche",
+       "de": "Dusche",
+       "article": "die",
+       "pos": "noun",
+       "plural": "Duschen",
+       "en": "shower",
+       "drawing": "shower",
+       "example": null
+      },
+      {
+       "id": "eimer",
+       "de": "Eimer",
+       "article": "der",
+       "pos": "noun",
+       "plural": "Eimer",
+       "en": "bucket",
+       "drawing": "bucket",
+       "example": null
+      },
+      {
+       "id": "werkzeug",
+       "de": "Werkzeug",
+       "article": "das",
+       "pos": "noun",
+       "plural": "Werkzeuge",
+       "en": "tool, tools",
+       "drawing": "tools",
+       "example": null
+      },
+      {
+       "id": "hausmeister",
+       "de": "Hausmeister",
+       "article": "der",
+       "pos": "noun",
+       "plural": "Hausmeister",
+       "en": "caretaker",
+       "drawing": "caretaker",
+       "example": null
+      },
+      {
+       "id": "stock",
+       "de": "Stock",
+       "article": "der",
+       "pos": "noun",
+       "plural": null,
+       "en": "floor, storey",
+       "drawing": "floor",
+       "example": null
+      },
+      {
+       "id": "tropfen",
+       "de": "tropfen",
+       "article": null,
+       "pos": "verb",
+       "plural": null,
+       "en": "to drip",
+       "drawing": "drip",
+       "example": {
+        "de": "Der Eimer steht schon da, aber es tropft sehr laut.",
+        "en": "The bucket is already there, but the dripping is very loud."
+       }
+      },
+      {
+       "id": "reparieren",
+       "de": "reparieren",
+       "article": null,
+       "pos": "verb",
+       "plural": null,
+       "en": "to repair",
+       "drawing": "repair",
+       "example": {
+        "de": "Dann bringe ich mehr Werkzeug mit und repariere beides.",
+        "en": "Then I'll bring more tools and repair both."
+       }
+      },
+      {
+       "id": "kaputt",
+       "de": "kaputt",
+       "article": null,
+       "pos": "adjective",
+       "plural": null,
+       "en": "broken",
+       "drawing": "broken",
+       "example": {
+        "de": "Bei mir ist die Heizung kaputt.",
+        "en": "My radiator is broken."
+       }
+      }
+     ],
+     "id": "reparatur.words.1",
+     "type": "words",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "listen",
+     "id": "reparatur.listen.1",
+     "type": "listen",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "dialogue",
+     "partner": {
+      "de": "Hausmeister",
+      "en": "Caretaker"
+     },
+     "lines": [
+      {
+       "id": "l1",
+       "who": "partner",
+       "de": "Guten Tag, hier ist Kranz vom Hausmeisterdienst. Sie haben uns angerufen?",
+       "en": "Hello, this is Kranz from the caretaker service. You called us?",
+       "choices": null
+      },
+      {
+       "id": "l2",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Ja, ich wohne im dritten Stock. Bei mir ist die Heizung kaputt.",
+         "en": "Yes, I live on the third floor. My radiator is broken."
+        },
+        {
+         "de": "Ja, ich fahre nach Hamburg. Mein Zug ist heute pünktlich.",
+         "en": "Yes, I'm going to Hamburg. My train is on time today."
+        },
+        {
+         "de": "Ja, ich nehme den Fisch. Der ist hier immer sehr gut.",
+         "en": "Yes, I'll have the fish. It's always very good here."
+        }
+       ]
+      },
+      {
+       "id": "l3",
+       "who": "partner",
+       "de": "Oh, das tut mir leid. Was genau ist denn das Problem?",
+       "en": "Oh, I'm sorry about that. What exactly is the problem?",
+       "choices": null
+      },
+      {
+       "id": "l4",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Ich habe sie ausgemacht. Trotzdem tropft sie die ganze Nacht.",
+         "en": "I've turned it off. It still drips all night."
+        },
+        {
+         "de": "Ich habe sie eingeladen. Trotzdem bleibt sie zu Hause.",
+         "en": "I've invited her. She's staying at home anyway."
+        },
+        {
+         "de": "Ich habe sie selbst gekocht. Trotzdem schmeckt sie mir nicht.",
+         "en": "I cooked it myself. I still don't like it."
+        }
+       ]
+      },
+      {
+       "id": "l5",
+       "who": "partner",
+       "de": "Stellen Sie bitte einen Eimer unter die Heizung.",
+       "en": "Please put a bucket under the radiator.",
+       "choices": null
+      },
+      {
+       "id": "l6",
+       "who": "learner",
+       "de": "Der Eimer steht schon da, aber es tropft sehr laut. Deshalb kann ich nicht schlafen.",
+       "en": "The bucket is already there, but the dripping is very loud. That's why I can't sleep.",
+       "choices": null
+      },
+      {
+       "id": "l7",
+       "who": "partner",
+       "de": "Das kann ich gut verstehen. Ist sonst noch etwas kaputt?",
+       "en": "I can quite understand that. Is anything else broken?",
+       "choices": null
+      },
+      {
+       "id": "l8",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Ja, die Dusche bleibt kalt, deshalb dusche ich im Moment sehr schnell.",
+         "en": "Yes, the shower stays cold, so I'm having very quick showers at the moment."
+        },
+        {
+         "de": "Ja, der Kaffee ist kalt, deshalb trinke ich lieber einen Tee.",
+         "en": "Yes, the coffee is cold, so I'd rather have a tea."
+        },
+        {
+         "de": "Ja, der Film ist sehr lang, deshalb komme ich erst spät nach Hause.",
+         "en": "Yes, the film is very long, so I won't be home until late."
+        }
+       ]
+      },
+      {
+       "id": "l9",
+       "who": "partner",
+       "de": "Dann bringe ich mehr Werkzeug mit und repariere beides. Passt es Ihnen morgen um acht?",
+       "en": "Then I'll bring more tools and repair both. Does tomorrow at eight suit you?",
+       "choices": null
+      },
+      {
+       "id": "l10",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Um acht bin ich bei der Arbeit, aber meine Nachbarin hat einen Schlüssel.",
+         "en": "I'll be at work at eight, but my neighbour has a key."
+        },
+        {
+         "de": "Acht Euro sind nicht viel, aber ich habe kein Geld dabei.",
+         "en": "Eight euros isn't much, but I don't have any money on me."
+        },
+        {
+         "de": "Acht Tabletten sind zu viel, ich nehme nur zwei am Tag.",
+         "en": "Eight tablets is too many. I only take two a day."
+        }
+       ]
+      },
+      {
+       "id": "l11",
+       "who": "partner",
+       "de": "Sehr gut. Dann ist morgen Abend alles wieder in Ordnung.",
+       "en": "Very good. Then everything will be back to normal by tomorrow evening.",
+       "choices": null
+      },
+      {
+       "id": "l12",
+       "who": "learner",
+       "de": "Vielen Dank! Dann kann ich endlich wieder warm duschen.",
+       "en": "Thank you very much! Then I can finally have a hot shower again.",
+       "choices": null
+      }
+     ],
+     "id": "reparatur.dialogue.1",
+     "type": "dialogue",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Die Dusche ist kaputt, ___ bade ich heute.",
+     "options": [
+      "deshalb",
+      "weil",
+      "denn"
+     ],
+     "en": "The shower is broken, so I'm having a bath today.",
+     "note": null,
+     "skill": null,
+     "id": "reparatur.gap.1",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "article",
+     "noun": "Heizung",
+     "article": "die",
+     "en": "the heating",
+     "id": "reparatur.article.1",
+     "type": "article",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "build",
+     "sentence": "Die Heizung ist an. Trotzdem ___ ___ ___ ___.",
+     "tiles": [
+      "wird",
+      "es",
+      "nicht",
+      "warm"
+     ],
+     "en": "The heating is on, but it still isn't getting warm.",
+     "note": null,
+     "skill": null,
+     "id": "reparatur.build.1",
+     "type": "build",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "hear_pick",
+     "line": "l5",
+     "options": [
+      "Stellen Sie bitte einen Eimer unter die Heizung.",
+      "Stellen Sie bitte einen Eimer neben die Heizung.",
+      "Stellen Sie bitte einen Eimer auf die Heizung."
+     ],
+     "en": "Please put a bucket under the radiator.",
+     "id": "reparatur.hear_pick.1",
+     "type": "hear_pick",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "match",
+     "pairs": [
+      {
+       "de": "der Eimer",
+       "en": "bucket",
+       "drawing": null
+      },
+      {
+       "de": "das Werkzeug",
+       "en": "tool",
+       "drawing": null
+      },
+      {
+       "de": "der Hausmeister",
+       "en": "caretaker",
+       "drawing": null
+      },
+      {
+       "de": "reparieren",
+       "en": "to repair",
+       "drawing": null
+      }
+     ],
+     "pictures": false,
+     "id": "reparatur.match.1",
+     "type": "match",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Der Eimer steht unter ___ Heizung.",
+     "options": [
+      "der",
+      "die",
+      "dem"
+     ],
+     "en": "The bucket is under the radiator.",
+     "note": null,
+     "skill": null,
+     "id": "reparatur.gap.2",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "article",
+     "noun": "Werkzeug",
+     "article": "das",
+     "en": "the tool",
+     "id": "reparatur.article.2",
+     "type": "article",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "hear_build",
+     "line": "l12",
+     "sentence": "Vielen Dank! ___ ___ ___ ___ ___.",
+     "tiles": [
+      "Dann",
+      "kann",
+      "ich",
+      "endlich wieder",
+      "warm duschen"
+     ],
+     "en": "Thank you very much! Then I can finally have a hot shower again.",
+     "id": "reparatur.hear_build.1",
+     "type": "hear_build",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "build",
+     "sentence": "Gestern ___ ___ ___ ___.",
+     "tiles": [
+      "habe",
+      "ich",
+      "den Hausmeister",
+      "angerufen"
+     ],
+     "en": "Yesterday I called the caretaker.",
+     "note": null,
+     "skill": null,
+     "id": "reparatur.build.2",
+     "type": "build",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Das Werkzeug ist alt, ___ funktioniert es noch gut.",
+     "options": [
+      "trotzdem",
+      "deshalb",
+      "weil"
+     ],
+     "en": "The tools are old, but they still work well.",
+     "note": null,
+     "skill": null,
+     "id": "reparatur.gap.3",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "hear_pick",
+     "line": "l11",
+     "options": [
+      "Sehr gut. Dann ist morgen Abend alles wieder in Ordnung.",
+      "Sehr gut. Dann ist morgen früh alles wieder in Ordnung.",
+      "Sehr gut. Dann ist heute Abend alles wieder in Ordnung."
+     ],
+     "en": "Very good. Then everything will be back to normal by tomorrow evening.",
+     "id": "reparatur.hear_pick.2",
+     "type": "hear_pick",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "grammar",
+     "pattern": "connector.adverb",
+     "id": "reparatur.grammar.1",
+     "type": "grammar",
+     "v": 1,
+     "rev": 1
+    }
+   ],
+   "course": {
+    "unit": 6,
+    "mission": {
+     "role": {
+      "m": "Hausmeister",
+      "f": "Hausmeisterin",
+      "en": "caretaker"
+     },
+     "situation": {
+      "de": "Du bittest am Telefon um Hilfe, weil in deiner Wohnung etwas kaputt ist.",
+      "en": "You're asking for help on the phone because something in your flat is broken."
+     },
+     "phrases": [
+      {
+       "de": "Bei mir ist … kaputt.",
+       "en": "My … is broken."
+      },
+      {
+       "de": "Deshalb kann ich nicht …",
+       "en": "That's why I can't …"
+      },
+      {
+       "de": "Passt es Ihnen morgen?",
+       "en": "Does tomorrow suit you?"
+      }
+     ],
+     "opening": {
+      "m": "Wir spielen: In deiner Wohnung ist etwas kaputt, ich bin der Hausmeister.",
+      "f": "Wir spielen: In deiner Wohnung ist etwas kaputt, ich bin die Hausmeisterin."
+     }
+    }
+   }
+  },
+  {
+   "id": "urlaub",
+   "rev": 1,
+   "level": "A2",
+   "format": "training",
+   "title_de": "Wie war dein Urlaub?",
+   "title_en": "How was your holiday?",
+   "blurb_de": "Von einer Reise erzählen",
+   "blurb_en": "Talking about a trip",
+   "drawing": "urlaub",
+   "minutes": 5,
+   "step_count": 15,
+   "questions": 18,
+   "steps": [
+    {
+     "kind": "words",
+     "words": [
+      {
+       "id": "urlaub",
+       "de": "Urlaub",
+       "article": "der",
+       "pos": "noun",
+       "plural": "Urlaube",
+       "en": "holiday, vacation",
+       "drawing": "holiday",
+       "example": null
+      },
+      {
+       "id": "meer",
+       "de": "Meer",
+       "article": "das",
+       "pos": "noun",
+       "plural": "Meere",
+       "en": "sea",
+       "drawing": "sea",
+       "example": null
+      },
+      {
+       "id": "strand",
+       "de": "Strand",
+       "article": "der",
+       "pos": "noun",
+       "plural": "Strände",
+       "en": "beach",
+       "drawing": "beach",
+       "example": null
+      },
+      {
+       "id": "zelt",
+       "de": "Zelt",
+       "article": "das",
+       "pos": "noun",
+       "plural": "Zelte",
+       "en": "tent",
+       "drawing": "tent",
+       "example": null
+      },
+      {
+       "id": "campingplatz",
+       "de": "Campingplatz",
+       "article": "der",
+       "pos": "noun",
+       "plural": "Campingplätze",
+       "en": "campsite",
+       "drawing": "campsite",
+       "example": null
+      },
+      {
+       "id": "sonnenbrille",
+       "de": "Sonnenbrille",
+       "article": "die",
+       "pos": "noun",
+       "plural": "Sonnenbrillen",
+       "en": "sunglasses",
+       "drawing": "sunglasses",
+       "example": null
+      },
+      {
+       "id": "fliegen",
+       "de": "fliegen",
+       "article": null,
+       "pos": "verb",
+       "plural": null,
+       "en": "to fly",
+       "drawing": "fly",
+       "example": {
+        "de": "Ich bin nach Spanien geflogen, aber mein Koffer ist in Köln geblieben.",
+        "en": "I flew to Spain, but my suitcase stayed in Cologne."
+       }
+      },
+      {
+       "id": "regnen",
+       "de": "regnen",
+       "article": null,
+       "pos": "verb",
+       "plural": null,
+       "en": "to rain",
+       "drawing": "rain",
+       "example": {
+        "de": "Es war schön am Meer, aber es hat drei Tage lang geregnet.",
+        "en": "It was lovely by the sea, but it rained for three days."
+       }
+      },
+      {
+       "id": "schwimmen",
+       "de": "schwimmen",
+       "article": null,
+       "pos": "verb",
+       "plural": null,
+       "en": "to swim",
+       "drawing": "swim",
+       "example": {
+        "de": "Ja, am letzten Tag sind wir sogar im Meer geschwommen.",
+        "en": "Yes, on the last day we even swam in the sea."
+       }
+      }
+     ],
+     "id": "urlaub.words.1",
+     "type": "words",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "listen",
+     "id": "urlaub.listen.1",
+     "type": "listen",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "dialogue",
+     "partner": {
+      "de": "Svenja",
+      "en": "Svenja, your colleague"
+     },
+     "lines": [
+      {
+       "id": "l1",
+       "who": "partner",
+       "de": "Schön, dass du wieder da bist! Wie war dein Urlaub?",
+       "en": "It's good to have you back! How was your holiday?",
+       "choices": null
+      },
+      {
+       "id": "l2",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Es war schön am Meer, aber es hat drei Tage lang geregnet.",
+         "en": "It was lovely by the sea, but it rained for three days."
+        },
+        {
+         "de": "Es war voll beim Arzt, aber jetzt habe ich ein Rezept.",
+         "en": "It was busy at the doctor's, but now I have a prescription."
+        },
+        {
+         "de": "Es war teuer beim Friseur, aber meine Haare sind jetzt schön kurz.",
+         "en": "It was expensive at the hairdresser's, but my hair is nice and short now."
+        }
+       ]
+      },
+      {
+       "id": "l3",
+       "who": "partner",
+       "de": "Oh nein! Was habt ihr denn die ganze Zeit im Hotel gemacht?",
+       "en": "Oh no! What did you do at the hotel all that time?",
+       "choices": null
+      },
+      {
+       "id": "l4",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Welches Hotel? Wir haben im Zelt gesessen und Karten gespielt.",
+         "en": "What hotel? We sat in the tent and played cards."
+        },
+        {
+         "de": "Welches Restaurant? Wir haben zu Hause in der Küche gegessen.",
+         "en": "What restaurant? We ate at home in the kitchen."
+        },
+        {
+         "de": "Welcher Arzt? Wir haben in der Apotheke Tabletten gekauft.",
+         "en": "What doctor? We bought tablets at the pharmacy."
+        }
+       ]
+      },
+      {
+       "id": "l5",
+       "who": "partner",
+       "de": "Ein Zelt auf dem Campingplatz, wie früher! Ist das Wetter dann besser geworden?",
+       "en": "A tent on a campsite, like in the old days! Did the weather get better after that?",
+       "choices": null
+      },
+      {
+       "id": "l6",
+       "who": "learner",
+       "de": "Ja, am letzten Tag sind wir sogar im Meer geschwommen. Und wie war dein Urlaub?",
+       "en": "Yes, on the last day we even swam in the sea. And how was your holiday?",
+       "choices": null
+      },
+      {
+       "id": "l7",
+       "who": "partner",
+       "de": "Ich bin nach Spanien geflogen, aber mein Koffer ist in Köln geblieben.",
+       "en": "I flew to Spain, but my suitcase stayed in Cologne.",
+       "choices": null
+      },
+      {
+       "id": "l8",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Das ist ja schlimm! Was hast du denn ohne Koffer gemacht?",
+         "en": "That's awful! What did you do without your suitcase?"
+        },
+        {
+         "de": "Das ist ja groß! Wie viele Zimmer hat denn dein Haus?",
+         "en": "That's big! How many rooms does your house have?"
+        },
+        {
+         "de": "Das ist ja lecker! Hast du das alles selbst gekocht?",
+         "en": "That's delicious! Did you cook all that yourself?"
+        }
+       ]
+      },
+      {
+       "id": "l9",
+       "who": "partner",
+       "de": "Ich habe am Strand ein buntes T-Shirt gekauft und es jeden Tag getragen.",
+       "en": "I bought a colourful T-shirt on the beach and wore it every day.",
+       "choices": null
+      },
+      {
+       "id": "l10",
+       "who": "learner",
+       "de": "Zum Glück braucht man am Meer nicht viel. Hattest du wenigstens deine Sonnenbrille dabei?",
+       "en": "Luckily you don't need much at the seaside. Did you at least have your sunglasses with you?",
+       "choices": null
+      },
+      {
+       "id": "l11",
+       "who": "partner",
+       "de": "Ja, die war in meiner Tasche. Und wohin fährst du nächstes Jahr?",
+       "en": "Yes, they were in my bag. And where are you going next year?",
+       "choices": null
+      },
+      {
+       "id": "l12",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Wieder auf den Campingplatz. Aber vorher kaufe ich ein großes Zelt!",
+         "en": "To the campsite again. But I'll buy a big tent first!"
+        },
+        {
+         "de": "Wieder in den Supermarkt. Aber vorher schreibe ich einen Zettel!",
+         "en": "To the supermarket again. But I'll write a list first!"
+        },
+        {
+         "de": "Wieder ins Kino. Aber vorher kaufe ich die Karten!",
+         "en": "To the cinema again. But I'll buy the tickets first!"
+        }
+       ]
+      }
+     ],
+     "id": "urlaub.dialogue.1",
+     "type": "dialogue",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Letztes Jahr ___ wir in Italien.",
+     "options": [
+      "waren",
+      "war",
+      "hatten"
+     ],
+     "en": "Last year we were in Italy.",
+     "note": null,
+     "skill": null,
+     "id": "urlaub.gap.1",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "article",
+     "noun": "Strand",
+     "article": "der",
+     "en": "the beach",
+     "id": "urlaub.article.1",
+     "type": "article",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "build",
+     "sentence": "Am Strand ___ ___ ___ ___.",
+     "tiles": [
+      "habe",
+      "ich",
+      "ein Buch",
+      "gelesen"
+     ],
+     "en": "On the beach I read a book.",
+     "note": null,
+     "skill": null,
+     "id": "urlaub.build.1",
+     "type": "build",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "hear_pick",
+     "line": "l7",
+     "options": [
+      "Ich bin nach Spanien geflogen, aber mein Koffer ist in Köln geblieben.",
+      "Ich bin nach Spanien geflogen, aber mein Koffer ist in Bonn geblieben.",
+      "Ich bin nach Italien geflogen, aber mein Koffer ist in Köln geblieben."
+     ],
+     "en": "I flew to Spain, but my suitcase stayed in Cologne.",
+     "id": "urlaub.hear_pick.1",
+     "type": "hear_pick",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "match",
+     "pairs": [
+      {
+       "de": "das Meer",
+       "en": "sea",
+       "drawing": null
+      },
+      {
+       "de": "das Zelt",
+       "en": "tent",
+       "drawing": null
+      },
+      {
+       "de": "der Campingplatz",
+       "en": "campsite",
+       "drawing": null
+      },
+      {
+       "de": "schwimmen",
+       "en": "to swim",
+       "drawing": null
+      }
+     ],
+     "pictures": false,
+     "id": "urlaub.match.1",
+     "type": "match",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Im Sommer ___ wir zum ersten Mal geflogen.",
+     "options": [
+      "sind",
+      "haben",
+      "seid"
+     ],
+     "en": "In the summer we flew for the first time.",
+     "note": null,
+     "skill": null,
+     "id": "urlaub.gap.2",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "article",
+     "noun": "Meer",
+     "article": "das",
+     "en": "the sea",
+     "id": "urlaub.article.2",
+     "type": "article",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "hear_build",
+     "line": "l8",
+     "sentence": "Das ist ja schlimm! ___ ___ ___ ___ gemacht?",
+     "tiles": [
+      "Was",
+      "hast",
+      "du denn",
+      "ohne Koffer"
+     ],
+     "en": "That's awful! What did you do without your suitcase?",
+     "id": "urlaub.hear_build.1",
+     "type": "hear_build",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "build",
+     "sentence": "Wir bleiben im Zelt, ___ ___ ___ ___.",
+     "tiles": [
+      "weil",
+      "es",
+      "stark",
+      "regnet"
+     ],
+     "en": "We're staying in the tent because it's raining hard.",
+     "note": null,
+     "skill": null,
+     "id": "urlaub.build.2",
+     "type": "build",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Draußen ist es sehr hell. Wo ist meine ___?",
+     "options": [
+      "Sonnenbrille",
+      "Fahrkarte",
+      "Heizung"
+     ],
+     "en": "It's very bright outside. Where are my sunglasses?",
+     "note": null,
+     "skill": null,
+     "id": "urlaub.gap.3",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "hear_pick",
+     "line": "l9",
+     "options": [
+      "Ich habe am Strand ein buntes T-Shirt gekauft und es jeden Tag getragen.",
+      "Ich habe am Strand ein buntes T-Shirt gekauft und es zwei Tage getragen.",
+      "Ich habe am Strand ein buntes Kleid gekauft und es jeden Tag getragen."
+     ],
+     "en": "I bought a colourful T-shirt on the beach and wore it every day.",
+     "id": "urlaub.hear_pick.2",
+     "type": "hear_pick",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "grammar",
+     "pattern": "tense.choice",
+     "id": "urlaub.grammar.1",
+     "type": "grammar",
+     "v": 1,
+     "rev": 1
+    }
+   ],
+   "course": {
+    "unit": 7,
+    "mission": {
+     "role": {
+      "m": "Kollege",
+      "f": "Kollegin",
+      "en": "colleague"
+     },
+     "situation": {
+      "de": "Du kommst aus dem Urlaub zurück und erzählst im Büro davon.",
+      "en": "You're back from holiday and are telling people about it at the office."
+     },
+     "phrases": [
+      {
+       "de": "Ich war in …",
+       "en": "I was in …"
+      },
+      {
+       "de": "Ich habe … gesehen.",
+       "en": "I saw …"
+      },
+      {
+       "de": "Und wie war dein Urlaub?",
+       "en": "And how was your holiday?"
+      }
+     ],
+     "opening": {
+      "m": "Wir spielen: Du kommst aus dem Urlaub zurück, ich bin dein Kollege.",
+      "f": "Wir spielen: Du kommst aus dem Urlaub zurück, ich bin deine Kollegin."
+     }
+    }
+   }
+  },
+  {
+   "id": "einladung",
+   "rev": 1,
+   "level": "A2",
+   "format": "training",
+   "title_de": "Eine Einladung",
+   "title_en": "An invitation",
+   "blurb_de": "Eine Geburtstagsfeier planen",
+   "blurb_en": "Planning a birthday party",
+   "drawing": "einladung",
+   "minutes": 5,
+   "step_count": 15,
+   "questions": 18,
+   "steps": [
+    {
+     "kind": "words",
+     "words": [
+      {
+       "id": "einladung",
+       "de": "Einladung",
+       "article": "die",
+       "pos": "noun",
+       "plural": "Einladungen",
+       "en": "invitation",
+       "drawing": "invitation",
+       "example": null
+      },
+      {
+       "id": "ueberraschung",
+       "de": "Überraschung",
+       "article": "die",
+       "pos": "noun",
+       "plural": "Überraschungen",
+       "en": "surprise",
+       "drawing": "surprise",
+       "example": null
+      },
+      {
+       "id": "gast",
+       "de": "Gast",
+       "article": "der",
+       "pos": "noun",
+       "plural": "Gäste",
+       "en": "guest",
+       "drawing": "guest",
+       "example": null
+      },
+      {
+       "id": "garten",
+       "de": "Garten",
+       "article": "der",
+       "pos": "noun",
+       "plural": "Gärten",
+       "en": "garden",
+       "drawing": "garden",
+       "example": null
+      },
+      {
+       "id": "torte",
+       "de": "Torte",
+       "article": "die",
+       "pos": "noun",
+       "plural": "Torten",
+       "en": "cake, gateau",
+       "drawing": "gateau",
+       "example": null
+      },
+      {
+       "id": "kerze",
+       "de": "Kerze",
+       "article": "die",
+       "pos": "noun",
+       "plural": "Kerzen",
+       "en": "candle",
+       "drawing": "candle",
+       "example": null
+      },
+      {
+       "id": "feiern",
+       "de": "feiern",
+       "article": null,
+       "pos": "verb",
+       "plural": null,
+       "en": "to celebrate",
+       "drawing": "celebrate",
+       "example": {
+        "de": "Wir feiern am Samstag bei mir im Garten, aber er weiß nichts davon.",
+        "en": "We're celebrating in my garden on Saturday, but he doesn't know anything about it."
+       }
+      },
+      {
+       "id": "mitbringen",
+       "de": "mitbringen",
+       "article": null,
+       "pos": "verb",
+       "plural": null,
+       "en": "to bring along",
+       "drawing": "bring_along",
+       "example": {
+        "de": "Die Gäste bringen Salate mit, und ich kümmere mich um das Fleisch.",
+        "en": "The guests are bringing salads, and I'll take care of the meat."
+       }
+      },
+      {
+       "id": "sich_freuen_auf",
+       "de": "sich freuen auf",
+       "article": null,
+       "pos": "phrase",
+       "plural": null,
+       "en": "to look forward to",
+       "drawing": "look_forward",
+       "example": {
+        "de": "Ich freue mich schon auf sein Gesicht!",
+        "en": "I'm already looking forward to seeing his face!"
+       }
+      }
+     ],
+     "id": "einladung.words.1",
+     "type": "words",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "listen",
+     "id": "einladung.listen.1",
+     "type": "listen",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "dialogue",
+     "partner": {
+      "de": "Selma",
+      "en": "Selma, a friend"
+     },
+     "lines": [
+      {
+       "id": "l1",
+       "who": "partner",
+       "de": "Weißt du eigentlich, dass Paul nächsten Samstag dreißig wird?",
+       "en": "Did you know that Paul is turning thirty next Saturday?",
+       "choices": null
+      },
+      {
+       "id": "l2",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Natürlich! Ich plane schon seit Tagen eine Überraschung für ihn.",
+         "en": "Of course! I've been planning a surprise for him for days."
+        },
+        {
+         "de": "Natürlich! Ich warte schon seit Tagen auf den Hausmeister.",
+         "en": "Of course! I've been waiting for the caretaker for days."
+        },
+        {
+         "de": "Natürlich! Ich habe schon seit Tagen Husten und Fieber.",
+         "en": "Of course! I've had a cough and a temperature for days."
+        }
+       ]
+      },
+      {
+       "id": "l3",
+       "who": "partner",
+       "de": "Eine Überraschung? Das klingt gut, erzähl mir mehr von deiner Idee!",
+       "en": "A surprise? That sounds good. Tell me more about your idea!",
+       "choices": null
+      },
+      {
+       "id": "l4",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Wir feiern am Samstag bei mir im Garten, aber er weiß nichts davon.",
+         "en": "We're celebrating in my garden on Saturday, but he doesn't know anything about it."
+        },
+        {
+         "de": "Das Gemüse kommt aus Spanien, aber es ist heute sehr teuer.",
+         "en": "The vegetables come from Spain, but they're very expensive today."
+        },
+        {
+         "de": "Ich suche schon seit Wochen eine Wohnung, aber alle sind zu teuer.",
+         "en": "I've been looking for a flat for weeks, but they're all too expensive."
+        }
+       ]
+      },
+      {
+       "id": "l5",
+       "who": "partner",
+       "de": "Klasse! Dann kümmere ich mich um die Torte und die Kerzen.",
+       "en": "Great! Then I'll take care of the cake and the candles.",
+       "choices": null
+      },
+      {
+       "id": "l6",
+       "who": "learner",
+       "de": "Danke! Ich schreibe heute noch die Einladungen und warte dann auf die Antworten.",
+       "en": "Thanks! I'll write the invitations today and then wait for the replies.",
+       "choices": null
+      },
+      {
+       "id": "l7",
+       "who": "partner",
+       "de": "Und was gibt es für die Gäste zu essen?",
+       "en": "And what will there be for the guests to eat?",
+       "choices": null
+      },
+      {
+       "id": "l8",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Die Gäste bringen Salate mit, und ich kümmere mich um das Fleisch.",
+         "en": "The guests are bringing salads, and I'll take care of the meat."
+        },
+        {
+         "de": "Die Gäste bleiben zwei Nächte, und ich gebe ihnen den Schlüssel.",
+         "en": "The guests are staying two nights, and I'll give them the key."
+        },
+        {
+         "de": "Die Gäste steigen in Köln um, und ich hole sie am Bahnhof ab.",
+         "en": "The guests are changing trains in Cologne, and I'll pick them up at the station."
+        }
+       ]
+      },
+      {
+       "id": "l9",
+       "who": "partner",
+       "de": "Und wenn Paul am Samstag schon andere Pläne hat? Was sagen wir ihm?",
+       "en": "And what if Paul already has other plans for Saturday? What do we tell him?",
+       "choices": null
+      },
+      {
+       "id": "l10",
+       "who": "learner",
+       "de": "Er denkt, er muss mir im Garten helfen. Darauf freut er sich gar nicht!",
+       "en": "He thinks he has to help me in the garden. He's not looking forward to that at all!",
+       "choices": null
+      },
+      {
+       "id": "l11",
+       "who": "partner",
+       "de": "Das ist eine gute Idee. Hoffentlich sagt ihm niemand etwas!",
+       "en": "That's a good idea. I hope nobody tells him anything!",
+       "choices": null
+      },
+      {
+       "id": "l12",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Keine Sorge, das schreibe ich in die Einladungen. Ich freue mich schon auf sein Gesicht!",
+         "en": "Don't worry, I'll put that in the invitations. I'm already looking forward to seeing his face!"
+        },
+        {
+         "de": "Keine Sorge, alle Zimmer sind hell. Ich freue mich schon auf die Wohnung!",
+         "en": "Don't worry, all the rooms are bright. I'm already looking forward to the flat!"
+        },
+        {
+         "de": "Keine Sorge, alle Züge sind pünktlich. Ich freue mich schon auf die Reise!",
+         "en": "Don't worry, all the trains are on time. I'm already looking forward to the trip!"
+        }
+       ]
+      }
+     ],
+     "id": "einladung.dialogue.1",
+     "type": "dialogue",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Kannst du dich bitte ___ die Musik kümmern?",
+     "options": [
+      "um",
+      "für",
+      "auf"
+     ],
+     "en": "Can you take care of the music, please?",
+     "note": null,
+     "skill": null,
+     "id": "einladung.gap.1",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "article",
+     "noun": "Einladung",
+     "article": "die",
+     "en": "the invitation",
+     "id": "einladung.article.1",
+     "type": "article",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "build",
+     "sentence": "Alle Gäste ___ ___ ___ ___.",
+     "tiles": [
+      "freuen",
+      "sich",
+      "auf",
+      "die Party"
+     ],
+     "en": "All the guests are looking forward to the party.",
+     "note": null,
+     "skill": null,
+     "id": "einladung.build.1",
+     "type": "build",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "hear_pick",
+     "line": "l5",
+     "options": [
+      "Klasse! Dann kümmere ich mich um die Torte und die Kerzen.",
+      "Klasse! Dann kümmere ich mich um die Torte und die Karten.",
+      "Klasse! Dann kümmere ich mich um die Musik und die Kerzen."
+     ],
+     "en": "Great! Then I'll take care of the cake and the candles.",
+     "id": "einladung.hear_pick.1",
+     "type": "hear_pick",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "match",
+     "pairs": [
+      {
+       "de": "die Überraschung",
+       "en": "surprise",
+       "drawing": null
+      },
+      {
+       "de": "der Gast",
+       "en": "guest",
+       "drawing": null
+      },
+      {
+       "de": "die Kerze",
+       "en": "candle",
+       "drawing": null
+      },
+      {
+       "de": "feiern",
+       "en": "to celebrate",
+       "drawing": null
+      }
+     ],
+     "pictures": false,
+     "id": "einladung.match.1",
+     "type": "match",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Paul hat Geburtstag. Wir schenken ___ ein Buch.",
+     "options": [
+      "ihm",
+      "ihn",
+      "er"
+     ],
+     "en": "It's Paul's birthday. We're giving him a book.",
+     "note": null,
+     "skill": null,
+     "id": "einladung.gap.2",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "article",
+     "noun": "Garten",
+     "article": "der",
+     "en": "the garden",
+     "id": "einladung.article.2",
+     "type": "article",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "hear_build",
+     "line": "l11",
+     "sentence": "Das ist eine gute Idee. ___ ___ ___ ___!",
+     "tiles": [
+      "Hoffentlich",
+      "sagt",
+      "ihm niemand",
+      "etwas"
+     ],
+     "en": "That's a good idea. I hope nobody tells him anything!",
+     "id": "einladung.hear_build.1",
+     "type": "hear_build",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "build",
+     "sentence": "Ich ___ ___ ___ ___.",
+     "tiles": [
+      "bringe",
+      "viele",
+      "kalte Getränke",
+      "mit"
+     ],
+     "en": "I'm bringing lots of cold drinks.",
+     "note": null,
+     "skill": null,
+     "id": "einladung.build.2",
+     "type": "build",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Denkst du morgen bitte ___ das Geschenk?",
+     "options": [
+      "an",
+      "auf",
+      "um"
+     ],
+     "en": "Will you remember the present tomorrow, please?",
+     "note": null,
+     "skill": null,
+     "id": "einladung.gap.3",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "hear_pick",
+     "line": "l9",
+     "options": [
+      "Und wenn Paul am Samstag schon andere Pläne hat? Was sagen wir ihm?",
+      "Und wenn Paul am Sonntag schon andere Pläne hat? Was sagen wir ihm?",
+      "Und wenn Paul am Samstag schon andere Gäste hat? Was sagen wir ihm?"
+     ],
+     "en": "And what if Paul already has other plans for Saturday? What do we tell him?",
+     "id": "einladung.hear_pick.2",
+     "type": "hear_pick",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "grammar",
+     "pattern": "preposition.verb",
+     "id": "einladung.grammar.1",
+     "type": "grammar",
+     "v": 1,
+     "rev": 1
+    }
+   ],
+   "course": {
+    "unit": 8,
+    "mission": {
+     "role": {
+      "m": "Freund",
+      "f": "Freundin",
+      "en": "friend"
+     },
+     "situation": {
+      "de": "Du planst eine Überraschung für Paul, denn er hat bald Geburtstag.",
+      "en": "You're planning a surprise for Paul because it's his birthday soon."
+     },
+     "phrases": [
+      {
+       "de": "Ich kümmere mich um …",
+       "en": "I'll take care of …"
+      },
+      {
+       "de": "Kannst du … mitbringen?",
+       "en": "Can you bring …?"
+      },
+      {
+       "de": "Ich freue mich schon auf sein Gesicht!",
+       "en": "I can't wait to see his face!"
+      }
+     ],
+     "opening": {
+      "m": "Wir spielen: Paul hat bald Geburtstag, und wir planen zusammen seine Feier.",
+      "f": "Wir spielen: Paul hat bald Geburtstag, und wir planen zusammen seine Feier."
      }
     }
    }

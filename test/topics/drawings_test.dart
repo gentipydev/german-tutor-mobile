@@ -145,6 +145,10 @@ void main() {
           'excuse_me',
           'order_food',
           'heavy',
+          'size',
+          'exchange',
+          'tight',
+          'floor',
         },
       );
       expect(WordDrawings.ofWords, everyElement(predicate(WordDrawings.knows)));

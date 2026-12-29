@@ -342,7 +342,7 @@ void main() {
         final data = app();
         final store = TopicStore(data.topicsFor('mia'), ownerId: 'mia');
         await store.load();
-        expect(store.list!.topics, hasLength(52));
+        expect(store.list!.topics, hasLength(56));
         final cafe = store.detailOf('cafe')!;
         expect(cafe.topic.course, isNull);
         expect(cafe.questions, cafe.topic.questions);
@@ -366,7 +366,7 @@ void main() {
       backend.reachable = false;
       final store = TopicStore(data.topicsFor('mia'), ownerId: 'mia');
       await store.load();
-      expect(store.list!.topics, hasLength(52));
+      expect(store.list!.topics, hasLength(56));
       expect(store.topicOf('cafe')!.course, isNull);
 
       backend.reachable = true;

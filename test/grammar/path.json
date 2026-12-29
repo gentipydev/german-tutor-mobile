@@ -1,5 +1,5 @@
 {
- "version": "efb7f9ba9897f543",
+ "version": "c91a27c67e9b1a16",
  "steps": [
   {
    "pattern": "pronoun.subject",
@@ -258,15 +258,6 @@
    "core": true
   },
   {
-   "pattern": "tense.choice",
-   "level": "A2",
-   "after": "arzt",
-   "needs": [
-    "tense.participle",
-    "tense.war_hatte"
-   ]
-  },
-  {
    "pattern": "tense.modal_past",
    "level": "A2",
    "after": "arzt",
@@ -284,15 +275,6 @@
     "connector.main"
    ],
    "core": true
-  },
-  {
-   "pattern": "connector.adverb",
-   "level": "A2",
-   "after": "bahnhof",
-   "needs": [
-    "connector.main",
-    "word_order.verb_second"
-   ]
   },
   {
    "pattern": "case.two_way_preposition",
@@ -330,14 +312,6 @@
    "core": true
   },
   {
-   "pattern": "article.dieser",
-   "level": "A2",
-   "after": "wohnung",
-   "needs": [
-    "case.accusative"
-   ]
-  },
-  {
    "pattern": "case.dative_verb",
    "level": "A2",
    "unit": "telefon",
@@ -356,9 +330,35 @@
    "core": true
   },
   {
+   "pattern": "article.dieser",
+   "level": "A2",
+   "unit": "kleidung",
+   "needs": [
+    "case.accusative"
+   ]
+  },
+  {
+   "pattern": "connector.adverb",
+   "level": "A2",
+   "unit": "reparatur",
+   "needs": [
+    "connector.main",
+    "word_order.verb_second"
+   ]
+  },
+  {
+   "pattern": "tense.choice",
+   "level": "A2",
+   "unit": "urlaub",
+   "needs": [
+    "tense.participle",
+    "tense.war_hatte"
+   ]
+  },
+  {
    "pattern": "preposition.verb",
    "level": "A2",
-   "after": "telefon",
+   "unit": "einladung",
    "needs": [
     "case.two_way_preposition",
     "reflexive.pronoun"
@@ -455,6 +455,33 @@
   "telefon.build.1": "word_order.verb_second",
   "telefon.article.2": "gender.noun",
   "telefon.build.2": "conjugation.imperative",
-  "telefon.gap.3": "conjugation.ending"
+  "telefon.gap.3": "conjugation.ending",
+  "kleidung.gap.1": "article.dieser",
+  "kleidung.article.1": "gender.noun",
+  "kleidung.build.1": "word_order.verb_final",
+  "kleidung.gap.2": "article.dieser",
+  "kleidung.article.2": "gender.noun",
+  "kleidung.build.2": "separable.prefix",
+  "kleidung.gap.3": "case.pronoun",
+  "reparatur.gap.1": "connector.adverb",
+  "reparatur.article.1": "gender.noun",
+  "reparatur.build.1": "connector.adverb",
+  "reparatur.gap.2": "case.two_way_preposition",
+  "reparatur.article.2": "gender.noun",
+  "reparatur.build.2": "tense.participle",
+  "reparatur.gap.3": "connector.adverb",
+  "urlaub.gap.1": "tense.choice",
+  "urlaub.article.1": "gender.noun",
+  "urlaub.build.1": "tense.participle",
+  "urlaub.gap.2": "tense.perfekt_auxiliary",
+  "urlaub.article.2": "gender.noun",
+  "urlaub.build.2": "word_order.verb_final",
+  "einladung.gap.1": "preposition.verb",
+  "einladung.article.1": "gender.noun",
+  "einladung.build.1": "reflexive.pronoun",
+  "einladung.gap.2": "case.pronoun",
+  "einladung.article.2": "gender.noun",
+  "einladung.build.2": "separable.prefix",
+  "einladung.gap.3": "preposition.verb"
  }
 }

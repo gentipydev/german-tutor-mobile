@@ -87,6 +87,10 @@ class PersonalOrder {
     'bahnhof': {'travel', 'work'},
     'wohnung': {'relocation', 'daily_life'},
     'telefon': {'work', 'technology'},
+    'kleidung': {'fashion', 'daily_life'},
+    'reparatur': {'relocation', 'daily_life'},
+    'urlaub': {'travel', 'nature'},
+    'einladung': {'family', 'daily_life'},
   };
 
   /// Whether an exam (or a target with a date) is close: within 8 weeks.

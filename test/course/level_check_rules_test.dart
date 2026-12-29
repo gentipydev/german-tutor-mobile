@@ -70,12 +70,14 @@ void main() {
 
   group('the draw', () {
     // From the level's core, and from all its units once they are finished.
+    // (Which preposition a verb takes comes with the last unit of A2.)
     for (final (level, units, many) in [
       (TopicLevel.a0, coreOf('A0'), 6),
       (TopicLevel.a0, unitsOf('A0'), 6),
       (TopicLevel.a1, coreOf('A1'), 16),
       (TopicLevel.a1, unitsOf('A1'), 16),
-      (TopicLevel.a2, coreOf('A2'), 10),
+      (TopicLevel.a2, coreOf('A2'), 9),
+      (TopicLevel.a2, unitsOf('A2'), 10),
     ]) {
       test('${level.code}, ${units.length} units: every core rule once, three '
           'at least of words and of listening', () {

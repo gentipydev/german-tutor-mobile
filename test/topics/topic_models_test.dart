@@ -24,10 +24,10 @@ void main() {
     expect((arzt.bestCorrect, arzt.bestTotal, arzt.lastCorrect), (12, 14, 9));
     expect(arzt.timesDone, 3);
     expect(list.topics.map((t) => t.drawing), contains('bakery'));
-    // Four for every level, in level order.
+    // Eight for every level, in level order.
     expect(
       [for (final l in TopicLevel.values) list.at(l).length],
-      [8, 8, 4, 8, 8, 8, 8],
+      [8, 8, 8, 8, 8, 8, 8],
     );
     expect(
       list.topics.map((t) => t.level.index),

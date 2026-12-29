@@ -58,6 +58,10 @@ const notRecorded = {
   'weg',
   'hotel',
   'mein_tag',
+  'kleidung',
+  'reparatur',
+  'urlaub',
+  'einladung',
 };
 
 /// [fixtureClipTexts] of the units that have been recorded.
