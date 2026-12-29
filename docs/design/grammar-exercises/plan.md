@@ -85,13 +85,15 @@ into the sentence, where it stays bold.
 | **Right** | word sage 16 %, sheet sage 10 % | sage, whole, on both | check on a full round, drawn once; one ring of light | "Richtig" | success | "Richtig, Right" |
 | **Nearly** (typed, or a place people use, too) | sheet white | – | open loop | "Fast" | – | "Fast, Nearly" |
 | **Missed** | sheet white; the wrong word as it was chosen | – | open loop with an arrow | "Noch nicht", some of several: "Noch nicht ganz" | – | "Noch nicht, Not yet" |
-| **Corrected** | word amber 10 % (dark 18 %) | amber, 1.25 pt, **broken** | what was wrong turns into it, or stands under it, struck through | why, then the rule | – | the finished sentence, why, the rule |
+| **Corrected** | word amber 10 % (dark 18 %); a noun in its table the colour of its article, paler | amber, 1.25 pt, **broken**; of a noun its article's, broken | what was wrong turns into it, or stands under it, struck through | why, then the rule | – | the finished sentence, why, the rule |
 | **"Weiß nicht"** | as corrected | as corrected | open loop with an arrow | "Noch nicht", the rule | – | "Noch nicht, Not yet", the sentence, the rule |
+| **Not its turn yet** (a table's later rows, where a loose word could go) | none | accent, at least 3:1 | paler than what is asked now, words at least 4.5:1 | – | – | its row, when its turn comes |
 
 - The accent marks rules and what can be touched, never a verdict.
 - der, die and das keep their own colours in every state (R7). There the sheet,
   the sign and the broken edge say how it went.
-- "Laut sagen" is judged by the learner: what is shown is neutral until then.
+- "Laut sagen" is judged by the learner: what is shown is neutral until then, and stays in
+  sight to compare with.
 
 ## 4. What moves
 
@@ -106,29 +108,33 @@ happens with the phone's setting on.
 | It is judged | sheet and word take their look | paper → sage or amber, edge whole or broken | 300 ms | success, if right | at once | right, or not yet |
 | The verdict comes | its sign draws itself, the word is there first | nothing → check or loop | 420 ms | – | at once | how it went |
 | Something is said under the sentence | the sheet's lower edge | where it was → under the last line | 610 ms | – | at once | that this belongs to the sentence |
-| The rule doesn't fit | the window; the task leaves as a whole | where it was → the rule's last line | 610 ms | – | at once | there is more above |
+| The rule doesn't fit | the window; the task leaves as a whole | where it was → the rule's last line | 610 ms, once the sign was seen for 1.1 s; said aloud: once it is judged | – | at once | there is more above |
+| The hint for a second try | the hint, under the line to write on; where there is no room for both the task leaves | – | 420 ms, the window 610 | – | at once | what the word looks like, not which it is |
 | What was written lands | the word or the sentence, from its line; the words around it make room, the English steps aside for a whole sentence; the paper goes straight to its place while the keyboard leaves | the line it was typed on → its gap, or where the asked sentence stood | 610 ms | success, if right | at once | which gap it fills |
-| Something wrong becomes right | what stands wrong is lifted, carried, set down; or its letters turn; or it steps down, struck through | where it stood → where it belongs | seen for 260 to 520 ms, then 720 to 1,000 | – | at once, in its place | which word, which letters |
+| What decides shows itself first, after a miss and after "Weiß nicht" (gaps, picked or written) | the word outside the gap lights up, its line runs to the gap; only then the word there changes, or comes; the mark on its ending is last | the word that decides → the gap | from 120 ms after the verdict; the line arrives after 450, the word changes from 400 on | – | all at once | why it has to be this word |
+| Something wrong becomes right | what stands wrong is lifted, carried, set down, clear of the words that stay; or its letters turn; or it steps down, struck through | where it stood → where it belongs | seen for 260 to 520 ms, then 720 to 1,000 | – | it stands for 0.7 s with its verdict, then what is right is there | which word, which letters |
 | A choice is picked | its card opens into the sheet, the others leave | its place → the sheet | 610 ms, others 150 | success, if right | at once | this sentence is what it is about |
 | A gesture shows itself once (F5) | the ring, the loose word, the parts, the card or the endings, as if a hand had them; and everywhere they could go shows | its place → towards where it could go → back | 1.2 s after the page came, 0.7 s a step (one or two); the spring | – | the same places, at once | what can be done here, never what is right |
 | The loose word docks (F6) | the pill, its letters growing to the sentence's size | the foot → its place on the line | 360 ms on the spring | dock | at once | where it goes |
 | It is right (F6) | the pill turns sage, then dissolves; the word stays, bold | pill → word | 120 + 300 ms, sign 200 later | success | at once | it is a word of the sentence now |
-| It is wrong (F6) | the page lifts it, carries it over the line, sets it down | the wrong place → its own | seen for 260, then 720 ms | – | at once, in its place | which way it has to go |
+| It is wrong (F6) | the page lifts it, carries it over the line, sets it down | the wrong place → its own | seen for 260, then 720 ms | – | it stands for 0.7 s, then it is in its place | which way it has to go |
 | "Zeigen", said aloud | what was asked leaves, the sentence comes in, then its rule | – | 150, then 270, the rule from 280 ms on | – | at once | the sentence first, then why |
-| It is knocked loose (F6) | the plain word turns bold and goes down; its letters change if its form does | its place → the foot | 150 + 360 ms | – | at once | "esse" is "essen" where it is alone |
+| It is knocked loose (F6) | the plain word turns bold, becomes a pill and goes down; its letters change if its form does | its place → the foot | 150 + 360 ms | – | at once | "esse" is "essen" where it is alone |
+| A sorted word gets its finished form | its article comes, or its ending; on the deck while it flies | "Tisch" → "der Tisch" | 520 ms | – | at once | what its column means for it |
 | Another button at the foot (G1) | the one goes, the other comes in its place | – | 300 ms: the one is gone after 120, the other begins after 90 | – | at once | what can be done now |
 | The rule has been shown (F8) | "Üben" fills | outline → full | 300 ms | – | at once | now it is your turn |
 | Going on (F10) | the sheet with its verdict and rule, and a table under it, as one; right behind it the next page. A task that is asked again stays | page → its dot; where that page ends → its place | 600 ms, both | – | at once | that sentence is done, one more |
 | The round ends (F10) | the dots open into the sentences, each behind those before it; then the ring draws itself where they were | dots → list | from 100 ms after the last page began to go; 460 ms each, 70 ms apart | – | at once | these are the sentences of the round |
+| A row of the end opens, and closes | its paper grows, the sentence gets its sign, the rule comes; of a table the words leave and the table comes, where each has its place | one row → all it has to say | 420 ms | – | at once | what the rule was in this one |
 | Into the exercises, and back (F10) | the words on the paper; the paper and the title stay and go to where the next page has them | the rule's page ↔ the exercise's | 420 ms, the old words gone after 150 | – | at once | the same rule, now you do it |
 
 From the last touch until the finished sentence stands and its rule begins to show
 itself: at most 1.6 s, whatever the answer (R3). `time_to_sentence_test.dart` holds it
-for every kind, right, wrong and "Weiß nicht"; the slowest is the loose word at a wrong
-place, 1.53 s. Until the very last word is at rest it takes up to 1.9 s; by that measure
-a wrong answer took up to 2.8 s at `bf59261`, as it was shown for 900 ms with its reason
-first. Now the reason stays beside the finished sentence and can be read there, for as
-long as the learner likes.
+for every kind, right, wrong and "Weiß nicht"; the slowest are the loose word at a wrong
+place and a table's last word in a wrong column, 1.53 s. The very last word is at rest
+after 1.67 s at most; by that measure a wrong answer took up to 2.8 s at `bf59261`, as it
+was shown for 900 ms with its reason first. Now the reason stays beside the finished
+sentence and can be read there, for as long as the learner likes.
 
 ### Every time, and what it means (F8)
 
@@ -148,16 +154,15 @@ times. So: one name where the meaning is the same, and everything else keeps its
 | A control changes its look | 400 for "Üben", 300 for an answer, by a number of its own | `AppMotion.standard`, 300 |
 | A picked sentence lies on the sheet, and its rule begins | 610 + 60; with less motion 110 | `takeIn + rule`, 640; `why`, 120 |
 | The longest anyone waits for the finished sentence | a bare 1600 in the changed sentence | `ExerciseTiming.most` |
+| A sorted word gets its article or its ending | 900 in the table, 520 on the deck | `ExerciseTiming.turns`, 520 |
 
-**Kept, because each means something of its own** (33 of the 51 that are left; the other 18
+**Kept, because each means something of its own** (32 of the 50 that are left; the other 18
 belong to the rule's own page, whose scenes play by themselves while nobody waits):
 
 | Where | ms | What it is |
 |---|---|---|
 | A finger (`InHand.slip`, `ExerciseTiming.touch`) | 250, 350 | A second tap that is a slip: on the same page, and on one that is only coming |
-| Table | 900 | The noun gets its article, or the word its form, in its row: to be read |
-| | 240, 90 | The first word waits for half of the paper's way, the next until the middle is free |
-| Deck | 520 | The same turn, but on its way: as long as the card flies |
+| Table | 240, 90 | The first word waits for half of the paper's way, the next until the middle is free |
 | Endings | 620, 640 | One ending rolls away, the other in; the same endings light up together |
 | Satzbahn | 650, in a round 1150 | The old sentence is read before a word is knocked out of it |
 | | 150 | The new word has begun to drop: the other one leaves. (Not `leaves`: it is needed) |

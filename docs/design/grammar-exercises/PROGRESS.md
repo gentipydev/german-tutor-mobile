@@ -74,15 +74,25 @@ reasons are in `DECISIONS.md`.
   right, `spoken_test.dart` holds the result.
 
 - **Phase 4, the reviews**: the blind test got all 320 of 320. The critique's ten points and
-  the code review's 32 findings are being worked through, each checked first. Done so far:
-  "Noch nicht ganz"; words in the air pass clear of those that stay; the knocked word turns
-  into a pill instead of being one at once; writing at the second try (the sentence fell by up
-  to 181 pt, the hint pushed the line to write on out of sight, the letters changed size as
-  the keyboard came); the sheet only goes down; nothing measured twice.
+  the code review's 32 findings are worked off, each checked first; what was kept as it is, and
+  why, is in `DECISIONS.md`. What a learner sees of it: "Noch nicht ganz"; words in the air pass
+  clear of those that stay; at the second try in writing nothing moves (the sentence fell by up to
+  181 pt); with less motion a wrong answer stands 0.7 s with its verdict; a second tap on "Weiß
+  nicht" doesn't leave the answer out; a sorted word turns in 520 ms everywhere; a missed noun
+  keeps the colour of its article; the reason says "bei dir"; a change only offers words that can
+  still be the answer; after a miss what decides shows itself before the word changes; a closed
+  row at the round's end says which words were sorted.
+- **Found on the way**: said aloud, the finished sentence stays until it is judged; and with the
+  largest text on the smallest phone 49 of 923 real sentences to say ran into their rule (older
+  than this branch). Every test that looks for the rule looks for that, too. Then all 6,831 pages
+  that the real exercises make were measured once while open, on two phones at 1.0 and 1.6: nothing
+  stands on anything else.
+- Tests since then, folder by folder on the state of `6b334b8`: `exercise` 809, `grammar` 930,
+  `topics`, `pieces`, `review` and `course` 1,703 passed, 0 failed; analyzer clean.
 
 ## Next
 
-The rest of the findings, then the full suite, the after pictures and `REPORT.md`.
+The full suite once more, the after pictures of all kinds, `REPORT.md`.
 
 ## Open
 

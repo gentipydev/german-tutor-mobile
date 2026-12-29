@@ -26,7 +26,10 @@ Each one in two or three lines: what, why, and what was rejected.
 - **Tests deleted, because they covered only the voice:** `read_aloud_test.dart`
   (in `test/grammar/` and `test/course/`), `said_sentence_test.dart` and their
   three pictures; in `unit_sound_test.dart` the one test of the spoken word's
-  mark, in `rule_scene_view_test.dart` the two of the stage's speaker.
+  mark, in `rule_scene_view_test.dart` the two of the stage's speaker. One group of
+  `said_sentence_test.dart` held more than that by the way, that every word has its
+  place on the paper. The code review missed it; it is back in `exercise_page_test.dart`,
+  for all 14 kinds with a sentence, with English and without.
 - **Held instead by `test/exercise/no_phone_voice_test.dart`:** with a voice at
   hand all 17 kinds, a round, its end and a rule's stage stay silent, they go on by
   themselves to the frame as on a phone without a voice, and the source can't
@@ -107,7 +110,7 @@ Each one in two or three lines: what, why, and what was rejected.
 ## 1.6 s, whatever the answer (R3)
 
 - **A wrong answer took up to 2.8 s, also before this branch** (until the last word is at
-  rest; by that measure 1.9 s now). It stood 900 ms with
+  rest; by that measure 1.67 s at most now). It stood 900 ms with
   its reason under it, then changed over 1,300 ms. Now it is seen to be wrong for 260
   ms, or 520 where its forms show which one it was, and changes in 1,000 ms
   (`ExerciseTiming.seesWrong`, `seesWhy`, `mends`). The reason isn't lost: it stays
@@ -247,10 +250,13 @@ Each one in two or three lines: what, why, and what was rejected.
 ## Slice 7: one time for one thing (F8)
 
 - **Merged only what means the same; the list is in `plan.md`.** Seven meanings had more than
-  one time or name; they have one now. 33 other times in the exercises keep theirs, with a
+  one time or name; they have one now. 32 other times in the exercises keep theirs, with a
   name where they stand. Rejected: a class with all of them (most are used once, and are
-  understood only beside the animation they belong to), and fewer, rounder numbers (520 at
-  the deck and 900 at the table are both "a word turns", but one of them flies meanwhile).
+  understood only beside the animation they belong to), and fewer, rounder numbers.
+- **An eighth came out of the code review: a sorted word turned for 900 ms in the table, for
+  520 on the deck.** They were kept apart at first, as one of them flies meanwhile. But the
+  last word of a table, picked wrongly, could be read only after 1.9 s; it is 520 for both
+  now (`ExerciseTiming.turns`).
 - **A wrong word stops at the deck's door for 260 ms, not 300,** as it does everywhere else.
 - **Answers go in 150 ms where there is nothing left to pick, not 300.** They were still
   there, half pale, while the sentence already moved, and drew the eye away from it.
@@ -299,7 +305,7 @@ Each one in two or three lines: what, why, and what was rejected.
   The word in a gap stays a button that is dimmed: that is where a screen reader is by then,
   and what it stands on must not go away under it.
 - **"Laut sagen" is held to the rule in sight, too** (`delivery.dart`): every real sentence at
-  1.6 on the small phone. It was right, but no test had looked.
+  1.6 on the small phone. It was in sight, and yet not right: see the end of this file.
 
 ## Phase 4: the blind test
 
@@ -321,3 +327,102 @@ learner says how it went. What they said besides:
 - **With the largest text on the smallest phone the verdict can be scrolled away** once the page
   has gone on to the rule (`choice`), or stand half in the fade. Kept: it was seen with the
   sentence for 1.1 s, the fade says that there is more, and reason and rule take all the room.
+
+## Phase 4: the design critique
+
+A fresh reviewer who saw only pictures and films named the ten weakest points. Each was
+checked in the code, in films or over the real content first.
+
+**Put right:**
+
+- **The reason says "bei dir", not "hier".** It is read once the sentence has become right, and
+  there "„schwimmen“ steht hier vor „kann“" was wrong. Only its words change, in `why_wrong.dart`
+  and `loose_word.dart`, not what is judged (R9). "Hier" stays where it speaks of the right
+  sentence ("ist hier zu viel").
+- **A noun that was missed keeps the colour of its article,** paler, with the broken edge. In the
+  table of der, die and das it had lost the very thing that was missed.
+- **A change only offers words that can still be the answer** (`ChangeStep.offered`). "Beginne mit
+  „Heute“. Welches Wort wechselt?" offered "heute", too, and picking it was "Noch nicht" for
+  something true. 15 of the 76 real ones are concerned; the right word is always among those that
+  are left. Neither the format nor the judging changes.
+- **A word in the air passes clear of those that stay.** It is lifted by the size of its letters
+  and hides 3 to 4 % of the verb, not up to 30.
+- **What decides shows itself before the word changes** (`AnsweredSentence.leads`). What belongs
+  into a gap can only be told from what stands around it: "am" from "Montag", "habe" from
+  "gesagt". So after a miss and after "Weiß nicht" that lights up first and its line runs to the
+  gap, also where the rule's sign begins in the gap (103 of 693 real ones); then the word gives
+  way, and its ending is marked last. It is 0.45 s faster than before, when the sign waited for
+  the word. Rejected: the same after a right answer (the learner has found it, and the sign keeps
+  the rule's own order), for sentences to build (there the way of the word shows it), and in a
+  choice (of 200 real wrong options 25 have a deciding word beside what changes).
+- **At the second try in writing nothing moves any more.** The hint and the answer were one thing
+  to the page, so the sentence fell by up to 181 pt; the hint pushed the line to write on out of
+  sight on a small phone. The hint is shorter now and shows one letter more than is right.
+- **What waits its turn can be read:** the rows of a table of endings at 4.9:1, not 2:1, the lines
+  something goes to at more than 3:1.
+- **A closed row at the round's end says which words were sorted,** not only "der die das".
+  Rejected: the practised word in bold in every closed row (that list is calm on purpose, and the
+  open row shows the word with its sign).
+
+**Looked at, and kept:**
+
+- *What was put right in the accent, and amber only for what the learner wrote.* The accent marks
+  rules and what can be touched, never a verdict.
+- *The pictures for Wohin? and Wo? don't show movement.* On a still they don't. They play in a
+  loop, and with less motion the arrow or the point stands from the start.
+- *The picked word should fly to its place in a changed sentence.* The verb stays there and the
+  others move around it: that is the rule.
+- *A larger sentence at 1.6, and the × in the task's row.* A larger one leaves no room for verdict,
+  reason and rule beside it; the row belongs to the frame of all courses (`CoursePageFrame`).
+- *A card that turns while it flies; "Weiter" there from the verdict on.* The turn takes no time of
+  its own that way, and nobody has to wait for a button.
+- *EN on the rule's page.* The brief keeps it.
+- *The ring of "Warum?" swings near the English line.* It stays 2 pt clear of it.
+- *Uneven gaps under the sentence.* The first of them is where tags and brackets hang.
+- *Three lines where two would do.* A line is broken once, for any order of the tiles, so that
+  nothing jumps. Narrower pills would save a line in 16 of 581 real sentences, and would then look
+  different from page to page.
+- *The ring at the round's end.* It is the rule's own (`PracticeRing`), older than this branch.
+
+## Phase 4: the code review
+
+Three reviewers (views, shared layer, tests and lab) found 32 things. All were true and are put
+right. What a learner notices of it:
+
+- **With less motion a wrong answer stands 0.7 s with its verdict,** then what is right is there
+  at once (`ExerciseTiming.standsWrong`). In a choice it was gone after 156 ms, in a change nobody
+  saw it. `repair_test`, `deciding_word_view_test` and `loose_word_view_test` held "at once".
+- **A second tap on "Weiß nicht" doesn't leave the answer out** (older than this branch): "Weiter"
+  comes in its place, so the foot waits 0.25 s after a tap on a button of its own.
+- **Where a card goes by itself, to show what can be done, isn't the learner's way.** A finger that
+  took it there had already chosen a column.
+- **Wortbau: "Weiß nicht" takes back every wrong part,** also one that is still flying.
+- **In a topic the round's end has room for its link** beside the sign to swipe, which is wider than
+  a button.
+- **The sheet under a sentence only goes down,** what comes back from where it was scrolled to stays
+  in its window, and nothing is measured or painted twice while an answer lands.
+
+The rest were tests that let too much pass: which words stand on the paper, whether they are at
+rest, whether a page waits at its rule, how long a reason stays, which voice reads a line. Each new
+check was seen to fail with the old code, or with broken code. Done differently from what was asked:
+on the lab's small phone the writing page still reads the real window, as it does on purpose; the
+lab says so, and the widget tests hold the real sizes.
+
+## Phase 4: found on the way
+
+- **How large a sentence to write is** (`TaskSheet.of`): it has room for its hint if that costs one
+  size at the most; else it is as large as anywhere, and the task leaves for the hint. So it doesn't
+  change its size while the keyboard rises, or as the hint comes. Rejected: always the room (every
+  sentence would be smaller for something few see), and never (that was the leap).
+- **Said aloud, the finished sentence stays until it is judged** (`ExercisePage.compares`). On the
+  small phone the page went on to the rule and took away what the learner has to compare with. Now
+  it goes on once they have said how it went, and waits there with "Weiter"; where there is room for
+  both, nothing changes. Rejected: the rule in the foot's empty place (a layout for one case).
+- **A sentence to say that is too long even at the least size is set a little smaller,** as in a
+  gap. It had the largest letters and the room of its question, and the rule stood on the words of
+  its answer: 49 of 923 real ones, at 1.6 on the small phone, also before this branch. No test had
+  seen it, as nothing overflowed; `expectRuleInSight` looks for it now, on all pages.
+- **Tests that held the old order:** `answered_sentence_test` (the sign waited for the right word)
+  and `repair_test` (from B1 on, without a reason to read, the letters turned sooner; now what
+  decides is seen first there, too);
+  `spoken_test` has the rule of the lab's written sentence, which has a sign now like all real ones.
