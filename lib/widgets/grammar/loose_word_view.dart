@@ -591,7 +591,10 @@ class _LooseWordViewState extends State<LooseWordView>
         if (!context.reduceMotion) unawaited(_ring.forward(from: 0));
         after(context.motion(LooseWordView.sage), _join);
       case Recall.nearly || Recall.notYet:
-        after(ExerciseTiming.seesWrong, _mend);
+        after(
+          ExerciseTiming.beforeMending(context, ExerciseTiming.seesWrong),
+          _mend,
+        );
     }
   }
 

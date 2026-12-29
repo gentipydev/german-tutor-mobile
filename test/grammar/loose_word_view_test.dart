@@ -773,7 +773,10 @@ void main() {
       await tester.pump();
       expect(reason(tester).told, isTrue);
       expect(says(tester), 'Er schläft, weil ist er krank.');
-      await tester.pump(ExerciseTiming.seesWhy);
+      // (Longer than where it can be seen going to its place.)
+      await tester.pump(const Duration(milliseconds: 650));
+      expect(says(tester), 'Er schläft, weil ist er krank.');
+      await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 16));
       await tester.pump();
       expect(says(tester), 'Er schläft, weil er krank ist.');

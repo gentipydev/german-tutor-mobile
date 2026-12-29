@@ -211,7 +211,10 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
     if (_wrong) {
       // (It has been read already: once it stands, it is seen that it is wrong.)
       after(
-        _motion(ExerciseTiming.way) + ExerciseTiming.seesWrong * 0.6,
+        ExerciseTiming.beforeMending(
+          context,
+          ExerciseTiming.way + ExerciseTiming.seesWrong * 0.6,
+        ),
         _mend,
       );
       return;

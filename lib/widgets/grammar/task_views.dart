@@ -305,10 +305,13 @@ class _WriteTaskViewState extends State<WriteTaskView>
       );
       // (Of a whole sentence it is seen where the word goes that stood wrong.)
       after(
-        context.motion(ExerciseTiming.takeIn) +
-            (_mending != null || _why == null && _forms == null
-                ? ExerciseTiming.seesWrong
-                : ExerciseTiming.seesWhy),
+        ExerciseTiming.beforeMending(
+          context,
+          ExerciseTiming.takeIn +
+              (_mending != null || _why == null && _forms == null
+                  ? ExerciseTiming.seesWrong
+                  : ExerciseTiming.seesWhy),
+        ),
         _mend,
       );
       return;

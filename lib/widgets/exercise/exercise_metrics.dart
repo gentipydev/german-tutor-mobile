@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../grammar/scene.dart';
 import '../../theme/app_tokens.dart';
+import '../../theme/theme_context.dart';
 
 /// The exercises' own sizes (2026-12-23). The placement check with Nico has
 /// its own (`PlacementMetrics`): what changes here changes nothing there.
@@ -161,6 +162,15 @@ abstract final class ExerciseTiming {
   /// wrong place in the sentence or from another column's door.
   static const seesWhy = Duration(milliseconds: 520);
   static const seesWrong = Duration(milliseconds: 260);
+
+  /// With less motion nobody sees an answer on its way, nor what was wrong with it as
+  /// it changes: on every page it stands so long with its verdict, and then what is
+  /// right is there. (Until 2026-12-29 a wrong choice was gone after 156 ms.)
+  static const standsWrong = Duration(milliseconds: 700);
+
+  /// Something wrong is put right after that; else after [seen].
+  static Duration beforeMending(BuildContext context, Duration seen) =>
+      context.reduceMotion ? standsWrong : seen;
 
   /// Then its words change places, or their letters turn, step by step as on a
   /// rule's stage ([StageTiming.change]), only a little faster.

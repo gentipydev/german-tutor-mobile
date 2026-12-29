@@ -464,14 +464,25 @@ void main() {
       expect(log.firsts, [true]);
     });
 
-    testWidgets('and a wrong one shows the right line at once', (tester) async {
-      await open(tester, reduceMotion: true);
-      await tester.tapAt(wordAt(tester, bruder).center);
-      await tester.pump();
-      expect(painter(tester).tells.value, 1);
-      await atOnce(tester);
-      expect(told(tester), isTrue);
-    });
+    testWidgets(
+      'and a wrong one is seen to be wrong, then the right line stands '
+      'at once',
+      (tester) async {
+        await open(tester, reduceMotion: true);
+        await tester.tapAt(wordAt(tester, bruder).center);
+        await tester.pump();
+        final wrong = painter(tester).tells.value;
+        expect(wrong, lessThan(0.5));
+        expect(verdictOf(tester), Verdict.missed);
+        await tester.pump(const Duration(milliseconds: 680));
+        expect(painter(tester).tells.value, wrong);
+        expect(told(tester), isFalse);
+        await tester.pump(const Duration(milliseconds: 40));
+        expect(painter(tester).tells.value, 1);
+        await atOnce(tester);
+        expect(told(tester), isTrue);
+      },
+    );
   });
 
   testWidgets('for a screen reader every word is a button, the lit one is '

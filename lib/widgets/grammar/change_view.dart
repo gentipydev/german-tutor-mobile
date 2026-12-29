@@ -167,8 +167,13 @@ class _ChangeStepViewState extends State<ChangeStepView>
     }
     final long = _change.duration;
     if (reduce) {
-      _t.value = 1;
-      setState(() => _moved = _stands = true);
+      void moves() {
+        _t.value = 1;
+        setState(() => _moved = _stands = true);
+      }
+
+      // (A wrong word is seen beside the one that was meant first.)
+      _right || id.isEmpty ? moves() : after(ExerciseTiming.standsWrong, moves);
       return _goesOn(Duration.zero);
     }
     final hold = ChangeStepView.holdFor(long);

@@ -1046,7 +1046,10 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
           );
         }
         after(
-          _tells ? ExerciseTiming.seesWhy : ExerciseTiming.seesWrong,
+          ExerciseTiming.beforeMending(
+            context,
+            _tells ? ExerciseTiming.seesWhy : ExerciseTiming.seesWrong,
+          ),
           _mend,
         );
         return;

@@ -238,6 +238,16 @@ class _DecidingWordViewState extends State<DecidingWordView>
     } else {
       _thread.let();
     }
+    if (context.reduceMotion && !right && word != null) {
+      // (It is seen to be the wrong one first; then the right line stands.)
+      _tells.value = answer.begins.inMicroseconds / answer.all.inMicroseconds;
+      setState(() => _judged = true);
+      after(ExerciseTiming.standsWrong, () {
+        _tells.value = 1;
+        setState(() => _told = true);
+      });
+      return;
+    }
     _tells.duration = answer.all;
     _run(_tells);
     after(context.motion(answer.begins), () {

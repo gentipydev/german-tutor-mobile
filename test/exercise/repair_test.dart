@@ -531,8 +531,11 @@ void main() {
       await tester.pump(ExerciseTiming.why);
       await tester.pump();
       expect(_seen(tester, find.text('„den Bus“ ist Akkusativ.')), _full);
-      // (There is time to read it, too.)
-      await tester.pump(ExerciseTiming.seesWhy);
+      // (It stands long enough to be seen, 0.7 s, and then the right one is there.)
+      await tester.pump(const Duration(milliseconds: 560));
+      expect(lookOf(tester, 'dem'), CardLook.dimmed);
+      expect(lookOf(tester, 'den'), CardLook.chosen);
+      await tester.pump(const Duration(milliseconds: 40));
       await tester.pump();
       expect(_turning(), isFalse);
       expect(lookOf(tester, 'dem'), CardLook.reveal);
@@ -548,14 +551,16 @@ void main() {
         reduceMotion: true,
       );
       await tester.tap(replyOf('Heute ich gehe ins Kino.'));
+      MendingSentence mending() =>
+          tester.widget(find.byType(MendingSentence).last);
       await tester.pump();
-      await tester.pump(ExerciseTiming.seesWhy);
+      await tester.pump(const Duration(milliseconds: 680));
+      expect(mending().says, 'Heute ich gehe ins Kino.');
+      expect(mending().progress.value, 0);
+      await tester.pump(const Duration(milliseconds: 40));
       await tester.pump();
-      final mending = tester.widget<MendingSentence>(
-        find.byType(MendingSentence).last,
-      );
-      expect(mending.says, 'Heute gehe ich ins Kino.');
-      expect(mending.progress.value, 1);
+      expect(mending().says, 'Heute gehe ich ins Kino.');
+      expect(mending().progress.value, 1);
       expect(tester.hasRunningAnimations, isFalse);
     });
   });
