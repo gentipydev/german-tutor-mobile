@@ -388,7 +388,9 @@ void main() {
       await type(tester, 'Morgen ich spiele Fußball');
       expect(answers, [Recall.notYet]);
       expect(
-        find.text('Vor „spiele“ stehen hier zwei Teile: „Morgen“ und „ich“.'),
+        find.text(
+          'Vor „spiele“ stehen bei dir zwei Teile: „Morgen“ und „ich“.',
+        ),
         findsOneWidget,
       );
       await tester.pumpWidget(const SizedBox());

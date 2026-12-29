@@ -86,7 +86,7 @@ Build the sentence.
 Meine Schwester kann schon gut schwimmen.
 “My sister can already swim well.”
 Noch nicht, Not yet
-„schwimmen“ steht hier vor „kann“. / “schwimmen” comes before “kann” here.
+„schwimmen“ steht bei dir vor „kann“. / You have “schwimmen” before “kann”.
 Der Infinitiv steht am Ende. / The infinitive goes to the end.
 [Weiter]''',
   ),
@@ -119,7 +119,7 @@ Which one is right?
 Heute gehe ich ins Kino.
 “Today I’m going to the cinema.”
 Noch nicht, Not yet
-Vor „gehe“ stehen hier zwei Teile: „Heute“ und „ich“. / Two parts come before “gehe” here: “Heute” and “ich”.
+Vor „gehe“ stehen bei dir zwei Teile: „Heute“ und „ich“. / You have two parts before “gehe”: “Heute” and “ich”.
 Das Verb steht auf Position 2. / The verb stands in second place.
 [Weiter]''',
   ),
@@ -257,8 +257,8 @@ Where does “ist” go?
 Er schläft, weil er krank ist.
 “He’s sleeping because he’s ill.”
 Noch nicht, Not yet
-„ist“ steht hier direkt nach „schläft“. / “ist” comes right after “schläft” here.
-weil: Das Verb steht am Ende. / After weil the verb goes to the end.
+„ist“ steht bei dir direkt nach „schläft“. / You have “ist” right after “schläft”.
+Nach weil steht das Verb am Ende. / After weil the verb goes to the end.
 [Weiter]''',
   ),
   'parts': (

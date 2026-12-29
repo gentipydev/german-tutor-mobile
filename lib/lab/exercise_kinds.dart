@@ -364,10 +364,9 @@ const _rail = {
   'show': {
     'sign': 'place',
     'words': [
-      {'at': 2, 'word': 'weil', 'tag': '0'},
       {'at': 5, 'word': 'ist', 'tag': 'Ende'},
     ],
-    'de': 'weil: Das Verb steht am Ende.',
+    'de': 'Nach weil steht das Verb am Ende.',
     'en': 'After weil the verb goes to the end.',
   },
 };

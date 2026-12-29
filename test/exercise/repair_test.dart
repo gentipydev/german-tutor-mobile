@@ -350,7 +350,7 @@ void main() {
       // The verb is lifted, carried and set down; why, can be read meanwhile.
       await frames(tester, 400);
       expect(
-        _seen(tester, find.textContaining('hier zwei Teile')),
+        _seen(tester, find.textContaining('bei dir zwei Teile')),
         greaterThan(0.95),
       );
       final change = mending().change;

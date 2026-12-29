@@ -16,7 +16,7 @@ import 'exercise_kinds.dart';
 /// Verb am Ende, asked as far as the lab's learner is: eight gaps, out of which
 /// the phone makes Warum?, Satzbahn, sentences to build, to write and to say.
 final GrammarCard verbFinal = _card([
-  for (final (i, (sentence, options, en, word, place)) in _gaps.indexed)
+  for (final (i, (sentence, options, en, word)) in _gaps.indexed)
     {
       'id': 'lab.final.$i',
       'type': 'gap',
@@ -26,7 +26,6 @@ final GrammarCard verbFinal = _card([
       'show': {
         'sign': 'place',
         'words': [
-          {'at': place, 'word': word, 'tag': '0'},
           {
             'at': sentence.split(' ').length - 1,
             'word': options.first,
@@ -108,56 +107,48 @@ const _gaps = [
     ['ist', 'hat', 'sind'],
     'He’s sleeping because he’s ill.',
     'weil',
-    2,
   ),
   (
     'Ich bleibe hier, weil ich müde ___.',
     ['bin', 'ist', 'sein'],
     'I’m staying here because I’m tired.',
     'weil',
-    3,
   ),
   (
     'Wir essen jetzt, weil wir Hunger ___.',
     ['haben', 'hat', 'sind'],
     'We’re eating now because we’re hungry.',
     'weil',
-    3,
   ),
   (
     'Ich glaube, dass er heute ___.',
     ['kommt', 'kommen', 'kommst'],
     'I think he’s coming today.',
     'dass',
-    2,
   ),
   (
     'Sie sagt, dass sie Deutsch ___.',
     ['lernt', 'lernen', 'lerne'],
     'She says she’s learning German.',
     'dass',
-    2,
   ),
   (
     'Ich weiß, dass du gern ___.',
     ['kochst', 'kochen', 'kocht'],
     'I know you like cooking.',
     'dass',
-    2,
   ),
   (
     'Er fragt, ob du morgen ___.',
     ['arbeitest', 'arbeiten', 'arbeitet'],
     'He’s asking whether you’re working tomorrow.',
     'ob',
-    2,
   ),
   (
     'Sie kommt nicht, weil sie keine Zeit ___.',
     ['hat', 'ist', 'haben'],
     'She isn’t coming because she has no time.',
     'weil',
-    3,
   ),
 ];
 

@@ -1,6 +1,7 @@
 // Why a wrong answer is wrong (2026-12-21): the case, the gender, the person,
 // the tense or the place of a word, only where it is certain; under a wrong
 // answer, for a learner of A0 to A2.
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart' show SizedBox;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/grammar/forms.dart';
@@ -21,6 +22,12 @@ RuleShow shows(String de, List<(int, String, String?)> words) => RuleShow(
   ],
   de: de,
   en: de,
+);
+
+/// Whether [a] and [b] are the same words, in one order or another.
+bool _sameWords(String a, String b) => listEquals(
+  sentenceWords(a.toLowerCase()).map(bareWord).toList()..sort(),
+  sentenceWords(b.toLowerCase()).map(bareWord).toList()..sort(),
 );
 
 void main() {
@@ -268,11 +275,11 @@ void main() {
       const right = 'Heute gehe ich ins Kino.';
       expect(
         order(rule, right, 'Heute ich gehe ins Kino.', second),
-        'Vor „gehe“ stehen hier zwei Teile: „Heute“ und „ich“.',
+        'Vor „gehe“ stehen bei dir zwei Teile: „Heute“ und „ich“.',
       );
       expect(
         order(rule, right, 'Heute ich ins Kino gehe.', second),
-        '„gehe“ steht hier am Ende.',
+        '„gehe“ steht bei dir am Ende.',
       );
       expect(
         order(
@@ -281,7 +288,7 @@ void main() {
           'Ich bleibe hier, weil ich bin müde.',
           end,
         ),
-        'Nach „bin“ steht hier noch „müde“.',
+        'Nach „bin“ steht bei dir noch „müde“.',
       );
     });
 
@@ -294,7 +301,7 @@ void main() {
       );
       expect(
         order(rule, 'Ich habe ein Auto.', 'Ich habe Auto.', show),
-        'Hier fehlt der Artikel „ein“.',
+        'Bei dir fehlt der Artikel „ein“.',
       );
       expect(
         order(
@@ -330,7 +337,7 @@ void main() {
       expect(why('Warum schläft nicht sie?'), isNull);
       expect(
         why('Warum sie schläft nicht?'),
-        'Zwischen „Warum“ und „schläft“ steht hier „sie“.',
+        'Zwischen „Warum“ und „schläft“ steht bei dir „sie“.',
       );
       // What belongs there isn't wrong.
       expect(
@@ -372,7 +379,7 @@ void main() {
       expect(why('Wenn es regnet, ich bleibe zu Hause.'), isNull);
       expect(
         why('Wenn regnet es, bleibe ich zu Hause.'),
-        'Nach „regnet“ steht hier noch „es“.',
+        'Nach „regnet“ steht bei dir noch „es“.',
       );
     });
 
@@ -389,7 +396,7 @@ void main() {
       );
       expect(
         place('Ich gehe ___ Arzt.', 'zum', 'zu'),
-        'Hier fehlt der Artikel: zu + dem = zum.',
+        'Bei dir fehlt der Artikel: zu + dem = zum.',
       );
       // (Switzerland is a country, too.)
       expect(place('Ich fahre ___ die Schweiz.', 'in', 'nach'), isNull);
@@ -491,7 +498,7 @@ void main() {
             'eingekauft',
             'einkauft',
           ),
-          'Hier fehlt das ge-.',
+          'Bei dir fehlt das ge-.',
         );
         expect(
           word('gender.noun', 'Das ist ___ Tisch.', 'ein', 'eine'),
@@ -535,7 +542,7 @@ void main() {
 
   test('over the real delivery: every wrong answer is explained, but for words '
       'and prefixes', () {
-    var said = 0;
+    var said = 0, moved = 0;
     for (final level in [TopicLevel.a0, TopicLevel.a1, TopicLevel.a2]) {
       for (final MapEntry(key: rule, value: items) in practiceAt(
         level,
@@ -579,6 +586,14 @@ void main() {
               continue;
             }
             said++;
+            // (By the time that is read, the sentence stands as it is right.)
+            if (item.step case ChoiceStep(:final options)
+                when _sameWords(options.first, chosen)) {
+              moved++;
+              expect(reason.de, contains(' bei dir '));
+              expect(reason.de, isNot(contains(' hier ')));
+              expect(reason.en, startsWith('You '));
+            }
             expect(reason.de.length, lessThan(96), reason: reason.de);
             expect(reason.de, isNot(contains('null')));
             expect(
@@ -597,6 +612,7 @@ void main() {
       }
     }
     expect(said, greaterThan(1200));
+    expect(moved, greaterThan(100));
   }, skip: skipped);
 
   group('under the answer', () {
@@ -684,7 +700,7 @@ void main() {
       await open(tester, build, rule: 'word_order.verb_second');
       await answer(tester, build, wrong: true); // nicht ich gehe
       await frames(tester, 2000);
-      expect(find.text('„gehe“ steht hier am Ende.'), findsOneWidget);
+      expect(find.text('„gehe“ steht bei dir am Ende.'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       await frames(tester, 500);
       final choice = ChoiceStep(
@@ -700,7 +716,7 @@ void main() {
       await answer(tester, choice, wrong: true);
       await frames(tester, 2000);
       expect(
-        find.text('Vor „gehe“ stehen hier zwei Teile: „Heute“ und „ich“.'),
+        find.text('Vor „gehe“ stehen bei dir zwei Teile: „Heute“ und „ich“.'),
         findsOneWidget,
       );
     });

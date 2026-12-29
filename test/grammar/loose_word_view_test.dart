@@ -473,7 +473,10 @@ void main() {
         await frames(tester, 400);
         expect(says(tester), 'Er schläft, weil ist er krank.');
         expect(reason(tester).told, isTrue);
-        expect(reason(tester).why!.de, '„ist“ steht hier direkt nach „weil“.');
+        expect(
+          reason(tester).why!.de,
+          '„ist“ steht bei dir direkt nach „weil“.',
+        );
         expect(reason(tester).shown, isFalse);
         expect(verdictOf(tester), Verdict.missed);
         final stood = seatedAt(tester);

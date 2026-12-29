@@ -106,10 +106,10 @@ void main() {
 
     test('that can\'t be is wrong, and says why', () {
       for (final (typed, why) in const [
-        ('Im Sommer ich nach Paris fahre.', '„fahre“ steht hier am Ende.'),
+        ('Im Sommer ich nach Paris fahre.', '„fahre“ steht bei dir am Ende.'),
         (
           'Ich im Sommer fahre nach Paris.',
-          'Vor „fahre“ stehen hier zwei Teile: „Ich“ und „im Sommer“.',
+          'Vor „fahre“ stehen bei dir zwei Teile: „Ich“ und „im Sommer“.',
         ),
       ]) {
         final written = paris.judge(typed, rule: v2);
