@@ -25,7 +25,7 @@ const topicsPerLevel = {
   'B1': 8,
   'B2': 8,
   'C1': 8,
-  'C2': 4,
+  'C2': 8,
 };
 
 /// Every topic of the fixture, in order.
