@@ -3,6 +3,7 @@
 // nothing else on the page moves; what a screen reader gets; how they look.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:german_tutor_mobile/grammar/scene.dart';
 import 'package:german_tutor_mobile/pieces/pieces.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
@@ -14,6 +15,7 @@ import 'package:german_tutor_mobile/widgets/notebook/notebook_parts.dart';
 import '../course/course_harness.dart';
 import '../topics/topic_harness.dart';
 import 'answered_sentence_test.dart' show open;
+import 'delivery.dart' show practiceAt, skipped;
 
 const _plural = {
   'type': 'grammar.sort',
@@ -376,7 +378,9 @@ void main() {
       final step = Pieces.parse(_heute) as ChangeStep;
       final log = await open(tester, step);
       expect(stage(tester)!.pose.tags, isEmpty);
-      expect(_said(tester), containsAll(['Ich', 'trinke', 'heute', 'Tee']));
+      // ("heute" isn't among them: the task has put it at the beginning.)
+      expect(_said(tester), containsAll(['Ich', 'trinke', 'Tee']));
+      expect(_word('t'), findsNothing);
       await tester.tap(_word('v'));
       await frames(tester, 520 + 420 + 100);
       expect(log.answers, {0: true});
@@ -426,6 +430,139 @@ void main() {
       final pose = stage(tester)!.pose;
       expect(pose.letters.map((l) => l.text), contains('trinke'));
       expect(pose.tags.single.opacity, 1);
+    });
+
+    group('what the task says itself of a word is no answer to it:', () {
+      ChangeStep step(String prompt, String from, String to, String tap) {
+        final before = sentenceWords(from), after = sentenceWords(to);
+        List<Json> words(List<String> its) => [
+          for (final word in its)
+            {'id': bareWord(word).toLowerCase(), 't': word},
+        ];
+        return ChangeStep.fromJson({
+          'prompt': prompt,
+          'from': words(before),
+          'to': words(after),
+          'tap': tap,
+        });
+      }
+
+      List<String> offered(ChangeStep step) => [
+        for (final word in step.offered) bareWord(word.text),
+      ];
+
+      test('it is at the beginning already', () {
+        expect(
+          offered(
+            step(
+              'Beginne mit „Heute“: Was kommt dann?',
+              'Es ist heute heiß.',
+              'Heute ist es heiß.',
+              'ist',
+            ),
+          ),
+          ['Es', 'ist', 'heiß'],
+        );
+      });
+
+      test('two words of it, and only there', () {
+        final ask = ChangeStep.fromJson({
+          'prompt': 'Beginne mit „Im Sommer“: Was kommt dann?',
+          'from': [
+            for (final (i, word) in sentenceWords(
+              'Wir laufen im Sommer öfter als im Winter.',
+            ).indexed)
+              {'id': 'w$i', 't': word},
+          ],
+          'to': [
+            for (final (id, word) in [
+              (2, 'Im'), (3, 'Sommer'), (1, 'laufen'), (0, 'wir'), //
+              (4, 'öfter'), (5, 'als'), (6, 'im'), (7, 'Winter.'),
+            ])
+              {'id': 'w$id', 't': word},
+          ],
+          'tap': 'w1',
+        });
+        expect(offered(ask), ['Wir', 'laufen', 'öfter', 'als', 'im', 'Winter']);
+      });
+
+      test('it isn\'t there any more', () {
+        expect(
+          offered(
+            step(
+              'Sag es ohne „muss“: Welcher Teil geht ans Ende?',
+              'Ich muss früh auf stehen.',
+              'Ich stehe früh auf.',
+              'auf',
+            ),
+          ),
+          ['Ich', 'früh', 'auf', 'stehen'],
+        );
+      });
+
+      test('a word that is new says nothing of the others', () {
+        expect(
+          offered(
+            step(
+              'Verneine den Satz: Vor welches Wort kommt „nicht“?',
+              'Er ist hungrig.',
+              'Er ist nicht hungrig.',
+              'hungrig',
+            ),
+          ),
+          ['Er', 'ist', 'hungrig'],
+        );
+      });
+
+      test('what is asked for always is; and never is there only one', () {
+        final asked = step(
+          'Beginne mit „kommt“: Und jetzt?',
+          'Er kommt heute.',
+          'Kommt er heute?',
+          'kommt',
+        );
+        expect(offered(asked), ['Er', 'kommt', 'heute']);
+        final short = step(
+          'Beginne mit „Heute“: Was kommt dann?',
+          'Regnet heute?',
+          'Heute regnet?',
+          'regnet',
+        );
+        expect(offered(short), ['Regnet', 'heute']);
+      });
+
+      test('over the real delivery', () {
+        var asked = 0, named = 0;
+        for (final level in [TopicLevel.a0, TopicLevel.a1, TopicLevel.a2]) {
+          for (final item in practiceAt(level).values.expand((i) => i)) {
+            if (item.step case final ChangeStep step) {
+              asked++;
+              final names = [
+                for (final name in RegExp('„([^“]+)“').allMatches(step.prompt))
+                  ...sentenceWords(name[1]!.toLowerCase()),
+              ];
+              final all = step.from.words, left = step.offered;
+              expect(left.map((w) => w.id), contains(step.tap));
+              expect(left.length, greaterThan(1));
+              for (final word in all.toSet().difference(left.toSet())) {
+                expect(names, contains(bareWord(word.text).toLowerCase()));
+                expect(word.id, isNot(step.tap));
+              }
+              // (The first word is never the one that comes after itself.)
+              if (step.prompt.startsWith('Beginne mit')) {
+                named++;
+                expect(
+                  left.map((w) => w.id),
+                  isNot(contains(step.to.words.first.id)),
+                  reason: step.to.text,
+                );
+              }
+            }
+          }
+        }
+        expect(asked, greaterThan(70));
+        expect(named, greaterThan(7));
+      }, skip: skipped);
     });
 
     testWidgets('a part of a word is a button of its own', (tester) async {

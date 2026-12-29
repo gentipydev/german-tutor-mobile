@@ -93,7 +93,7 @@ class ChangeStepView extends StatefulWidget {
 
 class _ChangeStepViewState extends State<ChangeStepView>
     with TickerProviderStateMixin, StepTimers {
-  late final _words = widget.step.from.words;
+  late final _words = widget.step.offered;
   late final _in = AnimationController(
     vsync: this,
     duration: RiseIn.total(_words.length + 1),

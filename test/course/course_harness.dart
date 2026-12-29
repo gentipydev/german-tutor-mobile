@@ -588,8 +588,8 @@ Future<void> answer(
         await _tap(tester, find.byKey(ValueKey('ending-$pick')));
         await frames(tester, wrong && n == 0 ? 1900 : 900);
       }
-    case ChangeStep(:final tap, :final from):
-      final id = wrong ? from.words.firstWhere((w) => w.id != tap).id : tap;
+    case ChangeStep(:final tap, :final offered):
+      final id = wrong ? offered.firstWhere((w) => w.id != tap).id : tap;
       await _tap(tester, find.byKey(ValueKey('change-$id')));
       await frames(tester, 900);
     // (Wohin oder wo?, 2026-12-23: a picture to pick, or a word.)

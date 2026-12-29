@@ -429,8 +429,8 @@ Future<void> answerAtOnce(
         await tap(find.byKey(ValueKey('ending-$pick')));
         await tester.pump(const Duration(milliseconds: 300));
       }
-    case ChangeStep(:final from, :final tap):
-      final id = wrong ? from.words.firstWhere((w) => w.id != tap).id : tap;
+    case ChangeStep(:final offered, :final tap):
+      final id = wrong ? offered.firstWhere((w) => w.id != tap).id : tap;
       final word = find.byKey(ValueKey('change-$id'));
       await tester.ensureVisible(word);
       await tester.tap(word);

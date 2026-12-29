@@ -171,8 +171,8 @@ class LabHand {
         await _sorts(step, seed, wrong: wrong);
       case EndingsStep():
         await _ends(step, wrong: wrong);
-      case ChangeStep(:final tap, :final from):
-        final id = wrong ? from.words.firstWhere((w) => w.id != tap).id : tap;
+      case ChangeStep(:final tap, :final offered):
+        final id = wrong ? offered.firstWhere((w) => w.id != tap).id : tap;
         await tapKey('change-$id');
       case PlaceStep(:final answer, :final gap, :final picture):
         final pick = wrong ? answer.other : answer;

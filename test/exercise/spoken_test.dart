@@ -183,7 +183,7 @@ Noch nicht ganz, Not quite
 Beginne mit „Heute“: Was kommt dann?
 Start with Heute: what comes next?
 Ich trinke heute Tee.
-[Ich] [trinke] [heute] [Tee] [Weiß nicht]''',
+[Ich] [trinke] [Tee] [Weiß nicht]''',
     '''
 Beginne mit „Heute“: Was kommt dann?
 Start with Heute: what comes next?
