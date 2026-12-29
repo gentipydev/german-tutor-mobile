@@ -264,6 +264,7 @@ enum _Now { waits, flies, docked, turns, stands }
 class _Line {
   _Line(TickerProvider vsync)
     : open = AnimationController(vsync: vsync, duration: AppMotion.standard),
+      expects = AnimationController(vsync: vsync, duration: AppMotion.quick),
       land = AnimationController(vsync: vsync, duration: ExerciseTiming.joins),
       mend = AnimationController(vsync: vsync, duration: _rolls),
       mark = AnimationController(vsync: vsync, duration: AppMotion.standard),
@@ -278,14 +279,15 @@ class _Line {
   _Tile? tile;
   bool right = false;
 
-  /// Its turn has come; what was picked becomes a part of the word; a wrong
-  /// one rolls over into the right one; its mark.
-  final AnimationController open, land, mend, mark;
+  /// Its turn has come; an ending is in the hand, and its place brightens for it; what
+  /// was picked becomes a part of the word; a wrong one rolls over into the right one;
+  /// its mark.
+  final AnimationController open, expects, land, mend, mark;
 
   /// How wide the place of its ending is.
   final AnimationController width;
 
-  late final all = [open, land, mend, mark, width];
+  late final all = [open, expects, land, mend, mark, width];
 }
 
 class _EndingsStepViewState extends State<EndingsStepView>
@@ -313,11 +315,6 @@ class _EndingsStepViewState extends State<EndingsStepView>
   );
   static const _together = Duration(milliseconds: 640);
 
-  /// An ending is in the hand: the open row's place brightens for it.
-  late final _expects = AnimationController(
-    vsync: this,
-    duration: AppMotion.quick,
-  );
   final _scroll = ScrollController();
 
   /// The row to fill now; as many as there are once the table is full.
@@ -383,7 +380,6 @@ class _EndingsStepViewState extends State<EndingsStepView>
       _in,
       _ring,
       _alike,
-      _expects,
       for (final line in _lines) ...line.all,
     ]) {
       c.dispose();
@@ -453,7 +449,7 @@ class _EndingsStepViewState extends State<EndingsStepView>
   /// open there expects them.
   void _rises() {
     setState(() => _shown = true);
-    _runs(_expects, 1);
+    _lights(1);
     for (var i = 0; i < _pills.length; i++) {
       after(context.motion(ExerciseTiming.showsNext * i), () {
         if (_shown) _sends(i, -ExerciseMetrics.shows);
@@ -463,7 +459,7 @@ class _EndingsStepViewState extends State<EndingsStepView>
 
   void _settles() {
     setState(() => _shown = false);
-    if (_held == null) _runs(_expects, 0);
+    if (_held == null) _lights(0);
     for (var i = 0; i < _pills.length; i++) {
       _sends(i, 0);
     }
@@ -574,7 +570,15 @@ class _EndingsStepViewState extends State<EndingsStepView>
 
   void _lifts(_Tile tile, double to) {
     _runs(tile.lift, to);
-    _runs(_expects, to);
+    _lights(to);
+  }
+
+  /// The place that is open brightens so far. (Not the one that was open before: that
+  /// goes back to how it was, and not all at once.)
+  void _lights(double to) {
+    for (final (i, line) in _lines.indexed) {
+      _runs(line.expects, i == _row ? to : 0);
+    }
   }
 
   void _runs(AnimationController c, double to) =>
@@ -601,7 +605,9 @@ class _EndingsStepViewState extends State<EndingsStepView>
       _ready = false;
       _row++;
     });
-    if (_held case final other? when _full) _goesBack(other, Offset.zero);
+    if (_held case final other?) {
+      _full ? _goesBack(other, Offset.zero) : _lights(1);
+    }
     // (Sooner than that, a second tap is a slip.)
     after(InHand.slip, () => _ready = true);
     if (_full) {
@@ -719,7 +725,7 @@ class _EndingsStepViewState extends State<EndingsStepView>
   /// was in the hand is with its pill again.
   void _settle() {
     final going = <_Line>[];
-    _held?.lift.value = _expects.value = 0;
+    _held?.lift.value = 0;
     _held = null;
     _near = false;
     _away.clear();
@@ -734,7 +740,9 @@ class _EndingsStepViewState extends State<EndingsStepView>
           ..body.stand(_table!.markAt(i, width));
         going.add(line);
       }
-      line.width.value = _widthOf(i);
+      line
+        ..width.value = _widthOf(i)
+        ..expects.value = 0;
     }
     if (going.isEmpty) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -809,8 +817,6 @@ class _EndingsStepViewState extends State<EndingsStepView>
                   painter: _RowsPainter(
                     table: table,
                     lines: _lines,
-                    row: _row,
-                    expects: _expects,
                     groups: _groups,
                     alike: _alike,
                     colors: StageColors.of(context),
@@ -972,8 +978,6 @@ class _RowsPainter extends CustomPainter {
   _RowsPainter({
     required this.table,
     required this.lines,
-    required this.row,
-    required this.expects,
     required this.groups,
     required this.alike,
     required this.colors,
@@ -983,7 +987,6 @@ class _RowsPainter extends CustomPainter {
     required this.mended,
   }) : super(
          repaint: Listenable.merge([
-           expects,
            alike,
            for (final line in lines) ...line.all,
            for (final line in lines) ?line.tile?.body.moves,
@@ -993,10 +996,6 @@ class _RowsPainter extends CustomPainter {
   final _Table table;
   final List<_Line> lines;
 
-  /// The row that is open, and how far its place expects something.
-  final int row;
-  final Animation<double> expects;
-
   /// Rows with the same ending, and their moment together.
   final List<List<int>> groups;
   final Animation<double> alike;
@@ -1005,7 +1004,6 @@ class _RowsPainter extends CustomPainter {
 
   /// How an ending looks that was put there for the learner.
   final ExerciseLook mended;
-
 
   static double _settle(double t) =>
       AppMotion.settle.transform(t.clamp(0.0, 1.0));
@@ -1043,7 +1041,7 @@ class _RowsPainter extends CustomPainter {
         ),
         open: open,
         shown: 1 - _settle(line.land.value),
-        expects: i == this.row ? expects.value : 0,
+        expects: line.expects.value,
       );
       _ending(canvas, i, Offset(left, top));
       _text(canvas, row.after, table.measure, Offset(left + width, top), ink);

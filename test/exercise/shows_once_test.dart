@@ -228,7 +228,8 @@ void main() {
             expect(_painter(tester, '_SheetPainter').answer, isNotNull);
           case Gesture.endings:
             // (Its pill stays: it is the second row's turn.)
-            expect(_painter(tester, '_RowsPainter').row, 1);
+            final rows = _painter(tester, '_RowsPainter').lines as List;
+            expect(rows.lastIndexWhere((row) => row.open.value > 0), 1);
             expect(at(tester), _isAt(rest));
           case Gesture.deck:
             expect(card!.there, isTrue);
