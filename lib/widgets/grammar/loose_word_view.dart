@@ -94,23 +94,11 @@ class _LooseWordViewState extends State<LooseWordView>
 
   /// The rail comes in; the new word drops into the old sentence.
   late final _comes = AnimationController(vsync: this, duration: _in);
-  late final _drops = AnimationController(
-    vsync: this,
-    duration: ExerciseTiming.way,
-    value: _loose ? 1 : 0,
-  );
+  late final AnimationController _drops;
 
   /// How much of a pill the loose word is, and how far it is the one that opens
   /// the sentence.
-  late final _solid =
-      AnimationController(
-        vsync: this,
-        duration: AppMotion.standard,
-        value: _loose ? 1 : 0,
-      )..addStatusListener((status) {
-        // (Its pill is gone.)
-        if (status == AnimationStatus.dismissed && _joined) setState(() {});
-      });
+  late final AnimationController _solid;
   late final _heads = AnimationController(
     vsync: this,
     duration: AppMotion.quick,
@@ -176,6 +164,29 @@ class _LooseWordViewState extends State<LooseWordView>
 
   @override
   bool get stepActive => widget.cues.active;
+
+  @override
+  void initState() {
+    super.initState();
+    // (Made now, not when they are first asked for: what they begin with is whether
+    // the word is loose yet. Nothing looks at the pill before it is, and it came as
+    // a whole one, in one frame.)
+    final from = _loose ? 1.0 : 0.0;
+    _drops = AnimationController(
+      vsync: this,
+      duration: ExerciseTiming.way,
+      value: from,
+    );
+    _solid =
+        AnimationController(
+          vsync: this,
+          duration: AppMotion.standard,
+          value: from,
+        )..addStatusListener((status) {
+          // (Its pill is gone.)
+          if (status == AnimationStatus.dismissed && _joined) setState(() {});
+        });
+  }
 
   @override
   void didChangeDependencies() {

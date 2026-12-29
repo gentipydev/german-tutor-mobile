@@ -612,7 +612,26 @@ void main() {
         // the way to the answers.
         expect(pill(tester).text, 'esse');
         expect(letters(tester).fontSize, painter(tester).rail.size);
+        // (From the plain word into a pill, not from one frame to the next.)
+        double solid() => tester
+            .widget<FadeTransition>(
+              find
+                  .ancestor(
+                    of: find.byType(AnswerPill),
+                    matching: find.byType(FadeTransition),
+                  )
+                  .first,
+            )
+            .opacity
+            .value;
+        expect(solid(), inExclusiveRange(0, 0.75));
+        final plain = find.descendant(of: tile, matching: find.text('esse'));
+        expect(
+          tester.widget<Text>(plain.last).style!.fontWeight,
+          FontWeight.w400,
+        );
         await frames(tester, 100);
+        expect(solid(), 1);
         expect(pill(tester).text, 'essen');
         await frames(tester, 1200);
         expect(letters(tester).fontSize, ExerciseMetrics.pillText.first);
