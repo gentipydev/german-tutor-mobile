@@ -215,13 +215,16 @@ class LabHand {
       }
       final word = _middleOf(_needKey('word'));
       final to = _middleOf(_needKey('column-$column'));
-      // (A card of the deck is swiped to its side, a word carried down.)
-      await carry(
-        word,
-        step.columns.length == 2 ? Offset((word.dx + to.dx) / 2, word.dy) : to,
-        ms: step.columns.length == 2 ? 200 : 380,
-        thrown: step.columns.length == 2,
-      );
+      // (A card of the deck is swiped to its side as a thumb does it, a word carried
+      // down.)
+      step.columns.length == 2
+          ? await carry(
+              word,
+              word + Offset(to.dx < word.dx ? -120 : 120, 0),
+              ms: 180,
+              thrown: true,
+            )
+          : await carry(word, to);
     }
   }
 

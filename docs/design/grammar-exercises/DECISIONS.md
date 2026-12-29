@@ -263,3 +263,21 @@ Each one in two or three lines: what, why, and what was rejected.
 - No picture changed. `deck_view_test` held the 0.3 s at the wrong column's door; it holds
   0.26 s now, as narrowly as before. `time_to_sentence_test` keeps its own 1600: it holds the
   brief's number, not the code's.
+
+## Slice 8: how smooth it is (F9)
+
+- **`integration_test/exercise_frames_test.dart` measures five moments** (the deck, a sentence
+  that changes, one that is put right, five page turns, the round's end) with the lab's
+  exercises and the lab's hand, so every run does the same. Two runs on a simulator counted
+  the same frames, give or take five in a hundred.
+- **It listens to the engine's own frame times** (`addTimingsCallback`) and keeps only the
+  frames of the moment it watches. Rejected: `traceAction` and `watchPerformance`, which need a
+  way to the VM service from the phone and count garbage collection as well.
+- **It judges nothing.** It asserts that each exercise was really answered and had frames; the
+  driver prints a table with the late ones. A limit in the test would fail on a simulator,
+  whose numbers mean nothing.
+- **`--keep-app-running` is part of the command.** Without it `flutter drive` takes the app off
+  the phone in the end, with all that is saved in it (`drive_service.dart`, `stop`).
+- **Found by it: the lab's hand never threw a card.** It moved at 380 pt/s, and a throw counts
+  from 500. It is as fast as a thumb now, and `exercise_lab_test` lets it answer every kind by
+  carrying, too.

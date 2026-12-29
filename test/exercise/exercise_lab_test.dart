@@ -75,11 +75,20 @@ void main() {
   });
 
   for (final kind in kinds) {
-    for (final how in LabAnswer.values.skip(1)) {
-      testWidgets('${kind.name}, answered by the hand: ${how.name}', (
-        tester,
-      ) async {
-        await _open(tester, {'open': kind.name, 'answer': how.name});
+    for (final (how, drags) in const [
+      (LabAnswer.right, false),
+      (LabAnswer.wrong, false),
+      (LabAnswer.unsure, false),
+      (LabAnswer.right, true),
+      (LabAnswer.wrong, true),
+    ]) {
+      testWidgets('${kind.name}, answered by the hand: ${how.name}'
+          '${drags ? ', carrying what can be carried' : ''}', (tester) async {
+        await _open(tester, {
+          'open': kind.name,
+          'answer': how.name,
+          'drags': '$drags',
+        });
         await frames(tester, 14000);
         expect(tester.takeException(), isNull);
         expect(find.textContaining('The lab\'s hand'), findsNothing);
