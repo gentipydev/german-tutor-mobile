@@ -791,14 +791,21 @@ class PageFoot extends StatefulWidget {
 }
 
 class _PageFootState extends State<PageFoot> {
+  /// A button here was just tapped, and "Weiter" may have come in its place: a second
+  /// tap was meant for that one. (After "Weiß nicht" it would leave out what the page
+  /// shows then.) Whoever answered on the page itself can go on at once.
   Timer? _slip;
+  void _tapped([VoidCallback? does]) {
+    _slip?.cancel();
+    _slip = Timer(InHand.slip, () {});
+    does?.call();
+  }
 
   @override
-  void didUpdateWidget(PageFoot old) {
-    super.didUpdateWidget(old);
-    if (old.step == FootStep.check && widget.step == FootStep.next) {
-      _slip = Timer(InHand.slip, () {});
-    }
+  void initState() {
+    super.initState();
+    // (It takes the place of a foot of another kind, where one writes.)
+    if (widget.step == FootStep.next) _tapped();
   }
 
   @override
@@ -835,13 +842,16 @@ class _PageFootState extends State<PageFoot> {
 
   Widget get _now => switch (widget.step) {
     FootStep.none => const SizedBox.shrink(),
-    FootStep.unsure => UnsureButton(onPressed: widget.onUnsure!),
+    FootStep.unsure => UnsureButton(onPressed: () => _tapped(widget.onUnsure)),
     FootStep.check => AnimatedOpacity(
       opacity: widget.quiet ? 0.45 : 1,
       duration: AppMotion.quick,
       child: IgnorePointer(
         ignoring: widget.quiet,
-        child: ContinueButton(onPressed: widget.onCheck!, text: widget.check),
+        child: ContinueButton(
+          onPressed: () => _tapped(widget.onCheck),
+          text: widget.check,
+        ),
       ),
     ),
     FootStep.next => StepOn(onNext: _next),

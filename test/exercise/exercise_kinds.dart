@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/lab/exercise_kinds.dart';
+import 'package:german_tutor_mobile/review/review_scheduler.dart' show Recall;
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/widgets/grammar/task_views.dart';
 import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
@@ -40,13 +41,18 @@ Future<void> openKind(
   bool reduceMotion = false,
   bool help = true,
   StepCues? cues,
+  ValueChanged<Recall>? onAnswer,
   FakeUnitSound? sound,
 }) async {
   useSound(sound: sound);
   await show(
     tester,
     RoundFrame(
-      child: kind.view(help: help, cues: cues ?? StepCues.alone()),
+      child: kind.view(
+        help: help,
+        cues: cues ?? StepCues.alone(),
+        onAnswer: onAnswer,
+      ),
     ),
     size: size,
     textScale: scale,

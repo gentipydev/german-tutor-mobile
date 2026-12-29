@@ -10,15 +10,18 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/pieces/pieces.dart';
+import 'package:german_tutor_mobile/review/review_scheduler.dart' show Recall;
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_page.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart';
 import 'package:german_tutor_mobile/widgets/exercise/in_hand.dart';
 import 'package:german_tutor_mobile/widgets/placement/answer_card.dart';
 import 'package:german_tutor_mobile/widgets/topics/single_step.dart';
+import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
 
 import '../course/course_harness.dart';
 import '../topics/topic_harness.dart';
+import 'exercise_kinds.dart';
 import 'finger.dart';
 
 const _gap = {
@@ -270,6 +273,45 @@ void main() {
       await tester.tap(find.text('Weiter'));
       expect(log.firsts, [false]);
     });
+
+    for (final kind in kinds.where((kind) => !kind.say)) {
+      testWidgets('"Weiß nicht" tapped twice doesn\'t leave out what it shows: '
+          '${kind.name}', (tester) async {
+        var left = 0;
+        final answers = <Recall>[];
+        await openKind(
+          tester,
+          kind,
+          cues: StepCues.alone(onNext: () => left++),
+          onAnswer: answers.add,
+        );
+        final place = tester.getCenter(find.text(PageFoot.unsure));
+        // (In a table one word, or one ending, is given up at a time.)
+        final many = kind.write
+            ? 1
+            : switch (kind.exercise) {
+                SortStep(:final items) => items.length,
+                EndingsStep(:final rows) => rows.length,
+                _ => 1,
+              };
+        for (var given = 0; given < many; given++) {
+          expect(answers, isEmpty);
+          for (var i = 0; i < 2; i++) {
+            await tester.tapAt(place);
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 130));
+          }
+        }
+        expect(answers, [Recall.notYet]);
+        expect(left, 0);
+        // But whoever has seen it goes on when they like.
+        keyboard(tester, 0);
+        await frames(tester, 300);
+        await tester.tap(find.text('Weiter'));
+        expect(left, 1);
+        await frames(tester, 3000);
+      });
+    }
   });
 
   group('thrown at 800 pt/s it docks', () {
