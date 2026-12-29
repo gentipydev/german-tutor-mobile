@@ -74,6 +74,7 @@ void main() {
       (TopicLevel.a0, coreOf('A0'), 6),
       (TopicLevel.a0, unitsOf('A0'), 6),
       (TopicLevel.a1, coreOf('A1'), 16),
+      (TopicLevel.a1, unitsOf('A1'), 16),
       (TopicLevel.a2, coreOf('A2'), 10),
     ]) {
       test('${level.code}, ${units.length} units: every core rule once, three '

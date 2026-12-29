@@ -1,5 +1,5 @@
 {
- "version": "7d7347fc96dd4c7e",
+ "version": "efb7f9ba9897f543",
  "steps": [
   {
    "pattern": "pronoun.subject",
@@ -109,15 +109,6 @@
    "core": true
   },
   {
-   "pattern": "phrase.polite_request",
-   "level": "A1",
-   "after": "supermarkt",
-   "needs": [
-    "case.accusative",
-    "word_order.second_verb_end"
-   ]
-  },
-  {
    "pattern": "case.dative_preposition",
    "level": "A1",
    "after": "supermarkt",
@@ -125,14 +116,6 @@
     "case.accusative"
    ],
    "core": true
-  },
-  {
-   "pattern": "conjugation.imperative",
-   "level": "A1",
-   "after": "supermarkt",
-   "needs": [
-    "conjugation.stem_change"
-   ]
   },
   {
    "pattern": "word_order.verb_second",
@@ -169,14 +152,6 @@
    "core": true
   },
   {
-   "pattern": "connector.main",
-   "level": "A1",
-   "after": "wochenende",
-   "needs": [
-    "word_order.verb_second"
-   ]
-  },
-  {
    "pattern": "negation.nicht_kein",
    "level": "A1",
    "unit": "familie",
@@ -194,15 +169,6 @@
     "word_order.second_verb_end"
    ],
    "core": true
-  },
-  {
-   "pattern": "phrase.es_gibt",
-   "level": "A1",
-   "after": "familie",
-   "needs": [
-    "case.accusative",
-    "negation.nicht_kein"
-   ]
   },
   {
    "pattern": "article.possessive",
@@ -246,6 +212,40 @@
    "level": "A1",
    "after": "familie",
    "needs": []
+  },
+  {
+   "pattern": "phrase.polite_request",
+   "level": "A1",
+   "unit": "restaurant",
+   "needs": [
+    "case.accusative",
+    "word_order.second_verb_end"
+   ]
+  },
+  {
+   "pattern": "conjugation.imperative",
+   "level": "A1",
+   "unit": "weg",
+   "needs": [
+    "conjugation.stem_change"
+   ]
+  },
+  {
+   "pattern": "phrase.es_gibt",
+   "level": "A1",
+   "unit": "hotel",
+   "needs": [
+    "case.accusative",
+    "negation.nicht_kein"
+   ]
+  },
+  {
+   "pattern": "connector.main",
+   "level": "A1",
+   "unit": "mein_tag",
+   "needs": [
+    "word_order.verb_second"
+   ]
   },
   {
    "pattern": "case.pronoun",
@@ -407,6 +407,30 @@
   "familie.gap.2": "conjugation.ending",
   "familie.article.2": "gender.noun",
   "familie.build.2": "word_order.verb_second",
+  "restaurant.gap.1": "phrase.polite_request",
+  "restaurant.article.1": "gender.noun",
+  "restaurant.build.1": "phrase.polite_request",
+  "restaurant.gap.2": "preposition.choice",
+  "restaurant.article.2": "gender.noun",
+  "restaurant.build.2": "word_order.verb_second",
+  "weg.gap.1": "case.dative_preposition",
+  "weg.article.1": "gender.noun",
+  "weg.build.1": "conjugation.imperative",
+  "weg.gap.2": "conjugation.imperative",
+  "weg.article.2": "gender.noun",
+  "weg.build.2": "word_order.question",
+  "hotel.gap.1": "phrase.es_gibt",
+  "hotel.article.1": "gender.noun",
+  "hotel.build.1": "phrase.es_gibt",
+  "hotel.gap.2": "time.clock_date",
+  "hotel.article.2": "gender.noun",
+  "hotel.build.2": "phrase.es_gibt",
+  "mein_tag.gap.1": "connector.main",
+  "mein_tag.article.1": "gender.noun",
+  "mein_tag.build.1": "separable.prefix",
+  "mein_tag.gap.2": "connector.main",
+  "mein_tag.article.2": "gender.noun",
+  "mein_tag.build.2": "word_order.verb_second",
   "arzt.gap.1": "conjugation.ending",
   "arzt.article.1": "gender.noun",
   "arzt.build.1": "word_order.verb_second",

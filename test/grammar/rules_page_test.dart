@@ -177,8 +177,8 @@ void main() {
       expect(find.text('Verben'), findsOneWidget);
       expect(
         find.text(
-          'Verbs: endings, vowel changes, modal verbs, imperative, '
-          'separable verbs',
+          'Verbs: endings, vowel changes, modal verbs, separable verbs, '
+          'imperative',
         ),
         findsOneWidget,
       );

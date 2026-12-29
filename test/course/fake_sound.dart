@@ -49,7 +49,16 @@ Map<String, String> fixtureClipTexts() {
 /// are whole without their sound (unit_without_recordings_test.dart). Recorded
 /// by german-tutor-backend/scripts/record_units.py, a unit goes from this list,
 /// and the tests of the recordings ask for its own.
-const notRecorded = {'deutschkurs', 'uhrzeit', 'wetter', 'adresse'};
+const notRecorded = {
+  'deutschkurs',
+  'uhrzeit',
+  'wetter',
+  'adresse',
+  'restaurant',
+  'weg',
+  'hotel',
+  'mein_tag',
+};
 
 /// [fixtureClipTexts] of the units that have been recorded.
 Map<String, String> recordedClipTexts() => {

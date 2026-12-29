@@ -1,5 +1,5 @@
 {
- "version": "fefeb30be3eedaa7",
+ "version": "45d2ea1a1f10de76",
  "topics": [
   {
    "id": "hallo",
@@ -3934,6 +3934,1766 @@
      "opening": {
       "m": "Wir spielen: Du zeigst mir ein Foto von deiner Familie.",
       "f": "Wir spielen: Du zeigst mir ein Foto von deiner Familie."
+     }
+    }
+   }
+  },
+  {
+   "id": "restaurant",
+   "rev": 1,
+   "level": "A1",
+   "format": "training",
+   "title_de": "Im Restaurant",
+   "title_en": "At the restaurant",
+   "blurb_de": "Essen bestellen und bezahlen",
+   "blurb_en": "Ordering food and paying",
+   "drawing": "restaurant",
+   "minutes": 4,
+   "step_count": 13,
+   "questions": 16,
+   "steps": [
+    {
+     "kind": "words",
+     "words": [
+      {
+       "id": "tisch",
+       "de": "Tisch",
+       "article": "der",
+       "pos": "noun",
+       "plural": "Tische",
+       "en": "table",
+       "drawing": "table",
+       "example": null
+      },
+      {
+       "id": "speisekarte",
+       "de": "Speisekarte",
+       "article": "die",
+       "pos": "noun",
+       "plural": "Speisekarten",
+       "en": "menu",
+       "drawing": "menu",
+       "example": null
+      },
+      {
+       "id": "bestellen",
+       "de": "bestellen",
+       "article": null,
+       "pos": "verb",
+       "plural": null,
+       "en": "to order",
+       "drawing": "order_food",
+       "example": {
+        "de": "Oder möchten Sie schon bestellen?",
+        "en": "Or are you ready to order?"
+       }
+      },
+      {
+       "id": "fisch",
+       "de": "Fisch",
+       "article": "der",
+       "pos": "noun",
+       "plural": "Fische",
+       "en": "fish",
+       "drawing": "fish",
+       "example": null
+      },
+      {
+       "id": "gemuese",
+       "de": "Gemüse",
+       "article": "das",
+       "pos": "noun",
+       "plural": null,
+       "en": "vegetables",
+       "drawing": "vegetables",
+       "example": null
+      },
+      {
+       "id": "suppe",
+       "de": "Suppe",
+       "article": "die",
+       "pos": "noun",
+       "plural": "Suppen",
+       "en": "soup",
+       "drawing": "soup",
+       "example": null
+      },
+      {
+       "id": "rechnung",
+       "de": "Rechnung",
+       "article": "die",
+       "pos": "noun",
+       "plural": "Rechnungen",
+       "en": "bill",
+       "drawing": "bill",
+       "example": null
+      },
+      {
+       "id": "guten_appetit",
+       "de": "Guten Appetit",
+       "article": null,
+       "pos": "phrase",
+       "plural": null,
+       "en": "enjoy your meal",
+       "drawing": "enjoy_meal",
+       "example": {
+        "de": "So, einmal Fisch und einmal Suppe. Guten Appetit!",
+        "en": "Here we are: one fish and one soup. Enjoy your meal!"
+       }
+      }
+     ],
+     "id": "restaurant.words.1",
+     "type": "words",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "listen",
+     "id": "restaurant.listen.1",
+     "type": "listen",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "dialogue",
+     "partner": {
+      "de": "Kellner",
+      "en": "Waiter"
+     },
+     "lines": [
+      {
+       "id": "l1",
+       "who": "partner",
+       "de": "Guten Abend! Einen Tisch für zwei Personen?",
+       "en": "Good evening! A table for two?",
+       "choices": null
+      },
+      {
+       "id": "l2",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Ja, bitte. Könnten wir dort am Fenster sitzen?",
+         "en": "Yes, please. Could we sit over there by the window?"
+        },
+        {
+         "de": "Ja, am Samstag habe ich Zeit.",
+         "en": "Yes, I'm free on Saturday."
+        },
+        {
+         "de": "Nein, ich brauche keine Tüte.",
+         "en": "No, I don't need a bag."
+        }
+       ]
+      },
+      {
+       "id": "l3",
+       "who": "partner",
+       "de": "Natürlich, hier ist die Speisekarte. Oder möchten Sie schon bestellen?",
+       "en": "Of course, here's the menu. Or are you ready to order?",
+       "choices": null
+      },
+      {
+       "id": "l4",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Ja, ich hätte gern den Fisch mit Gemüse. Und meine Schwester nimmt die Suppe.",
+         "en": "Yes, I'd like the fish with vegetables. And my sister will have the soup."
+        },
+        {
+         "de": "Ja, ich gehe am Wochenende gern ins Kino. Und meine Schwester liebt Picknicks.",
+         "en": "Yes, I like going to the cinema at the weekend. And my sister loves picnics."
+        },
+        {
+         "de": "Ja, das ist mein Bruder Leo. Er wohnt in Köln.",
+         "en": "Yes, this is my brother Leo. He lives in Cologne."
+        }
+       ]
+      },
+      {
+       "id": "l5",
+       "who": "partner",
+       "de": "So, einmal Fisch und einmal Suppe. Guten Appetit!",
+       "en": "Here we are: one fish and one soup. Enjoy your meal!",
+       "choices": null
+      },
+      {
+       "id": "l6",
+       "who": "learner",
+       "de": "Vielen Dank, das sieht sehr gut aus!",
+       "en": "Thank you, that looks really good!",
+       "choices": null
+      },
+      {
+       "id": "l7",
+       "who": "partner",
+       "de": "Alles gut? Möchten Sie noch einen Kaffee?",
+       "en": "Is everything all right? Would you like a coffee?",
+       "choices": null
+      },
+      {
+       "id": "l8",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Nein, danke. Könnten wir bitte die Rechnung haben?",
+         "en": "No, thank you. Could we have the bill, please?"
+        },
+        {
+         "de": "Nein, danke. Das Foto ist sehr alt.",
+         "en": "No, thank you. The photo is very old."
+        },
+        {
+         "de": "Ja, mein Vater arbeitet in Köln.",
+         "en": "Yes, my father works in Cologne."
+        }
+       ]
+      },
+      {
+       "id": "l9",
+       "who": "partner",
+       "de": "Gern. Zahlen Sie zusammen oder getrennt?",
+       "en": "Of course. Are you paying together or separately?",
+       "choices": null
+      },
+      {
+       "id": "l10",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Zusammen, bitte. Heute bezahle ich!",
+         "en": "Together, please. I'm paying today!"
+        },
+        {
+         "de": "Um acht, bitte. Vor dem Kino!",
+         "en": "At eight, please. Outside the cinema!"
+        },
+        {
+         "de": "Links, bitte. Neben der Milch.",
+         "en": "On the left, please. Next to the milk."
+        }
+       ]
+      }
+     ],
+     "id": "restaurant.dialogue.1",
+     "type": "dialogue",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "___ Sie bitte noch Wasser bringen?",
+     "options": [
+      "Könnten",
+      "Könntet",
+      "Könntest"
+     ],
+     "en": "Could you bring some more water, please?",
+     "note": null,
+     "skill": null,
+     "id": "restaurant.gap.1",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "article",
+     "noun": "Rechnung",
+     "article": "die",
+     "en": "the bill",
+     "id": "restaurant.article.1",
+     "type": "article",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "build",
+     "sentence": "___ ___ bitte ___ haben?",
+     "tiles": [
+      "Könnten",
+      "wir",
+      "die Speisekarte"
+     ],
+     "en": "Could we have the menu, please?",
+     "note": null,
+     "skill": null,
+     "id": "restaurant.build.1",
+     "type": "build",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "hear_pick",
+     "line": "l7",
+     "options": [
+      "Alles gut? Möchten Sie noch einen Kaffee?",
+      "Alles gut? Möchten Sie noch einen Apfel?",
+      "Alles gut? Möchten Sie noch einen Tee?"
+     ],
+     "en": "Is everything all right? Would you like a coffee?",
+     "id": "restaurant.hear_pick.1",
+     "type": "hear_pick",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "match",
+     "pairs": [
+      {
+       "de": "der Tisch",
+       "en": "table",
+       "drawing": null
+      },
+      {
+       "de": "der Fisch",
+       "en": "fish",
+       "drawing": null
+      },
+      {
+       "de": "das Gemüse",
+       "en": "vegetables",
+       "drawing": null
+      },
+      {
+       "de": "die Suppe",
+       "en": "soup",
+       "drawing": null
+      }
+     ],
+     "pictures": false,
+     "id": "restaurant.match.1",
+     "type": "match",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Ich nehme den Fisch ___ zwölf Euro.",
+     "options": [
+      "für",
+      "vor",
+      "von"
+     ],
+     "en": "I'll have the fish for twelve euros.",
+     "note": null,
+     "skill": null,
+     "id": "restaurant.gap.2",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "article",
+     "noun": "Gemüse",
+     "article": "das",
+     "en": "the vegetables",
+     "id": "restaurant.article.2",
+     "type": "article",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "build",
+     "sentence": "Heute ___ ___ ___.",
+     "tiles": [
+      "nehme",
+      "ich",
+      "die Suppe"
+     ],
+     "en": "Today I'll have the soup.",
+     "note": null,
+     "skill": null,
+     "id": "restaurant.build.2",
+     "type": "build",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "hear_build",
+     "line": "l9",
+     "sentence": "Gern. ___ ___ ___ ___?",
+     "tiles": [
+      "Zahlen",
+      "Sie",
+      "zusammen",
+      "oder getrennt"
+     ],
+     "en": "Of course. Are you paying together or separately?",
+     "id": "restaurant.hear_build.1",
+     "type": "hear_build",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "grammar",
+     "pattern": "phrase.polite_request",
+     "id": "restaurant.grammar.1",
+     "type": "grammar",
+     "v": 1,
+     "rev": 1
+    }
+   ],
+   "course": {
+    "unit": 5,
+    "mission": {
+     "role": {
+      "m": "Kellner",
+      "f": "Kellnerin",
+      "en": "waiter"
+     },
+     "situation": {
+      "de": "Du bist mit deiner Schwester im Restaurant. Du bestellst und bezahlst.",
+      "en": "You're at a restaurant with your sister. You order and you pay."
+     },
+     "phrases": [
+      {
+       "de": "Könnten wir am Fenster sitzen?",
+       "en": "Could we sit by the window?"
+      },
+      {
+       "de": "Ich hätte gern …",
+       "en": "I'd like …"
+      },
+      {
+       "de": "Könnten wir bitte … haben?",
+       "en": "Could we have …, please?"
+      }
+     ],
+     "opening": {
+      "m": "Wir spielen: Du bist im Restaurant, ich bin der Kellner.",
+      "f": "Wir spielen: Du bist im Restaurant, ich bin die Kellnerin."
+     }
+    }
+   }
+  },
+  {
+   "id": "weg",
+   "rev": 1,
+   "level": "A1",
+   "format": "training",
+   "title_de": "Nach dem Weg fragen",
+   "title_en": "Asking the way",
+   "blurb_de": "Den Weg zum Museum finden",
+   "blurb_en": "Finding the way to the museum",
+   "drawing": "weg",
+   "minutes": 4,
+   "step_count": 13,
+   "questions": 16,
+   "steps": [
+    {
+     "kind": "words",
+     "words": [
+      {
+       "id": "ampel",
+       "de": "Ampel",
+       "article": "die",
+       "pos": "noun",
+       "plural": "Ampeln",
+       "en": "traffic lights",
+       "drawing": "traffic_light",
+       "example": null
+      },
+      {
+       "id": "bruecke",
+       "de": "Brücke",
+       "article": "die",
+       "pos": "noun",
+       "plural": "Brücken",
+       "en": "bridge",
+       "drawing": "bridge",
+       "example": null
+      },
+      {
+       "id": "kirche",
+       "de": "Kirche",
+       "article": "die",
+       "pos": "noun",
+       "plural": "Kirchen",
+       "en": "church",
+       "drawing": "church",
+       "example": null
+      },
+      {
+       "id": "museum",
+       "de": "Museum",
+       "article": "das",
+       "pos": "noun",
+       "plural": "Museen",
+       "en": "museum",
+       "drawing": "museum",
+       "example": null
+      },
+      {
+       "id": "geradeaus",
+       "de": "geradeaus",
+       "article": null,
+       "pos": "adverb",
+       "plural": null,
+       "en": "straight on",
+       "drawing": "straight_on",
+       "example": {
+        "de": "Gehen Sie hier geradeaus bis zur Ampel.",
+        "en": "Go straight on here as far as the traffic lights."
+       }
+      },
+      {
+       "id": "links",
+       "de": "links",
+       "article": null,
+       "pos": "adverb",
+       "plural": null,
+       "en": "left, on the left",
+       "drawing": "left",
+       "example": {
+        "de": "Gehen Sie dort nach links und dann über die Brücke.",
+        "en": "Turn left there and then go over the bridge."
+       }
+      },
+      {
+       "id": "rechts",
+       "de": "rechts",
+       "article": null,
+       "pos": "adverb",
+       "plural": null,
+       "en": "right, on the right",
+       "drawing": "right",
+       "example": {
+        "de": "Das Museum ist rechts, neben der Kirche.",
+        "en": "The museum is on the right, next to the church."
+       }
+      },
+      {
+       "id": "zu_fuss",
+       "de": "zu Fuß",
+       "article": null,
+       "pos": "phrase",
+       "plural": null,
+       "en": "on foot",
+       "drawing": "on_foot",
+       "example": {
+        "de": "Wie lange brauche ich zu Fuß?",
+        "en": "How long does it take on foot?"
+       }
+      }
+     ],
+     "id": "weg.words.1",
+     "type": "words",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "listen",
+     "id": "weg.listen.1",
+     "type": "listen",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "dialogue",
+     "partner": {
+      "de": "Passantin",
+      "en": "Passer-by"
+     },
+     "lines": [
+      {
+       "id": "l1",
+       "who": "partner",
+       "de": "Hallo! Suchen Sie etwas?",
+       "en": "Hello! Are you looking for something?",
+       "choices": null
+      },
+      {
+       "id": "l2",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Ja, ich bin neu hier. Wie komme ich zum Museum?",
+         "en": "Yes, I'm new here. How do I get to the museum?"
+        },
+        {
+         "de": "Ja, gern! Wann beginnt der Film?",
+         "en": "Yes, I'd love to! When does the film start?"
+        },
+        {
+         "de": "Nein, mein Bruder ist zwölf.",
+         "en": "No, my brother is twelve."
+        }
+       ]
+      },
+      {
+       "id": "l3",
+       "who": "partner",
+       "de": "Das ist nicht weit. Gehen Sie hier geradeaus bis zur Ampel.",
+       "en": "It isn't far. Go straight on here as far as the traffic lights.",
+       "choices": null
+      },
+      {
+       "id": "l4",
+       "who": "learner",
+       "de": "Bis zur Ampel, gut. Und dann?",
+       "en": "As far as the traffic lights, OK. And then?",
+       "choices": null
+      },
+      {
+       "id": "l5",
+       "who": "partner",
+       "de": "Gehen Sie dort nach links und dann über die Brücke.",
+       "en": "Turn left there and then go over the bridge.",
+       "choices": null
+      },
+      {
+       "id": "l6",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Nach links und über die Brücke. Und wo ist das Museum?",
+         "en": "Left and over the bridge. And where is the museum?"
+        },
+        {
+         "de": "Links ist meine Mutter, und rechts bin ich.",
+         "en": "My mother is on the left, and I'm on the right."
+        },
+        {
+         "de": "Am Sonntag machen wir ein Picknick.",
+         "en": "We're having a picnic on Sunday."
+        }
+       ]
+      },
+      {
+       "id": "l7",
+       "who": "partner",
+       "de": "Das Museum ist rechts, neben der Kirche.",
+       "en": "The museum is on the right, next to the church.",
+       "choices": null
+      },
+      {
+       "id": "l8",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Danke! Wie lange brauche ich zu Fuß?",
+         "en": "Thanks! How long does it take on foot?"
+        },
+        {
+         "de": "Danke! Wie alt ist Ihre Schwester?",
+         "en": "Thanks! How old is your sister?"
+        },
+        {
+         "de": "Danke! Was kostet der Käse?",
+         "en": "Thanks! How much is the cheese?"
+        }
+       ]
+      },
+      {
+       "id": "l9",
+       "who": "partner",
+       "de": "Nur zehn Minuten. Kommen Sie mit, ich gehe auch ins Museum!",
+       "en": "Only ten minutes. Come with me, I'm going to the museum too!",
+       "choices": null
+      },
+      {
+       "id": "l10",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Oh, super! Vielen Dank für Ihre Hilfe!",
+         "en": "Oh, great! Thank you very much for your help!"
+        },
+        {
+         "de": "Oh nein! Ich trinke keinen Tee.",
+         "en": "Oh no! I don't drink tea."
+        },
+        {
+         "de": "Oh, danke! Ich brauche keine Tüte.",
+         "en": "Oh, thanks! I don't need a bag."
+        }
+       ]
+      }
+     ],
+     "id": "weg.dialogue.1",
+     "type": "dialogue",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Wie komme ich ___ Brücke?",
+     "options": [
+      "zur",
+      "zum",
+      "zu"
+     ],
+     "en": "How do I get to the bridge?",
+     "note": null,
+     "skill": null,
+     "id": "weg.gap.1",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "article",
+     "noun": "Ampel",
+     "article": "die",
+     "en": "the traffic lights",
+     "id": "weg.article.1",
+     "type": "article",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "build",
+     "sentence": "Gehen ___ ___ ___ rechts.",
+     "tiles": [
+      "Sie",
+      "hier",
+      "nach"
+     ],
+     "en": "Turn right here.",
+     "note": null,
+     "skill": null,
+     "id": "weg.build.1",
+     "type": "build",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "hear_pick",
+     "line": "l5",
+     "options": [
+      "Gehen Sie dort nach links und dann über die Brücke.",
+      "Gehen Sie dort nach rechts und dann über die Brücke.",
+      "Gehen Sie dort nach links und dann über die Straße."
+     ],
+     "en": "Turn left there and then go over the bridge.",
+     "id": "weg.hear_pick.1",
+     "type": "hear_pick",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "match",
+     "pairs": [
+      {
+       "de": "die Brücke",
+       "en": "bridge",
+       "drawing": null
+      },
+      {
+       "de": "die Kirche",
+       "en": "church",
+       "drawing": null
+      },
+      {
+       "de": "geradeaus",
+       "en": "straight on",
+       "drawing": null
+      },
+      {
+       "de": "zu Fuß",
+       "en": "on foot",
+       "drawing": null
+      }
+     ],
+     "pictures": false,
+     "id": "weg.match.1",
+     "type": "match",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Zu Fuß ist es sehr weit. ___ Sie den Bus!",
+     "options": [
+      "Nehmen",
+      "Nimm",
+      "Nehmt"
+     ],
+     "en": "It's a very long way on foot. Take the bus!",
+     "note": null,
+     "skill": null,
+     "id": "weg.gap.2",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "article",
+     "noun": "Museum",
+     "article": "das",
+     "en": "the museum",
+     "id": "weg.article.2",
+     "type": "article",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "build",
+     "sentence": "Wie weit ist ___ ___ ___?",
+     "tiles": [
+      "es",
+      "bis",
+      "zur Kirche"
+     ],
+     "en": "How far is it to the church?",
+     "note": null,
+     "skill": null,
+     "id": "weg.build.2",
+     "type": "build",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "hear_build",
+     "line": "l2",
+     "sentence": "Ja, ich bin neu hier. ___ ___ ___ zum Museum?",
+     "tiles": [
+      "Wie",
+      "komme",
+      "ich"
+     ],
+     "en": "Yes, I'm new here. How do I get to the museum?",
+     "id": "weg.hear_build.1",
+     "type": "hear_build",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "grammar",
+     "pattern": "conjugation.imperative",
+     "id": "weg.grammar.1",
+     "type": "grammar",
+     "v": 1,
+     "rev": 1
+    }
+   ],
+   "course": {
+    "unit": 6,
+    "mission": {
+     "role": {
+      "m": "Passant",
+      "f": "Passantin",
+      "en": "passer-by"
+     },
+     "situation": {
+      "de": "Du bist neu in der Stadt und suchst das Museum.",
+      "en": "You're new in town and looking for the museum."
+     },
+     "phrases": [
+      {
+       "de": "Entschuldigung, wie komme ich zum Museum?",
+       "en": "Excuse me, how do I get to the museum?"
+      },
+      {
+       "de": "Bis zur Ampel, gut. Und dann?",
+       "en": "As far as the traffic lights, OK. And then?"
+      },
+      {
+       "de": "Wie lange brauche ich zu Fuß?",
+       "en": "How long does it take on foot?"
+      }
+     ],
+     "opening": {
+      "m": "Wir spielen: Du suchst das Museum, und ich bin ein Passant.",
+      "f": "Wir spielen: Du suchst das Museum, und ich bin eine Passantin."
+     }
+    }
+   }
+  },
+  {
+   "id": "hotel",
+   "rev": 1,
+   "level": "A1",
+   "format": "training",
+   "title_de": "Im Hotel",
+   "title_en": "At the hotel",
+   "blurb_de": "Einchecken und Fragen stellen",
+   "blurb_en": "Checking in and asking questions",
+   "drawing": "hotel",
+   "minutes": 4,
+   "step_count": 13,
+   "questions": 16,
+   "steps": [
+    {
+     "kind": "words",
+     "words": [
+      {
+       "id": "schluessel",
+       "de": "Schlüssel",
+       "article": "der",
+       "pos": "noun",
+       "plural": "Schlüssel",
+       "en": "key",
+       "drawing": "key",
+       "example": null
+      },
+      {
+       "id": "zimmer",
+       "de": "Zimmer",
+       "article": "das",
+       "pos": "noun",
+       "plural": "Zimmer",
+       "en": "room",
+       "drawing": "room",
+       "example": null
+      },
+      {
+       "id": "fruehstueck",
+       "de": "Frühstück",
+       "article": "das",
+       "pos": "noun",
+       "plural": null,
+       "en": "breakfast",
+       "drawing": "breakfast",
+       "example": null
+      },
+      {
+       "id": "wlan",
+       "de": "WLAN",
+       "article": "das",
+       "pos": "noun",
+       "plural": null,
+       "en": "Wi-Fi",
+       "drawing": "wifi",
+       "example": null
+      },
+      {
+       "id": "aufzug",
+       "de": "Aufzug",
+       "article": "der",
+       "pos": "noun",
+       "plural": "Aufzüge",
+       "en": "lift, elevator",
+       "drawing": "lift",
+       "example": null
+      },
+      {
+       "id": "koffer",
+       "de": "Koffer",
+       "article": "der",
+       "pos": "noun",
+       "plural": "Koffer",
+       "en": "suitcase",
+       "drawing": "suitcase",
+       "example": null
+      },
+      {
+       "id": "schwer",
+       "de": "schwer",
+       "article": null,
+       "pos": "adjective",
+       "plural": null,
+       "en": "heavy",
+       "drawing": "heavy",
+       "example": {
+        "de": "Mein Koffer ist so schwer.",
+        "en": "My suitcase is so heavy."
+       }
+      },
+      {
+       "id": "gibt_es",
+       "de": "Gibt es …?",
+       "article": null,
+       "pos": "phrase",
+       "plural": null,
+       "en": "Is there …?",
+       "drawing": "is_there",
+       "example": {
+        "de": "Gibt es auch Frühstück?",
+        "en": "Is there breakfast as well?"
+       }
+      }
+     ],
+     "id": "hotel.words.1",
+     "type": "words",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "listen",
+     "id": "hotel.listen.1",
+     "type": "listen",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "dialogue",
+     "partner": {
+      "de": "Rezeptionist",
+      "en": "Receptionist"
+     },
+     "lines": [
+      {
+       "id": "l1",
+       "who": "partner",
+       "de": "Guten Abend und herzlich willkommen! Wie ist Ihr Name, bitte?",
+       "en": "Good evening and welcome! What's your name, please?",
+       "choices": null
+      },
+      {
+       "id": "l2",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Guten Abend! Mein Name ist Silva, ich habe eine Reservierung.",
+         "en": "Good evening! My name is Silva and I have a reservation."
+        },
+        {
+         "de": "Guten Abend! Einen Tee mit Milch, bitte.",
+         "en": "Good evening! A tea with milk, please."
+        },
+        {
+         "de": "Guten Abend! Meine Schwester ist zwölf.",
+         "en": "Good evening! My sister is twelve."
+        }
+       ]
+      },
+      {
+       "id": "l3",
+       "who": "partner",
+       "de": "Ja, ein Zimmer für zwei Nächte. Hier ist Ihr Schlüssel.",
+       "en": "Yes, a room for two nights. Here's your key.",
+       "choices": null
+      },
+      {
+       "id": "l4",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Danke! Gibt es auch Frühstück?",
+         "en": "Thanks! Is there breakfast as well?"
+        },
+        {
+         "de": "Danke! Der Film beginnt um acht.",
+         "en": "Thanks! The film starts at eight."
+        },
+        {
+         "de": "Danke! Ich kaufe noch Äpfel.",
+         "en": "Thanks! I'll get some apples too."
+        }
+       ]
+      },
+      {
+       "id": "l5",
+       "who": "partner",
+       "de": "Ja, Frühstück gibt es von sieben bis zehn Uhr.",
+       "en": "Yes, breakfast is from seven to ten.",
+       "choices": null
+      },
+      {
+       "id": "l6",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Sehr gut. Und gibt es hier WLAN?",
+         "en": "Very good. And is there Wi-Fi here?"
+        },
+        {
+         "de": "Sehr gut. Und wie alt ist Ihr Bruder?",
+         "en": "Very good. And how old is your brother?"
+        },
+        {
+         "de": "Sehr gut. Mein Vater ist Lehrer.",
+         "en": "Very good. My father is a teacher."
+        }
+       ]
+      },
+      {
+       "id": "l7",
+       "who": "partner",
+       "de": "Ja, natürlich, und es kostet nichts.",
+       "en": "Yes, of course, and it doesn't cost anything.",
+       "choices": null
+      },
+      {
+       "id": "l8",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Super! Gibt es auch einen Aufzug? Mein Koffer ist so schwer.",
+         "en": "Great! Is there a lift too? My suitcase is so heavy."
+        },
+        {
+         "de": "Super! Haben Sie auch eine Schwester? Meine Schwester ist so nett.",
+         "en": "Great! Do you have a sister too? My sister is so nice."
+        },
+        {
+         "de": "Super! Wo ist die Kasse? Ich habe nur drei Eier.",
+         "en": "Great! Where is the checkout? I've only got three eggs."
+        }
+       ]
+      },
+      {
+       "id": "l9",
+       "who": "partner",
+       "de": "Leider gibt es keinen Aufzug. Aber ich nehme Ihren Koffer!",
+       "en": "I'm afraid there's no lift. But I'll take your suitcase!",
+       "choices": null
+      },
+      {
+       "id": "l10",
+       "who": "learner",
+       "de": "Oh, das ist sehr nett, vielen Dank!",
+       "en": "Oh, that's very kind, thank you very much!",
+       "choices": null
+      }
+     ],
+     "id": "hotel.dialogue.1",
+     "type": "dialogue",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Neben dem Hotel gibt es ___ Park.",
+     "options": [
+      "einen",
+      "ein",
+      "eine"
+     ],
+     "en": "There's a park next to the hotel.",
+     "note": null,
+     "skill": null,
+     "id": "hotel.gap.1",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "article",
+     "noun": "Aufzug",
+     "article": "der",
+     "en": "the lift",
+     "id": "hotel.article.1",
+     "type": "article",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "build",
+     "sentence": "Gibt ___ ___ ___ Restaurant?",
+     "tiles": [
+      "es",
+      "hier",
+      "ein"
+     ],
+     "en": "Is there a restaurant here?",
+     "note": null,
+     "skill": null,
+     "id": "hotel.build.1",
+     "type": "build",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "hear_pick",
+     "line": "l5",
+     "options": [
+      "Ja, Frühstück gibt es von sieben bis zehn Uhr.",
+      "Ja, Frühstück gibt es von sechs bis zehn Uhr.",
+      "Ja, Frühstück gibt es von sieben bis elf Uhr."
+     ],
+     "en": "Yes, breakfast is from seven to ten.",
+     "id": "hotel.hear_pick.1",
+     "type": "hear_pick",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "match",
+     "pairs": [
+      {
+       "de": "der Koffer",
+       "en": "suitcase",
+       "drawing": null
+      },
+      {
+       "de": "das Zimmer",
+       "en": "room",
+       "drawing": null
+      },
+      {
+       "de": "der Schlüssel",
+       "en": "key",
+       "drawing": null
+      },
+      {
+       "de": "schwer",
+       "en": "heavy",
+       "drawing": null
+      }
+     ],
+     "pictures": false,
+     "id": "hotel.match.1",
+     "type": "match",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Ich arbeite hier ___ acht bis vier Uhr.",
+     "options": [
+      "von",
+      "um",
+      "am"
+     ],
+     "en": "I work here from eight to four.",
+     "note": null,
+     "skill": null,
+     "id": "hotel.gap.2",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "article",
+     "noun": "Frühstück",
+     "article": "das",
+     "en": "the breakfast",
+     "id": "hotel.article.2",
+     "type": "article",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "build",
+     "sentence": "Im Zimmer ___ ___ ___.",
+     "tiles": [
+      "gibt",
+      "es",
+      "zwei Betten"
+     ],
+     "en": "There are two beds in the room.",
+     "note": null,
+     "skill": null,
+     "id": "hotel.build.2",
+     "type": "build",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "hear_build",
+     "line": "l6",
+     "sentence": "Sehr gut. ___ ___ ___?",
+     "tiles": [
+      "Und gibt",
+      "es",
+      "hier WLAN"
+     ],
+     "en": "Very good. And is there Wi-Fi here?",
+     "id": "hotel.hear_build.1",
+     "type": "hear_build",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "grammar",
+     "pattern": "phrase.es_gibt",
+     "id": "hotel.grammar.1",
+     "type": "grammar",
+     "v": 1,
+     "rev": 1
+    }
+   ],
+   "course": {
+    "unit": 7,
+    "mission": {
+     "role": {
+      "m": "Rezeptionist",
+      "f": "Rezeptionistin",
+      "en": "receptionist"
+     },
+     "situation": {
+      "de": "Du kommst im Hotel an und hast ein paar Fragen.",
+      "en": "You arrive at the hotel and have a few questions."
+     },
+     "phrases": [
+      {
+       "de": "Ich habe eine Reservierung.",
+       "en": "I have a reservation."
+      },
+      {
+       "de": "Gibt es hier …?",
+       "en": "Is there … here?"
+      },
+      {
+       "de": "Mein Koffer ist so schwer.",
+       "en": "My suitcase is so heavy."
+      }
+     ],
+     "opening": {
+      "m": "Wir spielen: Du kommst ins Hotel, und ich arbeite dort.",
+      "f": "Wir spielen: Du kommst ins Hotel, und ich arbeite dort."
+     }
+    }
+   }
+  },
+  {
+   "id": "mein_tag",
+   "rev": 1,
+   "level": "A1",
+   "format": "training",
+   "title_de": "Mein Tag",
+   "title_en": "My day",
+   "blurb_de": "Über deinen Alltag sprechen",
+   "blurb_en": "Talking about your daily routine",
+   "drawing": "mein_tag",
+   "minutes": 4,
+   "step_count": 13,
+   "questions": 16,
+   "steps": [
+    {
+     "kind": "words",
+     "words": [
+      {
+       "id": "wecker",
+       "de": "Wecker",
+       "article": "der",
+       "pos": "noun",
+       "plural": "Wecker",
+       "en": "alarm clock",
+       "drawing": "alarm_clock",
+       "example": null
+      },
+      {
+       "id": "bett",
+       "de": "Bett",
+       "article": "das",
+       "pos": "noun",
+       "plural": "Betten",
+       "en": "bed",
+       "drawing": "bed",
+       "example": null
+      },
+      {
+       "id": "feierabend",
+       "de": "Feierabend",
+       "article": "der",
+       "pos": "noun",
+       "plural": null,
+       "en": "end of the working day",
+       "drawing": "end_of_work",
+       "example": null
+      },
+      {
+       "id": "aufstehen",
+       "de": "aufstehen",
+       "article": null,
+       "pos": "verb",
+       "plural": null,
+       "en": "to get up",
+       "drawing": "get_up",
+       "example": {
+        "de": "Stehst du immer so früh auf?",
+        "en": "Do you always get up so early?"
+       }
+      },
+      {
+       "id": "lesen",
+       "de": "lesen",
+       "article": null,
+       "pos": "verb",
+       "plural": null,
+       "en": "to read",
+       "drawing": "read",
+       "example": {
+        "de": "Dann lese ich ein Buch.",
+        "en": "Then I read a book."
+       }
+      },
+      {
+       "id": "kochen",
+       "de": "kochen",
+       "article": null,
+       "pos": "verb",
+       "plural": null,
+       "en": "to cook",
+       "drawing": "cook",
+       "example": {
+        "de": "Oder ich koche etwas für uns beide.",
+        "en": "Or I cook something for both of us."
+       }
+      },
+      {
+       "id": "muede",
+       "de": "müde",
+       "article": null,
+       "pos": "adjective",
+       "plural": null,
+       "en": "tired",
+       "drawing": "tired",
+       "example": {
+        "de": "Gern, aber um zehn bin ich immer sehr müde.",
+        "en": "I'd love to, but by ten I'm always very tired."
+       }
+      },
+      {
+       "id": "freihaben",
+       "de": "freihaben",
+       "article": null,
+       "pos": "verb",
+       "plural": null,
+       "en": "to have the day off",
+       "drawing": "day_off",
+       "example": {
+        "de": "Am Sonntag habe ich frei.",
+        "en": "I'm off on Sunday."
+       }
+      }
+     ],
+     "id": "mein_tag.words.1",
+     "type": "words",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "listen",
+     "id": "mein_tag.listen.1",
+     "type": "listen",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "dialogue",
+     "partner": {
+      "de": "Timo",
+      "en": "Timo, your flatmate"
+     },
+     "lines": [
+      {
+       "id": "l1",
+       "who": "partner",
+       "de": "Guten Morgen! Stehst du immer so früh auf?",
+       "en": "Good morning! Do you always get up so early?",
+       "choices": null
+      },
+      {
+       "id": "l2",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Ja, ich stehe um sechs auf, denn mein Bus kommt um sieben.",
+         "en": "Yes, I get up at six because my bus comes at seven."
+        },
+        {
+         "de": "Ja, die Eier sind dort, neben der Milch.",
+         "en": "Yes, the eggs are over there, next to the milk."
+        },
+        {
+         "de": "Nein, ich habe keine Schwester.",
+         "en": "No, I don't have a sister."
+        }
+       ]
+      },
+      {
+       "id": "l3",
+       "who": "partner",
+       "de": "Oh! Um sechs gehe ich erst ins Bett.",
+       "en": "Oh! I don't go to bed until six.",
+       "choices": null
+      },
+      {
+       "id": "l4",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Wirklich? Arbeitest du nachts?",
+         "en": "Really? Do you work at night?"
+        },
+        {
+         "de": "Wirklich? Ist das dein Bruder?",
+         "en": "Really? Is that your brother?"
+        },
+        {
+         "de": "Wirklich? Das ist billig!",
+         "en": "Really? That's cheap!"
+        }
+       ]
+      },
+      {
+       "id": "l5",
+       "who": "partner",
+       "de": "Ja, ich arbeite in einer Bar. Und wann hast du Feierabend?",
+       "en": "Yes, I work in a bar. And when do you finish work?",
+       "choices": null
+      },
+      {
+       "id": "l6",
+       "who": "learner",
+       "de": "Um vier. Dann lese ich ein Buch. Oder ich koche etwas für uns beide.",
+       "en": "At four. Then I read a book. Or I cook something for both of us.",
+       "choices": null
+      },
+      {
+       "id": "l7",
+       "who": "partner",
+       "de": "Und am Abend? Kommst du mal in die Bar?",
+       "en": "And in the evening? Do you want to come to the bar sometime?",
+       "choices": null
+      },
+      {
+       "id": "l8",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Gern, aber um zehn bin ich immer sehr müde.",
+         "en": "I'd love to, but by ten I'm always very tired."
+        },
+        {
+         "de": "Gern, aber das ist nicht mein Koffer.",
+         "en": "I'd love to, but that isn't my suitcase."
+        },
+        {
+         "de": "Gern, mit Milch und Zucker, bitte.",
+         "en": "Yes, please, with milk and sugar."
+        }
+       ]
+      },
+      {
+       "id": "l9",
+       "who": "partner",
+       "de": "Schade! Und was machst du am Sonntag?",
+       "en": "What a pity! And what are you doing on Sunday?",
+       "choices": null
+      },
+      {
+       "id": "l10",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Am Sonntag habe ich frei. Frühstücken wir dann zusammen? Aber bitte ohne Wecker!",
+         "en": "I'm off on Sunday. Shall we have breakfast together then? But no alarm clock, please!"
+        },
+        {
+         "de": "Dort ist die Kasse. Ich zahle mit Karte.",
+         "en": "The checkout is over there. I'm paying by card."
+        },
+        {
+         "de": "Der Käse ist sehr gut. Ich nehme zwei Stück.",
+         "en": "The cheese is very good. I'll take two pieces."
+        }
+       ]
+      }
+     ],
+     "id": "mein_tag.dialogue.1",
+     "type": "dialogue",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Ich koche heute nicht, ___ ich habe keine Zeit.",
+     "options": [
+      "denn",
+      "dann",
+      "oder"
+     ],
+     "en": "I'm not cooking today because I don't have time.",
+     "note": null,
+     "skill": null,
+     "id": "mein_tag.gap.1",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "article",
+     "noun": "Feierabend",
+     "article": "der",
+     "en": "the end of the working day",
+     "id": "mein_tag.article.1",
+     "type": "article",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "build",
+     "sentence": "Ich ___ ___ ___.",
+     "tiles": [
+      "stehe",
+      "immer früh",
+      "auf"
+     ],
+     "en": "I always get up early.",
+     "note": null,
+     "skill": null,
+     "id": "mein_tag.build.1",
+     "type": "build",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "hear_pick",
+     "line": "l3",
+     "options": [
+      "Oh! Um sechs gehe ich erst ins Bett.",
+      "Oh! Um sieben gehe ich erst ins Bett.",
+      "Oh! Um sechs gehe ich erst ins Kino."
+     ],
+     "en": "Oh! I don't go to bed until six.",
+     "id": "mein_tag.hear_pick.1",
+     "type": "hear_pick",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "match",
+     "pairs": [
+      {
+       "de": "der Wecker",
+       "en": "alarm clock",
+       "drawing": null
+      },
+      {
+       "de": "aufstehen",
+       "en": "to get up",
+       "drawing": null
+      },
+      {
+       "de": "müde",
+       "en": "tired",
+       "drawing": null
+      },
+      {
+       "de": "freihaben",
+       "en": "to have the day off",
+       "drawing": null
+      }
+     ],
+     "pictures": false,
+     "id": "mein_tag.match.1",
+     "type": "match",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Arbeitest du heute ___ hast du frei?",
+     "options": [
+      "oder",
+      "aber",
+      "denn"
+     ],
+     "en": "Are you working today or do you have the day off?",
+     "note": null,
+     "skill": null,
+     "id": "mein_tag.gap.2",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "article",
+     "noun": "Bett",
+     "article": "das",
+     "en": "the bed",
+     "id": "mein_tag.article.2",
+     "type": "article",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "build",
+     "sentence": "Um vier Uhr ___ ___ ___.",
+     "tiles": [
+      "habe",
+      "ich",
+      "Feierabend"
+     ],
+     "en": "I finish work at four o'clock.",
+     "note": null,
+     "skill": null,
+     "id": "mein_tag.build.2",
+     "type": "build",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "hear_build",
+     "line": "l9",
+     "sentence": "Schade! ___ ___ ___ am Sonntag?",
+     "tiles": [
+      "Und was",
+      "machst",
+      "du"
+     ],
+     "en": "What a pity! And what are you doing on Sunday?",
+     "id": "mein_tag.hear_build.1",
+     "type": "hear_build",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "grammar",
+     "pattern": "connector.main",
+     "id": "mein_tag.grammar.1",
+     "type": "grammar",
+     "v": 1,
+     "rev": 1
+    }
+   ],
+   "course": {
+    "unit": 8,
+    "mission": {
+     "role": {
+      "m": "Mitbewohner",
+      "f": "Mitbewohnerin",
+      "en": "flatmate"
+     },
+     "situation": {
+      "de": "Du wohnst in einer WG und erzählst von deinem Tag.",
+      "en": "You share a flat and talk about your day."
+     },
+     "phrases": [
+      {
+       "de": "Ich stehe um … auf, denn …",
+       "en": "I get up at … because …"
+      },
+      {
+       "de": "Um … habe ich Feierabend.",
+       "en": "I finish work at …"
+      },
+      {
+       "de": "Am Sonntag habe ich frei.",
+       "en": "I'm off on Sunday."
+      }
+     ],
+     "opening": {
+      "m": "Wir spielen: Wir wohnen in einer WG und sprechen über deinen Tag.",
+      "f": "Wir spielen: Wir wohnen in einer WG und sprechen über deinen Tag."
      }
     }
    }
