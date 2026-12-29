@@ -795,7 +795,7 @@ void main() {
         for (final paper in tester.widgetList<CustomPaint>(papers()))
           (paper.painter! as dynamic).begun,
       ], everyElement(isTrue));
-      await tester.pump(RoundEnd.leadOf(6));
+      await tester.pump(const Duration(milliseconds: 100));
       expect(opens(tester), everyElement(0));
       await tester.pump(const Duration(milliseconds: 250));
       final now = opens(tester);
@@ -804,7 +804,10 @@ void main() {
         expect(now[i - 1] - now[i], closeTo(70 / 460, 0.002));
       }
       expect(now.last, 0);
-      await tester.pump(RoundEnd.lastOf(6) + RoundEnd.open);
+      // The last one begins to open 350 ms after the first, and takes 460.
+      await tester.pump(const Duration(milliseconds: 550));
+      expect(opens(tester).last, lessThan(1));
+      await tester.pump(const Duration(milliseconds: 20));
       expect(opens(tester), everyElement(1));
     });
 
@@ -955,7 +958,12 @@ void main() {
     testWidgets('it fits a small phone, and only its sentences scroll', (
       tester,
     ) async {
-      for (final scale in [1.0, 1.6]) {
+      for (final (scale, wrong) in [
+        for (final scale in [1.0, 1.6]) ...[
+          (scale, {3}),
+          (scale, {0, 3}),
+        ],
+      ]) {
         await begin(
           tester,
           mixed(),
@@ -963,7 +971,7 @@ void main() {
           textScale: scale,
           framed: true,
         );
-        await playAsks(tester, wrong: {3});
+        await playAsks(tester, wrong: wrong);
         await frames(tester, 2000);
         final list = find.byType(SingleChildScrollView);
         expect(find.byType(Scrollable), findsOneWidget);
@@ -993,18 +1001,22 @@ void main() {
           expect(tester.takeException(), isNull);
         }
         expect([for (final f in fixed) tester.getRect(f)], places);
-        // How it goes on: at the foot, or with large text under the sentences.
+        expect(find.text(RoundEnd.again), findsNWidgets(wrong.length));
+        // How it goes on: at the foot, or with large text under the sentences. (After
+        // two misses it is asked as before, and there is nothing to say of it.)
         final said = find.text(GrammarCardView.nextTime[RuleStage.build]!.$1);
         expect(
           find.descendant(of: list, matching: said),
-          scale > 1 ? findsOneWidget : findsNothing,
+          scale > 1 && wrong.length == 1 ? findsOneWidget : findsNothing,
         );
-        if (scale > 1) await tester.ensureVisible(said);
-        await tester.pump();
-        final at = tester.getRect(said);
-        expect(at.left, greaterThanOrEqualTo(24));
-        expect(at.right, lessThanOrEqualTo(320 - 24));
-        expect(at.bottom, lessThanOrEqualTo(places[1].top));
+        if (wrong.length == 1) {
+          if (scale > 1) await tester.ensureVisible(said);
+          await tester.pump();
+          final at = tester.getRect(said);
+          expect(at.left, greaterThanOrEqualTo(24));
+          expect(at.right, lessThanOrEqualTo(320 - 24));
+          expect(at.bottom, lessThanOrEqualTo(places[1].top));
+        }
         await tester.pumpWidget(const SizedBox());
         await frames(tester, 500);
       }

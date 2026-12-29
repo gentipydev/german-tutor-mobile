@@ -199,8 +199,8 @@ Future<void> ruleComesInSight(WidgetTester tester, {String? reason}) async {
   expectRuleInSight(tester, reason: reason);
 }
 
-/// How the exercise on the page went, as its sheet and what a screen reader
-/// hears say it; null: it isn't judged yet.
+/// How the exercise on the page went, as its sheet says it; null: it isn't judged
+/// yet. (What a screen reader hears of it: spoken_test.dart.)
 Verdict? verdictOf(WidgetTester tester) =>
     tester.widget<PageSheet>(find.byType(PageSheet)).verdict;
 

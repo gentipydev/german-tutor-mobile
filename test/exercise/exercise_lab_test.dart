@@ -14,7 +14,8 @@ import '../course/fake_sound.dart';
 import '../topics/topic_harness.dart';
 import 'exercise_kinds.dart';
 
-/// Every Dart file [entry] reaches through its relative imports.
+/// Every Dart file of ours that [entry] reaches: through its relative imports and
+/// those by the package's name, whatever they show or hide of it.
 Set<String> _reached(String entry) {
   final seen = <String>{};
   void visit(String path) {
@@ -22,10 +23,16 @@ Set<String> _reached(String entry) {
     final file = File(path);
     if (!file.existsSync()) return;
     for (final match in RegExp(
-      r'''^(?:import|export|part)\s+'([^':]+\.dart)';''',
+      r'''^(?:import|export|part)\s+'([^']+\.dart)'[^;]*;''',
       multiLine: true,
     ).allMatches(file.readAsStringSync())) {
-      visit(file.parent.uri.resolve(match[1]!).toFilePath());
+      const own = 'package:german_tutor_mobile/';
+      final path = match[1]!;
+      if (path.startsWith(own)) {
+        visit(File('lib/${path.substring(own.length)}').absolute.path);
+      } else if (!path.contains(':')) {
+        visit(file.parent.uri.resolve(path).toFilePath());
+      }
     }
   }
 
@@ -55,6 +62,10 @@ void main() {
       _reached('lib/main_exercise_lab.dart').where(ofTheLab).length,
       greaterThan(4),
     );
+    // (It follows every import. The tutors are only reached by one with a name, or
+    // that shows a part.)
+    bool isEmma(String path) => path.endsWith('/lib/tutors/emma/emma.dart');
+    expect(_reached('lib/main.dart').where(isEmma), hasLength(1));
   });
 
   testWidgets('its switches and what it opens can be tapped', (tester) async {
@@ -66,8 +77,13 @@ void main() {
     expect(control.look.dark, isTrue);
     expect(control.look.scale, 1.6);
     expect(control.look.answer, LabAnswer.wrong);
-    control.told({'open': 'gap', 'answer': 'hand'});
+    await tester.tap(find.byKey(const ValueKey('lab-answer-hand')));
     await tester.pump();
+    final gap = find.byKey(const ValueKey('lab-open-gap'));
+    await tester.scrollUntilVisible(gap, 200);
+    await tester.tap(gap);
+    await tester.pump();
+    expect(control.open, 'gap');
     await frames(tester, 1200);
     final page = tester.element(find.byType(ExercisePage));
     expect(Theme.of(page).brightness, Brightness.dark);

@@ -68,9 +68,13 @@ class _Voice implements FlutterTts {
   @override
   Future<dynamic> awaitSpeakCompletion(bool awaitCompletion) async => 1;
 
+  /// What [speak] does until it is over; null: it is over at once.
+  Completer<void>? speaking;
+
   @override
   Future<dynamic> speak(String text, {bool focus = false}) async {
     said.add(text);
+    await speaking?.future;
     return 1;
   }
 
@@ -207,6 +211,39 @@ void main() {
       expect(sound.playing.value, 'die Brezel');
       expect(await said, isTrue);
       expect(voice.said, ['die Brezel']);
+      expect(sound.playing.value, isNull);
+    });
+
+    test('a word that is stopped wasn\'t heard', () async {
+      final voice = _Voice(german: true)..speaking = Completer();
+      final sound = AppUnitSound(player: _Player.new, voice: () => voice);
+      await sound.prepare();
+      final said = sound.say('die Brezel');
+      await _settle();
+      expect(sound.playing.value, 'die Brezel');
+      await sound.stop();
+      expect(sound.playing.value, isNull);
+      voice.speaking!.complete();
+      expect(await said, isFalse);
+    });
+
+    test('a newer word is the one that plays, also once the older one is '
+        'over', () async {
+      final voice = _Voice(german: true);
+      final sound = AppUnitSound(player: _Player.new, voice: () => voice);
+      await sound.prepare();
+      final older = voice.speaking = Completer();
+      final first = sound.say('die Brezel');
+      await _settle();
+      final newer = voice.speaking = Completer();
+      final second = sound.say('das Brot');
+      await _settle();
+      expect(voice.said, ['die Brezel', 'das Brot']);
+      older.complete();
+      expect(await first, isFalse);
+      expect(sound.playing.value, 'das Brot');
+      newer.complete();
+      expect(await second, isTrue);
       expect(sound.playing.value, isNull);
     });
   });

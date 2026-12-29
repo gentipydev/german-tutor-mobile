@@ -475,7 +475,9 @@ class _LabEnd extends StatelessWidget {
   }
 }
 
-/// The screen of the smallest phone, in the middle of this one.
+/// The screen of the smallest phone, in the middle of this one. (But something to
+/// write is laid out for the real one's keyboard: that is looked at on a small
+/// simulator.)
 class _SmallPhone extends StatelessWidget {
   const _SmallPhone({required this.child});
 

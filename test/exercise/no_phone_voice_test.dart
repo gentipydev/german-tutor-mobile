@@ -19,7 +19,6 @@ import 'package:german_tutor_mobile/widgets/grammar/stage/rule_scene_view.dart';
 import 'package:german_tutor_mobile/widgets/progress_dot.dart';
 import 'package:german_tutor_mobile/widgets/topics/hear_views.dart';
 import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
-import 'package:german_tutor_mobile/widgets/topics/topic_parts.dart';
 
 import '../course/course_harness.dart' hide marks;
 import '../course/fake_sound.dart';
@@ -60,16 +59,17 @@ final speakers = find.byWidgetPredicate(
 FakeUnitSound voice() =>
     FakeUnitSound(canSay: true, lasts: const Duration(seconds: 6));
 
-/// How long after its last touch [kind]'s page goes on by itself; null: it
-/// waits.
-Future<Duration?> goesOnAfter(
+/// How long after its last touch [kind]'s page goes on by itself, and how long its
+/// rule was there by then, of so many letters; null: it waits.
+Future<({Duration after, Duration? rule, int letters})?> goesOnAfter(
   WidgetTester tester,
   Kind kind,
   LabAnswer how, {
   required FakeUnitSound sound,
 }) async {
   final clock = tester.binding.clock;
-  DateTime? touched, gone;
+  DateTime? touched, shown, gone;
+  final reason = find.byWidgetPredicate((w) => w is PageReason && w.shown);
   await tester.pumpWidget(const SizedBox()); // (each time from the start)
   await openKind(
     tester,
@@ -89,9 +89,16 @@ Future<Duration?> goesOnAfter(
   unawaited(hand.answer(how));
   for (var t = 0; t < 14000 && gone == null; t += 20) {
     await tester.pump(const Duration(milliseconds: 20));
+    if (reason.evaluate().isNotEmpty) shown ??= clock.now();
   }
   hand.lift();
-  return gone?.difference(touched!);
+  if (gone == null) return null;
+  final rule = shown == null ? null : tester.widget<PageReason>(reason).show!;
+  return (
+    after: gone!.difference(touched!),
+    rule: shown == null ? null : gone!.difference(shown),
+    letters: rule == null ? 0 : rule.de.length + rule.en.length,
+  );
 }
 
 void main() {
@@ -101,7 +108,7 @@ void main() {
                   'can have been read' : 'the page waits'}', (tester) async {
       for (final how in LabAnswer.values.skip(1)) {
         final sound = voice();
-        final after = await goesOnAfter(tester, kind, how, sound: sound);
+        final on = await goesOnAfter(tester, kind, how, sound: sound);
         expect(sound.played.whereType<String>(), isEmpty, reason: how.name);
         expect(
           speakers.evaluate(),
@@ -111,21 +118,25 @@ void main() {
         // on.)
         if (kind.say) continue;
         final right = how == LabAnswer.right && goOn.contains(kind.name);
-        expect(after, right ? isNotNull : isNull, reason: how.name);
-        if (!right) continue;
-        // From the last touch to the finished sentence 1.6 s at most, then the
-        // time to read what is said about it.
-        expect(after, greaterThan(const Duration(milliseconds: 900)));
-        expect(
-          after,
-          lessThanOrEqualTo(
-            const Duration(milliseconds: 1600) +
-                TopicTiming.reading('', 'x' * 200),
-          ),
-        );
+        expect(on, right ? isNotNull : isNull, reason: how.name);
+        if (on == null) continue;
+        // From the last touch to the finished sentence it takes 1.6 s at most, and
+        // to read about it 4.5.
+        expect(on.after.inMilliseconds, inInclusiveRange(1100, 1600 + 4500));
+        // Its rule is there as long as one needs for it: 1.3 s and 45 ms a letter,
+        // and never less than 1.8 s. (It is looked for every 20 ms.)
+        if (on.rule case final rule?) {
+          expect(on.letters, greaterThan(20));
+          expect(
+            rule.inMilliseconds,
+            greaterThanOrEqualTo(
+              (1300 + 45 * on.letters).clamp(1800, 4500) - 20,
+            ),
+          );
+        }
         // As on a phone without a voice, to the frame.
         final quiet = FakeUnitSound();
-        expect(await goesOnAfter(tester, kind, how, sound: quiet), after);
+        expect(await goesOnAfter(tester, kind, how, sound: quiet), on);
       }
     });
   }

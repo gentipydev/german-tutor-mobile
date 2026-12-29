@@ -49,9 +49,6 @@ class Kind {
   /// where one word of it belongs.
   final bool why, rail;
 
-  /// What one touches is on the paper.
-  bool get onPaper => why || rail;
-
   /// Its word is built out of its parts.
   final bool parts;
   WordParts get word => WordParts.of(exercise, rule: rule!)!;

@@ -5,9 +5,10 @@
 // Every kind of exercise as a round of a rule has it, with Warum?, Satzbahn and
 // Wortbau, which the pieces gallery can't show (the phone makes them itself), a
 // whole round and its end (lib/lab/). Switches: who answers, right, wrong or
-// "Weiß nicht"; light and dark; text size; a small phone; reduce motion; the
-// English help; slow motion, which slows the timers down, too. No sign-in, no
-// backend.
+// "Weiß nicht", and by tapping or by carrying; light and dark; text size; a small
+// phone; reduce motion; the English help; whether the gestures are new and show
+// themselves; at which stage a round is; slow motion, which slows the timers down,
+// too. No sign-in, no backend.
 //
 // In a debug build Marionette can drive it, and a tool can set the switches at
 // once, over the VM service: `ext.flutter.lab?open=gap&answer=wrong&dark=true`
@@ -42,7 +43,7 @@ void main() => runZoned(
         description:
             'Sets the exercise lab\'s switches and opens a kind, a round or the '
             'list: open, answer, drags, dark, scale, small, reduceMotion, help, '
-            'slow, stage.',
+            'shows, slow, stage.',
         callback: (params) async {
           control.told(params);
           return MarionetteExtensionResult.success({'open': control.open});
