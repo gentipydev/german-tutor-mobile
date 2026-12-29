@@ -70,12 +70,13 @@ reasons are in `DECISIONS.md`.
 - **Slice 8, F9, frame times**: `integration_test/exercise_frames_test.dart` with its driver;
   two runs on the simulator (debug: they prove the test, not the smoothness). The lab's hand
   can throw a card now, 34 new tests hold that it can carry every kind.
+- **Phase 4, screen reader**: all 17 kinds read as VoiceOver would meet them, three flaws put
+  right, `spoken_test.dart` holds the result.
 
 ## Next
 
-Phase 4: the final checks, the independent reviews, `REPORT.md`. For the screen reader already
-found: what is struck through is read as if it stood there; in "Warum?" the sentence is read
-between its words.
+Phase 4: the full suite, the after pictures, the independent reviews (blind test, critique,
+code), `REPORT.md`.
 
 ## Open
 

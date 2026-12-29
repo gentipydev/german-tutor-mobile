@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show AttributedString;
 
 import '../../grammar/scene.dart';
 import '../../theme/app_tokens.dart';
@@ -559,6 +560,36 @@ class SaidWords extends StatelessWidget {
       child: Semantics(liveRegion: shown, child: child),
     ),
   );
+}
+
+/// What stood there instead of the right words, struck through. A line can't be heard:
+/// a screen reader is told of it first.
+class StruckWords extends StatelessWidget {
+  const StruckWords(this.text, {super.key});
+
+  final String text;
+
+  static AttributedString heard(String text) =>
+      german('Durchgestrichen: ${text.replaceAll('\u00A0', ' ')}');
+
+  static TextStyle styleOf(TextTheme text) => ExerciseMetrics.reasonStyle(text);
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = context.colors.onSurfaceVariant;
+    return Semantics(
+      attributedLabel: heard(text),
+      excludeSemantics: true,
+      child: Text(
+        text,
+        style: styleOf(context.text).copyWith(
+          color: ink,
+          decoration: TextDecoration.lineThrough,
+          decorationColor: ink,
+        ),
+      ),
+    );
+  }
 }
 
 /// What an answered page says last: the rule, above all. Once it is [shown] the

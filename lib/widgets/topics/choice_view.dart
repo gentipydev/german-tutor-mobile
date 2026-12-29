@@ -18,7 +18,6 @@ import '../exercise/verdict.dart';
 import '../grammar/answer_parts.dart';
 import '../grammar/stage/stage_change.dart';
 import '../grammar/stage/stage_timing.dart';
-import '../notebook/notebook_parts.dart';
 import '../placement/answer_card.dart';
 import '../speech_bubble.dart';
 import '../spoken_language.dart';
@@ -408,7 +407,7 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
             ? 0
             : ExerciseMetrics.heightOf(
                     step.options[option],
-                    _struckStyle(text),
+                    StruckWords.styleOf(text),
                     scaler: scaler,
                     width: inner,
                   ) +
@@ -438,9 +437,6 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
 
   /// So much of the page the cards take where nothing else is on it.
   static const _share = 0.66;
-
-  static TextStyle _struckStyle(TextTheme text) =>
-      ExerciseMetrics.reasonStyle(text);
 
   /// Where the picked card goes: it opens into the sheet, with the room for what
   /// will be said on that; or it goes to its place there, under the sentence the
@@ -515,7 +511,6 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
 
   /// The wrong sentence under the paper, struck through.
   Widget _stepped(BuildContext context, String sentence) {
-    final ink = context.colors.onSurfaceVariant;
     final down = _landed && _shown == 0;
     return AnimatedSlide(
       offset: down ? Offset.zero : const Offset(0, -0.8),
@@ -527,14 +522,7 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
         curve: Curves.easeOut,
         child: Padding(
           padding: const EdgeInsets.only(bottom: Space.sm),
-          child: GermanText(
-            sentence,
-            style: _struckStyle(context.text).copyWith(
-              color: ink,
-              decoration: TextDecoration.lineThrough,
-              decorationColor: ink,
-            ),
-          ),
+          child: StruckWords(sentence),
         ),
       ),
     );

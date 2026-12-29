@@ -1630,36 +1630,42 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
         progress: _dealt,
         index: card.index,
         count: _cards.length,
-        child: IgnorePointer(
-          ignoring: !tappable,
-          child: AnimatedOpacity(
-            opacity: card.opacity,
-            duration: _motion(
-              card.gone ? ExerciseTiming.leaves : TopicTiming.aside,
-            ),
-            child: RepaintBoundary(
-              child: ListenableBuilder(
-                listenable: _plan?.ways[_idOf(card)] == null
-                    ? kAlwaysDismissedAnimation
-                    : _ordering,
-                builder: (context, _) {
-                  // (In the air a tile is no higher than its word: it passes
-                  // over the others without covering theirs.)
-                  final up = _upOf(card).abs();
-                  final slim = (_flow.slotHeight - _flow.bold.height) / 2;
-                  return AnswerPill(
-                    text: card.says,
-                    style: ExerciseMetrics.answerStyle(context.text, size),
-                    look: card.look,
-                    article: _articleOf(card),
-                    inset: (seated ? _reach : 0) + slim * up,
-                    move: card.move,
-                    ring: _shines(card) ? _ring : null,
-                    onTap: tappable ? () => _tap(card) : null,
-                    hand: _handOn(card),
-                    held: held || up > 0.5,
-                  );
-                },
+        // (A built sentence is heard as a whole once it is answered. Its tiles would be
+        // read in an order of their own, tall as they are on two lines. The word in a
+        // gap stays: that is where a screen reader is by then.)
+        child: ExcludeSemantics(
+          excluding: _build && _answered,
+          child: IgnorePointer(
+            ignoring: !tappable,
+            child: AnimatedOpacity(
+              opacity: card.opacity,
+              duration: _motion(
+                card.gone ? ExerciseTiming.leaves : TopicTiming.aside,
+              ),
+              child: RepaintBoundary(
+                child: ListenableBuilder(
+                  listenable: _plan?.ways[_idOf(card)] == null
+                      ? kAlwaysDismissedAnimation
+                      : _ordering,
+                  builder: (context, _) {
+                    // (In the air a tile is no higher than its word: it passes
+                    // over the others without covering theirs.)
+                    final up = _upOf(card).abs();
+                    final slim = (_flow.slotHeight - _flow.bold.height) / 2;
+                    return AnswerPill(
+                      text: card.says,
+                      style: ExerciseMetrics.answerStyle(context.text, size),
+                      look: card.look,
+                      article: _articleOf(card),
+                      inset: (seated ? _reach : 0) + slim * up,
+                      move: card.move,
+                      ring: _shines(card) ? _ring : null,
+                      onTap: tappable ? () => _tap(card) : null,
+                      hand: _handOn(card),
+                      held: held || up > 0.5,
+                    );
+                  },
+                ),
               ),
             ),
           ),

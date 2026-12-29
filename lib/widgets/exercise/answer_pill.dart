@@ -12,6 +12,7 @@ import '../placement/answer_card.dart';
 import '../speech_bubble.dart';
 import '../spoken_language.dart';
 import 'exercise_metrics.dart';
+import 'exercise_parts.dart' show StruckWords;
 import 'in_hand.dart';
 import 'turning_word.dart';
 import 'verdict.dart';
@@ -291,6 +292,7 @@ class _AnswerPillState extends State<AnswerPill> {
       button: true,
       enabled: widget.onTap != null,
       attributedLabel: switch (widget.english) {
+        _ when struck => StruckWords.heard(widget.text),
         final en? => german(widget.text) + english(', $en'),
         null => german(widget.text.replaceAll('\u00A0', ' ')),
       },

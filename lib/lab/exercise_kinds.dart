@@ -21,6 +21,7 @@ import '../widgets/grammar/deciding_word_view.dart';
 import '../widgets/grammar/loose_word_view.dart';
 import '../widgets/grammar/task_views.dart';
 import '../widgets/grammar/word_parts_view.dart';
+import '../widgets/notebook/notebook_parts.dart' show GermanText;
 import '../widgets/progress_dot.dart';
 import '../widgets/topics/single_step.dart';
 import '../widgets/topics/step_cues.dart';
@@ -165,7 +166,7 @@ class RoundFrame extends StatelessWidget {
           child: Row(
             children: [
               Expanded(
-                child: Text(
+                child: GermanText(
                   'Die Regel',
                   style: context.text.labelMedium?.copyWith(
                     color: context.colors.onSurfaceVariant,

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show OrdinalSortKey;
 
 import '../../grammar/deciding_word.dart';
 import '../../grammar/scene.dart';
@@ -387,6 +388,9 @@ class _DecidingWordViewState extends State<DecidingWordView>
 
   Widget _sentence(BuildContext context) => Semantics(
     container: true,
+    // (First all of it, then its words. They lie on it, and would come before it as far
+    // as they begin higher up.)
+    sortKey: const OrdinalSortKey(-1),
     attributedLabel: german(widget.ask.sentence),
     child: RepaintBoundary(
       child: CustomPaint(
@@ -435,6 +439,7 @@ class _DecidingWordViewState extends State<DecidingWordView>
           rect: cell.shift(_origin),
           child: Semantics(
             container: true,
+            sortKey: OrdinalSortKey(i.toDouble()),
             attributedLabel: german(bareWord(_sheet.words[i].text)),
             selected: ask.lit.contains(i) ? true : null,
             button: !ask.lit.contains(i),

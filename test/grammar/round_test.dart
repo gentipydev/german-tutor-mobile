@@ -804,7 +804,7 @@ void main() {
         expect(now[i - 1] - now[i], closeTo(70 / 460, 0.002));
       }
       expect(now.last, 0);
-      await tester.pump(RoundEnd.openingOf(6));
+      await tester.pump(RoundEnd.lastOf(6) + RoundEnd.open);
       expect(opens(tester), everyElement(1));
     });
 

@@ -25,6 +25,7 @@ import 'package:german_tutor_mobile/pieces/pieces.dart';
 import 'package:german_tutor_mobile/review/review_scheduler.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/exercise/answer_pill.dart';
+import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart';
 import 'package:german_tutor_mobile/widgets/grammar/grammar_card_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/place_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/task_views.dart';
@@ -184,7 +185,7 @@ void deliveryTests(TopicLevel level) {
   testWidgets('what is made of them to build, to write and to say fits there, '
       'too', (tester) async {
     useSound(sound: FakeUnitSound(canSay: true));
-    var n = 0;
+    var n = 0, said = 0;
     for (final MapEntry(key: rule, value: items) in practiceAt(level).entries) {
       for (final (i, item) in items.indexed) {
         for (final stage in RuleStage.values.skip(1)) {
@@ -236,7 +237,17 @@ void deliveryTests(TopicLevel level) {
           _inside(tester, why);
           await (ask.step != null
               ? answerAtOnce(tester, ask.step!, wrong: wrong)
-              : answerTask(tester, ask.task!, wrong: wrong));
+              : answerTask(
+                  tester,
+                  ask.task!,
+                  wrong: wrong,
+                  // (Said aloud, the rule is there to compare with.)
+                  compares: () async {
+                    if (!PageReason.says(ask.task!.show, null)) return;
+                    await ruleComesInSight(tester, reason: why);
+                    said++;
+                  },
+                ));
           expect(tester.takeException(), isNull, reason: why);
           expect(answers, [!wrong], reason: why);
           _inside(tester, why);
@@ -247,6 +258,7 @@ void deliveryTests(TopicLevel level) {
       }
     }
     expect(n, greaterThan(150));
+    expect(said, greaterThan(20));
     await tester.pumpWidget(const SizedBox());
     await frames(tester, 200);
   }, skip: skipped != false);

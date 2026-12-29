@@ -91,9 +91,8 @@ class RoundEnd extends StatefulWidget {
     return last > least ? last : least;
   }
 
-  /// The last of them begins to open; and its sentence is there.
+  /// The last of them begins to open.
   static Duration lastOf(int count) => leadOf(count) + step * (count - 1);
-  static Duration openingOf(int count) => lastOf(count) + open;
 
   @override
   State<RoundEnd> createState() => _RoundEndState();

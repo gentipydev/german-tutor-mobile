@@ -731,17 +731,7 @@ class _WriteTaskViewState extends State<WriteTaskView>
           ),
         ),
       if (_mine != null && !_onPaper)
-        Semantics(
-          liveRegion: true,
-          child: GermanText(
-            _text.text.trim(),
-            style: style.copyWith(
-              color: context.colors.onSurfaceVariant,
-              decoration: TextDecoration.lineThrough,
-              decorationColor: context.colors.onSurfaceVariant,
-            ),
-          ),
-        ),
+        Semantics(liveRegion: true, child: StruckWords(_text.text.trim())),
       if (PageReason.says(_task.show, _why))
         PageReason(
           shown: _ruled,

@@ -438,11 +438,13 @@ String wrongFor(RuleTask task) => task.wrong.isNotEmpty
 
 /// Writes [task]'s answer (or a wrong one), or says it and says how it went,
 /// whichever page shows it. (Something that isn't known to be wrong is asked for
-/// again: then it is nonsense.)
+/// again: then it is nonsense.) [compares]: what was said aloud is shown, and not
+/// judged yet.
 Future<void> answerTask(
   WidgetTester tester,
   RuleTask task, {
   bool wrong = false,
+  Future<void> Function()? compares,
 }) async {
   if (find.byType(WriteTaskView).evaluate().isNotEmpty) {
     await tester.enterText(
@@ -462,6 +464,7 @@ Future<void> answerTask(
   } else {
     await _reach(tester, find.text(SayTaskView.show));
     await frames(tester, 1000);
+    await compares?.call();
     await _reach(tester, find.text(wrong ? 'Noch nicht' : 'Richtig'));
   }
   await frames(tester, 700);

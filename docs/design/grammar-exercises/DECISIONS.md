@@ -281,3 +281,22 @@ Each one in two or three lines: what, why, and what was rejected.
 - **Found by it: the lab's hand never threw a card.** It moved at 380 pt/s, and a throw counts
   from 500. It is as fast as a thumb now, and `exercise_lab_test` lets it answer every kind by
   carrying, too.
+
+## Phase 4: what a screen reader meets
+
+- **All 17 kinds were read as a screen reader meets them,** open and after a wrong answer;
+  `test/exercise/spoken_test.dart` holds every line of it, its order, and that every word is
+  marked as German or English. How it sounds only an ear can say: a pass with VoiceOver on a
+  phone is open.
+- **What is struck through says so: "Durchgestrichen: Ich heute gehe ins Kino."** A line can't
+  be heard, and the wrong sentence was read as if it stood there (`StruckWords`, one widget
+  for the choice, the writing page and the pills). Rejected: leaving it out (then nobody hears
+  what became of the answer).
+- **In "Warum?" the sentence is read first, then its words.** They stand in front of the
+  sentence for a finger, and it was read in the middle of them: "Ich, helfe, meinem, Ich helfe
+  meinem Bruder, Bruder".
+- **A built sentence is heard as a whole once it is answered,** not its tiles one by one as well.
+  The word in a gap stays a button that is dimmed: that is where a screen reader is by then,
+  and what it stands on must not go away under it.
+- **"Laut sagen" is held to the rule in sight, too** (`delivery.dart`): every real sentence at
+  1.6 on the small phone. It was right, but no test had looked.
