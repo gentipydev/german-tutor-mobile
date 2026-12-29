@@ -5,10 +5,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/grammar/word_parts.dart';
+import 'package:german_tutor_mobile/lab/exercise_kinds.dart' show RoundFrame;
 import 'package:german_tutor_mobile/review/review_scheduler.dart' show Recall;
 import 'package:german_tutor_mobile/widgets/exercise/answer_pill.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_page.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart';
+import 'package:german_tutor_mobile/widgets/exercise/verdict.dart';
 import 'package:german_tutor_mobile/widgets/grammar/site_painter.dart';
 import 'package:german_tutor_mobile/widgets/grammar/stage/answered_sentence.dart';
 import 'package:german_tutor_mobile/widgets/grammar/word_parts_view.dart';
@@ -20,7 +22,7 @@ import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
 import '../exercise/finger.dart';
 import '../topics/topic_harness.dart';
 import 'word_ask.dart';
-import 'word_parts_fits.dart' show placeOf, tileOf;
+import 'word_parts_fits.dart' show expectWordClear, placeOf, tileOf;
 
 /// Two dots and "er" belong on it; "s" and "e" don't.
 final _buch = wordOf(
@@ -78,23 +80,23 @@ Future<Log> open(
   double scale = 1,
   Size size = const Size(390, 844),
   int waits = 1300,
+  bool round = false,
 }) async {
   final log = Log();
+  final view = WordPartsView(
+    ask: ask,
+    seed: 0,
+    help: help,
+    explains: explains,
+    cues: StepCues.alone(onNext: () => log.nexts++),
+    onAnswer: log.answers.add,
+  );
   await show(
     tester,
     Builder(
       builder: (context) => MediaQuery(
         data: MediaQuery.of(context).copyWith(accessibleNavigation: reader),
-        child: page(
-          WordPartsView(
-            ask: ask,
-            seed: 0,
-            help: help,
-            explains: explains,
-            cues: StepCues.alone(onNext: () => log.nexts++),
-            onAnswer: log.answers.add,
-          ),
-        ),
+        child: round ? RoundFrame(child: view) : page(view),
       ),
     ),
     reduceMotion: reduceMotion,
@@ -753,6 +755,50 @@ void main() {
     );
     handle.dispose();
   });
+
+  testWidgets(
+    'the sheet goes down for a verdict and a reason, and stays clear of '
+    'the word that is being built',
+    (tester) async {
+      for (final (size, scale) in const [
+        (Size(390, 844), 1.0),
+        (Size(390, 844), 1.6),
+        (Size(320, 568), 1.0),
+        (Size(320, 568), 1.6),
+      ]) {
+        for (final (help, explains) in const [
+          (true, true),
+          (false, true),
+          (false, false),
+        ]) {
+          for (final (ask, wrong) in [
+            (_kauf, 'en'),
+            (_kind, 'en'),
+            (_buch, 'e'),
+          ]) {
+            final what = '${ask.full} $size $scale $help $explains';
+            await open(
+              tester,
+              ask,
+              help: help,
+              explains: explains,
+              scale: scale,
+              size: size,
+              round: true,
+            );
+            expectWordClear(tester, reason: what);
+            await tester.tap(tileOf(ask, wrong));
+            for (var t = 0; t < 1500; t += 32) {
+              await tester.pump(const Duration(milliseconds: 32));
+              expectWordClear(tester, reason: '$what, after $t ms');
+            }
+            expect(find.byType(VerdictLine), findsOneWidget, reason: what);
+            await close(tester);
+          }
+        }
+      }
+    },
+  );
 
   group('on a small phone at large text', () {
     const small = Size(320, 568);

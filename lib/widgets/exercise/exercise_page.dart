@@ -928,7 +928,7 @@ class _ExercisePageState extends State<ExercisePage>
       if (widget.verdicts.isNotEmpty)
         if (widget.verdict case final verdict?)
           SaidLast(
-            shown: widget.reason == null,
+            shown: widget.answered && widget.reason == null,
             child: VerdictLine(verdict, help: widget.help),
           )
         else if (widget.answered)

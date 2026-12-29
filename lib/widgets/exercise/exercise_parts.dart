@@ -644,12 +644,15 @@ class _SaidLastState extends State<SaidLast> {
 /// a wrong answer why it is wrong ([why]), then why the right one is right
 /// ([show], in the accent as the sign over it), and at B1 and above the longer
 /// [note]. The reason for a wrong one can be there first ([told]), while the
-/// sentence still says it; everything has its room from the start.
+/// sentence still says it; everything has its room from the start. (But not over
+/// answers that are still there: with those right under it, [why] is there [alone]
+/// at first, and the sheet goes no further down than something is said.)
 class PageReason extends StatelessWidget {
   const PageReason({
     super.key,
     required this.shown,
     this.told,
+    this.alone = false,
     required this.help,
     this.show,
     this.why,
@@ -659,8 +662,9 @@ class PageReason extends StatelessWidget {
 
   final bool shown, help;
 
-  /// Whether [why] shows; null: with the rest.
+  /// Whether [why] shows; null: with the rest. [alone]: that has no room yet.
   final bool? told;
+  final bool alone;
   final RuleShow? show;
   final RuleReason? why;
 
@@ -749,7 +753,8 @@ class PageReason extends StatelessWidget {
     return column([
       if (first != null)
         then.isEmpty ? SaidLast(shown: told ?? shown, child: first) : first,
-      if (then.isNotEmpty) SaidLast(shown: shown, child: column(then)),
+      if (then.isNotEmpty && !alone)
+        SaidLast(shown: shown, child: column(then)),
     ]);
   }
 }

@@ -192,8 +192,9 @@ class _WordPartsViewState extends State<WordPartsView>
   _Tile? _last;
   Timer? _slip;
 
-  /// Something wrong was tried, and why the last one is wrong.
-  bool _missed = false;
+  /// Something wrong was tried; why a wrong one is wrong was said; and why the last
+  /// one is.
+  bool _missed = false, _told = false;
   RuleReason? _why;
 
   /// How it went; null: it is open. [_helped]: after "Weiß nicht".
@@ -680,6 +681,7 @@ class _WordPartsViewState extends State<WordPartsView>
     setState(() {
       _missed = tile.missed = true;
       _why = widget.explains ? ask.whyNot(tile.part, _on) : null;
+      _told |= _why != null;
     });
     if (!_zones.scrolls) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -859,7 +861,9 @@ class _WordPartsViewState extends State<WordPartsView>
         ? Verdict.right
         : null,
     tells: _missed,
-    reason: PageReason.says(ask.show, _why)
+    // (The rule gets its room as the word leaves for the sentence. Till then that
+    // stands right under what is said, and the sheet mustn't run behind it.)
+    reason: _told || _leaves && PageReason.says(ask.show, _why)
         ? AnimatedSwitcher(
             duration: context.motion(ExerciseTiming.words),
             layoutBuilder: (now, before) => Stack(
@@ -870,6 +874,7 @@ class _WordPartsViewState extends State<WordPartsView>
               key: ValueKey(_why?.de),
               shown: _landed,
               told: _why != null,
+              alone: !_leaves,
               help: widget.help,
               show: ask.show,
               why: _why,

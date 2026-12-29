@@ -22,6 +22,24 @@ Finder tileOf(WordParts ask, String part, {int seed = 0}) {
 /// tile was tapped that could go to both.
 Finder placeOf(PartPlace place) => find.byKey(ValueKey('place-${place.name}'));
 
+/// The sheet doesn't reach the word that is being built, whatever is said on it.
+/// (It does where all of it is in a window of its own: that ends over the word.)
+void expectWordClear(WidgetTester tester, {String? reason}) {
+  final paper = tester.getRect(find.byType(PagePaper));
+  final PageSheet(:least, :said) = tester.widget(find.byType(PageSheet));
+  final window = find.ancestor(
+    of: find.byType(PagePaper),
+    matching: find.byType(SingleChildScrollView),
+  );
+  var ends = paper.top + max(least, paper.height + said.value);
+  if (tester.widget<SingleChildScrollView>(window.first).clipBehavior !=
+      Clip.none) {
+    ends = min(ends, tester.getRect(window.first).bottom);
+  }
+  final word = tester.getRect(find.byKey(const ValueKey('word')));
+  expect(ends, lessThanOrEqualTo(word.top + 0.5), reason: reason);
+}
+
 /// Each of [asks] on a small phone at large text:
 /// the word and every tile are in sight, and large enough for a finger; a wrong
 /// part is tried in every third one; the right ones build the word; it stands in
@@ -89,6 +107,7 @@ Future<void> everyWordFits(
       expect(answers, isEmpty, reason: why);
       await tester.pump(WordPartsView.sits);
       await tester.pump(const Duration(milliseconds: 16));
+      expectWordClear(tester, reason: why);
     }
     for (final tile in ask.tiles) {
       if (tile.home case final home?) await puts(tile, home);
