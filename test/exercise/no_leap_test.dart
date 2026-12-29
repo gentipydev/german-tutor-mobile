@@ -1,7 +1,8 @@
 // Nothing leaps as an answer lands (2026-12-29): what stood still sets off on the
 // app's one spring. Two tiles of a built sentence fell by the way their paper had been
-// scrolled (161 pt on a small phone with large text), and what a written sentence
-// means was 89 pt further down from one frame to the next.
+// scrolled (161 pt on a small phone with large text), what a written sentence means was
+// 89 pt further down from one frame to the next, and a chosen sentence 95 pt higher as
+// its card became the paper.
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,8 +35,11 @@ void main() {
           final done = LabHand(() => stage).answer(how)
             ..whenComplete(() => answers = false);
           final leaps = <String>[];
-          // Where each of the words on the page is, and how far it went to get there.
+          // Where each of the words on the page is, and how far it went to get there;
+          // and, of what is said only once there, whoever draws it: where something
+          // becomes something else (a card the paper), that stands in its place.
           var at = <RenderObject, (Offset, double)>{};
+          var said = <String, (Offset, double)>{};
           int? leaves;
           for (var t = 0; after < 2500; t += 16) {
             await tester.pump(const Duration(milliseconds: 16));
@@ -46,6 +50,7 @@ void main() {
               keyboard(tester, up * (1 - Curves.easeOut.transform(gone)));
             }
             final now = <RenderObject, (Offset, double)>{};
+            final says = <String, List<Offset>>{};
             for (final words in find.byType(RichText).evaluate()) {
               final box = words.renderObject! as RenderParagraph;
               if (!box.hasSize || _onKeyboard(words)) continue;
@@ -57,9 +62,24 @@ void main() {
                   '"${box.text.toPlainText()}" by ${place - was} after $t ms',
                 );
               }
-              now[box] = (place, goes);
+              // (What only just came may be on its way.)
+              now[box] = (place, went.isInfinite ? 0.5 : goes);
+              if (_seen(box) > 0.15) {
+                (says[box.text.toPlainText()] ??= []).add(place);
+              }
+            }
+            final once = <String, (Offset, double)>{};
+            for (final MapEntry(key: text, value: places) in says.entries) {
+              if (places.length > 1) continue;
+              final (was, went) = said[text] ?? (places.first, double.infinity);
+              final goes = (places.first - was).distance;
+              if (went < 0.5 && goes > _most) {
+                leaps.add('"$text", drawn anew, by ${places.first - was}');
+              }
+              once[text] = (places.first, went.isInfinite ? 0.5 : goes);
             }
             at = now;
+            said = once;
           }
           await done;
           await tester.pumpWidget(const SizedBox());
@@ -122,9 +142,10 @@ void main() {
   }
 }
 
-/// The foot stands on the keyboard, and goes as fast as that.
+/// The foot stands on the keyboard, and goes as fast as that; the one that leaves, too.
 bool _onKeyboard(Element words) =>
-    words.findAncestorWidgetOfExactType<PageFoot>() != null;
+    words.findAncestorWidgetOfExactType<PageFoot>() != null ||
+    words.findAncestorWidgetOfExactType<FootTurn>() != null;
 
 /// How much of [box] shows, by everything it lies in.
 double _seen(RenderObject box) {

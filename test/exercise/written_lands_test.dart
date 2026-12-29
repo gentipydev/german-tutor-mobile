@@ -77,6 +77,71 @@ void main() {
     await frames(tester, 2000);
   }
 
+  /// How much shows of [text], which is on the page once.
+  double shows(WidgetTester tester, Finder text) {
+    if (text.evaluate().isEmpty) return 0;
+    var seen = 1.0;
+    text.evaluate().single.visitAncestorElements((one) {
+      if (one.widget case FadeTransition(:final opacity)) seen *= opacity.value;
+      if (one.widget case Opacity(:final opacity)) seen *= opacity;
+      return true;
+    });
+    return seen;
+  }
+
+  for (final (size, up) in [
+    (const Size(390, 844), 291.0),
+    (const Size(320, 568), Kind.keyboardOn(const Size(320, 568))),
+  ]) {
+    testWidgets(
+      'the keys leave on the keyboard, and only then "Weiter" is there: '
+      '$size',
+      (tester) async {
+        await open(tester, tasks.gap, size: size);
+        final keys = find.text('ä'), next = find.text('Weiter');
+        final foot = find.byType(FootTurn);
+        final tall = tester.getSize(foot).height;
+        var height = tall, least = 1.0;
+        await send(
+          tester,
+          'einen',
+          up: up,
+          each: (ms) {
+            if (ms == 0) {
+              // (Until 2026-12-29 all of it was gone here, with the line.)
+              expect(shows(tester, keys), 1);
+              expect(shows(tester, next), 0);
+              expect(tester.getSize(foot).height, tall);
+            }
+            expect(keys.hitTestable(), findsNothing, reason: '$ms ms');
+            final both = math.min(shows(tester, keys), shows(tester, next));
+            expect(both, lessThan(0.2), reason: '$ms ms');
+            if (ms > 320) expect(keys, findsNothing);
+            // (On a small phone "Weiter" needs more room than the keys had.)
+            final now = tester.getSize(foot).height;
+            expect((now - height).abs(), lessThan(4), reason: '$ms ms');
+            height = now;
+            least = math.min(least, shows(tester, keys));
+          },
+        );
+        expect(least, 0);
+        expect(shows(tester, next), 1);
+        expect(next.hitTestable(), findsOneWidget);
+      },
+    );
+  }
+
+  testWidgets('with less motion the keys are gone at once', (tester) async {
+    await open(tester, tasks.gap, reduceMotion: true);
+    await tester.enterText(find.byType(TextField), 'einen');
+    await tester.pump();
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('ä'), findsNothing);
+    expect(shows(tester, find.text('Weiter')), 1);
+  });
+
   Finder pill() => find.byKey(const ValueKey('pill'));
 
   testWidgets('a word goes from its line into its gap, and the words around it '

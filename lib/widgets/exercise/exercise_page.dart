@@ -243,7 +243,8 @@ class PageZones {
 
   /// These, while the paper and its sheet are at [t] of their way here from where
   /// they [stood], now [down] from there; the page has only so much [height] as yet
-  /// (the keyboard leaves).
+  /// (the keyboard leaves). A paper that is taller here goes past its sheet meanwhile:
+  /// what stands on it comes down with the sheet's edge.
   PageZones comingFrom(
     PageZones stood,
     double t, {
@@ -259,7 +260,7 @@ class PageZones {
         sheet.left,
         math.min(top, way(stood.sheet.top, sheet.top)),
         sheet.right,
-        math.max(top + paper.height, way(stood.sheet.bottom, sheet.bottom)),
+        way(stood.sheet.bottom, sheet.bottom),
       ),
       answers: answers,
       openEnd: openEnd,
@@ -317,6 +318,7 @@ class ExercisePage extends StatefulWidget {
     this.scroll,
     this.carrying = false,
     this.onStay,
+    this.waits = false,
     this.compares = false,
     this.keepsBelow = false,
     this.shows,
@@ -369,6 +371,10 @@ class ExercisePage extends StatefulWidget {
   /// on what stands under it; or there is no room for the rule beside the sentence.
   final VoidCallback? onStay;
 
+  /// It is answered, but the word that is right still lies where the answers were: a
+  /// paper that is longer than its window goes on behind it only once it has left.
+  final bool waits;
+
   /// The learner still compares the finished sentence with what they said: it stays in
   /// sight, also where there is no room for its rule beside it. The page goes on to
   /// that once this is over.
@@ -404,7 +410,7 @@ class ExercisePage extends StatefulWidget {
 }
 
 class _ExercisePageState extends State<ExercisePage>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   /// How far the sheet reaches under the sentence for what is said there: it
   /// goes down as that comes.
   late final _said = AnimationController.unbounded(vsync: this);
@@ -414,7 +420,16 @@ class _ExercisePageState extends State<ExercisePage>
   bool _anew = true;
 
   void _says(double height, double least) {
-    final from = math.max(least, _said.value), to = math.max(least, height);
+    final to = math.max(least, height);
+    var from = math.max(least, _said.value);
+    if (_drew case final was?) {
+      // (The paper may be taller now than all of the sheet was: that goes on from there.)
+      final reached = math.max(
+        was.sheet.bottom - was.paper.top,
+        was.paper.height + _said.value,
+      );
+      if (reached < _draws!.paper.height) from = reached - _draws!.paper.height;
+    }
     if (_anew || context.reduceMotion || from == to) {
       _said.value = height;
     } else {
@@ -428,6 +443,9 @@ class _ExercisePageState extends State<ExercisePage>
       );
     }
   }
+
+  /// How the page is laid out, and how it was before that.
+  PageZones? _draws, _drew;
 
   /// A page that is longer than its room; and what is in it, which stays the
   /// same as it becomes that (on a phone that is turned).
@@ -446,11 +464,18 @@ class _ExercisePageState extends State<ExercisePage>
         if (_last case final last?) _goesTo(last);
       });
     }
+    if (old.waits && !widget.waits && _opens.value < 1) {
+      unawaited(_opens.forward());
+    }
     if (!widget.answered || old.answered) return;
     _aim = null;
     if (widget.scroll case final scroll?
-        when scroll.hasClients && scroll.offset > 0 && !context.reduceMotion) {
-      _from = scroll.offset;
+        when scroll.hasClients && !context.reduceMotion) {
+      if (scroll.offset > 0) _from = scroll.offset;
+      _ended = scroll.position.viewportDimension;
+      _behind = scroll.position.extentAfter;
+      _opens.value = 0;
+      if (!widget.waits) unawaited(_opens.forward());
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -464,6 +489,19 @@ class _ExercisePageState extends State<ExercisePage>
   /// now and may hold all of it. It comes down from there, and isn't at its
   /// place at once.
   double? _from;
+
+  /// Where the window ended then, and how much of the paper was behind that edge. It
+  /// goes on over the place of the answers once they have left; and where new ones need
+  /// more room than there was, it draws back for them first. (Until 2026-12-29 it did
+  /// either in one frame, and one text was read through the other.)
+  double _ended = 0, _behind = 0;
+  bool _closes = false;
+  late final _opens =
+      AnimationController(vsync: this, duration: EdgeFade.opening, value: 1)
+        ..addStatusListener((status) {
+          // (Then the paper is clipped by its window again.)
+          if (status.isCompleted && _closes) setState(() => _closes = false);
+        });
   final _sheet = GlobalKey();
 
   /// The paper goes to where it stands once it is answered: its sentence is in
@@ -598,6 +636,7 @@ class _ExercisePageState extends State<ExercisePage>
     _shows?.cancel();
     _whole.dispose();
     _said.dispose();
+    _opens.dispose();
     super.dispose();
   }
 
@@ -778,10 +817,9 @@ class _ExercisePageState extends State<ExercisePage>
                   Expanded(
                     child: zones.room.height <= its.height + 0.5
                         ? stack
-                        : _bar(
-                            context,
-                            _whole,
-                            EdgeFade(
+                        : _Bar(
+                            scroll: _whole,
+                            child: EdgeFade(
                               child: SingleChildScrollView(
                                 controller: _whole,
                                 child: SizedBox(
@@ -860,12 +898,13 @@ class _ExercisePageState extends State<ExercisePage>
     PageTurn? turn,
   ) {
     final under = zones.under(answered: _isSaid);
+    _drew = _draws;
+    _draws = zones;
+    _closes = _opens.value < 1 && zones.answeredEnd < _ended - 0.5;
     final column = SingleChildScrollView(
       controller: widget.scroll,
       physics: zones.scrolls ? null : const NeverScrollableScrollPhysics(),
-      // (On its way down from where it was scrolled to, the paper comes out from
-      // under the window's edge, and not over the task.)
-      clipBehavior: zones.scrolls || _from != null ? Clip.hardEdge : Clip.none,
+      clipBehavior: zones.scrolls && !_closes ? Clip.hardEdge : Clip.none,
       child: Stack(
         children: [
           ?task,
@@ -912,11 +951,24 @@ class _ExercisePageState extends State<ExercisePage>
     );
     // (The bar is there on every page, shown or not: where a page grows longer
     // than its window, it keeps the place it is scrolled to.)
-    return _bar(
-      context,
-      widget.scroll,
-      EdgeFade(below: zones.scrolls, child: column),
+    return _Bar(
+      scroll: widget.scroll,
       shown: zones.scrolls,
+      child: EdgeFade(
+        below: zones.scrolls,
+        // (Where nothing was behind its edge, there was nothing to open.)
+        opens: _closes || _behind > 0.5 ? _opens : kAlwaysCompleteAnimation,
+        from: _ended,
+        behind: _behind,
+        // (On its way down from where it was scrolled to, the paper comes out from under
+        // the window's edge, and not over the task. Until 2026-12-29 its shadow was cut
+        // at the lower edge as well, and was there all at once in the end.)
+        child: ClipRect(
+          clipper: const _UnderEdge(),
+          clipBehavior: _from == null ? Clip.none : Clip.hardEdge,
+          child: column,
+        ),
+      ),
     );
   }
 
@@ -967,23 +1019,61 @@ class _ExercisePageState extends State<ExercisePage>
       ),
     );
   }
+}
 
-  /// There is more than shows.
-  static Widget _bar(
-    BuildContext context,
-    ScrollController? scroll,
-    Widget child, {
-    bool shown = true,
-  }) => RawScrollbar(
-    controller: scroll,
-    thumbVisibility: shown,
-    interactive: shown,
-    thickness: 3,
-    radius: const Radius.circular(2),
-    crossAxisMargin: Space.sm,
-    thumbColor: context.colors.primary.withValues(alpha: 0.4),
-    child: child,
-  );
+/// Nothing shows over the upper edge of a window. (Under the lower one there is room for
+/// the shadow of what it holds.)
+class _UnderEdge extends CustomClipper<Rect> {
+  const _UnderEdge();
+
+  @override
+  Rect getClip(Size size) =>
+      Offset.zero & Size(size.width, size.height + 2 * ExerciseMetrics.side);
+
+  @override
+  bool shouldReclip(_UnderEdge old) => false;
+}
+
+/// There is more than shows: a thin bar, which comes in as the page grows longer than
+/// its window. (Until 2026-12-29 it was there in the frame an answer landed in.)
+class _Bar extends StatefulWidget {
+  const _Bar({required this.scroll, required this.child, this.shown = true});
+
+  final ScrollController? scroll;
+  final bool shown;
+  final Widget child;
+
+  @override
+  State<_Bar> createState() => _BarState();
+}
+
+class _BarState extends State<_Bar> {
+  bool _longer = false;
+
+  bool _measured(ScrollMetricsNotification now) {
+    final longer = now.metrics.maxScrollExtent > 0;
+    if (longer != _longer) setState(() => _longer = longer);
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = widget.shown && _longer;
+    return NotificationListener(
+      onNotification: _measured,
+      child: RawScrollbar(
+        controller: widget.scroll,
+        thumbVisibility: shown,
+        interactive: shown,
+        fadeDuration: context.motion(AppMotion.standard),
+        thickness: 3,
+        radius: const Radius.circular(2),
+        crossAxisMargin: Space.sm,
+        thumbColor: context.colors.primary.withValues(alpha: 0.4),
+        child: widget.child,
+      ),
+    );
+  }
 }
 
 /// What is said under the sentence: it has its room at once, and says how tall it

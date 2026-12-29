@@ -613,9 +613,12 @@ class _WriteTaskViewState extends State<WriteTaskView>
               ? const []
               : const [Verdict.missed],
           reason: open ? _looking(context) : _written(context),
-          foot: open
-              ? RiseIn(progress: _in, index: 1, count: 2, child: _foot())
-              : PageFoot(step: FootStep.next, onNext: widget.cues.onNext),
+          foot: FootTurn(
+            which: open,
+            child: open
+                ? RiseIn(progress: _in, index: 1, count: 2, child: _foot())
+                : PageFoot(step: FootStep.next, onNext: widget.cues.onNext),
+          ),
         ),
       ),
     );
@@ -664,7 +667,7 @@ class _WriteTaskViewState extends State<WriteTaskView>
         style: _sheet.bold.copyWith(color: context.colors.onSurface),
         decoration: InputDecoration(
           filled: true,
-          fillColor: color.withValues(alpha: 0.06),
+          fillColor: color.withValues(alpha: TaskSheet.fill),
           isDense: true,
           contentPadding: EdgeInsets.symmetric(
             horizontal: TaskSheet.beside - TaskSheet.fields,
@@ -938,7 +941,8 @@ class _SayTaskViewState extends State<SayTaskView>
     if (reduce) {
       _asks.value = 1;
     } else {
-      unawaited(_asks.forward());
+      // (On a small phone the paper has to leave their place first.)
+      after(ExerciseTiming.leaves, () => unawaited(_asks.forward()));
     }
     // (First the sentence, then what it shows.)
     after(context.motion(ExerciseTiming.rule), () {
@@ -1317,6 +1321,9 @@ class TaskSheet {
   /// adds so much by itself; the caret's room after it; and that place's corners.
   static const beside = 16.0, fields = 4.0, _caret = 3.0, round = 14.0;
 
+  /// How strong its fill is.
+  static const fill = 0.06;
+
   /// How far under the sentence's first line the place to write in begins; and how
   /// tall it is.
   late final double _under, _line;
@@ -1570,27 +1577,62 @@ class TaskPaper extends StatelessWidget {
                       : sheet.sentence,
                 ),
                 if (task.en.isNotEmpty) _means(context, passed: there),
-                if (!done) ...[
-                  if (sheet.mixed.isNotEmpty) ...[
-                    SizedBox(height: sheet.gapOver),
-                    GermanText(
-                      sheet.mixed,
-                      style: context.text.bodyMedium?.copyWith(
-                        color: scheme.primary,
-                      ),
-                    ),
-                  ],
-                  if (place case final place?) ...[
-                    SizedBox(height: sheet.gapOver),
-                    place,
-                  ],
-                ],
+                if (!done) ..._asks(context, place) else _asked(context),
               ],
             ),
             Positioned(top: 0, left: 0, right: 0, child: asked),
             if (there)
               Positioned(top: 0, left: 0, right: 0, child: _finished(context)),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// What only the question has: the words to use, and the [place] to write in.
+  List<Widget> _asks(BuildContext context, Widget? place) => [
+    if (sheet.mixed.isNotEmpty) ...[
+      SizedBox(height: sheet.gapOver),
+      GermanText(
+        sheet.mixed,
+        style: context.text.bodyMedium?.copyWith(color: context.colors.primary),
+      ),
+    ],
+    if (place != null) ...[SizedBox(height: sheet.gapOver), place],
+  ];
+
+  /// That as it leaves, once there is an answer: under what the sentence means, and
+  /// without any room of its own. (What was written is on its way already, so the place
+  /// for it is empty.)
+  Widget _asked(BuildContext context) {
+    final color = context.colors.primary;
+    final bare = SizedBox(
+      height: sheet.place,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: TaskSheet.fill),
+          borderRadius: BorderRadius.circular(TaskSheet.round),
+          border: Border.all(color: color, width: Hairline.state),
+        ),
+      ),
+    );
+    return SizedBox(
+      height: 0,
+      child: OverflowBox(
+        alignment: Alignment.topCenter,
+        maxHeight: double.infinity,
+        child: ExcludeSemantics(
+          child: TweenAnimationBuilder(
+            tween: Tween<double>(begin: 1, end: 0),
+            duration: context.motion(ExerciseTiming.leaves),
+            builder: (context, t, child) => t == 0
+                ? const SizedBox.shrink()
+                : Opacity(opacity: t, child: child),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: _asks(context, place == null ? null : bare),
+            ),
+          ),
         ),
       ),
     );
@@ -1653,6 +1695,7 @@ class TaskPaper extends StatelessWidget {
           : stands
           ? CardLook.reveal
           : CardLook.chosen,
+      typed: written,
       move: move,
       onTap: null,
     );

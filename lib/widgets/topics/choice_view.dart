@@ -15,6 +15,7 @@ import '../exercise/exercise_parts.dart';
 import '../exercise/in_hand.dart';
 import '../exercise/set_sentence.dart';
 import '../exercise/verdict.dart';
+import '../exercise/with_paper.dart';
 import '../grammar/answer_parts.dart';
 import '../grammar/stage/stage_change.dart';
 import '../grammar/stage/stage_timing.dart';
@@ -671,8 +672,13 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
       if (goes != null && !_landed)
         _Rising(
           up: _up,
+          pressed: _picked! < 0 ? 1 : Pressable.pressed,
           from: _homes[goes],
           to: _place,
+          scroll: _scroll,
+          window: !zones.scrolls
+              ? null
+              : Rect.fromLTRB(0, 0, zones.room.width, zones.answeredEnd),
           card: _onCard[goes],
           paper: _onPaper[goes],
           wordsIn: _wordsIn,
@@ -745,8 +751,11 @@ class OptionCard extends StatelessWidget {
 class _Rising extends StatelessWidget {
   const _Rising({
     required this.up,
+    required this.pressed,
     required this.from,
     required this.to,
+    required this.scroll,
+    required this.window,
     required this.card,
     required this.paper,
     required this.wordsIn,
@@ -757,7 +766,19 @@ class _Rising extends StatelessWidget {
   });
 
   final Animation<double> up;
+
+  /// How small it is where it sets off: a finger was on it.
+  final double pressed;
+
+  /// Its place under the paper, and the one on that.
   final Rect from, to;
+
+  /// The paper goes on under it as the task leaves, so where it goes moves, too; and on
+  /// its way it shows as far as it will there: the paper's window ([WithPaper]).
+  /// (Until 2026-12-29 it came to rest where the paper had been, and the sentence was
+  /// up to 100 pt higher in the next frame.)
+  final ScrollController scroll;
+  final Rect? window;
   final SetSentence card, paper;
 
   /// What it means, which stands under it there; and so far down there the two
@@ -781,72 +802,81 @@ class _Rising extends StatelessWidget {
       tutor: context.tutorColors,
     );
     return AnimatedBuilder(
-      animation: up,
+      animation: Listenable.merge([up, scroll]),
       builder: (context, _) {
         final p = AppMotion.settle.transform(up.value);
         // (It is taken in first, then it shows how it was.)
         final told = const Interval(0.35, 0.9).transform(up.value);
+        // (On the paper the place it left moves, and the other one stands.)
+        final down = Offset(0, scroll.hasClients ? scroll.offset : 0);
         return Positioned.fromRect(
-          rect: Rect.lerp(from, to, p)!,
+          rect: Rect.lerp(from.shift(down), to, p)!,
           child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: Color.lerp(fill, end.fill, told),
-                borderRadius: BorderRadius.circular(
-                  OptionCard.radius +
-                      (PagePaper.radius - OptionCard.radius) * p,
-                ),
-                border: Border.all(
-                  color: Color.lerp(
-                    scheme.primary.withValues(alpha: 0.8),
-                    end.edge,
-                    told,
-                  )!,
-                  width: Hairline.state,
-                ),
-                boxShadow: !opens
-                    ? null
-                    : BoxShadow.lerpList(
-                        null,
-                        SpeechBubble.shadowsFor(scheme),
-                        p,
-                      ),
-              ),
-              child: CustomPaint(
-                painter: GrowingWords(
-                  from: card,
-                  to: paper,
-                  p: p,
-                  fromAt: OptionCard.wordsAt(card, from.height),
-                  toAt: Offset(ExerciseMetrics.inset, wordsIn),
-                  ink: scheme.onSurface,
-                ),
-                child: meaning.isEmpty
-                    ? null
-                    // (It is laid out where it will stand, and the card opens
-                    // over it.)
-                    : ClipRect(
-                        child: OverflowBox(
-                          alignment: Alignment.topLeft,
-                          minHeight: to.height,
-                          maxHeight: to.height,
-                          child: Padding(
-                            padding: EdgeInsets.fromLTRB(
-                              ExerciseMetrics.inset,
-                              meaningIn,
-                              ExerciseMetrics.inset,
-                              0,
-                            ),
-                            child: Opacity(
-                              opacity: const Interval(
-                                0.4,
-                                0.8,
-                              ).transform(up.value),
-                              child: Meaning(meaning),
+            child: WithPaper(
+              scroll: scroll,
+              window: window?.shift(-to.topLeft),
+              child: Transform.scale(
+                scale: pressed + (1 - pressed) * p,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Color.lerp(fill, end.fill, told),
+                    borderRadius: BorderRadius.circular(
+                      OptionCard.radius +
+                          (PagePaper.radius - OptionCard.radius) * p,
+                    ),
+                    border: Border.all(
+                      color: Color.lerp(
+                        scheme.primary.withValues(alpha: 0.8),
+                        end.edge,
+                        told,
+                      )!,
+                      width: Hairline.state,
+                    ),
+                    boxShadow: !opens
+                        ? null
+                        : BoxShadow.lerpList(
+                            null,
+                            SpeechBubble.shadowsFor(scheme),
+                            p,
+                          ),
+                  ),
+                  child: CustomPaint(
+                    painter: GrowingWords(
+                      from: card,
+                      to: paper,
+                      p: p,
+                      fromAt: OptionCard.wordsAt(card, from.height),
+                      toAt: Offset(ExerciseMetrics.inset, wordsIn),
+                      ink: scheme.onSurface,
+                    ),
+                    child: meaning.isEmpty
+                        ? null
+                        // (It is laid out where it will stand, and the card opens
+                        // over it.)
+                        : ClipRect(
+                            child: OverflowBox(
+                              alignment: Alignment.topLeft,
+                              minHeight: to.height,
+                              maxHeight: to.height,
+                              child: Padding(
+                                padding: EdgeInsets.fromLTRB(
+                                  ExerciseMetrics.inset,
+                                  meaningIn,
+                                  ExerciseMetrics.inset,
+                                  0,
+                                ),
+                                child: Opacity(
+                                  opacity: const Interval(
+                                    0.4,
+                                    0.8,
+                                  ).transform(up.value),
+                                  child: Meaning(meaning),
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                      ),
+                  ),
+                ),
               ),
             ),
           ),

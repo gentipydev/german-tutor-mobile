@@ -753,7 +753,8 @@ class _LooseWordViewState extends State<LooseWordView>
                   ],
                 ),
               ),
-              if (_answer == null)
+              // (As it is answered they leave, and only then are they gone.)
+              if (!_seated)
                 for (final MapEntry(key: place, value: at)
                     in _rail.docks.entries)
                   Positioned.fromRect(
@@ -826,9 +827,10 @@ class _LooseWordViewState extends State<LooseWordView>
         scroll: answered ? _scroll : null,
         from: _from,
         window: answered && zones.scrolls
-            ? (Offset.zero & Size(zones.room.width, zones.answeredEnd)).shift(
-                -_inRoom(_rail.seatAt(_open!)).topLeft,
-              )
+            ? Offset.zero & Size(zones.room.width, zones.answeredEnd)
+            : null,
+        goal: answered && !_seated
+            ? _inRoom(_rail.seatAt(_open!)).topLeft
             : null,
         child: Stack(
           fit: StackFit.expand,

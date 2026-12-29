@@ -241,6 +241,9 @@ class _Card {
   Rect? to;
   double from = 0;
   Duration move = Duration.zero;
+
+  /// It was in the hand last; and it comes onto the paper from there, or from the foot.
+  bool up = false, comes = false;
   double opacity = 1;
   CardLook look = CardLook.offered;
   bool gone = false;
@@ -667,6 +670,10 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
   }) {
     _comesAlong(card);
     card
+      ..comes =
+          to != null &&
+          (card.up || card.to == null || card.comes && card.body.moving)
+      ..up = false
       ..to = to
       ..move = move;
     if (move == Duration.zero) {
@@ -724,7 +731,9 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
     setState(() {
       // (From now on it doesn't go along with the paper.)
       _comesAlong(card);
-      card.body.hold();
+      card
+        ..body.hold()
+        ..up = true;
       _held = _last = card;
       _heldAt = card.body.at;
       _carried = false;
@@ -1224,6 +1233,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
     final card = _fill[slot]!..opacity = 1, at = _slotRect(slot);
     card.body.stand(at.shift(const Offset(0, 20)));
     _send(card, at, ExerciseTiming.way);
+    card.comes = false;
   }
 
   /// The tiles of a built sentence that stood wrong ([from]) are lifted,
@@ -1478,6 +1488,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       scroll: _scroll,
       carrying: _held != null,
       onStay: stay,
+      waits: _answered && _waits != null && !_fill.contains(_waits),
       paper: _paper,
       verdict: !_judged
           ? null
@@ -1621,19 +1632,22 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
     child: IgnorePointer(
       child: WithPaper(
         scroll: _scroll,
-        window: _windowFrom(_wordsAt),
+        window: _window?.shift(-_wordsAt),
         child: child,
       ),
     ),
   );
 
   /// On a paper longer than its window, what stands on it shows only as far as
-  /// that does: the window, for something put [at] there.
-  Rect? _windowFrom(Offset at) {
-    if (!_zones.scrolls) return null;
-    final end = _answered ? _zones.answeredEnd : _zones.openEnd;
-    return Rect.fromLTRB(0, 0, _zones.room.width, end).shift(-at);
-  }
+  /// that does.
+  Rect? get _window => !_zones.scrolls
+      ? null
+      : Rect.fromLTRB(
+          0,
+          0,
+          _zones.room.width,
+          _answered ? _zones.answeredEnd : _zones.openEnd,
+        );
 
   Widget _pill(_Card card) {
     final held = identical(card, _held);
@@ -1647,7 +1661,10 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       body: card.body,
       scroll: along ? _scroll : null,
       from: card.from,
-      window: along ? _windowFrom(at.topLeft) : null,
+      window: along ? _window : null,
+      // (What steps down does so on the paper; and as a sentence is put right, every
+      // tile goes its way there.)
+      goal: struck || _plan != null || !card.comes ? null : at?.topLeft,
       child: RiseIn(
         progress: _dealt,
         index: card.index,

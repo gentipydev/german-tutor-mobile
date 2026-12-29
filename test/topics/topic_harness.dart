@@ -12,6 +12,7 @@ import 'package:german_tutor_mobile/widgets/exercise/exercise_page.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart';
 import 'package:german_tutor_mobile/widgets/exercise/set_sentence.dart';
 import 'package:german_tutor_mobile/widgets/exercise/verdict.dart';
+import 'package:german_tutor_mobile/widgets/exercise/with_paper.dart';
 import 'package:german_tutor_mobile/widgets/placement/answer_card.dart';
 import 'package:german_tutor_mobile/widgets/progress_dot.dart';
 import 'package:german_tutor_mobile/widgets/topics/choice_view.dart';
@@ -122,6 +123,13 @@ Finder weiter() => wayOn().first;
 /// "Prüfen", there once every place of a sentence to build is taken: nothing of
 /// it is judged before (2026-12-23).
 Finder pruefen() => find.text(PageFoot.checks).hitTestable();
+
+/// The paper's window as it cuts [tile], on the page; null: all of it shows.
+Rect? windowOf(WidgetTester tester, Finder tile) {
+  final cut = find.ancestor(of: tile, matching: find.byType(WithPaper)).first;
+  final window = tester.widget<WithPaper>(cut).window;
+  return window?.shift(tester.getTopLeft(cut));
+}
 
 /// The haptics asked for, by type ("HapticFeedbackType.lightImpact").
 List<String> recordHaptics(WidgetTester tester) {

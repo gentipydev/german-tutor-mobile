@@ -100,6 +100,7 @@ class AnswerPill extends StatefulWidget {
     this.ring,
     this.hand,
     this.held = false,
+    this.typed = false,
     this.english,
     this.drawn,
   });
@@ -124,6 +125,11 @@ class AnswerPill extends StatefulWidget {
 
   /// It is in the learner's hand.
   final bool held;
+
+  /// It was only written so far: in its first frame its letters stand there as they
+  /// did. The pill comes round them sooner than the line leaves that they were written
+  /// on: it is there before they pass over anything that can be read.
+  final bool typed;
 
   /// Its English, small under it.
   final String? english;
@@ -152,6 +158,25 @@ class _AnswerPillState extends State<AnswerPill> {
 
   /// What it said, while its letters turn into those of its new word.
   String? _was;
+
+  /// What was [AnswerPill.typed] is no pill yet; and it is just becoming one.
+  bool? _bare;
+  bool _comes = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_bare != null) return;
+    if (_bare = widget.typed && !context.reduceMotion) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        setState(() {
+          _bare = false;
+          _comes = true;
+        });
+      });
+    }
+  }
 
   @override
   void didUpdateWidget(AnswerPill old) {
@@ -185,14 +210,23 @@ class _AnswerPillState extends State<AnswerPill> {
 
   @override
   Widget build(BuildContext context) {
-    final look = exerciseLook(
+    var look = exerciseLook(
       widget.look,
       scheme: context.colors,
       tutor: context.tutorColors,
       article: widget.look == CardLook.struck ? null : widget.article,
     );
+    if (_bare!) {
+      look = (
+        fill: look.fill.withValues(alpha: 0),
+        edge: look.edge.withValues(alpha: 0),
+        ink: context.colors.onSurface,
+      );
+    }
     final struck = widget.look == CardLook.struck;
-    final change = context.motion(AppMotion.standard);
+    final change = context.motion(
+      _comes ? ExerciseTiming.leaves * 0.6 : AppMotion.standard,
+    );
     final hint = widget.english;
     final words = AnimatedDefaultTextStyle(
       duration: widget.move,
@@ -252,6 +286,7 @@ class _AnswerPillState extends State<AnswerPill> {
               child: AnimatedContainer(
                 duration: change,
                 curve: AppMotion.settle,
+                onEnd: !_comes ? null : () => setState(() => _comes = false),
                 decoration: BoxDecoration(
                   color: look.fill,
                   borderRadius: BorderRadius.circular(radius),

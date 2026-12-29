@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -8,6 +9,7 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import '../edge_fade.dart';
 import 'with_paper.dart';
 
 /// What a hand can do with a tile, and what it feels (2026-12-23). The same
@@ -131,6 +133,7 @@ class TileBody {
 
   Size _from = Size.zero, _size = Size.zero;
   Offset _to = Offset.zero;
+  double _far = 0;
   double _near = docks;
   VoidCallback? _onDock;
 
@@ -148,6 +151,9 @@ class TileBody {
   bool get moving => _x.isAnimating || _y.isAnimating;
   Offset get off => at - _to;
 
+  /// How much of its way it has behind it (0–1); 1 where it isn't on one.
+  double get way => _far == 0 ? 1 : 1 - (off.distance / _far).clamp(0.0, 1.0);
+
   /// Whether it flies over others now.
   bool get inTheAir => moving && off.distance > _lands;
 
@@ -155,6 +161,7 @@ class TileBody {
   void stand(Rect place) {
     _onDock = null;
     _to = place.center;
+    _far = 0;
     _from = _size = place.size;
     _grown.value = 1;
     _set(place.center);
@@ -163,6 +170,7 @@ class TileBody {
   /// It stays where it is, as large as it is: a finger has it.
   void hold() {
     _onDock = null;
+    _far = 0;
     _from = _size = size;
     _grown.value = 1;
     _set(at);
@@ -204,7 +212,11 @@ class TileBody {
       );
     }
     final same = place.center == _to && speed == null;
+    // (On its way to somewhere else, it has as much of that behind it as of the one
+    // before.)
+    final left = 1 - (moving ? way : 0);
     _to = place.center;
+    if (!same) _far = left == 0 ? 0 : off.distance / left;
     if (!same || onDock != null) {
       _onDock = onDock;
       _near = near;
@@ -511,6 +523,7 @@ class CarriedTile extends StatelessWidget {
     this.scroll,
     this.from = 0,
     this.window,
+    this.goal,
   });
 
   final TileBody body;
@@ -519,20 +532,48 @@ class CarriedTile extends StatelessWidget {
   /// See [WithPaper].
   final ScrollController? scroll;
   final double from;
+
+  /// The paper's window, in the stack; null: all of the tile shows.
   final Rect? window;
+
+  /// Where a tile goes that comes onto the paper, from the foot or the hand: there it
+  /// shows as far as the paper does, and until then more of it, all of it where it sets
+  /// off. Null: it is on the paper, and wherever it goes it shows as far as that does.
+  /// (Until 2026-12-29 every one showed as far as at its goal, from the start: a word
+  /// that went to a place out of sight was gone at once.)
+  final Offset? goal;
+
+  Rect? _seen(Rect rect) {
+    final goal = this.goal, window = this.window;
+    if (window == null || goal == null) return window?.shift(-rect.topLeft);
+    final there = window.shift(-goal), way = body.way;
+    return Rect.fromLTRB(
+      there.left,
+      lerpDouble(math.min(there.top, -EdgeFade.reach), there.top, way)!,
+      there.right,
+      lerpDouble(
+        math.max(there.bottom, rect.height + EdgeFade.reach),
+        there.bottom,
+        way,
+      )!,
+    );
+  }
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: body.moves,
-    builder: (context, child) => Positioned.fromRect(
-      rect: body.rect,
-      child: WithPaper(
-        scroll: scroll,
-        from: from,
-        window: window,
-        child: IgnorePointer(ignoring: body.inTheAir, child: child),
-      ),
-    ),
+    builder: (context, child) {
+      final rect = body.rect;
+      return Positioned.fromRect(
+        rect: rect,
+        child: WithPaper(
+          scroll: scroll,
+          from: from,
+          window: _seen(rect),
+          child: IgnorePointer(ignoring: body.inTheAir, child: child),
+        ),
+      );
+    },
     child: child,
   );
 }

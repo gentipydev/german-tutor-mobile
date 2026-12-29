@@ -788,6 +788,41 @@ void main() {
     });
   });
 
+  testWidgets('answered, its places are seen to leave, and take no touch while '
+      'they do', (tester) async {
+    final docks = find.byWidgetPredicate(
+      (w) => switch (w.key) {
+        ValueKey<String>(:final value) => value.startsWith('dock-'),
+        _ => false,
+      },
+    );
+    List<double> shows() => [
+      for (final one
+          in find
+              .descendant(of: docks, matching: find.byType(FadeTransition))
+              .evaluate())
+        (one.widget as FadeTransition).opacity.value,
+    ];
+    final log = await open(tester);
+    await tester.tap(tile);
+    await frames(tester, 700);
+    expect(shows(), everyElement(1));
+    final many = shows().length;
+    await tester.tap(dock(3));
+    await tester.pump();
+    // (Until 2026-12-29 all of them were gone in this frame.)
+    expect(log.answers, hasLength(1));
+    expect(shows(), List.filled(many, 1.0));
+    expect(docks.hitTestable(), findsNothing);
+    await tester.pump(const Duration(milliseconds: 75));
+    expect(shows(), everyElement(inExclusiveRange(0.2, 0.8)));
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(shows(), everyElement(0));
+    await frames(tester, 1500);
+    expect(docks, findsNothing);
+    await close(tester);
+  });
+
   testWidgets('for a screen reader the word is a button, each dock says the '
       'sentence it makes, and what stands there is said', (tester) async {
     final handle = tester.ensureSemantics();
@@ -870,6 +905,30 @@ void main() {
         expect(log.answers, isEmpty);
         await close(tester);
       }
+    });
+
+    testWidgets('put right, it is seen all the way there', (tester) async {
+      await open(tester, ask: long, help: true, scale: 1.6, size: small);
+      await tester.tap(tile);
+      await frames(tester, 900);
+      await tester.tap(dock(long.at == long.from ? long.to : long.from));
+      await frames(tester, 550);
+      final pill = find.descendant(of: tile, matching: find.byType(AnswerPill));
+      final window = windowOf(tester, pill), stood = tester.getCenter(tile);
+      var way = 0.0;
+      // (Until it is a word of the sentence.)
+      for (var t = 0; t < 3000 && pill.evaluate().isNotEmpty; t += 16) {
+        // (Until 2026-12-29 it was cut as if it had been there already.)
+        expect(
+          windowOf(tester, pill),
+          rectMoreOrLessEquals(window!, epsilon: 1),
+          reason: '$t ms',
+        );
+        way = math.max(way, (tester.getCenter(tile) - stood).distance);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(way, greaterThan(60));
+      await close(tester);
     });
 
     testWidgets('and it docks on the paper, scrolled or not', (tester) async {

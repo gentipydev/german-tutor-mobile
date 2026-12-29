@@ -461,6 +461,36 @@ void main() {
         expect(_seen(tester, find.text('Der Infinitiv steht am Ende.')), _full);
       },
     );
+
+    testWidgets(
+      'of a built one that is longer than its window: what is carried is '
+      'seen as far as that shows it',
+      (tester) async {
+        await _open(
+          tester,
+          _kann,
+          rule: 'word_order.verb_final',
+          scale: 1.6,
+          size: const Size(320, 568),
+        );
+        await build(tester, ['kann', 'schwimmen', 'schon', 'gut']);
+        final flies = cardOf('schwimmen');
+        final stood = tester.getCenter(flies);
+        var way = 0.0;
+        for (var t = 0; t < 2400; t += 16) {
+          await tester.pump(const Duration(milliseconds: 16));
+          // ("kann" stands. Until 2026-12-29 the other was cut as if it had been where it
+          // was going, and was gone in the frame it set off.)
+          expect(
+            windowOf(tester, flies),
+            rectMoreOrLessEquals(windowOf(tester, cardOf('kann'))!, epsilon: 1),
+            reason: '$t ms',
+          );
+          way = math.max(way, (tester.getCenter(flies) - stood).distance);
+        }
+        expect(way, greaterThan(100));
+      },
+    );
   });
 
   group('written', () {

@@ -41,7 +41,8 @@ class PageSheet extends InheritedWidget {
   /// least so far down from the top of that.
   final double above, least;
 
-  /// How far it reaches under it for what is said there, by now.
+  /// How far it reaches under it for what is said there, by now. (Under 0: not to the
+  /// lower edge of a paper that has just become taller.)
   final ValueListenable<double> said;
   final Verdict? verdict;
 
@@ -180,7 +181,7 @@ class _PageSheetPainter extends CustomPainter {
       0,
       -above,
       size.width,
-      math.max(least, size.height + math.max(0, said?.value ?? 0)),
+      math.max(least, size.height + (said?.value ?? 0)),
       const Radius.circular(PagePaper.radius),
     );
     if (ring case final ring?) {
@@ -801,8 +802,67 @@ class PageFoot extends StatefulWidget {
 
   static const unsure = 'Weiß nicht', checks = 'Prüfen';
 
+  /// One button takes another's place: the one is gone before the other can be read.
+  static const comes = Interval(0.3, 1, curve: Curves.easeOut),
+      goes = Interval(0.6, 1, curve: Curves.easeIn);
+
   @override
   State<PageFoot> createState() => _PageFootState();
+}
+
+/// Where a page has a foot of its own while it is open (the keys over a keyboard), and
+/// then [PageFoot]: that takes its place as one button takes another's. The one that
+/// goes takes no touch any more, and the page gets another height for its foot bit by
+/// bit. (Until 2026-12-29 all of it was there within one frame.)
+class FootTurn extends StatelessWidget {
+  const FootTurn({super.key, required this.which, required this.child});
+
+  /// Another one: another foot.
+  final Object which;
+  final Widget child;
+
+  static Widget _both(Widget? now, List<Widget> before) => Stack(
+    fit: StackFit.passthrough,
+    clipBehavior: Clip.none,
+    children: [
+      for (final one in before) _foot(one, leaves: true),
+      if (now != null) _foot(now, leaves: false),
+    ],
+  );
+
+  /// (Built the same way as it leaves, so it stays what it is: what a finger has just
+  /// pressed there fades, too, and isn't new and unpressed.)
+  static Widget _foot(Widget one, {required bool leaves}) => Positioned(
+    key: one.key,
+    left: leaves ? 0 : null,
+    right: leaves ? 0 : null,
+    bottom: leaves ? 0 : null,
+    child: IgnorePointer(
+      ignoring: leaves,
+      child: ExcludeSemantics(excluding: leaves, child: one),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final foot = AnimatedSwitcher(
+      duration: context.motion(AppMotion.standard),
+      switchInCurve: PageFoot.comes,
+      switchOutCurve: PageFoot.goes,
+      layoutBuilder: _both,
+      // (Two without a key would be one to it, and the first is gone at once.)
+      child: KeyedSubtree(key: ValueKey(which), child: child),
+    );
+    return context.reduceMotion
+        ? foot
+        : AnimatedSize(
+            duration: AppMotion.standard,
+            curve: AppMotion.settle,
+            alignment: Alignment.bottomCenter,
+            clipBehavior: Clip.none,
+            child: foot,
+          );
+  }
 }
 
 class _PageFootState extends State<PageFoot> {
@@ -844,9 +904,8 @@ class _PageFootState extends State<PageFoot> {
       ),
       child: AnimatedSwitcher(
         duration: context.motion(AppMotion.standard),
-        // (The one is gone before the other can be read.)
-        switchInCurve: const Interval(0.3, 1, curve: Curves.easeOut),
-        switchOutCurve: const Interval(0.6, 1, curve: Curves.easeIn),
+        switchInCurve: PageFoot.comes,
+        switchOutCurve: PageFoot.goes,
         child: KeyedSubtree(
           key: ValueKey(widget.step),
           child: Center(child: _now),

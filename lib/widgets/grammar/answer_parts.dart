@@ -14,6 +14,9 @@ class Pressable extends StatefulWidget {
   final VoidCallback? onTap;
   final Widget child;
 
+  /// Its size under the finger.
+  static const pressed = 0.97;
+
   @override
   State<Pressable> createState() => _PressableState();
 }
@@ -37,7 +40,7 @@ class _PressableState extends State<Pressable> {
       onTap: widget.onTap,
       excludeFromSemantics: true,
       child: AnimatedScale(
-        scale: _down ? 0.97 : 1,
+        scale: _down ? Pressable.pressed : 1,
         duration: context.motion(AppMotion.quick),
         curve: Curves.easeOutCubic,
         child: widget.child,

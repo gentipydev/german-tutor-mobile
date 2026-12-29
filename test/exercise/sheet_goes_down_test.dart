@@ -1,11 +1,14 @@
 // The sheet under a sentence goes down for what is said there, and stays there
 // (2026-12-29). It used to go down for the longest verdict there is, and to come
 // back up when a shorter one came: up to 32 pt, with large text.
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/lab/exercise_kinds.dart' show RoundFrame;
 import 'package:german_tutor_mobile/lab/lab_hand.dart';
 import 'package:german_tutor_mobile/widgets/exercise/answer_pill.dart';
+import 'package:german_tutor_mobile/widgets/exercise/exercise_page.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart';
 import 'package:german_tutor_mobile/widgets/exercise/verdict.dart';
 
@@ -27,8 +30,7 @@ void main() {
           for (var t = 0; t < 9000; t += 32) {
             await tester.pump(const Duration(milliseconds: 32));
             if (kind.write && t > 1500) keyboard(tester, 0);
-            final sheet = tester.widget<PageSheet>(find.byType(PageSheet));
-            final now = sheet.said.value;
+            final now = _edge(tester);
             expect(now, greaterThan(most - 1), reason: '$size $how $t');
             if (now > most) most = now;
           }
@@ -86,6 +88,15 @@ void main() {
       }
     }
   });
+}
+
+/// Where the sheet ends, on the paper as it isn't scrolled.
+double _edge(WidgetTester tester) {
+  final of = find.byType(PageSheet), sheet = tester.widget<PageSheet>(of);
+  final its = tester.getRect(of);
+  final under = math.max(sheet.least, its.height + sheet.said.value);
+  final page = tester.widget<ExercisePage>(find.byType(ExercisePage));
+  return its.top + (page.scroll?.offset ?? 0) + under;
 }
 
 /// How much of [what] is to be seen by now: of the words in it, if there are any.
