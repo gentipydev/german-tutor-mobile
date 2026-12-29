@@ -266,11 +266,8 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
   /// ([stay]). A note is there to be read: then the page waits for the learner.
   void _goesOn(Duration at) {
     if (_picked != 0 || widget.step.note != null) return;
-    final show = _show;
     goOnAfter(
-      show == null
-          ? at + TopicTiming.onAfterRight
-          : at + TopicTiming.reading(show.de, widget.help ? show.en : ''),
+      at + TopicTiming.readingOf(_show, help: widget.help),
       widget.cues.onNext,
     );
   }

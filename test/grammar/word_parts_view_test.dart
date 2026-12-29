@@ -557,6 +557,27 @@ void main() {
       expect(log.nexts, 0);
     });
 
+    testWidgets(
+      'also while a part that belongs elsewhere still flies to a wrong '
+      'place',
+      (tester) async {
+        for (final ms in [40, 200, 700]) {
+          final log = await open(tester, _kauf);
+          // "ge" to the front: it belongs in the middle.
+          await tester.tap(tileOf(_kauf, 'ge'));
+          await frames(tester, 600);
+          await tester.tap(placeOf(PartPlace.front));
+          await frames(tester, ms);
+          await tester.tap(find.text('Weiß nicht'));
+          expect(log.answers, [Recall.notYet]);
+          await frames(tester, 3000);
+          expect(word, findsNothing, reason: '$ms');
+          expect(stands(tester, 'eingekauft'), CardLook.reveal, reason: '$ms');
+          await tester.pumpWidget(const SizedBox());
+        }
+      },
+    );
+
     testWidgets('needn\'t be waited for: "Weiter" is there at once', (
       tester,
     ) async {

@@ -1067,9 +1067,8 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
     goOnAfter(switch (_show) {
       _ when _article =>
         (_drawing == null ? at + StageTiming.sign : _redraw) + AppMotion.enter,
-      final show? =>
-        at + TopicTiming.reading(show.de, widget.help ? show.en : ''),
       null => TopicTiming.onAfterRight,
+      final show => at + TopicTiming.readingOf(show, help: widget.help),
     }, widget.cues.onNext);
   }
 
@@ -1144,8 +1143,8 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
     _rule(context.reduceMotion ? Duration.zero : stands);
   }
 
-  /// What is right by now is sage.
-  void _sage() {
+  /// The sentence stands, and all of it is right by now.
+  void _settled() {
     _plan = null;
     for (final card in _built) {
       card.look = CardLook.reveal;
@@ -1153,14 +1152,14 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
   }
 
   /// The learner's word turns into the right form, where it is; once that can
-  /// be read, it is sage.
+  /// be read, it has the look of what was put right.
   Duration _turn() {
     final reduce = context.reduceMotion;
     setState(() {
       _reflow(_motion(ExerciseTiming.way));
-      if (reduce) _sage();
+      if (reduce) _settled();
     });
-    if (!reduce) after(TurningWord.reads, () => setState(_sage));
+    if (!reduce) after(TurningWord.reads, () => setState(_settled));
     return TurningWord.reads;
   }
 
@@ -1209,7 +1208,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
         for (final tile in right) {
           tile.opacity = 1;
         }
-        _sage();
+        _settled();
         _reflow(Duration.zero);
       });
       return Duration.zero;
@@ -1264,7 +1263,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
               (comes.isEmpty
                   ? StageTiming.landed
                   : StageTiming.came(flight: flight));
-    after(stands, () => setState(_sage));
+    after(stands, () => setState(_settled));
     return stands;
   }
 

@@ -22,7 +22,8 @@ import 'exercise_metrics.dart';
 enum Verdict {
   right('Richtig', 'Right'),
 
-  /// As good as right: a slip first, or a place where people say it, too.
+  /// As good as right: a place where people say it, too. (What was written with a
+  /// slip first is "Richtig" at the end, though it comes back sooner: that word is.)
   nearly('Fast', 'Nearly'),
 
   /// Not right at the first try, or "Weiß nicht".

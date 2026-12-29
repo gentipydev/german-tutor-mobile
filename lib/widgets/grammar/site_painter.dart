@@ -140,32 +140,32 @@ class SitePainter extends CustomPainter {
     final rect = Rect.lerp(from, to, t)!;
     final radius = lerpDouble(0.3 * from.height, to.height / 2, t)!;
     final solid = StageTiming.smooth(4 * t);
-    final sage = StageTiming.smooth(2 * t - 1);
+    final looks = StageTiming.smooth(2 * t - 1);
     StagePainter.paintShadow(
       canvas,
       rect,
       colors,
-      strength: solid * (1 - sage),
+      strength: solid * (1 - looks),
       radius: radius,
     );
     final box = RRect.fromRectAndRadius(rect, Radius.circular(radius));
     Color shown(Color color) => color.withValues(alpha: color.a * solid);
     canvas.drawRRect(
       box,
-      Paint()..color = shown(Color.lerp(colors.paper, look.fill, sage)!),
+      Paint()..color = shown(Color.lerp(colors.paper, look.fill, looks)!),
     );
     paintEdge(
       canvas,
       box,
       color: shown(
-        Color.lerp(colors.line.withValues(alpha: 0.45), look.edge, sage)!,
+        Color.lerp(colors.line.withValues(alpha: 0.45), look.edge, looks)!,
       ),
       width: lerpDouble(
         Hairline.state,
         gaps > 0 ? LookEdge.widthOf(CardLook.reveal) : Hairline.state,
-        sage,
+        looks,
       )!,
-      gaps: gaps * sage,
+      gaps: gaps * looks,
     );
   }
 

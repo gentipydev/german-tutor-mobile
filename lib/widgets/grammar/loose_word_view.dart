@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../grammar/loose_word.dart';
-import '../../grammar/scene.dart';
 import '../../review/review_scheduler.dart' show Recall;
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
@@ -644,13 +643,7 @@ class _LooseWordViewState extends State<LooseWordView>
     if (!_sage) return;
     goOnAfter(
       context.motion(LooseWordView.signs) +
-          switch (widget.ask.show) {
-            RuleShow(:final de, :final en) => TopicTiming.reading(
-              de,
-              widget.help ? en : '',
-            ),
-            null => TopicTiming.onAfterRight,
-          },
+          TopicTiming.readingOf(widget.ask.show, help: widget.help),
       widget.cues.onNext,
     );
   }

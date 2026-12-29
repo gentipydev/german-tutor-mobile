@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../grammar/scene.dart' show RuleShow;
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../answer_chip.dart';
@@ -42,6 +43,10 @@ abstract final class TopicTiming {
   static Duration reading(String de, [String en = '']) => Duration(
     milliseconds: (1300 + 45 * (de.length + en.length)).clamp(1800, 4500),
   );
+
+  /// That for what a rule says ([show]); with nothing to read, [onAfterRight].
+  static Duration readingOf(RuleShow? show, {required bool help}) =>
+      show == null ? onAfterRight : reading(show.de, help ? show.en : '');
 
   /// One step leaves as the next comes.
   static const stepChange = Duration(milliseconds: 300);

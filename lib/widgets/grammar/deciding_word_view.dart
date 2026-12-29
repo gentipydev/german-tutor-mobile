@@ -257,9 +257,8 @@ class _DecidingWordViewState extends State<DecidingWordView>
     final stands = context.motion(answer.stands);
     after(stands, () => setState(() => _told = true));
     if (!right) return;
-    final RuleShow(:de, :en) = widget.ask.show;
     goOnAfter(
-      stands + TopicTiming.reading(de, widget.help ? en : ''),
+      stands + TopicTiming.readingOf(widget.ask.show, help: widget.help),
       widget.cues.onNext,
     );
   }

@@ -755,7 +755,11 @@ class _WordPartsViewState extends State<WordPartsView>
   void _help() {
     if (_answer != null) return;
     if (_held case final held?) _home(held);
-    _clear();
+    // (Whatever is wrong, also what is still on its way there: it may belong elsewhere,
+    // and is fetched for that.)
+    for (final tile in _tiles) {
+      if (!tile.used && tile.strays) _back(tile);
+    }
     setState(() {
       _helped = true;
       _picked = null;
@@ -803,13 +807,10 @@ class _WordPartsViewState extends State<WordPartsView>
     _run(_sign);
     if (_answer != Recall.knew) return;
     if (!context.reduceMotion) unawaited(_ring.forward(from: 0));
-    goOnAfter(switch (ask.show) {
-      RuleShow(:final de, :final en) => TopicTiming.reading(
-        de,
-        widget.help ? en : '',
-      ),
-      null => TopicTiming.onAfterRight,
-    }, widget.cues.onNext);
+    goOnAfter(
+      TopicTiming.readingOf(ask.show, help: widget.help),
+      widget.cues.onNext,
+    );
   }
 
   /// Where it goes, seen from the site.
