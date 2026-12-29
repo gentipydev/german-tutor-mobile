@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/appointments/appointments_place.dart';
@@ -8,6 +10,17 @@ import 'package:german_tutor_mobile/live/call_request.dart';
 import '../course/fake_sound.dart';
 import '../places/fake_host.dart';
 import 'appointments_harness.dart';
+
+/// The phone's question whether the app may notify, open until [answer].
+class _OpenQuestion extends MemoryAppointmentAlerts {
+  final answer = Completer<bool>();
+
+  @override
+  Future<bool> ask() {
+    asked++;
+    return answer.future;
+  }
+}
 
 /// "Termin üben" as the learner goes through it. (Without the phone's store:
 /// the page has to do without one, too. What it keeps: appointment_desk_test.)
@@ -89,6 +102,25 @@ void main() {
       DateTime(2026, 12, 25, 12),
     );
     expect(alerts.asked, 1);
+  });
+
+  testWidgets('the sentences are there while the phone still asks whether the '
+      'app may notify', (tester) async {
+    final asks = _OpenQuestion();
+    alerts = asks;
+    await toMatter(tester);
+    await tap(tester, 'ein Konto eröffnen');
+    await tap(tester, 'Weiter');
+    expect(asks.asked, 1);
+    expect(find.text('Können Sie das bitte langsamer sagen?'), findsOneWidget);
+    expect(find.text('Jetzt üben'), findsOneWidget);
+    expect(alerts.pending, isNull);
+
+    // Closed meanwhile, and answered then: the reminder is set all the same.
+    await tester.pumpWidget(const SizedBox());
+    asks.answer.complete(true);
+    await tester.pump();
+    expect(alerts.pending, isNotNull);
   });
 
   testWidgets('the calendar and the clock are German', (tester) async {
