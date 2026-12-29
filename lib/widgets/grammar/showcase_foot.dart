@@ -5,6 +5,7 @@ import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../speech_bubble.dart';
 import '../spoken_language.dart';
+import '../topics/step_swipe.dart';
 import 'grammar_card_view.dart';
 
 /// The foot of a rule's page (2026-12-23): "Üben" in the middle, only an
@@ -41,7 +42,7 @@ class ShowcaseFoot extends StatelessWidget {
       ),
       child: FootWithLink(
         button: _practise(context, scheme),
-        says: GrammarCardView.practise,
+        wide: StepOn.buttonOf(context, GrammarCardView.practise),
         link: FootLink(
           GrammarCardView.read,
           en: help ? GrammarCardView.readEn : null,
@@ -148,14 +149,14 @@ class FootWithLink extends StatelessWidget {
   const FootWithLink({
     super.key,
     required this.button,
-    required this.says,
+    required this.wide,
     required this.link,
     this.pinned = false,
   });
 
-  /// The button, and what it [says]: that says how wide it is.
+  /// The button, and how [wide] it is ([StepOn.widthOf]).
   final Widget button;
-  final String says;
+  final double wide;
   final FootLink link;
 
   /// The button stays in the middle, where the pages before had it: the link takes
@@ -164,56 +165,36 @@ class FootWithLink extends StatelessWidget {
 
   static const height = 48.0;
 
-  /// The room for a link of [text] beside a button that [says] that much; null: it
-  /// has none there.
+  /// The room for a link of [text] beside a button that is so [wide]; null: it has none
+  /// there.
   static double? _besideOf(
     BuildContext context,
     String text, {
-    required String says,
+    required double wide,
     required double width,
     required int lines,
   }) {
-    T laid<T>(
-      String words,
-      TextStyle style,
-      double width,
-      T Function(TextPainter) read,
-    ) {
-      final painter = TextPainter(
-        text: TextSpan(text: words, style: style),
-        textDirection: TextDirection.ltr,
-        textScaler: MediaQuery.textScalerOf(context),
-      )..layout(maxWidth: width);
-      final value = read(painter);
-      painter.dispose();
-      return value;
-    }
-
-    // (Its arrow and the room round both.)
-    final middle =
-        laid(says, context.text.labelLarge!, double.infinity, (p) => p.width) +
-        76;
-    final room = (width - middle) / 2 - Space.sm;
+    final room = (width - wide) / 2 - Space.sm;
     if (room <= 0) return null;
-    return laid(
-          text,
-          FootLink.styleOf(context.text),
-          room,
-          (p) =>
-              p.minIntrinsicWidth <= room &&
-              p.computeLineMetrics().length <= lines,
-        )
-        ? room
-        : null;
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: FootLink.styleOf(context.text)),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout(maxWidth: room);
+    final fits =
+        painter.minIntrinsicWidth <= room &&
+        painter.computeLineMetrics().length <= lines;
+    painter.dispose();
+    return fits ? room : null;
   }
 
   /// How tall a [pinned] one is, [width] wide.
   static double heightOf(
     BuildContext context, {
-    required String says,
+    required double wide,
     required String link,
     required double width,
-  }) => _besideOf(context, link, says: says, width: width, lines: 2) == null
+  }) => _besideOf(context, link, wide: wide, width: width, lines: 2) == null
       ? 2 * height
       : height;
 
@@ -223,7 +204,7 @@ class FootWithLink extends StatelessWidget {
       final room = _besideOf(
         context,
         link.text,
-        says: says,
+        wide: wide,
         width: constraints.maxWidth,
         lines: pinned ? 2 : 1,
       );

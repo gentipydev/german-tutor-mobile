@@ -109,6 +109,23 @@ abstract final class ExerciseMetrics {
   static TextStyle ruleStyle(TextTheme text) =>
       text.labelLarge!.copyWith(height: 1.4);
 
+  /// How wide [text] is in one line.
+  static double widthOf(
+    String text,
+    TextStyle? style, {
+    required TextScaler scaler,
+  }) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+      maxLines: 1,
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
+  }
+
   /// How tall [text] is, [width] wide at most.
   static double heightOf(
     String text,

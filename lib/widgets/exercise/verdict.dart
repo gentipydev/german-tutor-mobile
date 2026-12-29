@@ -106,18 +106,6 @@ class VerdictLine extends StatelessWidget {
   static TextStyle _style(TextTheme text, {bool large = false}) =>
       large ? text.titleLarge! : ExerciseMetrics.ruleStyle(text);
 
-  static double _wide(String s, TextStyle? style, TextScaler scaler) {
-    final painter = TextPainter(
-      text: TextSpan(text: s, style: style),
-      textDirection: TextDirection.ltr,
-      textScaler: scaler,
-      maxLines: 1,
-    )..layout();
-    final wide = painter.width;
-    painter.dispose();
-    return wide;
-  }
-
   static double _tall(TextStyle? style, TextScaler scaler) =>
       ExerciseMetrics.heightOf(
         'Ag',
@@ -149,8 +137,8 @@ class VerdictLine extends StatelessWidget {
   ) =>
       scaler.scale(_sign) +
           2 * _gap +
-          _wide(verdict.de, _style(text), scaler) +
-          _wide(verdict.en, text.bodySmall, scaler) <=
+          ExerciseMetrics.widthOf(verdict.de, _style(text), scaler: scaler) +
+          ExerciseMetrics.widthOf(verdict.en, text.bodySmall, scaler: scaler) <=
       width;
 
   /// The room it takes, [width] wide, whichever of [verdicts] it will be. ("Noch

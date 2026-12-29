@@ -234,7 +234,7 @@ class _RoundEndState extends State<RoundEnd>
         Space.md +
         FootWithLink.heightOf(
           context,
-          says: widget.doneText,
+          wide: StepOn.widthOf(context, widget.doneText),
           link: widget.againText,
           width: inner,
         ) +
@@ -383,7 +383,7 @@ class _RoundEndState extends State<RoundEnd>
         FootWithLink(
           pinned: true,
           button: StepOn(onNext: widget.onDone, text: widget.doneText),
-          says: widget.doneText,
+          wide: StepOn.widthOf(context, widget.doneText),
           link: FootLink(widget.againText, onTap: widget.onAgain),
         ),
       ],
