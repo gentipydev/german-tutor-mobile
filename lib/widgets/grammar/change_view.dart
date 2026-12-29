@@ -118,6 +118,9 @@ class _ChangeStepViewState extends State<ChangeStepView>
   late PillRows _rows;
   late PageZones _zones;
 
+  /// The sheet comes down over the words, for what is said on it (on a small phone).
+  bool _covers = false;
+
   @override
   bool get stepActive => widget.cues.active;
 
@@ -246,18 +249,22 @@ class _ChangeStepViewState extends State<ChangeStepView>
         room.free - paper - ExerciseMetrics.between - ExerciseMetrics.last,
       ),
     );
-    return _zones = PageZones.of(
+    final reason = PageReason.heightOf(
+      show: to.show,
+      help: widget.help,
+      text: text,
+      scaler: scaler,
+      width: inner,
+    );
+    _zones = PageZones.of(
       room,
       paper: paper,
       answers: _rows.height,
-      reason: PageReason.heightOf(
-        show: to.show,
-        help: widget.help,
-        text: text,
-        scaler: scaler,
-        width: inner,
-      ),
+      reason: reason,
     );
+    final said = PageZones.said(room.verdict, reason);
+    _covers = _zones.endWith(said) > _zones.answers.top;
+    return _zones;
   }
 
   CardLook _lookOf(String id) {
@@ -365,9 +372,11 @@ class _ChangeStepViewState extends State<ChangeStepView>
             ignoring: _picked != null,
             child: ExcludeSemantics(
               excluding: _picked != null,
-              // (The word that moved stays until it stands in the sentence.)
+              // (The word that moved stays until it stands in the sentence, if it
+              // can: it doesn't lie on what is said.)
               child: AnimatedOpacity(
-                opacity: (word.id == widget.step.tap ? _stands : _moved)
+                opacity:
+                    (word.id == widget.step.tap && !_covers ? _stands : _moved)
                     ? 0
                     : 1,
                 duration: context.motion(ExerciseTiming.leaves),

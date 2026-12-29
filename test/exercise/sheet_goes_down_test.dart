@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/lab/exercise_kinds.dart' show RoundFrame;
 import 'package:german_tutor_mobile/lab/lab_hand.dart';
+import 'package:german_tutor_mobile/widgets/exercise/answer_pill.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart';
+import 'package:german_tutor_mobile/widgets/exercise/verdict.dart';
 
 import '../topics/topic_harness.dart';
 import 'exercise_kinds.dart';
@@ -37,4 +39,62 @@ void main() {
       }
     });
   }
+
+  // The word that changes the sentence stays at its place till that stands: but not
+  // where the sheet comes down over it. (On a small phone it lay on the verdict for
+  // 0.8 s, and was read through the rule as it left.)
+  testWidgets('no word that was to be tapped is left lying on what is said', (
+    tester,
+  ) async {
+    final change = kinds.firstWhere((kind) => kind.name == 'change');
+    for (final scale in const [1.0, 1.6]) {
+      for (final how in LabAnswer.values.skip(1)) {
+        await openKind(
+          tester,
+          change,
+          size: const Size(320, 568),
+          scale: scale,
+        );
+        final stage = tester.element(find.byType(RoundFrame));
+        final done = LabHand(() => stage).answer(how);
+        var said = 0;
+        for (var t = 0; t < 4000; t += 16) {
+          await tester.pump(const Duration(milliseconds: 16));
+          final words = [
+            for (final type in [VerdictLine, PageReason])
+              for (final one in find.byType(type).evaluate())
+                if (_seen(find.byWidget(one.widget), tester) > 0.2)
+                  tester.getRect(find.byWidget(one.widget)),
+          ];
+          said += words.length;
+          for (final pill in find.byType(AnswerPill).evaluate()) {
+            final its = find.byWidget(pill.widget);
+            if (_seen(its, tester) < 0.2) continue;
+            for (final word in words) {
+              expect(
+                tester.getRect(its).overlaps(word.deflate(1)),
+                isFalse,
+                reason: '$scale $how, after $t ms',
+              );
+            }
+          }
+        }
+        expect(said, greaterThan(0));
+        await done;
+        await tester.pumpWidget(const SizedBox());
+        await frames(tester, 300);
+      }
+    }
+  });
+}
+
+/// How much of [what] is to be seen by now: of the words in it, if there are any.
+double _seen(Finder what, WidgetTester tester) {
+  final text = find.descendant(of: what, matching: find.byType(RichText));
+  var seen = 1.0;
+  text.evaluate().first.visitAncestorElements((one) {
+    if (one.widget case FadeTransition(:final opacity)) seen *= opacity.value;
+    return true;
+  });
+  return seen;
 }
