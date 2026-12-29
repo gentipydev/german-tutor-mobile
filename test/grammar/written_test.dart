@@ -332,16 +332,17 @@ void main() {
       'Wann',
       'Wohin',
     ]);
-    // (One letter more than they have right already.)
-    expect(
-      why.look('Aus welchem Grund').de,
-      'Gesucht ist ein Wort mit „W“ am Anfang.',
-    );
-    expect(why.look('Wieso').de, 'Gesucht ist ein Wort mit „Wa“ am Anfang.');
+    // One letter more than they have right already; until 2026-12-29 never more than
+    // two, and who had written „eien“ was told of „ei“.
+    expect(why.look('Aus welchem Grund').de, 'Das Wort beginnt mit „W…“.');
+    expect(why.look('Wieso').de, 'Das Wort beginnt mit „Wa…“.');
+    expect(why.look('warm').en, 'The word begins with “Waru…”.');
+    // But never all of them.
+    expect(why.look('Warumm').de, contains('„Waru…“'));
     final an = gap('preposition.verb', 'Ich denke ___ dich.', const [
       'an',
       'auf',
     ]);
-    expect(an.look('am').de, contains('„a“'));
+    expect(an.look('am').de, contains('„a…“'));
   });
 }

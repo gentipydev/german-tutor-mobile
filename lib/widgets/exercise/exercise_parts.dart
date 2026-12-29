@@ -124,19 +124,22 @@ class PagePaper extends StatelessWidget {
         ),
         child: child,
       ),
-      child: height == null
-          ? child
-          : AnimatedContainer(
-              duration: context.motion(resize),
-              curve: AppMotion.settle,
-              height: height,
-              child: OverflowBox(
-                minHeight: 0,
-                maxHeight: double.infinity,
-                alignment: Alignment.topCenter,
-                child: child,
+      // (As the sheet grows under it, the sentence isn't painted again.)
+      child: RepaintBoundary(
+        child: height == null
+            ? child
+            : AnimatedContainer(
+                duration: context.motion(resize),
+                curve: AppMotion.settle,
+                height: height,
+                child: OverflowBox(
+                  minHeight: 0,
+                  maxHeight: double.infinity,
+                  alignment: Alignment.topCenter,
+                  child: child,
+                ),
               ),
-            ),
+      ),
     );
   }
 }
@@ -449,12 +452,9 @@ class FlowSentence extends StatelessWidget {
 /// Where something is missing: a soft place with a thin line around it, brighter
 /// while a word for it is held.
 class EmptyPlace extends StatelessWidget {
-  const EmptyPlace({super.key, this.expecting, this.radius});
+  const EmptyPlace({super.key, this.expecting});
 
   final ValueListenable<bool>? expecting;
-
-  /// Null: a pill.
-  final double? radius;
 
   /// How full it is, at rest and while a word is held; and its line, which
   /// holds 3:1 on the paper.
@@ -482,8 +482,7 @@ class EmptyPlace extends StatelessWidget {
         return DecoratedBox(
           decoration: ShapeDecoration(
             color: fill,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(radius ?? 999),
+            shape: StadiumBorder(
               side: BorderSide(color: line, width: Hairline.state),
             ),
           ),
@@ -508,13 +507,11 @@ class Appears extends StatefulWidget {
   const Appears({
     super.key,
     required this.shown,
-    this.duration = ExerciseTiming.words,
     this.curve = AppMotion.settle,
     required this.child,
   });
 
   final bool shown;
-  final Duration duration;
   final Curve curve;
   final Widget child;
 
@@ -538,7 +535,7 @@ class _AppearsState extends State<Appears> {
   @override
   Widget build(BuildContext context) => AnimatedOpacity(
     opacity: widget.shown && (_begun || context.reduceMotion) ? 1 : 0,
-    duration: context.motion(widget.duration),
+    duration: context.motion(ExerciseTiming.words),
     curve: widget.curve,
     child: widget.child,
   );

@@ -153,7 +153,8 @@ void main() {
       await type(tester, 'eien');
       expect(answers, isEmpty);
       final look = gap.look('eien');
-      expect(look.de, 'Gesucht ist ein Wort mit „ei“ am Anfang.');
+      // (One letter more than is right by now.)
+      expect(look.de, 'Das Wort beginnt mit „ein…“.');
       expect(find.text(look.de), findsOneWidget);
       expect(find.text(look.en), findsOneWidget);
       // What was written stays, to be mended.
@@ -163,6 +164,41 @@ void main() {
       await frames(tester, 4500);
       expect(log, ['next']);
     });
+
+    testWidgets(
+      'who doesn\'t know after the hint, either, has their way out: it '
+      'comes back once that is read, and what they tried isn\'t called wrong',
+      (tester) async {
+        final unsure = find.text('Weiß nicht').hitTestable();
+        final check = find.text(WriteTaskView.check).hitTestable();
+        final (answers, _) = await write(tester, gap);
+        await tester.enterText(find.byType(TextField), 'eien');
+        await frames(tester, 400);
+        final place = tester.getCenter(check);
+        await tester.tapAt(place);
+        // A second tap there, or one that waits for something to happen, is a slip.
+        for (var ms = 0; ms < 2500; ms += 100) {
+          await frames(tester, 100);
+          await tester.tapAt(place);
+        }
+        expect(answers, isEmpty);
+        await frames(tester, 2500);
+        expect(unsure, findsOneWidget);
+        expect(check, findsNothing);
+        // Something new to check, and that is what the button does again.
+        await tester.enterText(find.byType(TextField), 'eine');
+        await frames(tester, 400);
+        expect(unsure, findsNothing);
+        expect(check, findsOneWidget);
+        await tester.enterText(find.byType(TextField), 'eien');
+        await frames(tester, 400);
+        await tester.tap(unsure);
+        await frames(tester, 1500);
+        expect(answers, [Recall.notYet]);
+        expect(find.text('einen'), findsWidgets);
+        expect(find.text('eien'), findsNothing);
+      },
+    );
 
     testWidgets('two words nobody can be sure about: the one that was meant, '
         'and not a word on theirs', (tester) async {

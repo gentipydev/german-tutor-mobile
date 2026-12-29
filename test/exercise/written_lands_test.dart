@@ -9,6 +9,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/grammar/rule_task.dart';
 import 'package:german_tutor_mobile/lab/exercise_kinds.dart' show RoundFrame;
+import 'package:german_tutor_mobile/widgets/exercise/exercise_metrics.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_page.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart';
 import 'package:german_tutor_mobile/widgets/exercise/set_sentence.dart';
@@ -186,26 +187,46 @@ void main() {
         (Size(320, 568), 1.0),
         (Size(320, 568), 1.6),
       ]) {
-        for (final (task, typed) in [
-          (tasks.gap, 'einen'),
-          (tasks.gap, 'ein'),
-          (tasks.gap, null),
-          (tasks.change, 'Morgen spiele ich Fußball'),
-          (tasks.change, 'Morgen ich spiele Fußball'),
-          (tasks.words, null),
+        for (final (task, slip, typed) in [
+          (tasks.gap, null, 'einen'),
+          (tasks.gap, null, 'ein'),
+          (tasks.gap, null, null),
+          (tasks.change, null, 'Morgen spiele ich Fußball'),
+          (tasks.change, null, 'Morgen ich spiele Fußball'),
+          (tasks.words, null, null),
+          // (With the second try: over the hint the paper is scrolled up.)
+          (tasks.gap, 'eien', 'einen'),
+          (tasks.gap, 'eien', 'ein'),
+          (tasks.gap, 'eien', null),
+          (tasks.change, 'Fußball spiele ich', 'Morgen spiele ich Fußball'),
+          (tasks.words, 'gehe ich ins Kno', 'gehe ich ins Kino'),
         ]) {
           await open(tester, task, size: size, scale: scale);
-          final tops = <double>[];
+          if (slip != null) {
+            await tester.enterText(find.byType(TextField), slip);
+            await tester.testTextInput.receiveAction(TextInputAction.done);
+            await frames(tester, 1500);
+            expect(find.text(task.look(slip).de), findsOneWidget);
+            // ("Weiß nicht" is there while nothing is written.)
+            if (typed == null) {
+              await tester.enterText(find.byType(TextField), '');
+              await frames(tester, 300);
+            }
+          }
+          double top() => tester.getTopLeft(find.byType(PagePaper)).dy;
+          final tops = [top()];
           await send(
             tester,
             typed,
             up: Kind.keyboardOn(size),
-            each: (_) => tops.add(tester.getTopLeft(find.byType(PagePaper)).dy),
+            each: (_) => tops.add(top()),
           );
           final way = tops.last - tops.first;
+          // (One that ends where it began goes nowhere in between, either.)
+          final sign = way.abs() < 1 ? 1 : way.sign;
           var most = 0.0;
           for (var i = 1; i < tops.length; i++) {
-            final on = (tops[i] - tops.first) * way.sign;
+            final on = (tops[i] - tops.first) * sign;
             // It never leaps, and once it is on its way it doesn't turn back. (Where
             // the task leaves as well, that begins three frames later: until then it
             // may go a little the other way.)
@@ -215,7 +236,7 @@ void main() {
                   (most < 8 || on > most - 2),
               isTrue,
               reason:
-                  '$size $scale ${task.shown} $typed: '
+                  '$size $scale ${task.shown} $slip $typed: '
                   '${[for (final t in tops.take(40)) t.round()]}',
             );
             most = math.max(most, on);
@@ -226,29 +247,92 @@ void main() {
     },
   );
 
-  testWidgets('with a hint for the second try the sentence stays in sight', (
+  testWidgets('with a hint for the second try the line to write on is in sight '
+      'with it, and the sentence where there is any room for that', (
     tester,
   ) async {
-    for (final (task, typed) in [
-      (tasks.gap, 'eien'),
-      (tasks.change, 'Fußball spiele ich morgen'),
-      (tasks.words, 'gehe ich ins Kno'),
+    for (final (size, scale) in const [
+      (Size(390, 844), 1.0),
+      (Size(390, 844), 1.6),
+      (Size(320, 568), 1.0),
+      (Size(320, 568), 1.6),
     ]) {
-      await open(tester, task);
-      final top = tester.getRect(find.byType(PageTask)).bottom;
-      await tester.enterText(find.byType(TextField), typed);
-      await tester.pump();
-      await tester.tap(find.text(WriteTaskView.check).hitTestable());
-      await frames(tester, 1500);
-      final asked = find.textContaining(
-        task.shown.split('___').first,
-        findRichText: true,
-      );
-      expect(tester.getTopLeft(asked.first).dy, greaterThan(top));
-      final hint = tester.getRect(find.text(task.look(typed).de));
-      final foot = tester.getRect(find.text(WriteTaskView.check));
-      expect(hint.bottom, lessThan(foot.top));
-      await tester.pumpWidget(const SizedBox());
+      for (final (task, typed) in [
+        (tasks.gap, 'eien'),
+        (tasks.change, 'Fußball spiele ich morgen'),
+        (tasks.words, 'gehe ich ins Kno'),
+      ]) {
+        final where = '$size $scale ${task.shown}';
+        await open(tester, task, size: size, scale: scale);
+        await tester.enterText(find.byType(TextField), typed);
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await frames(tester, 1500);
+        // (The window of the paper. (Until 2026-12-29 the small phone's scrolled on
+        // to the end of the hint, and the line went out of it.))
+        final window = tester.getRect(
+          find
+              .ancestor(
+                of: find.byType(PagePaper),
+                matching: find.byType(SingleChildScrollView),
+              )
+              .first,
+        );
+        void inSight(Rect it) {
+          expect(it.top, greaterThanOrEqualTo(window.top - 0.5), reason: where);
+          expect(it.bottom, lessThanOrEqualTo(window.bottom), reason: where);
+        }
+
+        inSight(tester.getRect(find.byType(TextField)));
+        inSight(tester.getRect(find.text(task.look(typed).de)));
+        // The task is there or it isn't, but never cut in half.
+        final asks = tester.getRect(find.byType(PageTask));
+        if (asks.bottom > window.top + 0.5) {
+          expect(asks.top, greaterThanOrEqualTo(40), reason: where);
+          expect(find.byType(PageTask).hitTestable(), findsOneWidget);
+        }
+        // (A whole sentence over a line for a whole one has none, where the text is
+        // large or the phone small.)
+        final change = task.kind == TaskKind.change;
+        if (scale == 1
+            ? size.width > 320 || !change
+            : size.width > 320 && !change) {
+          final asked = find.textContaining(
+            task.shown.split('___').first.trim(),
+            findRichText: true,
+          );
+          inSight(tester.getRect(asked.first));
+          inSight(tester.getRect(find.text(task.look(typed).en)));
+        }
+        await tester.pumpWidget(const SizedBox());
+      }
+    }
+  });
+
+  testWidgets('the sentence is as large from the start as it is once the '
+      'keyboard is up, though that may be a taller one', (tester) async {
+    for (final (size, most) in const [
+      (Size(390, 844), 336.0),
+      (Size(402, 874), 336.0),
+      (Size(440, 956), 346.0),
+    ]) {
+      for (final task in [tasks.gap, tasks.change, tasks.words]) {
+        double letters() => tester
+            .widget<EditableText>(find.byType(EditableText))
+            .style
+            .fontSize!;
+        await open(tester, task, size: size);
+        keyboard(tester, 0);
+        await tester.pump();
+        final first = letters();
+        // (One size less, at the most, for a hint that has its room under it.)
+        expect(first, greaterThanOrEqualTo(ExerciseMetrics.sentence[1]));
+        for (var up = 0.0; up <= most; up += 8) {
+          keyboard(tester, up);
+          await tester.pump();
+          expect(letters(), first, reason: '$size ${task.shown} $up');
+        }
+        await tester.pumpWidget(const SizedBox());
+      }
     }
   });
 

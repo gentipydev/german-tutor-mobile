@@ -192,7 +192,6 @@ class SetSentence {
     required double width,
     RuleShow? show,
     List<double> sizes = ExerciseMetrics.sentence,
-    List<double> larger = const [],
   }) => all(
     [text],
     style: style,
@@ -200,7 +199,6 @@ class SetSentence {
     width: width,
     show: show,
     sizes: sizes,
-    larger: larger,
   ).single;
 
   /// Under each line: for a line, a bracket or a tag; only a breath.

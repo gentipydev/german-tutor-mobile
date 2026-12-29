@@ -136,6 +136,10 @@ class VerdictLine extends StatelessWidget {
     _tall(_style(text, large: large), scaler),
   );
 
+  /// How tall it is at the least: one line.
+  static double leastOf(TextTheme text, TextScaler scaler) =>
+      _lineOf(text, scaler);
+
   /// Whether the English has room behind the German.
   static bool _beside(
     Verdict verdict,
@@ -169,10 +173,31 @@ class VerdictLine extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => large
+      ? _line(context, beside: false)
+      : LayoutBuilder(
+          builder: (context, constraints) => _line(
+            context,
+            beside:
+                help &&
+                _beside(
+                  verdict,
+                  context.text,
+                  MediaQuery.textScalerOf(context),
+                  constraints.maxWidth,
+                ),
+          ),
+        );
+
+  /// It, with its English [beside] the German or under it. (All of it is measured
+  /// here: as it comes in, it only fades and draws its sign.)
+  Widget _line(BuildContext context, {required bool beside}) {
     final tutor = context.tutorColors,
         scaler = MediaQuery.textScalerOf(context);
     final ink = verdict.ink(tutor);
+    final paper = SpeechBubble.fillFor(context.colors);
+    final tall = _lineOf(context.text, scaler, large: large);
+    final wide = large ? _largeSign : scaler.scale(_sign);
     final word = Text(
       verdict.de,
       style: _style(
@@ -205,65 +230,44 @@ class VerdictLine extends StatelessWidget {
             child: child,
           );
           final sign = SizedBox.square(
-            dimension: large ? _largeSign : scaler.scale(_sign),
+            dimension: wide,
             child: CustomPaint(
-              painter: VerdictSign(
-                verdict,
-                t: t,
-                ink: ink,
-                paper: SpeechBubble.fillFor(context.colors),
-              ),
+              painter: VerdictSign(verdict, t: t, ink: ink, paper: paper),
             ),
           );
           // (With the largest text a small phone hasn't the width for "Noch nicht
           // ganz" in one line.)
           Widget line(Widget child) => SizedBox(
-            height: _lineOf(context.text, scaler, large: large),
+            height: tall,
             child: FittedBox(fit: BoxFit.scaleDown, child: child),
           );
-          if (large) {
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: large || centred
+                ? CrossAxisAlignment.center
+                : CrossAxisAlignment.start,
+            children: [
+              if (large) ...[
                 sign,
                 const SizedBox(height: _gap),
                 line(comes(word)),
-                if (hint != null) comes(hint),
-              ],
-            );
-          }
-          return LayoutBuilder(
-            builder: (context, constraints) {
-              final beside = _beside(
-                verdict,
-                context.text,
-                scaler,
-                constraints.maxWidth,
-              );
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: centred
-                    ? CrossAxisAlignment.center
-                    : CrossAxisAlignment.start,
-                children: [
-                  line(
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        sign,
+              ] else
+                line(
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      sign,
+                      const SizedBox(width: _gap),
+                      comes(word),
+                      if (hint != null && beside) ...[
                         const SizedBox(width: _gap),
-                        comes(word),
-                        if (hint != null && beside) ...[
-                          const SizedBox(width: _gap),
-                          comes(hint),
-                        ],
+                        comes(hint),
                       ],
-                    ),
+                    ],
                   ),
-                  if (hint != null && !beside) comes(hint),
-                ],
-              );
-            },
+                ),
+              if (hint != null && !beside) comes(hint),
+            ],
           );
         },
       ),

@@ -176,19 +176,21 @@ class RuleTask {
               show: show,
             ));
 
-  /// What helps with a second try at [typed]: the letter the word begins with (one
-  /// more than is right already), how the sentence begins, or only to look again.
-  /// It doesn't say that it was wrong: that isn't known.
+  /// What helps with a second try at [typed]: how the word begins (one letter more
+  /// than is right already, but never all of them), how the sentence begins, or only
+  /// to look again. It doesn't say that it was wrong: that isn't known.
   RuleReason look(String typed) {
     if (kind == TaskKind.word) {
-      final same = _plain(typed).startsWith(_plain(answer.substring(0, 1)));
-      final begins = answer.substring(
-        0,
-        math.min(same ? 2 : 1, math.max(1, answer.length - 1)),
-      );
+      final mine = _plain(typed), most = math.max(1, answer.length - 1);
+      var shows = 1;
+      while (shows < most &&
+          mine.startsWith(_plain(answer.substring(0, shows)))) {
+        shows++;
+      }
+      final begins = answer.substring(0, shows);
       return (
-        de: 'Gesucht ist ein Wort mit „$begins“ am Anfang.',
-        en: 'The word we are looking for begins with “$begins”.',
+        de: 'Das Wort beginnt mit „$begins…“.',
+        en: 'The word begins with “$begins…”.',
       );
     }
     final whole = _whole(typed);

@@ -73,10 +73,16 @@ reasons are in `DECISIONS.md`.
 - **Phase 4, screen reader**: all 17 kinds read as VoiceOver would meet them, three flaws put
   right, `spoken_test.dart` holds the result.
 
+- **Phase 4, the reviews**: the blind test got all 320 of 320. The critique's ten points and
+  the code review's 32 findings are being worked through, each checked first. Done so far:
+  "Noch nicht ganz"; words in the air pass clear of those that stay; the knocked word turns
+  into a pill instead of being one at once; writing at the second try (the sentence fell by up
+  to 181 pt, the hint pushed the line to write on out of sight, the letters changed size as
+  the keyboard came); the sheet only goes down; nothing measured twice.
+
 ## Next
 
-Phase 4: the full suite, the after pictures, the independent reviews (blind test, critique,
-code), `REPORT.md`.
+The rest of the findings, then the full suite, the after pictures and `REPORT.md`.
 
 ## Open
 

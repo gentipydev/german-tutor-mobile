@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter/services.dart';
 
 import '../../grammar/form_row.dart';
@@ -111,7 +112,7 @@ class _WriteTaskViewState extends State<WriteTaskView>
   final _scroll = ScrollController();
   final _text = TextEditingController();
   final _focus = FocusNode();
-  final _help = GlobalKey();
+  final _help = GlobalKey(), _line = GlobalKey();
   bool _begun = false, _ruled = false;
 
   /// What was tried first, where that isn't known to be right or wrong, and what
@@ -122,6 +123,10 @@ class _WriteTaskViewState extends State<WriteTaskView>
 
   /// There is no room for that, all in all: the page has to scroll to it.
   bool _hides = false;
+
+  /// It has been read, and what was tried still stands there: "Weiß nicht" is there
+  /// again, in the place of a button that has nothing to check.
+  bool _wayOut = false;
 
   /// How it went; null while open.
   Recall? _result;
@@ -223,6 +228,11 @@ class _WriteTaskViewState extends State<WriteTaskView>
           _first = how;
           _look = _task.look(typed);
         });
+        // (Not sooner: who taps "Prüfen" once more doesn't mean that.)
+        after(
+          TopicTiming.reading(_look!.de, widget.help ? _look!.en : ''),
+          () => setState(() => _wayOut = true),
+        );
         if (context.reduceMotion) {
           _looks.value = 1;
         } else {
@@ -237,26 +247,36 @@ class _WriteTaskViewState extends State<WriteTaskView>
     }
   }
 
-  /// The help in sight, above the keyboard. (Where the page makes room for it, it
-  /// comes into sight with that.)
+  /// The help in sight above the keyboard, and the line to write on with it: what
+  /// has no room beside those two makes way for them, first of all the task. (Where
+  /// the page makes room for it, it comes into sight with that.)
   void _showHelp() => WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (_help.currentContext case final help? when help.mounted && _hides) {
-      unawaited(
-        Scrollable.ensureVisible(
-          help,
-          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-          duration: context.motion(ExerciseTiming.way),
-          curve: AppMotion.settle,
-        ),
-      );
-    }
+    if (!mounted || !_hides || !_scroll.hasClients) return;
+    final help = _help.currentContext?.findRenderObject();
+    final line = _line.currentContext?.findRenderObject();
+    if (help == null || line == null) return;
+    final view = RenderAbstractViewport.of(help);
+    final to = math.min(
+      view.getOffsetToReveal(help, 1).offset + Space.sm,
+      view.getOffsetToReveal(line, 0).offset - Space.xs,
+    );
+    if (to <= _scroll.offset) return;
+    // (It is there or it isn't, never cut in half.)
+    final lead = _stood?.$2 ?? 0;
+    unawaited(ExercisePage.bring(context, _scroll, math.max(to, lead)));
   });
 
-  /// It is answered ("Weiß nicht" is, too).
-  void _end(Recall result, {RuleReason? why, Written? unclear}) {
+  /// It is answered. ("Weiß nicht" is an answer, too, but not a [given] one: nobody
+  /// has said of what may stand there that it is wrong.)
+  void _end(
+    Recall result, {
+    bool given = true,
+    RuleReason? why,
+    Written? unclear,
+  }) {
     if (_result != null) return;
     _focus.unfocus();
-    final typed = _text.text.trim();
+    final typed = given ? _text.text.trim() : '';
     final wrong = result == Recall.notYet && typed.isNotEmpty;
     setState(() {
       _result = result;
@@ -381,11 +401,12 @@ class _WriteTaskViewState extends State<WriteTaskView>
 
   /// What a keyboard without suggestions takes: the paper is set for the room
   /// there is with it from the start, so it doesn't change as that comes. (For
-  /// a taller one it does.)
+  /// a taller one it does, if that leaves it too little.)
   static double _keyboardOn(double height) => height < 700 ? 216 : 291;
 
-  // The sentence on its paper, by width, text scale, and the room it has.
-  final _sheets = <(double, TextScaler, int, bool), TaskSheet>{};
+  // The sentence on its paper, by width, text scale, the room it has, and how large
+  // it may be at most.
+  final _sheets = <(double, TextScaler, int, bool, double), TaskSheet>{};
   late TaskSheet _sheet;
   (double, TextScaler)? _answeredFor;
 
@@ -401,11 +422,18 @@ class _WriteTaskViewState extends State<WriteTaskView>
     // nothing of it.)
     final view = View.of(context), dots = view.devicePixelRatio;
     final up = view.viewInsets.bottom / dots;
-    final spare = math.max(
-      0.0,
-      _keyboardOn(view.physicalSize.height / dots) -
-          up -
-          view.padding.bottom / dots,
+    final thought = _keyboardOn(view.physicalSize.height / dots);
+    final spare = math.max(0.0, thought - up - view.padding.bottom / dots);
+    // The room there is without it. (Behind it is the screen's lower edge, which the
+    // page keeps free.)
+    final edge =
+        math.max(0.0, view.viewPadding.bottom - view.padding.bottom) / dots;
+    final page = PageRoom(
+      room.width,
+      room.height + math.max(0, up - edge),
+      lead: room.lead,
+      last: room.last,
+      verdict: room.verdict,
     );
     // (Answered, it stays as it is while the keyboard goes.)
     double tall(String s, TextStyle? style) =>
@@ -414,12 +442,21 @@ class _WriteTaskViewState extends State<WriteTaskView>
         tall(look.de, ExerciseMetrics.reasonStyle(text)) +
         (widget.help ? tall(look.en, text.bodySmall) : 0);
     if (_result == null || _answeredFor != (width, scaler)) {
-      final most =
+      final has =
           room.free - spare - (room.last ? 0 : ExerciseMetrics.overKeys);
       _answeredFor = (width, scaler);
       if (_sheets.length > 24) _sheets.clear();
-      _sheet = _sheets[(width, scaler, (most / 4).floor(), room.last)] ??=
-          TaskSheet.of(
+      // (Where a hint has no room under the sentence, the task leaves for it.)
+      final hint = PageZones.said(0, helps(_task.looks));
+      final misses = room.lead == 0 ? 0.0 : math.max(0.0, hint - room.lead);
+      TaskSheet within(double most, {double largest = double.infinity}) =>
+          _sheets[(
+            width,
+            scaler,
+            (most / 4).floor(),
+            room.last,
+            largest,
+          )] ??= TaskSheet.of(
             _task,
             text: text,
             scaler: scaler,
@@ -427,10 +464,16 @@ class _WriteTaskViewState extends State<WriteTaskView>
             seed: widget.seed,
             writes: true,
             most: most,
-            helps: PageZones.said(0, helps(_task.looks)),
+            helps: hint,
+            misses: misses,
             last: room.last,
-            larger: ExerciseMetrics.larger(scaler, tall: room.tall),
+            larger: ExerciseMetrics.larger(scaler, tall: page.tall),
+            largest: largest,
           );
+      _sheet = within(has + math.max(0, up - thought));
+      if (_sheet.open > has) {
+        _sheet = within(has, largest: _sheet.bold.fontSize!);
+      }
     }
     final open = _result == null;
     final ends = AppMotion.settle.transform(_ends.value);
@@ -461,6 +504,9 @@ class _WriteTaskViewState extends State<WriteTaskView>
         paper: _sheet.open,
         verdict: 0,
         reason: reason,
+        // (Where the hint has no room beside the task, that leaves for it. Else it
+        // was the line to write on that went out of sight: 2026-12-29.)
+        ends: _sheet.open + PageZones.said(0, helps(_task.looks)),
         keyboard: (up / 240).clamp(0.0, 1.0),
       );
       final most = look == null ? 0.0 : helps(look);
@@ -470,18 +516,9 @@ class _WriteTaskViewState extends State<WriteTaskView>
       return zones;
     }
     // Answered, the page is laid out for the room it has without the keyboard, and
-    // the paper goes straight there, however that leaves. (Behind it is the screen's
-    // lower edge, which the page keeps free.)
-    final edge =
-        math.max(0.0, view.viewPadding.bottom - view.padding.bottom) / dots;
+    // the paper goes straight there, however that leaves.
     final there = PageZones.of(
-      PageRoom(
-        room.width,
-        room.height + math.max(0, up - edge),
-        lead: room.lead,
-        last: room.last,
-        verdict: room.verdict,
-      ),
+      page,
       over: _mending?.over ?? 0,
       paper: answered,
       reason: says,
@@ -513,7 +550,8 @@ class _WriteTaskViewState extends State<WriteTaskView>
           task: change ? _task.asksDe : _task.kind.de,
           taskEn: change ? _task.asksEn : _task.kind.en,
           help: widget.help,
-          answered: !open || _look != null,
+          answered: !open,
+          hints: open && _look != null,
           zones: _lay,
           scroll: _scroll,
           // (A finger that corrects a word keeps nothing back.)
@@ -580,6 +618,7 @@ class _WriteTaskViewState extends State<WriteTaskView>
         _task.kind == TaskKind.word ? 'Das fehlende Wort' : 'Der Satz',
       ),
       child: TextField(
+        key: _line,
         controller: _text,
         focusNode: _focus,
         // (No help from the keyboard: it would write the answer.)
@@ -645,15 +684,17 @@ class _WriteTaskViewState extends State<WriteTaskView>
   };
 
   /// Right over the keyboard: its missing letters, and one button: the way out
-  /// while nothing is written, "Prüfen" from the first letter on. All of it in one
-  /// row, whatever the phone: over a keyboard there is no room for two.
+  /// while there is nothing (else) to check, and "Prüfen" from the first letter on.
+  /// All of it in one row, whatever the phone: over a keyboard there is no room for
+  /// two.
   Widget _foot() {
     final small = MediaQuery.sizeOf(context).width < 360;
     final side = small ? Space.sm : Space.md;
     final row = ValueListenableBuilder(
       valueListenable: _text,
       builder: (context, value, _) {
-        final typed = value.text.trim();
+        final typed = value.text.trim(), same = typed == _tried;
+        final out = typed.isEmpty || same && _wayOut;
         return Row(
           children: [
             Expanded(child: _LetterKeys(onLetter: _put)),
@@ -662,13 +703,15 @@ class _WriteTaskViewState extends State<WriteTaskView>
               alignment: Alignment.center,
               children: [
                 _Quiet(
-                  quiet: typed.isNotEmpty,
+                  quiet: !out,
                   gone: true,
-                  child: UnsureButton(onPressed: () => _end(Recall.notYet)),
+                  child: UnsureButton(
+                    onPressed: () => _end(Recall.notYet, given: false),
+                  ),
                 ),
                 _Quiet(
-                  quiet: typed.isEmpty || typed == _tried,
-                  gone: typed.isEmpty,
+                  quiet: typed.isEmpty || same,
+                  gone: out,
                   child: ContinueButton(
                     onPressed: _check,
                     text: WriteTaskView.check,
@@ -1013,8 +1056,10 @@ class TaskSheet {
     bool writes = false,
     double most = double.infinity,
     double helps = 0,
+    double misses = 0,
     bool last = false,
     List<double> larger = const [],
+    double largest = double.infinity,
   }) {
     TaskSheet at(double size, {bool tight = false}) => TaskSheet._(
       task,
@@ -1026,15 +1071,27 @@ class TaskSheet {
       writes: writes,
       tight: tight,
     );
-    const sizes = ExerciseMetrics.sentence;
-    // (With room for what helps with a second try, if that can be had: then the
-    // sentence stays in sight over it.)
-    for (final most in [most - helps, if (helps > 0) most]) {
+    const all = ExerciseMetrics.sentence;
+    final sizes = [
+      for (final size in all)
+        if (size <= largest || size == all.last) size,
+    ];
+    // With room for what helps with a second try, if that costs one size at the most:
+    // then nothing has to move as that comes. Else the sentence is as large as on any
+    // other page, and the task leaves for the hint; [misses] is what is too little
+    // even then.
+    for (final (most, least) in [
+      (most - helps, helps > 0 ? all[1] : all.last),
+      if (helps > 0) (most - misses, all.last),
+      if (misses > 0) (most, all.last),
+    ]) {
       for (final size in sizes) {
+        if (size < least) break;
         final sheet = at(size);
         if (!sheet._fits || sheet.open > most) continue;
         if (size == sizes.last || sheet._lines <= ExerciseMetrics.lines) {
-          return size < sizes.first
+          // (Even larger it is only where all of that has its room.)
+          return size < all.first || least == all.last && helps > 0
               ? sheet
               : ExerciseMetrics.grown(
                   sheet,

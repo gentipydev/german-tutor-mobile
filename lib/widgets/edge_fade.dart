@@ -7,8 +7,11 @@ import 'package:flutter/rendering.dart';
 /// Around something that scrolls up and down: it fades out at the edges it goes
 /// on behind, and only there.
 class EdgeFade extends StatefulWidget {
-  const EdgeFade({super.key, required this.child});
+  const EdgeFade({super.key, this.below = true, required this.child});
 
+  /// Whether there can be something behind the lower edge. (What is only on its way
+  /// back to its upper end has nothing there but room.)
+  final bool below;
   final Widget child;
 
   /// Over how much of an edge.
@@ -62,7 +65,10 @@ class _EdgeFadeState extends State<EdgeFade> {
         _ => null,
       };
       if (metrics != null) {
-        _hidden.value = (metrics.extentBefore, metrics.extentAfter);
+        _hidden.value = (
+          metrics.extentBefore,
+          widget.below ? metrics.extentAfter : 0,
+        );
       }
       return false;
     },

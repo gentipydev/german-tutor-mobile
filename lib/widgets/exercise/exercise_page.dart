@@ -98,8 +98,8 @@ class PageZones {
   /// [keyboard]: how far the keyboard is up (0–1): the paper comes down to it,
   /// with the [reason] under it, if there is one; [spare]: what it will still
   /// take of the room. [verdict]: how much of the line that says how it went is
-  /// there by now, if not all of it; [ends]: and how tall everything is in the end,
-  /// where paper and reason are only on their way there, too.
+  /// there by now, if not all of it. [ends]: how tall paper and reason are once all
+  /// of them is there, where they are only on their way to that.
   factory PageZones.of(
     PageRoom room, {
     required double paper,
@@ -291,8 +291,8 @@ class PageZones {
 /// button. The page owns these zones ([PageZones]), a view only fills them.
 /// What moves from one zone to another ([over]) lies above them all.
 ///
-/// In a round ([PageTurn]) it comes up from where its answers are, and once it
-/// is done its paper folds into its dot.
+/// In a round ([PageTurn]) it comes up right behind the page before it, and once
+/// it is done its paper folds into its dot.
 ///
 /// No voice is heard on it but the tutor's own, in a sentence to hear and build:
 /// the phone's never is (2026-12-28).
@@ -306,6 +306,7 @@ class ExercisePage extends StatefulWidget {
     required this.answered,
     required this.paper,
     required this.foot,
+    this.hints = false,
     this.verdict,
     this.verdicts = const [Verdict.missed],
     this.forms,
@@ -328,8 +329,10 @@ class ExercisePage extends StatefulWidget {
   final PageZones Function(BuildContext context, PageRoom room) zones;
 
   /// It is answered: the window reaches down to the foot (or to answers that
-  /// stay), and the [reason] may stand under the paper.
-  final bool answered;
+  /// stay), and the [reason] may stand under the paper. [hints]: it isn't yet, but
+  /// what helps with another try stands there in the same way. (The view brings
+  /// that into sight.)
+  final bool answered, hints;
 
   final Widget Function(BuildContext context, PageZones zones) paper;
 
@@ -423,10 +426,16 @@ class _ExercisePageState extends State<ExercisePage>
   /// same as it becomes that (on a phone that is turned).
   final _whole = ScrollController(), _zoned = GlobalKey();
 
+  /// Something is said under the paper: it is answered, or there is a hint.
+  bool get _isSaid => widget.answered || widget.hints;
+
   @override
   void didUpdateWidget(ExercisePage old) {
     super.didUpdateWidget(old);
+    // (For a hint the task may have to make room.)
+    if (widget.hints && !old.hints && _way.inWindow) _left = true;
     if (!widget.answered || old.answered) return;
+    _aim = null;
     if (widget.scroll case final scroll?
         when scroll.hasClients && scroll.offset > 0 && !context.reduceMotion) {
       _from = scroll.offset;
@@ -477,7 +486,10 @@ class _ExercisePageState extends State<ExercisePage>
     if (to == _aim && scroll.position.isScrollingNotifier.value) return;
     _aim = to;
     ExercisePage.bring(context, scroll, to).whenComplete(() {
-      if (mounted && _from != null) setState(() => _from = null);
+      // (Not when it only goes on to somewhere else.)
+      if (mounted && _from != null && (_aim ?? to) == to) {
+        setState(() => _from = null);
+      }
     });
     // (That may be back from where the rule was in sight already.)
     if (_last case final last? when !(_shows?.isActive ?? false)) {
@@ -485,9 +497,8 @@ class _ExercisePageState extends State<ExercisePage>
     }
   }
 
-  /// How tall the task is that stands over the paper in its window, and the line
-  /// that says how it went.
-  double _lead = 0, _line = 0;
+  /// How tall the task is that stands over the paper in its window.
+  double _lead = 0;
 
   /// How far down the sentence's first line is, on a page that isn't scrolled.
   double _sentence = 0;
@@ -579,10 +590,18 @@ class _ExercisePageState extends State<ExercisePage>
   /// The width and the text what is said was laid out for.
   (double, TextScaler)? _saidFor;
 
+  /// How tall the task is, as large as the text or small, and the line that says how
+  /// it went: measured once for the text as it is set now. (While a written answer
+  /// goes to its place, the page is built in every frame.)
+  (double, TextScaler, String, bool)? _measuredFor;
+  final _measured = <Object, double>{};
+  double _once(Object what, double Function() measure) =>
+      _measured[what] ??= measure();
+
   void _touched(PointerDownEvent event, PageZones zones) {
     final scroll = widget.scroll;
     final up = scroll != null && scroll.hasClients ? scroll.offset : 0.0;
-    if (widget.answered && event.localPosition.dy >= zones.paper.top - up) {
+    if (_isSaid && event.localPosition.dy >= zones.paper.top - up) {
       widget.onStay?.call();
     }
   }
@@ -617,17 +636,29 @@ class _ExercisePageState extends State<ExercisePage>
                 help: widget.help,
                 small: way.isSmall,
               );
-              final verdict = VerdictLine.heightOf(
-                help: widget.help,
-                text: context.text,
-                scaler: scaler,
-                width:
-                    size.width -
-                    2 * (ExerciseMetrics.side + ExerciseMetrics.inset),
-                verdicts: widget.verdicts,
+              final set = (size.width, scaler, widget.task, widget.help);
+              if (_measuredFor != set) {
+                _measuredFor = set;
+                _measured.clear();
+              }
+              double tallIn(_Way way) => _once(
+                way.isSmall,
+                () => task(way).heightIn(context, size.width),
+              );
+              final verdict = _once(
+                Object.hashAll(widget.verdicts),
+                () => VerdictLine.heightOf(
+                  help: widget.help,
+                  text: context.text,
+                  scaler: scaler,
+                  width:
+                      size.width -
+                      2 * (ExerciseMetrics.side + ExerciseMetrics.inset),
+                  verdicts: widget.verdicts,
+                ),
               );
               PageRoom room(_Way way) {
-                final tall = task(way).heightIn(context, size.width);
+                final tall = tallIn(way);
                 return way.inWindow
                     ? PageRoom(
                         size.width,
@@ -655,7 +686,7 @@ class _ExercisePageState extends State<ExercisePage>
                 final before = _way;
                 // (As the keyboard goes, what is answered stays as it stands.)
                 final stays =
-                    widget.answered &&
+                    _isSaid &&
                     _foundFor?.$1.width == size.width &&
                     _foundFor?.$2 == scaler;
                 _foundFor = (size, scaler);
@@ -664,7 +695,7 @@ class _ExercisePageState extends State<ExercisePage>
                       (!stays || way.follows(before)) &&
                       way.suits(widget.zones(context, room(way))),
                 );
-                if (widget.answered && (before.inWindow || _way.inWindow)) {
+                if (_isSaid && (before.inWindow || _way.inWindow)) {
                   // (The keyboard goes, and the page gets its room back.)
                   WidgetsBinding.instance.addPostFrameCallback((_) {
                     if (mounted) _stands();
@@ -674,13 +705,10 @@ class _ExercisePageState extends State<ExercisePage>
               final along = _way.inWindow;
               final its = room(_way);
               _lead = its.lead;
-              _line = its.verdict;
               final zones = widget.zones(context, its);
               _sentence = zones.paper.top + SentencePaper.top;
               final turn = PageTurn.maybeOf(context);
-              final over = along
-                  ? 0.0
-                  : task(_way).heightIn(context, size.width);
+              final over = along ? 0.0 : tallIn(_way);
               final head = along
                   ? null
                   : (task: widget.task, small: _way.isSmall, height: over);
@@ -778,7 +806,7 @@ class _ExercisePageState extends State<ExercisePage>
         left: 0,
         right: 0,
         top: 0,
-        height: widget.answered ? zones.answeredEnd : zones.openEnd,
+        height: _isSaid ? zones.answeredEnd : zones.openEnd,
         child: turn == null ? window : ComesInSight(turn: turn, child: window),
       ),
       if (turn == null)
@@ -811,11 +839,13 @@ class _ExercisePageState extends State<ExercisePage>
     PageTask? task,
     PageTurn? turn,
   ) {
-    final under = zones.under(answered: widget.answered);
+    final under = zones.under(answered: _isSaid);
     final column = SingleChildScrollView(
       controller: widget.scroll,
       physics: zones.scrolls ? null : const NeverScrollableScrollPhysics(),
-      clipBehavior: zones.scrolls ? Clip.hardEdge : Clip.none,
+      // (On its way down from where it was scrolled to, the paper comes out from
+      // under the window's edge, and not over the task.)
+      clipBehavior: zones.scrolls || _from != null ? Clip.hardEdge : Clip.none,
       child: Stack(
         children: [
           ?task,
@@ -865,7 +895,7 @@ class _ExercisePageState extends State<ExercisePage>
     return _bar(
       context,
       widget.scroll,
-      EdgeFade(child: column),
+      EdgeFade(below: zones.scrolls, child: column),
       shown: zones.scrolls,
     );
   }
@@ -873,7 +903,7 @@ class _ExercisePageState extends State<ExercisePage>
   /// What is said on the sheet under the sentence, all of it on the sentence's
   /// left edge.
   Widget _underSentence(BuildContext context) {
-    final says = widget.answered || widget.tells;
+    final says = _isSaid || widget.tells;
     final parts = [
       if (widget.verdicts.isNotEmpty)
         if (widget.verdict case final verdict?)
@@ -882,8 +912,15 @@ class _ExercisePageState extends State<ExercisePage>
             child: VerdictLine(verdict, help: widget.help),
           )
         else if (widget.answered)
-          // (What is said under it doesn't move as it comes.)
-          SizedBox(height: _line),
+          // (So much of it is there in any case. One that needs two lines, in large
+          // text, takes the sheet further down; room that it doesn't need would let
+          // the sheet come back up.)
+          SizedBox(
+            height: VerdictLine.leastOf(
+              context.text,
+              MediaQuery.textScalerOf(context),
+            ),
+          ),
       if (widget.forms case final forms? when widget.answered) forms,
       if (widget.reason case final reason? when says) reason,
     ];
@@ -891,7 +928,11 @@ class _ExercisePageState extends State<ExercisePage>
     return Padding(
       padding: EdgeInsets.fromLTRB(
         ExerciseMetrics.inset,
-        ExerciseMetrics.under + widget.drop,
+        // (A hint is about the line right over it, and over a keyboard every bit of
+        // room counts.)
+        widget.hints && !widget.answered
+            ? Space.xs
+            : ExerciseMetrics.under + widget.drop,
         ExerciseMetrics.inset,
         ExerciseMetrics.under,
       ),
