@@ -180,23 +180,40 @@ void expectRuleInSight(WidgetTester tester, {String? reason}) {
     expect(rule.top, greaterThanOrEqualTo(window.top - 0.5), reason: reason);
     expect(rule.bottom, lessThanOrEqualTo(window.bottom + 0.5), reason: reason);
   }
-  // (And under all that stands on the paper, not on it: 2026-12-29.)
-  for (final what in [_sentence(), _onPaper((w) => w is Meaning)]) {
-    for (final e in what.evaluate()) {
-      final at = tester.getRect(find.byElementPredicate((it) => it == e));
-      expect(at.bottom, lessThanOrEqualTo(rule.top + 0.5), reason: reason);
-    }
+  // (And it runs into nothing on the paper over it: 2026-12-29. Sorted words have
+  // left theirs, and it stands there itself.)
+  if (find
+      .ancestor(of: said, matching: find.byType(PagePaper))
+      .evaluate()
+      .isNotEmpty) {
+    return;
   }
+  for (final e in _onPaper(
+    (w) => w is RichText || w is CustomPaint,
+  ).evaluate()) {
+    final box = e.renderObject! as RenderBox;
+    final bottom = box.localToGlobal(Offset(0, box.size.height)).dy;
+    expect(
+      bottom,
+      lessThanOrEqualTo(rule.top + 0.5),
+      reason: '$reason: ${e.widget}',
+    );
+  }
+}
+
+/// The same with less motion, from just after the answer on: what is wrong is read
+/// first, then the rule shows itself, and then the page goes on to it.
+Future<void> ruleComesInSight(WidgetTester tester, {String? reason}) async {
+  await tester.pump(ExerciseTiming.seesWhy * 2);
+  await tester.pump(ExerciseTiming.seesSign);
+  await tester.pump();
+  expect(tester.takeException(), isNull, reason: reason);
+  expectRuleInSight(tester, reason: reason);
 }
 
 Finder _onPaper(WidgetPredicate what) => find.descendant(
   of: find.byType(PagePaper),
   matching: find.byWidgetPredicate(what),
-);
-
-/// The sentence on the page's paper, as it stands there now.
-Finder _sentence() => _onPaper(
-  (w) => w is FlowSentence || w is SentenceWords || w is MendingSentence,
 );
 
 /// What the page shows of [what], if that is long enough.
@@ -215,9 +232,10 @@ Rect _windowOf(WidgetTester tester, Finder what) {
 /// The finished sentence on the answered paper is in sight: all its words, in its
 /// window over the foot. (What is longer than that stands there from its beginning.)
 void expectSentenceInSight(WidgetTester tester, {String? reason}) {
-  final window = _windowOf(tester, _sentence());
-  final top = tester.getTopLeft(_sentence()).dy;
-  final words = switch (tester.widget(_sentence())) {
+  final sentence = _onPaper((w) => w is FlowSentence || w is SentenceWords);
+  final window = _windowOf(tester, sentence);
+  final top = tester.getTopLeft(sentence).dy;
+  final words = switch (tester.widget(sentence)) {
     FlowSentence(:final flow) =>
       (flow.lines - 1) * flow.pitch + flow.slotHeight,
     final other => (other as SentenceWords).sentence.letters,
@@ -226,16 +244,6 @@ void expectSentenceInSight(WidgetTester tester, {String? reason}) {
   if (words <= window.height) {
     expect(top + words, lessThanOrEqualTo(window.bottom + 0.5), reason: reason);
   }
-}
-
-/// The same with less motion, from just after the answer on: what is wrong is read
-/// first, then the rule shows itself, and then the page goes on to it.
-Future<void> ruleComesInSight(WidgetTester tester, {String? reason}) async {
-  await tester.pump(ExerciseTiming.seesWhy * 2);
-  await tester.pump(ExerciseTiming.seesSign);
-  await tester.pump();
-  expect(tester.takeException(), isNull, reason: reason);
-  expectRuleInSight(tester, reason: reason);
 }
 
 /// How the exercise on the page went, as its sheet says it; null: it isn't judged
