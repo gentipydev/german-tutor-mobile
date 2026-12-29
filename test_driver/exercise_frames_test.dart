@@ -14,9 +14,13 @@ Future<void> main() => integrationDriver(
   },
 );
 
-/// For each moment: how many frames it had; how many milliseconds they took to be built
-/// and to be drawn (half of them at most, nine tenths, the slowest); and how many were
-/// late, as one of the two took longer than the screen waits for a frame.
+/// For each moment: how many frames it had; how many milliseconds they waited until
+/// they were begun, and took to be built and to be drawn (half of them at most, nine
+/// tenths, the slowest); and how many were late, as one of the last two took longer
+/// than the screen waits for a frame.
+///
+/// (A wait that is nearly the same for all is how the phone counts: a simulator says
+/// 17.7 ms. One that stands out is a frame something else was in the way of.)
 String tableOf(Map<String, dynamic> data) {
   final hertz = data['hertz'] as num, budget = 1e6 / hertz;
   String ms(num micros) => (micros / 1000).toStringAsFixed(1);
@@ -29,18 +33,19 @@ String tableOf(Map<String, dynamic> data) {
   }
 
   String row(String moment, Map<String, dynamic> frames) {
-    final built = (frames['build'] as List<dynamic>).cast<int>();
-    final drawn = (frames['draw'] as List<dynamic>).cast<int>();
+    List<int> all(String what) => (frames[what] as List<dynamic>).cast<int>();
+    final built = all('build'), drawn = all('draw');
     final late = [
       for (final (i, micros) in built.indexed) math.max(micros, drawn[i]),
     ].where((micros) => micros > budget).length;
-    return '| $moment | ${built.length} | ${spread(built)} | ${spread(drawn)} | $late |';
+    final spreads = [all('wait'), built, drawn].map(spread).join(' | ');
+    return '| $moment | ${built.length} | $spreads | $late |';
   }
 
   return [
     '| ${data['mode']}, ${hertz.round()} Hz: ${ms(budget)} ms a frame '
-        '| frames | built: 50 %, 90 %, slowest | drawn: 50 %, 90 %, slowest | late |',
-    '|---|---|---|---|---|',
+        '| frames | waited: 50 %, 90 %, slowest | built | drawn | late |',
+    '|---|---|---|---|---|---|',
     for (final MapEntry(key: moment, value: frames)
         in (data['moments'] as Map<String, dynamic>).entries)
       row(moment, frames as Map<String, dynamic>),

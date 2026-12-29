@@ -6,14 +6,16 @@ import 'package:german_tutor_mobile/grammar/practice.dart';
 import 'package:german_tutor_mobile/lab/exercise_kinds.dart';
 import 'package:german_tutor_mobile/lab/exercise_lab.dart';
 import 'package:german_tutor_mobile/lab/lab_hand.dart';
+import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart'
+    show PageFoot;
 import 'package:german_tutor_mobile/widgets/exercise/verdict.dart';
 import 'package:german_tutor_mobile/widgets/grammar/grammar_card_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/round_end.dart';
 import 'package:integration_test/integration_test.dart';
 
-/// How smooth the grammar exercises are: how long every frame takes to be built and to
-/// be drawn while a deck is swiped, a sentence changes or is put right, a page turns
-/// and a round ends (2026-12-29).
+/// How smooth the grammar exercises are: how long every frame waits for its turn, and
+/// takes to be built and to be drawn, while a deck is swiped, a sentence changes or is
+/// put right, a page turns and a round ends (2026-12-29).
 ///
 ///     flutter drive --profile --keep-app-running -d <phone> \
 ///       --driver=test_driver/exercise_frames_test.dart \
@@ -95,9 +97,12 @@ void main() {
     });
     stands(Verdict.right);
 
+    // (Its words are laid before: what is watched begins with "Prüfen".)
     hand = await open('build');
+    await hand.answer(LabAnswer.wrong, checks: false);
+    await wait(900);
     await watch('sentence put right', () async {
-      await hand.answer(LabAnswer.wrong);
+      await hand.tapText(PageFoot.checks);
       await wait(1900);
     });
     stands(Verdict.missed);
@@ -131,10 +136,12 @@ void main() {
       'moments': {
         for (final MapEntry(key: moment, value: frames) in moments.entries)
           moment: {
+            'wait': [for (final f in frames) f.vsyncOverhead.inMicroseconds],
             'build': [for (final f in frames) f.buildDuration.inMicroseconds],
             'draw': [for (final f in frames) f.rasterDuration.inMicroseconds],
           },
       },
     };
-  });
+    // (Without a screen reader the phone doesn't build what one is told, either.)
+  }, semanticsEnabled: false);
 }

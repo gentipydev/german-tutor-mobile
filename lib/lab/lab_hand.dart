@@ -116,8 +116,9 @@ class LabHand {
     },
   )?.widget;
 
-  /// Answers what is asked now.
-  Future<void> answer(LabAnswer how) async {
+  /// Answers what is asked now. Not [checks]: the words of a sentence that is built
+  /// lie in it then, and "Prüfen" is left.
+  Future<void> answer(LabAnswer how, {bool checks = true}) async {
     final wrong = how != LabAnswer.right;
     if (how == LabAnswer.unsure && _asked is! SayTaskView) {
       await tapText(PageFoot.unsure);
@@ -140,12 +141,18 @@ class LabHand {
         step,
         seed,
         wrong: wrong,
+        checks: checks,
       ),
       _ => throw const LabLost('exercise'),
     };
   }
 
-  Future<void> _step(TopicStep step, int seed, {required bool wrong}) async {
+  Future<void> _step(
+    TopicStep step,
+    int seed, {
+    required bool wrong,
+    required bool checks,
+  }) async {
     switch (step) {
       case GapStep(:final options):
         await _pill(options[wrong ? 1 : 0], to: 'slot-0');
@@ -160,7 +167,7 @@ class LabHand {
           await _pill(tile, to: 'slot-$i');
           await wait(260);
         }
-        await tapText(PageFoot.checks);
+        if (checks) await tapText(PageFoot.checks);
       case ChoiceStep(:final options):
         final pick = options[wrong ? 1 : 0];
         await tap(
@@ -190,10 +197,9 @@ class LabHand {
       (w) => w is AnswerPill && w.text == text,
       'pill "$text"',
     );
-    final place = to == null || !drags ? null : _keyed(to);
-    place == null
+    to == null || !drags
         ? await tap(pill, 'pill "$text"')
-        : await carry(_middleOf(pill), _middleOf(place));
+        : await carry(_middleOf(pill), _middleOf(_needKey(to)));
   }
 
   Future<void> _sorts(
