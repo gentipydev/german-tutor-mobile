@@ -84,6 +84,7 @@ class PageZones {
     required this.crowded,
     required this.long,
     required this.grown,
+    required this.over,
   });
 
   /// [paper] and [answers]: how tall they are; [answered]: the paper once it is
@@ -196,6 +197,7 @@ class PageZones {
                   room.height - spare,
       long: (ends == null ? all : lead + ends) > answeredEnd,
       grown: math.max(0, (answered ?? paper) - paper),
+      over: at - lead,
     );
   }
 
@@ -242,6 +244,10 @@ class PageZones {
   /// How much taller the paper itself becomes once it is answered.
   final double grown;
 
+  /// So far past the paper's upper edge a word can be lifted: there is the task, or
+  /// where that has left, the edge of the window.
+  final double over;
+
   /// These, while the paper and its sheet are at [t] of their way here from where
   /// they [stood], now [down] from there; the page has only so much [height] as yet
   /// (the keyboard leaves). A paper that is taller here goes past its sheet meanwhile:
@@ -270,6 +276,7 @@ class PageZones {
       crowded: crowded,
       long: long,
       grown: grown,
+      over: over,
     );
   }
 

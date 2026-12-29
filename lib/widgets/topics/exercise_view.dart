@@ -1271,6 +1271,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       to,
       _flow.bold,
       carry: {for (final slot in about?.slots ?? const {}) _idOf(right[slot])},
+      room: _zones.over + SentencePaper.top + _head + to.words.first.rect.top,
     );
     final flight = ways.flights.isNotEmpty;
     // (What has no way of its own leaves, and comes in at its new place.)
@@ -1362,9 +1363,9 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       final tile = _cards[int.parse(word.id)];
       final at = switch (ways[word.id]) {
         null => Offset.lerp(was.rect.topLeft, word.rect.topLeft, slide)!,
-        _ =>
+        final flight =>
           FlightPlan.placeAt(word.id, _wayAt, from, to) -
-              Offset(0, _upOf(tile) * FlightPlan.liftOf(_flow.bold)),
+              Offset(0, _upOf(tile) * flight.lift),
       };
       // (One that turns meanwhile gets the width of its new word.)
       final size = Size.lerp(was.rect.size, word.rect.size, slide)!;

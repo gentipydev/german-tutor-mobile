@@ -222,13 +222,15 @@ class SetSentence {
 
   /// How it becomes [right], the first of its set, where it stands. What the
   /// rule is about gets its place: rather it is carried than what is in its way.
-  StageChange into(SetSentence right) {
+  /// [room]: so much there is for that over the first line.
+  StageChange into(SetSentence right, {double room = double.infinity}) {
     assert(mends);
     return StageChange(
       frame,
       right.frame,
       measure,
       carry: right.frame.signed,
+      room: room,
       pace: ExerciseTiming.mends,
     );
   }

@@ -28,12 +28,14 @@ class CaughtFrame extends PlacedFrame {
 /// they stand, the new sentence's sign draws itself.
 class StageChange {
   /// Without [from] the sentence stands already, and only its sign comes in.
-  /// [carry]: as in [FlightPlan.of]. [pace]: how long its words take, all in all.
+  /// [carry], [room]: as in [FlightPlan.of]. [pace]: how long its words take, all in
+  /// all.
   factory StageChange(
     PlacedFrame? from,
     PlacedFrame to,
     StageMeasure measure, {
     Set<String> carry = const {},
+    double room = double.infinity,
     Duration pace = StageTiming.change,
   }) {
     if (from == null) {
@@ -49,7 +51,7 @@ class StageChange {
         duration: StageTiming.sign,
       );
     }
-    final plan = FlightPlan.of(from, to, measure, carry: carry);
+    final plan = FlightPlan.of(from, to, measure, carry: carry, room: room);
     final flight = plan.flights.isNotEmpty;
     final ways = <_Way>[
       for (final w in to.words) _wayOf(from[w.id], w, from, plan, measure),
@@ -285,7 +287,8 @@ class StageChange {
         for (final seen in air.values)
           () {
             final first = seen.first, last = seen.last;
-            final up = Offset(0, first.up * lift);
+            final its = plan?[first.word.id]?.lift ?? lift;
+            final up = Offset(0, first.up * its);
             final pad = FlightPlan.padOf(measure);
             return (
               tile: Rect.fromLTRB(

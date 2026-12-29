@@ -239,7 +239,10 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
 
   /// How [option] becomes the right one; null: it doesn't.
   StageChange? _changeOf(int option) => option > 0 && _onPaper[option].mends
-      ? _onPaper[option].into(_onPaper.first)
+      ? _onPaper[option].into(
+          _onPaper.first,
+          room: _zones.over + SentencePaper.top,
+        )
       : null;
 
   /// The wrong sentence becomes right where it stands; or it steps down, and
@@ -304,7 +307,6 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
       mends: true,
       head: SentencePaper.top,
     );
-    _change = _changeOf(_picked ?? 0);
     _about = switch (step.sentence) {
       final about? => SetSentence.one(
         '„$about“',
@@ -433,6 +435,7 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
       _homes[o] = Rect.fromLTWH(_zones.answers.left, top, width, heights[o]);
       top += heights[o] + gap;
     }
+    _change = _changeOf(_picked ?? 0);
     return _zones;
   }
 

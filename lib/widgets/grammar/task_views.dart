@@ -142,7 +142,10 @@ class _WriteTaskViewState extends State<WriteTaskView>
 
   /// That sentence is the right one but for its order or a word, and becomes
   /// it: on the sheet it was set for.
-  (TaskSheet, MendingSheet?)? _set;
+  ((TaskSheet, double), MendingSheet?)? _set;
+
+  /// So far past the paper's upper edge a word can be lifted meanwhile.
+  double _over = double.infinity;
   late final _becomes = AnimationController(vsync: this);
 
   /// What is right has begun to come in the place of what was wrong; and by
@@ -395,7 +398,9 @@ class _WriteTaskViewState extends State<WriteTaskView>
   MendingSheet? get _mending {
     final mine = _mine;
     if (mine == null || _task.kind == TaskKind.word) return null;
-    if (!identical(_set?.$1, _sheet)) _set = (_sheet, _sheet.mending(mine));
+    if (_set?.$1 != (_sheet, _over)) {
+      _set = ((_sheet, _over), _sheet.mending(mine, over: _over));
+    }
     return _set!.$2;
   }
 
@@ -541,6 +546,7 @@ class _WriteTaskViewState extends State<WriteTaskView>
       paper: answered,
       reason: says,
     );
+    _over = there.over;
     return switch (_stood) {
       (final stood, final lead) when ends < 1 || up > 0 => there.comingFrom(
         stood,
@@ -1281,8 +1287,9 @@ class TaskSheet {
   late final List<SetSentence> Function(String wrong) _withWrong;
 
   /// The [wrong] sentence as it becomes the finished one; null: it is another,
-  /// or needs more room than that.
-  MendingSheet? mending(String wrong) {
+  /// or needs more room than that. [over]: so far past the paper's upper edge a word
+  /// can be lifted.
+  MendingSheet? mending(String wrong, {double over = double.infinity}) {
     final whole = this.whole;
     if (whole == null) return null;
     final [right, mine] = _withWrong(wrong);
@@ -1291,7 +1298,7 @@ class TaskSheet {
     }
     final words = math.max(right.height, mine.height);
     return (
-      change: mine.into(right),
+      change: mine.into(right, room: over + edge),
       wrong: wrong,
       words: words,
       tall: math.max(answered, (_around + words).ceilToDouble()),

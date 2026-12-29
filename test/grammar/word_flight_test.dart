@@ -473,6 +473,38 @@ void main() {
         closeTo(26 * 1.6, 0.1),
       );
     });
+
+    // (Where the text is large and the phone small, the window begins there: until
+    // 2026-12-29 the word was cut by it.)
+    test('but over the first line only as far as there is room', () {
+      /// How far over the first line the word that is carried is at the most, on a
+      /// paper so [wide].
+      double highest(double wide, double room) {
+        final [right, wrong] = SetSentence.all(
+          const ['Heute gehe ich ins Kino.', 'Heute ich gehe ins Kino.'],
+          style: (size) => ExerciseMetrics.givenStyle(_text, size),
+          scaler: TextScaler.noScaling,
+          width: wide,
+          sizes: const [22],
+          mends: true,
+          head: SentencePaper.top,
+        );
+        final change = wrong.into(right, room: room);
+        expect(change.plan!.flights, hasLength(1));
+        final line = change.to.words.first.rect.top;
+        return [
+          for (var i = 0; i <= 100; i++)
+            for (final f in change.poseAt(i / 100).flying) line - f.tile.top,
+        ].reduce(math.max);
+      }
+
+      expect(highest(400, double.infinity), closeTo(26, 0.1));
+      expect(highest(400, 40), closeTo(26, 0.1));
+      expect(highest(400, 12), closeTo(12, 0.1));
+      // (From one line to the other, it is on the first only at one end.)
+      expect(highest(130, double.infinity), greaterThan(20));
+      expect(highest(130, 12), inInclusiveRange(8, 12));
+    });
   });
 
   group('a tap in the middle of a change', () {
