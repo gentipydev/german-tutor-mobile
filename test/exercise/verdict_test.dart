@@ -236,6 +236,18 @@ void main() {
         );
         if (verdict.knew) {
           expect(contrast(paper, verdict.ink(tutor)), greaterThanOrEqualTo(3));
+          // And its edge, seen from the sheet and from the page.
+          for (final under in [
+            sheet.fill,
+            tutor.ambientWashTop,
+            tutor.ambientWashBottom,
+          ]) {
+            expect(
+              contrast(Color.alphaBlend(sheet.edge, under), under),
+              greaterThanOrEqualTo(3),
+              reason: '$under',
+            );
+          }
         }
       }
     });

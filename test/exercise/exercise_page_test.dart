@@ -21,6 +21,7 @@ import 'package:german_tutor_mobile/widgets/exercise/verdict.dart';
 import 'package:german_tutor_mobile/widgets/grammar/answer_parts.dart';
 import 'package:german_tutor_mobile/widgets/grammar/deciding_word_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/rail_painter.dart';
+import 'package:german_tutor_mobile/widgets/grammar/stage/stage_layout.dart';
 import 'package:german_tutor_mobile/widgets/grammar/stage/stage_painter.dart';
 import 'package:german_tutor_mobile/widgets/grammar/task_views.dart';
 import 'package:german_tutor_mobile/widgets/placement/answer_card.dart';
@@ -120,6 +121,92 @@ Iterable<(Color, bool)> edgesOf(WidgetTester tester) sync* {
     if (side.color.a < 0.02 || _seen(e) < 0.99) continue;
     yield (side.color, e.findAncestorWidgetOfExactType<PagePaper>() != null);
   }
+}
+
+/// What stands on each kind's paper once it is answered; the others are tables.
+const _ends = {
+  'gap': 'Ich fahre mit dem Bus zur Arbeit.',
+  'article': 'die Schwester',
+  'build': 'Meine Schwester kann schon gut schwimmen.',
+  'hear_build': 'Kann ich mit Karte bezahlen?',
+  'choice': 'Heute gehe ich ins Kino.',
+  'change': 'Heute trinke ich Tee.',
+  'write': 'Ich habe einen Bruder.',
+  'say': 'Ich habe einen Bruder.',
+  'why': 'Ich helfe meinem Bruder.',
+  'rail': 'Er schläft, weil er krank ist.',
+  'parts': 'Ich lese zwei Bücher.',
+  'parts_two': 'Wir haben schon Brot eingekauft.',
+  'place': 'Die Maus läuft unter dem Tisch.',
+  'place_word': 'Die Katze läuft in den Garten.',
+};
+
+final _spaces = RegExp('[ \u00A0]');
+
+/// The words on the paper, each where it is drawn now, in the order they are read:
+/// line by line, from the left.
+List<({String text, Rect at})> _wordsOn(WidgetTester tester) {
+  final words = <({String text, Rect at})>[];
+  void text(Finder from) {
+    for (final e
+        in find.descendant(of: from, matching: find.byType(Text)).evaluate()) {
+      words.add((text: (e.widget as Text).data!, at: _rectOf(e)));
+    }
+  }
+
+  final paper = tester.getRect(find.byType(PagePaper));
+  text(find.byType(FlowSentence));
+  // (A gap's word, and those a sentence is built of, lie over the paper.)
+  for (final e in find.byType(AnswerPill).evaluate()) {
+    if (e.findAncestorWidgetOfExactType<FlowSentence>() != null) continue;
+    if (paper.contains(_rectOf(e).center)) {
+      text(find.byElementPredicate((it) => it == e));
+    }
+  }
+  for (final e in find.byType(CustomPaint).evaluate()) {
+    final to = (e.renderObject! as RenderBox).localToGlobal(Offset.zero);
+    void placed(Iterable<PlacedWord> all) => words.addAll([
+      for (final word in all) (text: word.text, at: word.rect.shift(to)),
+    ]);
+    switch ((e.widget as CustomPaint).painter) {
+      case StagePainter(:final pose, :final measure, words: true):
+        for (final run in pose.letters) {
+          words.add((
+            text: run.text,
+            at: (to + run.at) & Size(measure.width(run.text), measure.height),
+          ));
+        }
+      case RailPainter(
+        :final rail,
+        :final row,
+        :final place,
+        :final tile,
+        :final at,
+      ):
+        placed(
+          rail
+              .frame(
+                row.at,
+                place: place,
+                bare: Rect.fromCenter(
+                  center: tile!.at + at,
+                  width: rail.bareAt(place!),
+                  height: rail.measure.height,
+                ),
+              )
+              .words,
+        );
+      case final painter? when '${painter.runtimeType}' == '_SheetPainter':
+        placed((painter as dynamic).sheet.set.frame.words as List<PlacedWord>);
+      default:
+    }
+  }
+  words.sort((a, b) {
+    final down = a.at.center.dy - b.at.center.dy;
+    return (down.abs() > a.at.height / 2 ? down : a.at.left - b.at.left).sign
+        .toInt();
+  });
+  return words;
 }
 
 void main() {
@@ -343,6 +430,48 @@ void main() {
       }
     });
   }
+
+  group('answered, all of the sentence stands on its paper, in its order, and no word '
+      'on another:', () {
+    for (final (:size, :scale, dark: _) in looks.where((l) => !l.dark)) {
+      for (final help in [true, false]) {
+        testWidgets('${size.width.round()} × ${size.height.round()} at $scale, '
+            '${help ? 'with' : 'without'} English', (tester) async {
+          for (final kind in kinds) {
+            final ends = _ends[kind.name];
+            if (ends == null) continue;
+            await openKind(tester, kind, size: size, scale: scale, help: help);
+            await answerKind(tester, kind);
+            expect(tester.takeException(), isNull, reason: kind.name);
+            final words = _wordsOn(tester);
+            expect(
+              words.map((word) => word.text).join().replaceAll(_spaces, ''),
+              ends.replaceAll(_spaces, ''),
+              reason: kind.name,
+            );
+            final paper = tester.getRect(find.byType(PagePaper));
+            for (final (i, (:text, :at)) in words.indexed) {
+              final why = '${kind.name}: “$text” $at on $paper';
+              const beside = ExerciseMetrics.inset - 0.5;
+              expect(at.left, greaterThan(paper.left + beside), reason: why);
+              expect(at.right, lessThan(paper.right - beside), reason: why);
+              expect(at.top, greaterThan(paper.top), reason: why);
+              expect(at.bottom, lessThan(paper.bottom), reason: why);
+              for (final other in words.skip(i + 1)) {
+                expect(
+                  at.deflate(0.5).overlaps(other.at.deflate(0.5)),
+                  isFalse,
+                  reason: '$why, “${other.text}” ${other.at}',
+                );
+              }
+            }
+            await tester.pumpWidget(const SizedBox());
+            await frames(tester, 300);
+          }
+        });
+      }
+    }
+  });
 
   testWidgets('the paper stays where it is as an answer lands', (tester) async {
     for (final kind in kinds) {
