@@ -101,11 +101,16 @@ class SprechzeitRecap extends StatelessWidget {
     super.key,
     required this.record,
     required this.help,
+    this.phrases = const [],
     this.ending,
   });
 
   /// How the call went, once the backend has said; null while it hasn't.
   final CallRecord? record;
+
+  /// The sentences of a feature's own conversation ([CallRequest.phrases]):
+  /// its result has only their numbers.
+  final List<({String de, String en})> phrases;
 
   /// How the call ended, in German and English ("Die Zeit ist um. Gut
   /// gemacht!"); null: the learner ended it.
@@ -132,7 +137,7 @@ class SprechzeitRecap extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final used = record?.mission?.used ?? const <String>[];
+    final used = record?.mission?.worked(phrases) ?? const <String>[];
     final muted = context.text.bodyMedium?.copyWith(
       color: context.colors.onSurfaceVariant,
     );
