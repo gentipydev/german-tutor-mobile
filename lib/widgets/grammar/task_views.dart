@@ -1559,7 +1559,12 @@ class TaskPaper extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
-                SizedBox(
+                // (What it means goes along with the words over it.)
+                AnimatedContainer(
+                  duration: there
+                      ? context.motion(ExerciseTiming.way)
+                      : Duration.zero,
+                  curve: AppMotion.settle,
                   height: there
                       ? math.max(sheet.finished, mending?.words ?? 0)
                       : sheet.sentence,

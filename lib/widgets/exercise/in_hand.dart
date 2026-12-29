@@ -171,11 +171,16 @@ class TileBody {
   /// It is where the finger is.
   void follow(Offset at) => _set(at);
 
-  /// It is [by] further, and goes on as it did.
+  /// It is [by] further, and so is its place: it goes on as it did.
   void shift(Offset by) {
     if (by == Offset.zero) return;
     final speed = Offset(_x.velocity, _y.velocity), going = moving;
+    final dock = _onDock;
+    // (Between the two it isn't anywhere where it could dock.)
+    _onDock = null;
+    _to += by;
     _set(at + by);
+    _onDock = dock;
     if (going) _run(speed);
   }
 

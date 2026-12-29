@@ -665,20 +665,23 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
     Offset? speed,
     VoidCallback? onDock,
   }) {
-    // (On the paper it went along with it.)
-    final along = card.to == null ? 0.0 : card.from - _offset;
+    _comesAlong(card);
     card
       ..to = to
-      ..from = _offset
       ..move = move;
     if (move == Duration.zero) {
       card.body.stand(to ?? card.home);
       onDock?.call();
       return;
     }
-    card.body
-      ..shift(Offset(0, along))
-      ..go(to ?? card.home, speed: speed, onDock: onDock);
+    card.body.go(to ?? card.home, speed: speed, onDock: onDock);
+  }
+
+  /// On the paper [card] went along with that, however far it was scrolled: from now
+  /// on its place is seen from where the paper is now.
+  void _comesAlong(_Card card) {
+    if (card.to != null) card.body.shift(Offset(0, card.from - _offset));
+    card.from = _offset;
   }
 
   /// On a paper that is longer than its window: gap [slot] comes into sight.
@@ -720,7 +723,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
     if (_held != null) return;
     setState(() {
       // (From now on it doesn't go along with the paper.)
-      if (card.to != null) card.body.shift(Offset(0, card.from - _offset));
+      _comesAlong(card);
       card.body.hold();
       _held = _last = card;
       _heldAt = card.body.at;
@@ -1271,9 +1274,10 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       _flowMove = _ordering.duration!;
       _flowCurve = _MakesRoom(flight: flight);
       for (final (i, tile) in right.indexed) {
+        // (One that leaves its line does so from where it is.)
+        _comesAlong(tile);
         tile
           ..to = _slotRect(i)
-          ..from = _offset
           ..move = Duration.zero;
         if (comes.contains(i)) tile.opacity = 0;
       }
