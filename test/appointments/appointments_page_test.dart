@@ -270,6 +270,22 @@ void main() {
     expect(find.text('Wann ist der Termin?'), findsOneWidget);
   });
 
+  testWidgets(
+    'a place with the same name in both languages stands there once',
+    (tester) async {
+      host.level = CefrLevel.a1;
+      await toMatter(tester);
+      expect(
+        find.text('Bank'),
+        findsNothing,
+      ); // (the question about the matter)
+      await tap(tester, 'ein Konto eröffnen');
+      await tap(tester, 'Weiter');
+      expect(find.text('Tomorrow'), findsOneWidget);
+      expect(find.text('Bank'), findsOneWidget);
+    },
+  );
+
   testWidgets('one he has asked about is over', (tester) async {
     backend.appointments['over'] = over(asked: true);
     await show(tester, page());
