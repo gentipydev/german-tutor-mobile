@@ -53,13 +53,16 @@ Future<void> main() async {
   final sound = AppUnitSound();
   UnitSound.current = sound;
   unawaited(sound.prepare());
-  final device = DeviceChoiceStore();
-  unawaited(clearOldSettings(device));
-  // (No exercise is reached before they are read.)
-  unawaited(
-    KnownGestures.load(device).then((known) => KnownGestures.current = known),
-  );
+  // (No exercise is reached before it is read.)
+  unawaited(readPhone(DeviceChoiceStore()));
   runApp(TutorApp(choice: await TutorChoice.load(), data: data));
+}
+
+/// What the exercises find on this phone as the app starts: the gestures that have
+/// shown themselves there. And what the app no longer has a use for goes.
+Future<void> readPhone(ChoiceStore phone) async {
+  KnownGestures.current = await KnownGestures.load(phone);
+  await clearOldSettings(phone);
 }
 
 class TutorApp extends StatelessWidget {
