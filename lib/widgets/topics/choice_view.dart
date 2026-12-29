@@ -616,9 +616,9 @@ class _ChoiceStepViewState extends State<ChoiceStepView>
                 says: widget.step.options[_shown],
               ),
               null => AnimatedSwitcher(
-                duration: context.motion(AppMotion.enter),
-                reverseDuration: context.motion(AppMotion.quick),
-                switchInCurve: AppMotion.settle,
+                duration: context.motion(ExerciseTiming.words),
+                reverseDuration: context.motion(ExerciseTiming.leaves),
+                switchInCurve: Appears.after,
                 layoutBuilder: (current, before) => Stack(
                   alignment: Alignment.topLeft,
                   children: [...before, ?current],

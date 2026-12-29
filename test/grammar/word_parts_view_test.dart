@@ -1,6 +1,8 @@
 // The page of "Wortbau" (2026-12-23): parts that are carried, thrown or tapped to
 // their places in a word; how each is judged as it docks; and how the finished
 // word goes into its sentence. What is seen, felt and heard of that.
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -418,6 +420,39 @@ void main() {
       expect(reason(tester).why, isNull);
       expect(pill(tester, _kind, 's').look, CardLook.dimmed);
     });
+
+    testWidgets(
+      'that has another reason: the one has left before the other can '
+      'be read',
+      (tester) async {
+        await open(tester, _kauf);
+        double seen(String reason) {
+          final all = find.textContaining(reason);
+          if (all.evaluate().isEmpty) return 0;
+          final fades = find.ancestor(
+            of: all,
+            matching: find.byType(FadeTransition),
+          );
+          return tester
+              .widgetList<FadeTransition>(fades)
+              .fold(1, (seen, one) => seen * one.opacity.value);
+        }
+
+        await tester.tap(tileOf(_kauf, 'en'));
+        await frames(tester, 1500);
+        expect(seen('Das Partizip endet'), closeTo(1, 0.01));
+        await tester.tap(tileOf(_kauf, 'ge'));
+        await tester.pump();
+        await tester.tap(placeOf(PartPlace.front));
+        for (var t = 0; t < 1500; t += 16) {
+          await tester.pump(const Duration(milliseconds: 16));
+          final both = [seen('Das Partizip endet'), seen('nicht am Anfang')];
+          expect(both.reduce(math.min), lessThan(0.15), reason: '$t ms: $both');
+        }
+        expect(seen('nicht am Anfang'), closeTo(1, 0.01));
+        await close(tester);
+      },
+    );
 
     testWidgets('has no reason from B1 on', (tester) async {
       await open(tester, _kind, explains: false);

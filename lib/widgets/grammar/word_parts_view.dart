@@ -866,6 +866,8 @@ class _WordPartsViewState extends State<WordPartsView>
     reason: _told || _leaves && PageReason.says(ask.show, _why)
         ? AnimatedSwitcher(
             duration: context.motion(ExerciseTiming.words),
+            reverseDuration: context.motion(ExerciseTiming.leaves),
+            switchInCurve: Appears.after,
             layoutBuilder: (now, before) => Stack(
               alignment: Alignment.topLeft,
               children: [...before, ?now],

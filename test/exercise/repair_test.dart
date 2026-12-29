@@ -3,6 +3,8 @@
 // its forms under the paper, another word steps down for the right one, and in a
 // sentence in the wrong order the word that stands wrong is carried to its
 // place.
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/grammar/rule_task.dart';
@@ -368,7 +370,24 @@ void main() {
     ) async {
       await _open(tester, _heute, rule: 'word_order.verb_second');
       await tester.tap(replyOf('Ich gehe morgen früh in den Zoo.'));
-      await frames(tester, 3400);
+      Finder stands(String sentence) => find.descendant(
+        of: find.byType(PagePaper),
+        matching: find.byWidgetPredicate(
+          (w) => w is SentenceWords && w.sentence.text == sentence,
+        ),
+      );
+      final wrong = stands('Ich gehe morgen früh in den Zoo.');
+      final right = stands('Heute gehe ich ins Kino.');
+      for (var t = 0; t < 3400; t += 16) {
+        await tester.pump(const Duration(milliseconds: 16));
+        // (The one has left before the other can be read: never through each other.)
+        expect(
+          math.min(_seen(tester, wrong), _seen(tester, right)),
+          lessThan(0.15),
+          reason: '$t ms',
+        );
+      }
+      expect(_seen(tester, right), _full);
       expect(find.byType(MendingSentence), findsNothing);
       expect([
         for (final w in tester.widgetList(find.byType(SentenceWords)))
