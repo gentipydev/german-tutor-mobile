@@ -329,6 +329,11 @@ learner says how it went. What they said besides:
   has gone on to the rule (`choice`), or stand half in the fade. Kept: it was seen with the
   sentence for 1.1 s, the fade says that there is more, and reason and rule take all the room.
 
+**Once more at the end,** as a missed noun had got its article's colour since: two other fresh
+reviewers, 96 pictures in greyscale and 64 in greyscale with large text and the words covered.
+**160 of 160,** none of them a guess. The hardest were three where the page had gone on to the rule
+and only the sentence about the mistake was left to tell.
+
 ## Phase 4: the design critique
 
 A fresh reviewer who saw only pictures and films named the ten weakest points. Each was

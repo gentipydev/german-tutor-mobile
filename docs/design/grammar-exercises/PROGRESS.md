@@ -77,10 +77,10 @@ reasons are in `DECISIONS.md`.
   the code review's 32 findings are worked off, each checked first; what was kept as it is, and
   why, is in `DECISIONS.md`. What a learner sees of it: "Noch nicht ganz"; words in the air pass
   clear of those that stay; at the second try in writing nothing leaps (the sentence fell by up to
-  181 pt in one frame); with less motion a wrong answer stands 0.7 s with its verdict; a second tap on "Weiß
-  nicht" doesn't leave the answer out; a sorted word turns in 520 ms everywhere; a missed noun
-  keeps the colour of its article; the reason says "bei dir"; a change only offers words that can
-  still be the answer; after a miss what decides shows itself before the word changes; a closed
+  181 pt in one frame); with less motion a wrong answer stands 0.7 s with its verdict; a second tap
+  on "Weiß nicht" doesn't leave the answer out; a sorted word turns in 520 ms everywhere; a missed
+  noun keeps the colour of its article; the reason says "bei dir"; a change only offers words that
+  can still be the answer; after a miss what decides shows itself before the word changes; a closed
   row at the round's end says which words were sorted.
 - **Found on the way**: said aloud, the finished sentence stays until it is judged; and with the
   largest text on the smallest phone 49 of 923 real sentences to say ran into their rule (older
@@ -94,9 +94,16 @@ reasons are in `DECISIONS.md`.
   the window's edge. Each has a test that fails without its fix: `reads_clear_test`, `no_leap_test`,
   `same_frame_test`, `onto_paper_test`, `sheet_goes_down_test`, `stays_in_window_test`,
   `edge_fade_test`. They go through the kinds, right, wrong and "Weiß nicht", on both phones.
+- **The final check** (29 December, on `7b7abb4`; after it only these documents changed): analyzer
+  clean; full suite 8,334 passed, 3 skipped, 0 failed (264 files); put together on trial with `main`
+  (`306fc75`) no conflict, analyzer clean, 8,641 passed, 3 skipped, 0 failed; 544 pictures of 17
+  kinds, 4 states and 8 looks, nothing overflows and every rule is in sight; the blind test once
+  more on these pictures, 160 of 160; the frame timing test runs through on the simulator.
 
 ## Open
 
+- Only on a phone: a pass with VoiceOver, the frame timings (the command is in `REPORT.md`; the
+  iPhone couldn't be reached), a real thumb. And Android was not looked at.
 - Where the phone's voice is still used, on purpose: the vocabulary cards
   (`lib/widgets/topics/word_cards.dart`), "Say again"
   (`lib/screens/say_again_screen.dart`), the appointments
