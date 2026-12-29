@@ -74,16 +74,12 @@ typedef SortLetters = ({
 
 /// One word to sort, and its way.
 class SortWord {
-  SortWord(
-    this.item,
-    TickerProvider vsync, {
-    required this.depth,
-    required Duration turnTakes,
-  }) : body = TileBody(vsync),
-       rise = AnimationController(vsync: vsync, duration: AppMotion.enter),
-       lift = AnimationController(vsync: vsync, duration: AppMotion.quick),
-       fill = AnimationController(vsync: vsync, duration: ExerciseTiming.joins),
-       turn = AnimationController(vsync: vsync, duration: turnTakes);
+  SortWord(this.item, TickerProvider vsync, {required this.depth})
+    : body = TileBody(vsync),
+      rise = AnimationController(vsync: vsync, duration: AppMotion.enter),
+      lift = AnimationController(vsync: vsync, duration: AppMotion.quick),
+      fill = AnimationController(vsync: vsync, duration: ExerciseTiming.joins),
+      turn = AnimationController(vsync: vsync, duration: ExerciseTiming.turns);
 
   final SortItem item;
 
@@ -109,6 +105,10 @@ class SortWord {
   /// set off; whether it has got there, and has begun to turn.
   int? row;
   double lean = 0;
+
+  /// How far beside its place it had gone by itself as a hand took it (it shows once
+  /// what can be done with it): that is no part of the learner's way.
+  double shown = 0;
   bool right = false, there = false, turning = false;
 
   /// Its states in the column: as it comes, and what it turns into.
@@ -515,7 +515,7 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
     for (final (i, item) in ([
       ...widget.step.items,
     ]..shuffle(math.Random(widget.seed))).indexed)
-      SortWord(item, this, depth: i, turnTakes: turnTakes),
+      SortWord(item, this, depth: i),
   ];
   late final comes = AnimationController(
     vsync: this,
@@ -558,9 +558,8 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
 
   // ---- What each page has of its own ----------------------------------------
 
-  /// How long a word takes to turn into its finished form, and whether it does
-  /// so on its way to its row; else it begins to once it is there.
-  Duration get turnTakes;
+  /// Whether a word turns into its finished form on its way to its row; else it
+  /// begins to once it is there.
   bool get turnsOnItsWay => false;
 
   /// How much of the accent a column takes that draws a word.
@@ -668,6 +667,10 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
       held = word;
       _heldAt = word.body.at;
       _carried = false;
+      word.shown = identical(word, _aside) || identical(word, _returns)
+          ? _heldAt.dx - sheet.homeOf(word).center.dx
+          : 0;
+      _returns = null;
     });
     _lifts(word, 1);
   }
@@ -724,20 +727,22 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
     context.reduceMotion ? word.body.stand(to) : word.body.go(to);
   }
 
-  /// The one that does; it is back again, but for a hand that took it meanwhile.
-  SortWord? _aside;
+  /// The one that does; and the one that is on its way back from there. (Unless a
+  /// hand took it meanwhile, or an answer.)
+  SortWord? _aside, _returns;
   void goesBack() {
     final word = _aside;
     if (word == null) return;
     _aside = null;
     word.body.moves.removeListener(_draws);
+    if (identical(word, held)) return;
+    _lifts(word, 0);
+    _drawn.value = (column: null, strength: 0);
     if (word.row != null) return;
-    if (!identical(word, held)) {
-      _lifts(word, 0);
-      _drawn.value = (column: null, strength: 0);
-      final home = sheet.homeOf(word).shift(Offset(0, -_offset));
-      context.reduceMotion ? word.body.stand(home) : word.body.go(home);
-    }
+    final home = sheet.homeOf(word).shift(Offset(0, -_offset));
+    if (context.reduceMotion) return word.body.stand(home);
+    _returns = word;
+    word.body.go(home, onDock: () => _returns = null);
   }
 
   void _draws() => _drawn.value = drawnTo(_aside!);

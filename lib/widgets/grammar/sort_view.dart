@@ -227,8 +227,6 @@ class _Sheet extends SortSheet {
 
 class _SortOnPaperState extends SortBaseState<_SortOnPaper, _Sheet> {
   @override
-  Duration get turnTakes => const Duration(milliseconds: 900);
-  @override
   double get tint => 0.12;
 
   /// The paper is half in by then, and the first word comes onto it.

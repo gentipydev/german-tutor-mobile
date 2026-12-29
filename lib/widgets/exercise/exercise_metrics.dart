@@ -176,6 +176,11 @@ abstract final class ExerciseTiming {
   /// rule's stage ([StageTiming.change]), only a little faster.
   static const mends = Duration(milliseconds: 1000);
 
+  /// A sorted word turns into its finished form: its article comes, or its ending.
+  /// (In a table it took 900 ms until 2026-12-29, and the last one, picked wrongly,
+  /// could be read after 1.9 s.)
+  static const turns = Duration(milliseconds: 520);
+
   /// The reason comes in this long after what is over it: by then the sheet is on
   /// its way down.
   static const why = Duration(milliseconds: 120);

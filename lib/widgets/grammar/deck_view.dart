@@ -233,8 +233,9 @@ class _Sheet extends SortSheet {
   double get cardShows => home.dy + _card.height / 2 - zones.openEnd;
   double get ruleShows => zones.paper.top + heightOfEnd - zones.openEnd;
 
-  /// How far [word] is beside the deck.
+  /// How far [word] is beside the deck; and how much of that a hand has carried it.
   double asideOf(SortWord word) => word.body.at.dx - home.dx;
+  double carriedOf(SortWord word) => asideOf(word) - word.shown;
 
   @override
   Rect homeOf(SortWord word) {
@@ -316,8 +317,6 @@ class _SortDeckState extends SortBaseState<SortDeck, _Sheet> {
   /// clear for which.
   static const _up = 2.0, _down = 0.1;
 
-  @override
-  Duration get turnTakes => const Duration(milliseconds: 520);
   @override
   bool get turnsOnItsWay => true;
   @override
@@ -408,7 +407,7 @@ class _SortDeckState extends SortBaseState<SortDeck, _Sheet> {
   ({int? column, double strength}) drawnTo(SortWord word) {
     final over = sheet.columns.indexWhere((c) => c.contains(word.body.at));
     if (over >= 0) return (column: over, strength: 1);
-    final aside = sheet.asideOf(word);
+    final aside = sheet.carriedOf(word);
     return (
       column: aside < 0 ? 0 : 1,
       strength: math.min(1, aside.abs() / _counts),
@@ -418,7 +417,7 @@ class _SortDeckState extends SortBaseState<SortDeck, _Sheet> {
   @override
   int? goesTo(SortWord word, Offset speed) {
     final Offset(:dx, :dy) = speed;
-    final aside = sheet.asideOf(word);
+    final aside = sheet.carriedOf(word);
     if (speed.distance < InHand.flick || dx.abs() < _down * dy) return opens;
     // (Nor is it for one if it is thrown back to where it was.)
     if (dx.abs() * _up < -dy || dx * aside < 0 && aside.abs() > InHand.slop) {

@@ -10,6 +10,7 @@ import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/review/review_scheduler.dart';
 import 'package:german_tutor_mobile/tutors/tutor_choice.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_metrics.dart';
+import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart';
 import 'package:german_tutor_mobile/widgets/exercise/shows_once.dart';
 import 'package:german_tutor_mobile/widgets/grammar/sort_base.dart';
 import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
@@ -45,6 +46,22 @@ bool _isCard(CustomPainter? painter) =>
 Offset _cardAt(WidgetTester tester) =>
     tester.getTopLeft(find.byWidget(_paint(tester, _isCard))) +
     _card(tester).body.at;
+
+/// How strongly a column draws the card now; from 1 on it would go there.
+double _opens(WidgetTester tester, int column) {
+  final drawn = tester
+      .widget<ValueListenableBuilder<({int? column, double strength})>>(
+        find.descendant(
+          of: find.byKey(ValueKey('column-$column')),
+          matching: find.byType(
+            ValueListenableBuilder<({int? column, double strength})>,
+          ),
+        ),
+      )
+      .valueListenable
+      .value;
+  return drawn.column == column ? drawn.strength : 0;
+}
 
 Offset _middle(WidgetTester tester, String key) =>
     tester.getCenter(find.byKey(ValueKey(key)));
@@ -314,6 +331,87 @@ void main() {
       });
     });
   }
+
+  group(
+    'the card leans by itself, and that is no part of the learner\'s way',
+    () {
+      final hint = hints.firstWhere((hint) => hint.kind == 'deck');
+
+      /// The card on top, as it leans furthest to the right; and where it lay.
+      Future<({List<Recall> answers, SortWord card, Offset home, Offset at})>
+      leaning(WidgetTester tester) async {
+        isNew();
+        final answers = await open(tester, hint);
+        await frames(tester, _before);
+        final home = _cardAt(tester);
+        await frames(tester, 2 * ExerciseTiming.showsFor.inMilliseconds);
+        final at = _cardAt(tester);
+        expect(at.dx - home.dx, greaterThan(50));
+        return (answers: answers, card: _card(tester), home: home, at: at);
+      }
+
+      int? drawn(WidgetTester tester) => [
+        for (var i = 0; i < 2; i++)
+          if (_opens(tester, i) >= 1) i,
+      ].firstOrNull;
+
+      testWidgets('a little further, and let go, it goes home', (tester) async {
+        final (:answers, :card, :home, :at) = await leaning(tester);
+        final finger = await carry(tester, at, const Offset(40, 0));
+        // (It stays under the finger.)
+        expect(_cardAt(tester), _isAt(at + const Offset(40, 0)));
+        expect(drawn(tester), isNull);
+        await letGo(tester, finger);
+        await frames(tester, 1600);
+        expect(card.row, isNull);
+        expect(_cardAt(tester), _isAt(home));
+        expect(answers, isEmpty);
+      });
+
+      testWidgets('carried to a side as far as ever, it goes there', (
+        tester,
+      ) async {
+        for (final (by, column) in [(-95.0, 0), (95.0, 1)]) {
+          final (answers: _, :card, home: _, :at) = await leaning(tester);
+          final finger = await carry(tester, at, Offset(by, 0));
+          expect(drawn(tester), column);
+          await letGo(tester, finger);
+          await frames(tester, 1600);
+          expect(card.row, isNotNull);
+          expect(card.right, card.item.column == column);
+        }
+      });
+
+      testWidgets('thrown back over the deck, it goes to that side', (
+        tester,
+      ) async {
+        final (answers: _, :card, home: _, :at) = await leaning(tester);
+        await tester.flingFrom(at, const Offset(-50, 0), 800);
+        await frames(tester, 1600);
+        expect(card.row, isNotNull);
+        expect(card.right, card.item.column == 0);
+      });
+    },
+  );
+
+  testWidgets('answered without a touch while it shows, nothing stays lit', (
+    tester,
+  ) async {
+    isNew();
+    await open(tester, hints.firstWhere((hint) => hint.kind == 'deck'));
+    await frames(tester, _before + 600);
+    final card = _card(tester);
+    expect(_opens(tester, 0), greaterThan(0.5));
+    // (A switch, or a key.)
+    tester.widget<PageFoot>(find.byType(PageFoot)).onUnsure!();
+    await frames(tester, 1600);
+    expect(card.there, isTrue);
+    expect(card.lift.value, 0);
+    for (var i = 0; i < 2; i++) {
+      expect(_opens(tester, i), 0, reason: '$i');
+    }
+    await frames(tester, 3000);
+  });
 
   group('a phone remembers', () {
     test('what has shown itself, and nothing else', () async {
