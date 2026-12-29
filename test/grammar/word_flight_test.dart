@@ -422,6 +422,43 @@ void main() {
       },
     );
 
+    test('a word in the air passes clear of those that stay, however large '
+        'they are', () async {
+      var most = 0.0, passed = 0;
+      for (final size in [...ExerciseMetrics.sentence, 29.0, 32.0]) {
+        for (final (right, wrong) in [
+          ('Heute trinke ich Tee.', 'Ich trinke heute Tee.'),
+          ('Heute gehe ich ins Kino.', 'Heute ich gehe ins Kino.'),
+        ]) {
+          final set = SetSentence.all(
+            [right, wrong],
+            style: (size) => ExerciseMetrics.givenStyle(_text, size),
+            scaler: TextScaler.noScaling,
+            width: 400,
+            sizes: [size],
+            mends: true,
+            head: SentencePaper.top,
+          );
+          final change = set.last.into(set.first);
+          final ink = TextInk(set.first.measure.style);
+          for (var i = 0; i <= 100; i++) {
+            final pose = change.poseAt(i / 100);
+            for (final f in pose.flying.where((f) => f.solid > 0.95)) {
+              for (final l in pose.letters.where((l) => l.opacity > 0.5)) {
+                final box = (ink[l.text] ?? await ink.look(l.text)).shift(l.at);
+                final both = box.intersect(f.tile);
+                if (both.width <= 1) continue;
+                passed++;
+                most = math.max(most, both.height / box.height);
+              }
+            }
+          }
+        }
+      }
+      expect(passed, greaterThan(100));
+      expect(most, lessThan(0.05));
+    });
+
     test('a word is lifted 26 points, more with larger text', () {
       double highest(StageChange change) => [
         for (var i = 0; i <= 100; i++)
@@ -435,6 +472,38 @@ void main() {
         highest(StageChange(frames[1], frames[0], large)),
         closeTo(26 * 1.6, 0.1),
       );
+    });
+
+    // (Where the text is large and the phone small, the window begins there: until
+    // 2026-12-29 the word was cut by it.)
+    test('but over the first line only as far as there is room', () {
+      /// How far over the first line the word that is carried is at the most, on a
+      /// paper so [wide].
+      double highest(double wide, double room) {
+        final [right, wrong] = SetSentence.all(
+          const ['Heute gehe ich ins Kino.', 'Heute ich gehe ins Kino.'],
+          style: (size) => ExerciseMetrics.givenStyle(_text, size),
+          scaler: TextScaler.noScaling,
+          width: wide,
+          sizes: const [22],
+          mends: true,
+          head: SentencePaper.top,
+        );
+        final change = wrong.into(right, room: room);
+        expect(change.plan!.flights, hasLength(1));
+        final line = change.to.words.first.rect.top;
+        return [
+          for (var i = 0; i <= 100; i++)
+            for (final f in change.poseAt(i / 100).flying) line - f.tile.top,
+        ].reduce(math.max);
+      }
+
+      expect(highest(400, double.infinity), closeTo(26, 0.1));
+      expect(highest(400, 40), closeTo(26, 0.1));
+      expect(highest(400, 12), closeTo(12, 0.1));
+      // (From one line to the other, it is on the first only at one end.)
+      expect(highest(130, double.infinity), greaterThan(20));
+      expect(highest(130, 12), inInclusiveRange(8, 12));
     });
   });
 

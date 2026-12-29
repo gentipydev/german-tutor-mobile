@@ -14,7 +14,8 @@ import '../exercise/exercise_metrics.dart';
 import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
 import '../exercise/in_hand.dart';
-import '../exercise/said_sentence.dart';
+import '../exercise/set_sentence.dart';
+import '../exercise/verdict.dart';
 import '../light.dart';
 import '../placement/answer_card.dart';
 import '../spoken_language.dart';
@@ -27,7 +28,6 @@ import 'place/place_scene.dart';
 import 'stage/stage_change.dart';
 import 'stage/stage_layout.dart';
 import 'stage/stage_painter.dart';
-import 'stage/word_flight.dart';
 
 /// The sentences of a [PlaceStep] on the stage: every word has the same id in
 /// each of them, so that from one to another only the article changes.
@@ -72,27 +72,15 @@ class PlaceLines {
     required TextTheme text,
     required TextScaler scaler,
     required double width,
+    List<double> larger = const [],
   }) {
-    late StageMeasure measure;
-    late StageLayout layout;
-    for (final size in [...ExerciseMetrics.sentence, 18.0, 16.0, 14.0, 12.0]) {
-      measure = StageMeasure(
-        style: ExerciseMetrics.givenStyle(text, size),
-        scaler: scaler,
-      );
-      layout = FlightPlan.layOut(
-        frames,
-        measure: measure,
-        maxWidth: width,
-        head: SentencePaper.top,
-      );
-      if (layout.size.width > width + 0.5) continue;
-      if (size <= ExerciseMetrics.sentence.last) break;
-      final lines = layout.frames
-          .map((f) => f.words.last.line + 1)
-          .reduce(math.max);
-      if (lines <= ExerciseMetrics.lines) break;
-    }
+    final (:measure, :layout) = setFrames(
+      frames,
+      text: text,
+      scaler: scaler,
+      width: width,
+      larger: larger,
+    );
     return PlaceLines._(measure, layout);
   }
 }
@@ -232,9 +220,8 @@ class PlaceCard extends StatelessWidget {
                 color: look.fill,
                 borderRadius: BorderRadius.circular(radius),
               ),
-              foregroundDecoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(radius),
-                border: Border.all(color: look.edge, width: Hairline.state),
+              foregroundDecoration: ShapeDecoration(
+                shape: LookEdge.of(this.look, look.edge, radius: radius),
               ),
               padding: const EdgeInsets.all(_pad),
               child: PlacePictureView(scene: scene, thing: thing, pose: pose),
@@ -302,10 +289,6 @@ class _PlacePicturesState extends State<_PlacePictures>
 
   PlaceSentence get _asked => widget.step.asked;
   RuleShow? get _show => _asked.show?.under(widget.rule);
-
-  /// What can be heard of it once it is answered; null: nothing.
-  late final String? _says = SaidSentence.of(_asked.de);
-  SpeakerRoom _speaker = SentenceSpeaker.none;
 
   /// What it means shows once it is answered: before, it would say which
   /// picture it is.
@@ -422,15 +405,10 @@ class _PlacePicturesState extends State<_PlacePictures>
       text: text,
       scaler: scaler,
       width: inner,
+      larger: ExerciseMetrics.larger(scaler, tall: room.tall),
     );
     final frame = _lines.layout.frames.single;
     _change = StageChange(null, frame, _lines.measure);
-    _speaker = SentenceSpeaker.roomOn(
-      speaks: _says != null,
-      meaning: _meaning,
-      last: frame.words.last.rect.right,
-      width: inner,
-    );
     final paper =
         (SentencePaper.top +
                 _lines.layout.size.height +
@@ -439,9 +417,7 @@ class _PlacePicturesState extends State<_PlacePictures>
                   text: text,
                   scaler: scaler,
                   width: inner,
-                  beside: _speaker.beside,
                 ) +
-                _speaker.under +
                 SentencePaper.bottom)
             .ceilToDouble();
     _card = (width - ExerciseMetrics.between) / 2;
@@ -485,15 +461,15 @@ class _PlacePicturesState extends State<_PlacePictures>
     scroll: _scroll,
     onStay: stay,
     paper: _paper,
+    verdict: !_judged
+        ? null
+        : _right
+        ? Verdict.right
+        : Verdict.missed,
     reason: PageReason.says(_show, null)
         ? PageReason(shown: _ruled, help: widget.help, show: _show)
         : null,
     over: _over,
-    said: SaidSentence.maybe(
-      _says,
-      stands: _stands,
-      active: widget.cues.active,
-    ),
     foot: PageFoot(
       step: _judged
           ? FootStep.next
@@ -508,7 +484,6 @@ class _PlacePicturesState extends State<_PlacePictures>
   Widget _paper(BuildContext context, PageZones zones) {
     final colors = StageColors.of(context);
     final tag = context.text.labelMedium!.copyWith(height: 1.2);
-    final frame = _lines.layout.frames.single;
     return RiseIn(
       progress: _in,
       index: 0,
@@ -528,20 +503,15 @@ class _PlacePicturesState extends State<_PlacePictures>
                 container: true,
                 attributedLabel: german(_asked.de),
                 excludeSemantics: true,
-                child: Heard(
-                  frame,
-                  says: _says,
-                  show: _show,
-                  child: AnimatedBuilder(
-                    animation: _sign,
-                    builder: (context, _) => CustomPaint(
-                      size: Size.fromHeight(_lines.layout.size.height),
-                      painter: StagePainter(
-                        pose: _change.poseAt(_ruled ? _sign.value : 0),
-                        measure: _lines.measure,
-                        colors: colors,
-                        tag: tag,
-                      ),
+                child: AnimatedBuilder(
+                  animation: _sign,
+                  builder: (context, _) => CustomPaint(
+                    size: Size.fromHeight(_lines.layout.size.height),
+                    painter: StagePainter(
+                      pose: _change.poseAt(_ruled ? _sign.value : 0),
+                      measure: _lines.measure,
+                      colors: colors,
+                      tag: tag,
                     ),
                   ),
                 ),
@@ -553,10 +523,9 @@ class _PlacePicturesState extends State<_PlacePictures>
                   child: AnimatedOpacity(
                     opacity: _stands ? 1 : 0,
                     duration: context.motion(ExerciseTiming.words),
-                    child: Meaning(_meaning, beside: _speaker.beside),
+                    child: Meaning(_meaning),
                   ),
                 ),
-              SizedBox(height: _speaker.under),
             ],
           ),
         ),
@@ -670,7 +639,7 @@ class _PlaceWordState extends State<_PlaceWord> with TickerProviderStateMixin {
     head: (
       height: (room, width) => math.min(
         width / PlacePictureView.wide,
-        math.max(64.0, room.height * 0.26),
+        math.max(64.0, room.free * 0.26),
       ),
       build: (context) => Semantics(
         container: true,

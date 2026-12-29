@@ -69,16 +69,26 @@ abstract final class AppMotion {
 /// A critically damped spring as a curve: half way after a fifth of its time,
 /// nine tenths after half, then easing home. (iOS calls it a smooth spring.)
 class SettleCurve extends Curve {
-  const SettleCurve();
+  const SettleCurve() : _begins = 0;
 
+  /// For what goes [speed] (pt/s) already, and has so much [way] to go now in so much
+  /// [time]: it goes on as fast as it goes, and doesn't begin again. (Only not so fast
+  /// that it would go too far; and what went the other way begins from rest.)
+  SettleCurve.going(double speed, {required double way, required Duration time})
+    : _begins = way == 0
+          ? 0
+          : (speed * time.inMicroseconds / Duration.microsecondsPerSecond / way)
+                .clamp(0.0, _speed);
+
+  /// How steep it is at its beginning.
+  final double _begins;
   static const _speed = 8.0;
-  static final _end = _spring(1);
 
-  static double _spring(double t) =>
-      1 - (1 + _speed * t) * math.exp(-_speed * t);
+  double _spring(double t) =>
+      1 - (1 + (_speed - _begins) * t) * math.exp(-_speed * t);
 
   @override
-  double transformInternal(double t) => _spring(t) / _end;
+  double transformInternal(double t) => _spring(t) / _spring(1);
 }
 
 /// Size of the central tutor orb.

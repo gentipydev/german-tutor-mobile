@@ -1,10 +1,10 @@
 // The real delivery (the content repo's `delivery/grammar/`) and our own
 // practice (the backend's `content/practice/`), as a learner meets them: every
-// exercise opens and is answered on a small phone at large text, and every rule
-// is played for a whole round at every level it has.
+// exercise opens and is answered on a small phone at large text, with its rule in
+// sight in the end, and every rule is played for a whole round at every level it
+// has.
 //
-// The phone has a German voice there, as most have: every paper has room for its
-// speaker, and a round its switch.
+// The phone has a German voice there, as most have, and nothing uses it.
 //
 // It reads the content repo's checkout beside this one (or DELIVERY, a
 // folder), and is skipped where there is none. A test file per level, so they
@@ -25,6 +25,8 @@ import 'package:german_tutor_mobile/pieces/pieces.dart';
 import 'package:german_tutor_mobile/review/review_scheduler.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/exercise/answer_pill.dart';
+import 'package:german_tutor_mobile/widgets/exercise/exercise_metrics.dart';
+import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart';
 import 'package:german_tutor_mobile/widgets/grammar/grammar_card_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/place_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/task_views.dart';
@@ -173,6 +175,7 @@ void deliveryTests(TopicLevel level) {
         expect(tester.takeException(), isNull, reason: item.info.id);
         expect(log.answers, {0: n % 3 != 0}, reason: item.info.id);
         _inside(tester, item.info.id);
+        await ruleComesInSight(tester, reason: item.info.id);
         n++;
       }
     }
@@ -183,7 +186,7 @@ void deliveryTests(TopicLevel level) {
   testWidgets('what is made of them to build, to write and to say fits there, '
       'too', (tester) async {
     useSound(sound: FakeUnitSound(canSay: true));
-    var n = 0;
+    var n = 0, said = 0, waited = 0;
     for (final MapEntry(key: rule, value: items) in practiceAt(level).entries) {
       for (final (i, item) in items.indexed) {
         for (final stage in RuleStage.values.skip(1)) {
@@ -194,7 +197,7 @@ void deliveryTests(TopicLevel level) {
           }
           final wrong = n++ % 3 == 0, why = '${item.info.id} ${stage.name}';
           final answers = <bool>[];
-          final cues = StepRecorder().cues;
+          final steps = StepRecorder(), cues = steps.cues;
           await show(
             tester,
             page(switch (ask) {
@@ -233,16 +236,41 @@ void deliveryTests(TopicLevel level) {
           await tester.pump();
           expect(tester.takeException(), isNull, reason: why);
           _inside(tester, why);
+          // Said aloud, the finished sentence is there to compare with.
+          double? stood;
+          double paper() => tester.getRect(find.byType(PagePaper)).top;
           await (ask.step != null
               ? answerAtOnce(tester, ask.step!, wrong: wrong)
-              : answerTask(tester, ask.task!, wrong: wrong));
+              : answerTask(
+                  tester,
+                  ask.task!,
+                  wrong: wrong,
+                  compares: () async {
+                    await tester.pump(ExerciseTiming.seesSign * 2);
+                    expectSentenceInSight(tester, reason: why);
+                    stood = paper();
+                    said++;
+                  },
+                ));
           expect(tester.takeException(), isNull, reason: why);
           expect(answers, [!wrong], reason: why);
           _inside(tester, why);
+          if (ask.step == null && !PageReason.says(ask.task!.show, null)) {
+            continue;
+          }
+          await ruleComesInSight(tester, reason: why);
+          // (Where the page has to leave that for the rule, it doesn't turn yet.)
+          if (stood case final stood?) {
+            final waits = paper() < stood - 0.5;
+            expect(steps.nexts, hasLength(waits ? 0 : 1), reason: why);
+            if (waits) waited++;
+          }
         }
       }
     }
     expect(n, greaterThan(150));
+    expect(said, greaterThan(20));
+    expect(waited, greaterThan(10));
     await tester.pumpWidget(const SizedBox());
     await frames(tester, 200);
   }, skip: skipped != false);
@@ -311,7 +339,7 @@ void deliveryTests(TopicLevel level) {
     testWidgets(
       'a whole round of every rule, ${stage.name}',
       (tester) async {
-        useSound(sound: FakeUnitSound(canSay: true));
+        final sound = useSound(sound: FakeUnitSound(canSay: true));
         final ways = <AskWay>{};
         for (final MapEntry(key: rule, value: items) in practiceAt(
           level,
@@ -345,6 +373,7 @@ void deliveryTests(TopicLevel level) {
           expect(who.marksOf(rule).right, hasLength(5), reason: why);
           expect(who.marksOf(rule).missed, hasLength(1), reason: why);
           expect(tester.takeException(), isNull, reason: why);
+          expect(sound.played.whereType<String>(), isEmpty, reason: why);
           ways.addAll(asked.whereType<RuleAsk>().map((a) => a.way));
           await tester.pumpWidget(const SizedBox());
           await frames(tester, 300);
@@ -412,8 +441,8 @@ Future<void> answerAtOnce(
         await tap(find.byKey(ValueKey('ending-$pick')));
         await tester.pump(const Duration(milliseconds: 300));
       }
-    case ChangeStep(:final from, :final tap):
-      final id = wrong ? from.words.firstWhere((w) => w.id != tap).id : tap;
+    case ChangeStep(:final offered, :final tap):
+      final id = wrong ? offered.firstWhere((w) => w.id != tap).id : tap;
       final word = find.byKey(ValueKey('change-$id'));
       await tester.ensureVisible(word);
       await tester.tap(word);

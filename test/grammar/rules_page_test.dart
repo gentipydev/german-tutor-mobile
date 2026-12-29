@@ -46,7 +46,7 @@ Future<void> open(
   bool calm = false,
   List<String>? log,
 }) async {
-  useSound(sound: FakeUnitSound(canSay: true, tells: true));
+  useSound(sound: FakeUnitSound(canSay: true));
   await show(
     tester,
     GrammarScreen(
@@ -673,7 +673,7 @@ void main() {
     testWidgets('every live rule\'s stage has its example, word for word', (
       tester,
     ) async {
-      useSound(sound: FakeUnitSound(canSay: true, tells: true));
+      useSound(sound: FakeUnitSound(canSay: true));
       for (final card in cards.cards) {
         final example = RuleExample.of(card.key, card.scene)!;
         final showcase = ShowcaseController();

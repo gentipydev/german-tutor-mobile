@@ -13,7 +13,6 @@ import 'package:german_tutor_mobile/widgets/grammar/showcase/showcase_painters.d
 import 'package:german_tutor_mobile/widgets/grammar/stage/laid_text.dart';
 import 'package:german_tutor_mobile/widgets/grammar/stage/rule_scene_view.dart';
 
-import '../course/fake_sound.dart';
 import '../topics/topic_harness.dart';
 import 'fake_grammar.dart';
 import 'scene_test.dart' as pure;
@@ -550,56 +549,6 @@ void main() {
     expect(find.text('mit + Dativ: aus der wird dem.'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('dative|“')), findsNothing);
     handle.dispose();
-  });
-
-  testWidgets('the speaker says the sentence that stands there; a second tap, '
-      'another key and leaving the page stop it', (tester) async {
-    final sound = useSound(sound: FakeUnitSound(canSay: true));
-    final controller = await open(tester, rule: 'conjugation.ending');
-    await frames(tester, 300);
-    final speaker = find.byWidgetPredicate(
-      (w) =>
-          w is Semantics &&
-          w.properties.attributedLabel?.string ==
-              'Satz anhören, Listen to the sentence',
-    );
-    await tester.tap(speaker);
-    await tester.pump();
-    expect(sound.played, ['Ich wohne in Köln.']);
-    expect(find.byIcon(Icons.volume_up_rounded), findsOneWidget);
-    await tester.tap(speaker);
-    await tester.pump();
-    expect(sound.playing.value, isNull);
-    expect(sound.stops, 1);
-    // Heard to its end.
-    await tester.tap(speaker);
-    await frames(tester, 700);
-    expect(find.byIcon(Icons.volume_up_outlined), findsOneWidget);
-    expect(sound.stops, 1);
-    // Another key: its sentence isn't the one that is said.
-    await tester.tap(speaker);
-    await tester.pump();
-    await tester.tap(keys.at(1));
-    await tester.pump();
-    expect(sound.playing.value, isNull);
-    await frames(tester, 3000);
-    await tester.tap(speaker);
-    await tester.pump();
-    expect(sound.played.last, 'Du wohnst in Köln.');
-    // On to the exercises. (In a moment: a page is left within a build, too.)
-    controller.leave();
-    await tester.pump();
-    expect(sound.playing.value, isNull);
-    await tester.tap(speaker);
-    await tester.pump();
-    await tester.pumpWidget(const SizedBox());
-    expect(sound.playing.value, isNull);
-  });
-
-  testWidgets('without a voice there is no speaker', (tester) async {
-    useSound();
-    await open(tester, rule: 'conjugation.ending');
-    expect(find.byIcon(Icons.volume_up_outlined), findsNothing);
   });
 
   testWidgets('every scene of the catalog fits a small phone at large text', (

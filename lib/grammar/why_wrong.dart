@@ -125,11 +125,11 @@ abstract final class WhyWrong {
       return identical(longer, a)
           ? (
               de: article
-                  ? 'Hier fehlt der Artikel „$word“.'
-                  : 'Hier fehlt „$word“.',
+                  ? 'Bei dir fehlt der Artikel „$word“.'
+                  : 'Bei dir fehlt „$word“.',
               en: article
-                  ? 'The article “$word” is missing here.'
-                  : '“$word” is missing here.',
+                  ? 'You left out the article “$word”.'
+                  : 'You left out “$word”.',
             )
           : (
               de: article
@@ -653,7 +653,7 @@ abstract final class WhyWrong {
     }
     // ("ver-gessen" has none, whatever its letters say.)
     if (_withGe.hasMatch(answer) && !chosen.contains('ge')) {
-      return (de: 'Hier fehlt das ge-.', en: 'The ge- is missing here.');
+      return (de: 'Bei dir fehlt das ge-.', en: 'You left out the ge-.');
     }
     final ending = answer.endsWith('en') ? 'en' : 't';
     return chosen.endsWith(ending)
@@ -737,12 +737,12 @@ abstract final class WhyWrong {
         en: '“um” goes with the time: um drei Uhr.',
       ),
       'zu' when answer == 'zum' => (
-        de: 'Hier fehlt der Artikel: zu + dem = zum.',
-        en: 'The article is missing here: zu + dem = zum.',
+        de: 'Bei dir fehlt der Artikel: zu + dem = zum.',
+        en: 'You left out the article: zu + dem = zum.',
       ),
       'zu' when answer == 'zur' => (
-        de: 'Hier fehlt der Artikel: zu + der = zur.',
-        en: 'The article is missing here: zu + der = zur.',
+        de: 'Bei dir fehlt der Artikel: zu + der = zur.',
+        en: 'You left out the article: zu + der = zur.',
       ),
       'zu' when _toPlaces.contains(answer) => (
         de: '„zu“ steht bei Personen: zu Anna.',
@@ -943,8 +943,9 @@ abstract final class WhyWrong {
       words.indexWhere((w) => _same(w, word));
 
   /// What is wrong with the order of [chosen], the words of [right]; null: not
-  /// said. Whatever it says is so in any sentence: the same words often have
-  /// more than one right order ("Ich fahre im Sommer nach Paris."), and [typed]
+  /// said. (By the time it is read the sentence beside it is right: so it says how it
+  /// was "bei dir".) Whatever it says is so in any sentence: the same words often
+  /// have more than one right order ("Ich fahre im Sommer nach Paris."), and [typed]
   /// may be one of them.
   static RuleReason? _order(
     List<String> chosen,
@@ -958,8 +959,10 @@ abstract final class WhyWrong {
         show.words.where((w) => w.tag == tag).firstOrNull?.bare;
     bool last(List<String> words, String word) =>
         words.isNotEmpty && _same(words.last, word);
-    RuleReason atEnd(String verb) =>
-        (de: '„$verb“ steht hier am Ende.', en: '“$verb” is at the end here.');
+    RuleReason atEnd(String verb) => (
+      de: '„$verb“ steht bei dir am Ende.',
+      en: 'You have “$verb” at the end.',
+    );
     // (A verb that is there twice, "er ist …, weil er … ist": which of them is
     // meant can only be told of the answers there are to choose from.)
     if (typed &&
@@ -984,8 +987,8 @@ abstract final class WhyWrong {
         final from = _find(chosen, joins);
         if (at == from + 1) {
           return (
-            de: '„$verb“ steht hier direkt nach „${chosen[from]}“.',
-            en: '“$verb” comes right after “${chosen[from]}” here.',
+            de: '„$verb“ steht bei dir direkt nach „${chosen[from]}“.',
+            en: 'You have “$verb” right after “${chosen[from]}”.',
           );
         }
         return at == chosen.length - 1 && !last(right, verb)
@@ -999,8 +1002,8 @@ abstract final class WhyWrong {
           return rule == 'connector.adverb'
               ? null
               : (
-                  de: '„$verb“ steht hier vor „${chosen[asks]}“.',
-                  en: '“$verb” comes before “${chosen[asks]}” here.',
+                  de: '„$verb“ steht bei dir vor „${chosen[asks]}“.',
+                  en: 'You have “$verb” before “${chosen[asks]}”.',
                 );
         }
         if (at == chosen.length - 1 && !last(right, verb)) return atEnd(verb);
@@ -1012,11 +1015,9 @@ abstract final class WhyWrong {
             ? null
             : (
                 de:
-                    'Zwischen „${chosen[asks]}“ und „$verb“ steht hier '
+                    'Zwischen „${chosen[asks]}“ und „$verb“ steht bei dir '
                     '„$between“.',
-                en:
-                    '“$between” stands between “${chosen[asks]}” and “$verb” '
-                    'here.',
+                en: 'You have “$between” between “${chosen[asks]}” and “$verb”.',
               );
       }
       if (at == chosen.length - 1 && !last(right, verb)) return atEnd(verb);
@@ -1034,10 +1035,10 @@ abstract final class WhyWrong {
           ? null // ("Diese Antwort gefällt mir.")
           : (
               de:
-                  'Vor „$verb“ stehen hier zwei Teile: „${one.join(' ')}“ und '
+                  'Vor „$verb“ stehen bei dir zwei Teile: „${one.join(' ')}“ und '
                   '„${two.join(' ')}“.',
               en:
-                  'Two parts come before “$verb” here: “${one.join(' ')}” and '
+                  'You have two parts before “$verb”: “${one.join(' ')}” and '
                   '“${two.join(' ')}”.',
             );
     }
@@ -1048,8 +1049,8 @@ abstract final class WhyWrong {
       return at == chosen.length - 1
           ? atEnd(verb)
           : (
-              de: '„$verb“ steht hier nicht am Anfang.',
-              en: '“$verb” isn’t at the beginning here.',
+              de: '„$verb“ steht bei dir nicht am Anfang.',
+              en: 'You don’t have “$verb” at the beginning.',
             );
     }
     // Two words and no places: "nicht" and what it stands before, a verb and the
@@ -1060,14 +1061,14 @@ abstract final class WhyWrong {
       if (a.bare == 'nicht' && to > from + 1) {
         final between = chosen.sublist(from + 1, to).join(' ');
         return (
-          de: 'Zwischen „nicht“ und „${chosen[to]}“ steht hier „$between“.',
-          en: '“$between” stands between “nicht” and “${chosen[to]}” here.',
+          de: 'Zwischen „nicht“ und „${chosen[to]}“ steht bei dir „$between“.',
+          en: 'You have “$between” between “nicht” and “${chosen[to]}”.',
         );
       }
       return to < from
           ? (
-              de: '„${chosen[to]}“ steht hier vor „${chosen[from]}“.',
-              en: '“${chosen[to]}” comes before “${chosen[from]}” here.',
+              de: '„${chosen[to]}“ steht bei dir vor „${chosen[from]}“.',
+              en: 'You have “${chosen[to]}” before “${chosen[from]}”.',
             )
           : last(right, b.bare)
           ? _stillAfter(chosen, to)
@@ -1076,19 +1077,19 @@ abstract final class WhyWrong {
     return null;
   }
 
-  /// "Nach „sehen“ steht hier noch „Sie“." [then]: so many words come after its
+  /// "Nach „sehen“ steht bei dir noch „Sie“." [then]: so many words come after its
   /// clause.
   static RuleReason? _stillAfter(List<String> chosen, int at, {int then = 0}) {
     if (at < 0 || at >= chosen.length - 1 - then) return null;
     final after = chosen.sublist(at + 1, chosen.length - then);
     return after.length > 4
         ? (
-            de: '„${chosen[at]}“ steht hier nicht am Ende.',
-            en: '“${chosen[at]}” isn’t at the end here.',
+            de: '„${chosen[at]}“ steht bei dir nicht am Ende.',
+            en: 'You don’t have “${chosen[at]}” at the end.',
           )
         : (
-            de: 'Nach „${chosen[at]}“ steht hier noch „${after.join(' ')}“.',
-            en: '“${after.join(' ')}” still comes after “${chosen[at]}” here.',
+            de: 'Nach „${chosen[at]}“ steht bei dir noch „${after.join(' ')}“.',
+            en: 'You still have “${after.join(' ')}” after “${chosen[at]}”.',
           );
   }
 

@@ -1441,7 +1441,8 @@ class EndingsStep extends TopicStep {
 
 /// Satz umbauen (a grammar card's own, 2026-12-21): a sentence to change
 /// into another ([from], [to]). The learner taps the word that moves
-/// ([tap], its id in both), and the sentence rearranges itself.
+/// ([tap], its id in both) among those [offered], and the sentence rearranges
+/// itself.
 class ChangeStep extends TopicStep {
   const ChangeStep({
     required this.prompt,
@@ -1477,6 +1478,31 @@ class ChangeStep extends TopicStep {
   /// what the rule does in it.
   final SceneFrame from, to;
   final String tap;
+
+  /// The words to pick from: those of the sentence as it stands, but for what the task
+  /// itself says of them already (2026-12-29). What comes after „Heute“ isn't "heute",
+  /// and without „kann“ it isn't "kann" that goes to the end.
+  List<SceneWord> get offered {
+    String said(Iterable<SceneWord> words) =>
+        [for (final word in words) bareWord(word.text)].join(' ').toLowerCase();
+    final named = [
+      for (final name in _named.allMatches(prompt)) name[1]!.toLowerCase(),
+    ];
+    bool open(SceneWord word) {
+      if (word.id == tap) return true;
+      final at = to.indexOf(word.id);
+      if (at < 0) return !named.contains(said([word]));
+      return !named.any((name) {
+        final first = to.words.take(sentenceWords(name).length);
+        return at < first.length && said(first) == name;
+      });
+    }
+
+    final left = from.words.where(open).toList();
+    return left.length < 2 ? from.words : left;
+  }
+
+  static final _named = RegExp('„([^“]+)“');
 
   @override
   int get questions => 1;

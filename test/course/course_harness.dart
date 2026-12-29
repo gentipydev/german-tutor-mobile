@@ -463,11 +463,13 @@ String wrongFor(RuleTask task) => task.wrong.isNotEmpty
 
 /// Writes [task]'s answer (or a wrong one), or says it and says how it went,
 /// whichever page shows it. (Something that isn't known to be wrong is asked for
-/// again: then it is nonsense.)
+/// again: then it is nonsense.) [compares]: what was said aloud is shown, and not
+/// judged yet.
 Future<void> answerTask(
   WidgetTester tester,
   RuleTask task, {
   bool wrong = false,
+  Future<void> Function()? compares,
 }) async {
   if (find.byType(WriteTaskView).evaluate().isNotEmpty) {
     await tester.enterText(
@@ -487,6 +489,7 @@ Future<void> answerTask(
   } else {
     await _reach(tester, find.text(SayTaskView.show));
     await frames(tester, 1000);
+    await compares?.call();
     await _reach(tester, find.text(wrong ? 'Noch nicht' : 'Richtig'));
   }
   await frames(tester, 700);
@@ -504,8 +507,10 @@ String sortedNow(WidgetTester tester) {
   )) {
     final said = s.properties.attributedLabel?.string;
     if (s.properties.liveRegion != true || said == null) continue;
+    // (First how the one before it went.)
+    final asks = said.replaceFirst(RegExp(r'^(Richtig|Noch nicht: .+)\. '), '');
     for (final item in step.items) {
-      if (said == item.de || said == '${item.de}, ${item.en}') return item.de;
+      if (asks == item.de || asks == '${item.de}, ${item.en}') return item.de;
     }
   }
   fail('no word to sort');
@@ -608,8 +613,8 @@ Future<void> answer(
         await _tap(tester, find.byKey(ValueKey('ending-$pick')));
         await frames(tester, wrong && n == 0 ? 1900 : 900);
       }
-    case ChangeStep(:final tap, :final from):
-      final id = wrong ? from.words.firstWhere((w) => w.id != tap).id : tap;
+    case ChangeStep(:final tap, :final offered):
+      final id = wrong ? offered.firstWhere((w) => w.id != tap).id : tap;
       await _tap(tester, find.byKey(ValueKey('change-$id')));
       await frames(tester, 900);
     // (Wohin oder wo?, 2026-12-23: a picture to pick, or a word.)

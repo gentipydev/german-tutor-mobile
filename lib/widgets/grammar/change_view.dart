@@ -12,7 +12,8 @@ import '../exercise/exercise_metrics.dart';
 import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
 import '../exercise/in_hand.dart';
-import '../exercise/said_sentence.dart';
+import '../exercise/set_sentence.dart';
+import '../exercise/verdict.dart';
 import '../placement/answer_card.dart';
 import '../spoken_language.dart';
 import '../topics/step_cues.dart';
@@ -20,7 +21,6 @@ import '../topics/topic_parts.dart';
 import 'stage/stage_change.dart';
 import 'stage/stage_layout.dart';
 import 'stage/stage_painter.dart';
-import 'stage/word_flight.dart';
 
 /// Satz umbauen (2026-12-21): a sentence on its paper, what to make of it
 /// above, and its words where the thumb is. The learner taps the word that
@@ -56,10 +56,14 @@ class ChangeStepView extends StatefulWidget {
   static TextStyle styleOf(TextTheme text, [double size = 24]) =>
       ExerciseMetrics.givenStyle(text, size);
 
-  /// How long a pick is seen before the sentence moves, which takes [change]:
-  /// from the tap to the sign it is at most 1.6 s.
-  static Duration holdFor(Duration change) =>
-      Duration(milliseconds: (1600 - change.inMilliseconds).clamp(60, 300));
+  /// How long a pick is seen before the sentence moves, which takes [change]: until it
+  /// has its colour, but no longer than [ExerciseTiming.most] leaves for it.
+  static Duration holdFor(Duration change) {
+    final left = ExerciseTiming.most - change;
+    return left < AppMotion.standard
+        ? Duration(milliseconds: math.max(60, left.inMilliseconds))
+        : AppMotion.standard;
+  }
 
   /// Both its sentences on a paper with lines [width] long: as large as they
   /// can be at two lines.
@@ -69,28 +73,18 @@ class ChangeStepView extends StatefulWidget {
     required TextScaler scaler,
     required double width,
     String? rule,
+    List<double> larger = const [],
   }) {
     final ChangeStep(:from, :to, :tap) = step;
-    late StageMeasure measure;
-    late StageLayout layout;
-    for (final size in [...ExerciseMetrics.sentence, 18.0, 16.0, 14.0, 12.0]) {
-      measure = StageMeasure(style: styleOf(text, size), scaler: scaler);
-      layout = FlightPlan.layOut(
-        [from.under(rule), to.under(rule)],
-        measure: measure,
-        maxWidth: width,
-        head: SentencePaper.top,
-        // (The verb that stays second doesn't move: the others do.)
-        pin: from.indexOf(tap) == to.indexOf(tap) ? tap : null,
-      );
-      if (layout.size.width > width + 0.5) continue;
-      if (size <= ExerciseMetrics.sentence.last) break;
-      final lines = layout.frames
-          .map((f) => f.words.last.line + 1)
-          .reduce(math.max);
-      if (lines <= ExerciseMetrics.lines) break;
-    }
-    return (measure: measure, layout: layout);
+    return setFrames(
+      [from.under(rule), to.under(rule)],
+      text: text,
+      scaler: scaler,
+      width: width,
+      larger: larger,
+      // (The verb that stays second doesn't move: the others do.)
+      pin: from.indexOf(tap) == to.indexOf(tap) ? tap : null,
+    );
   }
 
   @override
@@ -99,7 +93,7 @@ class ChangeStepView extends StatefulWidget {
 
 class _ChangeStepViewState extends State<ChangeStepView>
     with TickerProviderStateMixin, StepTimers {
-  late final _words = widget.step.from.words;
+  late final _words = widget.step.offered;
   late final _in = AnimationController(
     vsync: this,
     duration: RiseIn.total(_words.length + 1),
@@ -116,10 +110,6 @@ class _ChangeStepViewState extends State<ChangeStepView>
   String? _picked;
   bool get _right => _picked == widget.step.tap;
 
-  /// What can be heard of it once it is answered; null: nothing.
-  late final String? _says = SaidSentence.of(widget.step.to.text);
-  SpeakerRoom _speaker = SentenceSpeaker.none;
-
   // The layout, made for one size and text scale.
   (PageRoom, TextScaler)? _laidFor;
   late StageMeasure _measure;
@@ -127,6 +117,9 @@ class _ChangeStepViewState extends State<ChangeStepView>
   late StageChange _from, _change;
   late PillRows _rows;
   late PageZones _zones;
+
+  /// The sheet comes down over the words, for what is said on it (on a small phone).
+  bool _covers = false;
 
   @override
   bool get stepActive => widget.cues.active;
@@ -177,8 +170,13 @@ class _ChangeStepViewState extends State<ChangeStepView>
     }
     final long = _change.duration;
     if (reduce) {
-      _t.value = 1;
-      setState(() => _moved = _stands = true);
+      void moves() {
+        _t.value = 1;
+        setState(() => _moved = _stands = true);
+      }
+
+      // (A wrong word is seen beside the one that was meant first.)
+      _right || id.isEmpty ? moves() : after(ExerciseTiming.standsWrong, moves);
       return _goesOn(Duration.zero);
     }
     final hold = ChangeStepView.holdFor(long);
@@ -222,18 +220,13 @@ class _ChangeStepViewState extends State<ChangeStepView>
       scaler: scaler,
       width: inner,
       rule: widget.rule,
+      larger: ExerciseMetrics.larger(scaler, tall: room.tall),
     );
     _measure = measure;
     _layout = layout;
     final [first, last] = _layout.frames;
     _from = StageChange(null, first, _measure);
     _change = StageChange(first, last, _measure);
-    _speaker = SentenceSpeaker.roomOn(
-      speaks: _says != null,
-      meaning: _meaning,
-      last: last.words.last.rect.right,
-      width: inner,
-    );
     final paper =
         (SentencePaper.top +
                 _layout.size.height +
@@ -242,9 +235,7 @@ class _ChangeStepViewState extends State<ChangeStepView>
                   text: text,
                   scaler: scaler,
                   width: inner,
-                  beside: _speaker.beside,
                 ) +
-                _speaker.under +
                 SentencePaper.bottom)
             .ceilToDouble();
     _rows = PillRows.of(
@@ -254,22 +245,26 @@ class _ChangeStepViewState extends State<ChangeStepView>
       width: width,
       largest: _measure.style.fontSize!,
       most: math.max(
-        room.height / 2,
-        room.height - paper - ExerciseMetrics.between - ExerciseMetrics.last,
+        room.free / 2,
+        room.free - paper - ExerciseMetrics.between - ExerciseMetrics.last,
       ),
     );
-    return _zones = PageZones.of(
+    final reason = PageReason.heightOf(
+      show: to.show,
+      help: widget.help,
+      text: text,
+      scaler: scaler,
+      width: inner,
+    );
+    _zones = PageZones.of(
       room,
       paper: paper,
       answers: _rows.height,
-      reason: PageReason.heightOf(
-        show: to.show,
-        help: widget.help,
-        text: text,
-        scaler: scaler,
-        width: inner,
-      ),
+      reason: reason,
     );
+    final said = PageZones.said(room.verdict, reason);
+    _covers = _zones.endWith(said) > _zones.answers.top;
+    return _zones;
   }
 
   CardLook _lookOf(String id) {
@@ -291,15 +286,15 @@ class _ChangeStepViewState extends State<ChangeStepView>
       scroll: _scroll,
       onStay: stay,
       paper: _paper,
+      verdict: !_moved
+          ? null
+          : _right
+          ? Verdict.right
+          : Verdict.missed,
       reason: PageReason.says(show, null)
           ? PageReason(shown: _stands, help: widget.help, show: show)
           : null,
       over: _over,
-      said: SaidSentence.maybe(
-        _says,
-        stands: _stands,
-        active: widget.cues.active,
-      ),
       foot: PageFoot(
         step: _picked == null ? FootStep.unsure : FootStep.next,
         onUnsure: () => _pick(''),
@@ -335,20 +330,15 @@ class _ChangeStepViewState extends State<ChangeStepView>
                   (_moved ? widget.step.to : widget.step.from).text,
                 ),
                 excludeSemantics: true,
-                child: Heard(
-                  _layout.frames.last,
-                  says: _says,
-                  show: widget.step.to.show,
-                  child: AnimatedBuilder(
-                    animation: _t,
-                    builder: (context, _) => CustomPaint(
-                      size: Size.fromHeight(_layout.size.height),
-                      painter: StagePainter(
-                        pose: way.poseAt(_moved ? _t.value : 1),
-                        measure: _measure,
-                        colors: colors,
-                        tag: tag,
-                      ),
+                child: AnimatedBuilder(
+                  animation: _t,
+                  builder: (context, _) => CustomPaint(
+                    size: Size.fromHeight(_layout.size.height),
+                    painter: StagePainter(
+                      pose: way.poseAt(_moved ? _t.value : 1),
+                      measure: _measure,
+                      colors: colors,
+                      tag: tag,
                     ),
                   ),
                 ),
@@ -360,7 +350,7 @@ class _ChangeStepViewState extends State<ChangeStepView>
                   child: AnimatedOpacity(
                     opacity: _stands ? 1 : 0,
                     duration: context.motion(ExerciseTiming.words),
-                    child: Meaning(_meaning, beside: _speaker.beside),
+                    child: Meaning(_meaning),
                   ),
                 ),
             ],
@@ -382,12 +372,14 @@ class _ChangeStepViewState extends State<ChangeStepView>
             ignoring: _picked != null,
             child: ExcludeSemantics(
               excluding: _picked != null,
-              // (The word that moved stays until it stands in the sentence.)
+              // (The word that moved stays until it stands in the sentence, if it
+              // can: it doesn't lie on what is said.)
               child: AnimatedOpacity(
-                opacity: (word.id == widget.step.tap ? _stands : _moved)
+                opacity:
+                    (word.id == widget.step.tap && !_covers ? _stands : _moved)
                     ? 0
                     : 1,
-                duration: context.motion(TopicTiming.away),
+                duration: context.motion(ExerciseTiming.leaves),
                 child: AnswerPill(
                   key: ValueKey('change-${word.id}'),
                   text: bareWord(word.text),

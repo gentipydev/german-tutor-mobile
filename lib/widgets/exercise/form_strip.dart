@@ -37,8 +37,8 @@ class FormStrip extends StatefulWidget {
 
   static const gap = Space.sm, radius = FormCellView.radius;
 
-  /// The room it takes under a paper [width] wide, so much more than what
-  /// stands there without it; no [row]: none.
+  /// The room it takes on a paper with [width] for it, with what is between it
+  /// and the reason under it; no [row]: none.
   static double roomOf(
     FormRow? row, {
     required TextTheme text,
@@ -47,8 +47,7 @@ class FormStrip extends StatefulWidget {
   }) => row == null
       ? 0
       : _Sizes.of(row, text: text, scaler: scaler, width: width).height +
-            2 * ExerciseMetrics.forms -
-            ExerciseMetrics.under;
+            ExerciseMetrics.forms;
 
   /// What it says to a screen reader: "Nominativ: der; Dativ: dem".
   static String spoken(FormRow row) => [

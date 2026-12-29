@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../grammar/scene.dart';
 import '../../theme/app_tokens.dart';
+import '../../theme/theme_context.dart';
 
 /// The exercises' own sizes (2026-12-23). The placement check with Nico has
 /// its own (`PlacementMetrics`): what changes here changes nothing there.
@@ -14,6 +15,37 @@ abstract final class ExerciseMetrics {
   /// [lines] lines; the last one, whatever it needs then.
   static const sentence = [26.0, 24.0, 22.0, 20.0];
   static const lines = 2, mostLines = 3;
+
+  /// Where a page has the height ([PageRoom.tall]) the sentence is what fills it
+  /// (2026-12-28): it is set larger than that, as long as it needs no more lines
+  /// for it. (With large text it is that large already.)
+  static List<double> larger(
+    TextScaler scaler, {
+    required bool tall,
+    List<double> sizes = const [32, 29],
+  }) => [
+    if (tall)
+      for (final size in sizes)
+        if (scaler.scale(size) <= _largest) size,
+  ];
+  static const _largest = 42.0;
+
+  /// What is set [at] the largest of the [larger] sizes at which it still needs
+  /// the lines it needs in [usual]; that, if there is none.
+  static T grown<T>(
+    T usual,
+    List<double> larger, {
+    required T Function(double size) at,
+    required int? Function(T set) lines,
+  }) {
+    final most = lines(usual);
+    if (most == null) return usual;
+    for (final size in larger) {
+      final set = at(size);
+      if (lines(set) case final needs? when needs <= most) return set;
+    }
+    return usual;
+  }
 
   /// A word alone on its paper: what der, die or das belongs to.
   static const noun = [36.0, 32.0, 28.0, 24.0, 20.0];
@@ -48,6 +80,9 @@ abstract final class ExerciseMetrics {
   /// The foot's one button.
   static const foot = 48.0;
 
+  /// Tiles that show that they can be carried rise so far.
+  static const shows = 20.0;
+
   /// Between the paper and what stands under it; and over and under a word's
   /// forms, where they stand between the two.
   static const under = Space.md, forms = 12.0;
@@ -74,6 +109,23 @@ abstract final class ExerciseMetrics {
   static TextStyle ruleStyle(TextTheme text) =>
       text.labelLarge!.copyWith(height: 1.4);
 
+  /// How wide [text] is in one line.
+  static double widthOf(
+    String text,
+    TextStyle? style, {
+    required TextScaler scaler,
+  }) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+      maxLines: 1,
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
+  }
+
   /// How tall [text] is, [width] wide at most.
   static double heightOf(
     String text,
@@ -99,9 +151,15 @@ bool hangsUnder(RuleShow? show) => switch (show?.sign) {
   _ => true,
 };
 
-/// When things happen on an exercise's page: from a tap to the finished
-/// sentence with its sign it takes at most 1.6 s.
+/// When things happen on an exercise's page. What means the same on two pages has one
+/// time, and it is here; what only one of them does has a name there (2026-12-29: all
+/// of them are listed in `docs/design/grammar-exercises/plan.md`).
 abstract final class ExerciseTiming {
+  /// Whatever the answer, at most this long after the learner's last tap the finished
+  /// sentence stands there and its rule begins to show itself
+  /// (`time_to_sentence_test.dart`).
+  static const most = Duration(milliseconds: 1600);
+
   /// Something on its way to its place: the app's one spring from rest
   /// (`AppMotion.settle`), nine tenths there after half of it.
   static const way = Duration(milliseconds: 610);
@@ -114,30 +172,64 @@ abstract final class ExerciseTiming {
   static const rule = Duration(milliseconds: 280);
   static const ruleAfterWrong = Duration(milliseconds: 480);
 
-  /// Something wrong stands this long with the reason under it before it
-  /// becomes right; and where there is none to read.
-  static const readsWhy = Duration(milliseconds: 900);
+  /// Something wrong stands this long before it becomes right: long enough to see
+  /// that it is, and among its forms which one it was. (Until 2026-12-28 it was
+  /// 900 ms, to read why; but that stays there, to be read in peace.) And where its
+  /// forms aren't shown, or the page carries it to its place in full sight, from a
+  /// wrong place in the sentence or from another column's door.
+  static const seesWhy = Duration(milliseconds: 520);
   static const seesWrong = Duration(milliseconds: 260);
 
-  /// The reason comes in this long after the forms over it.
+  /// With less motion nobody sees an answer on its way, nor what was wrong with it as
+  /// it changes: on every page it stands so long with its verdict, and then what is
+  /// right is there. (Until 2026-12-29 a wrong choice was gone after 156 ms.)
+  static const standsWrong = Duration(milliseconds: 700);
+
+  /// Something wrong is put right after that; else after [seen].
+  static Duration beforeMending(BuildContext context, Duration seen) =>
+      context.reduceMotion ? standsWrong : seen;
+
+  /// Then its words change places, or their letters turn, step by step as on a
+  /// rule's stage ([StageTiming.change]), only a little faster.
+  static const mends = Duration(milliseconds: 1000);
+
+  /// A sorted word turns into its finished form: its article comes, or its ending.
+  /// (In a table it took 900 ms until 2026-12-29, and the last one, picked wrongly,
+  /// could be read after 1.9 s.)
+  static const turns = Duration(milliseconds: 520);
+
+  /// The reason comes in this long after what is over it: by then the sheet is on
+  /// its way down.
   static const why = Duration(milliseconds: 120);
+
+  /// Where there is no room for the sentence and its rule at once, the page goes on
+  /// to the rule this long after that showed itself: the sentence's sign is drawn by
+  /// then, and seen.
+  static const seesSign = Duration(milliseconds: 1100);
 
   /// Words that come in where nothing else is by then.
   static const words = AppMotion.enter;
 
-  /// A finished sentence is read out this long after it stands, where the
-  /// learner wants that: once its sign is drawn. The page waits until it is
-  /// said, and this much longer.
-  static const reads = Duration(milliseconds: 500);
-  static const heard = Duration(milliseconds: 350);
+  /// What can be done on a page shows itself this long after the page came, once
+  /// the task has been read; and each of its steps stands so long.
+  static const showsAfter = Duration(milliseconds: 1200);
+  static const showsFor = Duration(milliseconds: 700);
+
+  /// Of several tiles that do so, each sets off this long after the one before it.
+  static const showsNext = Duration(milliseconds: 70);
+
+  /// What isn't needed any more goes at once: the answers that weren't picked, all of
+  /// them where there is nothing left to answer, and what is left of a page that is
+  /// done.
+  static const leaves = Duration(milliseconds: 150);
+
+  /// What came flying becomes a part of what it lies on: a row of its column, the
+  /// ending of its word.
+  static const joins = Duration(milliseconds: 240);
 
   /// On in a round, from the tap or the swipe until the next exercise stands: the
-  /// finished paper folds into its dot, and behind it, this long after, the next
-  /// one comes up. What else was on the page goes at once.
+  /// finished paper folds into its dot, and right behind it the next one comes up.
   static const turn = Duration(milliseconds: 600);
-  static const fold = Duration(milliseconds: 460);
-  static const comesAfter = Duration(milliseconds: 140);
-  static const leaves = Duration(milliseconds: 150);
 
   /// The new page takes a touch this long after the tap, in any case: the second
   /// tap of a double tap on the way on is no answer.

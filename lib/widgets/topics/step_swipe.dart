@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../continue_button.dart';
+import '../exercise/exercise_metrics.dart';
 import '../notebook/notebook_parts.dart';
 import '../progress_dot.dart';
 import '../spoken_language.dart';
@@ -329,6 +330,33 @@ class StepOn extends StatefulWidget {
   /// The room to keep for it.
   static const height = ContinueButton.height;
 
+  /// How wide it is, saying [text]: as the button, or as the sign.
+  static double widthOf(BuildContext context, String text) {
+    final swipes = SwipesOn.maybeOf(context);
+    if (swipes == null || MediaQuery.accessibleNavigationOf(context)) {
+      return buttonOf(context, text);
+    }
+    final words = swipes.learned
+        ? 0.0
+        : SwipeSign.gap +
+              ExerciseMetrics.widthOf(
+                SwipeSign.text,
+                context.text.bodySmall,
+                scaler: MediaQuery.textScalerOf(context),
+              );
+    return SwipeSign.line + words + 2 * Space.md;
+  }
+
+  /// How wide a page's button is that says [text]: its arrow is behind that, and
+  /// there is room round both.
+  static double buttonOf(BuildContext context, String text) =>
+      ExerciseMetrics.widthOf(
+        text,
+        context.text.labelLarge,
+        scaler: MediaQuery.textScalerOf(context),
+      ) +
+      76;
+
   @override
   State<StepOn> createState() => _StepOnState();
 }
@@ -409,8 +437,8 @@ class SwipeSign extends StatefulWidget {
 
   static const text = 'Wische nach links.', textEn = 'Swipe left.';
 
-  /// The line the dot draws.
-  static const line = 52.0;
+  /// The line the dot draws, and how far its words are from it.
+  static const line = 52.0, gap = 12.0;
 
   /// One way across, and how often.
   static const once = Duration(milliseconds: 1500);
@@ -503,7 +531,7 @@ class _SwipeSignState extends State<SwipeSign>
                   ),
                 ),
                 if (widget.words) ...[
-                  const SizedBox(width: Space.sm + 4),
+                  const SizedBox(width: SwipeSign.gap),
                   Flexible(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,

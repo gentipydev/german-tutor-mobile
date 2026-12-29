@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show AttributedString;
 
 import '../../grammar/scene.dart';
 import '../../theme/app_tokens.dart';
@@ -17,22 +18,84 @@ import '../topics/step_swipe.dart';
 import 'exercise_flow.dart';
 import 'exercise_metrics.dart';
 import 'in_hand.dart';
-import 'said_sentence.dart';
+import 'verdict.dart';
 
-/// The paper of an exercise, as wide as the page. [sage]: what stands on it is
-/// right; [ring]: the light that leaves it once for the learner's own answer.
+/// What an exercise's page tells the paper on it ([PagePaper]): how far its
+/// sheet goes past what stands on it, and how the exercise went.
+///
+/// The sentence, the verdict and the reason stand on one sheet (2026-12-28). The
+/// view puts the sentence there, the page what comes to stand under it: so the
+/// sheet reaches on under those, and its lower edge goes down as they come
+/// ([said]), while the sentence stays where it is.
+class PageSheet extends InheritedWidget {
+  const PageSheet({
+    super.key,
+    required this.above,
+    required this.least,
+    required this.said,
+    required this.verdict,
+    required super.child,
+  });
+
+  /// So much of the sheet is over the sentence's own paper; and it reaches at
+  /// least so far down from the top of that.
+  final double above, least;
+
+  /// How far it reaches under it for what is said there, by now. (Under 0: not to the
+  /// lower edge of a paper that has just become taller.)
+  final ValueListenable<double> said;
+  final Verdict? verdict;
+
+  static PageSheet? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PageSheet>();
+
+  @override
+  bool updateShouldNotify(PageSheet old) =>
+      old.above != above ||
+      old.least != least ||
+      old.said != said ||
+      old.verdict != verdict;
+}
+
+/// In the middle of the sheet, wherever the paper on it stands: a question, or
+/// how it all went. [least]: how tall it is in any case.
+class OnSheet extends StatelessWidget {
+  const OnSheet({super.key, this.least = 0, required this.child});
+
+  final double least;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final sheet = PageSheet.maybeOf(context), above = sheet?.above ?? 0;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned(
+          left: ExerciseMetrics.inset,
+          right: ExerciseMetrics.inset,
+          top: -above,
+          height: math.max(least, above + (sheet?.least ?? 0)),
+          child: child,
+        ),
+      ],
+    );
+  }
+}
+
+/// The paper of an exercise, as wide as the page, on the page's sheet
+/// ([PageSheet]). [ring]: the light that leaves it once for the learner's own
+/// answer.
 class PagePaper extends StatelessWidget {
   const PagePaper({
     super.key,
     required this.child,
-    this.sage = false,
     this.ring,
     this.height,
     this.resize = Duration.zero,
   });
 
   final Widget child;
-  final bool sage;
   final Animation<double>? ring;
 
   /// Null: as tall as what stands on it. Else what stands on it begins at its
@@ -44,28 +107,26 @@ class PagePaper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = context.colors, right = context.tutorColors.success;
-    final paper = SpeechBubble.fillFor(scheme);
-    return LightRing(
-      progress: ring ?? kAlwaysDismissedAnimation,
-      color: right,
-      radius: radius,
-      child: AnimatedContainer(
-        duration: context.motion(AppMotion.standard),
-        decoration: BoxDecoration(
-          color: sage
-              ? Color.alphaBlend(right.withValues(alpha: 0.10), paper)
-              : paper,
-          borderRadius: BorderRadius.circular(radius),
-          boxShadow: SpeechBubble.shadowsFor(scheme),
+    final scheme = context.colors, tutor = context.tutorColors;
+    final sheet = PageSheet.maybeOf(context);
+    final look = sheetLook(sheet?.verdict, scheme: scheme, tutor: tutor);
+    return TweenAnimationBuilder<SheetLook>(
+      tween: _LookTween(end: look),
+      duration: context.motion(AppMotion.standard),
+      builder: (context, look, child) => CustomPaint(
+        painter: _PageSheetPainter(
+          look: look,
+          shadows: SpeechBubble.shadowsFor(scheme),
+          ring: ring,
+          light: tutor.success,
+          above: sheet?.above ?? 0,
+          least: sheet?.least ?? 0,
+          said: sheet?.said,
         ),
-        foregroundDecoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(radius),
-          border: Border.all(
-            color: right.withValues(alpha: sage ? 0.8 : 0),
-            width: Hairline.state,
-          ),
-        ),
+        child: child,
+      ),
+      // (As the sheet grows under it, the sentence isn't painted again.)
+      child: RepaintBoundary(
         child: height == null
             ? child
             : AnimatedContainer(
@@ -84,37 +145,92 @@ class PagePaper extends StatelessWidget {
   }
 }
 
+class _LookTween extends Tween<SheetLook> {
+  _LookTween({super.end});
+
+  @override
+  SheetLook lerp(double t) => (
+    fill: Color.lerp(begin!.fill, end!.fill, t)!,
+    edge: Color.lerp(begin!.edge, end!.edge, t)!,
+  );
+}
+
+/// The sheet under a paper: past its upper and lower edge, as far as the page
+/// says.
+class _PageSheetPainter extends CustomPainter {
+  _PageSheetPainter({
+    required this.look,
+    required this.shadows,
+    required this.ring,
+    required this.light,
+    required this.above,
+    required this.least,
+    required this.said,
+  }) : super(repaint: Listenable.merge([ring, said]));
+
+  final SheetLook look;
+  final List<BoxShadow> shadows;
+  final Animation<double>? ring;
+  final Color light;
+  final double above, least;
+  final ValueListenable<double>? said;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final shape = RRect.fromLTRBR(
+      0,
+      -above,
+      size.width,
+      math.max(least, size.height + (said?.value ?? 0)),
+      const Radius.circular(PagePaper.radius),
+    );
+    if (ring case final ring?) {
+      LightRing.paint(canvas, shape, ring.value, color: light);
+    }
+    for (final shadow in shadows) {
+      canvas.drawRRect(
+        shape.shift(shadow.offset).inflate(shadow.spreadRadius),
+        shadow.toPaint(),
+      );
+    }
+    canvas.drawRRect(shape, Paint()..color = look.fill);
+    paintEdge(canvas, shape, color: look.edge, width: Hairline.state);
+  }
+
+  @override
+  bool shouldRepaint(_PageSheetPainter old) =>
+      old.look != look ||
+      old.ring != ring ||
+      old.above != above ||
+      old.least != least ||
+      old.said != said ||
+      !listEquals(old.shadows, shadows);
+}
+
 /// What a sentence means, on its paper under it, for A0 and A1.
 class Meaning extends StatelessWidget {
-  const Meaning(this.en, {super.key, this.centred = false, this.beside = 0});
+  const Meaning(this.en, {super.key, this.centred = false});
 
   final String en;
   final bool centred;
-
-  /// What stays free on its right, for the speaker ([SpeakerRoom]).
-  final double beside;
 
   static double heightOf(
     String en, {
     required TextTheme text,
     required TextScaler scaler,
     required double width,
-    bool centred = false,
-    double beside = 0,
   }) => en.isEmpty
       ? 0
       : ExerciseMetrics.heightOf(
           '“$en”',
           text.bodySmall,
           scaler: scaler,
-          width: width - (centred ? 2 * beside : beside),
+          width: width,
         );
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(left: centred ? beside : 0, right: beside),
-    child: HelpLine('“$en”', textAlign: centred ? TextAlign.center : null),
-  );
+  Widget build(BuildContext context) =>
+      HelpLine('“$en”', textAlign: centred ? TextAlign.center : null);
 }
 
 /// A sentence with gaps on its paper: its own words, the places of the ones
@@ -137,7 +253,6 @@ class SentencePaper extends StatelessWidget {
     this.sign,
     this.pill,
     this.over,
-    this.speaker = SentenceSpeaker.none,
   });
 
   final ExerciseFlow flow;
@@ -167,9 +282,6 @@ class SentencePaper extends StatelessWidget {
   /// [FlowSentence].
   final Widget? sign, pill, over;
 
-  /// The room for the speaker that comes to stand in its corner.
-  final SpeakerRoom speaker;
-
   static const top = 14.0, bottom = 14.0;
 
   static double heightOf(
@@ -178,7 +290,6 @@ class SentencePaper extends StatelessWidget {
     required TextTheme text,
     required TextScaler scaler,
     double head = 0,
-    SpeakerRoom speaker = SentenceSpeaker.none,
   }) =>
       (top +
               head +
@@ -188,10 +299,7 @@ class SentencePaper extends StatelessWidget {
                 text: text,
                 scaler: scaler,
                 width: flow.width,
-                centred: flow.centred,
-                beside: speaker.beside,
               ) +
-              speaker.under +
               bottom)
           .ceilToDouble();
 
@@ -220,18 +328,21 @@ class SentencePaper extends StatelessWidget {
             pill: pill,
             over: over,
           ),
-          if (meaning.isNotEmpty)
-            Meaning(meaning, centred: flow.centred, beside: speaker.beside),
-          SizedBox(height: speaker.under),
+          if (meaning.isNotEmpty) Meaning(meaning, centred: flow.centred),
         ],
       ),
     ),
   );
 }
 
+/// Where the words of a sentence with a gap stand, and that gap, from its first
+/// line's top left corner.
+typedef FlowPlaces = ({List<Rect> words, Rect gap});
+
 /// The words of a sentence with gaps where they stand, and its gaps, without
 /// the learner's words ([SentencePaper]); or with [pill], the one in its only
-/// gap.
+/// gap. [from]: where all of them come from when it is first seen; null: they stand
+/// at their places.
 class FlowSentence extends StatelessWidget {
   const FlowSentence({
     super.key,
@@ -244,6 +355,7 @@ class FlowSentence extends StatelessWidget {
     this.sign,
     this.pill,
     this.over,
+    this.from,
   });
 
   final ExerciseFlow flow;
@@ -251,6 +363,7 @@ class FlowSentence extends StatelessWidget {
   final List<bool> empty;
   final Duration move;
   final Curve curve;
+  final FlowPlaces? from;
   final ValueListenable<bool>? expecting;
   final Widget? sign, pill;
 
@@ -261,6 +374,16 @@ class FlowSentence extends StatelessWidget {
   Widget build(BuildContext context) {
     final laid = flow.layout(fills);
     final style = flow.plain.style.copyWith(color: context.colors.onSurface);
+    Widget goes(String key, Rect to, Rect? from, Widget child) =>
+        TweenAnimationBuilder<Rect?>(
+          key: ValueKey(key),
+          tween: RectTween(begin: move == Duration.zero ? null : from, end: to),
+          duration: move,
+          curve: curve,
+          builder: (context, rect, child) =>
+              Positioned.fromRect(rect: rect!, child: child!),
+          child: child,
+        );
     var gap = 0;
     // (As it is read by now: with "…" where a word is missing.)
     final spoken = [
@@ -284,13 +407,12 @@ class FlowSentence extends StatelessWidget {
           children: [
             if (sign case final sign?) Positioned.fill(child: sign),
             for (final (i, word) in flow.words.indexed)
-              AnimatedPositioned.fromRect(
-                key: ValueKey('word-$i'),
-                rect: laid.words[i],
-                duration: move,
-                curve: curve,
+              goes(
+                'word-$i',
+                laid.words[i],
+                from?.words[i],
                 // Never wrapped by a rounding hair: it has its width.
-                child: OverflowBox(
+                OverflowBox(
                   maxWidth: double.infinity,
                   alignment: Alignment.centerLeft,
                   child: Text(
@@ -315,17 +437,18 @@ class FlowSentence extends StatelessWidget {
                   curve: empty[i]
                       ? const Interval(0, 0.5)
                       : const Interval(0.5, 1),
-                  child: EmptyPlace(expecting: expecting),
+                  // (Where the words come from elsewhere they have to leave it first.)
+                  child: from == null
+                      ? EmptyPlace(expecting: expecting)
+                      : Appears(
+                          shown: true,
+                          curve: Appears.after,
+                          child: EmptyPlace(expecting: expecting),
+                        ),
                 ),
               ),
             if (pill case final pill?)
-              AnimatedPositioned.fromRect(
-                key: const ValueKey('pill'),
-                rect: laid.slots.single,
-                duration: move,
-                curve: curve,
-                child: pill,
-              ),
+              goes('pill', laid.slots.single, from?.gap, pill),
             if (over case final over?) Positioned.fill(child: over),
           ],
         ),
@@ -337,12 +460,9 @@ class FlowSentence extends StatelessWidget {
 /// Where something is missing: a soft place with a thin line around it, brighter
 /// while a word for it is held.
 class EmptyPlace extends StatelessWidget {
-  const EmptyPlace({super.key, this.expecting, this.radius});
+  const EmptyPlace({super.key, this.expecting});
 
   final ValueListenable<bool>? expecting;
-
-  /// Null: a pill.
-  final double? radius;
 
   /// How full it is, at rest and while a word is held; and its line, which
   /// holds 3:1 on the paper.
@@ -370,8 +490,7 @@ class EmptyPlace extends StatelessWidget {
         return DecoratedBox(
           decoration: ShapeDecoration(
             color: fill,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(radius ?? 999),
+            shape: StadiumBorder(
               side: BorderSide(color: line, width: Hairline.state),
             ),
           ),
@@ -390,16 +509,151 @@ class EmptyPlace extends StatelessWidget {
   }
 }
 
+/// Something on the sheet that comes in as soon as it is [shown], also where it is
+/// there from its first frame on.
+class Appears extends StatefulWidget {
+  const Appears({
+    super.key,
+    required this.shown,
+    this.curve = AppMotion.settle,
+    required this.child,
+  });
+
+  final bool shown;
+  final Curve curve;
+  final Widget child;
+
+  /// Once what stood in its place has left.
+  static const after = Interval(0.35, 1, curve: AppMotion.settle);
+
+  @override
+  State<Appears> createState() => _AppearsState();
+}
+
+class _AppearsState extends State<Appears> {
+  /// It has had a frame without it.
+  late bool _begun = !widget.shown;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_begun) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _begun = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedOpacity(
+    opacity: widget.shown && (_begun || context.reduceMotion) ? 1 : 0,
+    duration: context.motion(ExerciseTiming.words),
+    curve: widget.curve,
+    child: widget.child,
+  );
+}
+
+/// Words that say how it was or why. They have their room from the start, come in once
+/// they are [shown], and a screen reader reads them out then.
+class SaidWords extends StatelessWidget {
+  const SaidWords({super.key, required this.shown, required this.child});
+
+  final bool shown;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    excluding: !shown,
+    child: Appears(
+      shown: shown,
+      child: Semantics(liveRegion: shown, child: child),
+    ),
+  );
+}
+
+/// What stood there instead of the right words, struck through. A line can't be heard:
+/// a screen reader is told of it first.
+class StruckWords extends StatelessWidget {
+  const StruckWords(this.text, {super.key});
+
+  final String text;
+
+  static AttributedString heard(String text) =>
+      german('Durchgestrichen: ${text.replaceAll('\u00A0', ' ')}');
+
+  static TextStyle styleOf(TextTheme text) => ExerciseMetrics.reasonStyle(text);
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = context.colors.onSurfaceVariant;
+    return Semantics(
+      attributedLabel: heard(text),
+      excludeSemantics: true,
+      child: Text(
+        text,
+        style: styleOf(context.text).copyWith(
+          color: ink,
+          decoration: TextDecoration.lineThrough,
+          decorationColor: ink,
+        ),
+      ),
+    );
+  }
+}
+
+/// What an answered page says last: the rule, above all. Once it is [shown] the
+/// page brings all of it into sight, if it isn't ([SaidNow]).
+class SaidLast extends StatefulWidget {
+  const SaidLast({super.key, required this.shown, required this.child});
+
+  final bool shown;
+  final Widget child;
+
+  @override
+  State<SaidLast> createState() => _SaidLastState();
+}
+
+/// [what] is said now.
+class SaidNow extends Notification {
+  const SaidNow(this.what);
+
+  final RenderObject what;
+}
+
+class _SaidLastState extends State<SaidLast> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.shown) _tell();
+  }
+
+  @override
+  void didUpdateWidget(SaidLast old) {
+    super.didUpdateWidget(old);
+    if (widget.shown && !old.shown) _tell();
+  }
+
+  /// (Once the page is laid out with it.)
+  void _tell() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted) SaidNow(context.findRenderObject()!).dispatch(context);
+  });
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 /// What stands under an answered exercise, on the sentence's left edge: after
 /// a wrong answer why it is wrong ([why]), then why the right one is right
 /// ([show], in the accent as the sign over it), and at B1 and above the longer
 /// [note]. The reason for a wrong one can be there first ([told]), while the
-/// sentence still says it; everything has its room from the start.
+/// sentence still says it; everything has its room from the start. (But not over
+/// answers that are still there: with those right under it, [why] is there [alone]
+/// at first, and the sheet goes no further down than something is said.)
 class PageReason extends StatelessWidget {
   const PageReason({
     super.key,
     required this.shown,
     this.told,
+    this.alone = false,
     required this.help,
     this.show,
     this.why,
@@ -409,8 +663,9 @@ class PageReason extends StatelessWidget {
 
   final bool shown, help;
 
-  /// Whether [why] shows; null: with the rest.
+  /// Whether [why] shows; null: with the rest. [alone]: that has no room yet.
   final bool? told;
+  final bool alone;
   final RuleShow? show;
   final RuleReason? why;
 
@@ -460,27 +715,30 @@ class PageReason extends StatelessWidget {
     final ink = context.colors.onSurface;
     final reason = ExerciseMetrics.reasonStyle(context.text)
         .copyWith(color: ink);
-    Widget part(bool shown, List<Widget> words) => ExcludeSemantics(
-      excluding: !shown,
-      child: AnimatedOpacity(
-        opacity: shown ? 1 : 0,
-        duration: context.motion(ExerciseTiming.words),
-        curve: AppMotion.settle,
-        child: Semantics(
-          liveRegion: shown,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: words,
-          ),
-        ),
+    Widget part(bool shown, List<Widget> words) => SaidWords(
+      shown: shown,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: words,
       ),
     );
-    final parts = [
-      if (why case final why?)
-        part(told ?? shown, [
-          GermanText(why.de, style: reason),
-          if (help && why.en.isNotEmpty) HelpLine(why.en),
-        ]),
+    Widget column(List<Widget> parts) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final (i, part) in parts.indexed) ...[
+          if (i > 0) const SizedBox(height: Space.sm),
+          part,
+        ],
+      ],
+    );
+    final first = switch (why) {
+      final why? => part(told ?? shown, [
+        GermanText(why.de, style: reason),
+        if (help && why.en.isNotEmpty) HelpLine(why.en),
+      ]),
+      null => null,
+    };
+    final then = [
       if (_ruleOf(show, decides) case (final de, final en))
         part(shown, [
           GermanText(
@@ -493,15 +751,12 @@ class PageReason extends StatelessWidget {
         ]),
       if (note case final note?) part(shown, [GermanText(note, style: reason)]),
     ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final (i, part) in parts.indexed) ...[
-          if (i > 0) const SizedBox(height: Space.sm),
-          part,
-        ],
-      ],
-    );
+    return column([
+      if (first != null)
+        then.isEmpty ? SaidLast(shown: told ?? shown, child: first) : first,
+      if (then.isNotEmpty && !alone)
+        SaidLast(shown: shown, child: column(then)),
+    ]);
   }
 }
 
@@ -547,19 +802,85 @@ class PageFoot extends StatefulWidget {
 
   static const unsure = 'Weiß nicht', checks = 'Prüfen';
 
+  /// One button takes another's place: the one is gone before the other can be read.
+  static const comes = Interval(0.3, 1, curve: Curves.easeOut),
+      goes = Interval(0.6, 1, curve: Curves.easeIn);
+
   @override
   State<PageFoot> createState() => _PageFootState();
 }
 
-class _PageFootState extends State<PageFoot> {
-  Timer? _slip;
+/// Where a page has a foot of its own while it is open (the keys over a keyboard), and
+/// then [PageFoot]: that takes its place as one button takes another's. The one that
+/// goes takes no touch any more, and the page gets another height for its foot bit by
+/// bit. (Until 2026-12-29 all of it was there within one frame.)
+class FootTurn extends StatelessWidget {
+  const FootTurn({super.key, required this.which, required this.child});
+
+  /// Another one: another foot.
+  final Object which;
+  final Widget child;
+
+  static Widget _both(Widget? now, List<Widget> before) => Stack(
+    fit: StackFit.passthrough,
+    clipBehavior: Clip.none,
+    children: [
+      for (final one in before) _foot(one, leaves: true),
+      if (now != null) _foot(now, leaves: false),
+    ],
+  );
+
+  /// (Built the same way as it leaves, so it stays what it is: what a finger has just
+  /// pressed there fades, too, and isn't new and unpressed.)
+  static Widget _foot(Widget one, {required bool leaves}) => Positioned(
+    key: one.key,
+    left: leaves ? 0 : null,
+    right: leaves ? 0 : null,
+    bottom: leaves ? 0 : null,
+    child: IgnorePointer(
+      ignoring: leaves,
+      child: ExcludeSemantics(excluding: leaves, child: one),
+    ),
+  );
 
   @override
-  void didUpdateWidget(PageFoot old) {
-    super.didUpdateWidget(old);
-    if (old.step == FootStep.check && widget.step == FootStep.next) {
-      _slip = Timer(InHand.slip, () {});
-    }
+  Widget build(BuildContext context) {
+    final foot = AnimatedSwitcher(
+      duration: context.motion(AppMotion.standard),
+      switchInCurve: PageFoot.comes,
+      switchOutCurve: PageFoot.goes,
+      layoutBuilder: _both,
+      // (Two without a key would be one to it, and the first is gone at once.)
+      child: KeyedSubtree(key: ValueKey(which), child: child),
+    );
+    return context.reduceMotion
+        ? foot
+        : AnimatedSize(
+            duration: AppMotion.standard,
+            curve: AppMotion.settle,
+            alignment: Alignment.bottomCenter,
+            clipBehavior: Clip.none,
+            child: foot,
+          );
+  }
+}
+
+class _PageFootState extends State<PageFoot> {
+  /// A button here was just tapped, and "Weiter" may have come in its place: a second
+  /// tap was meant for that one. (After "Weiß nicht" it would leave out what the page
+  /// shows then.) Whoever answered on the page itself can go on at once.
+  Timer? _slip;
+  void _tapped([VoidCallback? does]) {
+    _slip?.cancel();
+    _slip = Timer(InHand.slip, () {});
+    does?.call();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    // (It takes the place of a foot of another kind, where one writes.)
+    if (widget.step == FootStep.next) _tapped();
   }
 
   @override
@@ -583,9 +904,8 @@ class _PageFootState extends State<PageFoot> {
       ),
       child: AnimatedSwitcher(
         duration: context.motion(AppMotion.standard),
-        // (The one is gone before the other can be read.)
-        switchInCurve: const Interval(0.3, 1, curve: Curves.easeOut),
-        switchOutCurve: const Interval(0.6, 1, curve: Curves.easeIn),
+        switchInCurve: PageFoot.comes,
+        switchOutCurve: PageFoot.goes,
         child: KeyedSubtree(
           key: ValueKey(widget.step),
           child: Center(child: _now),
@@ -596,13 +916,16 @@ class _PageFootState extends State<PageFoot> {
 
   Widget get _now => switch (widget.step) {
     FootStep.none => const SizedBox.shrink(),
-    FootStep.unsure => UnsureButton(onPressed: widget.onUnsure!),
+    FootStep.unsure => UnsureButton(onPressed: () => _tapped(widget.onUnsure)),
     FootStep.check => AnimatedOpacity(
       opacity: widget.quiet ? 0.45 : 1,
       duration: AppMotion.quick,
       child: IgnorePointer(
         ignoring: widget.quiet,
-        child: ContinueButton(onPressed: widget.onCheck!, text: widget.check),
+        child: ContinueButton(
+          onPressed: () => _tapped(widget.onCheck),
+          text: widget.check,
+        ),
       ),
     ),
     FootStep.next => StepOn(onNext: _next),

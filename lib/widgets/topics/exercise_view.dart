@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 
 import '../../course/unit_clips.dart';
 import '../../grammar/form_row.dart';
-import '../../grammar/round_line.dart';
 import '../../grammar/scene.dart';
 import '../../grammar/why_wrong.dart';
 import '../../placement/placement_items.dart';
@@ -20,12 +19,11 @@ import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
 import '../exercise/form_strip.dart';
 import '../exercise/in_hand.dart';
-import '../exercise/said_sentence.dart';
 import '../exercise/turning_word.dart';
+import '../exercise/verdict.dart';
 import '../exercise/with_paper.dart';
 import '../grammar/stage/answered_sentence.dart';
 import '../grammar/stage/stage_layout.dart';
-import '../grammar/stage/stage_painter.dart';
 import '../grammar/stage/stage_timing.dart';
 import '../grammar/stage/word_flight.dart';
 import '../placement/answer_card.dart';
@@ -243,6 +241,9 @@ class _Card {
   Rect? to;
   double from = 0;
   Duration move = Duration.zero;
+
+  /// It was in the hand last; and it comes onto the paper from there, or from the foot.
+  bool up = false, comes = false;
   double opacity = 1;
   CardLook look = CardLook.offered;
   bool gone = false;
@@ -340,6 +341,10 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
   /// turns into it; and that one's own card.
   ({_Card card, _Card instead})? _turns;
 
+  /// The word that decides has begun to show itself, though what is wrong still stands
+  /// there: what comes of it is seen after it.
+  bool _leads = false;
+
   /// What was wrong is right now, or on its way there.
   bool _mended = false;
 
@@ -348,7 +353,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
   ({PlacedFrame from, PlacedFrame to, FlightPlan ways, double offset})? _plan;
   late final _ordering = AnimationController(
     vsync: this,
-    duration: StageTiming.change * StageTiming.landed,
+    duration: ExerciseTiming.mends * StageTiming.landed,
   )..addListener(_carryOn);
 
   /// What the rule shows in the answered sentence, and how far it is; null
@@ -362,18 +367,6 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
   );
   bool _ruled = false;
   AnsweredSentence? _signed;
-
-  /// What can be heard of it once it is answered; null: nothing. (A heard one
-  /// has its own speaker.)
-  late final String? _says = widget.step is HearBuildStep
-      ? null
-      : SaidSentence.of(RoundLine.sentenceOf(widget.step));
-  SpeakerRoom _speaker = SentenceSpeaker.none;
-
-  /// The finished sentence stands there.
-  bool get _stands =>
-      _ruled ||
-      _judged && _outcome == _Outcome.right && _show == null && _note == null;
 
   /// What the sentence means, for A0 and A1.
   String get _meaning => !widget.help
@@ -501,32 +494,25 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       scaler: scaler,
       width: inner,
       sizes: _article ? ExerciseMetrics.noun : ExerciseMetrics.sentence,
+      larger: _article
+          ? const []
+          : ExerciseMetrics.larger(scaler, tall: room.tall),
       lines: _article ? 1 : ExerciseMetrics.lines,
       centred: _article,
       hangs: hangsUnder(_show),
     );
     _signed = null;
     _head = switch (widget.step) {
-      ArticleStep() when _drawing != null => room.height < 400 ? 68 : 104,
+      ArticleStep() when _drawing != null => room.free < 400 ? 68 : 104,
       HearBuildStep() => 56,
       _ => widget.head?.height(room, inner).ceilToDouble() ?? 0,
     };
-    final finished = _flow.layout([
-      for (var i = 0; i < _slots; i++) _asked.words.elementAtOrNull(i),
-    ]);
-    _speaker = SentenceSpeaker.roomOn(
-      speaks: _says != null,
-      meaning: _meaning,
-      last: finished.runs.last.rect.right,
-      width: inner,
-    );
     final paper = SentencePaper.heightOf(
       _flow,
       meaning: _meaning,
       text: text,
       scaler: scaler,
       head: _head,
-      speaker: _speaker,
     );
     _rows = PillRows.of(
       [for (final card in _cards) card.text],
@@ -536,8 +522,8 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       largest: _flow.size,
       // (The paper has the first right to the room, up to a half of it.)
       most: math.max(
-        room.height / 2,
-        room.height - paper - ExerciseMetrics.between - ExerciseMetrics.last,
+        room.free / 2,
+        room.free - paper - ExerciseMetrics.between - ExerciseMetrics.last,
       ),
     );
     _zones = PageZones.of(
@@ -574,12 +560,8 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       scaler: scaler,
       width: width,
     );
-    double forms(FormRow? row) => FormStrip.roomOf(
-      row,
-      text: text,
-      scaler: scaler,
-      width: width + 2 * ExerciseMetrics.inset,
-    );
+    double forms(FormRow? row) =>
+        FormStrip.roomOf(row, text: text, scaler: scaler, width: width);
     if (!_build) {
       return [
         forms(_formsOf(null)) + tall(null),
@@ -686,20 +668,27 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
     Offset? speed,
     VoidCallback? onDock,
   }) {
-    // (On the paper it went along with it.)
-    final along = card.to == null ? 0.0 : card.from - _offset;
+    _comesAlong(card);
     card
+      ..comes =
+          to != null &&
+          (card.up || card.to == null || card.comes && card.body.moving)
+      ..up = false
       ..to = to
-      ..from = _offset
       ..move = move;
     if (move == Duration.zero) {
       card.body.stand(to ?? card.home);
       onDock?.call();
       return;
     }
-    card.body
-      ..shift(Offset(0, along))
-      ..go(to ?? card.home, speed: speed, onDock: onDock);
+    card.body.go(to ?? card.home, speed: speed, onDock: onDock);
+  }
+
+  /// On the paper [card] went along with that, however far it was scrolled: from now
+  /// on its place is seen from where the paper is now.
+  void _comesAlong(_Card card) {
+    if (card.to != null) card.body.shift(Offset(0, card.from - _offset));
+    card.from = _offset;
   }
 
   /// On a paper that is longer than its window: gap [slot] comes into sight.
@@ -741,8 +730,10 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
     if (_held != null) return;
     setState(() {
       // (From now on it doesn't go along with the paper.)
-      if (card.to != null) card.body.shift(Offset(0, card.from - _offset));
-      card.body.hold();
+      _comesAlong(card);
+      card
+        ..body.hold()
+        ..up = true;
       _held = _last = card;
       _heldAt = card.body.at;
       _carried = false;
@@ -921,10 +912,13 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
     if (_outcome == _Outcome.unsure && !_build) _forms = _formsOf(null);
     widget.onAnswer(_outcome == _Outcome.right);
     setState(() {
-      // The cards not picked fade back where they are, all alike.
+      // The cards not picked fade back where they are, all alike; and they are
+      // gone at once, for the sheet comes down to them. (Not where one of them is
+      // still to come: that would give it away before it is judged.)
       for (final other in _cards) {
         if (identical(other, card) || _fill.contains(other)) continue;
         other.look = CardLook.dimmed;
+        if (_waits == null) _leaves(other);
       }
       if (card != null && !_build) {
         // Into the gap, which opens to its width.
@@ -1041,40 +1035,52 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
   void _react() {
     final outcome = _outcome!;
     final reduce = context.reduceMotion;
+    // (Of a sentence to build only the order is wrong: its rule is seen once that is
+    // right.)
+    final leads =
+        !reduce &&
+        !_build &&
+        outcome != _Outcome.right &&
+        (_signs?.leads ?? 0) > 0;
     setState(() {
       // (The way on is there as soon as it is judged.)
       _judged = true;
       if (outcome == _Outcome.right) _isRight(reduce);
-      if (outcome == _Outcome.unsure) _comesRight();
-      // The rest leave. (A word that is still to come stays only where its way
-      // is free: it would go right over what is said under the sentence.)
-      final waits =
-          outcome == _Outcome.wrong && !_build && _turns == null && !_tells
-          ? _correct
-          : null;
+      if (outcome == _Outcome.unsure && !leads) _comesRight();
+      // The rest leave.
       for (final other in _cards) {
-        if (_fill.contains(other) || identical(other, waits)) continue;
-        other
-          ..opacity = 0
-          ..gone = true;
+        if (_fill.contains(other) || identical(other, _waits)) continue;
+        _leaves(other);
       }
     });
-    if (_article && outcome != _Outcome.wrong) _drawAgain();
+    if (_article && outcome == _Outcome.right) _drawAgain();
+    if (leads) after(ExerciseTiming.why, _lead);
     switch (outcome) {
       case _Outcome.right:
         break;
       case _Outcome.unsure:
-        _rule(reduce ? Duration.zero : ExerciseTiming.ruleAfterWrong);
+        if (leads) {
+          after(ExerciseTiming.seesWhy, () => setState(_comesRight));
+        }
+        _rule(
+          reduce
+              ? Duration.zero
+              : (leads ? ExerciseTiming.seesWhy : Duration.zero) +
+                    ExerciseTiming.ruleAfterWrong,
+        );
         return;
       case _Outcome.wrong:
         if (_why != null) {
           after(
-            _forms == null || reduce ? Duration.zero : ExerciseTiming.why,
+            _motion(ExerciseTiming.why),
             () => setState(() => _told = true),
           );
         }
         after(
-          _tells ? ExerciseTiming.readsWhy : ExerciseTiming.seesWrong,
+          ExerciseTiming.beforeMending(
+            context,
+            leads || _tells ? ExerciseTiming.seesWhy : ExerciseTiming.seesWrong,
+          ),
           _mend,
         );
         return;
@@ -1092,14 +1098,25 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
     goOnAfter(switch (_show) {
       _ when _article =>
         (_drawing == null ? at + StageTiming.sign : _redraw) + AppMotion.enter,
-      final show? =>
-        at + TopicTiming.reading(show.de, widget.help ? show.en : ''),
       null => TopicTiming.onAfterRight,
+      final show => at + TopicTiming.readingOf(show, help: widget.help),
     }, widget.cues.onNext);
   }
 
   /// Whether something is said, or shown, about what was wrong.
   bool get _tells => _why != null || _forms != null;
+
+  /// The right word, where it is still to come into the gap from its place. (Only
+  /// where its way is free: it would go right over what is said under the sentence.)
+  _Card? get _waits => switch (_outcome) {
+    _Outcome.unsure => _correct,
+    _Outcome.wrong when !_build && _turns == null && !_tells => _correct,
+    _ => null,
+  };
+
+  void _leaves(_Card card) => card
+    ..opacity = 0
+    ..gone = true;
 
   void _drawAgain() {
     if (context.reduceMotion) {
@@ -1129,7 +1146,9 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
 
   /// Not known: what is right comes into the sentence.
   void _comesRight() {
+    if (_article) _drawAgain();
     _mended = true;
+    _signed = null;
     if (_build) {
       _fill.setAll(0, _rightOrder());
       for (final tile in _built) {
@@ -1143,8 +1162,17 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
 
   // ---- What was wrong becomes right -----------------------------------------
 
+  /// What decides lights up, and its line runs to the gap: when it arrives, the right
+  /// word takes the place of what was there, or of nothing.
+  void _lead() {
+    final to = _signs!.leads;
+    setState(() => _leads = true);
+    unawaited(_sign.animateTo(to, duration: StageTiming.sign * to));
+  }
+
   void _mend() {
     if (_article) _drawAgain();
+    _signed = null;
     final before = List.of(_fill), from = _build ? _frameOf(before) : null;
     if (_turns case (:final card, :final instead)) card.says = instead.text;
     final right = _build ? _rightOrder() : null;
@@ -1157,8 +1185,8 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
     _rule(context.reduceMotion ? Duration.zero : stands);
   }
 
-  /// What is right by now is sage.
-  void _sage() {
+  /// The sentence stands, and all of it is right by now.
+  void _settled() {
     _plan = null;
     for (final card in _built) {
       card.look = CardLook.reveal;
@@ -1166,14 +1194,14 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
   }
 
   /// The learner's word turns into the right form, where it is; once that can
-  /// be read, it is sage.
+  /// be read, it has the look of what was put right.
   Duration _turn() {
     final reduce = context.reduceMotion;
     setState(() {
       _reflow(_motion(ExerciseTiming.way));
-      if (reduce) _sage();
+      if (reduce) _settled();
     });
-    if (!reduce) after(TurningWord.reads, () => setState(_sage));
+    if (!reduce) after(TurningWord.reads, () => setState(_settled));
     return TurningWord.reads;
   }
 
@@ -1205,6 +1233,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
     final card = _fill[slot]!..opacity = 1, at = _slotRect(slot);
     card.body.stand(at.shift(const Offset(0, 20)));
     _send(card, at, ExerciseTiming.way);
+    card.comes = false;
   }
 
   /// The tiles of a built sentence that stood wrong ([from]) are lifted,
@@ -1222,7 +1251,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
         for (final tile in right) {
           tile.opacity = 1;
         }
-        _sage();
+        _settled();
         _reflow(Duration.zero);
       });
       return Duration.zero;
@@ -1242,6 +1271,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       to,
       _flow.bold,
       carry: {for (final slot in about?.slots ?? const {}) _idOf(right[slot])},
+      room: _zones.over + SentencePaper.top + _head + to.words.first.rect.top,
     );
     final flight = ways.flights.isNotEmpty;
     // (What has no way of its own leaves, and comes in at its new place.)
@@ -1255,9 +1285,10 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       _flowMove = _ordering.duration!;
       _flowCurve = _MakesRoom(flight: flight);
       for (final (i, tile) in right.indexed) {
+        // (One that leaves its line does so from where it is.)
+        _comesAlong(tile);
         tile
           ..to = _slotRect(i)
-          ..from = _offset
           ..move = Duration.zero;
         if (comes.contains(i)) tile.opacity = 0;
       }
@@ -1267,17 +1298,17 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       after(
         alone
             ? TopicTiming.swap
-            : StageTiming.change * StageTiming.comeFrom(flight: flight),
+            : ExerciseTiming.mends * StageTiming.comeFrom(flight: flight),
         () => setState(() => comes.forEach(_riseInto)),
       );
     }
     final stands = alone
         ? ExerciseTiming.ruleAfterWrong
-        : StageTiming.change *
+        : ExerciseTiming.mends *
               (comes.isEmpty
                   ? StageTiming.landed
                   : StageTiming.came(flight: flight));
-    after(stands, () => setState(_sage));
+    after(stands, () => setState(_settled));
     return stands;
   }
 
@@ -1332,9 +1363,9 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       final tile = _cards[int.parse(word.id)];
       final at = switch (ways[word.id]) {
         null => Offset.lerp(was.rect.topLeft, word.rect.topLeft, slide)!,
-        _ =>
+        final flight =>
           FlightPlan.placeAt(word.id, _wayAt, from, to) -
-              Offset(0, _upOf(tile) * FlightPlan.liftOf(_flow.bold)),
+              Offset(0, _upOf(tile) * flight.lift),
       };
       // (One that turns meanwhile gets the width of its new word.)
       final size = Size.lerp(was.rect.size, word.rect.size, slide)!;
@@ -1405,14 +1436,20 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
     }
   });
 
-  /// The answered sentence for the rule's sign, as it is laid out now.
-  AnsweredSentence? get _signedNow => !_ruled || _show == null
+  /// The answered sentence for the rule's sign, as it is laid out now: with the right
+  /// words, on the pills of those that are still in their gaps.
+  AnsweredSentence? get _signs => _show == null
       ? null
       : _signed ??= AnsweredSentence.maybe(
           show: _show,
           flow: _flow,
-          fills: [for (final card in _fill) card!.says],
+          fills: _build
+              ? [for (final card in _fill) card!.says]
+              : [_correct.text],
+          on: [for (final card in _fill) card?.says],
+          leads: !_build && _outcome != _Outcome.right,
         );
+  AnsweredSentence? get _signedNow => _ruled || _leads ? _signs : null;
 
   /// The colour a word has: of der, die and das its own, from the start; in a
   /// sentence, its rule's, once that shows itself.
@@ -1452,7 +1489,13 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       scroll: _scroll,
       carrying: _held != null,
       onStay: stay,
+      waits: _answered && _waits != null && !_fill.contains(_waits),
       paper: _paper,
+      verdict: !_judged
+          ? null
+          : _outcome == _Outcome.right
+          ? Verdict.right
+          : Verdict.missed,
       forms: switch (_forms) {
         final row? => FormStrip(
           row,
@@ -1473,11 +1516,6 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
             )
           : null,
       over: _over,
-      said: SaidSentence.maybe(
-        _says,
-        stands: _stands,
-        active: widget.cues.active,
-      ),
       foot: PageFoot(
         step: _judged
             ? FootStep.next
@@ -1509,21 +1547,9 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       headHeight: _head,
       expecting: _wordUp,
       ring: _shines() ? _ring : null,
-      speaker: _speaker,
       sign: signed == null
           ? null
-          : AnimatedBuilder(
-              animation: _sign,
-              builder: (context, _) => CustomPaint(
-                painter: StagePainter(
-                  pose: signed.poseAt(_sign.value),
-                  measure: _flow.plain,
-                  colors: StageColors.of(context),
-                  tag: context.text.labelMedium!.copyWith(height: 1.2),
-                  words: false,
-                ),
-              ),
-            ),
+          : SentenceSign(signed, t: _sign, move: _flowMove, curve: _flowCurve),
     );
   }
 
@@ -1594,25 +1620,7 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       for (final card in cards)
         if (_under(card)) _pill(card),
       for (final card in over) _pill(card),
-      if (signed != null && signed.underlined.isNotEmpty)
-        _overWords(
-          CustomPaint(
-            painter: CardUnderlinePainter(
-              sentence: signed,
-              t: _sign,
-              color: context.colors.primary,
-            ),
-          ),
-        ),
-      if (_says case final says? when _stands)
-        _overWords(
-          SaidMark.on(
-            _flow,
-            [for (final card in _fill) card!.says],
-            says,
-            show: _show,
-          ),
-        ),
+      if (signed != null) _overWords(SignedLetters(signed, t: _sign)),
     ];
   }
 
@@ -1625,19 +1633,22 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
     child: IgnorePointer(
       child: WithPaper(
         scroll: _scroll,
-        window: _windowFrom(_wordsAt),
+        window: _window?.shift(-_wordsAt),
         child: child,
       ),
     ),
   );
 
   /// On a paper longer than its window, what stands on it shows only as far as
-  /// that does: the window, for something put [at] there.
-  Rect? _windowFrom(Offset at) {
-    if (!_zones.scrolls) return null;
-    final end = _answered ? _zones.answeredEnd : _zones.openEnd;
-    return Rect.fromLTRB(0, 0, _zones.room.width, end).shift(-at);
-  }
+  /// that does.
+  Rect? get _window => !_zones.scrolls
+      ? null
+      : Rect.fromLTRB(
+          0,
+          0,
+          _zones.room.width,
+          _answered ? _zones.answeredEnd : _zones.openEnd,
+        );
 
   Widget _pill(_Card card) {
     final held = identical(card, _held);
@@ -1651,39 +1662,50 @@ class _ExerciseStepViewState extends State<ExerciseStepView>
       body: card.body,
       scroll: along ? _scroll : null,
       from: card.from,
-      window: along ? _windowFrom(at.topLeft) : null,
+      window: along ? _window : null,
+      // (What steps down does so on the paper; and as a sentence is put right, every
+      // tile goes its way there.)
+      goal: struck || _plan != null || !card.comes ? null : at?.topLeft,
       child: RiseIn(
         progress: _dealt,
         index: card.index,
         count: _cards.length,
-        child: IgnorePointer(
-          ignoring: !tappable,
-          child: AnimatedOpacity(
-            opacity: card.opacity,
-            duration: _motion(card.gone ? TopicTiming.away : TopicTiming.aside),
-            child: RepaintBoundary(
-              child: ListenableBuilder(
-                listenable: _plan?.ways[_idOf(card)] == null
-                    ? kAlwaysDismissedAnimation
-                    : _ordering,
-                builder: (context, _) {
-                  // (In the air a tile is no higher than its word: it passes
-                  // over the others without covering theirs.)
-                  final up = _upOf(card).abs();
-                  final slim = (_flow.slotHeight - _flow.bold.height) / 2;
-                  return AnswerPill(
-                    text: card.says,
-                    style: ExerciseMetrics.answerStyle(context.text, size),
-                    look: card.look,
-                    article: _articleOf(card),
-                    inset: (seated ? _reach : 0) + slim * up,
-                    move: card.move,
-                    ring: _shines(card) ? _ring : null,
-                    onTap: tappable ? () => _tap(card) : null,
-                    hand: _handOn(card),
-                    held: held || up > 0.5,
-                  );
-                },
+        // (A built sentence is heard as a whole once it is answered. Its tiles would be
+        // read in an order of their own, tall as they are on two lines. The word in a
+        // gap stays: that is where a screen reader is by then.)
+        child: ExcludeSemantics(
+          excluding: _build && _answered,
+          child: IgnorePointer(
+            ignoring: !tappable,
+            child: AnimatedOpacity(
+              opacity: card.opacity,
+              duration: _motion(
+                card.gone ? ExerciseTiming.leaves : TopicTiming.aside,
+              ),
+              child: RepaintBoundary(
+                child: ListenableBuilder(
+                  listenable: _plan?.ways[_idOf(card)] == null
+                      ? kAlwaysDismissedAnimation
+                      : _ordering,
+                  builder: (context, _) {
+                    // (In the air a tile is no higher than its word: it passes
+                    // over the others without covering theirs.)
+                    final up = _upOf(card).abs();
+                    final slim = (_flow.slotHeight - _flow.bold.height) / 2;
+                    return AnswerPill(
+                      text: card.says,
+                      style: ExerciseMetrics.answerStyle(context.text, size),
+                      look: card.look,
+                      article: _articleOf(card),
+                      inset: (seated ? _reach : 0) + slim * up,
+                      move: card.move,
+                      ring: _shines(card) ? _ring : null,
+                      onTap: tappable ? () => _tap(card) : null,
+                      hand: _handOn(card),
+                      held: held || up > 0.5,
+                    );
+                  },
+                ),
               ),
             ),
           ),

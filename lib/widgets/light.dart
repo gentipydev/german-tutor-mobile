@@ -44,6 +44,33 @@ class LightRing extends StatelessWidget {
   /// The alpha of a full ring at its brightest.
   static const peak = 0.42;
 
+  /// The ring [t] of its way (0–1) around [shape], for something that draws its
+  /// own shape. Nothing at 0 or 1.
+  static void paint(
+    Canvas canvas,
+    RRect shape,
+    double t, {
+    required Color color,
+    double reach = 14,
+    double strength = 1,
+  }) {
+    if (t <= 0 || t >= 1) return;
+    final ring = OrbInvite.travel(t, reach, strength);
+    // A soft band from the start, wider and softer as it goes: light, never
+    // a second outline.
+    final out = ring.reach / reach;
+    canvas.drawRRect(
+      shape.inflate(ring.reach),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4 + reach * 0.4 * out
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 3 + reach * 0.3 * out)
+        ..color = color.withValues(
+          alpha: (peak * ring.strength).clamp(0.0, 1.0),
+        ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => CustomPaint(
     painter: _RingPainter(
@@ -72,28 +99,17 @@ class _RingPainter extends CustomPainter {
   final double reach, strength;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final t = progress.value;
-    if (t <= 0 || t >= 1) return;
-    final ring = OrbInvite.travel(t, reach, strength);
-    // A soft band from the start, wider and softer as it goes: light, never
-    // a second outline.
-    final out = ring.reach / reach;
-    final corner = radius ?? size.shortestSide / 2;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        (Offset.zero & size).inflate(ring.reach),
-        Radius.circular(corner + ring.reach),
-      ),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 4 + reach * 0.4 * out
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 3 + reach * 0.3 * out)
-        ..color = color.withValues(
-          alpha: (LightRing.peak * ring.strength).clamp(0.0, 1.0),
-        ),
-    );
-  }
+  void paint(Canvas canvas, Size size) => LightRing.paint(
+    canvas,
+    RRect.fromRectAndRadius(
+      Offset.zero & size,
+      Radius.circular(radius ?? size.shortestSide / 2),
+    ),
+    progress.value,
+    color: color,
+    reach: reach,
+    strength: strength,
+  );
 
   @override
   bool shouldRepaint(_RingPainter old) =>

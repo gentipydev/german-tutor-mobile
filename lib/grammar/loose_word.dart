@@ -251,20 +251,20 @@ class LooseWord {
   RuleReason _stands(int place) {
     if (place == 0) {
       return (
-        de: '„$word“ steht hier am Anfang.',
-        en: '“$word” stands at the beginning here.',
+        de: '„$word“ steht bei dir am Anfang.',
+        en: 'You have “$word” at the beginning.',
       );
     }
     if (place == others.length) {
       return (
-        de: '„$word“ steht hier am Ende.',
-        en: '“$word” stands at the end here.',
+        de: '„$word“ steht bei dir am Ende.',
+        en: 'You have “$word” at the end.',
       );
     }
     final after = bareWord(wordsAt(place)[place - 1]);
     return (
-      de: '„$word“ steht hier direkt nach „$after“.',
-      en: '“$word” comes right after “$after” here.',
+      de: '„$word“ steht bei dir direkt nach „$after“.',
+      en: 'You have “$word” right after “$after”.',
     );
   }
 

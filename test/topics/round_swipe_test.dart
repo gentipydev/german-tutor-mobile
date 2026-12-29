@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/grammar/grammar.dart';
+import 'package:german_tutor_mobile/grammar/rule_practice.dart' show RuleStage;
+import 'package:german_tutor_mobile/lab/lab_rounds.dart' show endLines;
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/grammar/grammar_card_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/place/place_scene.dart';
 import 'package:german_tutor_mobile/widgets/grammar/place_play_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/round_end.dart';
+import 'package:german_tutor_mobile/widgets/grammar/showcase_foot.dart'
+    show FootLink;
 import 'package:german_tutor_mobile/widgets/topics/finish_view.dart';
 import 'package:german_tutor_mobile/widgets/topics/single_step.dart';
 import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
@@ -168,6 +172,65 @@ void main() {
       await drag(tester);
       expect(find.byType(FinishView).hitTestable(), findsOneWidget);
     });
+
+    testWidgets(
+      'at its end the sign and "Noch eine Runde" have their own room',
+      (tester) async {
+        for (final (size, scale) in const [
+          (Size(390, 844), 1.0),
+          (Size(390, 844), 1.6),
+          (Size(320, 568), 1.0),
+          (Size(320, 568), 1.6),
+        ]) {
+          for (final learned in [false, true]) {
+            await show(
+              tester,
+              page(
+                SwipesOn(
+                  learned: learned,
+                  help: true,
+                  onSwiped: () {},
+                  child: RoundEnd(
+                    lines: endLines,
+                    missed: const {1},
+                    help: true,
+                    dots: [
+                      for (final _ in endLines)
+                        (place: const Rect.fromLTWH(200, 80, 7, 7), full: 1.0),
+                    ],
+                    shares: (before: 0.4, now: 0.7),
+                    says: GrammarCardView.nextTime[RuleStage.build],
+                    doneText: 'Weiter',
+                    onDone: () {},
+                    againText: GrammarCardView.anotherRound,
+                    onAgain: () {},
+                  ),
+                ),
+              ),
+              size: size,
+              textScale: scale,
+            );
+            await frames(tester, 2000);
+            final sign = tester.getRect(find.byType(SwipeSign));
+            final link = tester.getRect(find.byType(FootLink));
+            final where = '$size $scale $learned: $sign, $link';
+            expect(sign.overlaps(link), isFalse, reason: where);
+            // It has its whole width there, and is where every page has its way on.
+            expect(sign.center.dx, closeTo(size.width / 2, 0.5), reason: where);
+            expect(
+              link.right,
+              lessThanOrEqualTo(size.width - 20),
+              reason: where,
+            );
+            expect(
+              find.text(SwipeSign.text),
+              learned ? findsNothing : findsOne,
+            );
+            await tester.pumpWidget(const SizedBox());
+          }
+        }
+      },
+    );
   });
 
   group('the picture to play with', () {

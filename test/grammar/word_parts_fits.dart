@@ -8,7 +8,6 @@ import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart';
 import 'package:german_tutor_mobile/widgets/grammar/word_parts_view.dart';
 import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
 
-import '../course/fake_sound.dart';
 import '../topics/topic_harness.dart';
 
 /// The tile with [part] on it, in a [WordPartsView] of [seed].
@@ -23,16 +22,33 @@ Finder tileOf(WordParts ask, String part, {int seed = 0}) {
 /// tile was tapped that could go to both.
 Finder placeOf(PartPlace place) => find.byKey(ValueKey('place-${place.name}'));
 
-/// Each of [asks] on a small phone at large text, with a German voice on it:
+/// The sheet doesn't reach the word that is being built, whatever is said on it.
+/// (It does where all of it is in a window of its own: that ends over the word.)
+void expectWordClear(WidgetTester tester, {String? reason}) {
+  final paper = tester.getRect(find.byType(PagePaper));
+  final PageSheet(:least, :said) = tester.widget(find.byType(PageSheet));
+  final window = find.ancestor(
+    of: find.byType(PagePaper),
+    matching: find.byType(SingleChildScrollView),
+  );
+  var ends = paper.top + max(least, paper.height + said.value);
+  if (tester.widget<SingleChildScrollView>(window.first).clipBehavior !=
+      Clip.none) {
+    ends = min(ends, tester.getRect(window.first).bottom);
+  }
+  final word = tester.getRect(find.byKey(const ValueKey('word')));
+  expect(ends, lessThanOrEqualTo(word.top + 0.5), reason: reason);
+}
+
+/// Each of [asks] on a small phone at large text:
 /// the word and every tile are in sight, and large enough for a finger; a wrong
-/// part is tried in every third one; the right ones build the word; and it
-/// stands in its sentence then, in sight.
+/// part is tried in every third one; the right ones build the word; it stands in
+/// its sentence then, in sight, and a moment later the rule is.
 Future<void> everyWordFits(
   WidgetTester tester,
   Iterable<WordParts> asks, {
   required bool help,
 }) async {
-  useSound(sound: FakeUnitSound(canSay: true));
   for (final (n, ask) in asks.indexed) {
     final answers = <Recall>[], why = ask.full;
     await show(
@@ -91,6 +107,7 @@ Future<void> everyWordFits(
       expect(answers, isEmpty, reason: why);
       await tester.pump(WordPartsView.sits);
       await tester.pump(const Duration(milliseconds: 16));
+      expectWordClear(tester, reason: why);
     }
     for (final tile in ask.tiles) {
       if (tile.home case final home?) await puts(tile, home);
@@ -108,6 +125,7 @@ Future<void> everyWordFits(
     expect(pill.top, greaterThanOrEqualTo(0), reason: why);
     expect(pill.bottom, lessThanOrEqualTo(foot.top), reason: why);
     expect(find.text('Weiter').hitTestable(), findsOneWidget, reason: why);
+    await ruleComesInSight(tester, reason: why);
   }
   await tester.pumpWidget(const SizedBox());
   await frames(tester, 200);

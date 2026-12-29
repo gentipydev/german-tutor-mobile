@@ -10,15 +10,18 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/pieces/pieces.dart';
+import 'package:german_tutor_mobile/review/review_scheduler.dart' show Recall;
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_page.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart';
 import 'package:german_tutor_mobile/widgets/exercise/in_hand.dart';
 import 'package:german_tutor_mobile/widgets/placement/answer_card.dart';
 import 'package:german_tutor_mobile/widgets/topics/single_step.dart';
+import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
 
 import '../course/course_harness.dart';
 import '../topics/topic_harness.dart';
+import 'exercise_kinds.dart';
 import 'finger.dart';
 
 const _gap = {
@@ -247,7 +250,7 @@ void main() {
         said(tester),
         containsAll([
           'ich: lerne',
-          'du: lernst',
+          'du: lernst, noch nicht',
           'er, sie, es: lernt',
           'wir: lernen',
         ]),
@@ -270,6 +273,45 @@ void main() {
       await tester.tap(find.text('Weiter'));
       expect(log.firsts, [false]);
     });
+
+    for (final kind in kinds.where((kind) => !kind.say)) {
+      testWidgets('"Weiß nicht" tapped twice doesn\'t leave out what it shows: '
+          '${kind.name}', (tester) async {
+        var left = 0;
+        final answers = <Recall>[];
+        await openKind(
+          tester,
+          kind,
+          cues: StepCues.alone(onNext: () => left++),
+          onAnswer: answers.add,
+        );
+        final place = tester.getCenter(find.text(PageFoot.unsure));
+        // (In a table one word, or one ending, is given up at a time.)
+        final many = kind.write
+            ? 1
+            : switch (kind.exercise) {
+                SortStep(:final items) => items.length,
+                EndingsStep(:final rows) => rows.length,
+                _ => 1,
+              };
+        for (var given = 0; given < many; given++) {
+          expect(answers, isEmpty);
+          for (var i = 0; i < 2; i++) {
+            await tester.tapAt(place);
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 130));
+          }
+        }
+        expect(answers, [Recall.notYet]);
+        expect(left, 0);
+        // But whoever has seen it goes on when they like.
+        keyboard(tester, 0);
+        await frames(tester, 300);
+        await tester.tap(find.text('Weiter'));
+        expect(left, 1);
+        await frames(tester, 3000);
+      });
+    }
   });
 
   group('thrown at 800 pt/s it docks', () {
@@ -477,7 +519,13 @@ void main() {
               matching: find.byType(DecoratedBox),
             ),
           )
-          .map((d) => (d.decoration as BoxDecoration).boxShadow)
+          .map(
+            (d) => switch (d.decoration) {
+              BoxDecoration(:final boxShadow) => boxShadow,
+              ShapeDecoration(:final shadows) => shadows,
+              _ => null,
+            },
+          )
           .nonNulls;
       expect(shadows.single, hasLength(2));
       // (Over the foot, too: the page's last child is drawn first.)
@@ -642,9 +690,15 @@ void main() {
               'kann',
             ]);
           case _eight:
-            expect(said(tester).where((s) => s.contains(': ')), hasLength(1));
+            // (One column has a word; what is asked now says how that went.)
+            expect(
+              said(
+                tester,
+              ).where((s) => s.contains(': ') && !s.startsWith('Noch nicht: ')),
+              hasLength(1),
+            );
           case _endings:
-            expect(said(tester), contains('ich: lerne'));
+            expect(said(tester), contains('ich: lerne, noch nicht'));
         }
         await tester.pumpWidget(const SizedBox());
       }
@@ -858,7 +912,12 @@ void main() {
           '"Weiter"', (tester) async {
         final log = await open(tester, data);
         await pick(tester);
-        await frames(tester, data == _heute ? 1100 : 500);
+        // (A choice's card is the paper once it has opened.)
+        await frames(tester, switch (data) {
+          _heute => 1100,
+          _choice => 700,
+          _ => 500,
+        });
         expect(log.nexts, isEmpty);
         await tester.tapAt(
           tester.getRect(find.byType(PagePaper)).topRight +

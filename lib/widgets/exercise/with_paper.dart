@@ -1,8 +1,11 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import '../edge_fade.dart';
+
 /// Something that lies above the paper's window but belongs on the paper: it
-/// goes along as the paper scrolls, and shows only as far as the window does.
+/// goes along as the paper scrolls, and shows only as far as the window does. At
+/// an edge the paper goes on behind it fades out with that ([EdgeFade]).
 /// A finger finds it where it is seen.
 class WithPaper extends SingleChildRenderObjectWidget {
   const WithPaper({
@@ -40,6 +43,7 @@ class _RenderWithPaper extends RenderProxyBox {
   double _from;
   Rect? _window;
   final _clip = LayerHandle<ClipRectLayer>();
+  final _fade = LayerHandle<ShaderMaskLayer>();
 
   void put(ScrollController? scroll, double from, Rect? window) {
     if (!identical(scroll, _scroll)) {
@@ -50,9 +54,13 @@ class _RenderWithPaper extends RenderProxyBox {
       _scroll = scroll;
     }
     _from = from;
+    if ((window == null) != (_window == null)) markNeedsCompositingBitsUpdate();
     _window = window;
     _scrolled();
   }
+
+  @override
+  bool get alwaysNeedsCompositing => _window != null;
 
   void _scrolled() {
     markNeedsPaint();
@@ -73,7 +81,7 @@ class _RenderWithPaper extends RenderProxyBox {
 
   @override
   void dispose() {
-    _clip.layer = null;
+    _clip.layer = _fade.layer = null;
     super.dispose();
   }
 
@@ -82,20 +90,45 @@ class _RenderWithPaper extends RenderProxyBox {
     _ => Offset.zero,
   };
 
+  /// How much of the paper is beyond the window's upper and its lower edge,
+  /// where the child is that near to it; else nothing.
+  (double, double) _beyond(Rect window) {
+    final scroll = _scroll;
+    if (scroll == null ||
+        !scroll.hasClients ||
+        !scroll.position.hasContentDimensions) {
+      return (0, 0);
+    }
+    final Rect(:top, :bottom) = _by & size;
+    return (
+      top < window.top + EdgeFade.reach ? scroll.position.extentBefore : 0,
+      bottom > window.bottom - EdgeFade.reach ? scroll.position.extentAfter : 0,
+    );
+  }
+
   @override
   void paint(PaintingContext context, Offset offset) {
     final window = _window;
     if (window == null) {
-      _clip.layer = null;
+      _clip.layer = _fade.layer = null;
       return super.paint(context, offset + _by);
     }
-    _clip.layer = context.pushClipRect(
-      needsCompositing,
+    _clip.layer = context.pushClipRect(needsCompositing, offset, window, (
+      context,
       offset,
-      window,
-      (context, offset) => super.paint(context, offset + _by),
-      oldLayer: _clip.layer,
-    );
+    ) {
+      final (before, after) = _beyond(window);
+      if (before <= 0 && after <= 0) {
+        _fade.layer = null;
+        return super.paint(context, offset + _by);
+      }
+      final fade = _fade.layer ??= ShaderMaskLayer();
+      fade
+        ..shader = EdgeFade.shader(window.size, before: before, after: after)
+        ..maskRect = window.shift(offset)
+        ..blendMode = BlendMode.dstIn;
+      context.pushLayer(fade, super.paint, offset + _by);
+    }, oldLayer: _clip.layer);
   }
 
   // (It may be seen quite outside its own box.)

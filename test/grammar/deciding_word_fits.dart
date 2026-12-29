@@ -4,18 +4,16 @@ import 'package:german_tutor_mobile/grammar/deciding_word.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart';
 import 'package:german_tutor_mobile/widgets/grammar/deciding_word_view.dart';
 
-import '../course/fake_sound.dart';
 import '../topics/topic_harness.dart';
 
-/// Each of [asks] on a small phone at large text, with a German voice on it:
-/// the lit word is in sight from the start, every word can be touched, and it
-/// is answered, every third time wrongly.
+/// Each of [asks] on a small phone at large text:
+/// the lit word is in sight from the start, every word can be touched, it is
+/// answered, every third time wrongly, and the rule comes into sight.
 Future<void> everyOneFits(
   WidgetTester tester,
   Iterable<DecidingWord> asks, {
   required bool help,
 }) async {
-  useSound(sound: FakeUnitSound(canSay: true));
   for (final (n, ask) in asks.indexed) {
     final log = StepRecorder(), why = ask.sentence;
     await show(
@@ -61,6 +59,7 @@ Future<void> everyOneFits(
     expect(tester.takeException(), isNull, reason: why);
     expect(log.answers, {0: !wrong}, reason: why);
     expect(find.text('Weiter').hitTestable(), findsOneWidget, reason: why);
+    await ruleComesInSight(tester, reason: why);
   }
   await tester.pumpWidget(const SizedBox());
   await frames(tester, 200);

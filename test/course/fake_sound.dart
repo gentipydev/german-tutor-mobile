@@ -4,11 +4,9 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:german_tutor_mobile/course/read_aloud.dart';
 import 'package:german_tutor_mobile/course/unit_clips.dart';
 import 'package:german_tutor_mobile/course/unit_sound.dart';
 import 'package:german_tutor_mobile/live/voice_clip.dart';
-import 'package:german_tutor_mobile/tutors/tutor_choice.dart' show ChoiceStore;
 import 'package:german_tutor_mobile/widgets/spoken_text.dart';
 
 /// Every word and line of the fixture's units (test/topics/topics.json) by
@@ -111,21 +109,11 @@ class FakeUnitClips extends UnitClips {
 class FakeUnitSound implements UnitSound {
   FakeUnitSound({
     this.canSay = false,
-    this.tells = false,
     this.lasts = const Duration(milliseconds: 600),
   });
 
   @override
   bool canSay;
-
-  /// Whether its voice tells the word it says; each takes as long as the
-  /// others then.
-  final bool tells;
-
-  final _saying = ValueNotifier<SaidLetters?>(null);
-
-  @override
-  ValueListenable<SaidLetters?> get saying => _saying;
 
   final Duration lasts;
 
@@ -147,7 +135,6 @@ class FakeUnitSound implements UnitSound {
     _timers.clear();
     final done = _done;
     _done = null;
-    _saying.value = null;
     _playing.value = null;
     if (done != null && !done.isCompleted) done.complete(heard);
   }
@@ -182,16 +169,6 @@ class FakeUnitSound implements UnitSound {
     played.add(text);
     final done = _done = Completer<bool>();
     _playing.value = text;
-    if (tells) {
-      final words = RegExp(r'\S+').allMatches(text).toList();
-      for (final (i, word) in words.indexed) {
-        _timers.add(
-          Timer(lasts * (i / words.length), () {
-            _saying.value = (from: word.start, to: word.end);
-          }),
-        );
-      }
-    }
     _timers.add(Timer(lasts, () => _end(true)));
     return done.future;
   }
@@ -216,14 +193,4 @@ FakeUnitSound useSound({UnitClips? clips, FakeUnitSound? sound}) {
     UnitSound.current = before.$2;
   });
   return fake;
-}
-
-/// Whether finished sentences are read out by themselves in the test: off, as
-/// at first, or [on].
-ReadAloud useReadAloud({bool on = false, ChoiceStore? store}) {
-  final before = ReadAloud.current;
-  addTearDown(() => ReadAloud.current = before);
-  final aloud = ReadAloud.current = ReadAloud(store);
-  if (on) aloud.turn(on: true);
-  return aloud;
 }

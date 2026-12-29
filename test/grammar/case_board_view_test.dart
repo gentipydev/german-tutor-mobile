@@ -447,7 +447,7 @@ void main() {
       double scale = 1,
       bool dark = false,
     }) async {
-      useSound(sound: FakeUnitSound(canSay: true, tells: true));
+      useSound(sound: FakeUnitSound(canSay: true));
       await show(
         tester,
         GrammarScreen(
@@ -682,7 +682,7 @@ void main() {
         {'at': 3, 'word': 'd[em]'},
       ],
     }) async {
-      useSound(sound: FakeUnitSound(canSay: true, tells: true));
+      useSound(sound: FakeUnitSound(canSay: true));
       final step = Pieces.parse({
         'type': 'gap',
         'sentence': sentence,

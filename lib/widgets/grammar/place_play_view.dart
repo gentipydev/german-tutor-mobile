@@ -311,7 +311,7 @@ class _PlacePlayViewState extends State<PlacePlayView>
     _picture = math
         .min(
           PlacePictureView.heightOf(width, _scene, step.thing),
-          math.max(96.0, room.height * 0.4),
+          math.max(96.0, room.free * 0.4),
         )
         .ceilToDouble();
     _scale = PlacePainter.scaleOf(
@@ -362,6 +362,7 @@ class _PlacePlayViewState extends State<PlacePlayView>
     help: widget.help,
     // (Nothing is asked: what stands under the paper may stand from the start.)
     answered: true,
+    verdicts: const [],
     zones: _lay,
     scroll: _scroll,
     paper: _paper,

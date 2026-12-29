@@ -32,7 +32,7 @@ class ExerciseFlow {
 
   /// [sentence] with `___` for each gap; [answers]: all that can go in there.
   /// [width]: a line's room. [sizes]: how big it may be, [lines]: at how many
-  /// lines. [centred]: a word alone, in the middle. [hangs]: its rule draws a
+  /// lines; [larger]: and beyond that ([ExerciseMetrics.larger]). [centred]: a word alone, in the middle. [hangs]: its rule draws a
   /// line or a tag under it, once it is answered.
   factory ExerciseFlow.of(
     String sentence,
@@ -42,6 +42,7 @@ class ExerciseFlow {
     required TextScaler scaler,
     required double width,
     List<double> sizes = ExerciseMetrics.sentence,
+    List<double> larger = const [],
     int lines = ExerciseMetrics.lines,
     bool centred = false,
     bool hangs = false,
@@ -90,7 +91,15 @@ class ExerciseFlow {
 
     for (final size in sizes) {
       final flow = at(size);
-      if (flow._fits && flow.lines <= lines) return flow;
+      if (!flow._fits || flow.lines > lines) continue;
+      return size < sizes.first
+          ? flow
+          : ExerciseMetrics.grown(
+              flow,
+              larger,
+              at: at,
+              lines: (flow) => flow._fits ? flow.lines : null,
+            );
     }
     // Else at the least, over three lines: with its pills a little narrower or,
     // with large text, a little smaller, if that is all it takes.
@@ -250,10 +259,11 @@ class ExerciseFlow {
     );
   }
 
-  /// The sentence with [fills] in its gaps; null: an empty one.
-  FlowLayout layout(List<String?> fills) {
+  /// The sentence with [fills] in its gaps; null: an empty one. [on]: the words on
+  /// whose pills they stand meanwhile, where those are still in them.
+  FlowLayout layout(List<String?> fills, {List<String?>? on}) {
     assert(fills.length == slots);
-    double slotOf(int slot) => switch (fills[slot]) {
+    double slotOf(int slot) => switch ((on ?? fills)[slot]) {
       final fill? => widthOf(fill),
       null => rest,
     };

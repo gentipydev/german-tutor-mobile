@@ -5,8 +5,14 @@ import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/ambient_backdrop.dart';
 import 'package:german_tutor_mobile/widgets/continue_button.dart';
+import 'package:german_tutor_mobile/widgets/edge_fade.dart';
 import 'package:german_tutor_mobile/widgets/exercise/answer_pill.dart';
+import 'package:german_tutor_mobile/widgets/exercise/exercise_metrics.dart';
+import 'package:german_tutor_mobile/widgets/exercise/exercise_page.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart';
+import 'package:german_tutor_mobile/widgets/exercise/set_sentence.dart';
+import 'package:german_tutor_mobile/widgets/exercise/verdict.dart';
+import 'package:german_tutor_mobile/widgets/exercise/with_paper.dart';
 import 'package:german_tutor_mobile/widgets/placement/answer_card.dart';
 import 'package:german_tutor_mobile/widgets/progress_dot.dart';
 import 'package:german_tutor_mobile/widgets/topics/choice_view.dart';
@@ -118,6 +124,13 @@ Finder weiter() => wayOn().first;
 /// it is judged before (2026-12-23).
 Finder pruefen() => find.text(PageFoot.checks).hitTestable();
 
+/// The paper's window as it cuts [tile], on the page; null: all of it shows.
+Rect? windowOf(WidgetTester tester, Finder tile) {
+  final cut = find.ancestor(of: tile, matching: find.byType(WithPaper)).first;
+  final window = tester.widget<WithPaper>(cut).window;
+  return window?.shift(tester.getTopLeft(cut));
+}
+
 /// The haptics asked for, by type ("HapticFeedbackType.lightImpact").
 List<String> recordHaptics(WidgetTester tester) {
   final haptics = <String>[];
@@ -155,6 +168,96 @@ CardLook lookOf(WidgetTester tester, String? text) =>
       final AnswerPill pill => pill.look,
       final card => (card as PlacementCard).look,
     };
+
+/// What the answered page says last, the rule above all, is in sight: all of it,
+/// in its window over the foot. (What is longer than that begins at its top.)
+/// Where the page has no room for the sentence and that at once, it goes on to it a
+/// moment later: ask then.
+void expectRuleInSight(WidgetTester tester, {String? reason}) {
+  final said = find.byWidgetPredicate((w) => w is SaidLast && w.shown).last;
+  expect(said, findsOneWidget, reason: reason);
+  final window = _windowOf(tester, said), rule = tester.getRect(said);
+  expect(rule.height, greaterThan(0), reason: reason);
+  if (rule.height > window.height - EdgeFade.reach) {
+    expect(
+      rule.top,
+      moreOrLessEquals(window.top + EdgeFade.reach, epsilon: 1),
+      reason: reason,
+    );
+  } else {
+    expect(rule.top, greaterThanOrEqualTo(window.top - 0.5), reason: reason);
+    expect(rule.bottom, lessThanOrEqualTo(window.bottom + 0.5), reason: reason);
+  }
+  // (And it runs into nothing on the paper over it: 2026-12-29. Sorted words have
+  // left theirs, and it stands there itself.)
+  if (find
+      .ancestor(of: said, matching: find.byType(PagePaper))
+      .evaluate()
+      .isNotEmpty) {
+    return;
+  }
+  for (final e in _onPaper(
+    (w) => w is RichText || w is CustomPaint,
+  ).evaluate()) {
+    final box = e.renderObject! as RenderBox;
+    final bottom = box.localToGlobal(Offset(0, box.size.height)).dy;
+    expect(
+      bottom,
+      lessThanOrEqualTo(rule.top + 0.5),
+      reason: '$reason: ${e.widget}',
+    );
+  }
+}
+
+/// The same with less motion, from just after the answer on: what is wrong is read
+/// first, then the rule shows itself, and then the page goes on to it.
+Future<void> ruleComesInSight(WidgetTester tester, {String? reason}) async {
+  await tester.pump(ExerciseTiming.seesWhy * 2);
+  await tester.pump(ExerciseTiming.seesSign);
+  await tester.pump();
+  expect(tester.takeException(), isNull, reason: reason);
+  expectRuleInSight(tester, reason: reason);
+}
+
+Finder _onPaper(WidgetPredicate what) => find.descendant(
+  of: find.byType(PagePaper),
+  matching: find.byWidgetPredicate(what),
+);
+
+/// What the page shows of [what], if that is long enough.
+Rect _windowOf(WidgetTester tester, Finder what) {
+  var window = tester.getRect(find.byType(ExercisePage));
+  final around = find.ancestor(
+    of: what,
+    matching: find.byType(SingleChildScrollView),
+  );
+  for (var i = 0; i < around.evaluate().length; i++) {
+    window = window.intersect(tester.getRect(around.at(i)));
+  }
+  return window;
+}
+
+/// The finished sentence on the answered paper is in sight: all its words, in its
+/// window over the foot. (What is longer than that stands there from its beginning.)
+void expectSentenceInSight(WidgetTester tester, {String? reason}) {
+  final sentence = _onPaper((w) => w is FlowSentence || w is SentenceWords);
+  final window = _windowOf(tester, sentence);
+  final top = tester.getTopLeft(sentence).dy;
+  final words = switch (tester.widget(sentence)) {
+    FlowSentence(:final flow) =>
+      (flow.lines - 1) * flow.pitch + flow.slotHeight,
+    final other => (other as SentenceWords).sentence.letters,
+  };
+  expect(top, greaterThanOrEqualTo(window.top - 0.5), reason: reason);
+  if (words <= window.height) {
+    expect(top + words, lessThanOrEqualTo(window.bottom + 0.5), reason: reason);
+  }
+}
+
+/// How the exercise on the page went, as its sheet says it; null: it isn't judged
+/// yet. (What a screen reader hears of it: spoken_test.dart.)
+Verdict? verdictOf(WidgetTester tester) =>
+    tester.widget<PageSheet>(find.byType(PageSheet)).verdict;
 
 /// The reply card showing [text]; the last one if it shows twice (the chat
 /// line is the latest); in a choice, the card of the sentence to pick.

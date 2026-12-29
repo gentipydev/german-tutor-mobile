@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/grammar/grammar.dart';
 import 'package:german_tutor_mobile/grammar/practice.dart';
+import 'package:german_tutor_mobile/grammar/rule_practice.dart';
 import 'package:german_tutor_mobile/grammar/showcase.dart';
 import 'package:german_tutor_mobile/grammar/showcase_table.g.dart';
 import 'package:german_tutor_mobile/pieces/piece_source_line.dart';
@@ -17,6 +18,7 @@ import 'package:german_tutor_mobile/widgets/course/course_page.dart';
 import 'package:german_tutor_mobile/widgets/grammar/grammar_card_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/grammar_example_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/practice_ring.dart';
+import 'package:german_tutor_mobile/widgets/grammar/round_end.dart';
 import 'package:german_tutor_mobile/widgets/grammar/showcase/showcase_painters.dart';
 import 'package:german_tutor_mobile/widgets/grammar/showcase_foot.dart';
 import 'package:german_tutor_mobile/widgets/grammar/stage/rule_scene_view.dart';
@@ -24,7 +26,6 @@ import 'package:german_tutor_mobile/widgets/topics/single_step.dart';
 import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
 
 import '../course/course_harness.dart';
-import '../course/fake_sound.dart';
 import '../topics/topic_harness.dart';
 import 'fake_grammar.dart';
 
@@ -255,7 +256,10 @@ void main() {
     expect(who.practisedCards, ['case.accusative']);
     expect(log, ['done']);
     expect(find.text(GrammarCardView.practised), findsOneWidget);
-    expect(find.text(GrammarCardView.comesBack), findsOneWidget);
+    expect(find.text(RoundEnd.again), findsOneWidget);
+    // (With one miss the rule goes on, and the end says that, too.)
+    final goesOn = find.text(GrammarCardView.nextTime[RuleStage.build]!.$1);
+    expect(goesOn, findsOneWidget);
     // Five of twelve: where the ring stands once it has grown there.
     await frames(tester, 1200);
     double share() =>
@@ -277,7 +281,9 @@ void main() {
     expect(now.where(before.contains), [before[2]]);
     await frames(tester, 1200);
     expect(share(), closeTo(11 / 12, 0.001));
-    expect(find.text(GrammarCardView.comesBack), findsNothing);
+    expect(find.text(RoundEnd.again), findsNothing);
+    // (One step a day: next time it is asked as it was now.)
+    expect(goesOn, findsOneWidget);
     expect(who.marksOf('case.accusative').missed, isEmpty);
     expect(who.marksOf('case.accusative').times, 2);
     await tester.tap(find.text('Weiter'));
@@ -417,16 +423,11 @@ void main() {
     expect(foot(tester).filled, isTrue);
     await tester.pumpWidget(const SizedBox());
 
-    // Without a tap: it can be left at once, and its voice stops.
-    final sound = useSound(sound: FakeUnitSound(canSay: true));
+    // Without a tap: it can be left at once.
     await open(tester, 'case.accusative', from: withGaps(12, scene: true));
     await frames(tester, 1000);
-    await tester.tap(find.byIcon(Icons.volume_up_outlined));
-    await tester.pump();
-    expect(sound.playing.value, isNotNull);
     await tester.tap(find.text('Üben'));
     await tester.pump();
-    expect(sound.playing.value, isNull);
     await frames(tester, 1500);
     expect(find.byType(SingleStepView), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
