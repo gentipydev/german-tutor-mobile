@@ -84,7 +84,7 @@ into the sentence, where it stays bold.
 | **Checking** | as chosen | as chosen | nothing else moves, 360 ms | – | – | – |
 | **Right** | word sage 16 %, sheet sage 10 % | sage, whole, on both | check on a full round, drawn once; one ring of light | "Richtig" | success | "Richtig, Right" |
 | **Nearly** (typed, or a place people use, too) | sheet white | – | open loop | "Fast" | – | "Fast, Nearly" |
-| **Missed** | sheet white; the wrong word as it was chosen | – | open loop with an arrow | "Noch nicht", some of several: "Noch nicht alle" | – | "Noch nicht, Not yet" |
+| **Missed** | sheet white; the wrong word as it was chosen | – | open loop with an arrow | "Noch nicht", some of several: "Noch nicht ganz" | – | "Noch nicht, Not yet" |
 | **Corrected** | word amber 10 % (dark 18 %) | amber, 1.25 pt, **broken** | what was wrong turns into it, or stands under it, struck through | why, then the rule | – | the finished sentence, why, the rule |
 | **"Weiß nicht"** | as corrected | as corrected | open loop with an arrow | "Noch nicht", the rule | – | "Noch nicht, Not yet", the sentence, the rule |
 

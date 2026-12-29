@@ -46,6 +46,14 @@ void main() {
         [for (final v in Verdict.values) v.knew],
         [true, false, false, false],
       );
+      expect(
+        [
+          Verdict.ofAll([true, true]),
+          Verdict.ofAll([false, true]),
+          Verdict.ofAll([false, false]),
+        ],
+        [Verdict.right, Verdict.some, Verdict.missed],
+      );
     },
   );
 

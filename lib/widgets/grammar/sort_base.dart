@@ -1024,11 +1024,8 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
   }
 
   /// How it went, once all of them stand in their columns.
-  Verdict? get _verdict => !told
-      ? null
-      : words.every((w) => w.right)
-      ? Verdict.right
-      : Verdict.some;
+  Verdict? get _verdict =>
+      told ? Verdict.ofAll([for (final w in words) w.right]) : null;
 
   /// That, and what decides: in the sheet's middle, where the words were.
   Widget decides() {

@@ -132,7 +132,7 @@ Lampe, lamp
     '''
 der, die oder das?
 Which article?
-Noch nicht alle, Not all yet
+Noch nicht ganz, Not quite
 der: Tisch
 die. Noch nicht: Lampe
 das: Krankenhaus, Bett
@@ -147,7 +147,7 @@ wandern, to hike
     '''
 Welches Wort hilft im Perfekt?
 Which word helps to make the perfect?
-Noch nicht alle, Not all yet
+Noch nicht ganz, Not quite
 Von hier nach dort: mit sein / From here to there: with sein
 haben: hat getanzt, hat gemalt, hat gelacht
 sein: ist gereist, ist geklettert. Noch nicht: ist gewandert
@@ -175,7 +175,7 @@ er, sie, es: lernt
 wir: lernen
 ihr: lernt
 sie, Sie: lernen
-Noch nicht alle, Not all yet
+Noch nicht ganz, Not quite
 [Weiter]''',
   ),
   'change': (

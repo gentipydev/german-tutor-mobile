@@ -28,8 +28,9 @@ enum Verdict {
   /// Not right at the first try, or "Weiß nicht".
   missed('Noch nicht', 'Not yet'),
 
-  /// Of several words to sort or endings to choose, some.
-  some('Noch nicht alle', 'Not all yet');
+  /// Of several words to sort or endings to choose, some. (Not "Noch nicht alle":
+  /// over a table that is full it reads as if there were more to do.)
+  some('Noch nicht ganz', 'Not quite');
 
   const Verdict(this.de, this.en);
 
@@ -40,6 +41,14 @@ enum Verdict {
     Recall.nearly => nearly,
     Recall.notYet => missed,
   };
+
+  /// How several answers went, each of them right or not. (With none right it isn't
+  /// "not quite".)
+  static Verdict ofAll(Iterable<bool> rights) => !rights.contains(false)
+      ? right
+      : rights.contains(true)
+      ? some
+      : missed;
 
   /// Nothing of it comes back.
   bool get knew => this == right;
@@ -207,7 +216,7 @@ class VerdictLine extends StatelessWidget {
             ),
           );
           // (With the largest text a small phone hasn't the width for "Noch nicht
-          // alle" in one line.)
+          // ganz" in one line.)
           Widget line(Widget child) => SizedBox(
             height: _lineOf(context.text, scaler, large: large),
             child: FittedBox(fit: BoxFit.scaleDown, child: child),

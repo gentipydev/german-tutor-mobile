@@ -762,11 +762,9 @@ class _EndingsStepViewState extends State<EndingsStepView>
         count: widget.step.offer.length + 1,
         child: _paper(context, _table!),
       ),
-      verdict: !_told
-          ? null
-          : _lines.every((l) => l.right)
-          ? Verdict.right
-          : Verdict.some,
+      verdict: _told
+          ? Verdict.ofAll([for (final line in _lines) line.right])
+          : null,
       verdicts: const [Verdict.right, Verdict.some],
       reason: switch (widget.step.why) {
         final why? => PageReason(shown: _told, help: widget.help, decides: why),

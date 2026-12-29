@@ -300,3 +300,24 @@ Each one in two or three lines: what, why, and what was rejected.
   and what it stands on must not go away under it.
 - **"Laut sagen" is held to the rule in sight, too** (`delivery.dart`): every real sentence at
   1.6 on the small phone. It was right, but no test had looked.
+
+## Phase 4: the blind test
+
+Four fresh reviewers, none of whom knew the design, were shown shuffled, numbered pictures of
+answered exercises and asked for each one: right or missed? They got **320 of 320**: 96 in
+colour, 96 in greyscale, 64 in greyscale with the verdict's words covered, 64 in greyscale with
+large text on both phones (one of these called a guess). "Laut sagen" isn't in it: there the
+learner says how it went. What they said besides:
+
+- **"Noch nicht alle" over a table that is full can be read as "there is more to do".** It is
+  "Noch nicht ganz" ("Not quite") now, what a quiz says there, and a plain "Noch nicht" if
+  nothing was right (`Verdict.ofAll`). Rejected: "Noch nicht alle richtig" (at a glance the eye
+  finds "richtig", and with large text the small phone has no room for it).
+- **The loop alone could pass for a button that repeats.** Kept: it never stands without its
+  word, and it means what it looks like, that this one comes back.
+- **On a dark right answer the marks behind the words nearly vanish in greyscale.** Kept: they
+  differ in colour, not in lightness, and beside each of them stands something that needs none:
+  the line with its dot, the underlined ending, the number.
+- **With the largest text on the smallest phone the verdict can be scrolled away** once the page
+  has gone on to the rule (`choice`), or stand half in the fade. Kept: it was seen with the
+  sentence for 1.1 s, the fade says that there is more, and reason and rule take all the room.
