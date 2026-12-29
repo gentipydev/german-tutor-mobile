@@ -9,6 +9,7 @@ import 'package:german_tutor_mobile/grammar/rule_ask.dart';
 import 'package:german_tutor_mobile/grammar/rule_memory.dart';
 import 'package:german_tutor_mobile/grammar/rule_practice.dart';
 import 'package:german_tutor_mobile/grammar/rule_task.dart';
+import 'package:german_tutor_mobile/grammar/scene.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/review/review_cards.dart';
 import 'package:german_tutor_mobile/review/review_scheduler.dart';
@@ -19,6 +20,7 @@ import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/ambient_backdrop.dart';
 import 'package:german_tutor_mobile/widgets/course/course_page.dart';
 import 'package:german_tutor_mobile/widgets/exercise/answer_pill.dart';
+import 'package:german_tutor_mobile/widgets/exercise/exercise_metrics.dart';
 import 'package:german_tutor_mobile/widgets/grammar/grammar_card_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/task_views.dart';
 import 'package:german_tutor_mobile/widgets/placement/answer_card.dart';
@@ -459,7 +461,12 @@ void main() {
   });
 
   group('saying it', () {
-    Future<List<Recall>> say(WidgetTester tester, RuleTask task) async {
+    Future<List<Recall>> say(
+      WidgetTester tester,
+      RuleTask task, {
+      Size size = const Size(390, 844),
+      double scale = 1,
+    }) async {
       final said = <Recall>[];
       await show(
         tester,
@@ -472,6 +479,8 @@ void main() {
             onRecall: said.add,
           ),
         ),
+        size: size,
+        textScale: scale,
       );
       await frames(tester, 1000);
       return said;
@@ -493,6 +502,47 @@ void main() {
       await tester.pump();
       expect(said, [Recall.nearly]);
       await frames(tester, 600);
+    });
+
+    testWidgets('a sentence that is too long at the least size is set a little '
+        'smaller, and nothing said under it runs into it', (tester) async {
+      // (2026-12-29: it was set at the largest then, with room for no more than its
+      // question, and the rule stood on the words of the answer.)
+      final long = RuleTask.of(
+        const GapStep(
+          sentence: 'Meine Eltern ___ uns am Sonntag besuchen.',
+          options: ['wollen', 'will', 'wollt'],
+          en: 'My parents want to visit us on Sunday.',
+          show: RuleShow(
+            sign: RuleSign.link,
+            words: [
+              ShownWord(at: 1, word: 'Eltern'),
+              ShownWord(at: 2, word: 'woll[en]'),
+            ],
+            de: 'wollen: sie wollen',
+            en: 'wollen: they want',
+          ),
+        ),
+        rule: 'conjugation.modal',
+      )!;
+      final said = await say(
+        tester,
+        long,
+        size: const Size(320, 568),
+        scale: 1.6,
+      );
+      await tester.tap(find.text('Zeigen'));
+      await frames(tester, 3000);
+      final sheet = tester.widget<TaskPaper>(find.byType(TaskPaper)).sheet;
+      expect(sheet.size, lessThan(ExerciseMetrics.sentence.last));
+      expect(sheet.flow!.lines, lessThanOrEqualTo(ExerciseMetrics.mostLines));
+      expectSentenceInSight(tester);
+      await tester.tap(find.text('Richtig').hitTestable());
+      await frames(tester, 1200);
+      expect(said, [Recall.knew]);
+      expectRuleInSight(tester);
+      await tester.pumpWidget(const SizedBox());
+      await frames(tester, 300);
     });
 
     testWidgets('a sentence to change: what to do, then the new one', (

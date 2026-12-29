@@ -317,6 +317,7 @@ class ExercisePage extends StatefulWidget {
     this.scroll,
     this.carrying = false,
     this.onStay,
+    this.compares = false,
     this.keepsBelow = false,
     this.shows,
   });
@@ -364,8 +365,14 @@ class ExercisePage extends StatefulWidget {
   /// Something is in the learner's hand, which may take it anywhere.
   final bool carrying;
 
-  /// A finger came down on the answered paper, or on what stands under it.
+  /// The page waits for the learner now: a finger came down on the answered paper, or
+  /// on what stands under it; or there is no room for the rule beside the sentence.
   final VoidCallback? onStay;
+
+  /// The learner still compares the finished sentence with what they said: it stays in
+  /// sight, also where there is no room for its rule beside it. The page goes on to
+  /// that once this is over.
+  final bool compares;
 
   /// What it is about is in the answers' zone in the end, not on the paper: a
   /// sort's columns. In a round that folds into the page's dot.
@@ -434,6 +441,11 @@ class _ExercisePageState extends State<ExercisePage>
     super.didUpdateWidget(old);
     // (For a hint the task may have to make room.)
     if (widget.hints && !old.hints && _way.inWindow) _left = true;
+    if (old.compares && !widget.compares) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_last case final last?) _goesTo(last);
+      });
+    }
     if (!widget.answered || old.answered) return;
     _aim = null;
     if (widget.scroll case final scroll?
@@ -517,17 +529,23 @@ class _ExercisePageState extends State<ExercisePage>
   ///
   /// Where there is no room for both (the largest text on the smallest phone), the
   /// finished sentence is seen with its sign first; and from then on the page waits
-  /// for the learner, who may want to look at it again.
+  /// for the learner, who may want to look at it again. (Who still
+  /// [ExercisePage.compares] needs it: there the rule begins at the edge that fades.)
   void _comesInSight(RenderObject what) {
     _shows?.cancel();
     _last = what;
-    if (!_waysTo(what).any((way) => way.$2 > _sentence)) return _goesTo(what);
+    if (!_leavesFor(what)) return _goesTo(what);
     widget.onStay?.call();
     _shows = Timer(ExerciseTiming.seesSign, () => _goesTo(what));
   }
 
+  /// Whether the sentence has to leave for [what].
+  bool _leavesFor(RenderObject what) =>
+      _waysTo(what).any((way) => way.$2 > _sentence);
+
   void _goesTo(RenderObject what) {
     if (!mounted || !what.attached) return;
+    if (widget.compares && _leavesFor(what)) return;
     for (final (scroll, to) in _waysTo(what)) {
       final its = scroll == widget.scroll;
       if (to <= (its ? _aim ?? scroll.offset : scroll.offset)) continue;
@@ -601,7 +619,9 @@ class _ExercisePageState extends State<ExercisePage>
   void _touched(PointerDownEvent event, PageZones zones) {
     final scroll = widget.scroll;
     final up = scroll != null && scroll.hasClients ? scroll.offset : 0.0;
-    if (_isSaid && event.localPosition.dy >= zones.paper.top - up) {
+    if (_isSaid &&
+        !widget.compares &&
+        event.localPosition.dy >= zones.paper.top - up) {
       widget.onStay?.call();
     }
   }

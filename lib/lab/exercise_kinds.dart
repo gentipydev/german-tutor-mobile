@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import '../grammar/deciding_word.dart';
 import '../grammar/loose_word.dart';
 import '../grammar/rule_task.dart';
+import '../grammar/scene.dart';
 import '../grammar/word_parts.dart';
 import '../pieces/pieces.dart';
 import '../review/review_scheduler.dart' show Recall;
@@ -470,4 +471,14 @@ const _task = RuleTask(
   cue: 'ein',
   wrong: ['ein', 'eine'],
   en: 'I have a brother.',
+  show: RuleShow(
+    sign: RuleSign.link,
+    words: [
+      ShownWord(at: 1, word: 'habe'),
+      ShownWord(at: 2, word: 'ein[en]'),
+    ],
+    de: 'Akkusativ: ein Bruder, einen Bruder',
+    en: 'Accusative: ein becomes einen.',
+    end: LineEnd.arrow,
+  ),
 );

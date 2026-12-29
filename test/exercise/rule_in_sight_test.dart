@@ -11,6 +11,7 @@ import 'package:german_tutor_mobile/widgets/exercise/exercise_page.dart';
 
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart';
+import 'package:german_tutor_mobile/widgets/grammar/task_views.dart';
 import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
 
 import '../course/course_harness.dart' show answer;
@@ -44,7 +45,7 @@ bool _leftBehind(WidgetTester tester) =>
 
 void main() {
   for (final kind in kinds) {
-    // (There the learner compares and says how it went: no rule is told.)
+    // (There the sentence comes first: below.)
     if (kind.say) continue;
     group(kind.name, () {
       for (final (:size, :scale, dark: _) in looks.where((l) => !l.dark)) {
@@ -90,6 +91,40 @@ void main() {
         }
       }
     });
+  }
+
+  // Said aloud, the learner compares with the finished sentence and says how it went:
+  // that stays in sight until they have (2026-12-29). Where there is no room for the
+  // rule beside it, the page goes on to that then, and waits there.
+  for (final (:size, :scale, dark: _) in looks.where((l) => !l.dark)) {
+    testWidgets(
+      '${size.width.round()} × ${size.height.round()} at $scale: what '
+      'was to be said is there to compare with, then its rule',
+      (tester) async {
+        var nexts = 0;
+        await openKind(
+          tester,
+          kinds.firstWhere((kind) => kind.say),
+          size: size,
+          scale: scale,
+          cues: StepCues.alone(onNext: () => nexts++),
+        );
+        await tester.tap(find.text(SayTaskView.show).hitTestable());
+        await frames(tester, 6000);
+        expectSentenceInSight(tester);
+        final both = size.height > 600;
+        if (both) expectRuleInSight(tester);
+        expect(wayOn(), findsNothing);
+        await tester.tap(find.text('Richtig').hitTestable());
+        await frames(tester, 1200);
+        expectRuleInSight(tester);
+        if (both) return expect((nexts, wayOn().evaluate().length), (1, 0));
+        await frames(tester, 9000);
+        expect(nexts, 0);
+        await tester.tap(wayOn());
+        expect(nexts, 1);
+      },
+    );
   }
 
   testWidgets(

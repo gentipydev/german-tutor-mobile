@@ -10,6 +10,7 @@ import 'package:german_tutor_mobile/widgets/exercise/answer_pill.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_metrics.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_page.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart';
+import 'package:german_tutor_mobile/widgets/exercise/set_sentence.dart';
 import 'package:german_tutor_mobile/widgets/exercise/verdict.dart';
 import 'package:german_tutor_mobile/widgets/placement/answer_card.dart';
 import 'package:german_tutor_mobile/widgets/progress_dot.dart';
@@ -167,15 +168,7 @@ CardLook lookOf(WidgetTester tester, String? text) =>
 void expectRuleInSight(WidgetTester tester, {String? reason}) {
   final said = find.byWidgetPredicate((w) => w is SaidLast && w.shown).last;
   expect(said, findsOneWidget, reason: reason);
-  var window = tester.getRect(find.byType(ExercisePage));
-  final around = find.ancestor(
-    of: said,
-    matching: find.byType(SingleChildScrollView),
-  );
-  for (var i = 0; i < around.evaluate().length; i++) {
-    window = window.intersect(tester.getRect(around.at(i)));
-  }
-  final rule = tester.getRect(said);
+  final window = _windowOf(tester, said), rule = tester.getRect(said);
   expect(rule.height, greaterThan(0), reason: reason);
   if (rule.height > window.height - EdgeFade.reach) {
     expect(
@@ -186,6 +179,52 @@ void expectRuleInSight(WidgetTester tester, {String? reason}) {
   } else {
     expect(rule.top, greaterThanOrEqualTo(window.top - 0.5), reason: reason);
     expect(rule.bottom, lessThanOrEqualTo(window.bottom + 0.5), reason: reason);
+  }
+  // (And under all that stands on the paper, not on it: 2026-12-29.)
+  for (final what in [_sentence(), _onPaper((w) => w is Meaning)]) {
+    for (final e in what.evaluate()) {
+      final at = tester.getRect(find.byElementPredicate((it) => it == e));
+      expect(at.bottom, lessThanOrEqualTo(rule.top + 0.5), reason: reason);
+    }
+  }
+}
+
+Finder _onPaper(WidgetPredicate what) => find.descendant(
+  of: find.byType(PagePaper),
+  matching: find.byWidgetPredicate(what),
+);
+
+/// The sentence on the page's paper, as it stands there now.
+Finder _sentence() => _onPaper(
+  (w) => w is FlowSentence || w is SentenceWords || w is MendingSentence,
+);
+
+/// What the page shows of [what], if that is long enough.
+Rect _windowOf(WidgetTester tester, Finder what) {
+  var window = tester.getRect(find.byType(ExercisePage));
+  final around = find.ancestor(
+    of: what,
+    matching: find.byType(SingleChildScrollView),
+  );
+  for (var i = 0; i < around.evaluate().length; i++) {
+    window = window.intersect(tester.getRect(around.at(i)));
+  }
+  return window;
+}
+
+/// The finished sentence on the answered paper is in sight: all its words, in its
+/// window over the foot. (What is longer than that stands there from its beginning.)
+void expectSentenceInSight(WidgetTester tester, {String? reason}) {
+  final window = _windowOf(tester, _sentence());
+  final top = tester.getTopLeft(_sentence()).dy;
+  final words = switch (tester.widget(_sentence())) {
+    FlowSentence(:final flow) =>
+      (flow.lines - 1) * flow.pitch + flow.slotHeight,
+    final other => (other as SentenceWords).sentence.letters,
+  };
+  expect(top, greaterThanOrEqualTo(window.top - 0.5), reason: reason);
+  if (words <= window.height) {
+    expect(top + words, lessThanOrEqualTo(window.bottom + 0.5), reason: reason);
   }
 }
 

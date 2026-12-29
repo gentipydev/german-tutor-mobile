@@ -879,7 +879,14 @@ class _SayTaskViewState extends State<SayTaskView>
     duration: RiseIn.total(SayTaskView.answers.length),
   );
   final _scroll = ScrollController();
-  bool _begun = false, _shown = false, _ruled = false, _answered = false;
+  bool _begun = false, _shown = false, _ruled = false;
+
+  /// How it went, as the learner says.
+  Recall? _went;
+
+  /// There is no room for the rule beside the sentence, which stays to compare with:
+  /// it is still to come then, and the page doesn't turn without it.
+  bool _waits = false;
 
   @override
   bool get stepActive => widget.cues.active;
@@ -945,10 +952,10 @@ class _SayTaskViewState extends State<SayTaskView>
   }
 
   void _answer(Recall recall) {
-    if (_answered) return;
-    setState(() => _answered = true);
+    if (_went != null) return;
+    setState(() => _went = recall);
     widget.onRecall(recall);
-    widget.cues.onNext();
+    if (!_waits) widget.cues.onNext();
   }
 
   PageZones _lay(BuildContext context, PageRoom room) {
@@ -1002,6 +1009,8 @@ class _SayTaskViewState extends State<SayTaskView>
       taskEn: en,
       help: widget.help,
       answered: _shown,
+      compares: _went == null,
+      onStay: () => _waits = true,
       verdicts: const [],
       zones: _lay,
       scroll: _scroll,
@@ -1034,14 +1043,23 @@ class _SayTaskViewState extends State<SayTaskView>
                   text: de,
                   english: widget.help ? en : null,
                   style: ExerciseMetrics.answerStyle(context.text, _rows.size),
-                  onTap: _answered ? null : () => _answer(recall),
+                  look: switch (_went) {
+                    null => CardLook.offered,
+                    final went when went == recall => CardLook.chosen,
+                    _ => CardLook.dimmed,
+                  },
+                  onTap: _went == null ? () => _answer(recall) : null,
                 ),
               ),
             ),
       ],
-      // (The three answers are the way on.)
+      // (The three answers are the way on, but where the rule is still to come.)
       foot: PageFoot(
-        step: _shown ? FootStep.none : FootStep.check,
+        step: !_shown
+            ? FootStep.check
+            : _went != null && _waits
+            ? FootStep.next
+            : FootStep.none,
         check: SayTaskView.show,
         onCheck: _show,
         onNext: widget.cues.onNext,
@@ -1105,7 +1123,12 @@ class TaskSheet {
     ]) {
       for (final size in sizes) {
         if (size < least) break;
-        final sheet = at(size);
+        var sheet = at(size);
+        // (Without a keyboard, one that is too long even at the last is set a little
+        // smaller, as on any other page: that is how its lines were found.)
+        if (size == sizes.last && !sheet._fits && !writes) {
+          sheet = at(sheet.size);
+        }
         if (!sheet._fits || sheet.open > most) continue;
         if (size == sizes.last || sheet._lines <= ExerciseMetrics.lines) {
           // (Even larger it is only where all of that has its room.)
@@ -1124,7 +1147,7 @@ class TaskSheet {
     // Over a keyboard: without the room its finished sentence will need; and
     // where there is no more to be had, a little smaller.
     for (final size in [
-      ...sizes,
+      if (writes) ...sizes,
       if (last) ...ExerciseMetrics.belowLeast(scaler),
     ]) {
       final sheet = at(size, tight: true);
@@ -1139,7 +1162,7 @@ class TaskSheet {
       14.0,
       12.0,
     ]) {
-      sheet = at(size, tight: most.isFinite);
+      sheet = at(size, tight: writes);
       if (sheet._fits) break;
     }
     return sheet;
@@ -1382,6 +1405,7 @@ class TaskSheet {
   /// The finished sentence: with the missing word on its pill, or whole.
   late final ExerciseFlow? flow;
   late final SetSentence? whole;
+  double get size => flow?.size ?? whole!.size;
   late final bool _fits;
   late final int _lines;
 

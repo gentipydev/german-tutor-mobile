@@ -25,6 +25,7 @@ import 'package:german_tutor_mobile/pieces/pieces.dart';
 import 'package:german_tutor_mobile/review/review_scheduler.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/exercise/answer_pill.dart';
+import 'package:german_tutor_mobile/widgets/exercise/exercise_metrics.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart';
 import 'package:german_tutor_mobile/widgets/grammar/grammar_card_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/place_view.dart';
@@ -185,7 +186,7 @@ void deliveryTests(TopicLevel level) {
   testWidgets('what is made of them to build, to write and to say fits there, '
       'too', (tester) async {
     useSound(sound: FakeUnitSound(canSay: true));
-    var n = 0, said = 0;
+    var n = 0, said = 0, waited = 0;
     for (final MapEntry(key: rule, value: items) in practiceAt(level).entries) {
       for (final (i, item) in items.indexed) {
         for (final stage in RuleStage.values.skip(1)) {
@@ -196,7 +197,7 @@ void deliveryTests(TopicLevel level) {
           }
           final wrong = n++ % 3 == 0, why = '${item.info.id} ${stage.name}';
           final answers = <bool>[];
-          final cues = StepRecorder().cues;
+          final steps = StepRecorder(), cues = steps.cues;
           await show(
             tester,
             page(switch (ask) {
@@ -235,30 +236,41 @@ void deliveryTests(TopicLevel level) {
           await tester.pump();
           expect(tester.takeException(), isNull, reason: why);
           _inside(tester, why);
+          // Said aloud, the finished sentence is there to compare with.
+          double? stood;
+          double paper() => tester.getRect(find.byType(PagePaper)).top;
           await (ask.step != null
               ? answerAtOnce(tester, ask.step!, wrong: wrong)
               : answerTask(
                   tester,
                   ask.task!,
                   wrong: wrong,
-                  // (Said aloud, the rule is there to compare with.)
                   compares: () async {
-                    if (!PageReason.says(ask.task!.show, null)) return;
-                    await ruleComesInSight(tester, reason: why);
+                    await tester.pump(ExerciseTiming.seesSign * 2);
+                    expectSentenceInSight(tester, reason: why);
+                    stood = paper();
                     said++;
                   },
                 ));
           expect(tester.takeException(), isNull, reason: why);
           expect(answers, [!wrong], reason: why);
           _inside(tester, why);
-          if (ask.step != null || stage == RuleStage.write) {
-            await ruleComesInSight(tester, reason: why);
+          if (ask.step == null && !PageReason.says(ask.task!.show, null)) {
+            continue;
+          }
+          await ruleComesInSight(tester, reason: why);
+          // (Where the page has to leave that for the rule, it doesn't turn yet.)
+          if (stood case final stood?) {
+            final waits = paper() < stood - 0.5;
+            expect(steps.nexts, hasLength(waits ? 0 : 1), reason: why);
+            if (waits) waited++;
           }
         }
       }
     }
     expect(n, greaterThan(150));
     expect(said, greaterThan(20));
+    expect(waited, greaterThan(10));
     await tester.pumpWidget(const SizedBox());
     await frames(tester, 200);
   }, skip: skipped != false);

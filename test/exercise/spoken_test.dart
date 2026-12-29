@@ -242,6 +242,7 @@ Ich habe einen Bruder.
 Noch nicht‹, Not yet›
 Nominativ: ein; Akkusativ: einen; Dativ: einem
 „ein Bruder“ ist Nominativ. / ‹“ein Bruder” is nominative.›
+Akkusativ: ein Bruder, einen Bruder / ‹Accusative: ein becomes einen.›
 [Weiter]''',
   ),
   'say': (
@@ -256,6 +257,7 @@ Den ganzen Satz laut sagen
 ‹Say the whole sentence aloud, then check.›
 Ich habe einen Bruder.
 ‹“I have a brother.”›
+Akkusativ: ein Bruder, einen Bruder / ‹Accusative: ein becomes einen.›
 (Noch nicht‹, Not yet›) (Fast‹, Nearly›) (Richtig‹, Right›)''',
   ),
   'why': (
