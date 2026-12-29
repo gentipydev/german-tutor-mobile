@@ -1,5 +1,5 @@
 {
- "version": "4be364d704359ac0",
+ "version": "89a73d30d8b39c04",
  "topics": [
   {
    "id": "hallo",
@@ -4309,19 +4309,6 @@
      "skill": "connector"
     },
     {
-     "kind": "build",
-     "sentence": "Auf einer Gruppenreise braucht man ___ ___ ___ ___.",
-     "tiles": [
-      "sich",
-      "um nichts",
-      "zu",
-      "kümmern"
-     ],
-     "en": null,
-     "note": "„Brauchen“ mit „zu“ + Infinitiv benutzt man mit Wörtern wie „nicht“, „nichts“ oder „kein“. Das heißt dann „nicht müssen“: Man muss sich um nichts kümmern.",
-     "skill": "order"
-    },
-    {
      "kind": "choice",
      "prompt": "Jemand sagt diesen Satz. Du bist der gleichen Meinung: Was antwortest du?",
      "sentence": "Wer allein reist, lernt sich selbst besser kennen.",
@@ -4333,6 +4320,19 @@
      "note": "Wenn man der gleichen Meinung ist, sagt man: „Das sehe ich genauso“, „Da stimme ich dir zu“ oder „Das finde ich auch.“",
      "en": null,
      "skill": "opinion"
+    },
+    {
+     "kind": "build",
+     "sentence": "Auf einer Gruppenreise braucht man ___ ___ ___ ___.",
+     "tiles": [
+      "sich",
+      "um nichts",
+      "zu",
+      "kümmern"
+     ],
+     "en": null,
+     "note": "„Brauchen“ mit „zu“ + Infinitiv benutzt man mit Wörtern wie „nicht“, „nichts“ oder „kein“. Das heißt dann „nicht müssen“: Man muss sich um nichts kümmern.",
+     "skill": "order"
     },
     {
      "kind": "choice",
@@ -4363,13 +4363,13 @@
       },
       {
        "id": "c",
-       "de": "Allein sieht und erlebt man mehr.",
-       "after": "sieht und erlebt man allein mehr."
+       "de": "Man erlebt mehr, wenn man allein reist.",
+       "after": "erlebt man mehr, wenn man allein reist."
       },
       {
        "id": "d",
-       "de": "Man muss nicht alles selbst planen.",
-       "after": "muss man nicht alles selbst planen."
+       "de": "Bei einer Gruppenreise muss man fast nichts selbst organisieren.",
+       "after": "muss man bei einer Gruppenreise fast nichts selbst organisieren."
       },
       {
        "id": "e",
@@ -4929,13 +4929,13 @@
       },
       {
        "id": "b",
-       "de": "Man kommt auch in kleine Dörfer.",
-       "after": "kommt man auch in kleine Dörfer."
+       "de": "Man kommt auch dorthin, wo kein Bus fährt.",
+       "after": "kommt man auch dorthin, wo kein Bus fährt."
       },
       {
        "id": "c",
-       "de": "Man ist mit dem Auto viel flexibler.",
-       "after": "ist man mit dem Auto viel flexibler."
+       "de": "Man kann oft nicht auf das Auto verzichten.",
+       "after": "kann man oft nicht auf das Auto verzichten."
       },
       {
        "id": "d",
@@ -5119,18 +5119,18 @@
       },
       {
        "id": "b",
-       "de": "Die Preise kann man leicht vergleichen.",
-       "after": "kann man die Preise leicht vergleichen."
+       "de": "Die Preise kann man mit ein paar Klicks vergleichen.",
+       "after": "kann man die Preise mit ein paar Klicks vergleichen."
       },
       {
        "id": "c",
-       "de": "Man spart Zeit und Geld.",
-       "after": "spart man Zeit und Geld."
+       "de": "Man spart viel Zeit und oft auch Geld.",
+       "after": "spart man viel Zeit und oft auch Geld."
       },
       {
        "id": "d",
-       "de": "Man kann alles in die Hand nehmen und anprobieren.",
-       "after": "kann man alles in die Hand nehmen und anprobieren."
+       "de": "Man kann alles in die Hand nehmen und Kleidung anprobieren.",
+       "after": "kann man alles in die Hand nehmen und Kleidung anprobieren."
       },
       {
        "id": "e",
@@ -5139,8 +5139,8 @@
       },
       {
        "id": "f",
-       "de": "Man kauft gleich das Richtige und muss nichts zurückschicken.",
-       "after": "kauft man gleich das Richtige und muss nichts zurückschicken."
+       "de": "Man kauft meistens gleich das Richtige.",
+       "after": "kauft man meistens gleich das Richtige."
       }
      ],
      "sides": [
@@ -5305,23 +5305,23 @@
      "points": [
       {
        "id": "a",
-       "de": "Ein Tier freut sich, wenn man nach Hause kommt.",
-       "after": "freut sich ein Tier, wenn man nach Hause kommt."
+       "de": "Mit einem Tier ist man weniger allein.",
+       "after": "ist man mit einem Tier weniger allein."
       },
       {
        "id": "b",
-       "de": "Man ist mit einem Hund jeden Tag draußen.",
-       "after": "ist man mit einem Hund jeden Tag draußen."
+       "de": "Mit einem Hund ist man jeden Tag an der frischen Luft.",
+       "after": "ist man mit einem Hund jeden Tag an der frischen Luft."
       },
       {
        "id": "c",
-       "de": "Ein Tier tut auch Menschen in der Stadt gut.",
-       "after": "tut ein Tier auch Menschen in der Stadt gut."
+       "de": "Ein Haustier ist auch in der Stadt eine gute Idee.",
+       "after": "ist ein Haustier auch in der Stadt eine gute Idee."
       },
       {
        "id": "d",
-       "de": "In einer Stadtwohnung hat ein Tier wenig Platz.",
-       "after": "hat ein Tier in einer Stadtwohnung wenig Platz."
+       "de": "In einer Stadtwohnung haben viele Tiere wenig Platz.",
+       "after": "haben viele Tiere in einer Stadtwohnung wenig Platz."
       },
       {
        "id": "e",
@@ -5330,8 +5330,8 @@
       },
       {
        "id": "f",
-       "de": "Ein Tier passt meistens nicht in die Stadt.",
-       "after": "passt ein Tier meistens nicht in die Stadt."
+       "de": "Man sollte in der Stadt lieber kein Haustier halten.",
+       "after": "sollte man in der Stadt lieber kein Haustier halten."
       }
      ],
      "sides": [
@@ -6337,28 +6337,28 @@
      "points": [
       {
        "id": "a",
-       "de": "Beim Bezahlen mit Bargeld entstehen keine Daten.",
-       "after": "entstehen beim Bezahlen mit Bargeld keine Daten."
+       "de": "Beim Bezahlen mit Bargeld werden keine persönlichen Daten gespeichert.",
+       "after": "werden beim Bezahlen mit Bargeld keine persönlichen Daten gespeichert."
       },
       {
        "id": "b",
-       "de": "Bargeld funktioniert auch ohne Strom und Internet.",
-       "after": "funktioniert Bargeld auch ohne Strom und Internet."
+       "de": "Bargeld funktioniert auch dann, wenn der Strom oder das Internet ausfällt.",
+       "after": "funktioniert Bargeld auch dann, wenn der Strom oder das Internet ausfällt."
       },
       {
        "id": "c",
-       "de": "Mit Bargeld bleibt man unabhängiger.",
-       "after": "bleibt man mit Bargeld unabhängiger."
+       "de": "Mit Bargeld ist man freier und unabhängiger.",
+       "after": "ist man mit Bargeld freier und unabhängiger."
       },
       {
        "id": "d",
-       "de": "Man muss kein Geld mehr abheben, zählen oder zur Bank bringen.",
-       "after": "muss man kein Geld mehr abheben, zählen oder zur Bank bringen."
+       "de": "Man muss kein Geld mehr abheben und nicht mehr nach Kleingeld suchen.",
+       "after": "muss man kein Geld mehr abheben und nicht mehr nach Kleingeld suchen."
       },
       {
        "id": "e",
-       "de": "Eine verlorene Karte kann man sperren lassen, verlorenes Bargeld dagegen ist weg.",
-       "after": "kann man eine verlorene Karte sperren lassen, verlorenes Bargeld dagegen ist weg."
+       "de": "Eine verlorene Karte kann man sperren lassen, aber verlorenes Bargeld ist weg.",
+       "after": "kann man eine verlorene Karte sperren lassen, aber verlorenes Bargeld ist weg."
       },
       {
        "id": "f",
@@ -6783,18 +6783,18 @@
       },
       {
        "id": "d",
-       "de": "Nach dem Studium verdient man oft mehr.",
-       "after": "verdient man nach dem Studium oft mehr."
+       "de": "Berufe wie Ärztin oder Lehrer setzen ein Studium voraus.",
+       "after": "setzen Berufe wie Ärztin oder Lehrer ein Studium voraus."
       },
       {
        "id": "e",
-       "de": "Viele Berufe setzen ein Studium voraus.",
-       "after": "setzen viele Berufe ein Studium voraus."
+       "de": "Für viele Führungspositionen braucht man einen Hochschulabschluss.",
+       "after": "braucht man für viele Führungspositionen einen Hochschulabschluss."
       },
       {
        "id": "f",
-       "de": "Ein Studium lohnt sich auf lange Sicht.",
-       "after": "lohnt sich ein Studium auf lange Sicht."
+       "de": "Mit einem Studium hat man mehr berufliche Möglichkeiten.",
+       "after": "hat man mit einem Studium mehr berufliche Möglichkeiten."
       }
      ],
      "sides": [
@@ -6985,13 +6985,13 @@
      "points": [
       {
        "id": "a",
-       "de": "Jeder Mensch hat andere Bedürfnisse und Vorlieben.",
-       "after": "hat jeder Mensch andere Bedürfnisse und Vorlieben."
+       "de": "Es hängt von Alter, Gesundheit und Arbeit ab, was der Körper braucht.",
+       "after": "hängt es von Alter, Gesundheit und Arbeit ab, was der Körper braucht."
       },
       {
        "id": "b",
-       "de": "Umweltbewusst essen kann man auch ohne Vorschriften.",
-       "after": "kann man auch ohne Vorschriften umweltbewusst essen."
+       "de": "Man kann sich auch ohne Vorschriften umweltbewusst ernähren.",
+       "after": "kann man sich auch ohne Vorschriften umweltbewusst ernähren."
       },
       {
        "id": "c",
@@ -7000,18 +7000,18 @@
       },
       {
        "id": "d",
-       "de": "Die Fleischproduktion verbraucht viel Wasser und Fläche.",
-       "after": "verbraucht die Fleischproduktion viel Wasser und Fläche."
+       "de": "Die Fleischproduktion schadet dem Klima und verbraucht viel Wasser.",
+       "after": "schadet die Fleischproduktion dem Klima und verbraucht viel Wasser."
       },
       {
        "id": "e",
-       "de": "Die Folgen für das Klima treffen auch Menschen, die kein Fleisch essen.",
-       "after": "treffen die Folgen für das Klima auch Menschen, die kein Fleisch essen."
+       "de": "Der Klimawandel trifft auch Menschen, die kein Fleisch essen.",
+       "after": "trifft der Klimawandel auch Menschen, die kein Fleisch essen."
       },
       {
        "id": "f",
-       "de": "Wir sollten alle seltener Fleisch essen.",
-       "after": "sollten wir alle seltener Fleisch essen."
+       "de": "Wir sollten insgesamt weniger Fleisch essen.",
+       "after": "sollten wir insgesamt weniger Fleisch essen."
       }
      ],
      "sides": [
@@ -7422,8 +7422,8 @@
       },
       {
        "id": "b",
-       "de": "Ohne Handy kann niemand heimlich fotografieren.",
-       "after": "kann ohne Handy niemand heimlich fotografieren."
+       "de": "Ohne Handys wird niemand heimlich fotografiert oder gefilmt.",
+       "after": "wird ohne Handys niemand heimlich fotografiert oder gefilmt."
       },
       {
        "id": "c",
@@ -7437,8 +7437,8 @@
       },
       {
        "id": "e",
-       "de": "Den richtigen Umgang mit dem Handy lernt man nur durch Übung.",
-       "after": "lernt man den richtigen Umgang mit dem Handy nur durch Übung."
+       "de": "Den richtigen Umgang mit dem Handy lernt man vor allem durch Übung.",
+       "after": "lernt man den richtigen Umgang mit dem Handy vor allem durch Übung."
       },
       {
        "id": "f",
@@ -7658,28 +7658,28 @@
       },
       {
        "id": "b",
-       "de": "Man bekommt heute auch zu Hause Hilfe beim Einkaufen, im Haushalt und bei der Pflege.",
-       "after": "bekommt man heute auch zu Hause Hilfe beim Einkaufen, im Haushalt und bei der Pflege."
+       "de": "Unterstützung und Pflege bekommt man heute auch zu Hause.",
+       "after": "bekommt man heute auch zu Hause Unterstützung und Pflege."
       },
       {
        "id": "c",
-       "de": "Zu Hause ist man auch im hohen Alter am besten aufgehoben.",
-       "after": "ist man auch im hohen Alter zu Hause am besten aufgehoben."
+       "de": "Man sollte so lange wie möglich zu Hause wohnen bleiben.",
+       "after": "sollte man so lange wie möglich zu Hause wohnen bleiben."
       },
       {
        "id": "d",
-       "de": "Eine Hausgemeinschaft beugt der Einsamkeit vor.",
-       "after": "beugt eine Hausgemeinschaft der Einsamkeit vor."
+       "de": "Das Leben in Gemeinschaft schützt vor Einsamkeit.",
+       "after": "schützt das Leben in Gemeinschaft vor Einsamkeit."
       },
       {
        "id": "e",
-       "de": "Im Notfall ist sofort jemand zur Stelle.",
-       "after": "ist im Notfall sofort jemand zur Stelle."
+       "de": "Im Notfall ist sofort jemand zur Stelle, der helfen kann.",
+       "after": "ist im Notfall sofort jemand zur Stelle, der helfen kann."
       },
       {
        "id": "f",
-       "de": "In einer Hausgemeinschaft lebt man geselliger und sicherer als allein.",
-       "after": "lebt man in einer Hausgemeinschaft geselliger und sicherer als allein."
+       "de": "Man sollte im Alter lieber in Gemeinschaft wohnen.",
+       "after": "sollte man im Alter lieber in Gemeinschaft wohnen."
       }
      ],
      "sides": [
@@ -8360,8 +8360,8 @@
       },
       {
        "id": "b",
-       "de": "Ein Theater belebt die Innenstadt und arbeitet mit Schulen zusammen.",
-       "after": "belebt ein Theater die Innenstadt und arbeitet mit Schulen zusammen."
+       "de": "Theater beleben die Innenstadt und arbeiten oft mit Schulen zusammen.",
+       "after": "beleben Theater die Innenstadt und arbeiten oft mit Schulen zusammen."
       },
       {
        "id": "c",
@@ -8370,8 +8370,8 @@
       },
       {
        "id": "d",
-       "de": "Jeder Euro, der in die Kultur fließt, fehlt bei Schulen, Straßen und Schwimmbädern.",
-       "after": "fehlt jeder Euro, der in die Kultur fließt, bei Schulen, Straßen und Schwimmbädern."
+       "de": "Jeder Euro, der in die Kultur fließt, fehlt an anderer Stelle, etwa bei den Schulen.",
+       "after": "fehlt jeder Euro, der in die Kultur fließt, an anderer Stelle, etwa bei den Schulen."
       },
       {
        "id": "e",
@@ -8594,28 +8594,28 @@
       },
       {
        "id": "b",
-       "de": "Tagsüber bleibt mehr Zeit für private Dinge.",
-       "after": "bleibt tagsüber mehr Zeit für private Dinge."
+       "de": "Mit einer kurzen Antwort am Abend erspart man sich Arbeit am nächsten Morgen.",
+       "after": "erspart man sich mit einer kurzen Antwort am Abend Arbeit am nächsten Morgen."
       },
       {
        "id": "c",
-       "de": "Erreichbarkeit macht den Alltag insgesamt freier.",
-       "after": "macht Erreichbarkeit den Alltag insgesamt freier."
+       "de": "Erreichbarkeit macht den Alltag flexibler und entspannter.",
+       "after": "macht Erreichbarkeit den Alltag flexibler und entspannter."
       },
       {
        "id": "d",
-       "de": "Schon der Gedanke an die nächste Nachricht stört die Erholung.",
-       "after": "stört schon der Gedanke an die nächste Nachricht die Erholung."
+       "de": "Ohne echte Erholung lässt die Konzentration irgendwann nach.",
+       "after": "lässt die Konzentration ohne echte Erholung irgendwann nach."
       },
       {
        "id": "e",
-       "de": "Jede schnelle Antwort weckt bei anderen neue Erwartungen.",
-       "after": "weckt jede schnelle Antwort bei anderen neue Erwartungen."
+       "de": "Schnelle Antworten wecken bei anderen neue Erwartungen.",
+       "after": "wecken schnelle Antworten bei anderen neue Erwartungen."
       },
       {
        "id": "f",
-       "de": "Man braucht nach Feierabend eine klare Grenze.",
-       "after": "braucht man nach Feierabend eine klare Grenze."
+       "de": "Man braucht eine klare Grenze zwischen Arbeit und Freizeit.",
+       "after": "braucht man eine klare Grenze zwischen Arbeit und Freizeit."
       }
      ],
      "sides": [
@@ -9061,23 +9061,23 @@
       },
       {
        "id": "b",
-       "de": "An vollen Tagen kommen die Anwohner kaum noch aus ihren Einfahrten.",
-       "after": "kommen die Anwohner an vollen Tagen kaum noch aus ihren Einfahrten."
+       "de": "Bei großem Andrang kommen die Anwohner kaum noch aus ihren Einfahrten.",
+       "after": "kommen die Anwohner bei großem Andrang kaum noch aus ihren Einfahrten."
       },
       {
        "id": "c",
-       "de": "Eine tägliche Obergrenze schützt Natur und Anwohner.",
-       "after": "schützt eine tägliche Obergrenze Natur und Anwohner."
+       "de": "Zum Schutz von Natur und Anwohnern ist eine tägliche Obergrenze nötig.",
+       "after": "ist zum Schutz von Natur und Anwohnern eine tägliche Obergrenze nötig."
       },
       {
        "id": "d",
-       "de": "Eine Obergrenze gefährdet viele Arbeitsplätze vor Ort.",
-       "after": "gefährdet eine Obergrenze viele Arbeitsplätze vor Ort."
+       "de": "Eine Obergrenze kann Arbeitsplätze vor Ort gefährden.",
+       "after": "kann eine Obergrenze Arbeitsplätze vor Ort gefährden."
       },
       {
        "id": "e",
-       "de": "Eine Anmeldepflicht schreckt spontane Gäste ab.",
-       "after": "schreckt eine Anmeldepflicht spontane Gäste ab."
+       "de": "Die Natur gehört allen, nicht nur denen, die früh genug buchen.",
+       "after": "gehört die Natur allen, nicht nur denen, die früh genug buchen."
       },
       {
        "id": "f",
@@ -9784,13 +9784,13 @@
      "points": [
       {
        "id": "a",
-       "de": "Hohe Ansprüche bringen Menschen dazu, über sich hinauszuwachsen.",
-       "after": "bringen hohe Ansprüche Menschen dazu, über sich hinauszuwachsen."
+       "de": "Hohe Ansprüche lassen Menschen über sich hinauswachsen.",
+       "after": "lassen hohe Ansprüche Menschen über sich hinauswachsen."
       },
       {
        "id": "b",
-       "de": "Auf gründliche Arbeit können sich andere verlassen.",
-       "after": "können sich andere auf gründliche Arbeit verlassen."
+       "de": "Bei Brücken oder Herzoperationen reicht „gut genug“ nicht aus.",
+       "after": "reicht bei Brücken oder Herzoperationen „gut genug“ nicht aus."
       },
       {
        "id": "c",
@@ -9799,8 +9799,8 @@
       },
       {
        "id": "d",
-       "de": "Vor lauter Feinschliff wird manches nie fertig.",
-       "after": "wird vor lauter Feinschliff manches nie fertig."
+       "de": "Vor lauter Feinschliff werden manche Arbeiten nie fertig.",
+       "after": "werden vor lauter Feinschliff manche Arbeiten nie fertig."
       },
       {
        "id": "e",
@@ -9825,7 +9825,7 @@
        "connectors": [
         "Vor allem",
         "Zudem",
-        "Insofern"
+        "Somit"
        ]
       },
       {
@@ -10030,18 +10030,18 @@
      "points": [
       {
        "id": "a",
-       "de": "Fremde Bilder zeigen, wie man in einer anderen Sprache denkt.",
-       "after": "zeigen fremde Bilder, wie man in einer anderen Sprache denkt."
+       "de": "Wörtlich übersetzte Redensarten zeigen die Eigenart der anderen Sprache.",
+       "after": "zeigen wörtlich übersetzte Redensarten die Eigenart der anderen Sprache."
       },
       {
        "id": "b",
-       "de": "Aus einer freien Übersetzung wird leicht ein anderes Buch.",
-       "after": "wird aus einer freien Übersetzung leicht ein anderes Buch."
+       "de": "Bei einer freien Übersetzung erfährt man meist nicht, was verändert wurde.",
+       "after": "erfährt man bei einer freien Übersetzung meist nicht, was verändert wurde."
       },
       {
        "id": "c",
-       "de": "Eine gute Übersetzung bleibt so nah am Wortlaut wie möglich.",
-       "after": "bleibt eine gute Übersetzung so nah am Wortlaut wie möglich."
+       "de": "Eine gute Übersetzung sollte so nah wie möglich am Wortlaut bleiben.",
+       "after": "sollte eine gute Übersetzung so nah wie möglich am Wortlaut bleiben."
       },
       {
        "id": "d",
@@ -10050,8 +10050,8 @@
       },
       {
        "id": "e",
-       "de": "Freiere Lösungen kommen der Wirkung des Originals oft näher.",
-       "after": "kommen freiere Lösungen der Wirkung des Originals oft näher."
+       "de": "Fußnoten, die einen Witz erklären, bringen niemanden zum Lachen.",
+       "after": "bringen Fußnoten, die einen Witz erklären, niemanden zum Lachen."
       },
       {
        "id": "f",
@@ -10071,7 +10071,7 @@
        "connectors": [
         "Vor allem",
         "Zudem",
-        "Insofern"
+        "Somit"
        ]
       },
       {
@@ -10532,8 +10532,8 @@
       },
       {
        "id": "c",
-       "de": "Wir haben unseren Erfolg weitgehend selbst in der Hand.",
-       "after": "haben wir unseren Erfolg weitgehend selbst in der Hand."
+       "de": "Man darf mit Fug und Recht stolz auf seinen Erfolg sein.",
+       "after": "darf man mit Fug und Recht stolz auf seinen Erfolg sein."
       },
       {
        "id": "d",
@@ -10542,13 +10542,13 @@
       },
       {
        "id": "e",
-       "de": "Viele Fleißige scheitern, ohne dass man je von ihnen hört.",
-       "after": "scheitern viele Fleißige, ohne dass man je von ihnen hört."
+       "de": "Man hört selten von den vielen Fleißigen, die scheitern.",
+       "after": "hört man selten von den vielen Fleißigen, die scheitern."
       },
       {
        "id": "f",
-       "de": "Das Glück spielt oft eine größere Rolle als die eigene Leistung.",
-       "after": "spielt das Glück oft eine größere Rolle als die eigene Leistung."
+       "de": "Man sollte Erfolg nicht allein der eigenen Leistung zuschreiben.",
+       "after": "sollte man Erfolg nicht allein der eigenen Leistung zuschreiben."
       }
      ],
      "sides": [
@@ -10563,7 +10563,7 @@
        "connectors": [
         "Vor allem",
         "Zudem",
-        "Insofern"
+        "Somit"
        ]
       },
       {
@@ -11020,13 +11020,13 @@
       },
       {
        "id": "b",
-       "de": "Gemeinsame Erinnerungen halten Familien und Freundschaften zusammen.",
-       "after": "halten gemeinsame Erinnerungen Familien und Freundschaften zusammen."
+       "de": "Alte Lieder bringen selbst Fremde miteinander ins Gespräch.",
+       "after": "bringen alte Lieder selbst Fremde miteinander ins Gespräch."
       },
       {
        "id": "c",
-       "de": "Man sollte sich den Blick zurück ruhig gönnen.",
-       "after": "sollte man sich den Blick zurück ruhig gönnen."
+       "de": "Man darf sich den Blick zurück durchaus gönnen.",
+       "after": "darf man sich den Blick zurück durchaus gönnen."
       },
       {
        "id": "d",
@@ -11035,13 +11035,13 @@
       },
       {
        "id": "e",
-       "de": "Neben einer verklärten Vergangenheit wirkt jede Gegenwart grau.",
-       "after": "wirkt neben einer verklärten Vergangenheit jede Gegenwart grau."
+       "de": "Die Werbung nutzt die Sehnsucht nach früher geschickt aus.",
+       "after": "nutzt die Werbung die Sehnsucht nach früher geschickt aus."
       },
       {
        "id": "f",
-       "de": "Sehnsucht nach früher ist ein schlechter Ratgeber.",
-       "after": "ist Sehnsucht nach früher ein schlechter Ratgeber."
+       "de": "Nostalgie ist mit Vorsicht zu genießen.",
+       "after": "ist Nostalgie mit Vorsicht zu genießen."
       }
      ],
      "sides": [
@@ -11056,7 +11056,7 @@
        "connectors": [
         "Vor allem",
         "Zudem",
-        "Insofern"
+        "Somit"
        ]
       },
       {
