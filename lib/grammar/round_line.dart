@@ -22,6 +22,7 @@ class RoundLine {
     this.why,
     this.note,
     this.table = const [],
+    this.words = '',
   });
 
   /// The sentence; a noun with its article; of a table its name.
@@ -41,6 +42,10 @@ class RoundLine {
 
   /// What stands in a table.
   final List<TableLine> table;
+
+  /// Of a sort the words that stand in it, one column after the other: its [text] is
+  /// only what the columns are called.
+  final String words;
 
   /// It is a noun alone: its colour is all there is to show.
   bool get _noun => show?.sign == RuleSign.article && show!.de.isEmpty;
@@ -105,7 +110,7 @@ class RoundLine {
       en: asked.en,
       show: asked.show?.under(rule),
     ),
-    SortStep(:final columns, :final items, :final why) => RoundLine(
+    SortStep(:final columns, :final why) => RoundLine(
       [for (final c in columns) c.de].join(' · '),
       why: why,
       table: [
@@ -113,12 +118,12 @@ class RoundLine {
           (
             name: c.de,
             article: c.article,
-            holds: [
-              for (final item in items)
-                if (item.column == i) item.then ?? item.de,
-            ].join(', '),
+            holds: _together(_held(step, i), sentences: '\n'),
           ),
       ],
+      words: _together([
+        for (final (i, _) in columns.indexed) ..._held(step, i),
+      ], sentences: ' '),
     ),
     EndingsStep(:final word, :final en, :final rows, :final why) => RoundLine(
       word,
@@ -136,6 +141,19 @@ class RoundLine {
     // (No other kind is asked in a round.)
     _ => const RoundLine(''),
   };
+
+  /// What was put into a column of [sort], as it stands there.
+  static List<String> _held(SortStep sort, int column) => [
+    for (final item in sort.items)
+      if (item.column == column) item.then ?? item.de,
+  ];
+
+  /// Words with a comma between them; [sentences] have their full stop already (until
+  /// 2026-12-29: "Kommst du heute?, Haben Sie Zeit?").
+  static String _together(List<String> all, {required String sentences}) =>
+      all.join(all.any((one) => _ends.hasMatch(one)) ? sentences : ', ');
+
+  static final _ends = RegExp(r'[.!?]$');
 
   /// The right one of the sentences. Where the question is what a sentence
   /// means („Der Kuchen ist alle.“ Was heißt „alle“ hier?), that one, and what

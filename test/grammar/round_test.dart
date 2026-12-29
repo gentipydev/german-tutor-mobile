@@ -915,8 +915,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('a table has its columns\' names, and opens with what stands '
-        'in them', (tester) async {
+    testWidgets('a table has its columns\' names and its words, and opens with '
+        'where each stands', (tester) async {
       await begin(tester, mixed(), size: const Size(390, 1200));
       final steps = await playAsks(tester);
       await frames(tester, 1500);
@@ -928,8 +928,17 @@ void main() {
       );
       // (Three as its name, three over what stands in them.)
       expect(chips, findsNWidgets(6));
-      expect(cards(tester)[sort].attributedLabel!.string, 'der · die · das');
+      const words = 'Tisch, Lampe, Krankenhaus, Bett';
+      expect(
+        cards(tester)[sort].attributedLabel!.string,
+        'der · die · das $words',
+      );
       expect(cards(tester)[endings].attributedLabel!.string, 'lernen to learn');
+      final said = find.descendant(
+        of: papers().at(sort),
+        matching: find.text(words),
+      );
+      expect(tester.getSize(said).height, greaterThan(12));
       final closed = [
         for (final i in [sort, endings]) tester.getSize(papers().at(i)).height,
       ];
@@ -952,6 +961,13 @@ void main() {
           greaterThan(closed[n] + 40),
         );
       }
+      // (Open, the table says it all, and nothing is there twice.)
+      final line = find.ancestor(
+        of: said,
+        matching: find.byType(SizeTransition),
+      );
+      expect(tester.getSize(line.first).height, 0);
+      expect(cards(tester)[sort].attributedLabel!.string, 'der · die · das');
       expect(find.text('Jedes Nomen hat ein Genus.'), findsOneWidget);
     });
 

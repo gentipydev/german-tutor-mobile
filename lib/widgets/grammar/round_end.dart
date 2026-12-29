@@ -624,6 +624,9 @@ class _LineCardState extends State<_LineCard> with TickerProviderStateMixin {
     final line = widget.line;
     var said = german(line.text);
     if (widget.help && line.en.isNotEmpty) said += english(' ${line.en}');
+    if (line.words.isNotEmpty && !widget.shows) {
+      said += german(' ${line.words}');
+    }
     if (widget.missed) {
       said += german(' ${RoundEnd.again}');
       if (widget.help) said += english(' ${RoundEnd.againEn}');
@@ -640,12 +643,36 @@ class _LineCardState extends State<_LineCard> with TickerProviderStateMixin {
         if (line.table.isEmpty) _sentence(context, width) else _TableName(line),
         if (widget.help && line.en.isNotEmpty)
           line.table.isEmpty ? Meaning(line.en) : HelpLine(line.en),
+        if (line.words.isNotEmpty) _words(context),
         if (widget.missed)
           Padding(
             padding: const EdgeInsets.only(top: Space.xs),
             child: _comesBack(context),
           ),
       ],
+    );
+  }
+
+  /// Which words were sorted, until the table opens and says where each belongs.
+  Widget _words(BuildContext context) {
+    final shut = ReverseAnimation(_grows);
+    return SizeTransition(
+      sizeFactor: shut,
+      alignment: Alignment.topLeft,
+      child: FadeTransition(
+        opacity: shut,
+        child: Padding(
+          padding: const EdgeInsets.only(top: Space.xs),
+          child: Text(
+            widget.line.words,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: context.text.bodySmall?.copyWith(
+              color: context.colors.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -778,6 +805,8 @@ class _TableLines extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = ExerciseMetrics.reasonStyle(context.text);
+    // (Sentences stand under each other: there a column has to be told from the next.)
+    final apart = lines.any((line) => line.holds.contains('\n'));
     return Table(
       defaultVerticalAlignment: lines.any((line) => line.article != null)
           ? TableCellVerticalAlignment.middle
@@ -808,9 +837,14 @@ class _TableLines extends StatelessWidget {
                   ),
                 },
               ),
-              GermanText(
-                line.holds,
-                style: style.copyWith(color: context.colors.onSurface),
+              Padding(
+                padding: EdgeInsets.only(
+                  bottom: apart && line != lines.last ? Space.sm : 0,
+                ),
+                child: GermanText(
+                  line.holds,
+                  style: style.copyWith(color: context.colors.onSurface),
+                ),
               ),
             ],
           ),
