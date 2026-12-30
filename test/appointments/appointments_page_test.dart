@@ -498,6 +498,10 @@ void main() {
       expect(focus.context, isNotNull);
       expect(find.byType(TextField).hitTestable(), findsOneWidget);
       // (The keyboard's own key closes it: a few words need no second line.)
+      expect(
+        tester.testTextInput.setClientArgs!['inputAction'],
+        'TextInputAction.done',
+      );
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await settle(tester);
       expect(focus.hasFocus, isFalse);

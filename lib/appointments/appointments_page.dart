@@ -537,7 +537,6 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
           // (A few words: the return key closes the keyboard, and until then
           // the page keeps what follows, up to "Weiter", in view above it.)
           keyboardType: TextInputType.text,
-          textInputAction: TextInputAction.done,
           scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 220),
           onChanged: (_) => setState(() {}),
           style: context.text.bodyLarge?.copyWith(
