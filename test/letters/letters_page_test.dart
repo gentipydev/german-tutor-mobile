@@ -201,20 +201,80 @@ void main() {
     await leave(tester);
   });
 
-  testWidgets('a line that breaks: it is on the phone and goes again', (
-    tester,
-  ) async {
-    backend.refusals.addAll([503, 503, 503]);
-    await show(tester, page());
+  /// Handed in without a connection, as far as the page is then.
+  Future<void> notSent(WidgetTester tester) async {
     await write(tester);
     await tap(tester, LetterWords.handIn.de);
+    backend.reachable = false;
     await tap(tester, LetterWords.handIn.de);
+    // (Not "being marked": it isn't even there.)
+    expect(find.text(LetterWords.sending.de), findsOneWidget);
+    expect(find.text(LetterWords.takes.de), findsNothing);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 3));
+    await settle(tester);
+    expect(find.text(LetterWords.waits.de), findsOneWidget);
+    expect(find.text(written), findsOneWidget);
+  }
+
+  testWidgets('a line that breaks: it is on the phone and goes by itself', (
+    tester,
+  ) async {
+    await show(tester, page());
+    await notSent(tester);
     await tester.pump(const Duration(seconds: 5));
     await settle(tester);
-    expect(find.text(LetterWords.notSent.de), findsOneWidget);
-    await tap(tester, LetterWords.sendAgain.de);
+    expect(find.text(LetterWords.waits.de), findsOneWidget);
+    backend.reachable = true;
+    await tester.pump(const Duration(seconds: 10));
+    await settle(tester);
     expect(find.text(LetterWords.marking.de), findsOneWidget);
-    expect({for (final (key, _) in backend.handedIn) key}, hasLength(1));
+    expect(find.text(LetterWords.takes.de), findsOneWidget);
+    expect(backend.handedIn, hasLength(1));
+    await leave(tester);
+  });
+
+  testWidgets('with a tap, or back in the app, it goes at once', (
+    tester,
+  ) async {
+    for (final comesBack in [false, true]) {
+      backend
+        ..reachable = true
+        ..handedIn.clear();
+      await show(tester, page());
+      await notSent(tester);
+      backend.reachable = true;
+      if (comesBack) {
+        for (final state in const [
+          AppLifecycleState.inactive,
+          AppLifecycleState.hidden,
+          AppLifecycleState.paused,
+          AppLifecycleState.hidden,
+          AppLifecycleState.inactive,
+          AppLifecycleState.resumed,
+        ]) {
+          tester.binding.handleAppLifecycleStateChanged(state);
+        }
+        await settle(tester);
+      } else {
+        await tap(tester, LetterWords.sendAgain.de);
+      }
+      expect(find.text(LetterWords.marking.de), findsOneWidget);
+      expect(backend.handedIn, hasLength(1));
+      await leave(tester);
+    }
+  });
+
+  testWidgets('put away on its way: nothing is said about what it costs', (
+    tester,
+  ) async {
+    await show(tester, page());
+    await notSent(tester);
+    await tap(tester, LetterWords.drop.de);
+    expect(find.text(LetterWords.reallyDropHere.de), findsOneWidget);
+    expect(find.text(LetterWords.reallyDrop.de), findsNothing);
+    await tap(tester, LetterWords.yesDrop.de);
+    expect(find.text(LetterWords.begin.de), findsOneWidget);
     await leave(tester);
   });
 
@@ -441,6 +501,13 @@ void main() {
       tester.view.viewInsets = const FakeViewPadding(bottom: 336 * 3);
       await settle(tester);
       await picture(tester, 'letters_keyboard_light');
+    });
+
+    testWidgets('on the phone, without a connection', (tester) async {
+      host.level = CefrLevel.a1;
+      await show(tester, page());
+      await notSent(tester);
+      await picture(tester, 'letters_waits_light');
     });
 
     testWidgets('being marked', (tester) async {

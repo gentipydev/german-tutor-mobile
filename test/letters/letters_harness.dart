@@ -65,7 +65,10 @@ Map<String, dynamic> _mark(String said, String correct, String label) => {
 /// The backend's part of it (app/api/routes/letters.py).
 class LettersBackend {
   bool reachable = true;
-  int left = 1;
+  int left = 1, maxChars = 3000;
+
+  /// As a letter comes in, before it is answered.
+  void Function()? onHandIn;
 
   /// What the next letters get instead of being taken.
   final refusals = <int>[];
@@ -86,7 +89,7 @@ class LettersBackend {
     'letters': letters,
     'minutes': 30,
     'min_words': 10,
-    'max_chars': 3000,
+    'max_chars': maxChars,
     'most': 20,
     'b1_from': 15,
     'a2_from': 7,
@@ -206,6 +209,7 @@ class LettersBackend {
           request.headers['Idempotency-Key'],
           jsonDecode(request.body) as Map<String, dynamic>,
         ));
+        onHandIn?.call();
         if (refusals.isNotEmpty) {
           return _json({'detail': 'x'}, refusals.removeAt(0));
         }

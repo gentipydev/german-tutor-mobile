@@ -96,6 +96,13 @@ abstract final class LetterWords {
     de: 'Der Text wird gelöscht. Das kostet keinen Brief.',
     en: 'The text will be deleted. It costs no letter.',
   );
+
+  /// Of one on its way: it may have arrived after all, and only the answer
+  /// was lost. (Then it is in the list.)
+  static const Both reallyDropHere = (
+    de: 'Der Text wird vom Handy gelöscht.',
+    en: 'The text will be deleted from the phone.',
+  );
   static const Both yesDrop = (de: 'Löschen', en: 'Delete');
   static const Both noDrop = (de: 'Behalten', en: 'Keep');
 
@@ -128,17 +135,29 @@ abstract final class LetterWords {
   static const Both anew = (de: 'Neu anfangen', en: 'Begin again');
 
   // ---- On its way
+  static const Both sending = (
+    de: 'Der Brief wird gesendet.',
+    en: 'The letter is being sent.',
+  );
   static const Both marking = (
     de: 'Der Brief wird bewertet.',
     en: 'The letter is being marked.',
   );
   static const Both takes = (
-    de: 'Das dauert etwa eine halbe Minute. Das Ergebnis bleibt auch hier.',
-    en: 'It takes about half a minute. The result also stays here.',
+    de: 'Das dauert etwa eine halbe Minute. Auch später steht das Ergebnis hier.',
+    en: 'It takes about half a minute. The result is here later, too.',
   );
   static const Both notSent = (
-    de: 'Der Brief ist noch nicht angekommen. Er ist auf dem Handy gespeichert.',
-    en: "The letter hasn't arrived yet. It is saved on the phone.",
+    de: 'Der Brief ist noch nicht angekommen.',
+    en: "The letter hasn't arrived yet.",
+  );
+  static const Both saved = (
+    de: 'Er ist auf dem Handy gespeichert.',
+    en: 'It is saved on the phone.',
+  );
+  static const Both waits = (
+    de: 'Er ist auf dem Handy gespeichert, und Sprechi versucht es weiter.',
+    en: 'It is saved on the phone, and Sprechi keeps trying.',
   );
   static const Both sendAgain = (de: 'Nochmal senden', en: 'Send again');
   static const Both notMarked = (
@@ -146,12 +165,20 @@ abstract final class LetterWords {
     en: "Marking it didn't work. It costs no letter.",
   );
   static const Both noneLeft = (
-    de: 'Es ist kein Brief mehr frei. Der Text ist noch auf dem Handy.',
-    en: 'There is no letter left. The text is still on the phone.',
+    de: 'Es ist kein Brief mehr frei.',
+    en: 'There is no letter left.',
+  );
+  static const Both stillHere = (
+    de: 'Der Text ist noch auf dem Handy.',
+    en: 'The text is still on the phone.',
   );
   static const Both refused = (
-    de: 'Dieser Brief konnte nicht angenommen werden. Er hat nichts gekostet.',
-    en: "This letter couldn't be taken. It cost nothing.",
+    de: 'Dieser Brief konnte nicht angenommen werden.',
+    en: "This letter couldn't be taken.",
+  );
+  static const Both costNothing = (
+    de: 'Er hat nichts gekostet.',
+    en: 'It cost nothing.',
   );
   static const Both notLoaded = (
     de: 'Der Prüfungsbrief lässt sich gerade nicht laden.',

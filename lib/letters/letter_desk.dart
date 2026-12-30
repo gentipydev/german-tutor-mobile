@@ -30,14 +30,21 @@ enum LetterWay {
 ///
 /// **Nothing a learner wrote gets lost.** What they write is on the phone from
 /// the first word until the backend has the letter. It is sent with one key
-/// however often that takes, so it counts once. The clock is the time since
-/// "Anfangen": closing the app doesn't stop it, as nothing does in the exam.
+/// however often that takes, so it counts once; without a connection it goes
+/// by itself when there is one again. The clock is the time since "Anfangen":
+/// closing the app doesn't stop it, as nothing does in the exam.
 class LetterDesk extends ChangeNotifier {
   LetterDesk({
     required this.host,
     required this.allowed,
     this.clock = DateTime.now,
     this.pauses = const [Duration(seconds: 1), Duration(seconds: 3)],
+    this.looks = const [
+      Duration(seconds: 5),
+      Duration(seconds: 10),
+      Duration(seconds: 20),
+      Duration(seconds: 30),
+    ],
     this.lookEvery = const Duration(seconds: 3),
   }) {
     final docs = host().docs;
@@ -61,6 +68,10 @@ class LetterDesk extends ChangeNotifier {
   /// Before each further try of a letter the line lost.
   final List<Duration> pauses;
 
+  /// Before each look whether the backend is there again, for a letter that
+  /// [waits]; the last one again and again.
+  final List<Duration> looks;
+
   /// How often a letter being marked is looked at; after two minutes less.
   final Duration lookEvery;
   static const _often = 40;
@@ -83,6 +94,11 @@ class LetterDesk extends ChangeNotifier {
   OpenLetter? current;
   LetterWay way = LetterWay.fine;
 
+  /// It is [LetterWay.lost] for want of a connection, and goes by itself once
+  /// there is one.
+  bool waits = false;
+  int _looked = 0;
+
   /// The letter whose result is open.
   Letter? shown;
 
@@ -91,7 +107,7 @@ class LetterDesk extends ChangeNotifier {
   bool unreached = false;
 
   bool _gone = false;
-  Timer? _keeping, _looking;
+  Timer? _keeping, _waiting, _looking;
 
   static final _word = RegExp(r'\p{L}', unicode: true);
 
@@ -105,19 +121,42 @@ class LetterDesk extends ChangeNotifier {
 
   // ---- The page -----------------------------------------------------------------
 
-  /// Reads the page, then goes on with a letter that was handed in earlier.
+  /// Reads the page, then goes on with a letter that was handed in: when the
+  /// page opens, when the app comes back to the front, and while it [waits].
   Future<void> open() async {
-    await load();
+    final there = await load();
     final c = current;
     if (_gone || c == null || !c.handedIn) return;
-    if (c.letter case final id?) {
-      await _look(id);
-    } else if (allowed() && !failed) {
+    if (c.letter case final id?) return _look(id);
+    if (way == LetterWay.going || way == LetterWay.refused) return;
+    if (!allowed()) {
+      waits = false;
+      _tell();
+    } else if (there) {
       await send();
+    } else {
+      _lookLater();
     }
   }
 
-  Future<void> load() async {
+  void _lookLater() {
+    if (_gone) return;
+    waits = true;
+    _waiting?.cancel();
+    _waiting = Timer(
+      looks[min(_looked++, looks.length - 1)],
+      () => unawaited(open()),
+    );
+    _tell();
+  }
+
+  void _stopWaiting() {
+    _waiting?.cancel();
+    waits = false;
+  }
+
+  /// Whether the backend answered.
+  Future<bool> load() async {
     final h = host();
     if (failed) {
       failed = false;
@@ -135,8 +174,11 @@ class LetterDesk extends ChangeNotifier {
       }
     } on ApiException {
       failed = data == null;
+      _tell();
+      return false;
     }
     _tell();
+    return true;
   }
 
   // ---- Writing --------------------------------------------------------------------
@@ -176,6 +218,7 @@ class LetterDesk extends ChangeNotifier {
 
   /// The letter is put away. It wasn't handed in, so it costs nothing.
   void drop() {
+    _stopWaiting();
     way = LetterWay.fine;
     _set(null);
   }
@@ -186,7 +229,10 @@ class LetterDesk extends ChangeNotifier {
     final c = current;
     if (c == null || c.handedIn || !allowed() || !longEnough) return;
     final used = c.usedAt(clock()).inSeconds;
+    _looked = 0;
     _set(c.having(key: _newKey(), seconds: min(used, c.minutes * 60)));
+    // (Its key is on the phone before it goes: with another it counted twice.)
+    await _kept;
     await send();
   }
 
@@ -205,6 +251,7 @@ class LetterDesk extends ChangeNotifier {
     final c = current;
     if (c == null || !c.handedIn || c.letter != null) return;
     if (way == LetterWay.going || !allowed()) return;
+    _stopWaiting();
     way = LetterWay.going;
     _tell();
     for (var tried = 0; ; tried++) {
@@ -241,6 +288,7 @@ class LetterDesk extends ChangeNotifier {
           422 => LetterWay.refused,
           _ => LetterWay.lost,
         };
+        if (way == LetterWay.lost && e.retryable) return _lookLater();
       }
       break;
     }
@@ -375,6 +423,7 @@ class LetterDesk extends ChangeNotifier {
   void dispose() {
     if (_keeping != null) keepNow();
     _gone = true;
+    _waiting?.cancel();
     _looking?.cancel();
     super.dispose();
   }

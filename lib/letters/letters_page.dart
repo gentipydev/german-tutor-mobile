@@ -105,7 +105,9 @@ class _LettersPageState extends State<LettersPage> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      // (The clock went on; and a letter that waits may go now.)
       _changed();
+      unawaited(_desk.open());
     } else {
       _desk.keepNow();
     }
@@ -409,7 +411,13 @@ class _LettersPageState extends State<LettersPage> with WidgetsBindingObserver {
       _button(LetterWords.drop, () => setState(() => _dropping = true));
 
   List<Widget> _reallyDrop() => [
-    LetterLines(LetterWords.reallyDrop, help: _help, live: true),
+    LetterLines(
+      _desk.way == LetterWay.lost
+          ? LetterWords.reallyDropHere
+          : LetterWords.reallyDrop,
+      help: _help,
+      live: true,
+    ),
     const SizedBox(height: Space.sm),
     _choice([
       _button(LetterWords.yesDrop, _drop),
@@ -587,12 +595,18 @@ class _LettersPageState extends State<LettersPage> with WidgetsBindingObserver {
 
   List<Widget> _onItsWay(BuildContext context) {
     final way = _desk.shown != null ? LetterWay.fine : _desk.way;
-    final marking = way == LetterWay.fine || way == LetterWay.going;
-    final says = switch (way) {
-      LetterWay.fine || LetterWay.going => LetterWords.marking,
-      LetterWay.lost => LetterWords.notSent,
-      LetterWay.noneLeft => LetterWords.noneLeft,
-      LetterWay.refused => LetterWords.refused,
+    final moving = way == LetterWay.fine || way == LetterWay.going;
+    final (Both says, Both? more) = switch (way) {
+      LetterWay.fine || LetterWay.going =>
+        _desk.marking
+            ? (LetterWords.marking, LetterWords.takes)
+            : (LetterWords.sending, null),
+      LetterWay.lost => (
+        LetterWords.notSent,
+        _desk.waits ? LetterWords.waits : LetterWords.saved,
+      ),
+      LetterWay.noneLeft => (LetterWords.noneLeft, LetterWords.stillHere),
+      LetterWay.refused => (LetterWords.refused, LetterWords.costNothing),
     };
     return [
       const SizedBox(height: Space.lg),
@@ -600,7 +614,7 @@ class _LettersPageState extends State<LettersPage> with WidgetsBindingObserver {
         child: SizedBox(
           width: 150,
           height: 100,
-          child: _DrawnAgain(moving: marking),
+          child: _DrawnAgain(moving: moving),
         ),
       ),
       const SizedBox(height: Space.lg),
@@ -611,10 +625,11 @@ class _LettersPageState extends State<LettersPage> with WidgetsBindingObserver {
         centred: true,
         live: true,
       ),
-      if (marking) ...[
+      if (more != null) ...[
         const SizedBox(height: Space.xs),
-        LetterLines(LetterWords.takes, help: _help, quiet: true, centred: true),
-      ] else ...[
+        LetterLines(more, help: _help, quiet: true, centred: true),
+      ],
+      if (!moving) ...[
         const SizedBox(height: Space.md),
         if (way != LetterWay.refused)
           Center(

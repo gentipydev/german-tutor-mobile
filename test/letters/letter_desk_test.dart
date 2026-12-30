@@ -14,12 +14,13 @@ void main() {
   late DateTime time;
   var allowed = true;
 
-  LetterDesk desk() {
+  LetterDesk desk({List<Duration> looks = const [Duration(minutes: 1)]}) {
     final d = LetterDesk(
       host: () => FakeHost(api: backend.api(), docs: docs, now: now),
       allowed: () => allowed,
       clock: () => time,
       pauses: const [Duration.zero],
+      looks: looks,
       lookEvery: const Duration(milliseconds: 5),
     );
     addTearDown(d.dispose);
@@ -42,8 +43,10 @@ void main() {
     expect(done(), isTrue);
   }
 
-  Future<LetterDesk> writing() async {
-    final d = desk();
+  Future<LetterDesk> writing({
+    List<Duration> looks = const [Duration(minutes: 1)],
+  }) async {
+    final d = desk(looks: looks);
     await d.open();
     d
       ..begin()
@@ -73,6 +76,108 @@ void main() {
     expect(d.current!.text, written);
     await d.handIn();
     expect(backend.handedIn.single.$2['seconds'], 30 * 60);
+  });
+
+  test('its key is on the phone before it goes', () async {
+    Object? kept;
+    backend.onHandIn = () => kept = docs.peek(LetterDesk.openKey)?.json['key'];
+    final d = await writing();
+    await d.handIn();
+    expect(kept, isNotNull);
+    expect(kept, backend.handedIn.single.$1);
+  });
+
+  group('handed in without a connection', () {
+    const often = [Duration(milliseconds: 2)];
+    Future<void> wait() =>
+        Future<void>.delayed(const Duration(milliseconds: 60));
+
+    test('it goes by itself, once, when there is one again', () async {
+      final d = await writing(looks: often);
+      backend.reachable = false;
+      await d.handIn();
+      expect((d.way, d.waits), (LetterWay.lost, true));
+      final tried = backend.requests.where((r) => r.startsWith('POST')).length;
+      await wait();
+      expect((d.way, d.waits), (LetterWay.lost, true));
+      expect(
+        backend.requests.where((r) => r.startsWith('POST')),
+        hasLength(tried), // (it only looks, meanwhile)
+      );
+      backend.reachable = true;
+      await until(() => d.shown != null);
+      expect(d.waits, isFalse);
+      await wait();
+      expect(backend.handedIn, hasLength(1));
+      expect(d.shown!.status, LetterStatus.marked);
+    });
+
+    test('the page opens again without one: it waits there, too', () async {
+      final first = await writing();
+      backend.reachable = false;
+      await first.handIn();
+      final second = desk(looks: often);
+      await second.open();
+      expect((second.way, second.waits), (LetterWay.lost, true));
+      backend.reachable = true;
+      await until(() => second.shown != null);
+      expect(backend.handedIn, hasLength(1));
+    });
+
+    test('hours later, too: a letter doesn\'t get old', () async {
+      final d = await writing(looks: often);
+      backend.reachable = false;
+      await d.handIn();
+      time = now.add(const Duration(hours: 5));
+      await wait();
+      expect(d.waits, isTrue);
+      backend.reachable = true;
+      await until(() => d.shown != null);
+      expect(backend.handedIn.single.$2['seconds'], 0); // (as handed in)
+    });
+
+    test('put away, or without a yes, it stays here', () async {
+      final d = await writing(looks: often);
+      backend.reachable = false;
+      await d.handIn();
+      d.drop();
+      expect((d.waits, d.current), (false, null));
+      d
+        ..begin()
+        ..choose('kurs')
+        ..write(written);
+      await d.handIn();
+      allowed = false;
+      backend.reachable = true;
+      await until(() => !d.waits);
+      await wait();
+      expect(backend.handedIn, isEmpty);
+      expect((d.way, d.current!.text), (LetterWay.lost, written));
+    });
+
+    test('one the backend refuses is not tried again', () async {
+      for (final (code, way) in const [
+        (402, LetterWay.noneLeft),
+        (422, LetterWay.refused),
+        (404, LetterWay.lost), // (switched off meanwhile)
+      ]) {
+        final d = await writing(looks: often);
+        backend.handedIn.clear();
+        backend.refusals.add(code);
+        await d.handIn();
+        await wait();
+        expect((d.way, d.waits), (way, false), reason: '$code');
+        expect(backend.handedIn, hasLength(1), reason: '$code');
+        // (Back at the page: another letter may be free by now, but one the
+        // backend can't take will never be taken.)
+        backend.refusals.add(code);
+        await d.open();
+        expect(backend.handedIn, hasLength(code == 422 ? 1 : 2));
+        backend.refusals.clear();
+        d.drop();
+        await until(() => docs.peek(LetterDesk.openKey) == null);
+      }
+    });
   });
 
   test('each task keeps its own text', () async {
