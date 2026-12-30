@@ -457,6 +457,9 @@ class _LettersPageState extends State<LettersPage> with WidgetsBindingObserver {
           // this height and scrolls, and the line being written stays in view.)
           final least = MediaQuery.textScalerOf(context).scale(240);
           final height = math.max(box.maxHeight, least);
+          // (The task takes what it needs while the sheet keeps that much, so
+          // the way back to the other task is in view when the page opens.)
+          final task = math.max(height * 0.42, height - least);
           return SingleChildScrollView(
             physics: height > box.maxHeight
                 ? null
@@ -467,7 +470,7 @@ class _LettersPageState extends State<LettersPage> with WidgetsBindingObserver {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   ConstrainedBox(
-                    constraints: BoxConstraints(maxHeight: height * 0.42),
+                    constraints: BoxConstraints(maxHeight: task),
                     child: _FoldedTask(
                       current.chosen!,
                       help: _help,

@@ -97,6 +97,27 @@ void main() {
     await leave(tester);
   });
 
+  testWidgets('as the page opens, the whole task is in view', (tester) async {
+    // (With the way back to the other one, on a usual and on a small phone.)
+    for (final (size, edges) in const [
+      (Size(402, 874), FakeViewPadding(top: 62 * 3, bottom: 34 * 3)),
+      (Size(375, 667), FakeViewPadding(top: 20 * 3)),
+    ]) {
+      await show(tester, page(), size: size);
+      tester.view.padding = edges;
+      await begin(tester);
+      await tap(tester, LetterWords.take.de);
+      final sheet = tester.getTopLeft(find.byType(TextField)).dy;
+      final other = find.text(LetterWords.other.de);
+      expect(other.hitTestable(), findsOneWidget, reason: '$size');
+      expect(tester.getBottomLeft(other).dy, lessThan(sheet), reason: '$size');
+      expect(tester.getSize(find.byType(TextField)).height, greaterThan(150));
+      await tap(tester, LetterWords.other.de);
+      expect(find.text(LetterWords.choose.de), findsOneWidget);
+      await leave(tester);
+    }
+  });
+
   testWidgets('the clock runs, and at its end only handing in is left', (
     tester,
   ) async {
