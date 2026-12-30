@@ -595,6 +595,29 @@ void main() {
       });
     }
 
+    testWidgets('a drag of the task puts the keyboard away', (tester) async {
+      await show(tester, page(), size: const Size(375, 667), textScale: 2);
+      await write(tester);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 260 * 3);
+      await settle(tester);
+      final handIn = find.text(LetterWords.handIn.de);
+      expect(handIn.hitTestable(), findsNothing);
+      final focus = tester.widget<TextField>(find.byType(TextField)).focusNode!;
+      expect(focus.hasFocus, isTrue);
+      // (The task ends just above the sheet.)
+      final sheet = tester.getRect(find.byType(TextField));
+      await tester.dragFrom(
+        sheet.topCenter - const Offset(0, 24),
+        const Offset(0, -40),
+      );
+      await settle(tester);
+      expect(focus.hasFocus, isFalse);
+      tester.view.viewInsets = FakeViewPadding.zero;
+      await settle(tester);
+      expect(handIn.hitTestable(), findsOneWidget);
+      await leave(tester);
+    });
+
     testWidgets('result', (tester) async {
       host.level = CefrLevel.a1;
       backend

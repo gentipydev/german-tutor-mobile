@@ -455,6 +455,7 @@ class _LettersPageState extends State<LettersPage> with WidgetsBindingObserver {
           // the way back to the other task is in view when the page opens.)
           final task = math.max(height * 0.42, height - least);
           return SingleChildScrollView(
+            keyboardDismissBehavior: _away,
             physics: height > box.maxHeight
                 ? null
                 : const NeverScrollableScrollPhysics(),
@@ -690,6 +691,10 @@ class _AtMost extends TextInputFormatter {
       : oldValue;
 }
 
+/// A drag of the task puts the keyboard away, as in the chat: an iPhone's has
+/// no key for it.
+const _away = ScrollViewKeyboardDismissBehavior.onDrag;
+
 /// How much time is left, in minutes, in the row at the top. It is as calm at
 /// the end as at the start.
 class _Clock extends StatefulWidget {
@@ -844,6 +849,7 @@ class _FoldedTask extends StatelessWidget {
         if (!folded)
           Flexible(
             child: SingleChildScrollView(
+              keyboardDismissBehavior: _away,
               padding: const EdgeInsets.fromLTRB(
                 Space.md,
                 0,
