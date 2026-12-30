@@ -181,6 +181,23 @@ void main() {
     },
   );
 
+  test('deleted in the settings, it is gone from this phone, too', () async {
+    final d = await loaded();
+    await save(d, at: now.add(const Duration(hours: 5)));
+    await pumpEventQueue();
+    const place = AppointmentsPlace();
+    expect(place.today(host), isNotNull);
+    expect(alerts.pending, isNotNull);
+    expect(docs.peek(AppointmentDesk.mattersKey)!.json, isNotEmpty);
+    // (The backend deletes both together, whichever of the two is asked.)
+    backend.appointments.clear();
+    await AppointmentDesk.readAnew(host, alerts);
+    expect(place.today(host), isNull);
+    expect(alerts.pending, isNull);
+    expect(docs.peek(AppointmentDesk.mattersKey)!.json, isEmpty);
+    expect(desk().all, isEmpty);
+  });
+
   test('somebody else signed in: nothing is sent', () async {
     final d = await loaded();
     host.signedIn = false;

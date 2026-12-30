@@ -33,6 +33,14 @@ abstract final class FactsWords {
       'Nothing about health, religion, politics, residence, money worries or '
       "other people's private matters goes on this list.";
 
+  /// (Of him alone: the notebook is the learner's, and keeps everything.)
+  static String gone(String tutor) =>
+      'Was du löschst, weiß $tutor nicht mehr. Eure Gespräche stehen weiter im '
+      'Notizbuch.';
+  static String goneEn(String tutor) =>
+      "$tutor no longer knows what you delete. Your conversations stay in the "
+      'notebook.';
+
   static const forgets =
       'Termine und Pläne vergisst die App zwei Wochen danach von selbst, '
       'alles andere nach einem halben Jahr.';

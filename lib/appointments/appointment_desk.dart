@@ -91,6 +91,15 @@ class AppointmentDesk extends ChangeNotifier {
     await Future.wait([_loadPlaces(), _loadMine()]);
   }
 
+  /// One was deleted elsewhere (the settings' list of what the tutor knows):
+  /// the phone's copy goes, too, and with it its line in Heute and the
+  /// notification that would ask how it was.
+  static Future<void> readAnew(PlaceHost host, AppointmentAlerts alerts) async {
+    final desk = AppointmentDesk(host: () => host, alerts: alerts);
+    await desk._loadMine();
+    desk.dispose();
+  }
+
   Future<void> _loadPlaces() async {
     final h = host();
     try {
