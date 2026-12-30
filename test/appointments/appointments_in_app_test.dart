@@ -90,6 +90,28 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   });
 
+  testWidgets('switched off later, the question how it was is taken back', (
+    tester,
+  ) async {
+    final server = backend();
+    final app = await openApp(
+      tester,
+      places: mine,
+      backend: server,
+      on: {'appointments', 'facts'},
+      appointmentAlerts: alerts,
+    );
+    await app.fromMenu('Termin üben');
+    await app.settle();
+    expect(alerts.pending, isNotNull);
+    await app.refresh();
+    expect(alerts.pending, isNotNull);
+    server.features = {'facts'};
+    await app.refresh();
+    expect(alerts.pending, isNull);
+    await tester.pump(const Duration(seconds: 3));
+  });
+
   testWidgets('from the menu to the rehearsal, which is the call itself', (
     tester,
   ) async {
