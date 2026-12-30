@@ -12,25 +12,34 @@ void main() {
   late LettersBackend backend;
   late DocStore docs;
   late DateTime time;
-  var allowed = true;
+  var allowed = true, signedIn = true;
 
-  LetterDesk desk({List<Duration> looks = const [Duration(minutes: 1)]}) {
+  /// [left]: its page closes in the test, and it ends by itself.
+  LetterDesk desk({
+    List<Duration> looks = const [Duration(minutes: 1)],
+    bool left = false,
+  }) {
     final d = LetterDesk(
-      host: () => FakeHost(api: backend.api(), docs: docs, now: now),
+      host: () => FakeHost(
+        api: backend.api(),
+        docs: docs,
+        now: now,
+        signedIn: signedIn,
+      ),
       allowed: () => allowed,
       clock: () => time,
       pauses: const [Duration.zero],
       looks: looks,
       lookEvery: const Duration(milliseconds: 5),
     );
-    addTearDown(d.dispose);
+    if (!left) addTearDown(d.dispose);
     return d;
   }
 
   setUp(() async {
     backend = LettersBackend();
     time = now;
-    allowed = true;
+    allowed = signedIn = true;
     final (db, store) = await phone();
     docs = store;
     addTearDown(db.close);
@@ -45,8 +54,9 @@ void main() {
 
   Future<LetterDesk> writing({
     List<Duration> looks = const [Duration(minutes: 1)],
+    bool left = false,
   }) async {
-    final d = desk(looks: looks);
+    final d = desk(looks: looks, left: left);
     await d.open();
     d
       ..begin()
@@ -135,6 +145,85 @@ void main() {
       backend.reachable = true;
       await until(() => second.shown != null);
       expect(backend.handedIn, hasLength(1));
+    });
+
+    /// Its page is closed, and this long nobody asks the backend anything.
+    Future<void> quiet() async {
+      final asked = backend.requests.length;
+      await wait();
+      expect(backend.requests, hasLength(asked));
+    }
+
+    test('its page closes: it goes all the same, once', () async {
+      final d = await writing(looks: often, left: true);
+      backend.reachable = false;
+      await d.handIn();
+      d.leave();
+      await wait();
+      expect(backend.handedIn, isEmpty);
+      backend.reachable = true;
+      await until(() => docs.peek(LetterDesk.openKey)?.json['letter'] == 'l1');
+      await quiet(); // (its result is for the page to ask for)
+      expect(backend.handedIn, hasLength(1));
+      final again = desk();
+      await again.open();
+      await until(() => again.shown != null);
+      expect(backend.handedIn, hasLength(1));
+    });
+
+    test('its page closes while it is being sent: the same', () async {
+      final d = await writing(looks: often, left: true);
+      backend.reachable = false;
+      d.addListener(() {
+        if (d.way == LetterWay.going) d.leave();
+      });
+      await d.handIn();
+      expect(d.waits, isTrue);
+      backend.reachable = true;
+      await until(() => docs.peek(LetterDesk.openKey)?.json['letter'] == 'l1');
+      await quiet();
+      expect(backend.handedIn, hasLength(1));
+    });
+
+    test('the page opens again: only its own desk goes on', () async {
+      final first = await writing(looks: often, left: true);
+      backend.reachable = false;
+      await first.handIn();
+      first.leave();
+      final second = desk(); // (it looks again after a minute only)
+      await second.open();
+      await quiet();
+      backend.reachable = true;
+      await quiet();
+      await second.open();
+      await until(() => second.shown != null);
+      expect(backend.handedIn, hasLength(1));
+    });
+
+    test('without a yes, refused or signed out, nothing goes on', () async {
+      for (final (how, sent) in const [('no', 0), ('402', 1), ('out', 0)]) {
+        final d = await writing(looks: often, left: true);
+        backend
+          ..handedIn.clear()
+          ..reachable = false;
+        await d.handIn();
+        d.leave();
+        if (how == 'no') allowed = false;
+        if (how == '402') backend.refusals.add(402);
+        if (how == 'out') signedIn = false;
+        backend.reachable = true;
+        await wait();
+        await quiet();
+        expect(backend.handedIn, hasLength(sent), reason: how);
+        // It is on the phone, whatever became of it.
+        expect(
+          (docs.peek(LetterDesk.openKey)?.json['texts'] as Map?)?['kurs'],
+          written,
+          reason: how,
+        );
+        allowed = signedIn = true;
+        await docs.delete(LetterDesk.openKey);
+      }
     });
 
     test('hours later, too: a letter doesn\'t get old', () async {

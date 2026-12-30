@@ -98,7 +98,7 @@ class _LettersPageState extends State<LettersPage> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _desk
       ..removeListener(_changed)
-      ..dispose();
+      ..leave();
     _text.dispose();
     _focus.dispose();
     super.dispose();

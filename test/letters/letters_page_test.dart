@@ -40,10 +40,12 @@ void main() {
     await settle(tester);
   }
 
-  /// The timers of the page end with it.
+  /// The timers of the page end with it, and those of a letter that waits
+  /// once it has gone.
   Future<void> leave(WidgetTester tester) async {
+    backend.reachable = true;
     await tester.pumpWidget(const SizedBox());
-    await tester.pump(const Duration(seconds: 20));
+    await tester.pump(const Duration(seconds: 40));
   }
 
   Future<void> begin(WidgetTester tester) async {
@@ -369,6 +371,23 @@ void main() {
     expect(find.text(LetterWords.takes.de), findsOneWidget);
     expect(backend.handedIn, hasLength(1));
     await leave(tester);
+  });
+
+  testWidgets('the page closed meanwhile: it goes all the same', (
+    tester,
+  ) async {
+    await show(tester, page());
+    await write(tester);
+    backend.reachable = false;
+    await tap(tester, LetterWords.handIn.de);
+    await tap(tester, LetterWords.handIn.de);
+    await tester.pump(const Duration(seconds: 6));
+    expect(find.text(LetterWords.waits.de), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    backend.reachable = true;
+    await tester.pump(const Duration(seconds: 40));
+    expect(backend.handedIn, hasLength(1));
+    // (No timer of the desk is left: the test would say so.)
   });
 
   testWidgets('with a tap, or back in the app, it goes at once', (

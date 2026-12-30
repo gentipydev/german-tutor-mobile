@@ -31,7 +31,7 @@ enum LetterWay {
 /// **Nothing a learner wrote gets lost.** What they write is on the phone from
 /// the first word until the backend has the letter. It is sent with one key
 /// however often that takes, so it counts once; without a connection it goes
-/// by itself when there is one again. The clock is the time since "Anfangen":
+/// by itself when there is one again, with its page open or closed. The clock is the time since "Anfangen":
 /// closing the app doesn't stop it, as nothing does in the exam.
 class LetterDesk extends ChangeNotifier {
   LetterDesk({
@@ -47,6 +47,7 @@ class LetterDesk extends ChangeNotifier {
     ],
     this.lookEvery = const Duration(seconds: 3),
   }) {
+    _alone?.dispose();
     final docs = host().docs;
     data = LettersData.fromJson(docs?.peek(mineKey)?.json);
     current = OpenLetter.fromJson(docs?.peek(openKey)?.json);
@@ -145,6 +146,8 @@ class LetterDesk extends ChangeNotifier {
 
   void _lookLater() {
     if (_gone) return;
+    // (Signed out, or somebody else is signed in: it isn't theirs to send.)
+    if (_alone == this && !host().guard()) return dispose();
     waits = true;
     _waiting?.cancel();
     _waiting = Timer(
@@ -410,7 +413,9 @@ class LetterDesk extends ChangeNotifier {
   Future<void> _kept = Future.value();
 
   void _tell() {
-    if (!_gone) notifyListeners();
+    if (_gone) return;
+    if (_alone == this && !_onItsWay) return dispose();
+    notifyListeners();
   }
 
   static final _random = Random.secure();
@@ -421,8 +426,32 @@ class LetterDesk extends ChangeNotifier {
       _random.nextInt(256).toRadixString(16).padLeft(2, '0'),
   ].join();
 
+  /// The desk whose page has closed while its letter was still on its way.
+  static LetterDesk? _alone;
+
+  /// Handed in, and neither arrived nor refused.
+  bool get _onItsWay {
+    final c = current;
+    return c != null &&
+        c.handedIn &&
+        c.letter == null &&
+        (waits || way == LetterWay.going);
+  }
+
+  /// The page closes. A letter on its way goes on without it ("Sprechi
+  /// versucht es weiter"): the desk stays until the letter has arrived, or
+  /// until the page opens again, with a new desk and what the phone has kept.
+  void leave() {
+    if (_onItsWay) {
+      _alone = this;
+    } else {
+      dispose();
+    }
+  }
+
   @override
   void dispose() {
+    if (_alone == this) _alone = null;
     if (_keeping != null) keepNow();
     _gone = true;
     _waiting?.cancel();
