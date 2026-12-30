@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/drift.dart' show DatabaseConnection;
@@ -61,6 +62,10 @@ class AppointmentsBackend {
 
   /// A date it refuses.
   bool refuses = false;
+
+  /// Until this is completed nothing is answered: a slow line, or the model at
+  /// work.
+  Completer<void>? holds;
   final requests = <http.Request>[];
   final appointments = <String, Map<String, dynamic>>{};
   var facts = <Map<String, dynamic>>[];
@@ -78,14 +83,15 @@ class AppointmentsBackend {
     client: MockClient(_answer),
     baseUrl: 'http://backend.test',
     accessToken: () async => 'token-mia',
-    readTimeout: const Duration(seconds: 2),
-    writeTimeout: const Duration(seconds: 2),
+    readTimeout: const Duration(seconds: 5),
+    writeTimeout: const Duration(seconds: 5),
     retryPauses: const [],
   );
 
   Future<http.Response> _answer(http.Request request) async {
     requests.add(request);
     if (!reachable) throw http.ClientException('No route to host');
+    await holds?.future;
     final path = request.url.path, id = request.url.pathSegments.last;
     switch ((request.method, path)) {
       case ('GET', '/v1/appointments/situations'):

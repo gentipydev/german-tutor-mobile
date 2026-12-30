@@ -118,6 +118,29 @@ void main() {
       expect(talk.until(CallTurn.learner), closeTo(0.5, 0.05));
     });
 
+    test(
+      'nor so soon after their words that these can\'t have been heard yet',
+      () {
+        // "Wie war das für dich? Schön oder eher stressig?": the words of the
+        // second question are here before the voice pauses after the first.
+        talk
+          ..tutor('Wie war das für dich?', seconds: 1)
+          ..turns.tutorSaid(' Schön oder eher stressig?')
+          ..pass(0.3, tutor: true)
+          ..pass(0.9)
+          ..pass(1.2, tutor: true);
+        expect(talk.told.map((t) => t.$2), [CallTurn.tutor]);
+        expect(talk.until(CallTurn.learner), closeTo(0.5, 0.05));
+
+        // A tutor who was stopped has no such words.
+        talk
+          ..tutor('Und morgen?', seconds: 0.2)
+          ..turns.stopped()
+          ..pass(0.05);
+        expect(talk.now, CallTurn.learner);
+      },
+    );
+
     test('and at once when the learner speaks in it', () {
       for (final soon in [false, true]) {
         talk

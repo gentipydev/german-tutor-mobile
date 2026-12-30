@@ -1096,6 +1096,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       body: recap.mission
           ? SprechzeitRecap(
               record: _record,
+              phrases: recap.played?.phrases ?? const [],
               ending: recap.ending,
               help: widget.help,
             )

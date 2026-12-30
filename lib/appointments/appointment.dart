@@ -13,6 +13,11 @@ Both _both(Object? json) =>
 List<Both> _all(Object? json) => [for (final b in json! as List) _both(b)];
 Map<String, Object?> _json(Both b) => {'de': b.de, 'en': b.en};
 
+extension SameInBoth on Both {
+  /// "Bank" is "Bank": a help line would only say it twice.
+  bool get same => de == en;
+}
+
 /// A fact about such an appointment, read on a day at its official source.
 @immutable
 class CheckedFact {

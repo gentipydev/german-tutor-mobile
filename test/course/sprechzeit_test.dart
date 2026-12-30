@@ -404,6 +404,11 @@ void main() {
           play: 'appointments',
           item: 'a1',
           title: (de: 'Termin: Bürgeramt', en: 'Appointment: town hall'),
+          phrases: [
+            (de: 'Ich möchte meine Wohnung anmelden.', en: 'I want to …'),
+            (de: 'Welche Unterlagen brauche ich?', en: 'Which papers …'),
+            (de: 'Können Sie das bitte aufschreiben?', en: 'Could you …'),
+          ],
         ),
         startOnOpen: true,
         onBackToTopics: () => fail('not to Themen'),
@@ -415,12 +420,13 @@ void main() {
           id: id,
           mode: 'mission',
           endReason: 'limit',
-          mission: const MissionResult(
-            used: [],
-            turns: 4,
-            seconds: 240,
-            done: true,
-          ),
+          // As the backend sends it: the places of the sentences.
+          mission: MissionResult.fromJson(const {
+            'used': [0, 2, 7],
+            'turns': 4,
+            'seconds': 240,
+            'done': true,
+          }),
           recapDe: 'Ein Termin, geübt.',
         ),
       );
@@ -445,6 +451,12 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Gespräch mit Nico'), findsNothing);
+      // What worked, in the words this phone has.
+      expect(find.text(SprechzeitRecap.worked), findsOneWidget);
+      expect(find.text('Ich möchte meine Wohnung anmelden.'), findsOneWidget);
+      expect(find.text('Können Sie das bitte aufschreiben?'), findsOneWidget);
+      expect(find.text('Welche Unterlagen brauche ich?'), findsNothing);
+      expect(find.text(SprechzeitRecap.practised), findsNothing);
       await tester.tap(find.text('Zu deinen Sätzen'));
       await frames(tester, 300);
       expect(back, [('appointments', 'a1')]);

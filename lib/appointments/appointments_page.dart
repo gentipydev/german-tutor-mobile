@@ -315,7 +315,7 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
             ),
           ),
         ),
-        if (_help) HelpLine(text.en),
+        if (_help && !text.same) HelpLine(text.en),
       ],
     ),
   );
@@ -323,7 +323,7 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
   Widget _chip(Both text, {required bool selected, required VoidCallback on}) =>
       AnswerChip(
         text: text.de,
-        hint: _help ? text.en : null,
+        hint: _help && !text.same ? text.en : null,
         selected: selected,
         exclusive: true,
         onPressed: on,
@@ -418,7 +418,7 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
                 ),
               ],
             )
-          : const NotebookPlaceholders(),
+          : const NotebookPlaceholders(inList: true),
     for (final place in _desk.places)
       Padding(
         padding: const EdgeInsets.only(bottom: Space.sm),
@@ -506,7 +506,7 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
       child: _Lines(AppointmentWords.writing, help: _help, quiet: true),
     ),
     const SizedBox(height: Space.md),
-    const NotebookPlaceholders(),
+    const NotebookPlaceholders(rows: 3, inList: true),
   ];
 
   List<Widget> _theirs(BuildContext context) {
@@ -649,7 +649,7 @@ class _Lines extends StatelessWidget {
                       : context.colors.onSurface,
                 ),
         ),
-        if (help) HelpLine(text.en),
+        if (help && !text.same) HelpLine(text.en),
       ],
     );
   }
