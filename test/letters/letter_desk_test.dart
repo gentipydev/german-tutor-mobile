@@ -78,6 +78,19 @@ void main() {
     expect(backend.handedIn.single.$2['seconds'], 30 * 60);
   });
 
+  test(
+    'what is typed as it ends counts: the page sees it within a second',
+    () async {
+      final d = await writing();
+      time = now.add(const Duration(minutes: 30, seconds: 1));
+      d.write('$written!');
+      expect(d.current!.text, '$written!');
+      time = now.add(const Duration(minutes: 30, seconds: 3));
+      d.write('$written!!');
+      expect(d.current!.text, '$written!');
+    },
+  );
+
   test('its key is on the phone before it goes', () async {
     Object? kept;
     backend.onHandIn = () => kept = docs.peek(LetterDesk.openKey)?.json['key'];

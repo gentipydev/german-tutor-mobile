@@ -115,6 +115,105 @@ void main() {
     await leave(tester);
   });
 
+  testWidgets('the time over in the middle of a sentence: said by the button', (
+    tester,
+  ) async {
+    await show(tester, page());
+    await write(tester);
+    expect(find.text('34 Wörter'), findsOneWidget);
+    time = now.add(const Duration(minutes: 30));
+    await tester.enterText(find.byType(TextField), '$written und');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.text(LetterWords.onlyHandIn.de), findsOneWidget);
+    expect(find.text('34 Wörter'), findsNothing);
+    // The letter is what the page shows, to the last word.
+    await tap(tester, LetterWords.handIn.de);
+    expect(backend.handedIn.single.$2['text'], '$written und');
+    await leave(tester);
+  });
+
+  testWidgets('the time over before a task was chosen: begin again', (
+    tester,
+  ) async {
+    await show(tester, page());
+    await begin(tester);
+    expect(find.text(LetterWords.take.de), findsNWidgets(2));
+    time = now.add(const Duration(minutes: 31));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.text(LetterWords.take.de), findsNothing);
+    await tap(tester, LetterWords.anew.de);
+    expect(find.text(LetterWords.begin.de), findsOneWidget);
+    await leave(tester);
+  });
+
+  testWidgets('the time over in the tasks: only what is long enough opens', (
+    tester,
+  ) async {
+    await show(tester, page());
+    await write(tester);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.text(LetterWords.take.de), findsNWidgets(2));
+    time = now.add(const Duration(minutes: 31));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.text(LetterWords.anew.de), findsNothing);
+    await tap(tester, LetterWords.take.de);
+    await tap(tester, LetterWords.handIn.de);
+    expect(backend.handedIn.single.$2['task'], 'kurs');
+    await leave(tester);
+  });
+
+  testWidgets('no more goes in than can be marked, so it can be handed in', (
+    tester,
+  ) async {
+    backend.maxChars = 60;
+    await show(tester, page());
+    const most = 'Hallo Frau Berger, ich kann am Montag nicht kommen. Mein Bu';
+    await write(tester, most);
+    expect(find.text('11 Wörter'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '${most}s');
+    await settle(tester);
+    expect(find.text(LetterWords.full.de), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '${most}s fährt nicht.');
+    await settle(tester);
+    expect(find.text('${most}s'), findsOneWidget);
+    // Less is always possible.
+    await tester.enterText(find.byType(TextField), most);
+    await settle(tester);
+    expect(find.text(LetterWords.full.de), findsNothing);
+    await tester.enterText(find.byType(TextField), '${most}s');
+    time = now.add(const Duration(minutes: 30));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    await tap(tester, LetterWords.handIn.de);
+    expect(backend.handedIn.single.$2['text'], '${most}s');
+    await leave(tester);
+  });
+
+  testWidgets('one that is too long already can be made shorter', (
+    tester,
+  ) async {
+    await show(tester, page());
+    await write(tester, '$written $written');
+    // (The backend takes less than it did when this was written.)
+    backend.maxChars = 60;
+    for (final state in const [
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await settle(tester);
+    expect(find.text(LetterWords.full.de), findsOneWidget);
+    await tester.enterText(find.byType(TextField), written);
+    await settle(tester);
+    expect(find.text(written), findsOneWidget);
+    await leave(tester);
+  });
+
   testWidgets('the time over with too few words: begin again, it is free', (
     tester,
   ) async {
@@ -508,6 +607,15 @@ void main() {
       await show(tester, page());
       await notSent(tester);
       await picture(tester, 'letters_waits_light');
+    });
+
+    testWidgets('the time is over', (tester) async {
+      await show(tester, page());
+      await write(tester);
+      time = now.add(const Duration(minutes: 30));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      await picture(tester, 'letters_over_light');
     });
 
     testWidgets('being marked', (tester) async {

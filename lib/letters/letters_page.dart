@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../chat/writing_consent.dart';
 import '../chat/writing_question.dart';
@@ -361,48 +362,63 @@ class _LettersPageState extends State<LettersPage> with WidgetsBindingObserver {
 
   // ---- The tasks ------------------------------------------------------------------
 
-  List<Widget> _tasks(BuildContext context, OpenLetter current) => [
-    if (_over(current)) ...[
-      LetterLines(LetterWords.timeOver, help: _help, live: true),
-      const SizedBox(height: Space.md),
-    ],
-    _title(context, LetterWords.choose),
-    for (final task in current.tasks) ...[
-      NotebookCard(
-        padding: const EdgeInsets.all(Space.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _Task(task, help: _help),
-            const SizedBox(height: Space.sm),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                if (LetterDesk.wordsIn(current.texts[task.id] ?? '')
-                    case final n when n > 0)
-                  GermanText(
-                    LetterWords.words(n),
-                    style: context.text.bodySmall?.copyWith(
-                      color: context.colors.onSurfaceVariant,
+  List<Widget> _tasks(BuildContext context, OpenLetter current) {
+    final over = _over(current);
+    int words(LetterTask task) =>
+        LetterDesk.wordsIn(current.texts[task.id] ?? '');
+    // Once the time is over only what is long enough can still be chosen.
+    bool open(LetterTask task) => !over || words(task) >= _least;
+    return [
+      if (over) ...[
+        LetterLines(LetterWords.timeOver, help: _help, live: true),
+        const SizedBox(height: Space.md),
+        if (!current.tasks.any(open)) ...[
+          LetterLines(LetterWords.tooShort(_least), help: _help),
+          _choice([_button(LetterWords.anew, _drop, primary: true)]),
+          const SizedBox(height: Space.md),
+        ],
+      ],
+      _title(context, LetterWords.choose),
+      for (final task in current.tasks) ...[
+        NotebookCard(
+          padding: const EdgeInsets.all(Space.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _Task(task, help: _help),
+              const SizedBox(height: Space.sm),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (words(task) case final n when n > 0)
+                    GermanText(
+                      LetterWords.words(n),
+                      style: context.text.bodySmall?.copyWith(
+                        color: context.colors.onSurfaceVariant,
+                      ),
+                    )
+                  else
+                    const SizedBox(),
+                  if (open(task))
+                    _button(
+                      LetterWords.take,
+                      () => _choose(task.id),
+                      primary: true,
                     ),
-                  )
-                else
-                  const SizedBox(),
-                _button(
-                  LetterWords.take,
-                  () => _choose(task.id),
-                  primary: true,
-                ),
-              ],
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
         ),
-      ),
-      const SizedBox(height: Space.md),
-    ],
-    if (_dropping) ..._reallyDrop() else _choice([_dropButton()]),
-  ];
+        const SizedBox(height: Space.md),
+      ],
+      if (_dropping) ..._reallyDrop() else _choice([_dropButton()]),
+    ];
+  }
+
+  /// The fewest words that are marked.
+  int get _least => _desk.data?.minWords ?? 10;
 
   bool _over(OpenLetter current) =>
       current.leftAt(widget.clock()) == Duration.zero;
@@ -497,6 +513,7 @@ class _LettersPageState extends State<LettersPage> with WidgetsBindingObserver {
         controller: _text,
         focusNode: _focus,
         readOnly: readOnly,
+        inputFormatters: [_AtMost(_desk.mostChars)],
         expands: true,
         maxLines: null,
         autocorrect: false,
@@ -529,12 +546,11 @@ class _LettersPageState extends State<LettersPage> with WidgetsBindingObserver {
 
   Widget _foot(BuildContext context, OpenLetter current, {required bool over}) {
     final n = LetterDesk.wordsIn(current.text);
-    final least = _desk.data?.minWords ?? 10;
     if (over && !_desk.longEnough) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          LetterLines(LetterWords.tooShort(least), help: _help, live: true),
+          LetterLines(LetterWords.tooShort(_least), help: _help, live: true),
           _choice([_button(LetterWords.anew, _drop, primary: true)]),
         ],
       );
@@ -544,11 +560,9 @@ class _LettersPageState extends State<LettersPage> with WidgetsBindingObserver {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           LetterLines(
-            _desk.tooLong
-                ? LetterWords.tooLong
-                : _desk.longEnough
+            _desk.longEnough
                 ? LetterWords.reallyHandIn
-                : LetterWords.tooShort(least),
+                : LetterWords.tooShort(_least),
             help: _help,
             live: true,
           ),
@@ -557,9 +571,9 @@ class _LettersPageState extends State<LettersPage> with WidgetsBindingObserver {
             _button(
               LetterWords.writeOn,
               () => setState(() => _handing = false),
-              primary: _desk.tooLong || !_desk.longEnough,
+              primary: !_desk.longEnough,
             ),
-            if (_desk.longEnough && !_desk.tooLong)
+            if (_desk.longEnough)
               _button(
                 LetterWords.handIn,
                 () => _withYes(_handIn),
@@ -569,20 +583,28 @@ class _LettersPageState extends State<LettersPage> with WidgetsBindingObserver {
         ],
       );
     }
+    final full = current.text.length >= _desk.mostChars;
     return Row(
       children: [
         Expanded(
-          child: GermanText(
-            LetterWords.words(n),
-            style: context.text.bodySmall?.copyWith(
-              color: context.colors.onSurfaceVariant,
-            ),
-          ),
+          child: over || full
+              ? LetterLines(
+                  over ? LetterWords.onlyHandIn : LetterWords.full,
+                  help: _help,
+                  style: context.text.bodySmall,
+                  live: true,
+                )
+              : GermanText(
+                  LetterWords.words(n),
+                  style: context.text.bodySmall?.copyWith(
+                    color: context.colors.onSurfaceVariant,
+                  ),
+                ),
         ),
         _button(
           LetterWords.handIn,
           // (Once the time is over there is nothing left to go back to.)
-          over && !_desk.tooLong
+          over
               ? () => _withYes(_handIn)
               : () => setState(() => _handing = true),
           primary: true,
@@ -651,6 +673,24 @@ class _LettersPageState extends State<LettersPage> with WidgetsBindingObserver {
       ],
     ];
   }
+}
+
+/// Lets nothing in that would make the text longer than [most]. What is pasted
+/// is taken whole or not at all, and there can always be less.
+class _AtMost extends TextInputFormatter {
+  const _AtMost(this.most);
+
+  final int most;
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) =>
+      newValue.text.length <= most ||
+          newValue.text.length <= oldValue.text.length
+      ? newValue
+      : oldValue;
 }
 
 /// How much time is left, in minutes, in the row at the top. It is as calm at

@@ -84,6 +84,10 @@ class LetterDesk extends ChangeNotifier {
   /// How long after the last letter typed the text is kept.
   static const _still = Duration(milliseconds: 600);
 
+  /// The page sees within a second that the time is over. What was typed until
+  /// then counts, so the letter is always what the page shows.
+  static const _notice = Duration(seconds: 2);
+
   /// Null: nothing to show yet.
   LettersData? data;
 
@@ -202,7 +206,7 @@ class LetterDesk extends ChangeNotifier {
     final c = current;
     final task = c?.task;
     if (c == null || task == null || c.handedIn || c.text == text) return;
-    if (c.leftAt(clock()) == Duration.zero) return;
+    if (c.leftAt(clock().subtract(_notice)) == Duration.zero) return;
     current = c.having(texts: {...c.texts, task: text});
     _tell();
     _keeping?.cancel();
@@ -241,10 +245,8 @@ class LetterDesk extends ChangeNotifier {
     null => false,
   };
 
-  bool get tooLong => switch (current) {
-    final c? => c.text.trim().length > (data?.maxChars ?? 3000),
-    null => false,
-  };
+  /// How long a letter can be. The page takes no more.
+  int get mostChars => data?.maxChars ?? 3000;
 
   /// Sends the letter that was handed in, with its one key.
   Future<void> send() async {

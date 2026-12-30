@@ -116,6 +116,10 @@ abstract final class LetterWords {
   }
 
   static const Both timeOver = (de: 'Die Zeit ist um.', en: 'The time is up.');
+  static const Both onlyHandIn = (
+    de: 'Jetzt kann der Brief nur noch abgegeben werden.',
+    en: 'Now the letter can only be handed in.',
+  );
   static const field = 'Der Brief';
   static String words(int n) => n == 1 ? '1 Wort' : '$n Wörter';
   static const Both handIn = (de: 'Abgeben', en: 'Hand in');
@@ -128,9 +132,9 @@ abstract final class LetterWords {
     de: 'Für Punkte braucht der Brief mindestens $words Wörter.',
     en: 'For points the letter needs at least $words words.',
   );
-  static const Both tooLong = (
-    de: 'Das ist zu lang für einen Brief.',
-    en: 'That is too long for a letter.',
+  static const Both full = (
+    de: 'Länger kann der Brief nicht sein.',
+    en: "The letter can't be any longer.",
   );
   static const Both anew = (de: 'Neu anfangen', en: 'Begin again');
 
