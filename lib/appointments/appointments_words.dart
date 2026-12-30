@@ -100,7 +100,7 @@ abstract final class AppointmentWords {
   static Both noReason(String tutor) => (
     de:
         '$tutor merkt sich den Tag und den Ort, nicht den Grund. Was ihr beim '
-        'Üben sprecht, steht danach im Notizbuch.',
+        'Üben sagt, steht danach im Notizbuch.',
     en:
         '$tutor remembers the day and the place, not the reason. What you say '
         'while practising is in the notebook afterwards.',
@@ -108,7 +108,7 @@ abstract final class AppointmentWords {
   static Both noLetter(String tutor) => (
     de:
         '$tutor merkt sich nur den Tag, nicht, was im Brief steht. Was ihr '
-        'beim Üben sprecht, steht danach im Notizbuch.',
+        'beim Üben sagt, steht danach im Notizbuch.',
     en:
         '$tutor remembers only the day, not what the letter says. What you say '
         'while practising is in the notebook afterwards.',

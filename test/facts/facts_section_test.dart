@@ -83,7 +83,7 @@ void main() {
     expect(find.textContaining('nach einem halben Jahr'), findsOneWidget);
     // (What a deletion does, and what it doesn't.)
     expect(find.textContaining('weiß Nico nicht mehr'), findsOneWidget);
-    expect(find.textContaining('weiter im Notizbuch'), findsOneWidget);
+    expect(find.textContaining('bleiben im'), findsOneWidget);
   });
 
   testWidgets('each can be deleted', (tester) async {

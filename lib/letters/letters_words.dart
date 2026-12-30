@@ -32,10 +32,7 @@ abstract final class LetterWords {
     en: 'No dictionary and no autocorrect.',
   );
   static Both left(int n) => switch (n) {
-    0 => (
-      de: 'Der freie Brief ist geschrieben.',
-      en: 'The free letter is written.',
-    ),
+    0 => noneLeft,
     1 => (de: 'Ein Brief ist noch frei.', en: 'One more letter is free.'),
     _ => (de: 'Noch $n Briefe.', en: '$n more letters.'),
   };
@@ -75,11 +72,11 @@ abstract final class LetterWords {
   );
   static const Both ruleWriting = (
     de:
-        'Schreiben hat 20 Punkte: B1 ab 15, A2 ab 7. Mit weniger als 7 gibt es '
-        'kein B1.',
+        'Im Schreiben gibt es bis zu 20 Punkte: ab 15 ist es B1, ab 7 A2. Mit '
+        'weniger als 7 gibt es kein B1.',
     en:
-        'Writing has 20 points: B1 from 15, A2 from 7. With fewer than 7 there '
-        'is no B1.',
+        'Writing gives up to 20 points: B1 from 15, A2 from 7. With fewer than '
+        '7 there is no B1.',
   );
 
   // ---- The tasks
@@ -148,7 +145,7 @@ abstract final class LetterWords {
     en: 'The letter is being marked.',
   );
   static const Both takes = (
-    de: 'Das dauert etwa eine halbe Minute. Auch später steht das Ergebnis hier.',
+    de: 'Das dauert etwa eine halbe Minute. Das Ergebnis steht auch später hier.',
     en: 'It takes about half a minute. The result is here later, too.',
   );
   static const Both notSent = (

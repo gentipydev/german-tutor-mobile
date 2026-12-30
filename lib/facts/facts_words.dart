@@ -35,7 +35,7 @@ abstract final class FactsWords {
 
   /// (Of him alone: the notebook is the learner's, and keeps everything.)
   static String gone(String tutor) =>
-      'Was du löschst, weiß $tutor nicht mehr. Eure Gespräche stehen weiter im '
+      'Was du löschst, weiß $tutor nicht mehr. Eure Gespräche bleiben im '
       'Notizbuch.';
   static String goneEn(String tutor) =>
       "$tutor no longer knows what you delete. Your conversations stay in the "
