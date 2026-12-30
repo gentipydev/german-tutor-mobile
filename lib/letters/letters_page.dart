@@ -626,7 +626,7 @@ class _LettersPageState extends State<LettersPage> with WidgetsBindingObserver {
         _desk.waits ? LetterWords.waits : LetterWords.saved,
       ),
       LetterWay.noneLeft => (LetterWords.noneLeft, LetterWords.stillHere),
-      LetterWay.refused => (LetterWords.refused, LetterWords.costNothing),
+      LetterWay.refused => (LetterWords.refused, LetterWords.doesntCount),
     };
     return [
       const SizedBox(height: Space.lg),

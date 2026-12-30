@@ -90,8 +90,8 @@ abstract final class LetterWords {
   static const Both theTask = (de: 'Die Aufgabe', en: 'The task');
   static const Both drop = (de: 'Brief löschen', en: 'Delete the letter');
   static const Both reallyDrop = (
-    de: 'Der Text wird gelöscht. Das kostet keinen Brief.',
-    en: 'The text will be deleted. It costs no letter.',
+    de: 'Der Text wird gelöscht. Dieser Brief zählt nicht mit.',
+    en: "The text will be deleted. This letter doesn't count.",
   );
 
   /// Of one on its way: it may have arrived after all, and only the answer
@@ -162,8 +162,8 @@ abstract final class LetterWords {
   );
   static const Both sendAgain = (de: 'Nochmal senden', en: 'Send again');
   static const Both notMarked = (
-    de: 'Die Bewertung hat nicht geklappt. Das kostet keinen Brief.',
-    en: "Marking it didn't work. It costs no letter.",
+    de: 'Die Bewertung hat nicht geklappt. Dieser Brief zählt nicht mit.',
+    en: "Marking it didn't work. This letter doesn't count.",
   );
   static const Both noneLeft = (
     de: 'Es ist kein Brief mehr frei.',
@@ -177,9 +177,9 @@ abstract final class LetterWords {
     de: 'Dieser Brief konnte nicht angenommen werden.',
     en: "This letter couldn't be taken.",
   );
-  static const Both costNothing = (
-    de: 'Er hat nichts gekostet.',
-    en: 'It cost nothing.',
+  static const Both doesntCount = (
+    de: 'Er zählt nicht mit.',
+    en: "It doesn't count.",
   );
   static const Both notLoaded = (
     de: 'Der Prüfungsbrief lässt sich gerade nicht laden.',
