@@ -58,6 +58,12 @@ class CallTurns {
   /// A voice this short under the learner's takes no turn from them ("Mhm").
   static const _aside = Duration(milliseconds: 500);
 
+  /// So soon after the tutor's last word the voice to it is still to come, so
+  /// a pause now is one between two sentences. (Of 50 changes in seven calls,
+  /// 2026-12-29 and 30, 8 came too early, and before 6 of these the last word
+  /// was younger than this; of the 42 right ones two come 0.1 s later.)
+  static const _voiceToCome = Duration(milliseconds: 1400);
+
   /// The words of an answer come no longer than this before they are heard.
   static const _wordsAhead = Duration(milliseconds: 1200);
 
@@ -232,7 +238,10 @@ class CallTurns {
     }
     // Their next sound or words are here: it was a pause. (After words of the
     // learner's they answer, and that begins with their voice.)
-    if (_soon && _turn == CallTurn.tutor) return true;
+    if (_turn == CallTurn.tutor) {
+      if (_soon) return true;
+      if (_saidAt case final said? when _at - said < _voiceToCome) return true;
+    }
     final last = _hasWords ? heard : _later(heard, _saidAt);
     return last != null && _at - last < _pause;
   }
