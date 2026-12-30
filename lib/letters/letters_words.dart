@@ -88,7 +88,7 @@ abstract final class LetterWords {
   static const Both take = (de: 'Diese Aufgabe', en: 'This task');
   static const Both other = (de: 'Andere Aufgabe', en: 'The other task');
   static const Both theTask = (de: 'Die Aufgabe', en: 'The task');
-  static const Both drop = (de: 'Brief weglegen', en: 'Put the letter away');
+  static const Both drop = (de: 'Brief löschen', en: 'Delete the letter');
   static const Both reallyDrop = (
     de: 'Der Text wird gelöscht. Das kostet keinen Brief.',
     en: 'The text will be deleted. It costs no letter.',
