@@ -21,11 +21,11 @@ abstract final class LetterWords {
   );
   static const Both then = (
     de:
-        'Danach kommen die Punkte nach den vier Kriterien der Prüfung und die '
-        'Fehler im Text.',
+        'Danach gibt es Punkte nach den vier Kriterien der Prüfung. Die Fehler '
+        'sind im Text markiert.',
     en:
-        "Then come the points by the exam's four criteria, and the mistakes in "
-        'the text.',
+        "Then there are points by the exam's four criteria. The mistakes are "
+        'marked in the text.',
   );
   static const Both noHelp = (
     de: 'Ohne Wörterbuch und ohne Autokorrektur.',
@@ -197,22 +197,32 @@ abstract final class LetterWords {
   // ---- The result
   static Both sum(int points, int most) =>
       (de: '$points von $most Punkten', en: '$points of $most points');
+
+  /// What the exam makes of such a sum: its rule, not what the learner is.
   static Both means(double points) => switch (points) {
     >= 15 => (
-      de: 'Ab 15 Punkten ist das Schreiben B1.',
-      en: 'From 15 points on, writing is B1.',
+      de: 'In der Prüfung ist das Schreiben ab 15 Punkten B1.',
+      en: 'In the exam, writing is B1 from 15 points on.',
     ),
     >= 7 => (
-      de: 'Ab 7 Punkten ist das Schreiben A2, ab 15 Punkten B1.',
-      en: 'From 7 points on, writing is A2, from 15 points B1.',
+      de: 'In der Prüfung ist das Schreiben ab 7 Punkten A2, ab 15 Punkten B1.',
+      en: 'In the exam, writing is A2 from 7 points on, and B1 from 15.',
+    ),
+    > 0 => (
+      de:
+          'Mit weniger als 7 Punkten im Schreiben gibt es in der Prüfung kein '
+          'B1, auch wenn das Sprechen gut ist.',
+      en:
+          'With fewer than 7 points in writing there is no B1 in the exam, '
+          'even if the speaking is good.',
     ),
     _ => (
       de:
-          'Mit weniger als 7 Punkten im Schreiben gibt es kein B1, auch wenn '
-          'das Sprechen gut ist.',
+          'Für diesen Text gibt es keine Punkte: Er passt nicht zur Aufgabe, '
+          'oder er ist nicht auf Deutsch.',
       en:
-          'With fewer than 7 points in writing there is no B1, even if the '
-          'speaking is good.',
+          "There are no points for this text: it doesn't fit the task, or it "
+          "isn't in German.",
     ),
   };
   static const Both task = (
@@ -239,7 +249,7 @@ abstract final class LetterWords {
   );
   static const Both next = (de: 'Als Nächstes', en: 'What to do next');
   static const Both nextReview = (
-    de: 'Die Fehler aus dem Brief kommen in der Wiederholung dran.',
+    de: 'Die Fehler aus dem Brief kommen beim Wiederholen dran.',
     en: 'The mistakes of the letter come back in the review.',
   );
 

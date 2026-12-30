@@ -377,6 +377,17 @@ void main() {
     await leave(tester);
   });
 
+  test('never a verdict: it says what the sum means in the exam', () {
+    for (var points = 1; points <= 20; points++) {
+      final says = LetterWords.means(points.toDouble());
+      expect(says.de.toLowerCase(), contains('in der prüfung'));
+      expect(says.en.toLowerCase(), contains('in the exam'));
+      expect(says.de, isNot(matches(RegExp('bestanden|geschafft'))));
+    }
+    expect(LetterWords.means(0).de, contains('keine Punkte'));
+    expect(LetterWords.means(0).de, contains('nicht auf Deutsch'));
+  });
+
   testWidgets('a letter of the list without a connection: said, and once', (
     tester,
   ) async {
