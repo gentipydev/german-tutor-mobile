@@ -7,10 +7,12 @@ import 'package:german_tutor_mobile/appointments/appointments_words.dart';
 import 'package:german_tutor_mobile/course/minutes_reminder.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/live/call_request.dart';
+import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/widgets/notebook/notebook_parts.dart';
 
 import '../course/fake_sound.dart';
 import '../places/fake_host.dart';
+import '../widgets/how_visible.dart';
 import 'appointments_harness.dart';
 
 /// The phone's question whether the app may notify, open until [answer].
@@ -74,6 +76,18 @@ void main() {
     'scene': both('Du bist in der Bank.', 'You are at the bank.'),
     'phrases': [account, slower, unwell],
   };
+
+  testWidgets('one page after the other', (tester) async {
+    await tester.pumpWidget(MaterialApp(theme: AppTheme.light, home: page()));
+    await settle(tester);
+    await tester.tap(find.text(AppointmentWords.gotLetter.de));
+    await tester.pump();
+    await expectOneAfterTheOther(
+      tester,
+      before: AppointmentWords.when.de,
+      after: AppointmentWords.whichLetter.de,
+    );
+  });
 
   testWidgets('the day first, then the place, then what it is about', (
     tester,
@@ -217,6 +231,8 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Rücken');
     await tap(tester, 'Weiter');
     expect(find.textContaining('nicht den Grund'), findsOneWidget);
+    // (He won't have it; but a rehearsal is a conversation like any other.)
+    expect(find.textContaining('danach im Notizbuch'), findsOneWidget);
     await tap(tester, 'Jetzt üben');
     // (Its wording came along, so the sentences stay.)
     expect(backend.puts, hasLength(2));
@@ -324,6 +340,234 @@ void main() {
     backend.appointments['over'] = over(asked: true);
     await show(tester, page());
     expect(find.text('Wann ist der Termin?'), findsOneWidget);
+  });
+
+  group('a letter', () {
+    const letter = 'Ich habe einen Brief vom Amt';
+    Future<void> toCall(WidgetTester tester) async {
+      await show(tester, page());
+      await tap(tester, letter);
+      await tap(tester, 'Eine Zahlung');
+      await tap(tester, 'Morgen');
+      await tap(tester, 'Weiter');
+      await tester.enterText(find.byType(TextField), '240 Euro');
+      await tap(tester, 'Weiter');
+    }
+
+    testWidgets('which kind, the day of the call, what it is about', (
+      tester,
+    ) async {
+      await show(tester, page());
+      await tap(tester, letter);
+      expect(find.text('Was steht im Brief?'), findsOneWidget);
+      expect(find.text('Bank'), findsNothing);
+      await tap(tester, 'Eine Zahlung');
+      expect(find.text('Wann möchtest du anrufen?'), findsOneWidget);
+      await tap(tester, 'Morgen');
+      expect(find.text('Um wie viel Uhr?'), findsNothing);
+      await tap(tester, 'Weiter');
+      await tester.enterText(find.byType(TextField), '240 Euro');
+      await tap(tester, 'Weiter');
+
+      expect(find.text('Anruf: Eine Zahlung'), findsOneWidget);
+      expect(find.text('Zu mir: 240 Euro.'), findsOneWidget);
+      expect(find.textContaining('nicht, was im Brief steht'), findsOneWidget);
+      final sent = backend.puts.single;
+      expect((sent['situation'], sent['day_only']), ('brief_zahlung', true));
+      expect(
+        DateTime.parse(sent['at'] as String).toLocal(),
+        DateTime(2026, 12, 25, 12),
+      );
+      await tap(tester, 'Jetzt üben');
+      final call = host.calls.single;
+      expect(call.play, 'appointments');
+      expect(call.title!.de, 'Anruf üben: Eine Zahlung');
+    });
+
+    testWidgets('and an appointment beside it: one is shown, a tap changes', (
+      tester,
+    ) async {
+      await toCall(tester);
+      await tap(tester, 'Neuer Termin');
+      expect(find.text(letter), findsNothing); // (there is one)
+      await tap(tester, 'Heute');
+      await tap(tester, 'Weiß ich noch nicht');
+      await tap(tester, 'Weiter');
+      await tap(tester, 'Bank');
+      await tap(tester, 'ein Konto eröffnen');
+      await tap(tester, 'Weiter');
+      expect(backend.appointments, hasLength(2));
+      expect(find.text('Zu mir: ein Konto eröffnen.'), findsOneWidget);
+      expect(find.text('Neuer Termin'), findsNothing);
+      await tap(tester, 'Anruf: Eine Zahlung');
+      expect(find.text('Zu mir: 240 Euro.'), findsOneWidget);
+      expect(find.text('Zu mir: ein Konto eröffnen.'), findsNothing);
+      // The one that is shown is the one that goes.
+      await tap(tester, 'Löschen');
+      expect(find.text('Diesen Anruf löschen?'), findsOneWidget);
+      await tap(tester, 'Löschen');
+      expect(backend.appointments.values.single['situation'], 'bank');
+      expect(find.text('Zu mir: ein Konto eröffnen.'), findsOneWidget);
+      expect(find.text(letter), findsOneWidget);
+    });
+
+    testWidgets('opens at the one the app asked for', (tester) async {
+      await toCall(tester);
+      final id = backend.appointments.keys.single;
+      backend.appointments['bank'] = {
+        ...over(),
+        'at': '2026-12-24T15:00:00Z',
+        'over_at': '2026-12-24T16:00:00Z',
+      };
+      await tester.pumpWidget(const SizedBox());
+      await show(
+        tester,
+        AppointmentsPlace(alerts: () => alerts)
+            .page(host, item: id, close: () {}),
+      );
+      expect(find.text('Zu mir: 240 Euro.'), findsOneWidget);
+      expect(find.text('Bank'), findsOneWidget); // (its card)
+    });
+
+    testWidgets('back goes one question back, then to the first', (
+      tester,
+    ) async {
+      await show(tester, page());
+      await tap(tester, letter);
+      await tap(tester, 'Eine Zahlung');
+      await tap(tester, 'Morgen');
+      await tap(tester, 'Weiter');
+      for (final asks in [
+        'Wann möchtest du anrufen?',
+        'Was steht im Brief?',
+        'Wann ist der Termin?',
+      ]) {
+        await tester.binding.handlePopRoute();
+        await settle(tester);
+        expect(find.text(asks), findsOneWidget);
+      }
+      expect(closed, 0);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(closed, 1);
+    });
+
+    testWidgets('in the evening nobody is phoned today', (tester) async {
+      host.now = DateTime(2026, 12, 24, 17);
+      await show(tester, page());
+      expect(find.text('Heute'), findsOneWidget); // (an appointment may be)
+      await tap(tester, letter);
+      await tap(tester, 'Eine Zahlung');
+      expect(find.text('Heute'), findsNothing);
+      expect(find.text('Morgen'), findsOneWidget);
+    });
+
+    testWidgets('over: the tutor wants to know how the call was', (
+      tester,
+    ) async {
+      backend.appointments['over'] = {...over(), 'letter': true};
+      await show(tester, page());
+      expect(find.text('Wie war der Anruf?'), findsOneWidget);
+      expect(find.text('Wie war der Termin?'), findsNothing);
+    });
+
+    testWidgets('a backend without them: nothing of it is there', (
+      tester,
+    ) async {
+      backend.hasLetters = false;
+      await show(tester, page());
+      expect(find.text('Wann ist der Termin?'), findsOneWidget);
+      expect(find.text(letter), findsNothing);
+    });
+
+    testWidgets('on a small phone "Weiter" stays above the keyboard', (
+      tester,
+    ) async {
+      host.level = CefrLevel.a1; // (with the English, which takes room)
+      await show(tester, page(), size: const Size(375, 667));
+      tester.view.padding = const FakeViewPadding(top: 20 * 3);
+      await tap(tester, letter);
+      await tap(tester, 'Eine Zahlung');
+      await tap(tester, 'Morgen');
+      await tap(tester, 'Weiter');
+      await tester.tap(find.byType(TextField));
+      tester.view.viewInsets = const FakeViewPadding(bottom: 304 * 3);
+      await settle(tester);
+      expect(tester.getRect(find.text('Weiter')).bottom, lessThan(667 - 304));
+      final focus = FocusManager.instance.primaryFocus!;
+      expect(focus.context, isNotNull);
+      expect(find.byType(TextField).hitTestable(), findsOneWidget);
+      // (The keyboard's own key closes it: a few words need no second line.)
+      expect(
+        tester.testTextInput.setClientArgs!['inputAction'],
+        'TextInputAction.done',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await settle(tester);
+      expect(focus.hasFocus, isFalse);
+    });
+
+    testWidgets('large text on a small phone stays in its place', (
+      tester,
+    ) async {
+      host.level = CefrLevel.a1;
+      await show(tester, page(), size: const Size(320, 568), textScale: 1.6);
+      await tap(tester, letter);
+      await tap(tester, 'Eine Zahlung');
+      await tap(tester, 'Morgen');
+      await tap(tester, 'Weiter');
+      await tap(tester, 'Weiter');
+      expect(tester.takeException(), isNull);
+      expect(find.text('Deine drei Sätze'), findsOneWidget);
+    });
+
+    testWidgets('picture: the way in, and the kinds', (tester) async {
+      host.level = CefrLevel.a1;
+      await show(tester, page());
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/letter_way_in_help_light.png'),
+      );
+      await tap(tester, letter);
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/letter_kinds_help_light.png'),
+      );
+    });
+
+    testWidgets('picture: the day of the call, in the dark', (tester) async {
+      await show(tester, page(), brightness: Brightness.dark);
+      await tap(tester, letter);
+      await tap(tester, 'Eine Zahlung');
+      await tap(tester, 'Morgen');
+      await tester.pump(const Duration(seconds: 1));
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/letter_day_dark.png'),
+      );
+    });
+
+    testWidgets('picture: the call, with an appointment beside it', (
+      tester,
+    ) async {
+      backend.appointments['bank'] = {
+        ...over(),
+        // (Ten o'clock wherever the test runs: the picture shows it.)
+        'at': DateTime(2026, 12, 28, 10).toUtc().toIso8601String(),
+        'over_at': DateTime(2026, 12, 28, 11).toUtc().toIso8601String(),
+      };
+      await show(tester, page());
+      await tap(tester, letter);
+      await tap(tester, 'Eine Zahlung');
+      await tap(tester, 'Morgen');
+      await tap(tester, 'Weiter');
+      await tap(tester, 'Weiter');
+      await tester.pump(const Duration(seconds: 1));
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/letter_ready_light.png'),
+      );
+    });
   });
 
   testWidgets('English stands under the German for A0 and A1 alone', (

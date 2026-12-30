@@ -59,6 +59,15 @@ void main() {
     expect(overview.justMastered.single.key, 'gender.noun');
     expect(overview.isEmpty, isTrue);
 
+    // (An exam letter's mistakes are there without a conversation.)
+    for (final what in ['words', 'practising', 'improving', 'mastered']) {
+      final one = NotebookOverview.fromJson({
+        'level': 'A2',
+        'stats': {what: 1},
+      });
+      expect(one.isEmpty, isFalse, reason: what);
+    }
+
     final word = NotebookWord.fromJson({
       'id': 3,
       'lemma': 'Tisch',

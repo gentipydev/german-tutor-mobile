@@ -231,8 +231,12 @@ class NotebookOverview {
   /// A conversation that ended minutes ago is being reviewed: look again soon.
   final bool reviewing;
 
-  /// Nothing in it yet: no conversation, no word.
-  bool get isEmpty => latest == null && stats.words == 0;
+  /// Nothing in it yet: no conversation, no word, and nothing to practise
+  /// (the mistakes of an exam letter are there without a conversation).
+  bool get isEmpty =>
+      latest == null &&
+      stats.words == 0 &&
+      stats.practising + stats.improving + stats.mastered == 0;
 }
 
 class NotebookWord {

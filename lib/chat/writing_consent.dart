@@ -9,8 +9,9 @@ import '../places/place.dart';
 /// and the settings can take it back.
 abstract final class WritingConsent {
   /// The wording the page asks with now (`ChatWords.goes`). When it changes,
-  /// this number does, and everyone is asked again.
-  static const current = 1;
+  /// this number does, and everyone is asked again. (1: the messages alone;
+  /// 2: the exam letters, too.)
+  static const current = 2;
 
   static const preference = 'writing_consent';
 

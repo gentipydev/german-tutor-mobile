@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../appointments/appointment_desk.dart';
+import '../course/minutes_reminder.dart';
 import '../data/api_client.dart';
 import '../places/place.dart';
 import '../theme/app_tokens.dart';
@@ -14,14 +16,21 @@ import 'facts_words.dart';
 
 /// "Was Nico weiß" in the settings: everything the backend keeps about the
 /// learner's life (`GET /v1/me/facts`), one line each, and each can be
-/// deleted. What is deleted is gone, the appointment behind it as well.
+/// deleted. What is deleted is gone, the appointment behind it as well: also
+/// from this phone, with its line in Heute and its notification.
 ///
-/// Nothing of it is kept on the phone. It is read when the row opens.
+/// Nothing of the list is kept on the phone. It is read when the row opens.
 class FactsSection extends StatefulWidget {
-  const FactsSection({super.key, required this.host, required this.rows});
+  const FactsSection({
+    super.key,
+    required this.host,
+    required this.rows,
+    this.alerts,
+  });
 
   final PlaceHost host;
   final SettingsRows rows;
+  final AppointmentAlerts Function()? alerts;
 
   static const row = 'facts';
   static const path = '/v1/me/facts';
@@ -30,7 +39,7 @@ class FactsSection extends StatefulWidget {
   State<FactsSection> createState() => _FactsSectionState();
 }
 
-typedef _Fact = ({String id, String text});
+typedef _Fact = ({String id, String text, bool appointment});
 
 class _FactsSectionState extends State<FactsSection> {
   /// Null: not read yet.
@@ -65,6 +74,7 @@ class _FactsSectionState extends State<FactsSection> {
               f['text_de'] as String,
               DateTime.tryParse('${f['happens_at']}'),
             ),
+            appointment: f['kind'] == 'appointment',
           ),
       ];
     } on ApiException {
@@ -92,6 +102,15 @@ class _FactsSectionState extends State<FactsSection> {
     } on ApiException catch (e) {
       gone = e.kind == ApiFailure.notFound;
     }
+    if (gone && fact.appointment) {
+      // (Also when the page has closed meanwhile.)
+      unawaited(
+        AppointmentDesk.readAnew(
+          widget.host,
+          widget.alerts?.call() ?? PhoneAppointmentAlerts(),
+        ),
+      );
+    }
     if (!mounted) return;
     setState(() {
       _going.remove(fact.id);
@@ -118,7 +137,7 @@ class _FactsSectionState extends State<FactsSection> {
             SettingRow(
               label: FactsWords.ask,
               help: help ? FactsWords.askEn : null,
-              value: facts == null ? '…' : FactsWords.count(facts.length),
+              value: facts == null ? '' : FactsWords.count(facts.length),
               valueHelp: help && facts != null
                   ? FactsWords.countEn(facts.length)
                   : null,
@@ -156,7 +175,11 @@ class _FactsSectionState extends State<FactsSection> {
           ] else if (facts == null)
             _line(FactsWords.loading, FactsWords.loadingEn, help)
           else if (facts.isEmpty)
-            _line(FactsWords.none, FactsWords.noneEn, help),
+            _line(
+              FactsWords.none(widget.host.tutor.name),
+              FactsWords.noneEn(widget.host.tutor.name),
+              help,
+            ),
           for (final fact in facts ?? const <_Fact>[])
             Row(
               children: [
@@ -190,9 +213,14 @@ class _FactsSectionState extends State<FactsSection> {
               help,
               live: true,
             ),
+          if (facts != null && facts.isNotEmpty)
+            _line(
+              FactsWords.gone(widget.host.tutor.name),
+              FactsWords.goneEn(widget.host.tutor.name),
+              help,
+            ),
           _line(FactsWords.never, FactsWords.neverEn, help),
-          if (widget.host.on('appointments'))
-            _line(FactsWords.appointments, FactsWords.appointmentsEn, help),
+          _line(FactsWords.forgets, FactsWords.forgetsEn, help),
         ],
       ),
     );

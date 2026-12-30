@@ -1089,6 +1089,10 @@ class _AuthGateState extends State<AuthGate> {
     });
     _topicsStore?.course = _course;
     unawaited(_invitation.here(_now));
+    // (Switched off: nothing asks how an appointment was any more.)
+    if (_learners.keptMe != null && !_features.contains('appointments')) {
+      unawaited(_appointmentAlerts.cancel());
+    }
   }
 
   /// [user]'s topics, made on first use and kept for the app run; read

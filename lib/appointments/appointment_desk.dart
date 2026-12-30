@@ -58,6 +58,7 @@ class AppointmentDesk extends ChangeNotifier {
   static const _writing = Duration(seconds: 20);
   static const _bringing = Duration(seconds: 6);
 
+  /// The places and the kinds of letters.
   late List<OfficePlace> places;
 
   /// The earliest first.
@@ -72,8 +73,12 @@ class AppointmentDesk extends ChangeNotifier {
   OfficePlace? placeOf(String id) =>
       places.where((p) => p.id == id).firstOrNull;
 
-  /// The one still to come.
-  Appointment? get next => all.where((a) => !a.overBy(host().now)).firstOrNull;
+  /// Those still to come, the earliest first: at most one appointment and one
+  /// call about a letter.
+  List<Appointment> get coming => [
+    for (final a in all)
+      if (!a.overBy(host().now)) a,
+  ];
 
   /// The last one that is over, while the tutor hasn't asked about it.
   Appointment? get over =>
@@ -84,6 +89,15 @@ class AppointmentDesk extends ChangeNotifier {
 
   Future<void> load() async {
     await Future.wait([_loadPlaces(), _loadMine()]);
+  }
+
+  /// One was deleted elsewhere (the settings' list of what the tutor knows):
+  /// the phone's copy goes, too, and with it its line in Heute and the
+  /// notification that would ask how it was.
+  static Future<void> readAnew(PlaceHost host, AppointmentAlerts alerts) async {
+    final desk = AppointmentDesk(host: () => host, alerts: alerts);
+    await desk._loadMine();
+    desk.dispose();
   }
 
   Future<void> _loadPlaces() async {
@@ -198,12 +212,16 @@ class AppointmentDesk extends ChangeNotifier {
     }
     final now = h.now;
     all = [
-      // One is to come at a time; one that is over stays until he has asked.
+      // One of its sort is to come at a time; one that is over stays until he
+      // has asked.
       for (final a in all)
-        if (a.id != made.id && a.overBy(now)) a,
+        if (a.id != made.id && (a.overBy(now) || a.letter != made.letter)) a,
       made,
     ]..sort((a, b) => a.at.compareTo(b.at));
-    await h.docs?.write(mattersKey, {if (matter.isNotEmpty) made.id: matter});
+    await h.docs?.write(mattersKey, {
+      ...?_kept(mattersKey)?..remove(made.id),
+      if (matter.isNotEmpty) made.id: matter,
+    });
     await _keep();
     _tell();
     // (Not waited for: the page shows the sentences, and the phone's own
@@ -308,7 +326,7 @@ class AppointmentDesk extends ChangeNotifier {
         at: at,
         from: a.overAt,
         title: h.tutor.name,
-        body: AppointmentWords.notice(help: h.help),
+        body: AppointmentWords.notice(help: h.help, letter: a.letter),
       );
     }
     await alerts.cancel();

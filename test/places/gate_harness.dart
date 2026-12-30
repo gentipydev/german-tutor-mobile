@@ -42,6 +42,8 @@ import '../data/fake_backend.dart';
 ///
 /// The feature's routes: `backend.also['GET /v1/me/walks'] = (request) => …`.
 /// [env]: more lines of the `.env`.
+/// [appointmentAlerts]: what the gate takes back when a learner goes, or their
+/// appointments are switched off.
 Future<GateApp> openApp(
   WidgetTester tester, {
   required List<Place> places,
@@ -49,6 +51,7 @@ Future<GateApp> openApp(
   String level = 'A1',
   FakeBackend? backend,
   List<String> env = const [],
+  AppointmentAlerts? appointmentAlerts,
 }) async {
   dotenv.loadFromString(
     envString: [
@@ -103,6 +106,7 @@ Future<GateApp> openApp(
           clock: () => DateTime(2026, 12, 17, 14),
           mic: _Mic(),
           callAlerts: alerts,
+          appointmentAlerts: appointmentAlerts,
           tutorSession: (lipSync, director) =>
               FakeTalk._(lipSync, director, app.calls),
         ),

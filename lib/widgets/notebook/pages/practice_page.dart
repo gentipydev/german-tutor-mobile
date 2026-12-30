@@ -257,9 +257,11 @@ class PatternPage extends StatelessWidget {
     de: 'Regel und Übungen',
     en: 'Rule and exercises',
   );
+
+  /// (Of calls, text talks and exam letters alike.)
   static const InBoth said = (
-    de: 'Aus den Gesprächen',
-    en: 'From the conversations',
+    de: 'Gesagt und geschrieben',
+    en: 'Said and written',
   );
   static const examplesAtMost = 3;
 

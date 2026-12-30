@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:german_tutor_mobile/course/minutes_reminder.dart';
 import 'package:german_tutor_mobile/facts/facts_place.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
 
@@ -10,6 +11,7 @@ import '../places/fake_host.dart';
 void main() {
   late AppointmentsBackend backend;
   late FakeHost host;
+  late MemoryAppointmentAlerts alerts;
   final rows = FakeRows();
 
   setUp(() {
@@ -17,7 +19,7 @@ void main() {
       ..facts = [
         {
           'id': 'f1',
-          'kind': 'plan',
+          'kind': 'appointment',
           'text_de': 'Termin bei der Bank',
           'happens_at': '2026-12-28T09:00:00Z',
           'day_only': false,
@@ -29,12 +31,21 @@ void main() {
           'happens_at': null,
           'day_only': false,
         },
+        // (A plan they told him about; its noon is what the server keeps.)
+        {
+          'id': 'f3',
+          'kind': 'plan',
+          'text_de': 'Zieht nach Leipzig um',
+          'happens_at': '2026-12-30T11:00:00Z',
+          'day_only': true,
+        },
       ];
     host = FakeHost(
       features: {'facts', 'appointments'},
       api: backend.api(),
       now: now,
     );
+    alerts = MemoryAppointmentAlerts();
     rows.opened = null;
   });
 
@@ -45,7 +56,9 @@ void main() {
       child: StatefulBuilder(
         builder: (context, set) => ListView(
           padding: const EdgeInsets.fromLTRB(24, 60, 24, 0),
-          children: [const FactsPlace().settings(host, _Rows(rows, set))!],
+          children: [
+            FactsPlace(alerts: () => alerts).settings(host, _Rows(rows, set))!,
+          ],
         ),
       ),
     ),
@@ -61,22 +74,54 @@ void main() {
     await section(tester);
     expect(find.text('Was Nico weiß'), findsOneWidget);
     expect(backend.requests, isEmpty);
+    // (Until then nothing stands there that looks like loading.)
+    expect(find.textContaining('…'), findsNothing);
+    expect(find.bySemanticsLabel('Ansehen und löschen'), findsOneWidget);
     await tester.tap(find.text('Ansehen und löschen'));
     await settle(tester);
     expect(find.text('Termin bei der Bank · 28.12.'), findsOneWidget);
     expect(find.text('Kocht gern'), findsOneWidget);
+    expect(find.text('Zieht nach Leipzig um · 30.12.'), findsOneWidget);
     expect(find.textContaining('In diese Liste kommt nichts'), findsOneWidget);
+    expect(find.textContaining('nach einem halben Jahr'), findsOneWidget);
+    // (What a deletion does, and what it doesn't.)
+    expect(find.textContaining('weiß Nico nicht mehr'), findsOneWidget);
+    expect(find.textContaining('bleiben im'), findsOneWidget);
+    await tester.tap(find.text('Ansehen und löschen'));
+    await settle(tester);
+    expect(find.text('3 Dinge'), findsOneWidget);
+    expect(find.text('Kocht gern'), findsNothing);
   });
 
   testWidgets('each can be deleted', (tester) async {
     await open(tester);
     await tester.tap(find.byIcon(Icons.delete_outline_rounded).last);
     await settle(tester);
-    expect(find.text('Kocht gern'), findsNothing);
-    expect(backend.facts.single['id'], 'f1');
-    await tester.tap(find.byIcon(Icons.delete_outline_rounded));
+    expect(find.text('Zieht nach Leipzig um · 30.12.'), findsNothing);
+    expect(backend.facts.map((f) => f['id']), ['f1', 'f2']);
+    for (var left = 2; left > 0; left--) {
+      await tester.tap(find.byIcon(Icons.delete_outline_rounded).first);
+      await settle(tester);
+    }
+    expect(backend.facts, isEmpty);
+    expect(find.textContaining('merkt sich Nico bis zu drei'), findsOneWidget);
+    expect(find.textContaining('weiß Nico nicht mehr'), findsNothing);
+  });
+
+  testWidgets('with an appointment its notification goes, with a plan nothing '
+      'is asked', (tester) async {
+    await alerts.set(at: now, title: 'Nico', body: 'Wie war der Termin?');
+    await open(tester);
+    int read() => backend.requests
+        .where((r) => r.method == 'GET' && r.url.path == '/v1/appointments')
+        .length;
+    await tester.tap(find.byIcon(Icons.delete_outline_rounded).last);
     await settle(tester);
-    expect(find.textContaining('Hier steht, was du'), findsOneWidget);
+    expect((read(), alerts.pending != null), (0, true));
+    await tester.tap(find.byIcon(Icons.delete_outline_rounded).first);
+    await settle(tester);
+    expect(find.text('Termin bei der Bank · 28.12.'), findsNothing);
+    expect((read(), alerts.pending), (1, null));
   });
 
   testWidgets('one that could not be deleted stays, and it says so', (
@@ -84,10 +129,12 @@ void main() {
   ) async {
     await open(tester);
     backend.reachable = false;
+    await alerts.set(at: now, title: 'Nico', body: 'Wie war der Termin?');
     await tester.tap(find.byIcon(Icons.delete_outline_rounded).first);
     await settle(tester);
     expect(find.text('Termin bei der Bank · 28.12.'), findsOneWidget);
     expect(find.textContaining('nicht löschen'), findsOneWidget);
+    expect(alerts.pending, isNotNull);
   });
 
   testWidgets('without a connection it can be tried again', (tester) async {

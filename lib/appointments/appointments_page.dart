@@ -13,6 +13,7 @@ import '../widgets/answer_chip.dart';
 import '../widgets/continue_button.dart';
 import '../widgets/course/course_page.dart';
 import '../widgets/notebook/notebook_parts.dart';
+import '../widgets/one_after_other.dart';
 import '../widgets/spoken_language.dart';
 import 'appointment.dart';
 import 'appointment_desk.dart';
@@ -22,6 +23,9 @@ import 'appointments_words.dart';
 /// then in a few words what it is about; then three sentences for it, the
 /// checked facts, and the rehearsal with the tutor. Once it is over, the page
 /// leads into the conversation in which the tutor asks how it was.
+///
+/// Or a letter from an office: which kind, on which day they want to phone, and
+/// what it is about. The rehearsal is that phone call, and the rest is the same.
 class AppointmentsPage extends StatefulWidget {
   const AppointmentsPage({
     super.key,
@@ -37,8 +41,7 @@ class AppointmentsPage extends StatefulWidget {
   /// The notification that asks how it was.
   final AppointmentAlerts alerts;
 
-  /// The appointment it opens at. (There is one to come at a time, so the page
-  /// shows it anyway.)
+  /// The appointment, or the call about a letter, it opens at.
   final String? item;
 
   @override
@@ -52,9 +55,13 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
     host: () => widget.host,
     alerts: widget.alerts,
   )..addListener(_changed);
-  late _Step _step = _desk.next != null || _desk.over != null
-      ? _Step.appointment
-      : _Step.when;
+  late _Step _step = _any ? _Step.appointment : _Step.when;
+
+  /// The questions are about a letter: which kind, then the day of the call.
+  bool _letter = false;
+
+  /// The one that is shown, of an appointment and a call about a letter.
+  late String? _shown = widget.item;
 
   final _matter = TextEditingController();
 
@@ -67,8 +74,12 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
   Both? _note;
   bool _deleting = false, _calling = false;
 
+  /// They asked for a new one: the page stays with its questions.
+  bool _new = false;
+
   PlaceHost get _host => widget.host;
   bool get _help => _host.help;
+  bool get _any => _desk.coming.isNotEmpty || _desk.over != null;
 
   @override
   void initState() {
@@ -90,17 +101,24 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
   void _changed() {
     if (!mounted) return;
     setState(() {
-      final any = _desk.next != null || _desk.over != null;
-      if (_step == _Step.when && _day == null && _changing == null && any) {
+      if (_step == _Step.when &&
+          !_letter &&
+          _day == null &&
+          _changing == null &&
+          !_new &&
+          _any) {
         _step = _Step.appointment;
-      } else if (_step == _Step.appointment && !any) {
+      } else if (_step == _Step.appointment && !_any) {
         _begin(null);
       }
     });
   }
 
-  /// To the first question: for a new one, or to change [a].
-  void _begin(Appointment? a) {
+  /// To the first question: for a new one, or to change [a]. A [letter]'s is
+  /// which kind it is.
+  void _begin(Appointment? a, {bool letter = false}) {
+    _letter = a?.letter ?? letter;
+    _new = a == null;
     final at = a?.at.toLocal();
     _changing = a;
     _day = at == null ? null : DateUtils.dateOnly(at);
@@ -110,7 +128,7 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
     _matter.text = a == null ? '' : _desk.matterOf(a.id);
     _note = null;
     _deleting = false;
-    _step = _Step.when;
+    _step = _letter ? _Step.where : _Step.when;
   }
 
   void _go(_Step step) => setState(() {
@@ -120,13 +138,18 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
 
   bool _back() {
     switch (_step) {
-      case _Step.where:
+      // (A letter's kind comes first, then the day.)
+      case _Step.where when !_letter:
         _go(_Step.when);
+      case _Step.when when _letter:
+        _go(_Step.where);
       case _Step.matter:
         FocusManager.instance.primaryFocus?.unfocus();
-        _go(_Step.where);
-      case _Step.when when _desk.next != null || _desk.over != null:
+        _go(_letter ? _Step.when : _Step.where);
+      case _Step.when || _Step.where when _any:
         _go(_Step.appointment);
+      case _Step.where:
+        setState(() => _begin(null));
       case _Step.writing:
         return true; // (some seconds, then it is there)
       case _Step.when || _Step.appointment:
@@ -160,7 +183,8 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
           : today,
       firstDate: today,
       lastDate: last,
-      helpText: AppointmentWords.when.de,
+      helpText:
+          (_letter ? AppointmentWords.whenCall : AppointmentWords.when).de,
       builder: _inGerman,
     );
     if (day != null && mounted) _setDay(day);
@@ -188,7 +212,7 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
 
   /// When it is; with the day alone known, noon of it.
   DateTime get _at {
-    final day = _day!, time = _timeOpen ? null : _time;
+    final day = _day!, time = _dayOnly ? null : _time;
     return DateTime(
       day.year,
       day.month,
@@ -197,6 +221,9 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
       time?.minute ?? 0,
     );
   }
+
+  /// A call has a day and no time.
+  bool get _dayOnly => _timeOpen || _letter;
 
   Future<void> _save() async {
     FocusManager.instance.primaryFocus?.unfocus();
@@ -208,7 +235,7 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
       id: _changing?.id,
       place: _place!,
       at: _at,
-      dayOnly: _timeOpen,
+      dayOnly: _dayOnly,
       matter: _matter.text.trim(),
     );
     if (!mounted) return;
@@ -217,6 +244,10 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
         case Saved.yes || Saved.later:
           _step = _Step.appointment;
           _changing = null;
+          _shown = [
+            for (final a in _desk.coming)
+              if (a.letter == _letter) a.id,
+          ].firstOrNull;
         case Saved.badDate:
           _step = _Step.when;
           _note = AppointmentWords.badDate;
@@ -237,7 +268,7 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
       CallRequest(
         play: 'appointments',
         item: a.id,
-        title: AppointmentWords.call(name),
+        title: AppointmentWords.call(name, letter: a.letter),
         phrases: played.phrases,
       ),
     );
@@ -261,14 +292,7 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
     fromCard: _host.fromCard,
     toEdge: true,
     closeLabel: AppointmentWords.close,
-    child: AnimatedSwitcher(
-      duration: context.motion(AppMotion.standard),
-      switchInCurve: AppMotion.curveEnter,
-      switchOutCurve: AppMotion.curve,
-      layoutBuilder: (current, previous) => Stack(
-        alignment: Alignment.topCenter,
-        children: [...previous, ?current],
-      ),
+    child: OneAfterOther(
       child: SingleChildScrollView(
         key: ValueKey(_step),
         padding: EdgeInsets.fromLTRB(
@@ -348,19 +372,25 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
   );
 
   List<Widget> _whenIsIt(BuildContext context) {
+    final letters = _mayBegin(letter: true);
     final today = DateUtils.dateOnly(_host.now);
     final tomorrow = DateTime(today.year, today.month, today.day + 1);
     final day = _day, time = _time;
     final other = day != null && day != today && day != tomorrow;
     return [
-      _heading(context, AppointmentWords.when),
+      _heading(
+        context,
+        _letter ? AppointmentWords.whenCall : AppointmentWords.when,
+      ),
       Wrap(
         children: [
-          _chip(
-            AppointmentWords.dayToday,
-            selected: day == today,
-            on: () => _setDay(today),
-          ),
+          // (In the evening nobody at an office answers.)
+          if (!_letter || _host.now.hour < _officesClose)
+            _chip(
+              AppointmentWords.dayToday,
+              selected: day == today,
+              on: () => _setDay(today),
+            ),
           _chip(
             AppointmentWords.dayTomorrow,
             selected: day == tomorrow,
@@ -373,7 +403,10 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
           ),
         ],
       ),
-      if (day != null) ...[
+      if (_letter) ...[
+        const SizedBox(height: Space.sm),
+        _Lines(AppointmentWords.onlyTheDay, help: _help, quiet: true),
+      ] else if (day != null) ...[
         const SizedBox(height: Space.lg),
         _heading(context, AppointmentWords.time),
         Wrap(
@@ -396,17 +429,45 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
           ],
         ),
       ],
+      // A new one can be a letter as well: there while nothing is picked.
+      if (!_letter && _changing == null && day == null && letters) ...[
+        const SizedBox(height: Space.lg),
+        Semantics(
+          button: true,
+          child: NotebookCard(
+            onTap: () => setState(() => _begin(null, letter: true)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _Lines(AppointmentWords.gotLetter, help: _help, large: true),
+                const SizedBox(height: Space.xs),
+                _Lines(
+                  AppointmentWords.gotLetterLine,
+                  help: _help,
+                  quiet: true,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
       _on(
-        day != null && (time != null || _timeOpen)
-            ? () => _go(_Step.where)
+        day != null && (time != null || _dayOnly)
+            ? () => _go(_letter ? _Step.matter : _Step.where)
             : null,
         AppointmentWords.next,
       ),
     ];
   }
 
+  /// The hour from which nobody is phoned today.
+  static const _officesClose = 17;
+
   List<Widget> _whereIsIt(BuildContext context) => [
-    _heading(context, AppointmentWords.where),
+    _heading(
+      context,
+      _letter ? AppointmentWords.whichLetter : AppointmentWords.where,
+    ),
     if (_desk.places.isEmpty)
       _desk.failed
           ? Column(
@@ -419,7 +480,7 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
               ],
             )
           : const NotebookPlaceholders(inList: true),
-    for (final place in _desk.places)
+    for (final place in _desk.places.where((p) => p.letter == _letter))
       Padding(
         padding: const EdgeInsets.only(bottom: Space.sm),
         child: Semantics(
@@ -429,7 +490,7 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
               unawaited(HapticFeedback.selectionClick());
               if (place.id != _place?.id && _changing == null) _matter.clear();
               _place = place;
-              _go(_Step.matter);
+              _go(_letter ? _Step.when : _Step.matter);
             },
             child: _Lines(place.name, help: _help, large: true),
           ),
@@ -473,6 +534,10 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
             maxLength,
           }) => null,
           textCapitalization: TextCapitalization.sentences,
+          // (A few words: the return key closes the keyboard, and until then
+          // the page keeps what follows, up to "Weiter", in view above it.)
+          keyboardType: TextInputType.text,
+          scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 220),
           onChanged: (_) => setState(() {}),
           style: context.text.bodyLarge?.copyWith(
             color: context.colors.onSurface,
@@ -510,33 +575,80 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
   ];
 
   List<Widget> _theirs(BuildContext context) {
-    final over = _desk.over, next = _desk.next;
+    final over = _desk.over, coming = _desk.coming;
+    final shown =
+        coming.where((a) => a.id == _shown).firstOrNull ?? coming.firstOrNull;
     return [
       if (over != null) ...[
-        _heading(context, AppointmentWords.howWasIt),
+        _heading(
+          context,
+          over.letter
+              ? AppointmentWords.howWasTheCall
+              : AppointmentWords.howWasIt,
+        ),
         _Lines(AppointmentWords.tellHim(_host.tutor.name), help: _help),
         _on(() => _host.call(const CallRequest()), AppointmentWords.tell),
         const SizedBox(height: Space.xl),
       ],
-      if (next != null)
-        ..._toCome(context, next)
-      else
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: _quiet(
-            AppointmentWords.another,
-            () => setState(() => _begin(null)),
+      if (shown != null) ..._toCome(context, shown),
+      for (final a in coming)
+        if (a != shown)
+          Padding(
+            padding: const EdgeInsets.only(top: Space.sm),
+            child: Semantics(
+              button: true,
+              child: NotebookCard(
+                onTap: () => setState(() {
+                  _shown = a.id;
+                  _deleting = false;
+                  _note = null;
+                }),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _Lines(_titleOf(a), help: _help, large: true),
+                    _Lines(_dayOf(a), help: _help, quiet: true),
+                  ],
+                ),
+              ),
+            ),
           ),
-        ),
+      Wrap(
+        children: [
+          if (_mayBegin(letter: false))
+            _quiet(
+              AppointmentWords.another,
+              () => setState(() => _begin(null)),
+            ),
+          if (_mayBegin(letter: true))
+            _quiet(
+              AppointmentWords.gotLetter,
+              () => setState(() => _begin(null, letter: true)),
+            ),
+        ],
+      ),
     ];
+  }
+
+  /// None of its sort is to come, and (for a letter) this backend knows them.
+  bool _mayBegin({required bool letter}) =>
+      !_desk.coming.any((a) => a.letter == letter) &&
+      (!letter || _desk.places.any((p) => p.letter));
+
+  Both _dayOf(Appointment a) =>
+      AppointmentWords.at(a.at, _host.now, dayOnly: a.dayOnly);
+
+  Both _titleOf(Appointment a) {
+    final name = _desk.placeOf(a.place)?.name;
+    if (name == null) return AppointmentWords.title;
+    return a.letter ? AppointmentWords.about(name) : name;
   }
 
   List<Widget> _toCome(BuildContext context, Appointment a) {
     final place = _desk.placeOf(a.place);
-    final at = AppointmentWords.at(a.at, _host.now, dayOnly: a.dayOnly);
     return [
-      if (place != null) _heading(context, place.name),
-      _Lines(at, help: _help, large: true),
+      if (place != null) _heading(context, _titleOf(a)),
+      _Lines(_dayOf(a), help: _help, large: true),
       const SizedBox(height: Space.lg),
       SectionHeading(
         AppointmentWords.sentences.de,
@@ -547,7 +659,9 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
         _Lines(AppointmentWords.waiting, help: _help, quiet: true)
       else if (a.personal && !a.kept)
         _Lines(
-          AppointmentWords.noReason(_host.tutor.name),
+          a.letter
+              ? AppointmentWords.noLetter(_host.tutor.name)
+              : AppointmentWords.noReason(_host.tutor.name),
           help: _help,
           quiet: true,
         ),
@@ -583,7 +697,12 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
       ],
       const SizedBox(height: Space.lg),
       if (_deleting) ...[
-        _Lines(AppointmentWords.deleteAsk, help: _help),
+        _Lines(
+          a.letter
+              ? AppointmentWords.deleteCallAsk
+              : AppointmentWords.deleteAsk,
+          help: _help,
+        ),
         Wrap(
           children: [
             _quiet(

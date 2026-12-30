@@ -125,7 +125,8 @@ class SettingRow extends StatelessWidget {
   /// [label] in English, for A0–A1; null: none.
   final String? help;
 
-  /// What it's set to now, in German (or in [valueLocale]).
+  /// What it's set to now, in German (or in [valueLocale]). Empty: not known
+  /// yet, and only its name shows.
   final String value;
 
   /// [value] in English, for A0–A1; null: none.
@@ -165,7 +166,9 @@ class SettingRow extends StatelessWidget {
   AttributedString _spoken() {
     final name = german(label);
     final nameEn = help;
-    if (open) return nameEn == null ? name : name + english(', $nameEn');
+    if (open || value.isEmpty) {
+      return nameEn == null ? name : name + english(', $nameEn');
+    }
     final now = switch (valueLocale) {
       final locale? => spoken(value, locale),
       null => german(value),
@@ -218,7 +221,7 @@ class SettingRow extends StatelessWidget {
                       ),
                       if (help != null) HelpLine(help),
                       _Reveal(
-                        shown: !open,
+                        shown: !open && value.isNotEmpty,
                         child: Padding(
                           padding: const EdgeInsets.only(top: 2),
                           child: Column(

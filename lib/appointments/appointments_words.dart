@@ -7,8 +7,8 @@ abstract final class AppointmentWords {
   // ---- The menu and Heute
   static const Both title = (de: 'Termin üben', en: 'Practise an appointment');
   static const Both line = (
-    de: 'Amt, Arzt, Vermieter: vorher einmal üben.',
-    en: 'Office, doctor, landlord: practise it first.',
+    de: 'Amt, Arzt oder ein Brief: vorher einmal üben.',
+    en: 'Office, doctor or a letter: practise it first.',
   );
   static const Both today = (
     de: 'Heute ist der Termin. Noch einmal üben?',
@@ -17,6 +17,15 @@ abstract final class AppointmentWords {
   static const Both tomorrow = (
     de: 'Morgen ist der Termin. Noch einmal üben?',
     en: 'The appointment is tomorrow. Practise once more?',
+  );
+
+  static const Both callToday = (
+    de: 'Heute rufst du beim Amt an. Vorher einmal üben?',
+    en: 'You phone the office today. Practise first?',
+  );
+  static const Both callTomorrow = (
+    de: 'Morgen rufst du beim Amt an. Vorher einmal üben?',
+    en: 'You phone the office tomorrow. Practise first?',
   );
 
   // ---- Making one
@@ -51,6 +60,28 @@ abstract final class AppointmentWords {
   );
   static const next = 'Weiter';
 
+  // ---- A letter: they phone the office about it
+  static const Both gotLetter = (
+    de: 'Ich habe einen Brief vom Amt',
+    en: "I've got a letter from an office",
+  );
+  static const Both gotLetterLine = (
+    de: 'Den Anruf beim Amt vorher üben.',
+    en: 'Practise the phone call to the office first.',
+  );
+  static const Both whichLetter = (
+    de: 'Was steht im Brief?',
+    en: 'What does the letter say?',
+  );
+  static const Both whenCall = (
+    de: 'Wann möchtest du anrufen?',
+    en: 'When do you want to phone them?',
+  );
+  static const Both onlyTheDay = (
+    de: 'Nicht der Tag im Brief, sondern der Tag für deinen Anruf.',
+    en: 'Not the date in the letter, but the day of your phone call.',
+  );
+
   // ---- The appointment
   static const Both sentences = (
     de: 'Deine drei Sätze',
@@ -64,9 +95,23 @@ abstract final class AppointmentWords {
         'Without internet these are general sentences. Your own come once '
         "you're online again.",
   );
+  // (True of him; but a rehearsal is a conversation, and the learner finds it
+  // in the notebook like any other. So both are said.)
   static Both noReason(String tutor) => (
-    de: '$tutor merkt sich den Tag und den Ort, nicht den Grund.',
-    en: '$tutor remembers the day and the place, not the reason.',
+    de:
+        '$tutor merkt sich den Tag und den Ort, nicht den Grund. Was ihr beim '
+        'Üben sagt, steht danach im Notizbuch.',
+    en:
+        '$tutor remembers the day and the place, not the reason. What you say '
+        'while practising is in the notebook afterwards.',
+  );
+  static Both noLetter(String tutor) => (
+    de:
+        '$tutor merkt sich nur den Tag, nicht, was im Brief steht. Was ihr '
+        'beim Üben sagt, steht danach im Notizbuch.',
+    en:
+        '$tutor remembers only the day, not what the letter says. What you say '
+        'while practising is in the notebook afterwards.',
   );
   static const practise = 'Jetzt üben';
   static const Both goodToKnow = (de: 'Gut zu wissen', en: 'Good to know');
@@ -84,6 +129,10 @@ abstract final class AppointmentWords {
     de: 'Diesen Termin löschen?',
     en: 'Delete this appointment?',
   );
+  static const Both deleteCallAsk = (
+    de: 'Diesen Anruf löschen?',
+    en: 'Delete this phone call?',
+  );
   static const Both keep = (de: 'Behalten', en: 'Keep it');
 
   /// "Geprüft am 24.12.2026 · § 17 BMG".
@@ -96,6 +145,10 @@ abstract final class AppointmentWords {
   static const Both howWasIt = (
     de: 'Wie war der Termin?',
     en: 'How was the appointment?',
+  );
+  static const Both howWasTheCall = (
+    de: 'Wie war der Anruf?',
+    en: 'How was the phone call?',
   );
   static Both tellHim(String tutor) => (
     de: '$tutor ist gespannt und fragt im nächsten Gespräch danach.',
@@ -121,13 +174,21 @@ abstract final class AppointmentWords {
   static const close = 'Schließen';
 
   /// The call, under the tutor until it starts.
-  static Both call(Both place) =>
-      (de: 'Termin üben: ${place.de}', en: 'Practising: ${place.en}');
+  static Both call(Both place, {bool letter = false}) => letter
+      ? (de: 'Anruf üben: ${place.de}', en: 'Practising the call: ${place.en}')
+      : (de: 'Termin üben: ${place.de}', en: 'Practising: ${place.en}');
+
+  /// The title of a call about a letter, on its page.
+  static Both about(Both letter) =>
+      (de: 'Anruf: ${letter.de}', en: 'Phone call: ${letter.en}');
 
   // ---- The notification: it shows on a locked screen, so it names no place
   // and no matter.
-  static String notice({required bool help}) =>
-      help ? '${howWasIt.de}\n${howWasIt.en}' : howWasIt.de;
+  static String notice({required bool help, bool letter = false}) {
+    final asks = letter ? howWasTheCall : howWasIt;
+    return help ? '${asks.de}\n${asks.en}' : asks.de;
+  }
+
   static const channel = 'Nach einem Termin';
   static const channelLine = 'Wenn dein Tutor fragt, wie dein Termin war.';
 

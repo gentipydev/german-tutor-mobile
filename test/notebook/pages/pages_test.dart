@@ -416,11 +416,11 @@ void main() {
       Finder on(Finder what) => find.descendant(of: page, matching: what);
       expect(on(find.textContaining('for movement or change')), findsOneWidget);
       expect(
-        on(find.text('Aus den Gesprächen')),
+        on(find.text('Gesagt und geschrieben')),
         findsNothing,
       ); // (in one line)
       expect(
-        on(said('Aus den Gesprächen  From the conversations')), //
+        on(said('Gesagt und geschrieben  Said and written')), //
         findsOneWidget,
       );
       expect(on(find.text('Ich habe nach Hamburg gefahren')), findsOneWidget);

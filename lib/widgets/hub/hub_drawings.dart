@@ -29,6 +29,10 @@ enum HubDrawing {
   /// Two speech bubbles with lines in them, one answering the other: writing
   /// with the tutor.
   bubbles,
+
+  /// A sheet with a greeting and lines, a pen at the last one: the exam
+  /// letter.
+  letter,
 }
 
 /// The menu's fine line drawings, hand-made strokes in a [box] of 120 × 80
@@ -253,6 +257,50 @@ abstract final class HubDrawings {
         line(61, 57, 80),
       ];
     }(),
+    HubDrawing.letter => [
+      // The sheet, open where the pen writes; the greeting, the lines.
+      Path()
+        ..moveTo(82, 40)
+        ..lineTo(82, 20)
+        ..arcToPoint(
+          const Offset(76, 14),
+          radius: const Radius.circular(6),
+          clockwise: false,
+        )
+        ..lineTo(40, 14)
+        ..arcToPoint(
+          const Offset(34, 20),
+          radius: const Radius.circular(6),
+          clockwise: false,
+        )
+        ..lineTo(34, 60)
+        ..arcToPoint(
+          const Offset(40, 66),
+          radius: const Radius.circular(6),
+          clockwise: false,
+        )
+        ..lineTo(64, 66),
+      for (final (y, to) in const [
+        (24.0, 56.0),
+        (33.0, 74.0),
+        (41.0, 74.0),
+        (49.0, 64.0),
+      ])
+        Path()
+          ..moveTo(42, y)
+          ..lineTo(to, y),
+      // The pen: its tip on the paper, up to the right.
+      Path()
+        ..moveTo(68, 62)
+        ..lineTo(70, 54)
+        ..lineTo(91, 33)
+        ..lineTo(97, 39)
+        ..lineTo(76, 60)
+        ..close(),
+      Path()
+        ..moveTo(86, 38)
+        ..lineTo(92, 44),
+    ],
     HubDrawing.sliders => [
       for (final (y, knob) in const [
         (24.0, 70.0),

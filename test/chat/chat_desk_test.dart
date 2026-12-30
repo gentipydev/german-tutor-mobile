@@ -448,7 +448,7 @@ void main() {
     });
 
     test('is known from another phone', () async {
-      await profileSays({'given': true, 'version': 1}, at: now);
+      await profileSays({'given': true, 'version': 2}, at: now);
       expect(WritingConsent.of(host), isTrue);
     });
 
@@ -457,7 +457,7 @@ void main() {
       // (The profile still has the old yes: the change is on its way.)
       await profileSays({
         'given': true,
-        'version': 1,
+        'version': 2,
       }, at: DateTime.now().add(const Duration(minutes: 1)));
       expect(WritingConsent.of(host), isFalse);
       await WritingConsent.say(host, given: true);
@@ -468,13 +468,13 @@ void main() {
       await WritingConsent.say(host, given: true);
       await profileSays({
         'given': false,
-        'version': 1,
+        'version': 2,
       }, at: DateTime.now().add(const Duration(minutes: 1)));
       expect(WritingConsent.of(host), isFalse);
     });
 
     test('a yes to older words is asked again', () async {
-      await profileSays({'given': true, 'version': 0}, at: now);
+      await profileSays({'given': true, 'version': 1}, at: now);
       expect(WritingConsent.of(host), isNull);
     });
   });
