@@ -74,6 +74,9 @@ void main() {
     await section(tester);
     expect(find.text('Was Nico weiß'), findsOneWidget);
     expect(backend.requests, isEmpty);
+    // (Until then nothing stands there that looks like loading.)
+    expect(find.textContaining('…'), findsNothing);
+    expect(find.bySemanticsLabel('Ansehen und löschen'), findsOneWidget);
     await tester.tap(find.text('Ansehen und löschen'));
     await settle(tester);
     expect(find.text('Termin bei der Bank · 28.12.'), findsOneWidget);
@@ -84,6 +87,10 @@ void main() {
     // (What a deletion does, and what it doesn't.)
     expect(find.textContaining('weiß Nico nicht mehr'), findsOneWidget);
     expect(find.textContaining('bleiben im'), findsOneWidget);
+    await tester.tap(find.text('Ansehen und löschen'));
+    await settle(tester);
+    expect(find.text('3 Dinge'), findsOneWidget);
+    expect(find.text('Kocht gern'), findsNothing);
   });
 
   testWidgets('each can be deleted', (tester) async {

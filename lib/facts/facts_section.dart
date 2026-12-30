@@ -137,7 +137,7 @@ class _FactsSectionState extends State<FactsSection> {
             SettingRow(
               label: FactsWords.ask,
               help: help ? FactsWords.askEn : null,
-              value: facts == null ? '…' : FactsWords.count(facts.length),
+              value: facts == null ? '' : FactsWords.count(facts.length),
               valueHelp: help && facts != null
                   ? FactsWords.countEn(facts.length)
                   : null,
