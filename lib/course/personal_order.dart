@@ -55,8 +55,8 @@ class CourseLearner {
 
 /// The order where a choice exists (3.9), by the learner's goals,
 /// interests, exam date and placement outcome: which review cards first,
-/// which grammar card to suggest, which unit after a level's four, how many
-/// new cards, when the level check is offered. Units themselves stay in
+/// which grammar card to suggest, which unit once a level's are all done, how
+/// many new cards, when the level check is offered. Units themselves stay in
 /// course order.
 class PersonalOrder {
   const PersonalOrder(this.learner, {required this.now});
@@ -71,14 +71,26 @@ class PersonalOrder {
     'cafe': {'food_and_cooking', 'travel', 'daily_life'},
     'woher': {'travel', 'curiosity'},
     'zahlen': {'daily_life'},
+    'deutschkurs': {'exam', 'curiosity'},
+    'uhrzeit': {'daily_life', 'travel'},
+    'wetter': {'nature', 'travel'},
+    'adresse': {'food_and_cooking', 'daily_life'},
     'baecker': {'food_and_cooking', 'daily_life'},
     'supermarkt': {'food_and_cooking', 'daily_life'},
     'wochenende': {'sport', 'film_and_tv', 'music', 'nature'},
     'familie': {'family', 'daily_life'},
+    'restaurant': {'food_and_cooking', 'travel'},
+    'weg': {'travel', 'daily_life'},
+    'hotel': {'travel', 'work'},
+    'mein_tag': {'daily_life', 'work'},
     'arzt': {'health', 'relocation'},
     'bahnhof': {'travel', 'work'},
     'wohnung': {'relocation', 'daily_life'},
     'telefon': {'work', 'technology'},
+    'kleidung': {'fashion', 'daily_life'},
+    'reparatur': {'relocation', 'daily_life'},
+    'urlaub': {'travel', 'nature'},
+    'einladung': {'family', 'daily_life'},
   };
 
   /// Whether an exam (or a target with a date) is close: within 8 weeks.
@@ -169,8 +181,9 @@ class PersonalOrder {
     return ranked.first;
   }
 
-  /// Units finished before the level check is offered: all four, or three
-  /// for a learner the placement check put above the level they chose.
+  /// How many of the level's core [units] (`LevelCheck.coreUnits`) come before
+  /// its check is offered: all four, or three for a learner the placement check
+  /// put above the level they chose.
   int checkAfter(int units) {
     final placed = learner.placement, level = learner.level;
     if (placed != null && level != null && placed.index > level.index) {

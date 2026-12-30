@@ -30,8 +30,8 @@ class _Counting implements NotebookSource {
   @override
   Future<NotebookOverview> overview() => _ask('overview', demo.overview);
   @override
-  Future<WordPage> words({String? before, bool savedOnly = false}) =>
-      _ask('words', () => demo.words(before: before, savedOnly: savedOnly));
+  Future<WordPage> words({String? before}) =>
+      _ask('words', () => demo.words(before: before));
   @override
   Future<Practice> practice() => _ask('practice', demo.practice);
   @override
@@ -47,23 +47,23 @@ class _Counting implements NotebookSource {
 }
 
 void main() {
-  testWidgets('showing loads the overview and the part showing together', (
-    tester,
-  ) async {
+  testWidgets('showing loads its four parts together: the first page shows '
+      'something of each', (tester) async {
     final source = _Counting(reviewPolls: 0);
     final store = NotebookStore(source, ownerId: 'u1');
     addTearDown(store.dispose);
-    store.select(NotebookSection.words);
-    await tester.pump();
     store.show();
     await tester.pump();
-    expect(source.asked.toSet(), {'overview', 'words'});
+    expect(source.asked, [
+      'overview',
+      'words',
+      'practice',
+      'conversations',
+    ]); // once each
     expect(store.overview.data!.level, 'B1');
     expect(store.words.data, hasLength(8));
-    expect(store.practice.loaded, isFalse); // only when it's opened
-    store.select(NotebookSection.practice);
-    await tester.pump();
     expect(store.practice.data!.practising, hasLength(3));
+    expect(store.conversations.data, hasLength(4));
   });
 
   testWidgets(
@@ -76,8 +76,6 @@ void main() {
       final sub = store.reviewDone.listen((_) => done++);
       addTearDown(sub.cancel);
       store.show();
-      await tester.pump();
-      store.select(NotebookSection.conversations);
       await tester.pump();
       expect(store.overview.data!.reviewing, isTrue);
       expect(store.conversations.data!.first.status, ReviewStatus.reviewing);
@@ -167,7 +165,6 @@ void main() {
     final source = _Counting(reviewPolls: 0);
     final store = NotebookStore(source, ownerId: 'u1');
     addTearDown(store.dispose);
-    store.select(NotebookSection.words);
     store.show();
     await tester.pump();
     expect(store.words.data, hasLength(8));
@@ -177,9 +174,112 @@ void main() {
     expect(store.moreWords, isFalse);
     await store.refresh();
     expect(store.words.data, hasLength(14));
-    await store.setSavedOnly(true);
-    expect(store.words.data!.every((w) => w.saved), isTrue);
-    expect(store.words.data, hasLength(4));
+  });
+
+  testWidgets('a further page that fails is asked for once, and again only '
+      'after a retry got through', (tester) async {
+    final source = _Counting(reviewPolls: 0);
+    final store = NotebookStore(source, ownerId: 'u1');
+    addTearDown(store.dispose);
+    store.show();
+    await tester.pump();
+    expect((store.moreWords, store.moreConversations), (true, true));
+    // As the end of a list does, each time the page is drawn.
+    store.addListener(() {
+      unawaited(store.loadMoreWords());
+      unawaited(store.loadMoreConversations());
+    });
+    source.failing = const ApiException(ApiFailure.offline);
+    source.asked.clear();
+    await store.loadMoreWords();
+    await tester.pump(const Duration(seconds: 1));
+    expect(source.count('words'), 1);
+    expect(source.count('conversations'), 1);
+    expect(store.words.error, isNotNull);
+    expect(store.words.data, hasLength(8)); // what was there stays
+
+    source.failing = null;
+    await store.retry();
+    await tester.pump();
+    expect(store.words.data, hasLength(14));
+    expect(store.words.error, isNull);
+    expect(store.moreConversations, isFalse);
+  });
+
+  testWidgets('a word is fresh until the vocabulary has shown it', (
+    tester,
+  ) async {
+    final source = _Counting(reviewPolls: 0);
+    final store = NotebookStore(source, ownerId: 'u1');
+    addTearDown(store.dispose);
+    store.wordsSeen(); // (nothing is there yet: nothing to remember)
+    store.show();
+    await tester.pump();
+    List<String> fresh() => [
+      for (final word in store.words.data!)
+        if (store.isFresh(word)) word.lemma,
+    ];
+    // Never looked at: the words of the latest conversation.
+    expect(fresh(), ['Fischbrötchen', 'Hafen', 'Brötchen']);
+    store.wordsSeen();
+    expect(fresh(), isEmpty);
+    // One that comes later is; one that came up again isn't.
+    NotebookWord word(int id) => NotebookWord(
+      id: id,
+      lemma: 'Wort',
+      firstSeenAt: DateTime(2026, 12, 9),
+      lastSeenAt: DateTime(2026, 12, 9),
+      isNew: true,
+    );
+    expect(store.isFresh(word(15)), isTrue);
+    expect(store.isFresh(word(3)), isFalse);
+  });
+
+  testWidgets('what a conversation is called is known before its lines are', (
+    tester,
+  ) async {
+    final source = _Counting(reviewPolls: 0);
+    final store = NotebookStore(source, ownerId: 'u1');
+    addTearDown(store.dispose);
+    expect(store.headOf('demo-hamburg'), isNull);
+    store.show();
+    await tester.pump();
+    expect(store.headOf('demo-hamburg')!.titleDe, 'Ein Tag in Hamburg');
+    expect(store.headOf('demo-termin')!.minutes, 11);
+    expect(store.headOf('not-there'), isNull);
+  });
+
+  testWidgets('a part is in one state at a time: loading, failed, empty or '
+      'there', (tester) async {
+    final source = _Counting(reviewPolls: 0);
+    final store = NotebookStore(source, ownerId: 'u1');
+    addTearDown(store.dispose);
+    PartState words({bool empty = false}) =>
+        store.words.state((all) => empty || all.isEmpty);
+    expect(words(), PartState.loading); // nothing asked yet
+    source.failing = const ApiException(ApiFailure.offline);
+    store.show();
+    await tester.pump();
+    expect(words(), PartState.failed);
+
+    // Trying again: loading once more, not the old error.
+    source.failing = null;
+    source.hold = Completer<void>();
+    final again = store.retry();
+    expect(words(), PartState.loading);
+    source.hold!.complete();
+    source.hold = null;
+    await again;
+    expect(words(), PartState.there);
+    expect(words(empty: true), PartState.empty);
+
+    // What was there stays when it can't be brought up to date; nothing, and
+    // no answer, is a failure and never "nothing here yet".
+    source.failing = const ApiException(ApiFailure.server);
+    await store.refresh();
+    expect(words(), PartState.there);
+    expect(store.words.error, isNotNull);
+    expect(words(empty: true), PartState.failed);
   });
 
   testWidgets('a conversation that is gone closes, and the list refreshes', (
@@ -188,7 +288,6 @@ void main() {
     final source = _Counting(reviewPolls: 0);
     final store = NotebookStore(source, ownerId: 'u1');
     addTearDown(store.dispose);
-    store.select(NotebookSection.conversations);
     store.show();
     await tester.pump();
     expect(await store.openConversation('demo-hamburg'), isTrue);

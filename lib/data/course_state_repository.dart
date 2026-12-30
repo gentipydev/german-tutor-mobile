@@ -212,6 +212,18 @@ class CourseStateRepository extends ChangeNotifier implements GrammarLearner {
   RulePractice practiceOf(String pattern) => memoryOf(pattern).practice;
 
   @override
+  DateTime? lastPractised(String pattern) => lastIn(_cards, pattern);
+
+  /// When something of [pattern] was last written into [cards]: each answer
+  /// writes its rule's card, a round its grammar card as well.
+  static DateTime? lastIn(Map<String, KeptCard> cards, String pattern) {
+    final round = cards[grammarKey(pattern)]?.at;
+    final answer = cards[ruleKey(pattern)]?.at;
+    if (round == null || answer == null) return round ?? answer;
+    return round.isAfter(answer) ? round : answer;
+  }
+
+  @override
   void practisedRule(String pattern, {required bool right}) =>
       unawaited(keepCards(_ruleAnswered(pattern, right: right)));
 

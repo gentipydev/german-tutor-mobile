@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../widgets/tutor_character.dart';
 import '../widgets/tutor_life.dart';
+import '../widgets/tutor_mouth.dart';
 import 'text_cues.dart';
 
 /// Who is holding the floor, from the audio on both sides.
@@ -41,8 +42,17 @@ enum ProsodyCue {
 ///
 /// Pure logic with an injectable [clock]; call [tick] ~20 times a second.
 class ExpressionDirector extends ChangeNotifier {
-  ExpressionDirector({Duration Function()? clock})
+  ExpressionDirector({Duration Function()? clock, this.grins = false})
     : _clock = clock ?? _stopwatchClock();
+
+  /// Whether he may take on a mood that grins ([FlexMouth.grins]). Off since
+  /// 2026-12-26 (the user's choice): in a grin he talks with two fixed
+  /// smiles, with no round mouth and no opening that follows his voice. The
+  /// words that asked for one keep their gesture; his face stays the
+  /// phase's own.
+  final bool grins;
+
+  bool _allowed(TutorMood mood) => grins || !FlexMouth.grins.contains(mood);
 
   static Duration Function() _stopwatchClock() {
     final sw = Stopwatch()..start();
@@ -180,7 +190,9 @@ class ExpressionDirector extends ChangeNotifier {
   void tutorCue(TextCue cue) {
     final now = _now;
     final hold = cue.mood == TutorMood.asking ? askingHold : textHold;
-    _tutorText = _Hold(cue.mood, now + hold, 'tutor: "${cue.reason}"');
+    _tutorText = _allowed(cue.mood)
+        ? _Hold(cue.mood, now + hold, 'tutor: "${cue.reason}"')
+        : null;
     _studentText = null; // his own words take over
     tick();
   }
@@ -192,11 +204,9 @@ class ExpressionDirector extends ChangeNotifier {
 
   /// A learner sentence was transcribed.
   void studentCue(TextCue cue) {
-    _studentText = _Hold(
-      cue.mood,
-      _now + studentHold,
-      'learner: "${cue.reason}"',
-    );
+    _studentText = _allowed(cue.mood)
+        ? _Hold(cue.mood, _now + studentHold, 'learner: "${cue.reason}"')
+        : null;
     final g = cue.gesture;
     if (g != null) _requestGesture(g, 'learner: ${cue.reason}');
     tick();
@@ -207,6 +217,7 @@ class ExpressionDirector extends ChangeNotifier {
     if (!_tutorSpeaking) return;
     switch (cue) {
       case ProsodyCue.excited:
+        if (!_allowed(TutorMood.happy)) return;
         _prosody = _Hold(TutorMood.happy, _now + prosodyHold, 'voice: lively');
       case ProsodyCue.rising:
         // Only when the words didn't already say it.
@@ -231,7 +242,10 @@ class ExpressionDirector extends ChangeNotifier {
       LessonEvent.incorrect => (TutorMood.reassuring, null),
       LessonEvent.newWord => (TutorMood.explaining, TutorGesture.browFlash),
       LessonEvent.hint => (TutorMood.encouraging, TutorGesture.wink),
-      LessonEvent.complete => (TutorMood.delighted, TutorGesture.bounce),
+      LessonEvent.complete => (
+        grins ? TutorMood.delighted : TutorMood.proud,
+        TutorGesture.bounce,
+      ),
     };
     _lesson = _Hold(mood, _now + lessonHold, 'lesson: ${event.name}');
     if (gesture != null) _requestGesture(gesture, 'lesson: ${event.name}');

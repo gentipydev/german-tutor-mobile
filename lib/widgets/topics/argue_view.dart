@@ -8,7 +8,6 @@ import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../../topics/topic_models.dart';
 import '../answer_chip.dart';
-import '../continue_button.dart';
 import '../light.dart';
 import '../notebook/notebook_parts.dart';
 import '../placement/answer_card.dart';
@@ -18,6 +17,7 @@ import '../spoken_language.dart';
 import 'reading_view.dart';
 import 'reply_card.dart';
 import 'step_cues.dart';
+import 'step_swipe.dart';
 import 'topic_parts.dart';
 
 /// Argumente (B1–C2): six points on the topic's question, three for each
@@ -108,14 +108,14 @@ class _ArgueStepViewState extends State<ArgueStepView>
   @override
   void didUpdateWidget(ArgueStepView old) {
     super.didUpdateWidget(old);
+    _begin();
     if (widget.cues.active && !old.cues.active) {
-      _begin();
       resumeTimers();
     }
   }
 
   void _begin() {
-    if (_begun || !widget.cues.active) return;
+    if (_begun || !widget.cues.comes) return;
     _begun = true;
     if (context.reduceMotion || widget.cues.entered) {
       _in.value = 1;
@@ -302,16 +302,9 @@ class _ArgueStepViewState extends State<ArgueStepView>
         Padding(
           padding: const EdgeInsets.only(bottom: Space.md, top: Space.xs),
           child: Center(
-            child: AnimatedOpacity(
-              opacity: _phase == _Phase.done ? 1 : 0,
-              duration: context.motion(AppMotion.standard),
-              child: IgnorePointer(
-                ignoring: _phase != _Phase.done,
-                child: ExcludeSemantics(
-                  excluding: _phase != _Phase.done,
-                  child: ContinueButton(onPressed: widget.cues.onNext),
-                ),
-              ),
+            child: StepOn(
+              shown: _phase == _Phase.done,
+              onNext: widget.cues.onNext,
             ),
           ),
         ),

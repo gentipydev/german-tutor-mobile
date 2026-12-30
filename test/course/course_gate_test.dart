@@ -568,7 +568,7 @@ void main() {
       expect(_topicsPage(tester).openTopic, isNull);
       expect(find.byType(TrainingView), findsNothing);
       expect(find.text(TopicCard.upNextLabel), findsOneWidget);
-      expect(find.byType(StationMarks), findsNWidgets(4));
+      expect(find.byType(StationMarks), findsNWidgets(unitsOf('A1').length));
       await tester.pump(const Duration(seconds: 3));
     });
 

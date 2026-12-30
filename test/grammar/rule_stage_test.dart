@@ -341,7 +341,7 @@ void main() {
       );
       expect(judge(change, 'Morgen ich spiele Fußball.', rule), (
         Written.wrong,
-        'Vor „spiele“ stehen hier zwei Teile: „Morgen“ und „ich“.',
+        'Vor „spiele“ stehen bei dir zwei Teile: „Morgen“ und „ich“.',
       ));
       expect(
         judge(change, 'Morgen spiele ich Fusbal', rule).$1,
@@ -387,7 +387,7 @@ void main() {
       );
       expect(judge(finish(show: second), 'ich gehe schwimmen', rule), (
         Written.wrong,
-        'Vor „gehe“ stehen hier zwei Teile: „Heute“ und „ich“.',
+        'Vor „gehe“ stehen bei dir zwei Teile: „Heute“ und „ich“.',
       ));
     });
 

@@ -10,13 +10,16 @@ import 'stage_timing.dart';
 /// Words that fly together on one tile, on one [side] of the line.
 @immutable
 class Flight {
-  const Flight(this.words, this.side);
+  const Flight(this.words, this.side, this.lift);
 
   /// Their ids, as they stand in the new sentence.
   final List<String> words;
 
   /// −1: over the line; 1: under it.
   final int side;
+
+  /// How far they are lifted off it at the most.
+  final double lift;
 }
 
 /// How the words of a sentence get to their places in the next one, so that
@@ -42,17 +45,19 @@ class FlightPlan {
 
   /// The plan for going from [a], as it stands now, to [b]. [carry]: the words
   /// (their ids) that shall rather be carried than stay, where as many others
-  /// could go instead.
+  /// could go instead. [room]: so much of it there is over the first line; what is
+  /// carried over that is lifted no further.
   factory FlightPlan.of(
     PlacedFrame a,
     PlacedFrame b,
     StageMeasure measure, {
     Set<String> carry = const {},
+    double room = double.infinity,
   }) {
-    final plan = FlightPlan._plan(a, b, measure, const {});
+    final plan = FlightPlan._plan(a, b, measure, const {}, room);
     if (carry.isEmpty) return plan;
     // (Not where another word would only leave and come in again for it.)
-    final other = FlightPlan._plan(a, b, measure, carry);
+    final other = FlightPlan._plan(a, b, measure, carry, room);
     return other.flights.isEmpty || other.fading.length > plan.fading.length
         ? plan
         : other;
@@ -63,6 +68,7 @@ class FlightPlan {
     PlacedFrame b,
     StageMeasure measure,
     Set<String> carry,
+    double room,
   ) {
     // (By where they stand: a sentence caught on its way isn't in order.)
     final standing = [...a.words]
@@ -144,13 +150,14 @@ class FlightPlan {
       final turn = turnOf(x).compareTo(turnOf(y));
       return turn != 0 ? turn : wayOf(x).compareTo(wayOf(y));
     });
-    final flights = <Flight>[];
+    final flights = <Flight>[], lift = liftOf(measure);
     for (final group in groups) {
-      final up = a[group.first]!.up;
+      final PlacedWord(:up, :line) = a[group.first]!;
+      final first = math.min(line, b[group.first]!.line) == 0;
       final flight = [
         // (One that is in the air already stays on its side of the line.)
-        if (up <= 0) Flight(group, -1),
-        if (up > 0 || (up == 0 && flights.isNotEmpty)) Flight(group, 1),
+        if (up <= 0) Flight(group, -1, first ? math.min(lift, room) : lift),
+        if (up > 0 || (up == 0 && flights.isNotEmpty)) Flight(group, 1, lift),
       ].where((way) => !flights.any((f) => _touch(way, f, a, b, measure)));
       flight.isEmpty ? fading.addAll(group) : flights.add(flight.first);
     }
@@ -223,9 +230,9 @@ class FlightPlan {
       }
     }
     return (
-      above: over
-          ? math.max(0, liftOf(measure) + measure.scaler.scale(4) - head)
-          : 0,
+      // (Letters larger than [lift] rise further; but they stand only on a tall
+      // page, and its sheet has that room by itself.)
+      above: over ? math.max(0, measure.scaler.scale(lift + 4) - head) : 0,
       below: between ? StageLayout.underLine : null,
     );
   }
@@ -244,7 +251,8 @@ class FlightPlan {
   /// The words that share a tile with word [id] while it is in the air.
   List<String>? tileOf(String id) => _groupOf[id];
 
-  /// How high a word is lifted, before the text's scale.
+  /// How high a word is lifted, before the text's scale: this much at least,
+  /// and as much as its letters are large ([liftOf]).
   static const lift = 26.0;
 
   /// A tile reaches this far past its words, on either side.
@@ -262,13 +270,17 @@ class FlightPlan {
         StageTiming.along(t),
       )!;
 
-  /// How high [flight] is at [t], as a share of the whole lift: negative over
-  /// the line, positive under it.
+  /// How high [flight] is at [t], as a share of its lift: negative over the line,
+  /// positive under it.
   static double upAt(Flight flight, double t, PlacedFrame a) =>
       flight.side * StageTiming.upFrom(a[flight.words.first]!.up.abs(), t);
 
-  /// The whole lift, and a tile's reach, as the text is scaled.
-  static double liftOf(StageMeasure measure) => measure.scaler.scale(lift);
+  /// The whole lift, and a tile's reach, as the text is scaled. (A tile that is
+  /// lifted by the size of its letters passes clear of those that stay. By less,
+  /// and it hides them: at 32 points, lifted by 26, almost a third of the verb it
+  /// passes, which is the word the rule is about; 2026-12-29.)
+  static double liftOf(StageMeasure measure) =>
+      measure.scaler.scale(math.max(lift, measure.style.fontSize ?? lift));
   static double padOf(StageMeasure measure) => measure.scaler.scale(pad);
 
   /// Whether two flights would come too close: their letters, or once their
@@ -283,7 +295,7 @@ class FlightPlan {
     // (Of a line's height, its letters fill the middle.)
     Rect boxOf(Flight f, double t, double reach) {
       final first = placeAt(f.words.first, t, a, b), last = f.words.last;
-      final top = first.dy + upAt(f, t, a) * liftOf(measure);
+      final top = first.dy + upAt(f, t, a) * f.lift;
       return Rect.fromLTRB(
         first.dx - reach,
         top + 0.1 * measure.height,

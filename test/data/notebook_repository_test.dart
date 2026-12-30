@@ -3,6 +3,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/data/app_data.dart';
 import 'package:german_tutor_mobile/data/db/app_database.dart';
+import 'package:german_tutor_mobile/data/notebook_repository.dart';
 import 'package:german_tutor_mobile/notebook/notebook_api.dart';
 import 'package:german_tutor_mobile/notebook/notebook_store.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -124,11 +125,13 @@ void main() {
   Future<NotebookStore> shown(AppData data, String owner) async {
     final store = NotebookStore(data.notebookFor(owner), ownerId: owner);
     store.show();
-    for (
-      var i = 0;
-      i < 50 && (store.overview.loading || !store.overview.loaded);
-      i++
-    ) {
+    bool loads() =>
+        !store.overview.loaded ||
+        store.overview.loading ||
+        store.words.loading ||
+        store.practice.loading ||
+        store.conversations.loading;
+    for (var i = 0; i < 50 && loads(); i++) {
       await Future<void>.delayed(const Duration(milliseconds: 5));
     }
     return store;
@@ -137,7 +140,6 @@ void main() {
   test('after a first load, it opens with it at once, offline too', () async {
     final first = await shown(app(), 'mia');
     expect(first.overview.data!.name, 'Mia');
-    first.select(NotebookSection.words);
     await Future<void>.delayed(const Duration(milliseconds: 30));
     await first.loadMoreWords();
     first.dispose();
@@ -161,15 +163,53 @@ void main() {
     store.dispose();
   });
 
+  test('which words were seen is kept, for this learner', () async {
+    final data = app();
+    await data.claim('mia');
+    final first = NotebookStore(data.notebookFor('mia'), ownerId: 'mia');
+    first.show();
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    expect(first.words.data, isNotEmpty);
+    first.wordsSeen();
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    first.dispose();
+
+    // The next start of the app; a new word has come.
+    backend.notebook['mia']!['/v1/notebook/words'] = {
+      'items': [word(3, 'Stern'), word(2, 'Brot'), word(1, 'Zug')],
+      'next': 'c1',
+    };
+    final again = app();
+    await again.claim('mia');
+    final store = NotebookStore(again.notebookFor('mia'), ownerId: 'mia');
+    store.show();
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    expect(
+      [
+        for (final word in store.words.data!)
+          if (store.isFresh(word)) word.lemma,
+      ],
+      ['Stern'],
+    );
+    store.dispose();
+  });
+
   test(
     'a refresh that finds nothing new is a 304, and changes nothing',
     () async {
       final store = await shown(app(), 'mia');
       backend.requests.clear();
       await store.refresh();
-      final r = backend.requests.single;
-      expect(r.url.path, '/v1/notebook');
-      expect(r.headers['If-None-Match'], isNotNull);
+      expect(backend.requests.map((r) => r.url.path).toSet(), {
+        '/v1/notebook',
+        '/v1/notebook/words',
+        '/v1/notebook/practice',
+        '/v1/notebook/conversations',
+      });
+      expect(backend.requests, hasLength(4)); // each once
+      for (final r in backend.requests) {
+        expect(r.headers['If-None-Match'], isNotNull, reason: r.url.path);
+      }
       expect(store.overview.data!.name, 'Mia');
       // Something new: the whole answer.
       backend.notebook['mia']!['/v1/notebook'] = overviewJson(conversations: 4);
@@ -207,6 +247,59 @@ void main() {
       store.dispose();
     },
   );
+
+  test('one vocabulary: what a phone still keeps of "Gemerkt" goes, the '
+      'words stay', () async {
+    final first = await shown(app(), 'mia');
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    first.dispose();
+    final before = app();
+    await before.claim('mia');
+    for (final key in ['notebook.words.saved', 'notebook.words.saved.first']) {
+      await before.docsFor('mia')!.write(key, {
+        'items': [word(2, 'Brot')],
+        'next': null,
+      });
+    }
+
+    final store = await shown(app(), 'mia');
+    final keys = (await db.select(db.docs).get()).map((d) => d.key);
+    expect(keys.where((k) => k.contains('saved')), isEmpty);
+    expect(keys, contains(NotebookRepository.wordsKey));
+    expect(store.words.data!.map((w) => w.lemma), ['Brot', 'Zug']);
+    store.dispose();
+  });
+
+  // (The user's notebook of 2026-12-26: a list kept empty from the first
+  // look, then a backend that didn't answer: "can't be loaded" and "no words
+  // yet" stood on the page together.)
+  test('a list kept empty is only "nothing here yet" once the backend has '
+      'said so again', () async {
+    backend.notebook['mia']!['/v1/notebook/words'] = {
+      'items': <Object?>[],
+      'next': null,
+    };
+    PartState words(NotebookStore store) =>
+        store.words.state((all) => all.isEmpty);
+    final first = await shown(app(), 'mia');
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(words(first), PartState.empty);
+    first.dispose();
+
+    backend.reachable = false;
+    final data = app();
+    await data.claim('mia');
+    final later = NotebookStore(data.notebookFor('mia'), ownerId: 'mia');
+    expect(later.words.data, isEmpty, reason: 'the copy is there');
+    expect(words(later), PartState.loading);
+    later.show();
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(words(later), PartState.failed);
+    backend.reachable = true;
+    await later.retry();
+    expect(words(later), PartState.empty);
+    later.dispose();
+  });
 
   test('a transcript is kept once opened, and only then', () async {
     final store = await shown(app(), 'mia');

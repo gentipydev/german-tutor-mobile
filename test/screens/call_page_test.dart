@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,16 +8,20 @@ import 'package:german_tutor_mobile/course/sprechzeit.dart';
 import 'package:german_tutor_mobile/live/gpt_live_client.dart';
 import 'package:german_tutor_mobile/live/live_tutor_session.dart';
 import 'package:german_tutor_mobile/notebook/notebook_models.dart';
+import 'package:german_tutor_mobile/topics/topic_models.dart';
+import 'package:german_tutor_mobile/widgets/call_button.dart';
 import 'package:german_tutor_mobile/widgets/hub/hub_button.dart';
 import 'package:german_tutor_mobile/widgets/sprechzeit/recap_card.dart';
+import 'package:german_tutor_mobile/widgets/sprechzeit/time_ring.dart';
 import 'package:german_tutor_mobile/widgets/voice_consent_card.dart';
 
+import '../topics/fake_topics.dart';
 import 'cheat_sheet_harness.dart';
 
 /// The tutor page around a call (the review of 2026-12-22): giving up while it
 /// connects, leaving the app in the middle of it, and what is said after it.
 void main() {
-  final end = find.byTooltip('End the conversation');
+  final end = find.text(CallButton.endLabel);
   final card = find.byType(RecapCard);
   Finder onCard(String text) =>
       find.descendant(of: card, matching: find.text(text));
@@ -45,7 +51,7 @@ void main() {
     await tapOrb(tester);
     expect(page.session.status, LiveStatus.connecting);
     expect(end.hitTestable(), findsOneWidget);
-    expect(find.byTooltip('Mute microphone'), findsNothing); // nobody hears
+    expect(find.byType(MicSwitch), findsNothing); // nobody hears
     final place = tester.getCenter(end);
     await goLive(tester, page);
     expect(tester.getCenter(end), place); // where it is in the call, too
@@ -58,6 +64,91 @@ void main() {
     expect(page.session.asked, ['start', 'start', 'stop']);
     expect(end, findsNothing);
     expect(find.byType(HubButton), findsOneWidget);
+  });
+
+  testWidgets('what stands under the orb goes as the call starts and comes '
+      'back after it, also with reduce motion', (tester) async {
+    for (final still in const [false, true]) {
+      final page = await openTutorPage(
+        tester,
+        textScale: 1.5, // more than the row's least height
+        reduceMotion: still,
+        offer: SprechzeitOffer(
+          topic: TopicList.fromJson(listJson()).topics
+              .firstWhere((t) => t.id == 'baecker'),
+          minutes: 4,
+        ),
+      );
+      final offered = find.text('Sprechzeit: Beim Bäcker · 4 Min.');
+      expect(offered, findsOneWidget);
+      final before = tester.getCenter(orb);
+      await tapOrb(tester);
+      expect(tester.takeException(), isNull);
+      expect(offered, findsNothing);
+      final during = tester.getCenter(orb);
+      expect(during.dy, greaterThan(before.dy)); // it needed the room
+      await goLive(tester, page);
+      expect(tester.getCenter(orb), during);
+      page.session.show(status: LiveStatus.offline);
+      await frames(tester, 600);
+      expect(tester.takeException(), isNull);
+      expect(offered, findsOneWidget);
+      expect(tester.getCenter(orb), before);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('what a call has around its orb fades in, and out again after '
+      'it; what goes takes no tap, and the time stays as it was', (
+    tester,
+  ) async {
+    double shown(Finder what) => tester
+        .widgetList<FadeTransition>(
+          find.ancestor(of: what, matching: find.byType(FadeTransition)),
+        )
+        .map((f) => f.opacity.value)
+        .fold(1.0, math.min);
+    final way = inExclusiveRange(0.05, 0.95);
+    final ring = find.byType(TimeRing);
+    final mic = find.byType(MicSwitch);
+
+    final page = await openTutorPage(tester);
+    expect(ring, findsNothing);
+    await tester.tap(orb);
+    await frames(tester, 100);
+    expect(shown(end), way);
+    await frames(tester, 400);
+    expect(shown(end), 1);
+
+    page.session.limits = const LiveLimits(sessionId: 'c1', limitSeconds: 240);
+    page.session.show(status: LiveStatus.live, tutor: 'Hallo Ana!');
+    await frames(tester, 100);
+    for (final thing in [chip, mic, ring]) {
+      expect(shown(thing), way, reason: '$thing');
+    }
+    await frames(tester, 400);
+    for (final thing in [chip, mic, ring, end]) {
+      expect(shown(thing), 1, reason: '$thing');
+    }
+    page.session.timeLeft.value = 0.4;
+    await frames(tester, 100);
+
+    // The session sets its time back as the call ends.
+    page.session.timeLeft.value = 1;
+    page.session.show(status: LiveStatus.offline);
+    await frames(tester, 100);
+    for (final thing in [chip, mic, ring, end]) {
+      expect(shown(thing), way, reason: '$thing');
+    }
+    for (final button in [chip, mic, end]) {
+      expect(button.hitTestable(), findsNothing);
+    }
+    expect(tester.widget<TimeRing>(ring).left!.value, 0.4);
+    await frames(tester, 400);
+    for (final thing in [chip, mic, ring, end]) {
+      expect(thing, findsNothing);
+    }
+    expect(shown(menuButton), 1);
   });
 
   testWidgets('a Sprechzeit given up before it began has nothing to look back '

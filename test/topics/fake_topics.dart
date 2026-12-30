@@ -17,6 +17,17 @@ List<Json> _topics() => [
     t as Json,
 ];
 
+/// How many topics each level has.
+const topicsPerLevel = {
+  'A0': 8,
+  'A1': 8,
+  'A2': 8,
+  'B1': 8,
+  'B2': 8,
+  'C1': 8,
+  'C2': 8,
+};
+
 /// Every topic of the fixture, in order.
 List<String> get fixtureIds => [for (final t in _topics()) t['id'] as String];
 
@@ -251,8 +262,8 @@ Json preparedJson({String id = 'probe_debate', String level = 'B1'}) => {
   ],
 };
 
-/// Four topics for every level, A0 to C2: the fixture's own where it has
-/// them, else copies of a training (A0–A2) or of [preparedJson] (B1–C2)
+/// Every level's topics ([topicsPerLevel]), A0 to C2: the fixture's own
+/// where it has them, else copies of a training (A0–A2) or of [preparedJson] (B1–C2)
 /// under ids and titles of their own. For the page's levels, whatever the
 /// content.
 class LevelTopics extends FakeTopics {
@@ -269,11 +280,8 @@ class LevelTopics extends FakeTopics {
         for (final t in base)
           if (t['level'] == level) t,
       ];
-      for (var i = 0; i < 4; i++) {
-        if (i < own.length) {
-          out.add(own[i]);
-          continue;
-        }
+      out.addAll(own);
+      for (var i = own.length; i < topicsPerLevel[level]!; i++) {
         final prepare = const {'B1', 'B2', 'C1', 'C2'}.contains(level);
         final copy = prepare
             ? preparedJson(id: '${level.toLowerCase()}_t$i', level: level)

@@ -1,5 +1,5 @@
 {
- "version": "1455b7e4076be8c9",
+ "version": "c91a27c67e9b1a16",
  "steps": [
   {
    "pattern": "pronoun.subject",
@@ -109,15 +109,6 @@
    "core": true
   },
   {
-   "pattern": "phrase.polite_request",
-   "level": "A1",
-   "after": "supermarkt",
-   "needs": [
-    "case.accusative",
-    "word_order.second_verb_end"
-   ]
-  },
-  {
    "pattern": "case.dative_preposition",
    "level": "A1",
    "after": "supermarkt",
@@ -125,14 +116,6 @@
     "case.accusative"
    ],
    "core": true
-  },
-  {
-   "pattern": "conjugation.imperative",
-   "level": "A1",
-   "after": "supermarkt",
-   "needs": [
-    "conjugation.stem_change"
-   ]
   },
   {
    "pattern": "word_order.verb_second",
@@ -169,14 +152,6 @@
    "core": true
   },
   {
-   "pattern": "connector.main",
-   "level": "A1",
-   "after": "wochenende",
-   "needs": [
-    "word_order.verb_second"
-   ]
-  },
-  {
    "pattern": "negation.nicht_kein",
    "level": "A1",
    "unit": "familie",
@@ -194,15 +169,6 @@
     "word_order.second_verb_end"
    ],
    "core": true
-  },
-  {
-   "pattern": "phrase.es_gibt",
-   "level": "A1",
-   "after": "familie",
-   "needs": [
-    "case.accusative",
-    "negation.nicht_kein"
-   ]
   },
   {
    "pattern": "article.possessive",
@@ -248,6 +214,40 @@
    "needs": []
   },
   {
+   "pattern": "phrase.polite_request",
+   "level": "A1",
+   "unit": "restaurant",
+   "needs": [
+    "case.accusative",
+    "word_order.second_verb_end"
+   ]
+  },
+  {
+   "pattern": "conjugation.imperative",
+   "level": "A1",
+   "unit": "weg",
+   "needs": [
+    "conjugation.stem_change"
+   ]
+  },
+  {
+   "pattern": "phrase.es_gibt",
+   "level": "A1",
+   "unit": "hotel",
+   "needs": [
+    "case.accusative",
+    "negation.nicht_kein"
+   ]
+  },
+  {
+   "pattern": "connector.main",
+   "level": "A1",
+   "unit": "mein_tag",
+   "needs": [
+    "word_order.verb_second"
+   ]
+  },
+  {
    "pattern": "case.pronoun",
    "level": "A2",
    "unit": "arzt",
@@ -256,15 +256,6 @@
     "case.dative_preposition"
    ],
    "core": true
-  },
-  {
-   "pattern": "tense.choice",
-   "level": "A2",
-   "after": "arzt",
-   "needs": [
-    "tense.participle",
-    "tense.war_hatte"
-   ]
   },
   {
    "pattern": "tense.modal_past",
@@ -284,15 +275,6 @@
     "connector.main"
    ],
    "core": true
-  },
-  {
-   "pattern": "connector.adverb",
-   "level": "A2",
-   "after": "bahnhof",
-   "needs": [
-    "connector.main",
-    "word_order.verb_second"
-   ]
   },
   {
    "pattern": "case.two_way_preposition",
@@ -330,14 +312,6 @@
    "core": true
   },
   {
-   "pattern": "article.dieser",
-   "level": "A2",
-   "after": "wohnung",
-   "needs": [
-    "case.accusative"
-   ]
-  },
-  {
    "pattern": "case.dative_verb",
    "level": "A2",
    "unit": "telefon",
@@ -356,9 +330,35 @@
    "core": true
   },
   {
+   "pattern": "article.dieser",
+   "level": "A2",
+   "unit": "kleidung",
+   "needs": [
+    "case.accusative"
+   ]
+  },
+  {
+   "pattern": "connector.adverb",
+   "level": "A2",
+   "unit": "reparatur",
+   "needs": [
+    "connector.main",
+    "word_order.verb_second"
+   ]
+  },
+  {
+   "pattern": "tense.choice",
+   "level": "A2",
+   "unit": "urlaub",
+   "needs": [
+    "tense.participle",
+    "tense.war_hatte"
+   ]
+  },
+  {
    "pattern": "preposition.verb",
    "level": "A2",
-   "after": "telefon",
+   "unit": "einladung",
    "needs": [
     "case.two_way_preposition",
     "reflexive.pronoun"
@@ -375,6 +375,14 @@
   "woher.gap.1": "conjugation.ending",
   "zahlen.article.1": "gender.noun",
   "zahlen.gap.1": "conjugation.ending",
+  "deutschkurs.article.1": "gender.noun",
+  "deutschkurs.gap.1": "conjugation.sein_haben",
+  "uhrzeit.article.1": "gender.noun",
+  "uhrzeit.gap.1": "question.word",
+  "wetter.article.1": "gender.noun",
+  "wetter.gap.1": "conjugation.sein_haben",
+  "adresse.article.1": "gender.noun",
+  "adresse.gap.1": "conjugation.ending",
   "baecker.gap.1": "conjugation.sein_haben",
   "baecker.article.1": "gender.noun",
   "baecker.build.1": "word_order.verb_second",
@@ -399,6 +407,30 @@
   "familie.gap.2": "conjugation.ending",
   "familie.article.2": "gender.noun",
   "familie.build.2": "word_order.verb_second",
+  "restaurant.gap.1": "phrase.polite_request",
+  "restaurant.article.1": "gender.noun",
+  "restaurant.build.1": "phrase.polite_request",
+  "restaurant.gap.2": "preposition.choice",
+  "restaurant.article.2": "gender.noun",
+  "restaurant.build.2": "word_order.verb_second",
+  "weg.gap.1": "case.dative_preposition",
+  "weg.article.1": "gender.noun",
+  "weg.build.1": "conjugation.imperative",
+  "weg.gap.2": "conjugation.imperative",
+  "weg.article.2": "gender.noun",
+  "weg.build.2": "word_order.question",
+  "hotel.gap.1": "phrase.es_gibt",
+  "hotel.article.1": "gender.noun",
+  "hotel.build.1": "phrase.es_gibt",
+  "hotel.gap.2": "time.clock_date",
+  "hotel.article.2": "gender.noun",
+  "hotel.build.2": "phrase.es_gibt",
+  "mein_tag.gap.1": "connector.main",
+  "mein_tag.article.1": "gender.noun",
+  "mein_tag.build.1": "separable.prefix",
+  "mein_tag.gap.2": "connector.main",
+  "mein_tag.article.2": "gender.noun",
+  "mein_tag.build.2": "word_order.verb_second",
   "arzt.gap.1": "conjugation.ending",
   "arzt.article.1": "gender.noun",
   "arzt.build.1": "word_order.verb_second",
@@ -423,6 +455,33 @@
   "telefon.build.1": "word_order.verb_second",
   "telefon.article.2": "gender.noun",
   "telefon.build.2": "conjugation.imperative",
-  "telefon.gap.3": "conjugation.ending"
+  "telefon.gap.3": "conjugation.ending",
+  "kleidung.gap.1": "article.dieser",
+  "kleidung.article.1": "gender.noun",
+  "kleidung.build.1": "word_order.verb_final",
+  "kleidung.gap.2": "article.dieser",
+  "kleidung.article.2": "gender.noun",
+  "kleidung.build.2": "separable.prefix",
+  "kleidung.gap.3": "case.pronoun",
+  "reparatur.gap.1": "connector.adverb",
+  "reparatur.article.1": "gender.noun",
+  "reparatur.build.1": "connector.adverb",
+  "reparatur.gap.2": "case.two_way_preposition",
+  "reparatur.article.2": "gender.noun",
+  "reparatur.build.2": "tense.participle",
+  "reparatur.gap.3": "connector.adverb",
+  "urlaub.gap.1": "tense.choice",
+  "urlaub.article.1": "gender.noun",
+  "urlaub.build.1": "tense.participle",
+  "urlaub.gap.2": "tense.perfekt_auxiliary",
+  "urlaub.article.2": "gender.noun",
+  "urlaub.build.2": "word_order.verb_final",
+  "einladung.gap.1": "preposition.verb",
+  "einladung.article.1": "gender.noun",
+  "einladung.build.1": "reflexive.pronoun",
+  "einladung.gap.2": "case.pronoun",
+  "einladung.article.2": "gender.noun",
+  "einladung.build.2": "separable.prefix",
+  "einladung.gap.3": "preposition.verb"
  }
 }

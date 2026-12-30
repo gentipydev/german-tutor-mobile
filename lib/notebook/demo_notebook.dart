@@ -54,19 +54,14 @@ class DemoNotebook implements NotebookSource {
   });
 
   @override
-  Future<WordPage> words({String? before, bool savedOnly = false}) => _later(
-    () {
-      final all = [
-        for (final w in _words())
-          if (!savedOnly || w['saved'] == true) w,
-      ];
-      // Pages of 8, so paging shows in the demo too.
-      final start = before == null ? 0 : int.tryParse(before) ?? 0;
-      final page = all.skip(start).take(8).toList();
-      final next = start + 8 < all.length ? '${start + 8}' : null;
-      return WordPage.fromJson({'items': page, 'next': next, 'ignored_key': 1});
-    },
-  );
+  Future<WordPage> words({String? before}) => _later(() {
+    final all = _words();
+    // Pages of 8, so paging shows in the demo too.
+    final start = before == null ? 0 : int.tryParse(before) ?? 0;
+    final page = all.skip(start).take(8).toList();
+    final next = start + 8 < all.length ? '${start + 8}' : null;
+    return WordPage.fromJson({'items': page, 'next': next, 'ignored_key': 1});
+  });
 
   @override
   Future<Practice> practice() => _later(() => Practice.fromJson(_practice()));
@@ -117,7 +112,6 @@ class DemoNotebook implements NotebookSource {
         'conversations': 12,
         'minutes': 190,
         'words': _words().length,
-        'saved': _words().where((w) => w['saved'] == true).length,
         'practising': (practice['practising']! as List).length,
         'improving': (practice['improving']! as List).length,
         'mastered': (practice['mastered']! as List).length,
@@ -128,6 +122,8 @@ class DemoNotebook implements NotebookSource {
           'started_at',
           'minutes',
           'status',
+          'title_de',
+          'title_en',
           'recap_de',
           'recap_en',
         ])
@@ -164,24 +160,33 @@ class DemoNotebook implements NotebookSource {
       String gloss,
       Duration ago, {
       String source = 'taught',
-      bool saved = false,
       int seen = 1,
       bool isNew = false,
+      (String, String?)? talk,
+      String? sentence,
     }) => {
       'id': id,
       'lemma': lemma,
       'article': article,
       'pos': pos,
       'gloss': gloss,
-      'source': saved ? 'saved' : source,
-      'saved': saved,
-      'saved_at': saved ? _at(ago) : null,
+      'source': source,
       'times_seen': seen,
-      'first_seen_at': _at(ago + const Duration(days: 2) * (seen - 1)),
+      'first_seen_at': _at(
+        talk == null ? ago + const Duration(days: 2) * (seen - 1) : ago,
+      ),
       'last_seen_at': _at(ago),
       'new': isNew,
+      'talk_id': ?talk?.$1,
+      'talk_title': ?talk?.$2,
+      'sentence': ?sentence,
     };
     const m = Duration(minutes: 1), d = Duration(days: 1);
+    const hamburg = ('demo-hamburg', 'Ein Tag in Hamburg');
+    const doctor = ('demo-termin', 'Beim Arzt');
+    const evening = ('demo-feierabend', 'Mein Feierabend');
+    // (Before conversations had titles.)
+    const journey = ('demo-reise', null);
     return [
       w(
         14,
@@ -192,8 +197,20 @@ class DemoNotebook implements NotebookSource {
         m * 30,
         source: 'asked',
         isNew: true,
+        talk: hamburg,
+        sentence: 'Ein Fischbrötchen ist typisch für Hamburg.',
       ),
-      w(13, 'Hafen', 'der', 'noun', 'harbour', m * 34, isNew: true),
+      w(
+        13,
+        'Hafen',
+        'der',
+        'noun',
+        'harbour',
+        m * 34,
+        isNew: true,
+        talk: hamburg,
+        sentence: 'Dann sind wir zum Hafen gegangen.',
+      ),
       w(
         12,
         'Brötchen',
@@ -201,11 +218,33 @@ class DemoNotebook implements NotebookSource {
         'noun',
         'bread roll',
         m * 36,
-        saved: true,
+        source: 'saved',
         isNew: true,
+        talk: hamburg,
+        sentence: 'Das ist ein Brötchen mit Fisch.',
       ),
-      w(11, 'Termin', 'der', 'noun', 'appointment', d * 1, seen: 2),
-      w(10, 'umsteigen', null, 'verb', 'to change (trains)', d * 1, seen: 3),
+      w(
+        11,
+        'Termin',
+        'der',
+        'noun',
+        'appointment',
+        d * 1,
+        seen: 2,
+        talk: doctor,
+        sentence: 'Ich habe morgen einen Termin beim Arzt.',
+      ),
+      w(
+        10,
+        'umsteigen',
+        null,
+        'verb',
+        'to change (trains)',
+        d * 1,
+        seen: 3,
+        talk: doctor,
+        sentence: 'In Altona musst du umsteigen.',
+      ),
       w(
         9,
         'Haltestelle',
@@ -214,6 +253,7 @@ class DemoNotebook implements NotebookSource {
         'stop (bus, tram)',
         d * 1,
         source: 'asked',
+        talk: doctor,
       ),
       w(
         8,
@@ -222,10 +262,31 @@ class DemoNotebook implements NotebookSource {
         'noun',
         'end of the working day',
         d * 3,
-        saved: true,
+        source: 'saved',
+        talk: evening,
+        sentence: 'Nach dem Feierabend koche ich gern.',
       ),
-      w(7, 'gemütlich', null, 'adjective', 'cosy', d * 3, source: 'asked'),
-      w(6, 'Rechnung', 'die', 'noun', 'bill', d * 9),
+      w(
+        7,
+        'gemütlich',
+        null,
+        'adjective',
+        'cosy',
+        d * 3,
+        source: 'asked',
+        talk: evening,
+        sentence: 'Mein Sofa ist sehr gemütlich.',
+      ),
+      w(
+        6,
+        'Rechnung',
+        'die',
+        'noun',
+        'bill',
+        d * 9,
+        talk: journey,
+        sentence: 'Die Rechnung kommt mit der Post.',
+      ),
       w(
         5,
         'sich freuen auf',
@@ -233,12 +294,24 @@ class DemoNotebook implements NotebookSource {
         'phrase',
         'to look forward to',
         d * 9,
-        saved: true,
+        source: 'saved',
+        talk: journey,
+        sentence: 'Ich freue mich auf die Reise.',
       ),
-      w(4, 'Verspätung', 'die', 'noun', 'delay', d * 9, seen: 2),
+      w(
+        4,
+        'Verspätung',
+        'die',
+        'noun',
+        'delay',
+        d * 9,
+        seen: 2,
+        talk: journey,
+        sentence: 'Der Zug hat Verspätung.',
+      ),
       w(3, 'Gleis', 'das', 'noun', 'platform', d * 40),
       w(2, 'spazieren gehen', null, 'phrase', 'to go for a walk', d * 40),
-      w(1, 'Wochenende', 'das', 'noun', 'weekend', d * 40, saved: true),
+      w(1, 'Wochenende', 'das', 'noun', 'weekend', d * 40, source: 'saved'),
     ];
   }
 
@@ -329,12 +402,15 @@ class DemoNotebook implements NotebookSource {
       String? de,
       String? en,
       int corrections,
-      int words,
-    ) => {
+      int words, [
+      (String, String)? title,
+    ]) => {
       'id': id,
       'started_at': _at(ago),
       'minutes': minutes,
       'status': status,
+      'title_de': status == 'done' ? title?.$1 : null,
+      'title_en': status == 'done' ? title?.$2 : null,
       'recap_de': status == 'done' ? de : null,
       'recap_en': status == 'done' ? en : null,
       'corrections': status == 'done' ? corrections : 0,
@@ -359,6 +435,7 @@ class DemoNotebook implements NotebookSource {
                   "we'll practise the Perfekt with sein, for example ich bin gefahren.",
         3,
         3,
+        ('Ein Tag in Hamburg', 'A day in Hamburg'),
       ),
       c(
         'demo-termin',
@@ -371,6 +448,7 @@ class DemoNotebook implements NotebookSource {
             'time we’ll practise separable verbs like umsteigen.',
         1,
         3,
+        ('Beim Arzt', 'At the doctor’s'),
       ),
       c('demo-kurz', d * 2, 2, 'none', null, null, 0, 0),
       c(
@@ -384,6 +462,7 @@ class DemoNotebook implements NotebookSource {
             'we’ll practise der, die and das with furniture.',
         2,
         2,
+        ('Mein Feierabend', 'My evening after work'),
       ),
       c(
         'demo-reise',
@@ -414,25 +493,26 @@ class DemoNotebook implements NotebookSource {
 
   Map<String, Object?> _detail(Map<String, Object?> row) {
     final reviewed = row['status'] == 'done';
-    const lines = [
-      ('tutor', 'Hallo Mia! Wie war dein Wochenende?'),
-      ('learner', 'Hallo Nico! Ich habe nach Hamburg gefahren.'),
-      (
+    // As the backend writes them down: the "Mhm" in between is gone, and what
+    // stood around it is one line, with the first one's number.
+    const lines = {
+      0: ('tutor', 'Hallo Mia! Wie war dein Wochenende?'),
+      1: ('learner', 'Hallo Nico! Ich habe nach Hamburg gefahren.'),
+      2: (
         'tutor',
         'Oh, schön! Du bist nach Hamburg gefahren. Was hast du dort gemacht?',
       ),
-      (
+      3: (
         'learner',
-        'Wir haben spät aufgestanden und dann sind wir zum Hafen gegangen.',
+        'Wir haben spät aufgestanden und dann sind wir zum Hafen gegangen. '
+            'Mit meine Freundin, sie wohnt dort.',
       ),
-      ('tutor', 'Mhm.'),
-      ('learner', 'Mit meine Freundin, sie wohnt dort.'),
-      ('tutor', 'Wie schön, mit deiner Freundin! Wie war das Wetter?'),
-      ('learner', 'Es war kalt und es hat viel geregnet.'),
-      ('tutor', 'Oh nein! Hast du ein Fischbrötchen gegessen?'),
-      ('learner', 'Ja! Was ist ein Fischbrötchen genau?'),
-      ('tutor', 'Ein Brötchen mit Fisch. Typisch für Hamburg!'),
-    ];
+      6: ('tutor', 'Wie schön, mit deiner Freundin! Wie war das Wetter?'),
+      7: ('learner', 'Es war kalt und es hat viel geregnet.'),
+      8: ('tutor', 'Oh nein! Hast du ein Fischbrötchen gegessen?'),
+      9: ('learner', 'Ja! Was ist ein Fischbrötchen genau?'),
+      10: ('tutor', 'Ein Brötchen mit Fisch. Typisch für Hamburg!'),
+    };
     Map<String, Object?> mark(
       int seq,
       String said,
@@ -442,7 +522,7 @@ class DemoNotebook implements NotebookSource {
       bool recast = true,
     }) {
       final (label, de, en) = _catalog[key]!;
-      final text = lines[seq].$2;
+      final text = lines[seq]!.$2;
       final at = text.toLowerCase().indexOf(said.toLowerCase());
       return {
         'turn_seq': seq,
@@ -464,13 +544,15 @@ class DemoNotebook implements NotebookSource {
         'started_at',
         'minutes',
         'status',
+        'title_de',
+        'title_en',
         'recap_de',
         'recap_en',
       ])
         k: row[k],
       'turns': [
-        for (final (i, (speaker, text)) in lines.indexed)
-          {'seq': i, 'speaker': speaker, 'text': text},
+        for (final MapEntry(key: seq, value: (speaker, text)) in lines.entries)
+          {'seq': seq, 'speaker': speaker, 'text': text},
       ],
       'marks': reviewed
           ? [
@@ -490,7 +572,7 @@ class DemoNotebook implements NotebookSource {
                 recast: false,
               ),
               mark(
-                5,
+                3,
                 'Mit meine Freundin',
                 'mit meiner Freundin',
                 'case.dative_preposition',
@@ -518,7 +600,7 @@ class DemoNotebook implements NotebookSource {
                 'article': 'das',
                 'gloss': 'bread roll',
                 'source': 'saved',
-                'turn_seq': null,
+                'turn_seq': 10,
               },
             ]
           : [],

@@ -1,42 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../notebook/notebook_models.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../spoken_language.dart';
-
-/// What the notebook's sections hand back to the screen: where the learner
-/// tapped (Nico looks), and where they want to go.
-class NotebookActions {
-  const NotebookActions({
-    required this.look,
-    required this.talk,
-    required this.practise,
-    required this.openConversation,
-    required this.cardOpened,
-  });
-
-  /// Something was tapped: he looks at it.
-  final void Function(GlobalKey key) look;
-
-  /// "Mit Nico sprechen": back to the orb.
-  final VoidCallback talk;
-
-  /// "Als Nächstes": the practice part, at that pattern.
-  final void Function(String key) practise;
-
-  /// A conversation from the list.
-  final void Function(String id, GlobalKey key) openConversation;
-
-  /// A practice card opened ([key] is the card).
-  final void Function(PracticePattern pattern, GlobalKey key) cardOpened;
-}
-
-/// Beside a conversation's day: how long it was, or that it was in writing.
-({String de, String en}) lengthOf(int minutes, {required bool written}) =>
-    written
-    ? (de: 'geschrieben', en: 'in writing')
-    : (de: '$minutes Min.', en: '$minutes min');
 
 /// German words for screen readers to say in German.
 class GermanText extends StatelessWidget {
@@ -199,6 +165,51 @@ class ArticleChip extends StatelessWidget {
   }
 }
 
+/// What was said, plain, then the correct form on the correction colour.
+class SaidAndCorrect extends StatelessWidget {
+  const SaidAndCorrect({
+    super.key,
+    required this.said,
+    required this.correct,
+    required this.ink,
+  });
+
+  final String said, correct;
+  final Color ink;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tutorColors;
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: Space.xs,
+      runSpacing: 2,
+      children: [
+        GermanText(said, style: context.text.bodyMedium?.copyWith(color: ink)),
+        ExcludeSemantics(
+          child: Icon(Icons.arrow_forward_rounded, size: 16, color: ink),
+        ),
+        Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: Space.xs + 2,
+            vertical: 1,
+          ),
+          decoration: BoxDecoration(
+            color: c.correctionContainer,
+            borderRadius: const BorderRadius.all(Radii.sm),
+          ),
+          child: GermanText(
+            correct,
+            style: context.text.bodyMedium?.copyWith(
+              color: c.onCorrectionContainer,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// Quiet blocks where the content will be, breathing slowly while it loads
 /// (still with reduce motion). Never a picture of Nico, never a spinner.
 class NotebookPlaceholders extends StatefulWidget {
@@ -278,21 +289,62 @@ class _NotebookPlaceholdersState extends State<NotebookPlaceholders>
   }
 }
 
-/// The notebook couldn't be read: a line in the band, not a toast, not red.
-/// With what was loaded before still showing, only a quiet line.
-class NotebookErrorLine extends StatelessWidget {
-  const NotebookErrorLine({
+/// Over what was loaded before, when it couldn't be brought up to date: a
+/// quiet line; a tap tries again.
+class NotebookStaleLine extends StatelessWidget {
+  const NotebookStaleLine({
     super.key,
     required this.onRetry,
-    this.help = false,
-    this.quiet = false,
+    required this.help,
   });
 
   final VoidCallback onRetry;
   final bool help;
 
-  /// Over content loaded before: a line, no button.
-  final bool quiet;
+  static const text = 'Noch nicht aktualisiert. Nochmal versuchen';
+  static const textEn = 'Not up to date yet. Try again';
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: InkWell(
+      onTap: onRetry,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: Space.lg,
+            vertical: Space.xs,
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              GermanText(
+                text,
+                style: context.text.bodySmall?.copyWith(
+                  color: context.colors.onSurfaceVariant,
+                ),
+              ),
+              if (help) const HelpLine(textEn),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// The notebook couldn't be read: a line in the band, not a toast, not red.
+class NotebookErrorLine extends StatelessWidget {
+  const NotebookErrorLine({
+    super.key,
+    required this.onRetry,
+    this.help = false,
+  });
+
+  final VoidCallback onRetry;
+  final bool help;
 
   static const text = 'Das Notizbuch lässt sich gerade nicht laden.';
   static const textEn = "The notebook can't be loaded right now.";
@@ -300,36 +352,20 @@ class NotebookErrorLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final words = Column(
-      crossAxisAlignment: quiet
-          ? CrossAxisAlignment.start
-          : CrossAxisAlignment.center,
-      children: [
-        GermanText(
-          text,
-          textAlign: quiet ? TextAlign.start : TextAlign.center,
-          style: (quiet ? context.text.bodySmall : context.text.bodyMedium)
-              ?.copyWith(color: context.colors.onSurfaceVariant),
-        ),
-        if (help) HelpLine(textEn, textAlign: quiet ? null : TextAlign.center),
-      ],
-    );
-    if (quiet) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: Space.lg,
-          vertical: Space.xs,
-        ),
-        child: words,
-      );
-    }
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: Space.lg),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           const SizedBox(height: Space.md),
-          words,
+          GermanText(
+            text,
+            textAlign: TextAlign.center,
+            style: context.text.bodyMedium?.copyWith(
+              color: context.colors.onSurfaceVariant,
+            ),
+          ),
+          if (help) const HelpLine(textEn, textAlign: TextAlign.center),
           const SizedBox(height: Space.sm),
           TextButton(
             onPressed: onRetry,
@@ -343,35 +379,4 @@ class NotebookErrorLine extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Nothing here yet: a line saying what will come, with its English help.
-class NotebookEmpty extends StatelessWidget {
-  const NotebookEmpty(this.text, {super.key, this.help, this.action});
-
-  final String text;
-  final String? help;
-  final Widget? action;
-
-  @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.symmetric(
-      horizontal: Space.lg,
-      vertical: Space.md,
-    ),
-    children: [
-      GermanText(
-        text,
-        textAlign: TextAlign.center,
-        style: context.text.bodyMedium?.copyWith(
-          color: context.colors.onSurfaceVariant,
-        ),
-      ),
-      if (help case final help?) HelpLine(help, textAlign: TextAlign.center),
-      if (action case final action?) ...[
-        const SizedBox(height: Space.md),
-        Center(child: action),
-      ],
-    ],
-  );
 }

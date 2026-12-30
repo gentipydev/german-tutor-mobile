@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../course/level_check.dart';
 import '../course/practice_time.dart';
 import '../course/sprechzeit.dart';
 import '../grammar/grammar_learner.dart';
@@ -21,6 +22,7 @@ import '../widgets/spoken_language.dart';
 import '../widgets/topics/topic_card.dart';
 import '../widgets/topics/topic_drawing.dart';
 import '../widgets/topics/step_cues.dart';
+import '../widgets/topics/step_swipe.dart';
 import '../widgets/topics/topic_parts.dart';
 import '../widgets/topics/training_view.dart';
 
@@ -36,11 +38,12 @@ import '../widgets/topics/training_view.dart';
 /// comes up in it ([TrainingView]). Leaving it, the page shrinks back into
 /// the card. With reduce motion everything is in place at once.
 ///
-/// Round 2 (2026-12-16): four topics for every level, A0 to C2. A
-/// preparation's Fertig can take its topic to a call ([onDiscuss]).
+/// Round 2 (2026-12-16): topics for every level, A0 to C2 (eight each since
+/// 2026-12-28). A preparation's Fertig can take its topic to a call
+/// ([onDiscuss]).
 ///
 /// The polish of 2026-12-17: the page shows the learner's own level alone
-/// ([level], its four cards; another level is a change of level, in the
+/// ([level], its cards; another level is a change of level, in the
 /// settings). A finished topic has a small check in its card's corner, no
 /// score; the first time the page shows it, the check draws itself with a
 /// faint ring of light ([TopicStore.marks] remembers), then it is simply
@@ -52,6 +55,11 @@ import '../widgets/topics/training_view.dart';
 /// to do next says "Als Nächstes", and a tap opens the training where the
 /// learner left it (any station is a dot of its pill away, 2026-12-18).
 /// Nothing is locked. Without the switch the page is as it was.
+///
+/// The level's core, its first four units, comes first; under it the
+/// Stufen-Check's card once it is open ([below]); and then, under a small
+/// heading of their own ("Mehr Themen", 2026-12-28), the units beyond the core.
+/// They are extra: in any order, so none of them says "Als Nächstes".
 ///
 /// Back (the arrow, Android's back, a swipe from the left edge on iOS)
 /// closes an open training first; otherwise it leaves the page.
@@ -116,8 +124,8 @@ class TopicsScreen extends StatefulWidget {
   /// What the units' grammar cards know of the learner; null: nothing.
   final GrammarLearner? grammar;
 
-  /// Under the level's units, once they are in (the Stufen-Check's card);
-  /// null: nothing.
+  /// Under the units of the level's core, once they are in (the
+  /// Stufen-Check's card); null: nothing.
   final WidgetBuilder? below;
 
   /// Seconds practised in a training (the daily goal); null: not counted.
@@ -158,12 +166,17 @@ class TopicsScreen extends StatefulWidget {
     return [for (final p in placed) p.$3];
   }
 
-  /// The unit to do next: the first one not finished; null once all are.
+  /// The unit to do next: the first of the level's core that isn't finished;
+  /// null once the core is (what comes after it has no order).
   static Topic? upNext(List<Topic> units) =>
-      units.where((t) => !t.finished).firstOrNull;
+      units.where((t) => LevelCheck.isCore(t) && !t.finished).firstOrNull;
 
   static String ownLevel(TopicLevel level) => 'Deine Stufe · ${level.code}';
   static const ownLevelEn = 'Your level';
+
+  /// Over the units beyond the level's core.
+  static const more = 'Mehr Themen';
+  static const moreEn = 'More topics';
   static const noneYet = 'Für diese Stufe gibt es noch keine Themen.';
 
   /// How long the card takes to grow into the page, and to shrink back.
@@ -206,8 +219,12 @@ class _TopicsScreenState extends State<TopicsScreen>
   );
   late final _cardsIn = AnimationController(
     vsync: this,
-    duration: RiseIn.total(4),
+    duration: RiseIn.total(_turns),
   );
+
+  /// The first four cards come in one after the other, whatever is under them
+  /// with the last of those.
+  static const _turns = 4;
   late final _drawn = AnimationController(
     vsync: this,
     duration: TopicsScreen.drawing,
@@ -522,6 +539,13 @@ class _TopicsScreenState extends State<TopicsScreen>
     widget.onClose();
   }
 
+  /// A finger that comes in from the left edge goes back; inside a topic it
+  /// first draws its steps back, as it does from anywhere else, and leaves from
+  /// the first.
+  bool _edgeGoes(int way) =>
+      way > 0 &&
+      !(_open != null && !_closing && (_inner.turns?.call() ?? false));
+
   // ---- The page --------------------------------------------------------------
 
   @override
@@ -574,15 +598,23 @@ class _TopicsScreenState extends State<TopicsScreen>
                 top: 0,
                 bottom: 0,
                 width: _edge,
-                child: GestureDetector(
+                child: RawGestureDetector(
                   behavior: HitTestBehavior.translucent,
                   excludeFromSemantics: true,
-                  onHorizontalDragStart: (_) => _swipe = 0,
-                  onHorizontalDragUpdate: (d) => _swipe += d.delta.dx,
-                  onHorizontalDragEnd: (d) {
-                    if (_swipe > _edgeSwipe || (d.primaryVelocity ?? 0) > 400) {
-                      _back();
-                    }
+                  gestures: {
+                    SwipeRecognizer: SwipeRecognizer.factory(
+                      context,
+                      (recognizer) => recognizer
+                        ..goes = _edgeGoes
+                        ..onStart = ((_) => _swipe = 0)
+                        ..onUpdate = ((d) => _swipe += d.delta.dx)
+                        ..onEnd = (d) {
+                          if (_swipe > _edgeSwipe ||
+                              (d.primaryVelocity ?? 0) > 400) {
+                            _back();
+                          }
+                        },
+                    ),
                   },
                 ),
               ),
@@ -689,9 +721,18 @@ class _TopicsScreenState extends State<TopicsScreen>
     TopicsScreen.ordered(_store.list?.at(_own) ?? const [], course: true),
   );
 
-  /// Their own level's four.
+  /// Their own level's topics; as the course, its core and what is beyond it.
   Widget _levels(BuildContext context, TopicList list) {
     final own = TopicsScreen.ordered(list.at(_own), course: widget.course);
+    final more = [
+      if (widget.course)
+        for (final topic in own)
+          if (!LevelCheck.isCore(topic)) topic,
+    ];
+    final first = [
+      for (final topic in own)
+        if (!more.contains(topic)) topic,
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -712,43 +753,56 @@ class _TopicsScreenState extends State<TopicsScreen>
             ),
           )
         else
-          _cardsOf(context, own, list.help, progress: _cardsIn, drawn: _drawn),
+          _cardsOf(context, first, list.help),
         if (widget.below case final below? when own.isNotEmpty) ...[
           const SizedBox(height: Space.lg),
-          RiseIn(
-            progress: _cardsIn,
-            index: own.length - 1,
-            count: own.length,
-            child: below(context),
+          _in(first.length, below(context)),
+        ],
+        if (more.isNotEmpty) ...[
+          const SizedBox(height: Space.xl),
+          _in(
+            first.length,
+            _SectionLabel(
+              TopicsScreen.more,
+              english: list.help ? TopicsScreen.moreEn : null,
+            ),
           ),
+          const SizedBox(height: Space.sm),
+          _cardsOf(context, more, list.help, after: first.length),
         ],
       ],
     );
   }
 
+  /// [child] comes in as the page's card number [i] does.
+  Widget _in(int i, Widget child) => RiseIn(
+    progress: _cardsIn,
+    index: math.min(i, _turns - 1),
+    count: _turns,
+    child: child,
+  );
+
   /// Loose in two columns, the right one lower; with large text one column,
-  /// every other card a little in ([LooseColumns]).
+  /// every other card a little in ([LooseColumns]). So many cards came before
+  /// these: [after].
   Widget _cardsOf(
     BuildContext context,
     List<Topic> topics,
     bool help, {
-    required Animation<double> progress,
-    required Animation<double> drawn,
+    int after = 0,
   }) {
     final next = widget.course ? TopicsScreen.upNext(topics) : null;
     Widget card(BuildContext context, int i) {
       final topic = topics[i];
-      final start = 0.1 * i;
-      return RiseIn(
-        progress: progress,
-        index: i,
-        count: topics.length,
-        child: KeyedSubtree(
+      final start = 0.1 * (after + i);
+      return _in(
+        after + i,
+        KeyedSubtree(
           key: _cardKey(topic.id),
           child: TopicCard(
             topic: topic,
             help: topic.helpWith(help),
-            drawn: drawn.drive(
+            drawn: _drawn.drive(
               CurveTween(
                 curve: Interval(
                   math.min(start, 0.6),

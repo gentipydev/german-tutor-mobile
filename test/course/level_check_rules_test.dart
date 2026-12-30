@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/course/course_desk.dart';
 import 'package:german_tutor_mobile/course/level_check.dart';
 import 'package:german_tutor_mobile/course/personal_order.dart';
+import 'package:german_tutor_mobile/course/station.dart';
 import 'package:german_tutor_mobile/course/unit_clips.dart';
 import 'package:german_tutor_mobile/grammar/grammar.dart';
 import 'package:german_tutor_mobile/grammar/path.dart';
@@ -49,30 +50,41 @@ void main() {
     UnitClips.current = UnitClips.none;
   });
 
-  List<CoreRule> rulesOf(TopicLevel level) => [
-    for (final step in path.coreOf(level))
-      (card: cards[step.pattern]!, topicId: step.unit),
-  ];
+  /// The core rules that [units] teach, as the desk picks them.
+  Iterable<PathStep> taught(TopicLevel level, List<String> units) =>
+      path.coreOf(level).where((step) => units.contains(step.unit));
 
-  List<CheckItem> draw(TopicLevel level, {int seed = 1}) => LevelCheck.draw(
-    [for (final id in unitsOf(level.code)) unit(id, {})],
-    math.Random(seed),
-    rules: rulesOf(level),
-    level: level,
-  );
+  /// A draw from [units]: the level's core unless said otherwise.
+  List<CheckItem> draw(TopicLevel level, {int seed = 1, List<String>? units}) {
+    final asked = units ?? coreOf(level.code);
+    return LevelCheck.draw(
+      [for (final id in asked) unit(id, {})],
+      math.Random(seed),
+      rules: [
+        for (final step in taught(level, asked))
+          (card: cards[step.pattern]!, topicId: step.unit),
+      ],
+      level: level,
+    );
+  }
 
   group('the draw', () {
-    for (final (level, many) in const [
-      (TopicLevel.a0, 6),
-      (TopicLevel.a1, 16),
-      (TopicLevel.a2, 10),
+    // From the level's core, and from all its units once they are finished.
+    // (Which preposition a verb takes comes with the last unit of A2.)
+    for (final (level, units, many) in [
+      (TopicLevel.a0, coreOf('A0'), 6),
+      (TopicLevel.a0, unitsOf('A0'), 6),
+      (TopicLevel.a1, coreOf('A1'), 16),
+      (TopicLevel.a1, unitsOf('A1'), 16),
+      (TopicLevel.a2, coreOf('A2'), 9),
+      (TopicLevel.a2, unitsOf('A2'), 10),
     ]) {
-      test('${level.code}: every core rule once, three at least of words and '
-          'of listening', () {
-        final core = {for (final s in path.coreOf(level)) s.pattern};
+      test('${level.code}, ${units.length} units: every core rule once, three '
+          'at least of words and of listening', () {
+        final core = {for (final s in taught(level, units)) s.pattern};
         expect(core, hasLength(many));
         for (var seed = 0; seed < 20; seed++) {
-          final items = draw(level, seed: seed);
+          final items = draw(level, seed: seed, units: units);
           final rules = [
             for (final i in items)
               if (i.area == CheckArea.grammar) i.rule,
@@ -84,15 +96,15 @@ void main() {
           expect(of(CheckArea.listening), greaterThanOrEqualTo(3));
           expect(items, hasLength(many + LevelCheck.rest));
           expect(items.every((i) => SingleStepView.shows(i.step)), isTrue);
-          // From every unit of the level.
+          // From every one of the units.
           expect({
             for (final i in items)
               if (i.area != CheckArea.grammar) i.topicId,
-          }, hasLength(unitsOf(level.code).length));
+          }, hasLength(units.length));
         }
         expect(
-          draw(level).map((i) => i.topicId),
-          isNot(draw(level, seed: 2).map((i) => i.topicId)),
+          draw(level, units: units).map((i) => i.topicId),
+          isNot(draw(level, seed: 2, units: units).map((i) => i.topicId)),
         );
       });
     }
@@ -134,37 +146,55 @@ void main() {
     expect(CheckScore().passes(eachArea: true), isFalse);
   });
 
-  test('a learner\'s check asks the rules of their level, on the phone that '
-      'has them', () async {
-    final store = TopicStore(FakeTopics(), ownerId: 'mia')..setCourse(true);
-    addTearDown(store.dispose);
-    await store.load();
-    for (final level in ['A0', 'A1', 'A2']) {
-      for (final id in unitsOf(level)) {
-        await store.open(id);
+  test(
+    'a learner\'s check asks the rules of their level\'s core, and of the '
+    'units after it once they are finished, on the phone that has them',
+    () async {
+      final source = FakeTopics();
+      final store = TopicStore(source, ownerId: 'mia')..setCourse(true);
+      addTearDown(store.dispose);
+      await store.load();
+      for (final level in ['A0', 'A1', 'A2']) {
+        for (final id in unitsOf(level)) {
+          await store.open(id);
+        }
       }
-    }
-    List<CheckItem> items(CefrLevel level) => CourseDesk(
-      topics: store,
-      state: FakeCourseState(),
-      learner: const CourseLearner(),
-      level: level,
-      now: DateTime(2026, 12, 21),
-    ).checkItems(math.Random(1));
-    for (final MapEntry(key: level, value: topics) in levels.entries) {
-      expect(
-        {
-          for (final i in items(level))
-            if (i.area == CheckArea.grammar) i.rule,
-        },
-        {for (final s in path.coreOf(topics)) s.pattern},
-      );
-    }
-    // An older backend, or a phone without the path yet: as it was.
-    GrammarPath.current = GrammarPath.none;
-    expect(items(CefrLevel.a1), hasLength(LevelCheck.size));
-    expect(items(CefrLevel.a1).every((i) => i.rule == null), isTrue);
-  });
+      List<CheckItem> items(CefrLevel level) => CourseDesk(
+        topics: store,
+        state: FakeCourseState(),
+        learner: const CourseLearner(),
+        level: level,
+        now: DateTime(2026, 12, 21),
+      ).checkItems(math.Random(1));
+      void asks(List<String> Function(String level) units) {
+        for (final MapEntry(key: level, value: topics) in levels.entries) {
+          expect(
+            {
+              for (final i in items(level))
+                if (i.area == CheckArea.grammar) i.rule,
+            },
+            {for (final s in taught(topics, units(topics.code))) s.pattern},
+          );
+        }
+      }
+
+      asks(coreOf);
+      for (final level in ['A0', 'A1', 'A2']) {
+        for (final id in unitsOf(level)) {
+          source.stations[id] = {...Station.values};
+        }
+      }
+      await store.load();
+      asks(unitsOf);
+      for (final topics in levels.values) {
+        expect(taught(topics, unitsOf(topics.code)), path.coreOf(topics));
+      }
+      // An older backend, or a phone without the path yet: as it was.
+      GrammarPath.current = GrammarPath.none;
+      expect(items(CefrLevel.a1), hasLength(LevelCheck.size));
+      expect(items(CefrLevel.a1).every((i) => i.rule == null), isTrue);
+    },
+  );
 
   group('the page', () {
     late List<CheckItem> items;

@@ -1,10 +1,9 @@
-// The page of the rules (2026-12-24): groups that open in place, tiles, the
-// next rule's card, and a tile that becomes its rule.
+// The page of the rules (2026-12-24): a quiet list of groups, a page for each
+// group, and a rule that opens from there; × and back, one page at a time.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:german_tutor_mobile/grammar/grammar.dart';
-import 'package:german_tutor_mobile/grammar/next_rule.dart';
 import 'package:german_tutor_mobile/grammar/path.dart';
+import 'package:german_tutor_mobile/grammar/practice.dart';
 import 'package:german_tutor_mobile/grammar/rule_groups.dart';
 import 'package:german_tutor_mobile/grammar/rule_practice.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
@@ -13,21 +12,28 @@ import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/ambient_backdrop.dart';
 import 'package:german_tutor_mobile/widgets/grammar/grammar_card_view.dart';
+import 'package:german_tutor_mobile/widgets/grammar/practice_ring.dart';
 import 'package:german_tutor_mobile/widgets/grammar/rule_ask_view.dart';
-import 'package:german_tutor_mobile/widgets/grammar/rules/next_rule_card.dart';
+import 'package:german_tutor_mobile/widgets/grammar/rules/example_line.dart';
+import 'package:german_tutor_mobile/widgets/grammar/rules/group_page.dart';
 import 'package:german_tutor_mobile/widgets/grammar/rules/rule_flight.dart';
-import 'package:german_tutor_mobile/widgets/grammar/rules/rule_group_card.dart';
-import 'package:german_tutor_mobile/widgets/grammar/rules/rule_tile.dart';
-import 'package:german_tutor_mobile/widgets/grammar/rules/scene_player.dart';
+import 'package:german_tutor_mobile/widgets/grammar/rules/rule_rows.dart';
 import 'package:german_tutor_mobile/widgets/grammar/showcase/showcase_painters.dart';
 import 'package:german_tutor_mobile/widgets/grammar/stage/rule_scene_view.dart';
-import 'package:german_tutor_mobile/widgets/grammar/stage/stage_painter.dart';
 
 import '../course/fake_sound.dart';
 import '../topics/topic_harness.dart';
 import 'fake_grammar.dart';
 
-const sits = RulePractice(right: 9, lately: '1111', stage: RuleStage.say);
+const sits = RulePractice(
+  right: 9,
+  lately: '1111',
+  stage: RuleStage.say,
+  day: '2026-12-24',
+);
+
+/// The day it is on the page.
+final today = DateTime(2026, 12, 25, 14);
 
 /// The page of a learner at [level].
 Future<void> open(
@@ -38,16 +44,16 @@ Future<void> open(
   double scale = 1,
   bool dark = false,
   bool calm = false,
-  GrammarSet? cards,
   List<String>? log,
 }) async {
-  useSound(sound: FakeUnitSound(canSay: true, tells: true));
+  useSound(sound: FakeUnitSound(canSay: true));
   await show(
     tester,
     GrammarScreen(
-      cards: cards ?? fixtureStages(),
+      cards: fixtureStages(),
       level: level,
       learner: who ?? FakeGrammarLearner(),
+      clock: () => today,
       onClose: () => log?.add('closed'),
     ),
     theme: dark ? AppTheme.dark : AppTheme.light,
@@ -71,32 +77,19 @@ Future<void> leave(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 9));
 }
 
+final cross = find.byIcon(Icons.close_rounded);
 Finder groupOf(RuleGroup group) =>
-    find.byWidgetPredicate((w) => w is RuleGroupCard && w.group == group);
-Finder tileOf(String rule) => find.byKey(ValueKey('grammar-$rule'));
+    find.byKey(ValueKey('grammar-group-${group.name}'));
+Finder ruleOf(String rule) => find.byKey(ValueKey('grammar-$rule'));
 
-Future<void> tapGroup(WidgetTester tester, RuleGroup group) async {
-  await tester.ensureVisible(find.text(group.de));
+Future<void> tapOn(WidgetTester tester, Finder row) async {
+  await tester.ensureVisible(row);
   await tester.pump(const Duration(milliseconds: 50));
-  await tester.tap(find.text(group.de));
+  await tester.tap(row);
   await tester.pump();
 }
 
-/// The words of [group], wherever they are.
-GroupWordsPainter wordsOf(WidgetTester tester, RuleGroup group) =>
-    tester
-            .widget<CustomPaint>(
-              find.descendant(
-                of: groupOf(group),
-                matching: find.byWidgetPredicate(
-                  (w) => w is CustomPaint && w.painter is GroupWordsPainter,
-                ),
-              ),
-            )
-            .painter!
-        as GroupWordsPainter;
-
-/// The words on their way between a tile and its rule; null: none are.
+/// The words on their way between a row and its rule; null: none are.
 RuleFlightPainter? flying(WidgetTester tester) =>
     tester
             .widgetList<CustomPaint>(
@@ -108,29 +101,45 @@ RuleFlightPainter? flying(WidgetTester tester) =>
             ?.painter
         as RuleFlightPainter?;
 
-double scrolled(WidgetTester tester) => tester
-    .state<ScrollableState>(find.byType(Scrollable, skipOffstage: false).first)
-    .position
-    .pixels;
+/// The heading beside ×; null: none shows.
+String? headingOf(WidgetTester tester) {
+  final heading = find.byType(AnimatedSwitcher).first;
+  final over = find.ancestor(
+    of: heading,
+    matching: find.byType(AnimatedOpacity),
+  );
+  if (tester.widget<AnimatedOpacity>(over.first).opacity == 0) return null;
+  return tester
+      .widget<Text>(
+        find.descendant(of: heading, matching: find.byType(Text)).first,
+      )
+      .data;
+}
+
+double shareIn(WidgetTester tester, Finder row) => tester
+    .widget<PracticeRing>(
+      find.descendant(of: row, matching: find.byType(PracticeRing)),
+    )
+    .share;
 
 void main() {
   final cards = fixtureStages();
   setUp(() => GrammarPath.current = fixturePath());
   tearDown(() => GrammarPath.current = GrammarPath.none);
 
-  List<GrammarCard> listed(TopicLevel level) => cards.listFor(level);
+  List<String> listed(TopicLevel level) => [
+    for (final card in cards.listFor(level)) card.key,
+  ];
 
-  group('what is on the page', () {
-    testWidgets('A0: six rules or fewer, so no groups, only tiles; A1: all six '
-        'groups; A2: five; each with its rules in the path\'s order', (
-      tester,
-    ) async {
+  group('the list', () {
+    testWidgets('A0: six rules or fewer, so the rules themselves; A1: all six '
+        'groups; A2: five, and nothing else', (tester) async {
       await open(tester, level: CefrLevel.a0);
-      expect(listed(TopicLevel.a0).length, lessThanOrEqualTo(6));
-      expect(find.byType(RuleGroupCard), findsNothing);
-      for (final card in listed(TopicLevel.a0)) {
-        expect(tileOf(card.key), findsOneWidget, reason: card.key);
-      }
+      expect(find.byType(GroupRow), findsNothing);
+      expect([
+        for (final row in tester.widgetList<RuleRow>(find.byType(RuleRow)))
+          row.rule.card.key,
+      ], listed(TopicLevel.a0));
       for (final (level, own, groups) in [
         (CefrLevel.a1, TopicLevel.a1, RuleGroup.values),
         (
@@ -141,305 +150,465 @@ void main() {
       ]) {
         await leave(tester);
         await open(tester, level: level);
-        final shown = tester
-            .widgetList<RuleGroupCard>(
-              find.byType(RuleGroupCard, skipOffstage: false),
-            )
-            .toList();
-        expect([for (final g in shown) g.group], groups);
+        final rows = tester.widgetList<GroupRow>(find.byType(GroupRow));
+        expect([for (final row in rows) row.group], groups);
         // Every rule of the level once, each group in the path's order.
-        final order = [for (final card in listed(own)) card.key];
-        expect({
-          for (final g in shown) ...g.rules.map((r) => r.card.key),
-        }, order.toSet());
-        for (final g in shown) {
-          final keys = [for (final r in g.rules) r.card.key];
-          expect(keys, order.where(keys.contains).toList());
-          expect(keys.map(RuleGroup.of).toSet(), {g.group});
-          // All closed: no tile, the words of its rules in its line.
-          expect(g.open, isFalse);
+        final order = listed(own);
+        expect([
+          for (final row in rows) ...row.rules.map((r) => r.card.key),
+        ], unorderedEquals(order));
+        for (final row in rows) {
+          final keys = [for (final r in row.rules) r.card.key];
+          expect(keys, order.where(keys.contains));
+          expect(keys.map(RuleGroup.of).toSet(), {row.group});
         }
-        expect(find.byType(RuleTile), findsNothing);
+        // The rules are a tap away, their examples too.
+        expect(find.byType(RuleRow), findsNothing);
+        expect(find.byType(ExampleView), findsNothing);
       }
       await leave(tester);
     });
 
-    testWidgets('"Grammatik" stands beside ×, with its English at A0 and A1 '
-        'only; the two lines of the subtitle are gone', (tester) async {
-      await open(tester);
-      expect(find.text('Grammatik'), findsOneWidget);
-      expect(find.text('Grammar'), findsOneWidget);
-      expect(find.textContaining('Regeln zum'), findsNothing);
+    testWidgets('a group says its name and what is inside, in English at A1, '
+        'never how many rules; all of them fit on a large phone', (
+      tester,
+    ) async {
+      await open(tester, size: const Size(440, 956));
+      expect(find.text('Verben'), findsOneWidget);
       expect(
-        (tester.getCenter(find.text('Grammatik')).dy -
-                tester.getCenter(find.byIcon(Icons.close_rounded)).dy)
-            .abs(),
-        lessThan(16),
+        find.text(
+          'Verbs: endings, vowel changes, modal verbs, separable verbs, '
+          'imperative',
+        ),
+        findsOneWidget,
       );
+      expect(find.textContaining(RegExp('Regel|[0-9] rule')), findsNothing);
+      expect(headingOf(tester), 'Grammatik');
+      expect(find.text('Grammar'), findsOneWidget);
+      final position = tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position;
+      expect(position.maxScrollExtent, 0);
       await leave(tester);
+
       await open(tester, level: CefrLevel.a2);
+      expect(find.text('Reflexive Verben'), findsOneWidget);
+      expect(
+        find.text('Sätze mit weil und dass, deshalb und trotzdem'),
+        findsOneWidget,
+      );
+      expect(find.textContaining(RegExp('Regel|rule')), findsNothing);
       expect(find.text('Grammar'), findsNothing);
       await leave(tester);
     });
 
-    testWidgets('at A1 on 390×844 the closed page is at most one and a third '
-        'screens high, the line of what came up with it', (tester) async {
-      await open(
-        tester,
-        who: FakeGrammarLearner(
-          own: {'case.accusative': (said: 'a', correct: 'b')},
-        ),
-      );
-      expect(find.text(GrammarScreen.cameUp), findsOneWidget);
-      expect(find.byType(NextRuleCard), findsOneWidget);
-      final position = tester
-          .state<ScrollableState>(find.byType(Scrollable).first)
-          .position;
-      final above = tester.getTopLeft(find.byType(Scrollable).first).dy;
-      final page =
-          above + position.viewportDimension + position.maxScrollExtent;
-      expect(page, lessThanOrEqualTo(844 * 4 / 3));
-      await leave(tester);
-    });
-
-    testWidgets('what a screen reader hears: a group as "Verben, 1 von 5 '
-        'sitzen", open or closed; a tile as its title, its words and its '
-        'stage', (tester) async {
-      final handle = tester.ensureSemantics();
-      final who = FakeGrammarLearner()
-        ..practice['conjugation.ending'] = sits
-        ..practice['conjugation.stem_change'] = const RulePractice(
-          right: 4,
-          lately: '1111',
-          stage: RuleStage.write,
-        );
-      await open(tester, who: who);
-      const label = 'Verben, 1 von 5 sitzen, Verbs, 1 of 5 mastered';
-      var node = find.semantics.byLabel(label);
-      expect(node, findsOne);
-      var data = node.evaluate().single.getSemanticsData();
-      expect(data.flagsCollection.isButton, isTrue);
-      expect(data.flagsCollection.isExpanded.toBoolOrNull(), isFalse);
-      // Closed, its words are drawn only: the group's name says it.
-      expect(find.semantics.byLabel(RegExp('Verbendungen')), findsNothing);
-
-      tester.semantics.tap(node);
-      await run(tester, 700);
-      node = find.semantics.byLabel(label);
-      expect(node, findsOne);
-      data = node.evaluate().single.getSemanticsData();
-      expect(data.flagsCollection.isExpanded.toBoolOrNull(), isTrue);
-      for (final tile in [
-        'Verbendungen, Du wohnst, sitzt, mastered',
-        'Verben mit Vokalwechsel, Du fährst, schreiben, write',
-        'Modalverben, Ich kann, noch nicht geübt, not practised yet',
-        'Trennbare Verben, rufe, an, noch nicht geübt, not practised yet',
-      ]) {
-        final found = find.semantics.byLabel(tile);
-        expect(found, findsOne, reason: tile);
-        expect(
-          found.evaluate().single.getSemanticsData().flagsCollection.isButton,
-          isTrue,
-        );
-      }
-      // A tile opens its rule for a screen reader too.
-      tester.semantics.tap(
-        find.semantics.byLabel('Verbendungen, Du wohnst, sitzt, mastered'),
-      );
-      // (The page of the rules behind it is not read, not on the way either.)
-      await run(tester, 200);
-      expect(flying(tester), isNotNull);
-      expect(find.semantics.byLabel(label), findsNothing);
-      await run(tester, 600);
-      expect(find.byType(GrammarCardView), findsOneWidget);
-      expect(find.semantics.byLabel(label), findsNothing);
-      handle.dispose();
-      await leave(tester);
-    });
-
-    testWidgets('without English above A1: the German alone', (tester) async {
-      final handle = tester.ensureSemantics();
-      await open(tester, level: CefrLevel.a2);
-      expect(find.semantics.byLabel('Fälle, 0 von 5 sitzen'), findsOne);
-      handle.dispose();
-      await leave(tester);
-    });
-
-    testWidgets('the marks of a tile and the dots of its group say the same', (
+    testWidgets('every row says whether the learner has been there: how many '
+        'exercises, and when last; a group its rules\' together', (
       tester,
     ) async {
+      FakeGrammarLearner some() => FakeGrammarLearner()
+        ..practice['conjugation.ending'] = sits
+        ..practice['conjugation.modal'] = const RulePractice(
+          right: 2,
+          wrong: 1,
+          lately: '011',
+          day: '2026-12-20',
+        );
+      Finder said(Finder row, String text) =>
+          find.descendant(of: row, matching: find.text(text));
+      Color? inkOf(Finder row, String text) =>
+          tester.widget<Text>(said(row, text)).style?.color;
+
+      await open(tester, who: some());
+      final verbs = groupOf(RuleGroup.verbs),
+          tenses = groupOf(RuleGroup.tenses);
+      const all = '12 exercises done, last practised yesterday';
+      expect(said(verbs, all), findsOneWidget);
+      expect(find.text('Not practised yet'), findsNWidgets(5));
+      // Where they have been stands out, in the text's own ink.
+      final scheme = AppTheme.light.colorScheme;
+      expect(inkOf(verbs, all), scheme.onSurface);
+      expect(inkOf(tenses, 'Not practised yet'), scheme.onSurfaceVariant);
+      await tapOn(tester, verbs);
+      await run(tester, 800);
+      for (final (rule, text) in [
+        ('conjugation.ending', '9 exercises done, last practised yesterday'),
+        ('conjugation.modal', '3 exercises done, last practised 5 days ago'),
+        ('separable.prefix', 'Not practised yet'),
+      ]) {
+        expect(said(ruleOf(rule), text), findsOneWidget, reason: rule);
+      }
+      await leave(tester);
+
+      // From A2 on in German.
+      await open(
+        tester,
+        level: CefrLevel.a2,
+        who: FakeGrammarLearner()
+          ..practice['tense.choice'] = const RulePractice(
+            right: 1,
+            lately: '1',
+            day: '2026-12-25',
+          ),
+      );
+      expect(
+        said(groupOf(RuleGroup.tenses), '1 Übung gemacht, zuletzt heute'),
+        findsOneWidget,
+      );
+      expect(find.text('Noch nicht geübt'), findsNWidgets(4));
+      await leave(tester);
+    });
+
+    testWidgets('what was done in a rule stands on its row and its group\'s '
+        'as soon as the learner is back', (tester) async {
+      final who = FakeGrammarLearner()..today = '2026-12-25';
+      await open(tester, who: who);
+      await tapOn(tester, groupOf(RuleGroup.verbs));
+      await run(tester, 800);
+      await tapOn(tester, ruleOf('conjugation.ending'));
+      await run(tester, 900);
+      // (Both wrong: how far the rule is doesn't say so, but they were there.)
+      who
+        ..answered('conjugation.ending', 'aaaaaa', right: false)
+        ..answered('conjugation.ending', 'bbbbbb', right: false)
+        ..last['conjugation.ending'] = today;
+      const done = '2 exercises done, last practised today';
+      for (final row in [
+        ruleOf('conjugation.ending'),
+        groupOf(RuleGroup.verbs),
+      ]) {
+        await tester.tap(cross);
+        await run(tester, 900);
+        expect(
+          find.descendant(of: row, matching: find.text(done)),
+          findsOneWidget,
+        );
+      }
+      await leave(tester);
+    });
+
+    testWidgets('nothing says what comes next, on the list or in a group: not '
+        'at the start, nor with every rule done and one in trouble', (
+      tester,
+    ) async {
+      final done =
+          FakeGrammarLearner(
+              marks: {
+                for (final rule in listed(TopicLevel.a1))
+                  rule: const PracticeMarks(times: 1),
+              },
+            )
+            ..practice['conjugation.ending'] = const RulePractice(
+              right: 1,
+              wrong: 3,
+              lately: '0100',
+            );
+      for (final who in [FakeGrammarLearner(), done]) {
+        await open(tester, who: who);
+        expect(find.byType(GroupRow), findsNWidgets(6));
+        expect(find.text('Als Nächstes'), findsNothing);
+        expect(find.text('Next'), findsNothing);
+        await tapOn(tester, groupOf(RuleGroup.verbs));
+        await run(tester, 800);
+        expect(find.byType(RuleRow), findsNWidgets(5));
+        expect(find.text('Als Nächstes'), findsNothing);
+        expect(find.text('Next'), findsNothing);
+        await leave(tester);
+      }
+    });
+
+    testWidgets('a group\'s ring is its rules\' together', (tester) async {
       final who = FakeGrammarLearner()
         ..practice['conjugation.ending'] = sits
         ..practice['conjugation.modal'] = const RulePractice(
           right: 2,
           lately: '11',
         );
-      await open(tester, who: who, calm: true);
-      await tapGroup(tester, RuleGroup.verbs);
-      await tester.pump();
-      RuleStanding of(String rule) => tester
-          .widget<RuleMarks>(
-            find.descendant(of: tileOf(rule), matching: find.byType(RuleMarks)),
-          )
-          .standing;
-      expect(of('conjugation.ending').sits, isTrue);
-      expect(of('conjugation.modal').markAt(0), 0.5);
-      expect(of('separable.prefix').unmet, isTrue);
-      final dots = tester.widget<RuleDots>(
-        find.descendant(
-          of: groupOf(RuleGroup.verbs),
-          matching: find.byType(RuleDots),
+      await open(tester, who: who);
+      expect(shareIn(tester, groupOf(RuleGroup.verbs)), (1 + 0.125) / 5);
+      expect(shareIn(tester, groupOf(RuleGroup.tenses)), 0);
+      await tapOn(tester, groupOf(RuleGroup.verbs));
+      await run(tester, 800);
+      expect(shareIn(tester, ruleOf('conjugation.ending')), 1);
+      expect(shareIn(tester, ruleOf('conjugation.modal')), 0.125);
+      await leave(tester);
+    });
+
+    testWidgets('what came up in the learner\'s conversations: on two groups '
+        'at most, and in a group on each such rule', (tester) async {
+      const one = (said: 'a', correct: 'b');
+      await open(
+        tester,
+        who: FakeGrammarLearner(
+          own: {
+            for (final rule in [
+              'conjugation.ending',
+              'conjugation.modal',
+              'conjugation.imperative',
+              'case.accusative',
+            ])
+              rule: one,
+          },
         ),
       );
-      final group = tester.widget<RuleGroupCard>(groupOf(RuleGroup.verbs));
-      expect(dots.rules, [for (final r in group.rules) r.standing]);
-      expect(dots.rules.where((r) => r.sits), hasLength(1));
-      expect(dots.rules.where((r) => r.unmet), hasLength(3));
-      await leave(tester);
-    });
-  });
-
-  group('a group opens in place', () {
-    testWidgets('its words fly from the line into their tiles while the card '
-        'grows and the tiles come in; 520 ms', (tester) async {
-      await open(tester);
-      const verbs = RuleGroup.verbs;
-      final closed = tester.getSize(groupOf(verbs));
-      var words = wordsOf(tester, verbs);
-      expect(words.way.value, 0);
-      // Where the first rule's first word stands in the line.
-      final from = words.at(0, 0, 0)!, to = words.at(0, 0, 1)!;
-      expect(from.size, 16);
-      expect(to.size, 21);
-      expect((to.base - from.base).distance, greaterThan(20));
-
-      await tapGroup(tester, verbs);
-      // From the first frame on its tiles are there, and can be tapped.
-      await run(tester, 20);
-      expect(tileOf('conjugation.ending'), findsOneWidget);
-      var before = 0.0, height = closed.height;
-      for (var t = 20; t < 520; t += 50) {
-        await run(tester, 50);
-        words = wordsOf(tester, verbs);
-        final now = words.way.value;
-        expect(now, greaterThan(before));
-        before = now;
-        // The word is on its way, and grows.
-        final at = words.at(0, 0, now)!;
-        expect(at.size, inInclusiveRange(16, 21));
-        // The card grows with it.
-        final high = tester.getSize(groupOf(verbs)).height;
-        expect(high, greaterThanOrEqualTo(height));
-        height = high;
-      }
-      await run(tester, 60);
-      expect(wordsOf(tester, verbs).way.value, 1);
-      expect(height, greaterThan(closed.height + 100));
-      // Each rule's words stand on its tile.
-      final group = tester.widget<RuleGroupCard>(groupOf(verbs));
-      final card = tester.getRect(groupOf(verbs));
-      for (final (i, rule) in group.rules.indexed) {
-        final tile = tester.getRect(tileOf(rule.card.key));
-        final word = wordsOf(tester, verbs).at(i, 0, 1)!;
-        expect(tile.contains(card.topLeft + word.base), isTrue);
-      }
-      await leave(tester);
-    });
-
-    testWidgets('only one is open: opening another closes the first in the '
-        'same movement; a tap on an open one closes it', (tester) async {
-      await open(tester);
-      RuleGroupCard card(RuleGroup g) => tester.widget(groupOf(g));
-      await tapGroup(tester, RuleGroup.verbs);
-      await run(tester, 600);
-      expect(card(RuleGroup.verbs).open, isTrue);
-      await tapGroup(tester, RuleGroup.tenses);
-      await run(tester, 200);
-      // Both are on their way at once.
-      expect(
-        wordsOf(tester, RuleGroup.verbs).way.value,
-        inExclusiveRange(0, 1),
-      );
-      expect(
-        wordsOf(tester, RuleGroup.tenses).way.value,
-        inExclusiveRange(0, 1),
-      );
+      final note = find.text(CameUp.de);
+      expect(note.evaluate().length, inInclusiveRange(1, 2));
+      await tapOn(tester, groupOf(RuleGroup.verbs));
       await run(tester, 800);
-      expect(card(RuleGroup.verbs).open, isFalse);
-      expect(card(RuleGroup.tenses).open, isTrue);
-      expect(find.byType(RuleTile), findsNWidgets(3));
-      await tapGroup(tester, RuleGroup.tenses);
-      await run(tester, 600);
-      expect(card(RuleGroup.tenses).open, isFalse);
-      expect(find.byType(RuleTile), findsNothing);
+      expect(note, findsNWidgets(3));
+      await leave(tester);
+      await open(tester);
+      expect(note, findsNothing);
       await leave(tester);
     });
 
-    testWidgets('closed, a tap on its words opens it too', (tester) async {
-      await open(tester);
-      final box = tester.getRect(groupOf(RuleGroup.verbs));
-      await tester.tapAt(box.bottomLeft + const Offset(60, -30));
-      await run(tester, 600);
+    testWidgets('what a screen reader hears: a group with how many of its '
+        'rules sit; a rule with its example and how far it is', (tester) async {
+      final handle = tester.ensureSemantics();
+      final who = FakeGrammarLearner()..practice['conjugation.ending'] = sits;
+      await open(tester, who: who);
+      Finder heard(Pattern label) => find.bySemanticsLabel(label);
+      final group = heard(
+        RegExp(
+          '^Verben, 1 von 5 sitzen, Verbs: endings, .*1 of 5 mastered, '
+          r'9 exercises done, last practised yesterday$',
+        ),
+      );
+      expect(group, findsOneWidget);
       expect(
-        tester.widget<RuleGroupCard>(groupOf(RuleGroup.verbs)).open,
+        tester.getSemantics(group).getSemanticsData().flagsCollection.isButton,
         isTrue,
       );
-      await leave(tester);
-    });
-
-    testWidgets('a tap while it moves counts: a tile opens its rule', (
-      tester,
-    ) async {
-      await open(tester);
-      await tapGroup(tester, RuleGroup.verbs);
-      await run(tester, 150);
-      expect(
-        wordsOf(tester, RuleGroup.verbs).way.value,
-        inExclusiveRange(0, 1),
+      await tester.tap(group);
+      await run(tester, 800);
+      // (The list behind it is not read.)
+      expect(group, findsNothing);
+      final rule = heard(
+        'Verbendungen, Du wohnst in Köln., sitzt, mastered, '
+        '9 exercises done, last practised yesterday',
       );
-      await tester.tap(tileOf('conjugation.ending'));
-      await run(tester, 900);
+      expect(rule, findsOneWidget);
+      expect(
+        heard(RegExp(r'^Modalverben, Ich kann .*\., Not practised yet$')),
+        findsOneWidget,
+      );
+      await tester.tap(rule);
+      await run(tester, 800);
       expect(find.byType(GrammarCardView), findsOneWidget);
-      await leave(tester);
-    });
-
-    testWidgets('with reduce motion it is there at once', (tester) async {
-      await open(tester, calm: true);
-      await tapGroup(tester, RuleGroup.cases);
-      await tester.pump();
-      expect(wordsOf(tester, RuleGroup.cases).way.value, 1);
-      expect(find.byType(RuleTile), findsNWidgets(3));
-      expect(tester.getSize(groupOf(RuleGroup.cases)).height, greaterThan(200));
-      await leave(tester);
-    });
-
-    testWidgets('opened far down, it comes into sight', (tester) async {
-      await open(tester, size: const Size(320, 568));
-      await tapGroup(tester, RuleGroup.words);
-      await run(tester, 1200);
-      final group = tester.getRect(groupOf(RuleGroup.words));
-      final view = tester.getRect(find.byType(Scrollable).first);
-      expect(group.top, greaterThanOrEqualTo(view.top - 1));
+      expect(rule, findsNothing);
+      handle.dispose();
       await leave(tester);
     });
   });
 
-  group('a tile becomes its rule', () {
-    testWidgets('the rule opens at the state its tile shows; its words fly to '
-        'their places in the sentence, which leaves them out meanwhile; '
-        'then the stage begins', (tester) async {
+  group('a group\'s page', () {
+    testWidgets('grows out of its row to the whole screen: its name beside ×, '
+        'and each rule with its example and what it says', (tester) async {
       await open(tester);
-      await tapGroup(tester, RuleGroup.verbs);
-      await run(tester, 600);
-      final tile = tester.getRect(tileOf('conjugation.ending'));
-      await tester.tap(tileOf('conjugation.ending'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 10));
+      final row = tester.getRect(groupOf(RuleGroup.verbs));
+      await tapOn(tester, groupOf(RuleGroup.verbs));
+      RRect clip() {
+        final grown = find.byKey(const ValueKey('grown'));
+        return tester
+            .widget<ClipRRect>(grown)
+            .clipper!
+            .getClip(tester.getSize(grown));
+      }
 
-      // The rule's page is there from the start, held, at "Du wohnst".
-      var scene = tester.widget<RuleSceneView>(find.byType(RuleSceneView));
-      expect(scene.at, 1);
-      expect(scene.play, isFalse);
+      expect(clip().height, closeTo(row.height, 1));
+      var height = clip().height;
+      for (var t = 0; t < 500; t += 50) {
+        await run(tester, 50);
+        expect(clip().height, greaterThanOrEqualTo(height));
+        height = clip().height;
+      }
+      await run(tester, 300);
+      expect(headingOf(tester), 'Verben');
+      expect(find.byType(GroupRow), findsNothing);
+      final rules = cards
+          .listFor(TopicLevel.a1)
+          .where((c) => RuleGroup.of(c.key) == RuleGroup.verbs);
+      expect(find.byType(RuleRow), findsNWidgets(rules.length));
+      for (final card in rules) {
+        final row = ruleOf(card.key);
+        for (final text in [card.titleDe, card.ruleEn]) {
+          expect(
+            find.descendant(of: row, matching: find.text(text)),
+            findsOneWidget,
+          );
+        }
+        final view = tester.widget<ExampleView>(
+          find.descendant(of: row, matching: find.byType(ExampleView)),
+        );
+        expect(
+          view.line.words.map((w) => w.word.text).join(' '),
+          RuleExample.of(card.key, card.scene)!.text,
+        );
+      }
+      await leave(tester);
+    });
+
+    testWidgets('says the rules in German from A2 on', (tester) async {
+      await open(tester, level: CefrLevel.a2);
+      await tapOn(tester, groupOf(RuleGroup.tenses));
+      await run(tester, 800);
+      expect(find.text(cards['tense.choice']!.ruleDe), findsOneWidget);
+      expect(find.text(cards['tense.choice']!.ruleEn), findsNothing);
+      await leave(tester);
+    });
+
+    testWidgets('× on its way turns it round, and it opens again', (
+      tester,
+    ) async {
+      final log = <String>[];
+      await open(tester, log: log);
+      await tapOn(tester, groupOf(RuleGroup.order));
+      await run(tester, 150);
+      await tester.tap(cross);
+      await run(tester, 600);
+      expect(find.byType(GroupPage), findsNothing);
+      expect(headingOf(tester), 'Grammatik');
+      expect(log, isEmpty);
+      await tapOn(tester, groupOf(RuleGroup.order));
+      await run(tester, 800);
+      expect(headingOf(tester), 'Satzbau');
+      await leave(tester);
+    });
+  });
+
+  group('one page back at a time', () {
+    testWidgets('× leads from a rule to its group, as the learner left it, '
+        'from there to the list, and only from the list out', (tester) async {
+      final log = <String>[];
+      await open(tester, log: log, size: const Size(390, 600));
+      await tapOn(tester, groupOf(RuleGroup.order));
+      await run(tester, 800);
+      await tester.ensureVisible(ruleOf('negation.nicht_position'));
+      await run(tester, 100);
+      final row = tester.getRect(ruleOf('negation.nicht_position'));
+      await tester.tap(ruleOf('negation.nicht_position'));
+      await run(tester, 900);
+      expect(find.byType(GrammarCardView), findsOneWidget);
+      expect(find.byType(GroupPage), findsNothing);
+      expect(headingOf(tester), isNull);
+
+      await tester.tap(cross);
+      await run(tester, 60);
+      expect(flying(tester), isNotNull);
+      // (An impatient second tap doesn't close the group as well.)
+      await tester.tap(cross);
+      await run(tester, 500);
+      expect(find.byType(GrammarCardView), findsNothing);
+      expect(headingOf(tester), 'Satzbau');
+      expect(tester.getRect(ruleOf('negation.nicht_position')), row);
+
+      await tester.tap(cross);
+      await run(tester, 60);
+      await tester.tap(cross);
+      await run(tester, 500);
+      expect(find.byType(GroupPage), findsNothing);
+      expect(headingOf(tester), 'Grammatik');
+      expect(log, isEmpty);
+
+      await tester.tap(cross);
+      expect(log, ['closed']);
+      await leave(tester);
+    });
+
+    testWidgets('out of a round × leads to the group, back to the rule first', (
+      tester,
+    ) async {
+      final log = <String>[];
+      await open(tester, log: log);
+      await tapOn(tester, groupOf(RuleGroup.verbs));
+      await run(tester, 800);
+      for (final byCross in [true, false]) {
+        await tapOn(tester, ruleOf('conjugation.ending'));
+        await run(tester, 900);
+        await tester.tap(find.text('Üben'));
+        await run(tester, 1200);
+        expect(find.byType(RuleAskView), findsWidgets);
+        if (byCross) {
+          await tester.tap(cross);
+        } else {
+          await tester.binding.handlePopRoute();
+          await run(tester, 1200);
+          expect(find.byType(RuleSceneView), findsOneWidget);
+          await tester.binding.handlePopRoute();
+        }
+        await run(tester, 900);
+        expect(find.byType(GrammarCardView), findsNothing);
+        expect(headingOf(tester), 'Verben');
+      }
+      await tester.binding.handlePopRoute();
+      await run(tester, 600);
+      expect(headingOf(tester), 'Grammatik');
+      expect(log, isEmpty);
+      await tester.binding.handlePopRoute();
+      expect(log, ['closed']);
+      await leave(tester);
+    });
+
+    testWidgets('at A0 a rule goes back to the list', (tester) async {
+      final log = <String>[];
+      await open(tester, level: CefrLevel.a0, log: log);
+      await tapOn(tester, find.byType(RuleRow).first);
+      await run(tester, 900);
+      expect(find.byType(GrammarCardView), findsOneWidget);
+      await tester.tap(cross);
+      await run(tester, 600);
+      expect(find.byType(GrammarCardView), findsNothing);
+      expect(headingOf(tester), 'Grammatik');
+      expect(log, isEmpty);
+      await leave(tester);
+    });
+
+    testWidgets('with reduce motion each page is there at once, and gone at '
+        'once', (tester) async {
+      await open(tester, calm: true);
+      Future<void> now() async {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+
+      await tapOn(tester, groupOf(RuleGroup.verbs));
+      await now();
+      expect(find.byType(GroupRow), findsNothing);
+      await tapOn(tester, ruleOf('conjugation.ending'));
+      await now();
+      expect(flying(tester), isNull);
+      expect(find.byType(GroupPage), findsNothing);
+      final scene = tester.widget<RuleSceneView>(find.byType(RuleSceneView));
+      expect((scene.at, scene.play), (1, true));
+      await tester.tap(cross);
+      await now();
+      expect(find.byType(GrammarCardView), findsNothing);
+      await tester.tap(cross);
+      await now();
+      expect(find.byType(GroupPage), findsNothing);
+      expect(groupOf(RuleGroup.verbs), findsOneWidget);
+      await leave(tester);
+    });
+  });
+
+  group('a rule out of its row', () {
+    testWidgets('its example flies into the sentence of its stage, which '
+        'leaves it out meanwhile; then the stage begins', (tester) async {
+      await open(tester);
+      await tapOn(tester, groupOf(RuleGroup.verbs));
+      await run(tester, 800);
+      final row = tester.getRect(ruleOf('conjugation.ending'));
+      await tester.tap(ruleOf('conjugation.ending'));
+      await run(tester, 40);
+      ExampleView example() => tester.widget<ExampleView>(
+        find.descendant(
+          of: find.byKey(
+            const ValueKey('grammar-conjugation.ending'),
+            skipOffstage: false,
+          ),
+          matching: find.byType(ExampleView, skipOffstage: false),
+        ),
+      );
       SentencePainter sentence() =>
           tester
                   .widget<CustomPaint>(
@@ -449,162 +618,36 @@ void main() {
                   )
                   .painter!
               as SentencePainter;
-      await run(tester, 30);
-      expect(sentence().carried, hasLength(2));
+      var scene = tester.widget<RuleSceneView>(find.byType(RuleSceneView));
+      expect((scene.at, scene.play), (1, false));
+      expect(sentence().carried, hasLength(4));
+      expect(example().shown, isFalse);
 
-      // Its words: from where they stood on the tile…
+      // From where it stood in the row to where it stands in the sentence.
       final flight = flying(tester)!;
-      expect(flight.tile.pieces.map((p) => p.text), ['Du', 'wohnst']);
-      final area = tester.getRect(find.byType(Scrollable).first);
-      final from = flight.where(0, 0)!, to = flight.where(0, 1)!;
-      expect(tile.contains(area.topLeft + from.at), isTrue);
-      expect(from.size, flight.tile.size);
-      // …to where they stand in the sentence, as large as it is.
+      final area = tester.getRect(find.byType(GrownPage).last);
+      final from = flight.where(1, 0)!, to = flight.where(1, 1)!;
+      expect(row.contains(area.topLeft + from.at), isTrue);
       final standing = flight.sentence()!;
-      expect(to.at, standing.at + standing.words.words[0]!.box.topLeft);
+      expect(to.at, standing.at + standing.words.words[1]!.box.topLeft);
       expect(to.size, standing.words.size);
       expect(to.size, greaterThan(from.size));
-      expect(
-        standing.words.words[1]!.letters.map((l) => l.text).join(),
-        'wohnst',
-      );
 
-      // The page of the rules is still there behind it, and takes no tap.
-      expect(find.byType(RuleGroupCard), findsWidgets);
-      await tester.tap(find.text('Zeiten'), warnIfMissed: false);
-      await run(tester, 200);
-      expect(
-        tester.widget<RuleGroupCard>(groupOf(RuleGroup.verbs)).open,
-        isTrue,
-      );
-
-      // 600 ms: it has landed.
-      await run(tester, 450);
+      await run(tester, 600);
       expect(flying(tester), isNull);
       expect(sentence().carried, isEmpty);
+      expect(example().shown, isTrue);
       scene = tester.widget<RuleSceneView>(find.byType(RuleSceneView));
       expect(scene.play, isTrue);
-      expect(find.byType(RuleGroupCard), findsNothing);
-      expect(find.byType(RuleGroupCard, skipOffstage: false), findsWidgets);
-      // "Grammatik" has stepped back.
-      expect(
-        tester
-            .widget<AnimatedOpacity>(
-              find.ancestor(
-                of: find.text('Grammatik'),
-                matching: find.byType(AnimatedOpacity),
-              ),
-            )
-            .opacity,
-        0,
-      );
       await leave(tester);
     });
 
-    testWidgets('closing runs it backwards, and the learner is where they '
-        'were: the same group open, the list where it was', (tester) async {
-      final log = <String>[];
-      await open(tester, log: log);
-      await tapGroup(tester, RuleGroup.order);
-      await run(tester, 1200);
-      final was = scrolled(tester);
-      expect(was, greaterThan(0));
-      final tile = tester.getRect(tileOf('word_order.question'));
-      await tester.tap(tileOf('word_order.question'));
-      await run(tester, 900);
-      expect(find.byType(GrammarCardView), findsOneWidget);
-
-      await tester.binding.handlePopRoute();
-      await run(tester, 60);
-      // The words fly back, the page of the rules is there again.
-      expect(flying(tester), isNotNull);
-      expect(find.byType(GrammarCardView), findsOneWidget);
-      expect(find.byType(RuleGroupCard), findsWidgets);
-      await run(tester, 420);
-      expect(find.byType(GrammarCardView), findsNothing);
-      expect(flying(tester), isNull);
-      expect(scrolled(tester), was);
-      expect(
-        tester.widget<RuleGroupCard>(groupOf(RuleGroup.order)).open,
-        isTrue,
-      );
-      expect(tester.getRect(tileOf('word_order.question')), tile);
-      expect(log, isEmpty);
-      // Back once more leaves the page.
-      await tester.binding.handlePopRoute();
-      expect(log, ['closed']);
-      await leave(tester);
-    });
-
-    testWidgets('the words are never there twice: while they fly the tile '
-        'leaves them out; and its title is back before the page has arrived', (
-      tester,
-    ) async {
+    testWidgets('after a key was pressed the stage shows another sentence: '
+        'only the page goes back', (tester) async {
       await open(tester);
-      await tapGroup(tester, RuleGroup.verbs);
-      await run(tester, 600);
-      expect(wordsOf(tester, RuleGroup.verbs).away, -1);
-      await tester.tap(tileOf('conjugation.ending'));
-      await tester.pump();
-      await run(tester, 20);
-      expect(flying(tester), isNotNull);
-      final verbs = tester.widget<RuleGroupCard>(groupOf(RuleGroup.verbs));
-      final its = verbs.rules.indexWhere(
-        (r) => r.card.key == 'conjugation.ending',
-      );
-      expect(wordsOf(tester, RuleGroup.verbs).away, its);
-      await run(tester, 900);
-      await tester.binding.handlePopRoute();
-      await run(tester, 60);
-      expect(wordsOf(tester, RuleGroup.verbs).away, its);
-
-      // What lies over the tile goes before it has quite arrived.
-      double cover() => tester
-          .widgetList<WashCover>(
-            find.descendant(
-              of: find.byKey(const ValueKey('rule-page')),
-              matching: find.byType(WashCover),
-            ),
-          )
-          .first
-          .strength;
-      expect(cover(), 1);
-      var fades = 0;
-      for (var t = 60; t < 420; t += 10) {
-        await run(tester, 10);
-        if (find.byType(GrammarCardView).evaluate().isEmpty) break;
-        if (cover() < 1) fades++;
-      }
-      expect(fades, greaterThan(5));
-      await run(tester, 60);
-      expect(find.byType(GrammarCardView), findsNothing);
-      expect(wordsOf(tester, RuleGroup.verbs).away, -1);
-      await leave(tester);
-    });
-
-    testWidgets('back while it still opens turns it round', (tester) async {
-      await open(tester);
-      await tapGroup(tester, RuleGroup.verbs);
-      await run(tester, 600);
-      await tester.tap(tileOf('conjugation.modal'));
-      await run(tester, 150);
-      await tester.binding.handlePopRoute();
-      await run(tester, 600);
-      expect(find.byType(GrammarCardView), findsNothing);
-      expect(tileOf('conjugation.modal'), findsOneWidget);
-      // And it opens again.
-      await tester.tap(tileOf('conjugation.modal'));
-      await run(tester, 900);
-      expect(find.byType(GrammarCardView), findsOneWidget);
-      await leave(tester);
-    });
-
-    testWidgets('after a key was pressed the sentence shows other words: only '
-        'the page goes back into its tile', (tester) async {
-      await open(tester);
-      await tapGroup(tester, RuleGroup.verbs);
-      await run(tester, 600);
-      await tester.tap(tileOf('conjugation.ending'));
+      await tapOn(tester, groupOf(RuleGroup.verbs));
+      await run(tester, 800);
+      await tester.tap(ruleOf('conjugation.ending'));
       await run(tester, 900);
       // (The keys, in the order of the states: "wir" is the fourth.)
       await tester.tap(
@@ -618,14 +661,7 @@ void main() {
             .at(3),
       );
       await run(tester, 2500);
-      expect(
-        tester
-            .widget<RuleSceneView>(find.byType(RuleSceneView))
-            .controller!
-            .state,
-        3,
-      );
-      await tester.binding.handlePopRoute();
+      await tester.tap(cross);
       await run(tester, 60);
       expect(flying(tester), isNull);
       expect(find.byType(GrammarCardView), findsOneWidget);
@@ -634,32 +670,12 @@ void main() {
       await leave(tester);
     });
 
-    testWidgets('with reduce motion the rule is there at once, and gone at '
-        'once', (tester) async {
-      await open(tester, calm: true);
-      await tapGroup(tester, RuleGroup.verbs);
-      await tester.pump();
-      await tester.tap(tileOf('conjugation.ending'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 20));
-      expect(find.byType(GrammarCardView), findsOneWidget);
-      expect(flying(tester), isNull);
-      expect(find.byType(RuleGroupCard), findsNothing);
-      final scene = tester.widget<RuleSceneView>(find.byType(RuleSceneView));
-      expect((scene.at, scene.play), (1, true));
-      await tester.binding.handlePopRoute();
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 20));
-      expect(find.byType(GrammarCardView), findsNothing);
-      expect(tileOf('conjugation.ending'), findsOneWidget);
-      await leave(tester);
-    });
-
-    testWidgets('every live rule opens at its words: the sentence of its '
-        'stage has them where the tile\'s words fly to', (tester) async {
-      useSound(sound: FakeUnitSound(canSay: true, tells: true));
+    testWidgets('every live rule\'s stage has its example, word for word', (
+      tester,
+    ) async {
+      useSound(sound: FakeUnitSound(canSay: true));
       for (final card in cards.cards) {
-        final glimpse = RuleGlimpse.of(card.key, card.scene)!;
+        final example = RuleExample.of(card.key, card.scene)!;
         final showcase = ShowcaseController();
         await show(
           tester,
@@ -670,23 +686,19 @@ void main() {
               scene: card.scene!,
               rule: card.key,
               help: true,
-              at: glimpse.state,
+              at: example.state,
               play: false,
               controller: showcase,
             ),
           ),
         );
         await tester.pump(const Duration(milliseconds: 50));
-        expect(showcase.state, glimpse.state, reason: card.key);
-        final words = showcase.wordsAt(glimpse.places)!;
-        for (final word in glimpse.words) {
-          if (word.state != glimpse.state) continue;
-          final standing = words.words[word.place];
-          expect(standing, isNotNull, reason: card.key);
-          // Its letters, as the sentence draws them (the full stop too).
+        expect(showcase.state, example.state, reason: card.key);
+        final words = showcase.wordsAt(example.places)!;
+        for (final word in example.words) {
           expect(
-            standing!.letters.map((l) => l.text).join(),
-            startsWith(word.text),
+            words.words[word.place]?.letters.map((l) => l.text).join(),
+            word.text,
             reason: card.key,
           );
         }
@@ -696,247 +708,47 @@ void main() {
     });
   });
 
-  group('the next rule', () {
-    testWidgets('stands on a card of its own, once, with its title and '
-        '"Üben"; no tile says it', (tester) async {
-      final who = FakeGrammarLearner(done: {'gender.noun'});
-      await open(tester, who: who);
-      final next = NextRule.of(who, cards: cards, level: TopicLevel.a1).next!;
-      expect(next.key, 'conjugation.ending');
-      final card = find.byKey(const ValueKey('grammar-next'));
-      expect(card, findsOneWidget);
-      for (final text in [
-        GrammarScreen.nextUp,
-        GrammarScreen.nextUpEn,
-        next.titleDe,
-        'Üben',
-      ]) {
-        expect(
-          find.descendant(of: card, matching: find.text(text)),
-          findsOneWidget,
-          reason: text,
-        );
-      }
-      expect(find.text(GrammarScreen.nextUp), findsOneWidget);
-      expect(tester.widget<NextRuleCard>(card).card.key, next.key);
-      await leave(tester);
-    });
-
-    testWidgets('plays its scene once, at most four states, and rests on the '
-        'last; a tap plays it again', (tester) async {
-      await open(tester);
-      final next = tester.widget<NextRuleCard>(find.byType(NextRuleCard)).card;
-      String shown() =>
-          (tester
-                      .widget<CustomPaint>(
-                        find.descendant(
-                          of: find.byType(ScenePlayer),
-                          matching: find.byType(CustomPaint),
-                        ),
-                      )
-                      .painter!
-                  as StagePainter)
-              .pose
-              .letters
-              .where((l) => l.opacity > 0.99)
-              .map((l) => l.text)
-              .join(' ');
-      final frames = next.scene!.frames;
-      final last = frames[frames.length < 4 ? frames.length - 1 : 3];
-      final seen = <String>{};
-      for (var t = 0; t < 14000; t += 100) {
-        await run(tester, 100);
-        seen.add(shown());
-      }
-      // It has been through its states, and stands on the last one.
-      expect(seen.length, greaterThan(3));
-      expect(tester.hasRunningAnimations, isFalse);
-      for (final word in last.words) {
-        expect(shown(), contains(word.text), reason: word.text);
-      }
-      final rest = shown();
-      await tester.tap(find.text(GrammarScreen.nextUp));
-      await run(tester, 300);
-      expect(tester.hasRunningAnimations, isTrue);
-      await run(tester, 14000);
-      expect(tester.hasRunningAnimations, isFalse);
-      expect(shown(), rest);
-      await leave(tester);
-    });
-
-    testWidgets('with reduce motion its last state stands at once', (
-      tester,
-    ) async {
-      await open(tester, calm: true);
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(tester.hasRunningAnimations, isFalse);
-      expect(find.byType(ScenePlayer), findsOneWidget);
-      await leave(tester);
-    });
-
-    testWidgets('"Üben" starts a round at once; back leads to the rule, then '
-        'to the page of the rules', (tester) async {
-      await open(tester);
-      final next = tester.widget<NextRuleCard>(find.byType(NextRuleCard)).card;
-      await tester.tap(
-        find.descendant(
-          of: find.byType(NextRuleCard),
-          matching: find.text('Üben'),
-        ),
-      );
-      await run(tester, 1200);
-      final view = tester.widget<GrammarCardView>(find.byType(GrammarCardView));
-      expect(view.card.key, next.key);
-      expect(view.practiseAtOnce, isTrue);
-      expect(find.byType(RuleSceneView), findsNothing);
-      expect(find.byType(RuleAskView), findsWidgets);
-      await tester.binding.handlePopRoute();
-      await run(tester, 1200);
-      expect(find.byType(RuleSceneView), findsOneWidget);
-      await tester.binding.handlePopRoute();
-      await run(tester, 900);
-      expect(find.byType(GrammarCardView), findsNothing);
-      expect(find.byType(NextRuleCard), findsOneWidget);
-      await leave(tester);
-    });
-
-    testWidgets('once every rule is done, the rule in trouble stands there; '
-        'without one, the card is left out', (tester) async {
-      final all = {for (final card in listed(TopicLevel.a1)) card.key};
-      final who = FakeGrammarLearner(done: all)
-        ..practice['plural.noun'] = const RulePractice(
-          right: 1,
-          wrong: 2,
-          lately: '100',
-        );
-      await open(tester, who: who);
-      expect(
-        tester.widget<NextRuleCard>(find.byType(NextRuleCard)).card.key,
-        'plural.noun',
-      );
-      await leave(tester);
-      await open(tester, who: FakeGrammarLearner(done: all));
-      expect(find.byType(NextRuleCard), findsNothing);
-      expect(find.byType(RuleGroupCard), findsWidgets);
-      await leave(tester);
-    });
-
-    testWidgets('not above A2, nor without the path', (tester) async {
-      await open(tester, level: CefrLevel.b1);
-      expect(find.byType(NextRuleCard), findsNothing);
-      await leave(tester);
-      GrammarPath.current = GrammarPath.none;
-      await open(tester);
-      expect(find.byType(NextRuleCard), findsNothing);
-      await leave(tester);
-    });
-  });
-
-  group('what came up in the learner\'s conversations', () {
-    testWidgets('one quiet line with at most two titles; a title opens its '
-        'rule', (tester) async {
-      final who = FakeGrammarLearner(
-        own: {
-          for (final key in [
-            'case.accusative',
-            'plural.noun',
-            'word_order.question',
-          ])
-            key: (said: 'a', correct: 'b'),
-        },
-      );
-      await open(tester, who: who);
-      expect(find.text(GrammarScreen.cameUp), findsOneWidget);
-      expect(find.text(GrammarScreen.cameUpEn), findsOneWidget);
-      final own = [
-        for (final card in listed(TopicLevel.a1))
-          if (who.own.containsKey(card.key)) card,
-      ];
-      expect(own, hasLength(3));
-      expect(find.byKey(ValueKey('grammar-own-${own[0].key}')), findsOneWidget);
-      expect(find.byKey(ValueKey('grammar-own-${own[1].key}')), findsOneWidget);
-      expect(find.byKey(ValueKey('grammar-own-${own[2].key}')), findsNothing);
-      final title = find.byKey(ValueKey('grammar-own-${own[1].key}'));
-      expect(tester.getSize(title).height, greaterThanOrEqualTo(44));
-      await tester.tap(title);
-      await run(tester, 900);
-      expect(
-        tester.widget<GrammarCardView>(find.byType(GrammarCardView)).card.key,
-        own[1].key,
-      );
-      await tester.binding.handlePopRoute();
-      await run(tester, 600);
-      expect(find.byType(GrammarCardView), findsNothing);
-      await leave(tester);
-    });
-
-    testWidgets('nothing came up: no line', (tester) async {
-      await open(tester);
-      expect(find.text(GrammarScreen.cameUp), findsNothing);
-      await leave(tester);
-    });
-  });
-
   group('it fits', () {
     for (final level in [CefrLevel.a0, CefrLevel.a1, CefrLevel.a2]) {
       for (final (size, scale) in [
-        (const Size(390, 844), 1.0),
         (const Size(320, 568), 1.0),
-        (const Size(320, 568), 1.6),
+        (const Size(320, 568), 2.0),
         (const Size(390, 844), 1.6),
       ]) {
-        testWidgets('${level.name} on ${size.width.round()}×'
-            '${size.height.round()} at $scale: closed, each group open, and '
-            'a rule out of its tile', (tester) async {
-          final who = FakeGrammarLearner(
-            own: {
-              'case.accusative': (said: 'a', correct: 'b'),
-              'case.pronoun': (said: 'a', correct: 'b'),
-            },
+        testWidgets('${level.name} on ${size.width.round()} at $scale: the '
+            'list, each group, and a rule out of its row', (tester) async {
+          await open(
+            tester,
+            level: level,
+            size: size,
+            scale: scale,
+            who: FakeGrammarLearner(
+              own: {
+                'case.accusative': (said: 'a', correct: 'b'),
+                'case.pronoun': (said: 'a', correct: 'b'),
+              },
+            ),
           );
-          await open(tester, level: level, who: who, size: size, scale: scale);
           expect(tester.takeException(), isNull);
-          final page = tester.getRect(find.byType(AmbientWash));
-          void inside(Finder finder, String what) {
-            for (final element in finder.evaluate()) {
-              final box = tester.getRect(find.byWidget(element.widget));
-              expect(box.left, greaterThanOrEqualTo(page.left), reason: what);
-              expect(box.right, lessThanOrEqualTo(page.right), reason: what);
-            }
-          }
-
-          inside(find.byType(NextRuleCard), 'the next rule');
           final groups = [
-            for (final g in tester.widgetList<RuleGroupCard>(
-              find.byType(RuleGroupCard, skipOffstage: false),
-            ))
+            for (final g in tester.widgetList<GroupRow>(find.byType(GroupRow)))
               g.group,
           ];
           for (final group in groups) {
-            await tapGroup(tester, group);
-            await run(tester, 1000);
+            await tapOn(tester, groupOf(group));
+            await run(tester, 800);
             expect(tester.takeException(), isNull, reason: group.de);
-            inside(find.byType(RuleTile), group.de);
-            // Every tile has room for its words and its title.
-            for (final tile in tester.widgetList<RuleTile>(
-              find.byType(RuleTile),
-            )) {
-              expect(tile.layout.fits, isTrue, reason: tile.rule.card.key);
-              expect(
-                tile.layout.words!.size,
-                inInclusiveRange(14 * scale - 0.01, 21 * scale + 0.01),
-              );
-            }
+            await tester.tap(cross);
+            await run(tester, 600);
           }
-          // A rule out of its tile, and back.
-          final tile = find.byType(RuleTile).first;
-          await tester.ensureVisible(tile);
-          await tester.pump(const Duration(milliseconds: 50));
-          await tester.tap(tile);
+          if (groups.isNotEmpty) {
+            await tapOn(tester, groupOf(groups.first));
+            await run(tester, 800);
+          }
+          await tapOn(tester, find.byType(RuleRow).first);
           await run(tester, 900);
-          expect(tester.takeException(), isNull);
           expect(find.byType(GrammarCardView), findsOneWidget);
-          await tester.binding.handlePopRoute();
+          await tester.tap(cross);
           await run(tester, 600);
           expect(tester.takeException(), isNull);
           await leave(tester);
@@ -946,60 +758,59 @@ void main() {
   });
 
   group('looks', () {
-    testWidgets('A1, a group open', (tester) async {
-      final who =
-          FakeGrammarLearner(
-              own: {'case.accusative': (said: 'a', correct: 'b')},
-            )
-            ..practice['conjugation.ending'] = sits
-            ..practice['conjugation.stem_change'] = const RulePractice(
-              right: 4,
-              lately: '1111',
-              stage: RuleStage.write,
-            )
-            ..practice['gender.noun'] = const RulePractice(
-              right: 2,
-              lately: '11',
-            );
-      await open(tester, who: who, calm: true);
-      await tapGroup(tester, RuleGroup.verbs);
-      await run(tester, 9000);
-      await expectLater(
-        find.byType(AmbientWash),
-        matchesGoldenFile('goldens/rules_a1_open_light.png'),
-      );
+    Future<void> look(String name) => expectLater(
+      find.byType(AmbientWash),
+      matchesGoldenFile('goldens/$name.png'),
+    );
+    FakeGrammarLearner some() =>
+        FakeGrammarLearner(own: {'case.accusative': (said: 'a', correct: 'b')})
+          ..practice['conjugation.ending'] = sits
+          ..practice['conjugation.stem_change'] = const RulePractice(
+            right: 4,
+            lately: '1111',
+            stage: RuleStage.write,
+            day: '2026-12-21',
+          );
+
+    testWidgets('A1: the list, a group, and its rule on the way', (
+      tester,
+    ) async {
+      await open(tester, who: some());
+      await look('rules_a1_light');
+      await tapOn(tester, groupOf(RuleGroup.verbs));
+      await run(tester, 900);
+      await look('rules_a1_group_light');
+      await tester.tap(ruleOf('separable.prefix'));
+      await run(tester, 190);
+      await look('rules_a1_flight_light');
       await leave(tester);
     });
 
-    testWidgets('A2 dark, on a small phone with large text', (tester) async {
-      final who = FakeGrammarLearner()..practice['tense.choice'] = sits;
+    testWidgets('A2 dark: "Fälle"', (tester) async {
+      await open(tester, level: CefrLevel.a2, dark: true, calm: true);
+      await tapOn(tester, groupOf(RuleGroup.cases));
+      await run(tester, 300);
+      await look('rules_a2_cases_dark');
+      await leave(tester);
+    });
+
+    testWidgets('A1 on a small phone with large text', (tester) async {
       await open(
         tester,
-        level: CefrLevel.a2,
-        who: who,
-        calm: true,
-        dark: true,
+        who: some(),
         size: const Size(320, 568),
         scale: 1.6,
+        calm: true,
       );
-      await tapGroup(tester, RuleGroup.tenses);
-      await run(tester, 9000);
-      await expectLater(
-        find.byType(AmbientWash),
-        matchesGoldenFile('goldens/rules_a2_open_dark_small_large.png'),
-      );
+      await tapOn(tester, groupOf(RuleGroup.verbs));
+      await run(tester, 300);
+      await look('rules_a1_group_small_large');
       await leave(tester);
     });
 
-    testWidgets('A0: tiles alone', (tester) async {
-      final who = FakeGrammarLearner()
-        ..practice['conjugation.sein_haben'] = sits;
-      await open(tester, level: CefrLevel.a0, who: who, calm: true);
-      await run(tester, 9000);
-      await expectLater(
-        find.byType(AmbientWash),
-        matchesGoldenFile('goldens/rules_a0_light.png'),
-      );
+    testWidgets('A0: the rules themselves', (tester) async {
+      await open(tester, level: CefrLevel.a0, calm: true);
+      await look('rules_a0_light');
       await leave(tester);
     });
   });

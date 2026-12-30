@@ -15,8 +15,10 @@ import '../topics/topic_parts.dart';
 /// A row at the top with what the page puts in its middle (the progress
 /// dots) and × at the right, where a training has them; back (the system's,
 /// or a swipe from the left edge on iOS) closes what is open on the page
-/// first ([onBack]), then the page. Opened from the menu ([fromCard]), it
-/// starts under that card's solid glass, which dissolves as it comes in.
+/// first ([onBack]), then the page. × leaves the page, unless something stands
+/// open over it that it closes first ([onCross]). Opened from the menu
+/// ([fromCard]), it starts under that card's solid glass, which dissolves as it
+/// comes in.
 class CoursePageFrame extends StatefulWidget {
   const CoursePageFrame({
     super.key,
@@ -25,6 +27,7 @@ class CoursePageFrame extends StatefulWidget {
     this.middle,
     this.leading,
     this.onBack,
+    this.onCross,
     this.fromCard = false,
     this.toEdge = false,
     this.closeLabel = 'Schließen',
@@ -42,6 +45,9 @@ class CoursePageFrame extends StatefulWidget {
 
   /// Back inside the page; true if something closed.
   final bool Function()? onBack;
+
+  /// × inside the page; true if something closed.
+  final bool Function()? onCross;
   final bool fromCard;
 
   /// The child runs to the screen's lower edge and keeps its own room there
@@ -96,15 +102,20 @@ class _CoursePageFrameState extends State<CoursePageFrame>
     _close();
   }
 
+  void _cross() {
+    if (widget.onCross?.call() ?? false) return;
+    _close();
+  }
+
   @override
   Widget build(BuildContext context) {
     final closeButton = Semantics(
       button: true,
       attributedLabel: german(widget.closeLabel),
-      onTap: _close,
+      onTap: _cross,
       excludeSemantics: true,
       child: IconButton(
-        onPressed: _close,
+        onPressed: _cross,
         color: context.colors.onSurfaceVariant,
         icon: const Icon(Icons.close_rounded),
       ),

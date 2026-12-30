@@ -83,10 +83,10 @@ void main() {
     );
 
     test(
-      'the app\'s own bundle has Emma\'s recordings of every unit',
+      'the app\'s own bundle has Emma\'s recordings of every recorded unit',
       () async {
         final clips = await BundledUnitClips.load();
-        final texts = fixtureClipTexts();
+        final texts = recordedClipTexts();
         expect(clips.countOf('emma'), texts.length);
         for (final key in texts.keys) {
           expect(clips.of('emma', key), isNotNull, reason: key);

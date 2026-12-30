@@ -140,7 +140,11 @@ void main() {
               );
             }
             await showSmall(tester, page(drawn), theme);
-            await frames(tester, 2500);
+            // (A topic's words find their groups first.)
+            await (piece.isStep &&
+                    const {'words', 'expressions'}.contains(type.type)
+                ? wordsLand(tester)
+                : frames(tester, 2500));
             expect(tester.takeException(), isNull);
             await expectLater(
               find.byType(AmbientWash),

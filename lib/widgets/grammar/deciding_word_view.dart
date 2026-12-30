@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show OrdinalSortKey;
 
 import '../../grammar/deciding_word.dart';
 import '../../grammar/scene.dart';
@@ -12,8 +13,9 @@ import '../exercise/exercise_metrics.dart';
 import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
 import '../exercise/in_hand.dart';
-import '../exercise/said_sentence.dart';
 import '../exercise/set_sentence.dart';
+import '../exercise/shows_once.dart';
+import '../exercise/verdict.dart';
 import '../spoken_language.dart';
 import '../topics/step_cues.dart';
 import '../topics/topic_parts.dart';
@@ -70,6 +72,12 @@ class _DecidingWordViewState extends State<DecidingWordView>
     vsync: this,
     duration: AppMotion.quick,
   );
+
+  /// All the words the thread could be drawn to show ([_swings]).
+  late final _offers = AnimationController(
+    vsync: this,
+    duration: AppMotion.standard,
+  );
   late final _tells = AnimationController(vsync: this);
   late final _ring = AnimationController(vsync: this, duration: AppMotion.ring);
   late final _thread = Thread(this);
@@ -89,16 +97,12 @@ class _DecidingWordViewState extends State<DecidingWordView>
   int? _on, _was;
 
   _Answer? _answer;
-  bool _begun = false, _sage = false, _told = false;
+  bool _begun = false, _judged = false, _told = false;
 
   // The layout, made for one size and text scale.
   (PageRoom, TextScaler)? _laidFor;
   late PageZones _zones;
   late _Sheet _sheet;
-
-  /// What can be heard of it once it is answered; null: nothing.
-  late final String? _says = SaidSentence.of(widget.ask.sentence);
-  SpeakerRoom _speaker = SentenceSpeaker.none;
 
   String get _meaning => widget.help ? widget.ask.en : '';
 
@@ -115,14 +119,14 @@ class _DecidingWordViewState extends State<DecidingWordView>
   @override
   void didUpdateWidget(DecidingWordView old) {
     super.didUpdateWidget(old);
+    _begin();
     if (widget.cues.active && !old.cues.active) {
-      _begin();
       resumeTimers();
     }
   }
 
   void _begin() {
-    if (_begun || !widget.cues.active) return;
+    if (_begun || !widget.cues.comes) return;
     _begun = true;
     _run(_comes, at: widget.cues.stands ? 1 : 0);
     widget.cues.onEntered();
@@ -139,7 +143,7 @@ class _DecidingWordViewState extends State<DecidingWordView>
 
   @override
   void dispose() {
-    for (final c in [_comes, _warms, _tells, _ring]) {
+    for (final c in [_comes, _warms, _offers, _tells, _ring]) {
       c.dispose();
     }
     _thread.dispose();
@@ -160,7 +164,29 @@ class _DecidingWordViewState extends State<DecidingWordView>
     _thread.take(_sheet.hangs[of], _down);
   }
 
+  /// The thread as if a finger had it, a little way to one [side] and then to the
+  /// other, under the sentence; and every word shows that it could be drawn to.
+  void _swings(int side) {
+    _comes.value = 1;
+    _offer(1);
+    final hangs = _sheet.hangs[_of], rest = Thread.restOf(hangs);
+    final to = (rest.dx + side * _swing).clamp(0.0, _sheet.set.width);
+    _thread.take(hangs, Offset(to, rest.dy));
+  }
+
+  static const _swing = 44.0;
+
+  void _settles() {
+    _offer(0);
+    if (!_held) _thread.let();
+  }
+
+  void _offer(double to) => context.reduceMotion
+      ? _offers.value = to
+      : unawaited(_offers.animateTo(to));
+
   void _move(Offset way) {
+    if (way.distance > InHand.slop) KnownGestures.current.add(Gesture.thread);
     final at = _down + way;
     _near = _sheet.reach.nearest(at, now: _near);
     // (Over the lit word itself no other one draws it.)
@@ -212,20 +238,27 @@ class _DecidingWordViewState extends State<DecidingWordView>
     } else {
       _thread.let();
     }
+    if (context.reduceMotion && !right && word != null) {
+      // (It is seen to be the wrong one first; then the right line stands.)
+      _tells.value = answer.begins.inMicroseconds / answer.all.inMicroseconds;
+      setState(() => _judged = true);
+      after(ExerciseTiming.standsWrong, () {
+        _tells.value = 1;
+        setState(() => _told = true);
+      });
+      return;
+    }
     _tells.duration = answer.all;
     _run(_tells);
-    if (right) {
-      after(context.motion(answer.begins), () {
-        setState(() => _sage = true);
-        if (!context.reduceMotion) unawaited(_ring.forward(from: 0));
-      });
-    }
+    after(context.motion(answer.begins), () {
+      setState(() => _judged = true);
+      if (right && !context.reduceMotion) unawaited(_ring.forward(from: 0));
+    });
     final stands = context.motion(answer.stands);
     after(stands, () => setState(() => _told = true));
     if (!right) return;
-    final RuleShow(:de, :en) = widget.ask.show;
     goOnAfter(
-      stands + TopicTiming.reading(de, widget.help ? en : ''),
+      stands + TopicTiming.readingOf(widget.ask.show, help: widget.help),
       widget.cues.onNext,
     );
   }
@@ -248,27 +281,15 @@ class _DecidingWordViewState extends State<DecidingWordView>
     final text = context.text, ask = widget.ask;
     final inner =
         room.width - 2 * (ExerciseMetrics.side + ExerciseMetrics.inset);
-    double paperOf(SetSentence set) {
-      _speaker = SentenceSpeaker.roomOn(
-        speaks: _says != null,
-        meaning: _meaning,
-        last: set.frame.words.last.rect.right,
-        width: inner,
-      );
-      final meaning = Meaning.heightOf(
-        _meaning,
-        text: text,
-        scaler: scaler,
-        width: inner,
-        beside: _speaker.beside,
-      );
-      return (SentencePaper.top +
-              set.height +
-              _speaker.under +
-              meaning +
-              SentencePaper.bottom)
-          .ceilToDouble();
-    }
+    final meaning = Meaning.heightOf(
+      _meaning,
+      text: text,
+      scaler: scaler,
+      width: inner,
+    );
+    double paperOf(SetSentence set) =>
+        (SentencePaper.top + set.height + meaning + SentencePaper.bottom)
+            .ceilToDouble();
 
     List<SetSentence> setIn(
       List<double> sizes, [
@@ -280,13 +301,14 @@ class _DecidingWordViewState extends State<DecidingWordView>
       scaler: scaler,
       width: inner,
       sizes: sizes,
+      larger: ExerciseMetrics.larger(scaler, tall: room.tall),
       tall: tall,
-      most: room.height,
+      most: room.free,
     );
     var set = setIn(ExerciseMetrics.sentence).single;
     // (With large text on a small phone it is rather smaller than out of sight.)
     if (ExerciseMetrics.belowLeast(scaler) case final small
-        when room.last && small.isNotEmpty && paperOf(set) > room.height) {
+        when room.last && small.isNotEmpty && paperOf(set) > room.free) {
       set = setIn(small, (set) => paperOf(set.single)).single;
     }
     final paper = paperOf(set);
@@ -321,15 +343,21 @@ class _DecidingWordViewState extends State<DecidingWordView>
       scroll: _scroll,
       carrying: _held,
       onStay: stay,
+      shows: GestureShow(
+        Gesture.thread,
+        ready: widget.cues.active && _answer == null,
+        steps: [() => _swings(-1), () => _swings(1)],
+        ends: _settles,
+      ),
       paper: _paper,
+      verdict: !_judged
+          ? null
+          : _answer!.right
+          ? Verdict.right
+          : Verdict.missed,
       reason: PageReason.says(ask.show, null)
           ? PageReason(shown: _told, help: widget.help, show: ask.show)
           : null,
-      said: SaidSentence.maybe(
-        _says,
-        stands: _told,
-        active: widget.cues.active,
-      ),
       foot: PageFoot(
         step: _answer == null ? FootStep.unsure : FootStep.next,
         onUnsure: () => _give(null),
@@ -340,7 +368,6 @@ class _DecidingWordViewState extends State<DecidingWordView>
 
   Widget _paper(BuildContext context, PageZones zones) => PagePaper(
     height: zones.paper.height,
-    sage: _sage,
     ring: _ring,
     child: SizedBox(
       height: zones.paper.height,
@@ -357,17 +384,8 @@ class _DecidingWordViewState extends State<DecidingWordView>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SizedBox(
-                  height: _sheet.set.height,
-                  child: Heard(
-                    _sheet.set.frame,
-                    says: _says,
-                    show: widget.ask.show,
-                    child: _sentence(context),
-                  ),
-                ),
-                if (_meaning.isNotEmpty)
-                  Meaning(_meaning, beside: _speaker.beside),
+                SizedBox(height: _sheet.set.height, child: _sentence(context)),
+                if (_meaning.isNotEmpty) Meaning(_meaning),
               ],
             ),
           ),
@@ -379,6 +397,9 @@ class _DecidingWordViewState extends State<DecidingWordView>
 
   Widget _sentence(BuildContext context) => Semantics(
     container: true,
+    // (First all of it, then its words. They lie on it, and would come before it as far
+    // as they begin higher up.)
+    sortKey: const OrdinalSortKey(-1),
     attributedLabel: german(widget.ask.sentence),
     child: RepaintBoundary(
       child: CustomPaint(
@@ -390,6 +411,7 @@ class _DecidingWordViewState extends State<DecidingWordView>
           on: _on,
           was: _was,
           warms: _warms,
+          offers: _offers,
           answer: _answer,
           tells: _tells,
           colors: StageColors.of(context),
@@ -426,6 +448,7 @@ class _DecidingWordViewState extends State<DecidingWordView>
           rect: cell.shift(_origin),
           child: Semantics(
             container: true,
+            sortKey: OrdinalSortKey(i.toDouble()),
             attributedLabel: german(bareWord(_sheet.words[i].text)),
             selected: ask.lit.contains(i) ? true : null,
             button: !ask.lit.contains(i),
@@ -476,15 +499,11 @@ class _Answer {
 
   /// The thread is tight, or gone: now light runs back along it, or the right
   /// line draws itself.
-  Duration get begins => Duration(
-    milliseconds: right
-        ? drawn
-              ? 220
-              : 320
-        : word == null
-        ? 60
-        : 260,
-  );
+  Duration get begins => switch (word) {
+    _ when right => Duration(milliseconds: drawn ? 220 : 320),
+    null => const Duration(milliseconds: 60),
+    _ => ExerciseTiming.seesWrong,
+  };
 
   /// The rule's line stands.
   Duration get stands => begins + (right ? light : StageTiming.draw);
@@ -656,21 +675,23 @@ class _SheetPainter extends CustomPainter {
     required this.on,
     required this.was,
     required this.warms,
+    required this.offers,
     required this.answer,
     required this.tells,
     required this.colors,
-  }) : super(repaint: Listenable.merge([thread, comes, warms, tells]));
+  }) : super(repaint: Listenable.merge([thread, comes, warms, offers, tells]));
 
   final _Sheet sheet;
   final Thread thread;
   final int of;
-  final Animation<double> comes, warms, tells;
+  final Animation<double> comes, warms, offers, tells;
   final int? on, was;
   final _Answer? answer;
   final StageColors colors;
 
-  /// The mark under the finger; and the knob at a thread's end.
-  static const _warm = 0.8, _knob = 4.5;
+  /// The mark under the finger, and that of every word it could go to; and the knob
+  /// at a thread's end.
+  static const _warm = 0.8, _offer = 0.45, _knob = 6.0;
 
   /// How faint a wrong word becomes, and how far lit letters dip, of their
   /// size.
@@ -700,13 +721,15 @@ class _SheetPainter extends CustomPainter {
 
   /// How strong the mark behind [word] is, if the sign doesn't light it.
   double _markOf(int word, double ms) {
-    final warm =
-        _warm *
-        (word == on
-            ? warms.value
-            : word == was
-            ? 1 - warms.value
-            : 0);
+    final warm = math.max(
+      _warm *
+          (word == on
+              ? warms.value
+              : word == was
+              ? 1 - warms.value
+              : 0),
+      sheet.litOf(word) == null ? _offer * offers.value : 0.0,
+    );
     final answer = this.answer;
     if (answer == null) return warm;
     final begins = answer.begins.inMilliseconds;

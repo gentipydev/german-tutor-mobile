@@ -13,12 +13,12 @@ import '../grammar/fake_grammar.dart';
 import 'fake_topics.dart';
 import 'topic_harness.dart';
 
-/// Every topic of every level (the fixture's 28, A0–C2) plays from its
-/// first step to Fertig the way a learner goes since 2026-12-18, when the
-/// steps stopped following a finger: each step answered, then on by its
-/// "Weiter" or by itself. Once without a tutor's recordings; the course's
-/// units (A0–A2) once more with them and their grammar cards, so with their
-/// Hören, listening exercises and Grammatik too.
+/// Every topic of every level (all the fixture's, A0–C2) plays from its
+/// first step to Fertig the way a learner goes: each step answered, then on by
+/// itself, or with a finger where it waits (since 2026-12-27). Once without a
+/// tutor's recordings; the course's units (A0–A2) once more with them and
+/// their grammar cards, so with their Hören, listening exercises and Grammatik
+/// too.
 void main() {
   Future<void> play(
     WidgetTester tester,

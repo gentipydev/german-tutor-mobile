@@ -1,27 +1,36 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:marionette_flutter/marionette_flutter.dart';
 import 'package:rive/rive.dart';
 
 import 'auth/auth_gate.dart';
 import 'auth/auth_service.dart';
 import 'backend/backend_wake.dart';
 import 'config/env.dart';
-import 'course/read_aloud.dart';
 import 'course/unit_clips.dart';
 import 'course/unit_sound.dart';
 import 'data/api_client.dart';
 import 'data/app_data.dart';
+import 'data/old_settings.dart';
 import 'licenses.dart';
 import 'places/places.dart';
 import 'theme/app_theme.dart';
 import 'theme/system_bars.dart';
 import 'theme/theme_mode_scope.dart';
 import 'tutors/tutor_choice.dart';
+import 'widgets/exercise/shows_once.dart';
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  // A debug build lets Marionette in, so an agent can see and drive the
+  // running app; a release build never starts it.
+  if (kDebugMode) {
+    MarionetteBinding.ensureInitialized();
+  } else {
+    WidgetsFlutterBinding.ensureInitialized();
+  }
   addLicenses();
   await RiveNative.init();
   await Env.load();
@@ -39,13 +48,21 @@ Future<void> main() async {
   // The units' recordings this app has (a small index per tutor): the
   // course's pages ask it as they're built.
   UnitClips.current = await BundledUnitClips.load();
-  // What plays them, and the phone's German voice for a word without one
-  // (found in the background).
+  // What plays them, and the phone's German voice for the grammar exercises'
+  // finished sentences (found in the background).
   final sound = AppUnitSound();
   UnitSound.current = sound;
   unawaited(sound.prepare());
-  ReadAloud.current = ReadAloud(DeviceChoiceStore());
+  // (No exercise is reached before it is read.)
+  unawaited(readPhone(DeviceChoiceStore()));
   runApp(TutorApp(choice: await TutorChoice.load(), data: data));
+}
+
+/// What the exercises find on this phone as the app starts: the gestures that have
+/// shown themselves there. And what the app no longer has a use for goes.
+Future<void> readPhone(ChoiceStore phone) async {
+  KnownGestures.current = await KnownGestures.load(phone);
+  await clearOldSettings(phone);
 }
 
 class TutorApp extends StatelessWidget {

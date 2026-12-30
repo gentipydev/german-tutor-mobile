@@ -4,6 +4,8 @@
 /// it can't read falls back to the safe default (nothing, or zero).
 library;
 
+import 'dart:math' as math;
+
 /// A conversation's review, as the app shows it: done (its recap and
 /// corrections show), still to come, or not coming.
 enum ReviewStatus {
@@ -99,7 +101,6 @@ class NotebookStats {
     this.conversations = 0,
     this.minutes = 0,
     this.words = 0,
-    this.saved = 0,
     this.practising = 0,
     this.improving = 0,
     this.mastered = 0,
@@ -109,28 +110,41 @@ class NotebookStats {
     conversations: _int(json, 'conversations'),
     minutes: _int(json, 'minutes'),
     words: _int(json, 'words'),
-    saved: _int(json, 'saved'),
     practising: _int(json, 'practising'),
     improving: _int(json, 'improving'),
     mastered: _int(json, 'mastered'),
   );
 
-  final int conversations,
-      minutes,
-      words,
-      saved,
-      practising,
-      improving,
-      mastered;
+  final int conversations, minutes, words, practising, improving, mastered;
+}
+
+/// What a conversation is called and when it was, whatever else is known of it.
+abstract interface class TalkHead {
+  String get id;
+
+  /// What it was about, in two to four words ("Kuchen und Weihnachten"), by
+  /// its review; null for one before 2026-12-26.
+  String? get titleDe;
+  String? get titleEn;
+  DateTime get startedAt;
+  int get minutes;
+
+  /// Written, not spoken: it has no minutes.
+  bool get written;
+
+  /// Who it was with (`Tutors.whoTaught`); null for Nico.
+  String? get tutor;
 }
 
 /// The newest conversation, for the overview's recap card.
-class LatestConversation {
+class LatestConversation implements TalkHead {
   const LatestConversation({
     required this.id,
     required this.startedAt,
     required this.minutes,
     required this.status,
+    this.titleDe,
+    this.titleEn,
     this.recapDe,
     this.recapEn,
     this.tutor,
@@ -142,22 +156,28 @@ class LatestConversation {
     startedAt: _date(json, 'started_at'),
     minutes: _int(json, 'minutes'),
     status: ReviewStatus.parse(json['status']),
+    titleDe: _maybeText(json, 'title_de'),
+    titleEn: _maybeText(json, 'title_en'),
     recapDe: _maybeText(json, 'recap_de'),
     recapEn: _maybeText(json, 'recap_en'),
     tutor: _maybeText(json, 'tutor'),
     written: _bool(json, 'written'),
   );
 
+  @override
   final String id;
+  @override
   final DateTime startedAt;
+  @override
   final int minutes;
   final ReviewStatus status;
+  @override
+  final String? titleDe, titleEn;
   final String? recapDe, recapEn;
 
-  /// Who it was with (`Tutors.whoTaught`); null for Nico.
+  @override
   final String? tutor;
-
-  /// Written, not spoken: it has no minutes.
+  @override
   final bool written;
 }
 
@@ -223,18 +243,22 @@ class NotebookWord {
     this.pos = 'other',
     this.gloss,
     this.source = WordSource.taught,
-    this.saved = false,
-    this.savedAt,
     this.timesSeen = 1,
     required this.firstSeenAt,
     required this.lastSeenAt,
     this.isNew = false,
     this.tutor,
     this.topicTitle,
+    this.talkId,
+    this.talkTitle,
+    this.sentence,
   });
 
   factory NotebookWord.fromJson(Json json) => NotebookWord(
     topicTitle: _maybeText(json, 'topic_title'),
+    talkId: _maybeText(json, 'talk_id'),
+    talkTitle: _maybeText(json, 'talk_title'),
+    sentence: _maybeText(json, 'sentence'),
     id: _int(json, 'id'),
     lemma: _text(json, 'lemma'),
     article: switch (json['article']) {
@@ -244,8 +268,6 @@ class NotebookWord {
     pos: _maybeText(json, 'pos') ?? 'other',
     gloss: _maybeText(json, 'gloss'),
     source: WordSource.parse(json['source']),
-    saved: _bool(json, 'saved'),
-    savedAt: _maybeDate(json, 'saved_at'),
     timesSeen: _int(json, 'times_seen'),
     firstSeenAt: _date(json, 'first_seen_at'),
     lastSeenAt: _date(json, 'last_seen_at'),
@@ -261,8 +283,6 @@ class NotebookWord {
   final String pos;
   final String? gloss;
   final WordSource source;
-  final bool saved;
-  final DateTime? savedAt;
   final int timesSeen;
   final DateTime firstSeenAt, lastSeenAt;
 
@@ -275,6 +295,10 @@ class NotebookWord {
 
   /// Whose conversation it first came up in; null for Nico's.
   final String? tutor;
+
+  /// That conversation, what it is called, and a sentence of it with the word
+  /// ("Der Kuchen ist im Backofen."); null: there is none.
+  final String? talkId, talkTitle, sentence;
 }
 
 class WordPage {
@@ -407,6 +431,36 @@ class PracticePattern {
 
   /// How far it is from mastered (A0 to A2); null: not said.
   final Mastery? mastery;
+
+  /// The same as a share, for a ring: closed only once it is mastered.
+  double get share => switch (mastery) {
+    _ when status == PatternStatus.resolved => 1,
+    final m? => math.min(
+      _nearly,
+      (_of(m.days, m.daysNeeded) + _of(m.uses, m.usesNeeded)) / 2,
+    ),
+    null => math.min(_nearly, cleanSessions / cleanToMaster),
+  };
+
+  static const _nearly = 0.9;
+  static double _of(int done, int needed) =>
+      needed <= 0 ? 1 : (done / needed).clamp(0.0, 1.0);
+
+  /// What is still missing until then, in words; null: nothing.
+  ({String de, String en})? get left {
+    if (status == PatternStatus.resolved) return null;
+    if (mastery case final m?) return m.left;
+    final n = cleanToMaster - cleanSessions;
+    return n <= 1
+        ? (
+            de: 'noch 1 Gespräch bis geschafft',
+            en: '1 more conversation until mastered',
+          )
+        : (
+            de: 'noch $n Gespräche bis geschafft',
+            en: '$n more conversations until mastered',
+          );
+  }
 }
 
 class Practice {
@@ -429,12 +483,14 @@ class Practice {
 }
 
 /// One row of the conversations list.
-class ConversationSummary {
+class ConversationSummary implements TalkHead {
   const ConversationSummary({
     required this.id,
     required this.startedAt,
     this.minutes = 0,
     this.status = ReviewStatus.none,
+    this.titleDe,
+    this.titleEn,
     this.recapDe,
     this.recapEn,
     this.corrections = 0,
@@ -448,6 +504,8 @@ class ConversationSummary {
     startedAt: _date(json, 'started_at'),
     minutes: _int(json, 'minutes'),
     status: ReviewStatus.parse(json['status']),
+    titleDe: _maybeText(json, 'title_de'),
+    titleEn: _maybeText(json, 'title_en'),
     recapDe: _maybeText(json, 'recap_de'),
     recapEn: _maybeText(json, 'recap_en'),
     corrections: _int(json, 'corrections'),
@@ -456,17 +514,21 @@ class ConversationSummary {
     written: _bool(json, 'written'),
   );
 
+  @override
   final String id;
+  @override
   final DateTime startedAt;
+  @override
   final int minutes;
   final ReviewStatus status;
+  @override
+  final String? titleDe, titleEn;
   final String? recapDe, recapEn;
   final int corrections, words;
 
-  /// Who it was with (`Tutors.whoTaught`); null for Nico.
+  @override
   final String? tutor;
-
-  /// Written, not spoken: it has no minutes.
+  @override
   final bool written;
 }
 
@@ -567,12 +629,14 @@ class ConversationWord {
   final int? turnSeq;
 }
 
-class ConversationDetail {
+class ConversationDetail implements TalkHead {
   const ConversationDetail({
     required this.id,
     required this.startedAt,
     this.minutes = 0,
     this.status = ReviewStatus.none,
+    this.titleDe,
+    this.titleEn,
     this.recapDe,
     this.recapEn,
     this.turns = const [],
@@ -587,6 +651,8 @@ class ConversationDetail {
     startedAt: _date(json, 'started_at'),
     minutes: _int(json, 'minutes'),
     status: ReviewStatus.parse(json['status']),
+    titleDe: _maybeText(json, 'title_de'),
+    titleEn: _maybeText(json, 'title_en'),
     recapDe: _maybeText(json, 'recap_de'),
     recapEn: _maybeText(json, 'recap_en'),
     turns: _list(json, 'turns', TranscriptTurn.fromJson),
@@ -596,19 +662,23 @@ class ConversationDetail {
     written: _bool(json, 'written'),
   );
 
+  @override
   final String id;
+  @override
   final DateTime startedAt;
+  @override
   final int minutes;
   final ReviewStatus status;
+  @override
+  final String? titleDe, titleEn;
   final String? recapDe, recapEn;
   final List<TranscriptTurn> turns;
   final List<CorrectionMark> marks;
   final List<ConversationWord> words;
 
-  /// Who it was with (`Tutors.whoTaught`); null for Nico.
+  @override
   final String? tutor;
-
-  /// Written, not spoken: it has no minutes.
+  @override
   final bool written;
 
   /// The learner said enough for a review: the backend reviews nothing with

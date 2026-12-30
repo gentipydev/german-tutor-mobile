@@ -12,6 +12,54 @@ import '../grammar/stage/stage_painter.dart';
 import '../grammar/stage/word_flight.dart';
 import '../spoken_language.dart';
 import 'exercise_metrics.dart';
+import 'exercise_parts.dart' show SentencePaper;
+
+/// The states of one sentence that changes on its paper, all as large as each
+/// other: as large as they can be at two lines, [width] long; [larger]: and
+/// beyond that ([ExerciseMetrics.larger]). [pin]: the word that stays where it
+/// is, if it can.
+({StageMeasure measure, StageLayout layout}) setFrames(
+  List<SceneFrame> frames, {
+  required TextTheme text,
+  required TextScaler scaler,
+  required double width,
+  String? pin,
+  List<double> larger = const [],
+}) {
+  ({StageMeasure measure, StageLayout layout}) at(double size) {
+    final measure = StageMeasure(
+      style: ExerciseMetrics.givenStyle(text, size),
+      scaler: scaler,
+    );
+    return (
+      measure: measure,
+      layout: FlightPlan.layOut(
+        frames,
+        measure: measure,
+        maxWidth: width,
+        head: SentencePaper.top,
+        pin: pin,
+      ),
+    );
+  }
+
+  int? lines(({StageMeasure measure, StageLayout layout}) set) =>
+      set.layout.size.width > width + 0.5
+      ? null
+      : set.layout.frames.map((f) => f.words.last.line + 1).reduce(math.max);
+
+  const sizes = ExerciseMetrics.sentence;
+  late ({StageMeasure measure, StageLayout layout}) set;
+  for (final size in [...sizes, 18.0, 16.0, 14.0, 12.0]) {
+    set = at(size);
+    final needs = lines(set);
+    if (needs == null) continue;
+    if (size <= sizes.last || needs <= ExerciseMetrics.lines) break;
+  }
+  return set.measure.style.fontSize! < sizes.first
+      ? set
+      : ExerciseMetrics.grown(set, larger, at: at, lines: lines);
+}
 
 /// A whole sentence set on an exercise's paper, or on a card to pick: as large
 /// as it can be at two lines, with room under them for what its rule draws
@@ -58,7 +106,8 @@ class SetSentence {
   }
 
   /// [texts], all as large as each other: the largest of [sizes] at which none
-  /// needs more than [lines] lines, or none more than [most] in all. [show]:
+  /// needs more than [lines] lines, or none more than [most] in all; [larger]:
+  /// and beyond that ([ExerciseMetrics.larger]). [show]:
   /// what the rule draws in the first of them; there is room for it in all, so
   /// none gives itself away. [mends]: the others are wrong, and those that can
   /// become the first ([into]) have the room for it between their lines; [head]:
@@ -71,6 +120,7 @@ class SetSentence {
     RuleShow? show,
     bool? hangs,
     List<double> sizes = ExerciseMetrics.sentence,
+    List<double> larger = const [],
     int lines = ExerciseMetrics.lines,
     double Function(List<SetSentence> set)? tall,
     double most = double.infinity,
@@ -109,6 +159,16 @@ class SetSentence {
           : set.every((s) => s.lines <= lines)) {
         break;
       }
+    }
+    if (set.first.size == sizes.first) {
+      set = ExerciseMetrics.grown(
+        set,
+        larger,
+        at: at,
+        lines: (set) => set.any((s) => s._layout.size.width > width + 0.5)
+            ? null
+            : set.map((s) => s.lines).reduce(math.max),
+      );
     }
     if (wrong.every((frame) => frame == null)) return set;
     final (:above, :below) = FlightPlan.roomFor(
@@ -162,9 +222,17 @@ class SetSentence {
 
   /// How it becomes [right], the first of its set, where it stands. What the
   /// rule is about gets its place: rather it is carried than what is in its way.
-  StageChange into(SetSentence right) {
+  /// [room]: so much there is for that over the first line.
+  StageChange into(SetSentence right, {double room = double.infinity}) {
     assert(mends);
-    return StageChange(frame, right.frame, measure, carry: right.frame.signed);
+    return StageChange(
+      frame,
+      right.frame,
+      measure,
+      carry: right.frame.signed,
+      room: room,
+      pace: ExerciseTiming.mends,
+    );
   }
 
   PlacedFrame get frame => _layout.frames.single;

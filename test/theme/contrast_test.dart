@@ -4,6 +4,7 @@ import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/theme/tutor_colors.dart';
 import 'package:german_tutor_mobile/theme/app_tokens.dart';
 import 'package:german_tutor_mobile/widgets/answer_chip.dart';
+import 'package:german_tutor_mobile/widgets/call_button.dart';
 import 'package:german_tutor_mobile/widgets/grammar/showcase/press_change.dart';
 import 'package:german_tutor_mobile/widgets/grammar/showcase/rule_picture.dart';
 import 'package:german_tutor_mobile/widgets/grammar/showcase/showcase_painters.dart';
@@ -60,31 +61,21 @@ void main() {
         // status line sits near the bottom of it.
         'onSurface / ambientWashTop': (s.onSurface, t.ambientWashTop),
         'onSurface / ambientWashBottom': (s.onSurface, t.ambientWashBottom),
-        // The notebook: article chips, "Wird besser", the "Neu" badge, and
-        // what an improving or mastered card says on its own colour.
+        // The article chips, and a correction's mark.
         'onArticleDer / articleDer': (t.onArticleDer, t.articleDer),
         'onArticleDie / articleDie': (t.onArticleDie, t.articleDie),
         'onArticleDas / articleDas': (t.onArticleDas, t.articleDas),
-        'onImprovingContainer / improvingContainer': (
-          t.onImprovingContainer,
-          t.improvingContainer,
-        ),
-        'onPrimaryContainer / primaryContainer (Neu)': (
-          s.onPrimaryContainer,
-          s.primaryContainer,
-        ),
         'onCorrectionContainer / correctionContainer (a mark)': (
           t.onCorrectionContainer,
           t.correctionContainer,
         ),
       };
 
-      // The notebook's chip edges and dots, on the page: 3:1.
+      // The chips' edges, on the page: 3:1.
       for (final (name, edge) in [
         ('articleDerEdge', t.articleDerEdge),
         ('articleDieEdge', t.articleDieEdge),
         ('articleDasEdge', t.articleDasEdge),
-        ('improving (dots)', t.improving),
       ]) {
         for (final (under, back) in [
           ('surface', s.surface),
@@ -96,12 +87,25 @@ void main() {
           });
         }
       }
-      test('improving dots on their own card >= 3.0', () {
-        expect(
-          contrast(t.improving, t.improvingContainer),
-          greaterThanOrEqualTo(3.0),
-        );
-      });
+      // The notebook (2026-12-26): an article is a word in its own colour,
+      // on a row's glass, from the top of the page to its end.
+      final glass = AnswerChip.colorsFor(selected: false, scheme: s).fill;
+      for (final article in const ['der', 'die', 'das']) {
+        for (final (under, wash) in [
+          ('its top', t.ambientWashTop),
+          ('its end', t.ambientWashBottom),
+        ]) {
+          test('"$article" on a row of the notebook, at $under >= 4.5', () {
+            expect(
+              contrast(
+                t.ofArticle(article).edge,
+                Color.alphaBlend(glass, wash),
+              ),
+              greaterThanOrEqualTo(4.5),
+            );
+          });
+        }
+      }
 
       textPairs.forEach((name, pair) {
         test('$name >= 4.5', () {
@@ -249,7 +253,7 @@ void main() {
           t.orbListening,
         ),
         (
-          'answering a tap, over "Connecting…"',
+          'answering a tap, or saying whose turn it is, near the words',
           [for (var a = 0.0; a <= 1; a += 0.02) OrbLight.at(answer: a)],
           {'onSurfaceVariant': s.onSurfaceVariant},
           t.orbListening,
@@ -284,6 +288,37 @@ void main() {
               );
             }
           });
+        });
+      }
+
+      // A call's round buttons beside the orb (2026-12-25): what is drawn on
+      // their glass is 3:1, the words under them are text.
+      for (final (name, wash) in [
+        ('ambientWashTop', t.ambientWashTop),
+        ('ambientWashBottom', t.ambientWashBottom),
+      ]) {
+        final glass = AnswerChip.colorsFor(selected: false, scheme: s).fill;
+        final painted = Color.alphaBlend(glass, wash);
+        for (final (what, ink) in [
+          ('"Beenden"', CallButton.endInk(t)),
+          ('"Hilfe"', CallButton.helpInk(s)),
+          ('the microphone', s.onSurface),
+        ]) {
+          test('$what on its glass on $name >= 3.0', () {
+            expect(
+              contrast(Color.alphaBlend(ink, painted), painted),
+              greaterThanOrEqualTo(3.0),
+            );
+          });
+        }
+        test('the words of the call and under its buttons on $name >= 4.5', () {
+          for (final ink in [s.onSurface, s.onSurfaceVariant]) {
+            expect(contrast(ink, wash), greaterThanOrEqualTo(4.5));
+          }
+        });
+        test('the microphone off is plain to see on $name >= 3.0', () {
+          final off = TutorOrb.colorsFor(OrbState.muted, s, t);
+          expect(contrast(off.fill, wash), greaterThanOrEqualTo(3.0));
         });
       }
 

@@ -18,10 +18,14 @@ enum ToastTone { info, error }
 /// touches on itself.
 ///
 /// One toast at a time: a new one replaces the one showing.
+///
+/// [whole]: the [message] is never cut off. Else it has three lines at most
+/// (one from a server can be of any length).
 ToastHandle showToast(
   BuildContext context, {
   required String title,
   String? message,
+  bool whole = false,
   ToastTone tone = ToastTone.info,
   Duration duration = const Duration(seconds: 4),
 }) {
@@ -33,6 +37,7 @@ ToastHandle showToast(
       handle: handle,
       title: title,
       message: message,
+      whole: whole,
       tone: tone,
       duration: duration,
     ),
@@ -86,6 +91,7 @@ class _Toast extends StatefulWidget {
     required this.handle,
     required this.title,
     required this.message,
+    required this.whole,
     required this.tone,
     required this.duration,
   });
@@ -93,6 +99,7 @@ class _Toast extends StatefulWidget {
   final ToastHandle handle;
   final String title;
   final String? message;
+  final bool whole;
   final ToastTone tone;
   final Duration duration;
 
@@ -283,6 +290,7 @@ class _ToastState extends State<_Toast> with TickerProviderStateMixin {
                     child: _ToastCard(
                       title: widget.title,
                       message: widget.message,
+                      whole: widget.whole,
                       tone: widget.tone,
                     ),
                   ),
@@ -302,11 +310,13 @@ class _ToastCard extends StatelessWidget {
   const _ToastCard({
     required this.title,
     required this.message,
+    required this.whole,
     required this.tone,
   });
 
   final String title;
   final String? message;
+  final bool whole;
   final ToastTone tone;
 
   static const _shape = BorderRadius.all(Radii.lg);
@@ -397,8 +407,8 @@ class _ToastCard extends StatelessWidget {
                           if (message != null)
                             Text(
                               message,
-                              maxLines: 3,
-                              overflow: TextOverflow.ellipsis,
+                              maxLines: whole ? null : 3,
+                              overflow: whole ? null : TextOverflow.ellipsis,
                               style: context.text.bodySmall?.copyWith(
                                 color: colors.onSurfaceVariant,
                               ),

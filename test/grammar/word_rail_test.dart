@@ -48,6 +48,7 @@ WordRail _rail(
 }) => WordRail.of(
   ask,
   style: (size) => ExerciseMetrics.givenStyle(AppTheme.light.textTheme, size),
+  bold: (size) => ExerciseMetrics.answerStyle(AppTheme.light.textTheme, size),
   tags: AppTheme.light.textTheme.labelMedium!.copyWith(height: 1.2),
   scaler: TextScaler.linear(scale),
   width: width,
@@ -81,13 +82,13 @@ double _spill(WordRail rail) =>
 void main() {
   group('its lines', () {
     test(
-      'have the room for the tile wherever it goes: nothing reaches over the '
+      'have the room for the pill wherever it goes: nothing reaches over the '
       'paper, and no word lies on another',
       () {
         for (final (rail, why) in _rails) {
           final others = rail.ask.others;
           for (final (s, spot) in rail.spots.indexed) {
-            final set = rail.lay(open: s, gap: rail.tile.width);
+            final set = rail.lay(open: s, gap: rail.seated.width);
             final seat = Rect.fromCenter(
               center: Offset(set.middles[s], rail.middleOf(spot.line)),
               width: rail.seated.width,
@@ -216,8 +217,9 @@ void main() {
       },
     );
 
-    test('each has a dock on the rail, 44 pt from the next one, and none under '
+    test('each has a dock on the rail, 48 pt from the next one, and none under '
         'a word', () {
+      expect(WordRail.touch, 48);
       for (final (rail, why) in _rails) {
         final set = rail.lay(docks: true), docks = rail.docks.entries.toList();
         expect(docks, hasLength(rail.ask.places.length));
@@ -226,6 +228,13 @@ void main() {
               .firstWhere((s) => s.docks && s.place == key)
               .line;
           expect(value.dy, rail.railOf(line), reason: why);
+          // (It may lie a little over the line's end, never near the edge.)
+          expect(value.dx - WordRail.dot / 2, greaterThanOrEqualTo(0));
+          expect(
+            value.dx + WordRail.dot / 2,
+            lessThanOrEqualTo(rail.width + ExerciseMetrics.inset - 8),
+            reason: why,
+          );
           for (final other in docks) {
             if (other.key == key || other.value.dy != value.dy) continue;
             expect(
@@ -267,23 +276,19 @@ void main() {
     });
   });
 
-  group('its tile', () {
-    test(
-      'is wide enough for the word with a capital letter, and for a finger',
-      () {
-        for (final (rail, why) in _rails) {
-          final wide = rail.measure.width(LooseWord.opening(rail.ask.word));
-          expect(
-            rail.tile.width,
-            greaterThanOrEqualTo(wide + 2 * rail.pad),
-            reason: why,
-          );
-          expect(rail.tile.height, greaterThanOrEqualTo(ExerciseMetrics.touch));
-          // On its line it leaves the one above and the one below alone.
-          expect(rail.seated.height, lessThan(rail.topOf(1)), reason: why);
-        }
-      },
-    );
+  group('its pill', () {
+    test('is wide enough for the word in bold, with a capital letter, too', () {
+      for (final (rail, why) in _rails) {
+        final wide = rail.bold.width(LooseWord.opening(rail.ask.word));
+        expect(
+          rail.seated.width,
+          greaterThanOrEqualTo(wide + 2 * rail.pad),
+          reason: why,
+        );
+        // On its line it leaves the one above and the one below alone.
+        expect(rail.seated.height, lessThan(rail.topOf(1)), reason: why);
+      }
+    });
 
     test('lifted between two lines it is clear of the letters above it', () {
       for (final (rail, why) in _rails) {

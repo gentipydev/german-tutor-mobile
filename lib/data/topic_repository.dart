@@ -566,7 +566,7 @@ class TopicRepository
   };
 
   @override
-  bool get peeked => _local['peeked'] == true;
+  bool get swiped => _local['swiped'] == true;
 
   @override
   Future<void> showChecks(Iterable<String> ids) async {
@@ -576,9 +576,9 @@ class TopicRepository
   }
 
   @override
-  Future<void> markPeeked() async {
-    if (peeked) return;
-    await _docs?.write(localKey, {..._local, 'peeked': true});
+  Future<void> markSwiped() async {
+    if (swiped) return;
+    await _docs?.write(localKey, {..._local, 'swiped': true});
   }
 
   @override

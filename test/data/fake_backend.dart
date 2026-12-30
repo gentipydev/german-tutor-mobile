@@ -353,9 +353,7 @@ class FakeBackend {
     }
     if (path.startsWith('/v1/notebook')) {
       final parts = notebook[user] ??= {};
-      final key = path == '/v1/notebook/words' && query['saved'] == 'true'
-          ? '/v1/notebook/words?saved'
-          : query.containsKey('before')
+      final key = query.containsKey('before')
           ? '$path?before=${query['before']}'
           : path;
       return parts[key];

@@ -17,9 +17,13 @@ import 'package:german_tutor_mobile/widgets/exercise/exercise_metrics.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_page.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart';
 import 'package:german_tutor_mobile/widgets/exercise/set_sentence.dart';
+import 'package:german_tutor_mobile/widgets/exercise/verdict.dart';
 import 'package:german_tutor_mobile/widgets/grammar/answer_parts.dart';
 import 'package:german_tutor_mobile/widgets/grammar/deciding_word_view.dart';
+import 'package:german_tutor_mobile/widgets/grammar/endings_view.dart'
+    show EndingsStepView;
 import 'package:german_tutor_mobile/widgets/grammar/rail_painter.dart';
+import 'package:german_tutor_mobile/widgets/grammar/stage/stage_layout.dart';
 import 'package:german_tutor_mobile/widgets/grammar/stage/stage_painter.dart';
 import 'package:german_tutor_mobile/widgets/grammar/task_views.dart';
 import 'package:german_tutor_mobile/widgets/placement/answer_card.dart';
@@ -65,6 +69,11 @@ double lettersOf(WidgetTester tester) {
 
 final _header = find.byType(ProgressDots);
 
+/// The foot of the page to write on: the letters its keyboard hides, and the button.
+final _rowOverKeys = find
+    .ancestor(of: find.byType(UnsureButton), matching: find.byType(Row))
+    .first;
+
 /// Everything the learner can answer with now, without the foot.
 List<Rect> answersOf(WidgetTester tester) => [
   for (final e in find.byType(AnswerPill).evaluate())
@@ -76,8 +85,6 @@ List<Rect> answersOf(WidgetTester tester) => [
     if (e.findAncestorWidgetOfExactType<OptionCard>() == null &&
         !e.findAncestorWidgetOfExactType<IgnorePointer>()!.ignoring)
       _rectOf(e),
-  // (The word that is loose.)
-  for (final e in find.byKey(const ValueKey('loose')).evaluate()) _rectOf(e),
   // (The words of a sentence on its paper.)
   for (var i = 0; find.byKey(ValueKey('word-$i')).evaluate().isNotEmpty; i++)
     if (find.byType(DecidingWordView).evaluate().isNotEmpty)
@@ -109,12 +116,99 @@ Iterable<(Color, bool)> edgesOf(WidgetTester tester) sync* {
     final side = switch ((e.widget as DecoratedBox).decoration) {
       BoxDecoration(border: Border(:final top)) => top,
       ShapeDecoration(shape: RoundedRectangleBorder(:final side)) => side,
+      ShapeDecoration(shape: LookEdge(:final side)) => side,
       _ => BorderSide.none,
     };
     if (side.style == BorderStyle.none || side.width == 0) continue;
     if (side.color.a < 0.02 || _seen(e) < 0.99) continue;
     yield (side.color, e.findAncestorWidgetOfExactType<PagePaper>() != null);
   }
+}
+
+/// What stands on each kind's paper once it is answered; the others are tables.
+const _ends = {
+  'gap': 'Ich fahre mit dem Bus zur Arbeit.',
+  'article': 'die Schwester',
+  'build': 'Meine Schwester kann schon gut schwimmen.',
+  'hear_build': 'Kann ich mit Karte bezahlen?',
+  'choice': 'Heute gehe ich ins Kino.',
+  'change': 'Heute trinke ich Tee.',
+  'write': 'Ich habe einen Bruder.',
+  'say': 'Ich habe einen Bruder.',
+  'why': 'Ich helfe meinem Bruder.',
+  'rail': 'Er schläft, weil er krank ist.',
+  'parts': 'Ich lese zwei Bücher.',
+  'parts_two': 'Wir haben schon Brot eingekauft.',
+  'place': 'Die Maus läuft unter dem Tisch.',
+  'place_word': 'Die Katze läuft in den Garten.',
+};
+
+final _spaces = RegExp('[ \u00A0]');
+
+/// The words on the paper, each where it is drawn now, in the order they are read:
+/// line by line, from the left.
+List<({String text, Rect at})> _wordsOn(WidgetTester tester) {
+  final words = <({String text, Rect at})>[];
+  void text(Finder from) {
+    for (final e
+        in find.descendant(of: from, matching: find.byType(Text)).evaluate()) {
+      words.add((text: (e.widget as Text).data!, at: _rectOf(e)));
+    }
+  }
+
+  final paper = tester.getRect(find.byType(PagePaper));
+  text(find.byType(FlowSentence));
+  // (A gap's word, and those a sentence is built of, lie over the paper.)
+  for (final e in find.byType(AnswerPill).evaluate()) {
+    if (e.findAncestorWidgetOfExactType<FlowSentence>() != null) continue;
+    if (paper.contains(_rectOf(e).center)) {
+      text(find.byElementPredicate((it) => it == e));
+    }
+  }
+  for (final e in find.byType(CustomPaint).evaluate()) {
+    final to = (e.renderObject! as RenderBox).localToGlobal(Offset.zero);
+    void placed(Iterable<PlacedWord> all) => words.addAll([
+      for (final word in all) (text: word.text, at: word.rect.shift(to)),
+    ]);
+    switch ((e.widget as CustomPaint).painter) {
+      case StagePainter(:final pose, :final measure, words: true):
+        for (final run in pose.letters) {
+          words.add((
+            text: run.text,
+            at: (to + run.at) & Size(measure.width(run.text), measure.height),
+          ));
+        }
+      case RailPainter(
+        :final rail,
+        :final row,
+        :final place,
+        :final tile,
+        :final at,
+      ):
+        placed(
+          rail
+              .frame(
+                row.at,
+                place: place,
+                bare: Rect.fromCenter(
+                  center: tile!.at + at,
+                  width: rail.bareAt(place!),
+                  height: rail.measure.height,
+                ),
+              )
+              .words,
+        );
+      case final painter? when '${painter.runtimeType}' == '_SheetPainter':
+        placed((painter as dynamic).sheet.set.frame.words as List<PlacedWord>);
+      default:
+    }
+  }
+  words.sort((a, b) {
+    final down = a.at.center.dy - b.at.center.dy;
+    return (down.abs() > a.at.height / 2 ? down : a.at.left - b.at.left).sign
+        .toInt();
+  });
+  return words;
 }
 
 void main() {
@@ -137,7 +231,7 @@ void main() {
           final low = size.height - (kind.write ? Kind.keyboardOn(size) : 0);
           final foot = tester.getRect(
             find.byType(PageFoot).evaluate().isEmpty
-                ? find.byType(OverflowBar)
+                ? _rowOverKeys
                 : find.byType(PageFoot),
           );
           expect(foot.bottom, lessThanOrEqualTo(low + 0.5));
@@ -152,7 +246,7 @@ void main() {
             for (final tall in [false, true]) {
               keyboard(tester, Kind.keyboardOn(size, tall: tall));
               await frames(tester, 600);
-              final row = tester.getRect(find.byType(OverflowBar));
+              final row = tester.getRect(_rowOverKeys);
               expect(row.height, lessThan(60));
               final place = tester.getRect(find.byType(TextField));
               expect(place.bottom, lessThanOrEqualTo(row.top));
@@ -180,18 +274,28 @@ void main() {
             final lowest = answers
                 .map((r) => r.bottom)
                 .reduce((a, b) => a > b ? a : b);
-            if (kind.onPaper) {
-              // What one touches is on the paper: just above the middle.
+            if (kind.why) {
+              // What one touches is on the paper: lower than another sentence, in
+              // the middle of its sheet.
               if (scale == 1) {
                 final paper = tester.getRect(find.byType(PagePaper));
+                final sheet = tester.widget<PageSheet>(find.byType(PageSheet));
                 final task = tester.getRect(find.byType(PageTask));
-                final middle = (task.bottom + foot.top) / 2;
-                // (A small phone has its loose word and its rule under it.)
-                final over = kind.rail && size.height < 600 ? 60 : 40;
+                final room = foot.top - task.bottom;
                 expect(
                   paper.center.dy,
-                  inInclusiveRange(middle - over, middle),
+                  greaterThan(task.bottom + room * PageZones.third),
                 );
+                expect(
+                  paper.center.dy,
+                  lessThanOrEqualTo(task.bottom + room / 2),
+                );
+                if (size.height > 600) {
+                  expect(
+                    paper.center.dy,
+                    closeTo(paper.top + (sheet.least - sheet.above) / 2, 1),
+                  );
+                }
               }
             } else {
               expect(lowest, greaterThan(low * 2 / 3));
@@ -199,7 +303,9 @@ void main() {
             for (final (i, a) in answers.indexed) {
               expect(a.left, greaterThanOrEqualTo(0));
               expect(a.right, lessThanOrEqualTo(size.width));
-              expect(a.height, greaterThanOrEqualTo(43));
+              // (But for what a double can't hold.)
+              expect(a.height, greaterThan(ExerciseMetrics.touch - 0.1));
+              expect(a.width, greaterThan(ExerciseMetrics.touch - 0.1));
               for (final b in answers.skip(i + 1)) {
                 expect(a.deflate(0.5).overlaps(b.deflate(0.5)), isFalse);
               }
@@ -276,12 +382,13 @@ void main() {
 
           await openKind(tester, kind, dark: dark);
           // (A sentence to say has none before it is said; one whose words are
-          // touched, only the ring at its thread's end; and a loose word's tile
-          // is drawn, but its docks have one.)
-          expect(look(), kind.say || kind.onPaper ? 0 : greaterThan(0));
+          // touched, only the ring at its thread's end.)
+          expect(look(), kind.say || kind.why ? 0 : greaterThan(0));
           if (kind.rail) {
+            // (Its loose word's, and with that its docks'.)
+            expect(look(), 1);
             await showDocks(tester);
-            expect(look(), 4);
+            expect(look(), 5);
             await tester.tap(find.byKey(const ValueKey('loose')));
             await frames(tester, 900);
           }
@@ -325,6 +432,48 @@ void main() {
       }
     });
   }
+
+  group('answered, all of the sentence stands on its paper, in its order, and no word '
+      'on another:', () {
+    for (final (:size, :scale, dark: _) in looks.where((l) => !l.dark)) {
+      for (final help in [true, false]) {
+        testWidgets('${size.width.round()} × ${size.height.round()} at $scale, '
+            '${help ? 'with' : 'without'} English', (tester) async {
+          for (final kind in kinds) {
+            final ends = _ends[kind.name];
+            if (ends == null) continue;
+            await openKind(tester, kind, size: size, scale: scale, help: help);
+            await answerKind(tester, kind);
+            expect(tester.takeException(), isNull, reason: kind.name);
+            final words = _wordsOn(tester);
+            expect(
+              words.map((word) => word.text).join().replaceAll(_spaces, ''),
+              ends.replaceAll(_spaces, ''),
+              reason: kind.name,
+            );
+            final paper = tester.getRect(find.byType(PagePaper));
+            for (final (i, (:text, :at)) in words.indexed) {
+              final why = '${kind.name}: “$text” $at on $paper';
+              const beside = ExerciseMetrics.inset - 0.5;
+              expect(at.left, greaterThan(paper.left + beside), reason: why);
+              expect(at.right, lessThan(paper.right - beside), reason: why);
+              expect(at.top, greaterThan(paper.top), reason: why);
+              expect(at.bottom, lessThan(paper.bottom), reason: why);
+              for (final other in words.skip(i + 1)) {
+                expect(
+                  at.deflate(0.5).overlaps(other.at.deflate(0.5)),
+                  isFalse,
+                  reason: '$why, “${other.text}” ${other.at}',
+                );
+              }
+            }
+            await tester.pumpWidget(const SizedBox());
+            await frames(tester, 300);
+          }
+        });
+      }
+    }
+  });
 
   testWidgets('the paper stays where it is as an answer lands', (tester) async {
     for (final kind in kinds) {
@@ -452,7 +601,8 @@ void main() {
         const PageRoom(320, 380),
         paper: 150,
         answers: 52,
-        reason: 202,
+        // (With the room around it, which the sheet has on both sides.)
+        reason: 186,
         over: over,
       );
       expect(just(0).scrolls, isFalse);
@@ -513,14 +663,33 @@ void main() {
   });
 
   group('the pills', () {
-    PillRows rows(List<String> texts, {double width = 342, double scale = 1}) =>
-        PillRows.of(
-          texts,
-          text: AppTheme.light.textTheme,
-          scaler: TextScaler.linear(scale),
-          width: width,
-          most: 400,
-        );
+    PillRows rows(
+      List<String> texts, {
+      double width = 342,
+      double scale = 1,
+      double largest = double.infinity,
+    }) => PillRows.of(
+      texts,
+      text: AppTheme.light.textTheme,
+      scaler: TextScaler.linear(scale),
+      width: width,
+      most: 400,
+      largest: largest,
+    );
+
+    testWidgets(
+      'are never larger than their sentence; and where a word as wide '
+      'as the paper made that one tiny, they have their least size',
+      (tester) async {
+        expect(rows(['ist'], largest: 26).size, 20);
+        expect(rows(['ist'], largest: 18).size, 18);
+        for (final scale in [1.0, 1.6]) {
+          final tiny = rows(['zurückgekommen'], scale: scale, largest: 9);
+          expect(tiny.size, scale == 1 ? 14 : 12);
+          expect(tiny.pills.single.left, greaterThanOrEqualTo(0));
+        }
+      },
+    );
 
     testWidgets('52 high and 12 apart, in the middle; none is left alone in a '
         'last row', (tester) async {
@@ -588,12 +757,18 @@ void main() {
           }
         }
       }
-      // An empty place, and the line to write on.
-      final line = scheme.primary.withValues(alpha: EmptyPlace.edge);
-      expect(
-        contrast(Color.alphaBlend(line, paper), paper),
-        greaterThanOrEqualTo(3),
-      );
+      double over(Color color, Color under) =>
+          contrast(Color.alphaBlend(color, under), under);
+      // An empty place, over the paper and over itself; and the lines to write on, and
+      // that a word goes on, which are as strong.
+      final place = EmptyPlace.look(scheme.primary, 0);
+      for (final under in [paper, Color.alphaBlend(place.fill, paper)]) {
+        expect(over(place.line, under), greaterThanOrEqualTo(3));
+      }
+      // A table's rows before their turn.
+      final waits = EndingsStepView.waiting(scheme.onSurfaceVariant);
+      expect(over(waits.words, paper), greaterThanOrEqualTo(4.5));
+      expect(over(waits.line, paper), greaterThanOrEqualTo(3));
     });
   }
 

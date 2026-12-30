@@ -43,9 +43,9 @@ class _KeptTopics extends FakeTopics implements TopicCache {
   }
 }
 
-/// How far each word of [step] on the page has come in: its rise's
-/// opacity (0 → 1 once per entrance).
-Map<String, double> _risen(WidgetTester tester, WordsStep step) => {
+/// How much of each word of [step] on the page is there: its card's opacity
+/// (0 → 1 once per entrance).
+Map<String, double> _there(WidgetTester tester, WordsStep step) => {
   for (final w in step.words)
     if (find.text(w.de).evaluate().isNotEmpty)
       w.de: tester
@@ -62,8 +62,8 @@ Map<String, double> _risen(WidgetTester tester, WordsStep step) => {
 };
 
 /// Watches the words step frame by frame for [ms]: it is built once (one
-/// `State` all along) and every word only ever rises, never again from
-/// below. [each] runs before every frame (a refresh behind the page).
+/// `State` all along) and every word only ever comes, never again from
+/// nothing. [each] runs before every frame (a refresh behind the page).
 Future<void> _watchWords(
   WidgetTester tester,
   WordsStep step, {
@@ -86,12 +86,12 @@ Future<void> _watchWords(
       isTrue,
       reason: 'the words step was built again at $t ms',
     );
-    for (final MapEntry(:key, :value) in _risen(tester, step).entries) {
+    for (final MapEntry(:key, :value) in _there(tester, step).entries) {
       final before = top[key] ?? 0;
       expect(
         value,
         greaterThanOrEqualTo(before - 1e-9),
-        reason: '"$key" rose again at $t ms ($before → $value)',
+        reason: '"$key" came again at $t ms ($before → $value)',
       );
       top[key] = math.max(before, value);
     }
@@ -109,7 +109,7 @@ Future<TopicStore> _page(WidgetTester tester, FakeTopics source) async {
 }
 
 void main() {
-  testWidgets('opening a topic, its words rise once, whatever refreshes '
+  testWidgets('opening a topic, its words come once, whatever refreshes '
       'behind it', (tester) async {
     final source = _KeptTopics();
     final store = await _page(tester, source);
@@ -132,7 +132,7 @@ void main() {
     expect(highest.values, everyElement(closeTo(1, 1e-9)));
   });
 
-  testWidgets('steps that come late: the words rise once, when they come', (
+  testWidgets('steps that come late: the words come once, when they do', (
     tester,
   ) async {
     final source = FakeTopics(delay: const Duration(milliseconds: 400));
@@ -157,11 +157,9 @@ void main() {
     await frames(tester, 2000);
     await tester.tap(find.text('Beim Bäcker'));
     await frames(tester, 2000);
-    // On to the dialogue by the words' "Weiter" (back since 2026-12-18),
-    // then "×".
-    await tester.tap(weiter());
-    await tester.pump();
-    await frames(tester, 1200);
+    // On to the dialogue by a swipe, then "×".
+    await drag(tester);
+    await frames(tester, 400);
     expect(find.byType(DialogueStepView), findsOneWidget);
     final dialogue = tester.state(find.byType(DialogueStepView));
     await tester.tap(find.byIcon(Icons.close_rounded));

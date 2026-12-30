@@ -11,7 +11,6 @@ import '../../tutors/tutor.dart';
 import '../../tutors/tutor_texts.dart';
 import '../continue_button.dart';
 import '../notebook/notebook_parts.dart';
-import '../notebook/practice_section.dart' show SaidAndCorrect;
 import '../page_card.dart';
 import '../spoken_language.dart';
 
@@ -102,11 +101,16 @@ class SprechzeitRecap extends StatelessWidget {
     super.key,
     required this.record,
     required this.help,
+    this.phrases = const [],
     this.ending,
   });
 
   /// How the call went, once the backend has said; null while it hasn't.
   final CallRecord? record;
+
+  /// The sentences of a feature's own conversation ([CallRequest.phrases]):
+  /// its result has only their numbers.
+  final List<({String de, String en})> phrases;
 
   /// How the call ended, in German and English ("Die Zeit ist um. Gut
   /// gemacht!"); null: the learner ended it.
@@ -133,7 +137,7 @@ class SprechzeitRecap extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final used = record?.mission?.used ?? const <String>[];
+    final used = record?.mission?.worked(phrases) ?? const <String>[];
     final muted = context.text.bodyMedium?.copyWith(
       color: context.colors.onSurfaceVariant,
     );
@@ -179,8 +183,8 @@ class SprechzeitRecap extends StatelessWidget {
   }
 }
 
-/// After a free conversation: how it ended, or a kind word; under it, once
-/// the tutor's notes are there, up to three things to remember, as the
+/// After a free conversation: how it ended, or a kind word, and when the next
+/// one is; under it, once the tutor's notes are there, up to three things to remember, as the
 /// notebook shows them (what was said, and how it is right), and what the
 /// conversation was about. The review has kept those corrections; nothing
 /// calls them mistakes.
@@ -191,6 +195,7 @@ class TalkRecap extends StatelessWidget {
     required this.tutor,
     required this.help,
     this.ending,
+    this.next,
     this.late = false,
   });
 
@@ -200,6 +205,10 @@ class TalkRecap extends StatelessWidget {
 
   /// How it ended; null: the learner ended it.
   final (String, String)? ending;
+
+  /// The next call, agreed on in it or moved since; null: none. It stays for
+  /// as long as the card does, and can join it later.
+  final (String, String)? next;
 
   /// English help lines (A0–A1).
   final bool help;
@@ -234,49 +243,67 @@ class TalkRecap extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         ...line(ending ?? praise, quiet: false),
+        _Joining(
+          state: next,
+          children: [
+            if (next case final next?) ...[
+              const SizedBox(height: Space.sm),
+              ...line(next, quiet: false),
+            ],
+          ],
+        ),
         // What comes with the notes takes the waiting line's place.
-        Semantics(
-          liveRegion: true,
-          child: AnimatedSize(
-            duration: context.motion(AppMotion.standard),
-            curve: AppMotion.curve,
-            alignment: Alignment.topCenter,
-            child: AnimatedSwitcher(
-              duration: context.motion(AppMotion.standard),
-              layoutBuilder: (current, previous) =>
-                  Stack(children: [...previous, ?current]),
-              child: Column(
-                key: ValueKey((talk.status, late)),
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (talk.status == ReviewStatus.reviewing) ...[
-                    const SizedBox(height: Space.sm),
-                    ...line(
-                      late ? soon : (tutor.stillWriting, tutor.stillWritingEn),
-                    ),
-                  ],
-                  if (marks.isNotEmpty) ...[
-                    const SizedBox(height: Space.sm),
-                    ...line(remember),
-                    for (final m in marks) ...[
-                      const SizedBox(height: Space.xs),
-                      SaidAndCorrect(
-                        said: m.said,
-                        correct: m.correct,
-                        ink: ink,
-                      ),
-                    ],
-                  ],
-                  if (talk.recapDe case final recap?) ...[
-                    const SizedBox(height: Space.sm),
-                    ...line((recap, talk.recapEn)),
-                  ],
-                ],
-              ),
-            ),
-          ),
+        _Joining(
+          state: (talk.status, late),
+          children: [
+            if (talk.status == ReviewStatus.reviewing) ...[
+              const SizedBox(height: Space.sm),
+              ...line(late ? soon : (tutor.stillWriting, tutor.stillWritingEn)),
+            ],
+            if (marks.isNotEmpty) ...[
+              const SizedBox(height: Space.sm),
+              ...line(remember),
+              for (final m in marks) ...[
+                const SizedBox(height: Space.xs),
+                SaidAndCorrect(said: m.said, correct: m.correct, ink: ink),
+              ],
+            ],
+            if (talk.recapDe case final recap?) ...[
+              const SizedBox(height: Space.sm),
+              ...line((recap, talk.recapEn)),
+            ],
+          ],
         ),
       ],
     );
   }
+}
+
+/// What can join the card while it is up: with a new [state] the card grows
+/// for the [children], which fade in where the ones before them were.
+class _Joining extends StatelessWidget {
+  const _Joining({required this.state, required this.children});
+
+  final Object? state;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: AnimatedSize(
+      duration: context.motion(AppMotion.standard),
+      curve: AppMotion.curve,
+      alignment: Alignment.topCenter,
+      child: AnimatedSwitcher(
+        duration: context.motion(AppMotion.standard),
+        layoutBuilder: (current, previous) =>
+            Stack(children: [...previous, ?current]),
+        child: Column(
+          key: ValueKey(state),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: children,
+        ),
+      ),
+    ),
+  );
 }

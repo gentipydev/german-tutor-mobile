@@ -5,7 +5,7 @@ import 'package:flutter/painting.dart';
 
 import '../../grammar/loose_word.dart';
 import '../../grammar/scene.dart';
-import '../../theme/app_tokens.dart';
+import '../exercise/answer_pill.dart';
 import '../exercise/exercise_metrics.dart';
 import '../exercise/in_hand.dart';
 import 'stage/stage_layout.dart';
@@ -45,7 +45,7 @@ typedef RailWord = ({String text, double left, int line, int? other});
 /// The words of a sentence with a loose one on their lines (2026-12-23),
 /// whichever of its places is open.
 ///
-/// The lines are broken once, with the room for the loose word's tile on each
+/// The lines are broken once, with the room for the loose word's pill on each
 /// of them, wherever it goes, and for a dock at every place of a line, far
 /// enough from each other for a finger. So no word ever changes its line. The
 /// clause it belongs to has lines of its own where that takes no more of them.
@@ -54,6 +54,7 @@ class WordRail {
   WordRail._(
     this.ask,
     this.measure,
+    this.bold,
     this.tags,
     this.size,
     this.width,
@@ -93,27 +94,45 @@ class WordRail {
 
   /// The largest of [sizes] at which it needs at most [ExerciseMetrics.lines]
   /// lines, or is no taller than [most] ([tall]); the last one, whatever it
-  /// needs then.
+  /// needs then. [larger]: and beyond them ([ExerciseMetrics.larger]). The words
+  /// that are given have the [style], the loose one is [bold].
   factory WordRail.of(
     LooseWord ask, {
     required TextStyle Function(double size) style,
+    required TextStyle Function(double size) bold,
     required TextStyle tags,
     required TextScaler scaler,
     required double width,
     List<double> sizes = ExerciseMetrics.sentence,
+    List<double> larger = const [],
     double Function(WordRail rail)? tall,
     double most = double.infinity,
   }) {
+    WordRail? at(double size, {bool last = false}) {
+      final measure = StageMeasure(style: style(size), scaler: scaler);
+      final its = StageMeasure(style: bold(size), scaler: scaler);
+      final lines = _linesOf(ask, measure, its, size, width, last: last);
+      // (Only a word that is wider than the paper, with large text on a small
+      // phone, makes a sentence smaller than the least.)
+      return lines == null && size > _least
+          ? null
+          : WordRail._(
+              ask,
+              measure,
+              its,
+              tags,
+              size,
+              width,
+              lines ?? const [0],
+            );
+    }
+
     late WordRail rail;
     for (final size in [...sizes, 18.0, 16.0, 14.0, 12.0, 11.0, 10.0, _least]) {
       if (size > sizes.first) continue;
-      final measure = StageMeasure(style: style(size), scaler: scaler);
-      final last = size <= sizes.last;
-      final lines = _linesOf(ask, measure, size, width, last: last);
-      // (Only a word that is wider than the paper, with large text on a small
-      // phone, makes a sentence smaller than the least.)
-      if (lines == null && size > _least) continue;
-      rail = WordRail._(ask, measure, tags, size, width, lines ?? const [0]);
+      final last = size <= sizes.last, one = at(size, last: last);
+      if (one == null) continue;
+      rail = one;
       if (last ||
           (tall != null
               ? tall(rail) <= most
@@ -121,11 +140,21 @@ class WordRail {
         break;
       }
     }
-    return rail;
+    return rail.size < sizes.first
+        ? rail
+        : ExerciseMetrics.grown<WordRail?>(
+            rail,
+            larger,
+            at: at,
+            lines: (rail) => rail?.lines,
+          )!;
   }
 
   final LooseWord ask;
-  final StageMeasure measure;
+
+  /// The words that are given, and the loose one: the learner puts it in, so it is
+  /// bold like all they put in (2026-12-28).
+  final StageMeasure measure, bold;
 
   /// What stands under a word of the rule: how it is written.
   final TextStyle tags;
@@ -139,7 +168,7 @@ class WordRail {
   /// All spots, line by line.
   final spots = <RailSpot>[];
 
-  /// The others alone, closed up; each spot's middle is where the tile's would
+  /// The others alone, closed up; each spot's middle is where the pill's would
   /// be if it were the one that is open.
   late final RailSet closed;
 
@@ -151,45 +180,43 @@ class WordRail {
 
   // ---- Its measures ------------------------------------------------------------
 
-  /// Over and under its line a seated tile reaches this far; the rail is right
+  /// Over and under its line a seated pill reaches this far; the rail is right
   /// under it, and a tag right under that.
   static const seat = 4.0, rail = 5.0, tag = 3.0;
 
   /// A dock, and what a finger finds of it; between the two words beside it
   /// there is at least [_dock].
-  static const dot = 20.0, touch = 44.0, _dock = 24.0;
+  static const dot = 20.0, touch = ExerciseMetrics.touch, _dock = 24.0;
 
   /// The smallest its letters get, so that a very long word still has its line.
   static const _least = 9.0;
 
-  /// Beside the loose word on its tile.
-  static double _padAt(double size) =>
-      size < ExerciseMetrics.sentence.last ? 12 : 16;
+  /// Beside the loose word on its pill, once that is seated: as in every other
+  /// sentence.
+  static double _padAt(double size) => size < ExerciseMetrics.sentence.last
+      ? AnswerPill.snug
+      : AnswerPill.seated;
 
   /// With small letters a line may reach this far into the paper's edge, as long
-  /// as a tile or docks are on it.
+  /// as a pill or docks are on it; and with any, as long as those are.
   static double _spillAt(double size) =>
       size <= ExerciseMetrics.sentence.last ? 12 : 0;
+  static const _dockSpill = 8.0;
   double get pad => _padAt(size);
 
-  static double _wide(LooseWord ask, StageMeasure measure) => math.max(
-    measure.width(ask.word),
-    measure.width(LooseWord.opening(ask.word)),
-  );
+  static double _wide(LooseWord ask, StageMeasure bold) =>
+      math.max(bold.width(ask.word), bold.width(LooseWord.opening(ask.word)));
 
-  /// The tile among the answers, and as it is seated.
-  late final Size tile = Size(
-    (_wide(ask, measure) + 2 * pad).ceilToDouble(),
-    math
-        .max(ExerciseMetrics.pill, measure.height + 2 * seat + Space.xs)
-        .ceilToDouble(),
+  /// The pill as it is seated in its line.
+  late final Size seated = Size(
+    (_wide(ask, bold) + 2 * pad).ceilToDouble(),
+    measure.height + 2 * seat,
   );
-  late final Size seated = Size(tile.width, measure.height + 2 * seat);
 
   /// The loose word as it is written at [place], and how wide it is.
   String looseAt(int place) =>
       place == 0 ? LooseWord.opening(ask.word) : ask.word;
-  double bareAt(int place) => measure.width(looseAt(place));
+  double bareAt(int place) => bold.width(looseAt(place));
 
   static double _dockIn(LooseWord ask, StageMeasure measure) => [
     _dock,
@@ -208,7 +235,7 @@ class WordRail {
   double get lift => 0.73 * measure.height + seat;
 
   /// Under each line: for the rail, with a bracket or a tag under it; and where
-  /// there are more lines, for a tile that is lifted between two of them, clear
+  /// there are more lines, for a pill that is lifted between two of them, clear
   /// of the letters over it, too.
   double get _under => math.max(
     ask.show?.sign == RuleSign.place
@@ -254,13 +281,14 @@ class WordRail {
   static List<int>? _linesOf(
     LooseWord ask,
     StageMeasure measure,
+    StageMeasure bold,
     double size,
     double width, {
     required bool last,
   }) {
     final space = measure.space, dock = _dockIn(ask, measure);
-    final tile = (_wide(ask, measure) + 2 * _padAt(size)).ceilToDouble();
-    final bare = _wide(ask, measure), spill = _spillAt(size);
+    final bare = _wide(ask, bold), spill = _spillAt(size);
+    final pill = (bare + 2 * _padAt(size)).ceilToDouble();
     // Whether those from [a] to [b] have room on one line, wherever the loose
     // word is.
     bool fits(int a, int b) {
@@ -282,7 +310,8 @@ class WordRail {
       }
       if (!any) return words <= width + 0.01;
       return words + space + bare <= width + 0.01 &&
-          words + math.max(tile + space, docks) <= width + spill + 0.01;
+          words + pill + space <= width + spill + 0.01 &&
+          words + docks <= width + math.max(spill, _dockSpill) + 0.01;
     }
 
     List<int>? lines({required bool clauses}) {
@@ -334,7 +363,7 @@ class WordRail {
           x = from + dock;
         } else {
           // (The mark that stands there now would go behind it.)
-          middles[s] = x - (i == ask.to ? mark : 0) + tile.width / 2;
+          middles[s] = x - (i == ask.to ? mark : 0) + seated.width / 2;
         }
       }
 
@@ -357,7 +386,7 @@ class WordRail {
   /// word of a line rather than before the first one of the next.
   late final int right = spots.indexWhere((s) => s.place == ask.at);
 
-  /// The seat of a tile at spot [s], and the loose word there without it.
+  /// The seat of the pill at spot [s], and the loose word there without it.
   Rect seatAt(int s) => Rect.fromCenter(
     center: Offset(closed.middles[s], middleOf(spots[s].line)),
     width: seated.width,
@@ -365,7 +394,7 @@ class WordRail {
   );
   Rect bareRectAt(int s) => Rect.fromCenter(
     center: Offset(
-      closed.middles[s] - (tile.width - bareAt(spots[s].place)) / 2,
+      closed.middles[s] - (seated.width - bareAt(spots[s].place)) / 2,
       middleOf(spots[s].line),
     ),
     width: bareAt(spots[s].place),
@@ -388,13 +417,20 @@ class WordRail {
     RuleShow? show,
   }) {
     final words = <PlacedWord>[], whole = <List<int>>[];
-    void add(String id, String text, Rect rect, int line, {bool part = false}) {
+    void add(
+      String id,
+      String text,
+      Rect rect,
+      int line, {
+      bool part = false,
+      StageMeasure? own,
+    }) {
       if (part) {
         whole.last.add(words.length);
       } else {
         whole.add([words.length]);
       }
-      words.add(PlacedWord(SceneWord(id, text), rect, line));
+      words.add(PlacedWord(SceneWord(id, text), rect, line, own: own));
     }
 
     Rect at(double left, int line, String text) =>
@@ -405,7 +441,7 @@ class WordRail {
         : add(mark, ask.mark, at(lefts.last, ends, ask.mark), ends, part: true);
     for (var i = 0; i <= ask.others.length; i++) {
       if (i == place) {
-        add(loose, looseAt(i), bare!, _lineAt(bare));
+        add(loose, looseAt(i), bare!, _lineAt(bare), own: bold);
         if (i == ask.to) marked();
       }
       if (i == ask.others.length) break;

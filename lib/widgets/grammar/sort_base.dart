@@ -14,12 +14,13 @@ import '../exercise/exercise_metrics.dart';
 import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
 import '../exercise/in_hand.dart';
+import '../exercise/shows_once.dart';
+import '../exercise/verdict.dart';
 import '../exercise/with_paper.dart';
 import '../notebook/notebook_parts.dart';
 import '../placement/answer_card.dart';
 import '../spoken_language.dart';
 import '../topics/step_cues.dart';
-import '../topics/topic_card.dart';
 import '../topics/topic_parts.dart';
 import 'answer_parts.dart';
 import 'rule_words.dart';
@@ -36,9 +37,10 @@ import 'stage/stage_painter.dart';
 ///
 /// Right: its row turns sage (in a column of der, die or das, that article's
 /// colour). Wrong: the word stops at the column's door, then goes to the right
-/// one, where its row stays without a fill: the ones to look at again. The next
-/// word is there at once, and can be sorted while others still fly. The page
-/// waits for "Weiter". With reduce motion a word stands in its column at once.
+/// one, where its row has a broken edge and is paler: the ones to look at again.
+/// The next word is there at once, and can be sorted while others still fly. The
+/// page waits for the learner. With reduce motion a word stands in its column at
+/// once.
 abstract class SortBase extends StatefulWidget {
   const SortBase({
     super.key,
@@ -73,19 +75,12 @@ typedef SortLetters = ({
 
 /// One word to sort, and its way.
 class SortWord {
-  SortWord(
-    this.item,
-    TickerProvider vsync, {
-    required this.depth,
-    required Duration turnTakes,
-  }) : body = TileBody(vsync),
-       rise = AnimationController(vsync: vsync, duration: AppMotion.enter),
-       lift = AnimationController(vsync: vsync, duration: AppMotion.quick),
-       fill = AnimationController(
-         vsync: vsync,
-         duration: const Duration(milliseconds: 240),
-       ),
-       turn = AnimationController(vsync: vsync, duration: turnTakes);
+  SortWord(this.item, TickerProvider vsync, {required this.depth})
+    : body = TileBody(vsync),
+      rise = AnimationController(vsync: vsync, duration: AppMotion.enter),
+      lift = AnimationController(vsync: vsync, duration: AppMotion.quick),
+      fill = AnimationController(vsync: vsync, duration: ExerciseTiming.joins),
+      turn = AnimationController(vsync: vsync, duration: ExerciseTiming.turns);
 
   final SortItem item;
 
@@ -111,6 +106,10 @@ class SortWord {
   /// set off; whether it has got there, and has begun to turn.
   int? row;
   double lean = 0;
+
+  /// How far beside its place it had gone by itself as a hand took it (it shows once
+  /// what can be done with it): that is no part of the learner's way.
+  double shown = 0;
   bool right = false, there = false, turning = false;
 
   /// Its states in the column: as it comes, and what it turns into.
@@ -160,6 +159,9 @@ class SortWord {
     ];
   }
 }
+
+/// The words to sort, all set at one size.
+typedef SortWords = ({StageMeasure measure, Map<SortWord, StageLayout> words});
 
 /// A sort's measures, from the room's top left corner: its columns and every
 /// word's row in them. What stands over them, each page measures itself.
@@ -231,21 +233,92 @@ abstract class SortSheet {
   bool hasRoom(double over) =>
       height + over + ExerciseMetrics.last + gap <= room.height - room.lead;
 
-  /// How tall what decides is on its paper, [help]: with its English.
+  /// At the end the verdict stands on the paper as large as a word did, where
+  /// there is the room. (With large text it is that large in one line.)
+  bool get large => room.tall && scaler.scale(1) < 1.3;
+
+  /// How tall the paper is for that.
+  double get heightOfEnd;
+
+  /// How tall it is there, with what decides under it; [help]: and with their
+  /// English.
   double heightOfRule({required bool help}) {
-    final why = step.why;
-    if (why == null) return 0;
-    double tall(String t, TextStyle? style) => ExerciseMetrics.heightOf(
-      t,
-      style,
+    final inner = width - 2 * ExerciseMetrics.inset;
+    final verdict = VerdictLine.heightOf(
+      help: help,
+      text: text,
       scaler: scaler,
-      width: width - 2 * ExerciseMetrics.inset,
+      width: inner,
+      verdicts: const [Verdict.right, Verdict.some],
+      large: large,
     );
-    return tall(
-          why.de,
-          RuleWords.styleOf(text, large: true)?.copyWith(height: 1.4),
-        ) +
-        (help ? tall(why.en, text.bodySmall) + 4 : 0);
+    double tall(String t, TextStyle? style) =>
+        ExerciseMetrics.heightOf(t, style, scaler: scaler, width: inner);
+    return switch (step.why) {
+      null => verdict,
+      final why =>
+        verdict +
+            ExerciseMetrics.forms +
+            tall(
+              why.de,
+              RuleWords.styleOf(text, large: true)?.copyWith(height: 1.4),
+            ) +
+            (help ? tall(why.en, text.bodySmall) + 4 : 0),
+    };
+  }
+
+  /// All the words as they are asked, as large as each other, in lines at most
+  /// [width] long: the largest of [sizes] at which none needs more than two of
+  /// them; and where the page has the height, the largest of [larger] at which
+  /// none needs more than then. (Set like the words in the columns, they only
+  /// get smaller there.)
+  SortWords setAll(
+    Iterable<double> sizes, {
+    required double width,
+    required List<double> larger,
+  }) {
+    SortWords at(double size) {
+      final measure = StageMeasure(
+        style: small.style.copyWith(fontSize: size),
+        scaler: scaler,
+      );
+      return (
+        measure: measure,
+        words: {
+          for (final word in words)
+            word: StageLayout.of(
+              word.frames.take(1).toList(),
+              measure: measure,
+              maxWidth: width,
+              below: 0,
+            ),
+        },
+      );
+    }
+
+    int? lines(SortWords set) =>
+        set.words.values.any((l) => l.size.width > width + 0.5)
+        ? null
+        : set.words.values
+              .map((l) => l.frames.first.words.last.line + 1)
+              .reduce(math.max);
+
+    late SortWords set;
+    for (final size in sizes) {
+      set = at(size);
+      final needs = lines(set);
+      if (needs == null) continue;
+      if (size <= ExerciseMetrics.sentence.last) break;
+      if (needs <= ExerciseMetrics.lines) break;
+    }
+    return set.measure.style.fontSize! < ExerciseMetrics.sentence.first
+        ? set
+        : ExerciseMetrics.grown(
+            set,
+            ExerciseMetrics.larger(scaler, tall: room.tall, sizes: larger),
+            at: at,
+            lines: lines,
+          );
   }
 
   PageZones get zones;
@@ -443,17 +516,13 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
     for (final (i, item) in ([
       ...widget.step.items,
     ]..shuffle(math.Random(widget.seed))).indexed)
-      SortWord(item, this, depth: i, turnTakes: turnTakes),
+      SortWord(item, this, depth: i),
   ];
   late final comes = AnimationController(
     vsync: this,
     duration: RiseIn.total(_rising),
   );
   late final ring = AnimationController(vsync: this, duration: AppMotion.ring);
-  late final check = AnimationController(
-    vsync: this,
-    duration: TopicCheck.draw,
-  );
   late final _count = List.filled(widget.step.columns.length, 0);
 
   /// What is over the columns comes in first, then these.
@@ -490,13 +559,9 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
 
   // ---- What each page has of its own ----------------------------------------
 
-  /// How long a word takes to turn into its finished form, and whether it does
-  /// so on its way to its row; else it begins to once it is there.
-  Duration get turnTakes;
+  /// Whether a word turns into its finished form on its way to its row; else it
+  /// begins to once it is there.
   bool get turnsOnItsWay => false;
-
-  /// How long a wrong word stops at the column's door.
-  Duration get atTheDoor;
 
   /// How much of the accent a column takes that draws a word.
   double get tint;
@@ -529,6 +594,9 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
   /// All of them stand in their columns.
   void allStand() {}
 
+  /// What can be done with a word shows itself once; null: it is plain to see.
+  GestureShow? get shows => null;
+
   /// Under a word that lies there, until it is lifted.
   List<BoxShadow> shadows(BuildContext context) => const [];
 
@@ -546,14 +614,14 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
   @override
   void didUpdateWidget(T oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _begin();
     if (widget.cues.active && !oldWidget.cues.active) {
-      _begin();
       resumeTimers();
     }
   }
 
   void _begin() {
-    if (begun || !widget.cues.active) return;
+    if (begun || !widget.cues.comes) return;
     begun = true;
     final atOnce = context.reduceMotion || widget.cues.stands;
     if (atOnce) {
@@ -581,7 +649,6 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
     }
     comes.dispose();
     ring.dispose();
-    check.dispose();
     scroll.dispose();
     _drawn.dispose();
     super.dispose();
@@ -601,6 +668,10 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
       held = word;
       _heldAt = word.body.at;
       _carried = false;
+      word.shown = identical(word, _aside) || identical(word, _returns)
+          ? _heldAt.dx - sheet.homeOf(word).center.dx
+          : 0;
+      _returns = null;
     });
     _lifts(word, 1);
   }
@@ -612,6 +683,9 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
     // (A finger that only taps is drawn to nothing.)
     if (!_carried && way.distance < InHand.slop) return;
     _carried = true;
+    if (shows case GestureShow(:final gesture)) {
+      KnownGestures.current.add(gesture);
+    }
     final before = opens;
     _drawn.value = drawnTo(word);
     if (opens != null && opens != before) InHand.felt();
@@ -639,6 +713,40 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
           : word.body.go(home, speed: speed ?? Offset.zero);
     });
   }
+
+  /// The word that is asked goes so far beside its place, as if a hand had it, and
+  /// the column on that side is drawn to it.
+  void goesAside(double by) {
+    final word = words[now];
+    if (_aside == null) {
+      _leavesPaper(word);
+      _lifts(word, 1);
+      word.body.moves.addListener(_draws);
+      _aside = word;
+    }
+    final to = sheet.homeOf(word).shift(Offset(by, -_offset));
+    context.reduceMotion ? word.body.stand(to) : word.body.go(to);
+  }
+
+  /// The one that does; and the one that is on its way back from there. (Unless a
+  /// hand took it meanwhile, or an answer.)
+  SortWord? _aside, _returns;
+  void goesBack() {
+    final word = _aside;
+    if (word == null) return;
+    _aside = null;
+    word.body.moves.removeListener(_draws);
+    if (identical(word, held)) return;
+    _lifts(word, 0);
+    _drawn.value = (column: null, strength: 0);
+    if (word.row != null) return;
+    final home = sheet.homeOf(word).shift(Offset(0, -_offset));
+    if (context.reduceMotion) return word.body.stand(home);
+    _returns = word;
+    word.body.go(home, onDock: () => _returns = null);
+  }
+
+  void _draws() => _drawn.value = drawnTo(_aside!);
 
   /// Nothing is in the hand any more.
   void _putDown() {
@@ -685,7 +793,7 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
       word.body.go(
         sheet.doorOf(column),
         speed: speed,
-        onDock: () => after(atTheDoor, () => _goesHome(word)),
+        onDock: () => after(ExerciseTiming.seesWrong, () => _goesHome(word)),
       );
     }
   }
@@ -735,13 +843,10 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
     if (told) allStand();
     if (context.reduceMotion) {
       word.fill.value = 1;
-      if (told) check.value = 1;
       return;
     }
     unawaited(word.fill.forward());
-    if (!told) return;
-    unawaited(check.forward());
-    if (all) {
+    if (told && all) {
       after(TopicTiming.ringAfter, () => unawaited(ring.forward(from: 0)));
     }
   }
@@ -795,6 +900,9 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
     scroll: scroll,
     carrying: held != null,
     keepsBelow: true,
+    shows: shows,
+    verdict: _verdict,
+    verdicts: const [],
     paper: (context, zones) => paper(context),
     over: (context, zones) => _over(context),
     foot: PageFoot(
@@ -822,6 +930,7 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
                 child: CustomPaint(
                   painter: SortWordPainter(
                     word: word,
+                    cover: _coverOf(word),
                     sheet: sheet,
                     scroll: scroll,
                     colors: colors,
@@ -855,6 +964,13 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
     ];
   }
 
+  /// The card that lies over [word] in the deck; null: it is the first one, or
+  /// sorted.
+  SortWord? _coverOf(SortWord word) {
+    final i = words.indexOf(word);
+    return i > now ? words[i - 1] : null;
+  }
+
   Widget _grip() {
     final place = reach;
     return Positioned.fromRect(
@@ -873,68 +989,85 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
     );
   }
 
-  /// How a sorted word's row looks: filled when it was right, an outline
-  /// when it was shown.
+  /// How a sorted word's row looks: as every answer does, in its article's colour in
+  /// a column of der, die or das. (Until 2026-12-29 one that was missed had no fill
+  /// there, and with that lost the very colour that was missed.)
   SortLook _lookOf(SortWord word) {
-    final scheme = context.colors, tutor = context.tutorColors;
-    final article = widget.step.columns[word.item.column].article;
-    if (article != null) {
-      final colors = PlacementCard.articleColors(article, tutor);
-      return (
-        fill: word.right ? colors.fill : null,
-        edge: colors.edge,
-        edgeWidth: Hairline.state,
-        ink: word.right ? colors.ink : scheme.onSurface,
-      );
-    }
-    final colors = PlacementCard.colorsFor(
-      word.right ? CardLook.right : CardLook.idle,
-      scheme: scheme,
-      tutor: tutor,
+    final colors = exerciseLook(
+      word.right ? CardLook.right : CardLook.reveal,
+      scheme: context.colors,
+      tutor: context.tutorColors,
+      article: widget.step.columns[word.item.column].article,
     );
     return (
-      fill: word.right ? colors.fill : null,
-      edge: word.right ? colors.edge : tutor.success.withValues(alpha: 0.8),
-      edgeWidth: Hairline.state,
+      fill: colors.fill,
+      edge: colors.edge,
+      broken: !word.right,
       ink: colors.ink,
     );
   }
 
-  /// The word that is asked as a screen reader says it, and what it means.
+  /// The word that is asked as a screen reader says it, and what it means; and
+  /// first how the one before it went.
   Widget asked() {
     final item = words[now].item, help = widget.help ? item.en : '';
+    final before = switch (now == 0 ? null : words[now - 1]) {
+      SortWord(:final right, :final item) => Verdict.before(
+        right: right,
+        its: item.then ?? '${item.de}, ${widget.step.columns[item.column].de}',
+      ),
+      null => '',
+    };
+    final asks = german('$before${item.de}');
     return Semantics(
       key: ValueKey(now),
       container: true,
       liveRegion: true,
-      attributedLabel: help.isEmpty
-          ? german(item.de)
-          : german(item.de) + english(', $help'),
+      attributedLabel: help.isEmpty ? asks : asks + english(', $help'),
       child: const SizedBox.expand(),
     );
   }
 
-  /// What decides, once all of them stand in their columns.
+  /// How it went, once all of them stand in their columns.
+  Verdict? get _verdict =>
+      told ? Verdict.ofAll([for (final w in words) w.right]) : null;
+
+  /// That, and what decides: in the sheet's middle, where the words were.
   Widget decides() {
-    final why = widget.step.why;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: ExerciseMetrics.inset),
+    final verdict = switch (_verdict) {
+      final verdict? => VerdictLine(
+        verdict,
+        help: widget.help,
+        centred: true,
+        large: sheet.large,
+      ),
+      null => null,
+    };
+    return OnSheet(
+      least: sheet.heightOfEnd,
       child: Center(
-        child: why == null
-            ? told
-                  ? ExcludeSemantics(
-                      child: TopicCheck(progress: check, size: 30),
-                    )
-                  : null
-            : AnswerWords(
+        child: switch (widget.step.why) {
+          null => SaidLast(shown: told, child: verdict ?? const SizedBox()),
+          final why => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ?verdict,
+              const SizedBox(height: ExerciseMetrics.forms),
+              SaidLast(
                 shown: told,
-                child: RuleWords(
-                  de: why.de,
-                  en: why.en,
-                  help: widget.help,
-                  large: true,
+                child: SaidWords(
+                  shown: told,
+                  child: RuleWords(
+                    de: why.de,
+                    en: why.en,
+                    help: widget.help,
+                    large: true,
+                  ),
                 ),
               ),
+            ],
+          ),
+        },
       ),
     );
   }
@@ -947,17 +1080,22 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
       scheme: context.colors,
       tutor: context.tutorColors,
     );
-    final holds = [
+    String holds({required bool right}) => [
       for (final w in words)
-        if (w.item.column == c && w.row != null) w.item.then ?? w.item.de,
-    ];
+        if (w.item.column == c && w.row != null && w.right == right)
+          w.item.then ?? w.item.de,
+    ].join(', ');
+    final knew = holds(right: true), missed = holds(right: false);
     final round = BorderRadius.circular(16);
     return Semantics(
       container: true,
       button: !done,
       enabled: !done,
       attributedLabel: german(
-        holds.isEmpty ? column.de : '${column.de}: ${holds.join(', ')}',
+        [
+          knew.isEmpty ? column.de : '${column.de}: $knew',
+          if (missed.isNotEmpty) '${Verdict.missed.de}: $missed',
+        ].join('. '),
       ),
       onTap: done ? null : () => sort(c),
       excludeSemantics: true,
@@ -1025,7 +1163,7 @@ abstract class SortBaseState<T extends SortBase, S extends SortSheet>
 }
 
 /// A sorted word's row.
-typedef SortLook = ({Color? fill, Color edge, double edgeWidth, Color ink});
+typedef SortLook = ({Color? fill, Color edge, bool broken, Color ink});
 
 /// One word on its tile, or its card: as it comes in, in the hand, on its way
 /// to a column; there the tile is its row, and the word turns into its finished
@@ -1033,6 +1171,7 @@ typedef SortLook = ({Color? fill, Color edge, double edgeWidth, Color ink});
 class SortWordPainter extends CustomPainter {
   SortWordPainter({
     required this.word,
+    required this.cover,
     required this.sheet,
     required this.scroll,
     required this.colors,
@@ -1043,10 +1182,13 @@ class SortWordPainter extends CustomPainter {
     required this.shown,
   }) : sorted = word.row != null,
        turning = word.turning,
-       super(repaint: Listenable.merge([word.moves, scroll]));
+       super(repaint: Listenable.merge([word.moves, cover?.rise, scroll]));
 
   final SortWord word;
   final SortSheet sheet;
+
+  /// The card that lies over this one ([_shinesThrough]).
+  final SortWord? cover;
 
   /// How far the paper is scrolled, on a page that is too long for its room.
   final ScrollController scroll;
@@ -1066,10 +1208,18 @@ class SortWordPainter extends CustomPainter {
   static double _settle(double t) =>
       AppMotion.settle.transform(t.clamp(0.0, 1.0)).clamp(0.0, 1.0);
 
+  /// How much of [word] is there as it comes in.
+  static double _seen(SortWord word) => LaidText.step(_settle(word.rise.value));
+
+  /// A deck is dealt from below: until the card over this one is all there, one
+  /// would read the two words through each other. So this one has none yet
+  /// (2026-12-29).
+  bool get _shinesThrough => cover != null && _seen(cover!) < 1;
+
   @override
   void paint(Canvas canvas, Size size) {
     if (!shown || word.rise.value <= 0) return;
-    final came = _settle(word.rise.value), seen = LaidText.step(came);
+    final came = _settle(word.rise.value), seen = _seen(word);
     final lit = _settle(word.fill.value), up = word.lift.value;
     // How far the tile has turned into its row.
     final p = sorted ? SortSheet.wayOf(word) : 0.0;
@@ -1117,8 +1267,10 @@ class SortWordPainter extends CustomPainter {
       edge: sheet.edgeOf(word),
     );
     if (lit > 0) _paintRow(canvas, tile, radius, lit);
-    _paintMeaning(canvas, p, seen);
-    _paintLetters(canvas, tile, p, lit, seen);
+    if (!_shinesThrough) {
+      _paintMeaning(canvas, p, seen);
+      _paintLetters(canvas, tile, p, lit, seen);
+    }
     canvas.restore();
   }
 
@@ -1130,12 +1282,12 @@ class SortWordPainter extends CustomPainter {
         Paint()..color = fill.withValues(alpha: fill.a * lit),
       );
     }
-    canvas.drawRRect(
-      box.deflate(look.edgeWidth / 2),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = look.edgeWidth
-        ..color = look.edge.withValues(alpha: look.edge.a * lit),
+    paintEdge(
+      canvas,
+      box,
+      color: look.edge.withValues(alpha: look.edge.a * lit),
+      width: LookEdge.widthOf(look.broken ? CardLook.reveal : CardLook.right),
+      gaps: look.broken ? 1 : 0,
     );
   }
 
@@ -1207,6 +1359,7 @@ class SortWordPainter extends CustomPainter {
       old.turning != turning ||
       old.held != held ||
       old.shown != shown ||
+      !identical(old.cover, cover) ||
       !identical(old.sheet, sheet) ||
       old.colors != colors ||
       old.muted != muted ||

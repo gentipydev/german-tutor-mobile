@@ -99,22 +99,25 @@ Future<void> _answer(
   }
 
   return switch (step) {
-    // The words' "Weiter" (back since 2026-12-18; away from 2026-12-17).
-    WordsStep() => tap(find.byType(ContinueButton)),
+    // (The way on is there once the words have found their groups.)
+    WordsStep() || ExpressionsStep() => () async {
+      await until(wayOn());
+      await tap(wayOn());
+    }(),
     DialogueStep(:final lines) => () async {
       for (final line in lines.where((l) => l.asks)) {
         final pick = line.choices![wrong ? 1 : 0].de;
         await until(replyOf(pick));
         await tap(replyOf(pick));
       }
-      await until(find.byType(ContinueButton));
-      await tap(find.byType(ContinueButton));
+      await until(wayOn());
+      await tap(wayOn());
     }(),
     GapStep(:final options, :final note) => () async {
       await tap(cardOf(options[wrong ? 1 : 0]));
       await frames(tester, 1800);
-      // A note to read: "Weiter" waits even after a right answer.
-      if (wrong || note != null) await tap(find.byType(ContinueButton));
+      // A note to read: the page waits even after a right answer.
+      if (wrong || note != null) await tap(wayOn());
     }(),
     ArticleStep(:final article) => () async {
       await tap(
@@ -125,7 +128,7 @@ Future<void> _answer(
         ),
       );
       await frames(tester, 1800);
-      if (wrong) await tap(find.byType(ContinueButton));
+      if (wrong) await tap(wayOn());
     }(),
     // (A grammar card asks these; no topic has them.)
     SortStep() ||
@@ -139,7 +142,7 @@ Future<void> _answer(
       }
       await tap(pruefen());
       await frames(tester, 2600);
-      if (wrong || note != null) await tap(find.byType(ContinueButton));
+      if (wrong || note != null) await tap(wayOn());
     }(),
     MatchStep(:final pairs) => () async {
       for (final (i, p) in pairs.indexed) {
@@ -148,10 +151,8 @@ Future<void> _answer(
         await frames(tester, wrong && i == 0 ? 1800 : 900);
       }
       await frames(tester, 1400);
-      if (wrong) await tap(find.byType(ContinueButton));
+      if (wrong) await tap(wayOn());
     }(),
-    // The expressions' "Weiter" too.
-    ExpressionsStep() => tap(find.byType(ContinueButton)),
     ReadingStep(:final asked) => () async {
       for (final q in asked) {
         await frames(tester, 1500);
@@ -159,12 +160,12 @@ Future<void> _answer(
         await frames(tester, 400);
       }
       await frames(tester, 1200);
-      await reach(find.byType(ContinueButton));
+      await reach(wayOn());
     }(),
     ChoiceStep(:final options, :final note) => () async {
       await reach(replyOf(options[wrong ? 1 : 0]));
       await frames(tester, 1800);
-      if (wrong || note != null) await tap(find.byType(ContinueButton));
+      if (wrong || note != null) await tap(wayOn());
     }(),
     // The listening steps (2026-12-17) need their sound: none here.
     ListenStep() ||
@@ -193,8 +194,8 @@ Future<void> _answer(
         }
         await frames(tester, 2600);
       }
-      await until(find.byType(ContinueButton));
-      await tap(find.byType(ContinueButton));
+      await until(wayOn());
+      await tap(wayOn());
     }(),
   }.then((_) => frames(tester, 800));
 }
@@ -506,9 +507,8 @@ void main() {
     await tester.tap(find.text('Nochmal versuchen'));
     await tester.pump();
     await frames(tester, 600);
-    // Their level's four, and no others (no "Andere Stufen" since
-    // 2026-12-17).
-    expect(find.byType(TopicCard), findsNWidgets(4));
+    // Their level's, and no others (no "Andere Stufen" since 2026-12-17).
+    expect(find.byType(TopicCard), findsNWidgets(topicsAt('A1').length));
   });
 
   testWidgets('a topic that can\'t be read opens to a quiet line', (
@@ -677,6 +677,12 @@ void main() {
             source: FakeTopics(help: name == 'light' && step == 1),
           );
           await _openTopic(tester, 'Beim Bäcker');
+          if (step == 0) {
+            // In their groups, and the sign of a swipe at rest.
+            await wordsLand(tester);
+            await frames(tester, 6000);
+            expect(tester.hasRunningAnimations, isFalse);
+          }
           if (step == 1) {
             await frames(tester, 2500); // its first question
             expect(find.byType(DialogueStepView), findsOneWidget);

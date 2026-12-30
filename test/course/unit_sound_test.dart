@@ -68,14 +68,8 @@ class _Voice implements FlutterTts {
   @override
   Future<dynamic> awaitSpeakCompletion(bool awaitCompletion) async => 1;
 
-  /// Whom it tells which word it says.
-  ProgressHandler? tells;
-
   /// What [speak] does until it is over; null: it is over at once.
   Completer<void>? speaking;
-
-  @override
-  void setProgressHandler(ProgressHandler callback) => tells = callback;
 
   @override
   Future<dynamic> speak(String text, {bool focus = false}) async {
@@ -220,39 +214,37 @@ void main() {
       expect(sound.playing.value, isNull);
     });
 
-    test('says which word it is at, where the voice tells', () async {
+    test('a word that is stopped wasn\'t heard', () async {
+      final voice = _Voice(german: true)..speaking = Completer();
+      final sound = AppUnitSound(player: _Player.new, voice: () => voice);
+      await sound.prepare();
+      final said = sound.say('die Brezel');
+      await _settle();
+      expect(sound.playing.value, 'die Brezel');
+      await sound.stop();
+      expect(sound.playing.value, isNull);
+      voice.speaking!.complete();
+      expect(await said, isFalse);
+    });
+
+    test('a newer word is the one that plays, also once the older one is '
+        'over', () async {
       final voice = _Voice(german: true);
       final sound = AppUnitSound(player: _Player.new, voice: () => voice);
       await sound.prepare();
-      voice.speaking = Completer();
-      const text = 'Ich helfe dem Mann.';
-      final words = <SaidLetters?>[];
-      sound.saying.addListener(() => words.add(sound.saying.value));
-      final said = sound.say(text);
+      final older = voice.speaking = Completer();
+      final first = sound.say('die Brezel');
       await _settle();
-      // (Android before 8 tells that all of it begins: that is no word.)
-      voice.tells!(text, 0, text.length, text);
-      expect(sound.saying.value, isNull);
-      voice.tells!(text, 0, 3, 'Ich');
-      voice.tells!(text, 4, 9, 'helfe');
-      // (What comes late from something said before is nobody's word.)
-      voice.tells!('Guten Tag!', 0, 5, 'Guten');
-      expect(sound.saying.value, (from: 4, to: 9));
-      voice.speaking!.complete();
-      expect(await said, isTrue);
-      expect(words, [(from: 0, to: 3), (from: 4, to: 9), null]);
-
-      // Stopped, no word is said any more.
-      voice.speaking = Completer();
-      final again = sound.say(text);
+      final newer = voice.speaking = Completer();
+      final second = sound.say('das Brot');
       await _settle();
-      voice.tells!(text, 0, 3, 'Ich');
-      await sound.stop();
-      expect(sound.saying.value, isNull);
-      voice.tells!(text, 4, 9, 'helfe');
-      expect(sound.saying.value, isNull);
-      voice.speaking!.complete();
-      expect(await again, isFalse);
+      expect(voice.said, ['die Brezel', 'das Brot']);
+      older.complete();
+      expect(await first, isFalse);
+      expect(sound.playing.value, 'das Brot');
+      newer.complete();
+      expect(await second, isTrue);
+      expect(sound.playing.value, isNull);
     });
   });
 }

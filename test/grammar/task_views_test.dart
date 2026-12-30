@@ -9,6 +9,7 @@ import 'package:german_tutor_mobile/grammar/rule_ask.dart';
 import 'package:german_tutor_mobile/grammar/rule_memory.dart';
 import 'package:german_tutor_mobile/grammar/rule_practice.dart';
 import 'package:german_tutor_mobile/grammar/rule_task.dart';
+import 'package:german_tutor_mobile/grammar/scene.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/review/review_cards.dart';
 import 'package:german_tutor_mobile/review/review_scheduler.dart';
@@ -19,6 +20,7 @@ import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/ambient_backdrop.dart';
 import 'package:german_tutor_mobile/widgets/course/course_page.dart';
 import 'package:german_tutor_mobile/widgets/exercise/answer_pill.dart';
+import 'package:german_tutor_mobile/widgets/exercise/exercise_metrics.dart';
 import 'package:german_tutor_mobile/widgets/grammar/grammar_card_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/task_views.dart';
 import 'package:german_tutor_mobile/widgets/placement/answer_card.dart';
@@ -153,7 +155,8 @@ void main() {
       await type(tester, 'eien');
       expect(answers, isEmpty);
       final look = gap.look('eien');
-      expect(look.de, 'Gesucht ist ein Wort mit „ei“ am Anfang.');
+      // (One letter more than is right by now.)
+      expect(look.de, 'Das Wort beginnt mit „ein…“.');
       expect(find.text(look.de), findsOneWidget);
       expect(find.text(look.en), findsOneWidget);
       // What was written stays, to be mended.
@@ -163,6 +166,41 @@ void main() {
       await frames(tester, 4500);
       expect(log, ['next']);
     });
+
+    testWidgets(
+      'who doesn\'t know after the hint, either, has their way out: it '
+      'comes back once that is read, and what they tried isn\'t called wrong',
+      (tester) async {
+        final unsure = find.text('Weiß nicht').hitTestable();
+        final check = find.text(WriteTaskView.check).hitTestable();
+        final (answers, _) = await write(tester, gap);
+        await tester.enterText(find.byType(TextField), 'eien');
+        await frames(tester, 400);
+        final place = tester.getCenter(check);
+        await tester.tapAt(place);
+        // A second tap there, or one that waits for something to happen, is a slip.
+        for (var ms = 0; ms < 2500; ms += 100) {
+          await frames(tester, 100);
+          await tester.tapAt(place);
+        }
+        expect(answers, isEmpty);
+        await frames(tester, 2500);
+        expect(unsure, findsOneWidget);
+        expect(check, findsNothing);
+        // Something new to check, and that is what the button does again.
+        await tester.enterText(find.byType(TextField), 'eine');
+        await frames(tester, 400);
+        expect(unsure, findsNothing);
+        expect(check, findsOneWidget);
+        await tester.enterText(find.byType(TextField), 'eien');
+        await frames(tester, 400);
+        await tester.tap(unsure);
+        await frames(tester, 1500);
+        expect(answers, [Recall.notYet]);
+        expect(find.text('einen'), findsWidgets);
+        expect(find.text('eien'), findsNothing);
+      },
+    );
 
     testWidgets('two words nobody can be sure about: the one that was meant, '
         'and not a word on theirs', (tester) async {
@@ -298,6 +336,37 @@ void main() {
       await frames(tester, 500);
     });
 
+    testWidgets('one button at a time: the one is gone before the other can be '
+        'read', (tester) async {
+      await write(tester, gap);
+      double seen(String button) => tester
+          .widget<FadeTransition>(
+            find
+                .ancestor(
+                  of: find.text(button),
+                  matching: find.byType(FadeTransition),
+                )
+                .first,
+          )
+          .opacity
+          .value;
+      for (final (text, button) in [
+        ('e', WriteTaskView.check),
+        ('', 'Weiß nicht'),
+      ]) {
+        await tester.enterText(find.byType(TextField), text);
+        await tester.pump();
+        for (var ms = 0; ms <= 300; ms += 20) {
+          final both = [seen('Weiß nicht'), seen(WriteTaskView.check)]..sort();
+          expect(both.first, lessThan(0.2), reason: '$button after $ms ms');
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        expect(seen(button), 1);
+      }
+      await tester.pumpWidget(const SizedBox());
+      await frames(tester, 500);
+    });
+
     testWidgets('the keyboard\'s own key checks too', (tester) async {
       final (answers, _) = await write(tester, gap);
       await tester.enterText(find.byType(TextField), 'einen');
@@ -321,7 +390,9 @@ void main() {
       await type(tester, 'Morgen ich spiele Fußball');
       expect(answers, [Recall.notYet]);
       expect(
-        find.text('Vor „spiele“ stehen hier zwei Teile: „Morgen“ und „ich“.'),
+        find.text(
+          'Vor „spiele“ stehen bei dir zwei Teile: „Morgen“ und „ich“.',
+        ),
         findsOneWidget,
       );
       await tester.pumpWidget(const SizedBox());
@@ -390,7 +461,12 @@ void main() {
   });
 
   group('saying it', () {
-    Future<List<Recall>> say(WidgetTester tester, RuleTask task) async {
+    Future<List<Recall>> say(
+      WidgetTester tester,
+      RuleTask task, {
+      Size size = const Size(390, 844),
+      double scale = 1,
+    }) async {
       final said = <Recall>[];
       await show(
         tester,
@@ -403,6 +479,8 @@ void main() {
             onRecall: said.add,
           ),
         ),
+        size: size,
+        textScale: scale,
       );
       await frames(tester, 1000);
       return said;
@@ -424,6 +502,47 @@ void main() {
       await tester.pump();
       expect(said, [Recall.nearly]);
       await frames(tester, 600);
+    });
+
+    testWidgets('a sentence that is too long at the least size is set a little '
+        'smaller, and nothing said under it runs into it', (tester) async {
+      // (2026-12-29: it was set at the largest then, with room for no more than its
+      // question, and the rule stood on the words of the answer.)
+      final long = RuleTask.of(
+        const GapStep(
+          sentence: 'Meine Eltern ___ uns am Sonntag besuchen.',
+          options: ['wollen', 'will', 'wollt'],
+          en: 'My parents want to visit us on Sunday.',
+          show: RuleShow(
+            sign: RuleSign.link,
+            words: [
+              ShownWord(at: 1, word: 'Eltern'),
+              ShownWord(at: 2, word: 'woll[en]'),
+            ],
+            de: 'wollen: sie wollen',
+            en: 'wollen: they want',
+          ),
+        ),
+        rule: 'conjugation.modal',
+      )!;
+      final said = await say(
+        tester,
+        long,
+        size: const Size(320, 568),
+        scale: 1.6,
+      );
+      await tester.tap(find.text('Zeigen'));
+      await frames(tester, 3000);
+      final sheet = tester.widget<TaskPaper>(find.byType(TaskPaper)).sheet;
+      expect(sheet.size, lessThan(ExerciseMetrics.sentence.last));
+      expect(sheet.flow!.lines, lessThanOrEqualTo(ExerciseMetrics.mostLines));
+      expectSentenceInSight(tester);
+      await tester.tap(find.text('Richtig').hitTestable());
+      await frames(tester, 1200);
+      expect(said, [Recall.knew]);
+      expectRuleInSight(tester);
+      await tester.pumpWidget(const SizedBox());
+      await frames(tester, 300);
     });
 
     testWidgets('a sentence to change: what to do, then the new one', (
@@ -523,10 +642,11 @@ void main() {
   });
 
   group('a whole round', () {
-    for (final (stage, moves) in [
+    for (final (stage, comes) in [
       (RuleStage.build, 'Nächstes Mal: selbst schreiben.'),
       (RuleStage.write, 'Nächstes Mal: laut sagen.'),
-      (RuleStage.say, null),
+      // (There is no stage after it: it is asked like that again.)
+      (RuleStage.say, 'Nächstes Mal: laut sagen.'),
     ]) {
       testWidgets('at ${stage.name}', (tester) async {
         final who = FakeGrammarLearner(done: {rule})
@@ -560,12 +680,9 @@ void main() {
         expect(who.outcomes, [Recall.knew]);
         await frames(tester, 1200);
         expect(find.text(GrammarCardView.practised), findsOneWidget);
-        if (moves != null) {
-          expect(find.text(moves), findsOneWidget);
-          expect(who.practice[rule]!.stage, stage.next);
-        } else {
-          expect(find.textContaining('Nächstes Mal'), findsNothing);
-        }
+        expect(find.textContaining('Nächstes Mal'), findsOneWidget);
+        expect(find.text(comes), findsOneWidget);
+        expect(who.practice[rule]!.stage, stage.next);
         expect(tester.takeException(), isNull);
       });
     }

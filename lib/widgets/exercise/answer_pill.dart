@@ -12,8 +12,10 @@ import '../placement/answer_card.dart';
 import '../speech_bubble.dart';
 import '../spoken_language.dart';
 import 'exercise_metrics.dart';
+import 'exercise_parts.dart' show StruckWords;
 import 'in_hand.dart';
 import 'turning_word.dart';
+import 'verdict.dart';
 
 /// Everything on an exercise's page that can be tapped looks the same: the
 /// paper's fill, and a thin edge in the primary ([CardLook.offered]).
@@ -28,16 +30,29 @@ ExerciseLook exerciseLook(
   String? article,
 }) {
   final paper = SpeechBubble.fillFor(scheme);
+  Color over(Color color) => Color.alphaBlend(color, paper);
   if (article != null) {
     final (:fill, :ink, :edge) = tutor.ofArticle(article);
-    return (fill: fill, edge: edge, ink: ink);
+    // (Its colour is what the learner is to take along, also where the word stands
+    // there for them: paler then.)
+    final shown = look == CardLook.reveal;
+    return (
+      fill: shown ? over(fill.withValues(alpha: 0.45)) : fill,
+      edge: edge,
+      ink: ink,
+    );
   }
-  Color over(Color color) => Color.alphaBlend(color, paper);
   final dark = scheme.brightness == Brightness.dark;
   return switch (look) {
-    CardLook.idle || CardLook.offered || CardLook.dimmed => (
+    CardLook.offered || CardLook.dimmed => (
       fill: paper,
       edge: scheme.primary.withValues(alpha: 0.8),
+      ink: scheme.onSurface,
+    ),
+    // (It only stands there: nobody has judged it, or will.)
+    CardLook.idle => (
+      fill: paper,
+      edge: scheme.onSurfaceVariant.withValues(alpha: 0.8),
       ink: scheme.onSurface,
     ),
     CardLook.chosen => (
@@ -45,10 +60,16 @@ ExerciseLook exerciseLook(
       edge: scheme.primary.withValues(alpha: 0.8),
       ink: scheme.primary,
     ),
-    CardLook.right || CardLook.reveal => (
+    CardLook.right => (
       fill: over(tutor.success.withValues(alpha: dark ? 0.22 : 0.16)),
       edge: tutor.success.withValues(alpha: 0.8),
       ink: tutor.onSuccessContainer,
+    ),
+    // (What stands there for the learner: [LookEdge] draws its edge broken.)
+    CardLook.reveal => (
+      fill: over(tutor.correction.withValues(alpha: dark ? 0.18 : 0.10)),
+      edge: tutor.correction,
+      ink: scheme.onSurface,
     ),
     CardLook.struck => (
       fill: paper,
@@ -79,6 +100,7 @@ class AnswerPill extends StatefulWidget {
     this.ring,
     this.hand,
     this.held = false,
+    this.typed = false,
     this.english,
     this.drawn,
   });
@@ -104,11 +126,17 @@ class AnswerPill extends StatefulWidget {
   /// It is in the learner's hand.
   final bool held;
 
+  /// It was only written so far: in its first frame its letters stand there as they
+  /// did. The pill comes round them sooner than the line leaves that they were written
+  /// on: it is there before they pass over anything that can be read.
+  final bool typed;
+
   /// Its English, small under it.
   final String? english;
 
   /// What stands on it instead of its letters, in their ink: [text] is what is
-  /// read out then.
+  /// read out then. (As they turn into those of a new [text], it draws them
+  /// itself.)
   final Widget Function(Color ink)? drawn;
 
   /// Beside its word: among the answers, and in the sentence; there [snug]
@@ -121,8 +149,6 @@ class AnswerPill extends StatefulWidget {
   /// How much shows of one that isn't in the running any more.
   static const dimmed = 0.42;
 
-  static const _change = Duration(milliseconds: 300);
-
   @override
   State<AnswerPill> createState() => _AnswerPillState();
 }
@@ -132,6 +158,25 @@ class _AnswerPillState extends State<AnswerPill> {
 
   /// What it said, while its letters turn into those of its new word.
   String? _was;
+
+  /// What was [AnswerPill.typed] is no pill yet; and it is just becoming one.
+  bool? _bare;
+  bool _comes = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_bare != null) return;
+    if (_bare = widget.typed && !context.reduceMotion) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        setState(() {
+          _bare = false;
+          _comes = true;
+        });
+      });
+    }
+  }
 
   @override
   void didUpdateWidget(AnswerPill old) {
@@ -165,14 +210,23 @@ class _AnswerPillState extends State<AnswerPill> {
 
   @override
   Widget build(BuildContext context) {
-    final look = exerciseLook(
+    var look = exerciseLook(
       widget.look,
       scheme: context.colors,
       tutor: context.tutorColors,
       article: widget.look == CardLook.struck ? null : widget.article,
     );
+    if (_bare!) {
+      look = (
+        fill: look.fill.withValues(alpha: 0),
+        edge: look.edge.withValues(alpha: 0),
+        ink: context.colors.onSurface,
+      );
+    }
     final struck = widget.look == CardLook.struck;
-    final change = context.motion(AnswerPill._change);
+    final change = context.motion(
+      _comes ? ExerciseTiming.leaves * 0.6 : AppMotion.standard,
+    );
     final hint = widget.english;
     final words = AnimatedDefaultTextStyle(
       duration: widget.move,
@@ -183,15 +237,21 @@ class _AnswerPillState extends State<AnswerPill> {
         duration: change,
         curve: AppMotion.settle,
         builder: (context, ink, _) => switch (_was) {
-          _ when widget.drawn != null => widget.drawn!(ink!),
-          final was? => TurningWord(
-            key: ValueKey(widget.text),
-            from: was,
-            to: widget.text,
-            style: widget.style,
-            ink: ink!,
-            onTurned: () => setState(() => _was = null),
+          // (Its size may be on its way as well.)
+          final was? => Transform.scale(
+            scale:
+                DefaultTextStyle.of(context).style.fontSize! /
+                widget.style.fontSize!,
+            child: TurningWord(
+              key: ValueKey(widget.text),
+              from: was,
+              to: widget.text,
+              style: widget.style,
+              ink: ink!,
+              onTurned: () => setState(() => _was = null),
+            ),
           ),
+          null when widget.drawn != null => widget.drawn!(ink!),
           null => Text(
             widget.text,
             maxLines: 1,
@@ -226,13 +286,13 @@ class _AnswerPillState extends State<AnswerPill> {
               child: AnimatedContainer(
                 duration: change,
                 curve: AppMotion.settle,
+                onEnd: !_comes ? null : () => setState(() => _comes = false),
                 decoration: BoxDecoration(
                   color: look.fill,
                   borderRadius: BorderRadius.circular(radius),
                 ),
-                foregroundDecoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(radius),
-                  border: Border.all(color: look.edge, width: Hairline.state),
+                foregroundDecoration: ShapeDecoration(
+                  shape: LookEdge.of(widget.look, look.edge, radius: radius),
                 ),
                 // (Its word is as wide as its box says, give or take a hair, and
                 // while both are on their way.)
@@ -274,6 +334,7 @@ class _AnswerPillState extends State<AnswerPill> {
       button: true,
       enabled: widget.onTap != null,
       attributedLabel: switch (widget.english) {
+        _ when struck => StruckWords.heard(widget.text),
         final en? => german(widget.text) + english(', $en'),
         null => german(widget.text.replaceAll('\u00A0', ' ')),
       },
@@ -340,7 +401,7 @@ class PillRows {
   /// larger than [largest]): smaller only where they would be taller than
   /// [most] in all, or one wider than the zone; and two or three, where a
   /// little smaller they stand in one row. [least]: so wide each of them is,
-  /// also with a single letter on it.
+  /// also with a single letter on it: never narrower than a finger.
   factory PillRows.of(
     List<String> texts, {
     required TextTheme text,
@@ -349,7 +410,7 @@ class PillRows {
     required double most,
     List<String?>? english,
     double largest = double.infinity,
-    double least = 0,
+    double least = ExerciseMetrics.touch,
   }) {
     late PillRows rows;
     if (texts.length <= 3) {
@@ -367,11 +428,11 @@ class PillRows {
         if (rows.pills.every((p) => p.top == 0 && p.left >= -0.5)) return rows;
       }
     }
-    for (final size in ExerciseMetrics.withLarge(
-      ExerciseMetrics.pillText,
-      scaler,
-    )) {
-      if (size > largest) continue;
+    final sizes = ExerciseMetrics.withLarge(ExerciseMetrics.pillText, scaler);
+    for (final size in sizes) {
+      // (The least is never too large: a sentence is only smaller than that for a
+      // word as wide as the paper, on a small phone.)
+      if (size > largest && size != sizes.last) continue;
       rows = PillRows._at(
         size,
         texts,

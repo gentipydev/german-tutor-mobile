@@ -90,6 +90,7 @@ class PlacedWord {
     this.up = 0,
     this.letters,
     this.marks,
+    this.own,
   });
 
   final SceneWord word;
@@ -106,6 +107,10 @@ class PlacedWord {
   /// Null: it stands as it is written, marked as its sentence's sign says.
   final List<StageLetter>? letters;
   final List<StageMark>? marks;
+
+  /// What it is measured with where it stands in another weight than the rest:
+  /// the learner's own word, in bold.
+  final StageMeasure? own;
 
   String get id => word.id;
   String get text => word.text;

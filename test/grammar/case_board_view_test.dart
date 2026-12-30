@@ -13,7 +13,6 @@ import 'package:german_tutor_mobile/grammar/forms.dart';
 import 'package:german_tutor_mobile/grammar/grammar.dart';
 import 'package:german_tutor_mobile/grammar/path.dart';
 import 'package:german_tutor_mobile/grammar/rule_ask.dart';
-import 'package:german_tutor_mobile/grammar/rule_groups.dart';
 import 'package:german_tutor_mobile/grammar/scene.dart' show LineEnd;
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/pieces/pieces.dart';
@@ -27,7 +26,7 @@ import 'package:german_tutor_mobile/widgets/grammar/cases/case_board.dart';
 import 'package:german_tutor_mobile/widgets/grammar/cases/case_board_layout.dart';
 import 'package:german_tutor_mobile/widgets/grammar/cases/who_sees_whom.dart';
 import 'package:german_tutor_mobile/widgets/grammar/rule_ask_view.dart';
-import 'package:german_tutor_mobile/widgets/grammar/rules/rule_tile.dart';
+import 'package:german_tutor_mobile/widgets/grammar/rules/rule_rows.dart';
 import 'package:german_tutor_mobile/widgets/grammar/stage/stage_painter.dart';
 import 'package:german_tutor_mobile/widgets/grammar/stage/stage_pose.dart';
 import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
@@ -426,7 +425,17 @@ void main() {
     });
   });
 
-  group('on the page of the rules', () {
+  group('on the page "Fälle"', () {
+    final row = find.byKey(const ValueKey('grammar-group-cases'));
+
+    /// The name of [column] over its rules, not in the board.
+    Finder headOf(CaseColumn column) => find.byWidgetPredicate(
+      (w) =>
+          w is Semantics &&
+          w.properties.header == true &&
+          w.properties.attributedLabel?.string == column.de,
+    );
+
     setUp(() => GrammarPath.current = fixturePath());
     tearDown(() => GrammarPath.current = GrammarPath.none);
 
@@ -438,7 +447,7 @@ void main() {
       double scale = 1,
       bool dark = false,
     }) async {
-      useSound(sound: FakeUnitSound(canSay: true, tells: true));
+      useSound(sound: FakeUnitSound(canSay: true));
       await show(
         tester,
         GrammarScreen(
@@ -462,73 +471,71 @@ void main() {
         theme: dark ? AppTheme.dark : AppTheme.light,
       );
       await run(tester, 1200);
-      await tester.ensureVisible(find.text(RuleGroup.cases.de));
+      await tester.ensureVisible(row);
       await tester.pump(const Duration(milliseconds: 50));
-      await tester.tap(find.text(RuleGroup.cases.de));
+      await tester.tap(row);
       await run(tester, 700);
     }
 
     Finder tile(String rule) => find.byKey(ValueKey('grammar-$rule'));
 
-    testWidgets('A1: the board, and under it the rules by the case they ask '
-        'for; nothing across, no "Wer sieht wen?"', (tester) async {
-      await cases(tester, CefrLevel.a1);
-      final board = tester.getRect(find.byType(CaseBoard));
-      final left = tester.getRect(tile('case.accusative'));
-      expect(left.top, greaterThan(board.bottom));
-      expect(tester.getRect(tile('phrase.es_gibt')).left, left.left);
-      final right = tester.getRect(tile('case.dative_preposition'));
-      expect(right.top, left.top);
-      expect(right.left, greaterThan(left.right));
-      // The names of the columns stand over them.
-      for (final (name, tile) in [('Akkusativ', left), ('Dativ', right)]) {
-        final over = [
-          for (final e in find.text(name).evaluate())
-            tester.getRect(find.byWidget(e.widget)),
-        ].where((r) => (r.left - tile.left).abs() < 1 && r.bottom <= tile.top);
-        expect(over, hasLength(1), reason: name);
-        expect(tile.top - over.single.bottom, lessThan(16), reason: name);
+    /// The rules under their cases' names, from top to bottom.
+    void stand(WidgetTester tester, List<Object> order) {
+      var above = tester.getRect(find.byType(CaseBoard)).bottom;
+      for (final what in order) {
+        final box = tester.getRect(
+          what is CaseColumn ? headOf(what) : tile('$what'),
+        );
+        expect(box.top, greaterThanOrEqualTo(above), reason: '$what');
+        above = box.bottom;
       }
-      expect(find.text('Akkusativ oder Dativ?'), findsNothing);
+    }
+
+    testWidgets('A1: the board, and under it the rules, each under the case it '
+        'asks for; no "Wer sieht wen?"', (tester) async {
+      await cases(tester, CefrLevel.a1);
+      stand(tester, [
+        CaseColumn.accusative,
+        'case.accusative',
+        'phrase.es_gibt',
+        CaseColumn.dative,
+        'case.dative_preposition',
+      ]);
+      expect(headOf(CaseColumn.both), findsNothing);
       expect(find.byType(WhoSeesWhomView), findsNothing);
       await leave(tester);
     });
 
-    testWidgets('A2: one rule under each case, three across, and "Wer sieht '
-        'wen?" under them all', (tester) async {
+    testWidgets('A2: those that ask for either under a name of their own, and '
+        '"Wer sieht wen?" under them all', (tester) async {
       await cases(tester, CefrLevel.a2);
-      final left = tester.getRect(tile('case.accusative_preposition'));
-      final right = tester.getRect(tile('case.dative_verb'));
-      expect(right.top, left.top);
-      final head = tester.getRect(find.text('Akkusativ oder Dativ?'));
-      expect(head.top, greaterThan(left.bottom));
-      var last = 0.0;
-      for (final rule in [
+      stand(tester, [
+        CaseColumn.accusative,
+        'case.accusative_preposition',
+        CaseColumn.dative,
+        'case.dative_verb',
+        CaseColumn.both,
         'case.pronoun',
         'case.two_way_preposition',
         'preposition.verb',
-      ]) {
-        final box = tester.getRect(tile(rule));
-        expect(box.top, greaterThan(head.top), reason: rule);
-        last = math.max(last, box.bottom);
-      }
+      ]);
       expect(
         tester.getRect(find.byType(WhoSeesWhomView)).top,
-        greaterThan(last),
+        greaterThan(tester.getRect(tile('preposition.verb')).bottom),
       );
-      expect(find.byType(RuleTile), findsNWidgets(5));
+      expect(find.byType(RuleRow), findsNWidgets(5));
       await leave(tester);
     });
 
-    testWidgets('it shows its idea the first time in a visit, once the group '
+    testWidgets('it shows its idea the first time in a visit, once the page '
         'stands; not again', (tester) async {
       await cases(tester, CefrLevel.a1);
       await run(tester, 5000);
       expect(shownCell(tester), toWhom);
-      await tester.tap(find.text(RuleGroup.cases.de));
+      await tester.tap(find.byIcon(Icons.close_rounded));
       await run(tester, 800);
       expect(find.byType(CaseBoard), findsNothing);
-      await tester.tap(find.text(RuleGroup.cases.de));
+      await tester.tap(row);
       await run(tester, 5000);
       expect(shownCell(tester), who);
       await leave(tester);
@@ -675,7 +682,7 @@ void main() {
         {'at': 3, 'word': 'd[em]'},
       ],
     }) async {
-      useSound(sound: FakeUnitSound(canSay: true, tells: true));
+      useSound(sound: FakeUnitSound(canSay: true));
       final step = Pieces.parse({
         'type': 'gap',
         'sentence': sentence,

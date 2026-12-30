@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import 'call_turn.dart';
 import 'gpt_live_client.dart';
 import 'live_tutor_session.dart';
 
@@ -87,6 +88,12 @@ class CallHelp extends ChangeNotifier {
   List<HelpText> get keywords => _keywords;
   List<HelpText> get answers => _answers;
   List<HelpText> _keywords = const [], _answers = const [];
+
+  /// What the tutor last asked, or, without a question, their last sentence:
+  /// what the learner has to answer, and the sheet covers it on the page.
+  /// Empty while a new turn of theirs has only begun.
+  String get question => _question;
+  String _question = '';
 
   /// Which answer the tutor was last asked to say; null: none.
   int? get said => _said;
@@ -186,8 +193,9 @@ class CallHelp extends ChangeNotifier {
     final reconnecting = live && session.reconnecting;
     if (live != _live) {
       _live = live;
-      final had = _offered || _stage != HelpStage.none;
+      final had = _offered || _stage != HelpStage.none || _question.isNotEmpty;
       _clear();
+      _question = '';
       _offered = _slower = false;
       if (live) _send('ready');
       if (had) notifyListeners();
@@ -203,6 +211,14 @@ class CallHelp extends ChangeNotifier {
     final caption = session.tutorCaption;
     final before = _caption;
     _caption = caption;
+    // (An answer he says for them is part of the help, not something new.)
+    if (_said == null || _spoke && _begins(caption, before)) {
+      final asked = _toAnswer(caption);
+      if (asked != _question) {
+        _question = asked;
+        notifyListeners();
+      }
+    }
     if (_stage != HelpStage.keywords && _stage != HelpStage.answers) return;
     if (_spoke && caption.isNotEmpty && _begins(caption, before)) {
       _clear();
@@ -222,6 +238,21 @@ class CallHelp extends ChangeNotifier {
     _spoke = false;
     _saidBefore = session.studentCaption;
   }
+
+  /// The last question of [caption], else its last sentence once the turn is
+  /// over.
+  String _toAnswer(String caption) {
+    final said = [for (final m in _sentence.allMatches(caption)) m[0]!.trim()];
+    final asked = said.where((s) => s.contains('?', s.length - 2)).lastOrNull;
+    if (asked != null) return asked;
+    return session.turn == CallTurn.tutor ? '' : said.lastOrNull ?? '';
+  }
+
+  /// A sentence and its sign. "17.30" is none, nor a question quoted within
+  /// another sentence („Wann?“ fragt …).
+  static final _sentence = RegExp(
+    r'\S.*?[.!?…]+["“”»«]*(?=\s+[^\sa-zäöüß]|\s*$)',
+  );
 
   /// Whether [caption] is a new turn of his, not [before] with more words
   /// (a long one loses its beginning to a "…").

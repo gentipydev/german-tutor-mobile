@@ -38,7 +38,7 @@ class Thread extends ChangeNotifier {
   bool calm = false;
 
   /// So far under its letters its end hangs at rest.
-  static const rest = 9.0;
+  static const rest = 11.0;
   static Offset restOf(Rect letters) =>
       letters.bottomCenter + const Offset(0, RuleLines.gap + rest);
 

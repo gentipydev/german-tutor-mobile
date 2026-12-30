@@ -258,8 +258,9 @@ abstract final class CallWords {
   static const body = 'Zeit für unser Gespräch!';
   static const bodyEn = "It's time for our conversation!";
 
+  // (No break between the time and its "Uhr".)
   static String agreed(String tutor, DateTime at, DateTime now) =>
-      '$tutor meldet sich ${when(at, now)}.';
+      '$tutor meldet sich ${when(at, now)}\u00a0Uhr.';
   static String agreedEn(String tutor, DateTime at, DateTime now) =>
       '$tutor will be in touch ${whenEn(at, now)}.';
 

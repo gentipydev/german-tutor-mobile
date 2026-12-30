@@ -16,18 +16,17 @@ import '../../theme/theme_context.dart';
 import '../../topics/topic_models.dart';
 import '../continue_button.dart';
 import '../exercise/page_turn.dart';
+import '../exercise/same_paper.dart';
 import '../notebook/notebook_parts.dart';
-import '../notebook/practice_section.dart';
 import '../progress_dot.dart';
 import '../spoken_language.dart';
 import '../topics/step_cues.dart';
+import '../topics/step_swipe.dart';
 import '../topics/topic_card.dart';
 import '../topics/topic_parts.dart';
-import 'answer_parts.dart';
 import 'grammar_example_view.dart';
 import 'place_play_view.dart';
 import 'practice_ring.dart';
-import 'read_aloud_switch.dart';
 import 'round_end.dart';
 import 'rule_ask_view.dart';
 import 'showcase_foot.dart';
@@ -94,9 +93,11 @@ class _Round {
 /// Then "Üben": a round of six exercises at their level, drawn anew each time
 /// ([PracticeRound]), one at a time in the training's own views, each showing
 /// its rule once it's answered. It works from the start, and fills with the
-/// accent once every key was pressed. "Weiter" folds the finished sentence into
-/// its dot in the header, and the next exercise comes up behind it
-/// ([TurningPages]). At the end a quiet "Geübt" in the ring of how much of the
+/// accent once every key was pressed. The way on folds the finished sentence
+/// into its dot in the header, and the next exercise comes up behind it
+/// ([TurningPages]); in a topic that is a swipe to the left, which moves the
+/// topic's steps as long as an exercise is still open ([RoundSwipe]). At the end
+/// a quiet "Geübt" in the ring of how much of the
 /// rule is practised, and the dots open into the round's sentences
 /// ([RoundEnd]). No score: the exercises count for the card alone.
 ///
@@ -132,24 +133,20 @@ class GrammarCardView extends StatefulWidget {
     this.showcase,
     this.openAt = 0,
     this.held = false,
-    this.practiseAtOnce = false,
   });
 
   final GrammarCard card;
 
   /// What the page of the rules knows of the card's showcase, and does with
-  /// it (a tile's words fly into its sentence); null: the card's own.
+  /// it (its example flies into its sentence); null: the card's own.
   final ShowcaseController? showcase;
 
   /// The state its showcase opens at: the one the page of the rules showed.
   final int openAt;
 
-  /// Something is still on its way to the card (it grows out of its tile):
+  /// Something is still on its way to the card (it grows out of its row):
   /// the showcase doesn't begin by itself yet.
   final bool held;
-
-  /// It opens in a round, not on its rule ("Üben" on the page of the rules).
-  final bool practiseAtOnce;
 
   /// English under the German (A0–A1).
   final bool help;
@@ -177,11 +174,8 @@ class GrammarCardView extends StatefulWidget {
   static const again = 'Noch einmal';
   static const anotherRound = 'Noch eine Runde';
 
-  /// After a round in which something was missed.
-  static const comesBack = 'Was noch schwer war, kommt bald wieder.';
-  static const comesBackEn = 'What was hard comes back soon.';
-
-  /// After a round that went well: how the rule is asked from now on.
+  /// After a round: how the rule is asked next time. (Nothing new as long as its
+  /// forms are picked: what was missed there says itself that it comes back.)
   static const nextTime = {
     RuleStage.build: (
       'Nächstes Mal: Sätze bauen.',
@@ -203,14 +197,14 @@ class _GrammarCardViewState extends State<GrammarCardView>
   late final _in = AnimationController(vsync: this, duration: RiseIn.total(5));
   var _phase = _Phase.rule;
   bool _begun = false;
+
+  /// Its page counts, or has once: its showcase may play.
+  bool _plays = false;
   int _go = 0;
   final _entered = <int>{};
 
   /// The round being asked; null: none yet.
   _Round? _round;
-
-  /// How the rule is asked from now on, once a round has moved it on.
-  RuleStage? _movedTo;
 
   /// What the learner has done of the card, this visit's answers with it (the
   /// learner's own may be a moment behind, or there is none).
@@ -234,14 +228,6 @@ class _GrammarCardViewState extends State<GrammarCardView>
   void initState() {
     super.initState();
     widget.cues.back?.add(_back);
-    if (widget.practiseAtOnce) {
-      if (_toPlay != null) {
-        _played = true;
-        _phase = _Phase.play;
-      } else {
-        _draw();
-      }
-    }
   }
 
   @override
@@ -269,7 +255,8 @@ class _GrammarCardViewState extends State<GrammarCardView>
   }
 
   void _begin() {
-    if (_begun || !widget.cues.active) return;
+    if (widget.cues.active) _plays = true;
+    if (_begun || !widget.cues.comes) return;
     _begun = true;
     if (context.reduceMotion || widget.cues.entered) {
       _in.value = 1;
@@ -316,7 +303,6 @@ class _GrammarCardViewState extends State<GrammarCardView>
     _phase = _Phase.exercises;
     _go++;
     _entered.clear();
-    _movedTo = null;
     final asks = RuleAsk.round(
       widget.card.practice,
       rule: widget.card.key,
@@ -371,9 +357,7 @@ class _GrammarCardViewState extends State<GrammarCardView>
       round.at++;
       _marks = _marks.finished();
     });
-    final was = _stage;
     widget.learner?.practisedNow(widget.card.key, how: _outcomeOf(round));
-    if (_stage.index > was.index) setState(() => _movedTo = _stage);
     widget.onDone();
   }
 
@@ -390,7 +374,8 @@ class _GrammarCardViewState extends State<GrammarCardView>
         );
 
   @override
-  Widget build(BuildContext context) => OneThenNext(
+  Widget build(BuildContext context) => SamePaper(
+    title: widget.card.titleDe,
     child: switch (_phase) {
       _Phase.rule => KeyedSubtree(
         key: const ValueKey('rule'),
@@ -452,7 +437,7 @@ class _GrammarCardViewState extends State<GrammarCardView>
               PartScene(
                 rule: widget.card.key,
                 help: widget.help,
-                play: _begun && !widget.held,
+                play: _plays && !widget.held,
                 at: widget.openAt,
                 // (Out of its tile it is there already: nothing rises.)
                 delay: widget.cues.entered ? Duration.zero : RiseIn.total(1),
@@ -611,7 +596,7 @@ class _GrammarCardViewState extends State<GrammarCardView>
               e,
               PartScene(
                 help: widget.help,
-                play: _begun,
+                play: _plays,
                 delay:
                     RiseIn.total(3) +
                     [
@@ -627,8 +612,12 @@ class _GrammarCardViewState extends State<GrammarCardView>
 
   // ---- The picture to play with ------------------------------------------------------
 
-  /// Under the rule's title, as a round's pages are; "Weiter" begins the round.
-  Widget _play(BuildContext context, PlaceStep step) => Column(
+  /// Under the rule's title, as a round's pages are; its way on begins the
+  /// round.
+  Widget _play(BuildContext context, PlaceStep step) =>
+      RoundSwipe(child: RoundLeaf(child: _playPage(context, step)));
+
+  Widget _playPage(BuildContext context, PlaceStep step) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Padding(
@@ -667,60 +656,54 @@ class _GrammarCardViewState extends State<GrammarCardView>
     final title = context.text.labelMedium!.copyWith(
       color: context.colors.onSurfaceVariant,
     );
-    final speaks = ReadAloudSwitch.stands;
-    final pages = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // (It stays as the exercises change under it: the pill moves on.)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
-          child: Row(
-            children: [
-              Expanded(
-                child: GermanText(
-                  widget.card.titleDe,
-                  maxLines: 1,
-                  style: title,
+    return RoundSwipe(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // (It stays as the exercises change under it: the pill moves on.)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
+            child: Row(
+              children: [
+                Expanded(
+                  child: GermanText(
+                    widget.card.titleDe,
+                    maxLines: 1,
+                    style: title,
+                  ),
                 ),
-              ),
-              // (In the end they have opened into their sentences.)
-              if (round.full < round.asked.length)
-                Semantics(
-                  attributedLabel: round.over
-                      ? null
-                      : german(
-                          'Übung ${round.at + 1} von ${round.asked.length}',
-                        ),
-                  child: ProgressDots(key: round.dots, marks: round.marks),
+                const SizedBox(width: Space.sm),
+                // (In the end they open into their sentences, and their place is the
+                // ring's: [RoundEnd].)
+                Visibility(
+                  visible: !round.over,
+                  maintainState: true,
+                  maintainAnimation: true,
+                  maintainSize: true,
+                  child: Semantics(
+                    attributedLabel: german(
+                      'Übung ${round.at + 1} von ${round.asked.length}',
+                    ),
+                    child: ProgressDots(key: round.dots, marks: round.marks),
+                  ),
                 ),
-              if (speaks) const SizedBox(width: ReadAloudSwitch.room),
-            ],
+              ],
+            ),
           ),
-        ),
-        Expanded(
-          child: TurningPages(
-            at: round.at,
-            dotOf: (page) => round.placesOfDots()[page],
-            onFolded: () => setState(() => round.full = round.at),
-            builder: (context, page) =>
-                page < round.asked.length ? _page(round, page) : _end(round),
+          Expanded(
+            child: TurningPages(
+              at: round.at,
+              dotOf: (page) => round.over
+                  ? round.lastDots[page].place
+                  : round.placesOfDots()[page],
+              onFolded: () => setState(() => round.full = round.at),
+              builder: (context, page) => page < round.asked.length
+                  ? RoundLeaf(child: _page(round, page))
+                  : _end(round),
+            ),
           ),
-        ),
-      ],
-    );
-    if (!speaks) return pages;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        pages,
-        ReadAloudSwitch(
-          line:
-              MediaQuery.textScalerOf(context).scale(title.fontSize!) *
-              title.height!,
-          help: widget.help,
-          shown: !round.over,
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -754,12 +737,9 @@ class _GrammarCardViewState extends State<GrammarCardView>
       // (Without practice to count nothing comes back.)
       missed: counts ? round.missed : const {},
       help: widget.help,
-      opens: round.full == round.asked.length,
       dots: round.lastDots,
       shares: counts ? (before: round.before, now: _share) : null,
-      says: counts && round.missed.isNotEmpty
-          ? (GrammarCardView.comesBack, GrammarCardView.comesBackEn)
-          : GrammarCardView.nextTime[_movedTo],
+      says: counts && _beginner ? GrammarCardView.nextTime[_stage] : null,
       doneText: widget.doneText,
       onDone: widget.cues.onNext,
       againText: _againText,

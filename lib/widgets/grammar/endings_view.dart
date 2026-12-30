@@ -11,6 +11,8 @@ import '../exercise/exercise_metrics.dart';
 import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
 import '../exercise/in_hand.dart';
+import '../exercise/shows_once.dart';
+import '../exercise/verdict.dart';
 import '../placement/answer_card.dart';
 import '../spoken_language.dart';
 import '../topics/step_cues.dart';
@@ -29,8 +31,9 @@ import 'stage/stage_painter.dart';
 /// decides.
 ///
 /// Right: the ending keeps a sage mark. Wrong: it docks, then rolls over
-/// into the right one, which keeps the accent's mark: the rows to look at
-/// again. The page waits for "Weiter": the table is there to be looked at.
+/// into the right one, which keeps the mark of what was put right (amber, its edge
+/// a broken line): the rows to look at again. The page waits for the learner: the
+/// table is there to be looked at.
 /// With reduce motion an ending stands on its stem at once.
 class EndingsStepView extends StatefulWidget {
   const EndingsStepView({
@@ -61,6 +64,14 @@ class EndingsStepView extends StatefulWidget {
         : ('Welche Endung passt?', 'Which ending fits?');
   }
 
+  /// How a row looks before its turn: grey, and its place has only a line. (Its
+  /// words hold 4.5:1 on the paper, the line 3:1: the table is there to be read then,
+  /// too.)
+  static ({Color words, Color line}) waiting(Color muted) => (
+    words: muted.withValues(alpha: muted.a * 0.8),
+    line: muted.withValues(alpha: muted.a * 0.65),
+  );
+
   @override
   State<EndingsStepView> createState() => _EndingsStepViewState();
 }
@@ -68,7 +79,8 @@ class EndingsStepView extends StatefulWidget {
 /// The table's measures: where every row, pill and letter stands. The rows
 /// from the paper's top left corner, the pills from the room's.
 class _Table {
-  /// Its letters as large as they can be, its rows as far apart.
+  /// Its letters as large as they can be, its rows as far apart. (On a page with
+  /// the height for it larger still, as long as nothing has to be scrolled.)
   factory _Table.of(
     EndingsStep step, {
     required TextTheme text,
@@ -77,7 +89,15 @@ class _Table {
     required bool help,
   }) {
     late _Table table;
-    for (final way in _ways) {
+    final larger = [
+      for (final size in ExerciseMetrics.larger(
+        scaler,
+        tall: room.tall,
+        sizes: const [28, 25],
+      ))
+        (size: size, beside: 0.72 * size, between: 24.0),
+    ];
+    for (final way in [...larger, ..._ways]) {
       for (final air in [16.0, 10.0, 5.0]) {
         table = _Table._(
           step,
@@ -93,7 +113,10 @@ class _Table {
         if (table._fits == null) break;
         if (!table.zones.scrolls) break;
       }
-      if (table._fits != null) break;
+      if (table._fits != null &&
+          !(larger.contains(way) && table.zones.scrolls)) {
+        break;
+      }
     }
     return table;
   }
@@ -136,10 +159,11 @@ class _Table {
       scaler: scaler,
       width: width,
       most: math.max(
-        room.height / 3,
-        room.height - paper - ExerciseMetrics.between - ExerciseMetrics.last,
+        room.free / 3,
+        room.free - paper - ExerciseMetrics.between - ExerciseMetrics.last,
       ),
     );
+    final inner = width - 2 * ExerciseMetrics.inset;
     zones = PageZones.of(
       room,
       paper: paper,
@@ -149,7 +173,7 @@ class _Table {
         help: help,
         text: text,
         scaler: scaler,
-        width: width - 2 * ExerciseMetrics.inset,
+        width: inner,
       ),
     );
   }
@@ -240,16 +264,14 @@ enum _Now { waits, flies, docked, turns, stands }
 class _Line {
   _Line(TickerProvider vsync)
     : open = AnimationController(vsync: vsync, duration: AppMotion.standard),
-      land = AnimationController(
-        vsync: vsync,
-        duration: const Duration(milliseconds: 240),
-      ),
-      mend = AnimationController(
-        vsync: vsync,
-        duration: const Duration(milliseconds: 620),
-      ),
+      expects = AnimationController(vsync: vsync, duration: AppMotion.quick),
+      land = AnimationController(vsync: vsync, duration: ExerciseTiming.joins),
+      mend = AnimationController(vsync: vsync, duration: _rolls),
       mark = AnimationController(vsync: vsync, duration: AppMotion.standard),
       width = AnimationController.unbounded(vsync: vsync, value: _Table.narrow);
+
+  /// One ending rolls away, the other in.
+  static const _rolls = Duration(milliseconds: 620);
 
   _Now now = _Now.waits;
 
@@ -257,14 +279,15 @@ class _Line {
   _Tile? tile;
   bool right = false;
 
-  /// Its turn has come; what was picked becomes a part of the word; a wrong
-  /// one rolls over into the right one; its mark.
-  final AnimationController open, land, mend, mark;
+  /// Its turn has come; an ending is in the hand, and its place brightens for it; what
+  /// was picked becomes a part of the word; a wrong one rolls over into the right one;
+  /// its mark.
+  final AnimationController open, expects, land, mend, mark;
 
   /// How wide the place of its ending is.
   final AnimationController width;
 
-  late final all = [open, land, mend, mark, width];
+  late final all = [open, expects, land, mend, mark, width];
 }
 
 class _EndingsStepViewState extends State<EndingsStepView>
@@ -292,11 +315,6 @@ class _EndingsStepViewState extends State<EndingsStepView>
   );
   static const _together = Duration(milliseconds: 640);
 
-  /// An ending is in the hand: the open row's place brightens for it.
-  late final _expects = AnimationController(
-    vsync: this,
-    duration: AppMotion.quick,
-  );
   final _scroll = ScrollController();
 
   /// The row to fill now; as many as there are once the table is full.
@@ -318,6 +336,11 @@ class _EndingsStepViewState extends State<EndingsStepView>
   Offset _heldAt = Offset.zero;
   bool _carried = false, _near = false;
 
+  /// The pills, each at its place; but as they show themselves what can be done with
+  /// them ([_rises]).
+  late final _pills = [for (final _ in widget.step.offer) TileBody(this)];
+  bool _shown = false;
+
   _Table? _table;
   (PageRoom, TextScaler)? _tableFor;
 
@@ -333,14 +356,14 @@ class _EndingsStepViewState extends State<EndingsStepView>
   @override
   void didUpdateWidget(EndingsStepView old) {
     super.didUpdateWidget(old);
+    _begin();
     if (widget.cues.active && !old.cues.active) {
-      _begin();
       resumeTimers();
     }
   }
 
   void _begin() {
-    if (_begun || !widget.cues.active) return;
+    if (_begun || !widget.cues.comes) return;
     _begun = true;
     if (context.reduceMotion || widget.cues.stands) {
       _in.value = _lines.first.open.value = 1;
@@ -357,13 +380,15 @@ class _EndingsStepViewState extends State<EndingsStepView>
       _in,
       _ring,
       _alike,
-      _expects,
       for (final line in _lines) ...line.all,
     ]) {
       c.dispose();
     }
     for (final tile in [..._copies.values, for (final l in _lines) ?l.tile]) {
       tile.dispose();
+    }
+    for (final pill in _pills) {
+      pill.dispose();
     }
     _scroll.dispose();
     super.dispose();
@@ -420,6 +445,32 @@ class _EndingsStepViewState extends State<EndingsStepView>
 
   // ---- In the hand ----------------------------------------------------------
 
+  /// All of them rise towards the table, one after the other, and the place that is
+  /// open there expects them.
+  void _rises() {
+    setState(() => _shown = true);
+    _lights(1);
+    for (var i = 0; i < _pills.length; i++) {
+      after(context.motion(ExerciseTiming.showsNext * i), () {
+        if (_shown) _sends(i, -ExerciseMetrics.shows);
+      });
+    }
+  }
+
+  void _settles() {
+    setState(() => _shown = false);
+    if (_held == null) _lights(0);
+    for (var i = 0; i < _pills.length; i++) {
+      _sends(i, 0);
+    }
+  }
+
+  /// Pill [i] goes to its place, or so far [down] from it.
+  void _sends(int i, double down) {
+    final to = _table!.pillAt(i).shift(Offset(0, down));
+    context.reduceMotion ? _pills[i].stand(to) : _pills[i].go(to);
+  }
+
   InFinger _handOn(int i) => InFinger(
     onTake: () => _take(i),
     onMove: (way) => _carry(i, way),
@@ -428,7 +479,7 @@ class _EndingsStepViewState extends State<EndingsStepView>
 
   /// The copy of ending [i], from its pill.
   _Tile _copyOf(int i) =>
-      (_copies[i] ??= _Tile(i, this))..body.stand(_table!.pillAt(i));
+      (_copies[i] ??= _Tile(i, this))..body.stand(_pills[i].rect);
 
   void _take(int i) {
     InHand.felt();
@@ -450,6 +501,7 @@ class _EndingsStepViewState extends State<EndingsStepView>
     // (A finger that only taps opens nothing.)
     if (_full || !_carried && way.distance < InHand.slop) return;
     _carried = true;
+    KnownGestures.current.add(Gesture.endings);
     final at = tile.body.at + Offset(0, _offset);
     final near =
         Magnet.pills(
@@ -498,7 +550,7 @@ class _EndingsStepViewState extends State<EndingsStepView>
       if (context.reduceMotion) _away.remove(tile.ending);
     });
     if (!context.reduceMotion) {
-      // (There it lies exactly on its pill, which looks the same.)
+      // (There it lies exactly on its pill, which looks the same by then.)
       tile.body.go(
         _table!.pillAt(tile.ending),
         speed: speed,
@@ -517,10 +569,20 @@ class _EndingsStepViewState extends State<EndingsStepView>
   }
 
   void _lifts(_Tile tile, double to) {
-    for (final c in [tile.lift, _expects]) {
-      context.reduceMotion ? c.value = to : unawaited(c.animateTo(to));
+    _runs(tile.lift, to);
+    _lights(to);
+  }
+
+  /// The place that is open brightens so far. (Not the one that was open before: that
+  /// goes back to how it was, and not all at once.)
+  void _lights(double to) {
+    for (final (i, line) in _lines.indexed) {
+      _runs(line.expects, i == _row ? to : 0);
     }
   }
+
+  void _runs(AnimationController c, double to) =>
+      context.reduceMotion ? c.value = to : unawaited(c.animateTo(to));
 
   // ---- Answers --------------------------------------------------------------
 
@@ -543,7 +605,9 @@ class _EndingsStepViewState extends State<EndingsStepView>
       _ready = false;
       _row++;
     });
-    if (_held case final other? when _full) _goesBack(other, Offset.zero);
+    if (_held case final other?) {
+      _full ? _goesBack(other, Offset.zero) : _lights(1);
+    }
     // (Sooner than that, a second tap is a slip.)
     after(InHand.slip, () => _ready = true);
     if (_full) {
@@ -568,17 +632,15 @@ class _EndingsStepViewState extends State<EndingsStepView>
       );
   }
 
-  /// A wrong one is taken in this long, then it turns into the right one.
-  static const _takenIn = Duration(milliseconds: 260);
-
-  /// What was picked is on the stem.
+  /// What was picked is on the stem. (A wrong one is seen there, then it turns into
+  /// the right one.)
   void _docks(_Line line) {
     if (line.now != _Now.flies) return;
     unawaited(line.land.forward());
     if (line.right) return _stands(line);
     setState(() => line.now = _Now.docked);
     _widens(_lines.indexOf(line));
-    after(_takenIn, () => _turns(line));
+    after(ExerciseTiming.seesWrong, () => _turns(line));
   }
 
   /// The right ending rolls in.
@@ -663,10 +725,13 @@ class _EndingsStepViewState extends State<EndingsStepView>
   /// was in the hand is with its pill again.
   void _settle() {
     final going = <_Line>[];
-    _held?.lift.value = _expects.value = 0;
+    _held?.lift.value = 0;
     _held = null;
     _near = false;
     _away.clear();
+    for (final (i, pill) in _pills.indexed) {
+      pill.stand(_table!.pillAt(i));
+    }
     for (final (i, line) in _lines.indexed) {
       if (line.tile case final tile? when line.now != _Now.stands) {
         final width = _table!.measure.width(_textOf(tile));
@@ -675,7 +740,9 @@ class _EndingsStepViewState extends State<EndingsStepView>
           ..body.stand(_table!.markAt(i, width));
         going.add(line);
       }
-      line.width.value = _widthOf(i);
+      line
+        ..width.value = _widthOf(i)
+        ..expects.value = 0;
     }
     if (going.isEmpty) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -699,12 +766,22 @@ class _EndingsStepViewState extends State<EndingsStepView>
       zones: _lay,
       scroll: _scroll,
       carrying: _held != null,
+      shows: GestureShow(
+        Gesture.endings,
+        ready: widget.cues.active && _row == 0,
+        steps: [_rises],
+        ends: _settles,
+      ),
       paper: (context, zones) => RiseIn(
         progress: _in,
         index: 0,
         count: widget.step.offer.length + 1,
         child: _paper(context, _table!),
       ),
+      verdict: _told
+          ? Verdict.ofAll([for (final line in _lines) line.right])
+          : null,
+      verdicts: const [Verdict.right, Verdict.some],
       reason: switch (widget.step.why) {
         final why? => PageReason(shown: _told, help: widget.help, decides: why),
         null => null,
@@ -740,14 +817,17 @@ class _EndingsStepViewState extends State<EndingsStepView>
                   painter: _RowsPainter(
                     table: table,
                     lines: _lines,
-                    row: _row,
-                    expects: _expects,
                     groups: _groups,
                     alike: _alike,
                     colors: StageColors.of(context),
                     muted: scheme.onSurfaceVariant,
                     sage: context.tutorColors.successContainer,
                     onSage: context.tutorColors.onSuccessContainer,
+                    mended: exerciseLook(
+                      CardLook.reveal,
+                      scheme: scheme,
+                      tutor: context.tutorColors,
+                    ),
                   ),
                 ),
               ),
@@ -767,9 +847,9 @@ class _EndingsStepViewState extends State<EndingsStepView>
   }
 
   List<Widget> _over(BuildContext context, _Table table) => [
-    for (var i = 0; i < widget.step.offer.length; i++)
-      Positioned.fromRect(
-        rect: table.pillAt(i),
+    for (final (i, pill) in _pills.indexed)
+      CarriedTile(
+        body: pill,
         child: RiseIn(
           progress: _in,
           index: i + 1,
@@ -843,22 +923,32 @@ class _EndingsStepViewState extends State<EndingsStepView>
   }
 
   /// Row [i] for a screen reader: with its gap while it is open, whole once
-  /// it is filled.
+  /// it is filled, and then whether that wasn't known. The open one says first how
+  /// the one before it went.
   Widget _said(int i) {
-    final row = _rows[i];
-    final filled = _lines[i].now == _Now.stands;
+    String whole(int i) =>
+        '${_rows[i].before}${_rows[i].ending}${_rows[i].after}';
+    final EndingRow(:who, :before, :after) = _rows[i];
+    final open = i == _row, line = _lines[i];
     return Semantics(
       container: true,
-      liveRegion: i == _row,
+      liveRegion: open,
       attributedLabel: german(
-        '${row.who}: ${row.before}${filled ? row.ending : ' … '}${row.after}',
+        [
+          if (open && i > 0)
+            Verdict.before(right: _lines[i - 1].right, its: whole(i - 1)),
+          '$who: ',
+          line.now == _Now.stands ? whole(i) : '$before … $after',
+          if (line.now == _Now.stands && !line.right)
+            ', ${Verdict.missed.de.toLowerCase()}',
+        ].join(),
       ),
     );
   }
 
   Widget _pill(int i, _Table table) => AnimatedOpacity(
     opacity: _full ? 0 : 1,
-    duration: context.motion(TopicTiming.away),
+    duration: context.motion(ExerciseTiming.leaves),
     child: IgnorePointer(
       ignoring: _full,
       child: ExcludeSemantics(
@@ -867,17 +957,19 @@ class _EndingsStepViewState extends State<EndingsStepView>
           key: ValueKey('ending-$i'),
           text: widget.step.offer[i],
           style: ExerciseMetrics.answerStyle(context.text, table.pills.size),
-          // (Lit as long as a copy of it is away.)
-          look: _isAway(i) ? CardLook.chosen : CardLook.offered,
+          look: _isLit(i) ? CardLook.chosen : CardLook.offered,
           onTap: _full ? null : () => _tap(i),
           hand: _handOn(i),
+          held: _shown,
         ),
       ),
     ),
   );
 
-  bool _isAway(int i) =>
-      _away.contains(i) ||
+  /// A pill is lit as long as a copy of it is away; no longer than until that comes
+  /// back, or it would still be when it lies there again.
+  bool _isLit(int i) =>
+      _held?.ending == i ||
       _lines.any((l) => l.now == _Now.flies && l.tile?.ending == i);
 }
 
@@ -886,17 +978,15 @@ class _RowsPainter extends CustomPainter {
   _RowsPainter({
     required this.table,
     required this.lines,
-    required this.row,
-    required this.expects,
     required this.groups,
     required this.alike,
     required this.colors,
     required this.muted,
     required this.sage,
     required this.onSage,
+    required this.mended,
   }) : super(
          repaint: Listenable.merge([
-           expects,
            alike,
            for (final line in lines) ...line.all,
            for (final line in lines) ?line.tile?.body.moves,
@@ -906,18 +996,14 @@ class _RowsPainter extends CustomPainter {
   final _Table table;
   final List<_Line> lines;
 
-  /// The row that is open, and how far its place expects something.
-  final int row;
-  final Animation<double> expects;
-
   /// Rows with the same ending, and their moment together.
   final List<List<int>> groups;
   final Animation<double> alike;
   final StageColors colors;
   final Color muted, sage, onSage;
 
-  /// Of the rows still to come, this much shows.
-  static const _later = 0.4;
+  /// How an ending looks that was put there for the learner.
+  final ExerciseLook mended;
 
   static double _settle(double t) =>
       AppMotion.settle.transform(t.clamp(0.0, 1.0));
@@ -927,15 +1013,16 @@ class _RowsPainter extends CustomPainter {
     for (final (i, row) in table.step.rows.indexed) {
       final line = lines[i];
       final top = table.textTop(i), left = table.endingLeft(i);
-      final at = _later + (1 - _later) * _settle(line.open.value);
+      final open = _settle(line.open.value);
+      final waits = EndingsStepView.waiting(muted).words;
       _text(
         canvas,
         row.who,
         table.who,
         Offset(table.left, top + (table.measure.height - table.who.height) / 2),
-        muted.withValues(alpha: muted.a * at),
+        Color.lerp(waits, muted, open)!,
       );
-      final ink = colors.ink.withValues(alpha: colors.ink.a * at);
+      final ink = Color.lerp(waits, colors.ink, open)!;
       _text(
         canvas,
         row.before,
@@ -952,20 +1039,35 @@ class _RowsPainter extends CustomPainter {
           left + width - 1.5,
           top + table.measure.height + 2,
         ),
-        at * (1 - _settle(line.land.value)),
-        i == this.row ? expects.value : 0,
+        open: open,
+        shown: 1 - _settle(line.land.value),
+        expects: line.expects.value,
       );
-      _ending(canvas, i, Offset(left, top), at);
+      _ending(canvas, i, Offset(left, top));
       _text(canvas, row.after, table.measure, Offset(left + width, top), ink);
     }
   }
 
-  /// The place of an ending: a soft pill with a thin line, [shown] of it.
-  void _place(Canvas canvas, Rect at, double shown, double expects) {
+  /// The place of an ending, [shown] of it: a thin line, and once its row is [open] a
+  /// soft pill in the colour of what can be filled.
+  void _place(
+    Canvas canvas,
+    Rect at, {
+    required double open,
+    required double shown,
+    required double expects,
+  }) {
     if (shown <= 0) return;
     final round = Radius.circular(math.min(9, (at.width + 3) / 2));
     final box = RRect.fromRectAndRadius(at, round);
-    final (:fill, :line) = EmptyPlace.look(colors.line, expects, shown: shown);
+    final now = EmptyPlace.look(colors.line, expects, shown: shown);
+    final waits = EndingsStepView.waiting(muted).line;
+    final fill = now.fill.withValues(alpha: now.fill.a * open);
+    final line = Color.lerp(
+      waits.withValues(alpha: waits.a * shown),
+      now.line,
+      open,
+    )!;
     canvas
       ..drawRRect(box, Paint()..color = fill)
       ..drawRRect(
@@ -979,11 +1081,11 @@ class _RowsPainter extends CustomPainter {
 
   /// What stands on the stem of row [i], from [at] on: what was picked, once
   /// it isn't a tile any more; the right one, rolling in for a wrong one.
-  void _ending(Canvas canvas, int i, Offset at, double shown) {
+  void _ending(Canvas canvas, int i, Offset at) {
     final line = lines[i], row = table.step.rows[i], measure = table.measure;
     final lit = _settle(line.mark.value), m = line.mend.value;
     if (lit > 0) {
-      final fill = line.right ? sage : colors.mark;
+      final fill = line.right ? sage : mended.fill;
       // Together with the others that are the same: a line around it, and it
       // swells a little.
       final together = _together(i);
@@ -994,21 +1096,19 @@ class _RowsPainter extends CustomPainter {
         fill.withValues(alpha: fill.a * lit),
         swell: 2.5 * together,
         line: colors.line.withValues(alpha: 0.8 * together),
+        broken: line.right
+            ? null
+            : mended.edge.withValues(alpha: mended.edge.a * lit),
       );
     }
     if (m == 0 && line.land.value < 1) return;
     final ink = Color.lerp(
       colors.ink,
-      line.right ? onSage : colors.onMark,
+      line.right ? onSage : mended.ink,
       LaidText.step(lit),
     )!;
-    void letters(String text, Offset at, double part) => _text(
-      canvas,
-      text,
-      measure,
-      at,
-      ink.withValues(alpha: ink.a * shown * part),
-    );
+    void letters(String text, Offset at, double part) =>
+        _text(canvas, text, measure, at, ink.withValues(alpha: ink.a * part));
 
     // (The last hair of its way it is a part of the word already.)
     final docked = at + (line.tile?.body.off ?? Offset.zero);
@@ -1039,6 +1139,7 @@ class _RowsPainter extends CustomPainter {
     Color fill, {
     required double swell,
     required Color line,
+    Color? broken,
   }) {
     final box = RRect.fromRectAndRadius(
       Rect.fromLTRB(
@@ -1050,6 +1151,15 @@ class _RowsPainter extends CustomPainter {
       const Radius.circular(_round),
     );
     canvas.drawRRect(box, Paint()..color = fill);
+    if (broken != null) {
+      paintEdge(
+        canvas,
+        box,
+        color: broken,
+        width: LookEdge.widthOf(CardLook.reveal),
+        gaps: 1,
+      );
+    }
     if (line.a == 0) return;
     canvas.drawRRect(
       box,

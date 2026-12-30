@@ -106,8 +106,8 @@ void main() {
       database: db,
     );
 
-    test('a go, the checks shown and the peek are kept, never sent, and '
-        'wiped with their owner', () async {
+    test('a go, the checks shown and the first swipe are kept, never '
+        'sent, and wiped with their owner', () async {
       final data = app();
       final store = TopicStore(data.topicsFor('mia'), ownerId: 'mia');
       await store.load();
@@ -115,7 +115,7 @@ void main() {
       final run = (TopicRun([0, 2])..show(0)).toJson();
       await store.runs.keepRun('cafe', run);
       await store.marks.showChecks(['hallo']);
-      await store.marks.markPeeked();
+      await store.marks.markSwiped();
       store.dispose();
 
       backend.reachable = false;
@@ -124,7 +124,7 @@ void main() {
       expect(again.runs.runOf('cafe'), run);
       expect(again.runs.runOf('hallo'), isNull);
       expect(again.marks.checksShown, {'hallo'});
-      expect(again.marks.peeked, isTrue);
+      expect(again.marks.swiped, isTrue);
       expect(backend.writes, hasLength(writes), reason: 'never sent');
 
       await again.runs.keepRun('cafe', null);
@@ -138,7 +138,7 @@ void main() {
       final ben = TopicStore(data.topicsFor('ben'), ownerId: 'ben');
       await ben.load();
       expect(ben.marks.checksShown, isEmpty);
-      expect(ben.marks.peeked, isFalse);
+      expect(ben.marks.swiped, isFalse);
       expect(ben.runs.runOf('cafe'), isNull);
       ben.dispose();
     });
@@ -171,7 +171,13 @@ void main() {
 
     test('units come in course order; without the course, as they come', () {
       final a1 = level('A1');
-      final shuffled = [a1[2], a1[0], a1[3], a1[1]];
+      final shuffled = [
+        a1[2],
+        a1[0],
+        a1[3],
+        a1[1],
+        ...a1.skip(4).toList().reversed,
+      ];
       expect(
         TopicsScreen.ordered(shuffled, course: true).map((t) => t.id),
         a1.map((t) => t.id),
@@ -234,9 +240,7 @@ void main() {
       final all = {Station.words, Station.dialogue, Station.exercises};
       final done = level(
         'A0',
-        stations: {
-          for (final id in ['hallo', 'cafe', 'woher', 'zahlen']) id: all,
-        },
+        stations: {for (final unit in level('A0')) unit.id: all},
       );
       final plan = planOver(done, level: CefrLevel.a0);
       expect(plan.items.whereType<TodayLevelCheck>(), hasLength(1));

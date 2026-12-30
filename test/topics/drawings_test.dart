@@ -135,7 +135,21 @@ void main() {
       // Every other drawing is some word's.
       expect(
         WordDrawings.ids.toSet().difference(WordDrawings.ofWords.toSet()),
-        {'card', 'prescription', 'counter', 'order', 'search'},
+        {
+          'card',
+          'prescription',
+          'counter',
+          'order',
+          'search',
+          'board',
+          'excuse_me',
+          'order_food',
+          'heavy',
+          'size',
+          'exchange',
+          'tight',
+          'floor',
+        },
       );
       expect(WordDrawings.ofWords, everyElement(predicate(WordDrawings.knows)));
     });
@@ -165,6 +179,24 @@ void main() {
         }
         final ms = WordDrawings.drawTime(id).inMilliseconds;
         expect(ms, inInclusiveRange(900, 1800));
+      });
+    }
+
+    for (final id in TopicDrawings.ids) {
+      test('topic "$id": strokes inside the 120 × 80 box', () {
+        final strokes = TopicDrawings.strokes(id)!;
+        expect(strokes.length, inInclusiveRange(1, 20));
+        for (final s in strokes) {
+          expect(_length(s), greaterThan(0));
+          final b = _bounds(s);
+          const box = Rect.fromLTRB(0, 0, 120, 80);
+          expect(box.inflate(0.5).contains(b.topLeft), isTrue, reason: '$b');
+          expect(
+            box.inflate(0.5).contains(b.bottomRight),
+            isTrue,
+            reason: '$b',
+          );
+        }
       });
     }
   });

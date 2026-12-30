@@ -1,12 +1,28 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/appointments/appointments_place.dart';
+import 'package:german_tutor_mobile/appointments/appointments_words.dart';
 import 'package:german_tutor_mobile/course/minutes_reminder.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/live/call_request.dart';
+import 'package:german_tutor_mobile/widgets/notebook/notebook_parts.dart';
 
+import '../course/fake_sound.dart';
 import '../places/fake_host.dart';
 import 'appointments_harness.dart';
+
+/// The phone's question whether the app may notify, open until [answer].
+class _OpenQuestion extends MemoryAppointmentAlerts {
+  final answer = Completer<bool>();
+
+  @override
+  Future<bool> ask() {
+    asked++;
+    return answer.future;
+  }
+}
 
 /// "Termin üben" as the learner goes through it. (Without the phone's store:
 /// the page has to do without one, too. What it keeps: appointment_desk_test.)
@@ -90,6 +106,57 @@ void main() {
     expect(alerts.asked, 1);
   });
 
+  testWidgets('the sentences are there while the phone still asks whether the '
+      'app may notify', (tester) async {
+    final asks = _OpenQuestion();
+    alerts = asks;
+    await toMatter(tester);
+    await tap(tester, 'ein Konto eröffnen');
+    await tap(tester, 'Weiter');
+    expect(asks.asked, 1);
+    expect(find.text('Können Sie das bitte langsamer sagen?'), findsOneWidget);
+    expect(find.text('Jetzt üben'), findsOneWidget);
+    expect(alerts.pending, isNull);
+
+    // Closed meanwhile, and answered then: the reminder is set all the same.
+    await tester.pumpWidget(const SizedBox());
+    asks.answer.complete(true);
+    await tester.pump();
+    expect(alerts.pending, isNotNull);
+  });
+
+  testWidgets(
+    'while the places and the sentences are on their way, quiet blocks '
+    'stand in their place',
+    (tester) async {
+      void waits() {
+        expect(tester.takeException(), isNull);
+        final blocks = find.byType(NotebookPlaceholders);
+        expect(blocks, findsOneWidget);
+        expect(tester.getSize(blocks).height, greaterThan(150));
+      }
+
+      backend.holds = Completer();
+      await show(tester, page());
+      await tap(tester, 'Morgen');
+      await tap(tester, 'Weiß ich noch nicht');
+      await tap(tester, 'Weiter');
+      waits();
+      backend.holds!.complete();
+      await settle(tester);
+      await tap(tester, 'Bank');
+      await tap(tester, 'ein Konto eröffnen');
+
+      backend.holds = Completer();
+      await tap(tester, 'Weiter');
+      expect(find.text(AppointmentWords.writing.de), findsOneWidget);
+      waits();
+      backend.holds!.complete();
+      await settle(tester);
+      expect(find.text('Jetzt üben'), findsOneWidget);
+    },
+  );
+
   testWidgets('the calendar and the clock are German', (tester) async {
     await show(tester, page());
     await tap(tester, 'Anderer Tag');
@@ -100,6 +167,21 @@ void main() {
     await tap(tester, 'Uhrzeit wählen');
     await tap(tester, 'OK');
     expect(find.text('9:00 Uhr'), findsOneWidget);
+  });
+
+  testWidgets('the three sentences are to read: no speaker beside them, on a '
+      'phone with a German voice too', (tester) async {
+    final sound = useSound(sound: FakeUnitSound(canSay: true));
+    await toMatter(tester);
+    await tap(tester, 'ein Konto eröffnen');
+    await tap(tester, 'Weiter');
+    const sentence = 'Können Sie das bitte langsamer sagen?';
+    expect(find.text(sentence), findsOneWidget);
+    expect(find.byIcon(Icons.volume_up_outlined), findsNothing);
+    expect(find.byIcon(Icons.volume_up_rounded), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('Anhören')), findsNothing);
+    await tap(tester, sentence);
+    expect(sound.played, isEmpty);
   });
 
   testWidgets('the rehearsal is a conversation of its own', (tester) async {
@@ -221,6 +303,22 @@ void main() {
     await tap(tester, 'Neuer Termin');
     expect(find.text('Wann ist der Termin?'), findsOneWidget);
   });
+
+  testWidgets(
+    'a place with the same name in both languages stands there once',
+    (tester) async {
+      host.level = CefrLevel.a1;
+      await toMatter(tester);
+      expect(
+        find.text('Bank'),
+        findsNothing,
+      ); // (the question about the matter)
+      await tap(tester, 'ein Konto eröffnen');
+      await tap(tester, 'Weiter');
+      expect(find.text('Tomorrow'), findsOneWidget);
+      expect(find.text('Bank'), findsOneWidget);
+    },
+  );
 
   testWidgets('one he has asked about is over', (tester) async {
     backend.appointments['over'] = over(asked: true);

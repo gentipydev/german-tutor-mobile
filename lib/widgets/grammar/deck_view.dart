@@ -10,6 +10,7 @@ import '../exercise/exercise_metrics.dart';
 import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
 import '../exercise/in_hand.dart';
+import '../exercise/shows_once.dart';
 import '../rise.dart';
 import '../speech_bubble.dart';
 import '../topics/topic_parts.dart';
@@ -24,7 +25,8 @@ import 'stage/stage_layout.dart';
 /// with a little of the accent. Let go far enough, or thrown, it flies on as
 /// fast as the finger was, shrinks into its row and turns into its finished
 /// form on the way ("gehen", "ist gegangen"). The next card is up at once, and
-/// no swipe is lost. At the end the rule stands where the deck was.
+/// no swipe is lost. At the end the sheet stands where the deck was, with how it
+/// went and the rule.
 class SortDeck extends SortBase {
   const SortDeck({
     super.key,
@@ -85,27 +87,12 @@ class _Sheet extends SortSheet {
     required double largest,
   }) {
     final most = width - _beside, inner = most - 2 * _pad;
-    final laid = <SortWord, StageLayout>{};
-    for (final size in _larges.where((size) => size <= largest)) {
-      big = StageMeasure(
-        // (Set like the words in the columns, it only gets smaller there.)
-        style: small.style.copyWith(fontSize: size),
-        scaler: scaler,
-      );
-      for (final word in words) {
-        laid[word] = StageLayout.of(
-          word.frames.take(1).toList(),
-          measure: big,
-          maxWidth: inner,
-          below: 0,
-        );
-      }
-      if (laid.values.any((l) => l.size.width > inner + 0.5)) continue;
-      if (size <= ExerciseMetrics.sentence.last ||
-          laid.values.every((l) => l.size.height < 2.5 * big.height)) {
-        break;
-      }
-    }
+    final (:measure, words: laid) = setAll(
+      _larges.where((size) => size <= largest),
+      width: inner,
+      larger: const [36, 33],
+    );
+    big = measure;
     if (help && words.any((w) => w.item.en.isNotEmpty)) {
       english = StageMeasure(style: text.bodySmall!, scaler: scaler);
     }
@@ -142,15 +129,16 @@ class _Sheet extends SortSheet {
       ].reduce(math.max);
       tall = math.max(tall, -2 * top);
     }
+    final least = room.tall ? _leastTall : _least;
     _card = Size(
-      (wide + 2 * _pad).clamp(math.min(_least.width, most), most),
-      tight ? tall + 2 * _tightPad : math.max(tall + 2 * _pad, _least.height),
+      (wide + 2 * _pad).clamp(math.min(least.width, most), most),
+      tight ? tall + 2 * _tightPad : math.max(tall + 2 * _pad, least.height),
     );
     _deck =
         (_card.height +
                 math.max(0, _under * (_lower - _smaller * _card.height / 2)))
             .ceilToDouble();
-    end = math.max(
+    heightOfEnd = math.max(
       _deck,
       (heightOfRule(help: help) + SentencePaper.top + SentencePaper.bottom)
           .ceilToDouble(),
@@ -161,7 +149,7 @@ class _Sheet extends SortSheet {
     zones = PageZones.of(
       room,
       paper: _deck,
-      answered: end,
+      answered: heightOfEnd,
       answers: height,
       stay: true,
       whole: true,
@@ -195,9 +183,11 @@ class _Sheet extends SortSheet {
     12.0,
   ];
 
-  /// A card is at least this large; and beside it, all that the page is wide,
-  /// is at least this much.
-  static const _least = Size(230, 112), _beside = 60.0;
+  /// A card is at least this large, on a page with the height at least that;
+  /// and beside it, all that the page is wide, is at least this much.
+  static const _least = Size(230, 112),
+      _leastTall = Size(264, 168),
+      _beside = 60.0;
 
   /// Around its words, and where the room is little; between the word and its
   /// English.
@@ -224,7 +214,9 @@ class _Sheet extends SortSheet {
   late final Size _card;
 
   /// How tall the deck is, and the paper with the rule in its place.
-  late final double _deck, end;
+  late final double _deck;
+  @override
+  late final double heightOfEnd;
   final _letters = <SortWord, SortLetters>{};
   final _meaning = <SortWord, List<(String, Offset)>>{};
   @override
@@ -239,10 +231,11 @@ class _Sheet extends SortSheet {
   /// How far the paper has to be scrolled for all of the first card to be in
   /// sight, and at the end for all of the rule.
   double get cardShows => home.dy + _card.height / 2 - zones.openEnd;
-  double get ruleShows => zones.paper.top + end - zones.openEnd;
+  double get ruleShows => zones.paper.top + heightOfEnd - zones.openEnd;
 
-  /// How far [word] is beside the deck.
+  /// How far [word] is beside the deck; and how much of that a hand has carried it.
   double asideOf(SortWord word) => word.body.at.dx - home.dx;
+  double carriedOf(SortWord word) => asideOf(word) - word.shown;
 
   @override
   Rect homeOf(SortWord word) {
@@ -325,11 +318,7 @@ class _SortDeckState extends SortBaseState<SortDeck, _Sheet> {
   static const _up = 2.0, _down = 0.1;
 
   @override
-  Duration get turnTakes => const Duration(milliseconds: 520);
-  @override
   bool get turnsOnItsWay => true;
-  @override
-  Duration get atTheDoor => const Duration(milliseconds: 300);
   @override
   double get tint => 0.16;
   @override
@@ -348,6 +337,17 @@ class _SortDeckState extends SortBaseState<SortDeck, _Sheet> {
       leans: !context.reduceMotion,
     );
   }
+
+  /// The first card leans to one side and then to the other, and each time its
+  /// column there expects it.
+  @override
+  GestureShow get shows => GestureShow(
+    Gesture.deck,
+    ready: widget.cues.active && begun && now == 0,
+    steps: [() => goesAside(-_shows), () => goesAside(_shows)],
+    ends: goesBack,
+  );
+  static const _shows = 0.8 * _counts;
 
   /// The card that is asked is in sight, and at the end the rule: where text is
   /// large and the phone small, a long task goes out of it for that.
@@ -407,7 +407,7 @@ class _SortDeckState extends SortBaseState<SortDeck, _Sheet> {
   ({int? column, double strength}) drawnTo(SortWord word) {
     final over = sheet.columns.indexWhere((c) => c.contains(word.body.at));
     if (over >= 0) return (column: over, strength: 1);
-    final aside = sheet.asideOf(word);
+    final aside = sheet.carriedOf(word);
     return (
       column: aside < 0 ? 0 : 1,
       strength: math.min(1, aside.abs() / _counts),
@@ -417,7 +417,7 @@ class _SortDeckState extends SortBaseState<SortDeck, _Sheet> {
   @override
   int? goesTo(SortWord word, Offset speed) {
     final Offset(:dx, :dy) = speed;
-    final aside = sheet.asideOf(word);
+    final aside = sheet.carriedOf(word);
     if (speed.distance < InHand.flick || dx.abs() < _down * dy) return opens;
     // (Nor is it for one if it is thrown back to where it was.)
     if (dx.abs() * _up < -dy || dx * aside < 0 && aside.abs() > InHand.slop) {
@@ -449,20 +449,17 @@ class _SortDeckState extends SortBaseState<SortDeck, _Sheet> {
 
   @override
   Widget paper(BuildContext context) => SizedBox(
-    height: done ? sheet.end : sheet.zones.paper.height,
+    height: done ? sheet.heightOfEnd : sheet.zones.paper.height,
     child: !done
         ? rises(0, asked())
-        // (Where there is no rule for it, the columns say it all.)
-        : widget.step.why == null && !words.every((w) => w.right)
-        ? null
         : Rise(
             progress: _rule.drive(CurveTween(curve: AppMotion.settle)),
             rise: AppMotion.enterRise,
             fromScale: AppMotion.enterScale,
             child: PagePaper(
-              height: sheet.end,
+              height: sheet.heightOfEnd,
               ring: ring,
-              child: SizedBox(height: sheet.end, child: decides()),
+              child: SizedBox(height: sheet.heightOfEnd, child: decides()),
             ),
           ),
   );

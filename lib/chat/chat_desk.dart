@@ -41,6 +41,12 @@ class ChatDesk extends ChangeNotifier {
     this.face,
     this.pauses = const [Duration(seconds: 1), Duration(seconds: 3)],
     this.busyPause = const Duration(seconds: 3),
+    this.looks = const [
+      Duration(seconds: 5),
+      Duration(seconds: 10),
+      Duration(seconds: 20),
+      Duration(seconds: 30),
+    ],
   }) {
     final h = host();
     final kept = ChatPageData.fromJson(h.docs?.peek(mineKey)?.json);
@@ -67,6 +73,10 @@ class ChatDesk extends ChangeNotifier {
   final List<Duration> pauses;
   final Duration busyPause;
 
+  /// Before each look whether the backend is there again, for a message that
+  /// [waits]; the last one again and again.
+  final List<Duration> looks;
+
   static const mineKey = 'chat.mine';
   static const unsentKey = 'chat.unsent';
   static const draftKey = 'chat.draft';
@@ -92,6 +102,10 @@ class ChatDesk extends ChangeNotifier {
   Unsent? unsent;
   Sending sending = Sending.no;
 
+  /// It failed for want of a connection, and goes by itself once there is one.
+  bool waits = false;
+  int _looked = 0;
+
   /// The answer, as far as it is written.
   String answer = '';
 
@@ -108,21 +122,39 @@ class ChatDesk extends ChangeNotifier {
 
   // ---- The page -----------------------------------------------------------------
 
-  /// Reads the page, then sends what an earlier visit left unsent, if that is
-  /// only minutes ago.
+  /// Reads the page, then sends what is still unsent, if it was written only
+  /// minutes ago. When the page opens, when the app comes back to the front,
+  /// and while a message [waits].
   Future<void> open() async {
-    await load();
+    final there = await _load();
     final waiting = unsent;
-    if (_gone || waiting == null || sending != Sending.failed || failed) return;
-    if (_arrived(waiting)) {
+    if (_gone || waiting == null || sending != Sending.failed) return;
+    if (there && _arrived(waiting)) {
       _forgetUnsent();
       _tell();
-    } else if (allowed() && host().now.difference(waiting.at).abs() < _fresh) {
+    } else if (!allowed() ||
+        host().now.difference(waiting.at).abs() >= _fresh) {
+      waits = false;
+      _tell();
+    } else if (there) {
       unawaited(_send());
+    } else {
+      _lookLater();
     }
   }
 
-  Future<void> load() async {
+  void _lookLater() {
+    waits = true;
+    _timer?.cancel();
+    _timer = Timer(
+      looks[min(_looked++, looks.length - 1)],
+      () => unawaited(open()),
+    );
+    _tell();
+  }
+
+  /// Whether the backend answered.
+  Future<bool> _load() async {
     final h = host(), before = _changed;
     if (failed) {
       failed = false;
@@ -137,14 +169,18 @@ class ChatDesk extends ChangeNotifier {
       final read = ChatPageData.fromJson(
         reply.notModified ? h.docs?.peek(mineKey)?.json : reply.json,
       );
+      if (_gone || read == null) return false;
       // (An answer that came in meanwhile is newer than this.)
-      if (_gone || read == null || _changed != before) return;
+      if (_changed != before) return true;
       data = read;
       if (!reply.notModified) _keep(etag: reply.etag);
     } on ApiException {
       failed = data == null;
+      _tell();
+      return false;
     }
     _tell();
+    return true;
   }
 
   /// Whether [message] is among the lines: it got there, and only its answer
@@ -181,6 +217,7 @@ class ChatDesk extends ChangeNotifier {
       opening: data?.opening?.key,
     );
     h.docs?.write(unsentKey, message.toJson()).ignore();
+    _looked = 0;
     face?.sent(message.text);
     unawaited(_send());
   }
@@ -202,8 +239,10 @@ class ChatDesk extends ChangeNotifier {
   }
 
   void _forgetUnsent() {
+    _timer?.cancel();
     unsent = null;
     sending = Sending.no;
+    waits = false;
     answer = '';
     host().docs?.delete(unsentKey).ignore();
   }
@@ -211,6 +250,8 @@ class ChatDesk extends ChangeNotifier {
   Future<void> _send([int tries = 0]) async {
     final message = unsent;
     if (message == null || _gone) return;
+    _timer?.cancel();
+    waits = false;
     if (!allowed()) {
       answer = '';
       sending = Sending.failed;
@@ -358,6 +399,7 @@ class ChatDesk extends ChangeNotifier {
     answer = '';
     sending = reached ? Sending.noAnswer : Sending.failed;
     face?.failed();
+    if (!reached && (error?.retryable ?? false)) return _lookLater();
     _tell();
   }
 

@@ -48,6 +48,7 @@ void main() {
     final wanted = <String>{};
     for (final detail in _details('test/pieces/topics.json')) {
       final id = detail.topic.id;
+      if (notRecorded.contains(id)) continue;
       for (final word in detail.words) {
         if (word.id != null) wanted.add(UnitClips.wordKey(id, word.id!));
       }
@@ -68,7 +69,7 @@ void main() {
       kinds.update(key.split(':').first, (n) => n + 1, ifAbsent: () => 1);
     }
     // The units' words, their learner's lines, their gaps and builds.
-    expect(kinds['word'], 92);
+    expect(kinds['word'], 184);
     expect(kinds.keys.toSet(), {'word', 'line', 'gap', 'build'});
     // As the backend's tests compute it for the same content (FNV-1a of
     // "sentence|right option"): the hash is of the text, which didn't move.
@@ -85,6 +86,6 @@ void main() {
         patterns.add(step.card!.key);
       }
     }
-    expect(patterns, hasLength(9));
+    expect(patterns, hasLength(17));
   });
 }

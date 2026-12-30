@@ -211,8 +211,9 @@ abstract interface class TodaySource {
 /// 1. the review, when cards are due;
 /// 2. a grammar card, when it is grammar's turn ([grammarsTurn], since
 ///    2026-12-21, A0 to A2);
-/// 3. the next station of the next unit; with every unit finished, the
-///    Stufen-Check, or the next level once it is passed;
+/// 3. the next station of the next unit of the level's core; with the core
+///    finished, the Stufen-Check, or the next level once it is passed, and
+///    then the next station of a unit beyond it ("Mehr Themen", 2026-12-28);
 /// 4. a finished unit's Sprechzeit, with minutes left and a connection;
 /// 5. the grammar card of a pattern the last conversations brought up
 ///    ([recent]), until it has been practised since;
@@ -242,13 +243,15 @@ class RulesToday implements TodaySource {
     final turn = grammarsTurn(facts)
         ? _grammar(facts) ?? _troubled(facts) ?? _nextRule(facts)
         : null;
+    final station = _station(units.where(LevelCheck.isCore));
     final items = <TodayItem>[
       ...offers(TodayTurn.first),
       if (facts.review.due > 0) TodayReview(facts.review),
       ?turn,
       ...offers(TodayTurn.turn),
-      ?_station(units),
+      ?station,
       ?_check(facts),
+      if (station == null) ?_station(units),
       ?_sprechzeit(facts),
       if (turn == null) ?_grammar(facts),
       if (facts.review.due == 0 && facts.review.fresh > 0)
@@ -330,7 +333,7 @@ class RulesToday implements TodaySource {
         null => null,
       };
 
-  static TodayItem? _station(List<Topic> units) {
+  static TodayItem? _station(Iterable<Topic> units) {
     for (final unit in units) {
       if (unit.next case final station?) {
         return TodayStation(topic: unit, station: station);

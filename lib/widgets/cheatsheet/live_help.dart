@@ -11,6 +11,7 @@ import '../../theme/theme_context.dart';
 import '../answer_chip.dart';
 import '../hint_button.dart';
 import '../notebook/notebook_parts.dart';
+import '../spoken_language.dart';
 import 'cheat_sheet_drawings.dart';
 
 /// Help for this moment, at the top of the open sheet: two or three keywords
@@ -48,6 +49,7 @@ class LiveHelp extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (help.question.isNotEmpty) _Question(help.question, tutor: tutor),
         AnimatedSize(
           duration: context.motion(AppMotion.standard),
           curve: AppMotion.curve,
@@ -149,6 +151,34 @@ class LiveHelp extends StatelessWidget {
     primary: true,
     onPressed: onPressed,
   );
+}
+
+/// What the tutor has asked: the sheet lies over it on the page.
+class _Question extends StatelessWidget {
+  const _Question(this.text, {required this.tutor});
+
+  final String text;
+  final String tutor;
+
+  @override
+  Widget build(BuildContext context) {
+    // (Quotation marks within others are single ones.)
+    final inner = text.replaceAll('„', '‚').replaceAll(RegExp('[“”]'), '‘');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Space.sm + 2),
+      child: Semantics(
+        attributedLabel: german('$tutor: $text'),
+        excludeSemantics: true,
+        child: GermanText(
+          '„$inner“',
+          maxLines: 2,
+          style: context.text.bodyLarge?.copyWith(
+            color: context.colors.onSurface,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _Heading extends StatelessWidget {

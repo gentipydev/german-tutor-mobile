@@ -77,8 +77,11 @@ void main() {
         ('das', 'das', 'Krankenhaus, Bett'),
       ],
     );
+    // (Closed, it says which nouns they were.)
+    expect(sort.words, 'Tisch, Lampe, Krankenhaus, Bett');
     final endings = lineOf(dataOf('endings'));
     expect((endings.text, endings.en), ('lernen', 'to learn'));
+    expect(endings.words, isEmpty);
     expect(
       [for (final t in endings.table) '${t.name} ${t.holds}'],
       [
@@ -112,6 +115,32 @@ void main() {
     expect(
       [for (final t in line.table) t.holds],
       ['Tage, Wege', 'Kinder, Bilder'],
+    );
+  });
+
+  test('sentences that were sorted have no comma after their full stop', () {
+    final line = lineOf({
+      'type': 'grammar.sort',
+      'prompt': 'Wo steht das Verb?',
+      'en': 'Where is the verb?',
+      'columns': [
+        {'de': 'Position 1'},
+        {'de': 'Position 2'},
+      ],
+      'items': [
+        {'de': 'Kommst du heute?', 'en': 'Are you coming?', 'column': 0},
+        {'de': 'Wann kommst du?', 'en': 'When will you come?', 'column': 1},
+        {'de': 'Hast du Zeit?', 'en': 'Do you have time?', 'column': 0},
+        {'de': 'Ich komme heute.', 'en': 'I’m coming today.', 'column': 1},
+      ],
+    });
+    expect(
+      [for (final t in line.table) t.holds],
+      ['Kommst du heute?\nHast du Zeit?', 'Wann kommst du?\nIch komme heute.'],
+    );
+    expect(
+      line.words,
+      'Kommst du heute? Hast du Zeit? Wann kommst du? Ich komme heute.',
     );
   });
 

@@ -15,14 +15,14 @@ extension TutorTexts on Tutor {
 
   // The tutor page.
   String get tapToTalk => 'Tap to start talking with $name';
-  String get isThinking => '$name is thinking';
   String get unreachable =>
       "$name can't be reached right now. Please try again in a moment.";
   String get micToTalk =>
       'Allow the microphone in Settings to talk with $name.';
 
-  /// The card after a free conversation.
+  /// The card after a free conversation, and one without a title of its own.
   String get talkWith => 'Gespräch mit $name';
+  String get talkWithEn => 'Conversation with $name';
 
   /// The card before the first conversation: that the tutor is an AI, what
   /// goes to whom, what is kept, and from what age, each German with its
@@ -41,10 +41,7 @@ extension TutorTexts on Tutor {
       'Sprechi speichert Text, nie die Stimme.',
       'Sprechi keeps text, never your voice.',
     ),
-    (
-      'In den Einstellungen änderbar.',
-      'You can change this in the settings.',
-    ),
+    ('In den Einstellungen änderbar.', 'You can change this in the settings.'),
     // (The last one: right above the button it speaks of.)
     (
       '„Einverstanden“ heißt auch: 16 oder älter.',
@@ -61,6 +58,7 @@ extension TutorTexts on Tutor {
 
   // The notebook: each German, and its English help line.
   String get talk => 'Mit $name sprechen';
+  String get talkEn => 'Talk to $name';
   String get notesHere =>
       'Nach jedem Gespräch notiert $name hier Wörter, Übungen und einen '
       'kurzen Rückblick.';
@@ -76,8 +74,6 @@ extension TutorTexts on Tutor {
       '$name is still writing ${gender.theirEn} notes…';
   String get stillLooking => '$name schaut noch drüber …';
   String get stillLookingEn => '$name is still looking it over…';
-  String get explainedIt => '$name hat es erklärt';
-  String get explainedItEn => '$name explained it';
   String get recast => '$name hat es im Gespräch verbessert.';
   String get recastEn => '$name corrected it in the conversation.';
 }

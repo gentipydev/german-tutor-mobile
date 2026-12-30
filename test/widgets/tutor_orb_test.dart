@@ -19,6 +19,8 @@ Widget _app(
   double glow = 1,
   bool reduceMotion = false,
   ThemeData? theme,
+  bool stepsBack = false,
+  bool announces = true,
 }) => MaterialApp(
   theme: theme ?? AppTheme.light,
   home: Builder(
@@ -31,6 +33,8 @@ Widget _app(
           level: level,
           ripples: ripples,
           glow: glow,
+          stepsBack: stepsBack,
+          announces: announces,
         ),
       ),
     ),
@@ -584,6 +588,121 @@ void main() {
       final node = tester.getSemantics(find.byType(TutorOrb));
       expect(node.label, 'Aufnahme läuft. Tippen zum Beenden');
       expect(node.getSemanticsData().attributedLabel.attributes, isNotEmpty);
+      handle.dispose();
+    });
+  });
+
+  // In a call (2026-12-25) the orb alone says whose turn it is.
+  group('in a call', () {
+    testWidgets('it steps back while the tutor speaks or thinks, evenly, and '
+        'comes forward for the learner', (tester) async {
+      final level = ValueNotifier(0.0);
+      addTearDown(level.dispose);
+      Future<List<double>> to(OrbState state) async {
+        await tester.pumpWidget(_app(state, level: level, stepsBack: true));
+        final seen = <double>[];
+        for (var t = 0; t < 460; t += 20) {
+          await tester.pump(const Duration(milliseconds: 20));
+          seen.add(_scale(tester));
+        }
+        return seen;
+      }
+
+      await to(OrbState.listening);
+      expect(_scale(tester), 1);
+      final back = await to(OrbState.speaking);
+      expect(back.last, closeTo(OrbSize.backScale, 1e-9));
+      for (var i = 1; i < back.length; i++) {
+        expect(back[i], lessThanOrEqualTo(back[i - 1]));
+        expect(back[i - 1] - back[i], lessThan(0.04));
+      }
+      final thinking = await to(OrbState.thinking);
+      expect(thinking.toSet(), {back.last});
+      final forward = await to(OrbState.listening);
+      expect(forward.last, 1);
+      // Nobody is heard with the microphone off, whoever has the turn.
+      expect((await to(OrbState.muted)).last, 1);
+      expect(tester.hasRunningAnimations, isFalse);
+    });
+
+    testWidgets('the turn may change faster than its sign fades', (
+      tester,
+    ) async {
+      final level = ValueNotifier(0.0);
+      addTearDown(level.dispose);
+      for (var i = 0; i < 6; i++) {
+        await tester.pumpWidget(
+          _app(i.isEven ? OrbState.listening : OrbState.speaking, level: level),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await tester.pumpAndSettle();
+      expect(find.byType(Icon), findsOneWidget);
+      expect(find.byIcon(OrbState.speaking.icon), findsOneWidget);
+    });
+
+    testWidgets('with reduce motion it is there at once', (tester) async {
+      await tester.pumpWidget(
+        _app(OrbState.listening, stepsBack: true, reduceMotion: true),
+      );
+      await tester.pumpWidget(
+        _app(OrbState.speaking, stepsBack: true, reduceMotion: true),
+      );
+      await tester.pump();
+      expect(_scale(tester), OrbSize.backScale);
+      expect(tester.hasRunningAnimations, isFalse);
+    });
+
+    testWidgets('on every other page it keeps its size', (tester) async {
+      for (final state in [OrbState.speaking, OrbState.thinking]) {
+        await tester.pumpWidget(_app(state));
+        await tester.pumpAndSettle();
+        expect(_scale(tester), 1);
+      }
+    });
+
+    testWidgets('with the microphone off it is grey, crossed out and still, '
+        'and takes a tap', (tester) async {
+      final level = ValueNotifier(1.0);
+      addTearDown(level.dispose);
+      var taps = 0;
+      await tester.pumpWidget(
+        _app(OrbState.muted, level: level, onTap: () => taps++),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.mic_off_rounded), findsOneWidget);
+      expect(_scale(tester), 1);
+      expect(_light(tester).haloStrength, 0);
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        final tutor = theme.extension<TutorColors>()!;
+        final muted = TutorOrb.colorsFor(
+          OrbState.muted,
+          theme.colorScheme,
+          tutor,
+        );
+        for (final state in OrbState.values) {
+          if (state == OrbState.muted) continue;
+          expect(
+            muted.fill,
+            isNot(TutorOrb.colorsFor(state, theme.colorScheme, tutor).fill),
+          );
+        }
+      }
+      await tester.tap(find.byType(TutorOrb));
+      expect(taps, 1);
+    });
+
+    testWidgets('a screen reader doesn\'t talk into the conversation', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      for (final announces in [true, false]) {
+        await tester.pumpWidget(
+          _app(OrbState.speaking, announces: announces, onTap: () {}),
+        );
+        final node = tester.getSemantics(find.byType(TutorOrb));
+        expect(node.flagsCollection.isLiveRegion, announces);
+      }
       handle.dispose();
     });
   });

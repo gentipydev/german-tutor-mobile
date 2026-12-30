@@ -6,8 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/course/local_marks.dart';
 import 'package:german_tutor_mobile/course/station.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
-import 'package:german_tutor_mobile/notebook/german_dates.dart';
-import 'package:german_tutor_mobile/notebook/notebook_models.dart' hide Json;
 import 'package:german_tutor_mobile/screens/topics_screen.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/theme/app_tokens.dart';
@@ -16,10 +14,10 @@ import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/topics/topic_store.dart';
 import 'package:german_tutor_mobile/widgets/continue_button.dart';
 import 'package:german_tutor_mobile/widgets/loose_columns.dart';
-import 'package:german_tutor_mobile/widgets/notebook/words_section.dart';
 import 'package:german_tutor_mobile/widgets/progress_dot.dart';
 import 'package:german_tutor_mobile/widgets/topics/dialogue_view.dart';
 import 'package:german_tutor_mobile/widgets/topics/finish_view.dart';
+import 'package:german_tutor_mobile/widgets/topics/step_swipe.dart';
 import 'package:german_tutor_mobile/widgets/topics/topic_card.dart';
 import 'package:german_tutor_mobile/widgets/topics/topic_parts.dart';
 import 'package:german_tutor_mobile/widgets/topics/training_view.dart';
@@ -35,8 +33,9 @@ import 'topic_harness.dart';
 /// - the page shows the learner's own level alone;
 /// - no "Merken" anywhere (and, until 2026-12-18, no "Weiter" on the words
 ///   and the expressions, and a one-time peek of the next step: both went
-///   with the swipe between steps, and the words have their "Weiter" again);
-/// - the notebook says which topic a word came with.
+///   with the swipe between steps, and the words have their "Weiter" again).
+/// (The words of a topic stand under its title in the notebook:
+/// test/notebook/word_groups_test.dart.)
 
 /// Records what a painter draws.
 class _Canvas implements Canvas {
@@ -326,8 +325,8 @@ void main() {
     /// The page shows [level]'s topics of the fixture, and no other's.
     void expectOnly(String level) {
       final own = [for (final t in topicsAt(level)) t['title_de'] as String];
-      expect(own, hasLength(4));
-      expect(find.byType(TopicCard), findsNWidgets(4));
+      expect(own, hasLength(topicsPerLevel[level]!));
+      expect(find.byType(TopicCard), findsNWidgets(own.length));
       for (final other in LevelTopics.levels) {
         for (final t in topicsAt(other)) {
           expect(
@@ -340,7 +339,7 @@ void main() {
     }
 
     for (final (level, code) in [(CefrLevel.a1, 'A1'), (CefrLevel.b2, 'B2')]) {
-      testWidgets('$code: its four cards, no other level\'s, no "Andere '
+      testWidgets('$code: its own cards, no other level\'s, no "Andere '
           'Stufen"', (tester) async {
         await _page(tester, _store(FakeTopics()), level: level);
         await frames(tester, 2400);
@@ -353,7 +352,7 @@ void main() {
         expect(find.textContaining('Stufen'), findsNothing);
         expect(find.textContaining('Weiter mit'), findsNothing);
         expect(find.textContaining('80'), findsNothing);
-        // Nothing under the four cards to scroll to.
+        // Nothing under its cards to scroll to.
         final list = tester.state<ScrollableState>(
           find.byType(Scrollable).first,
         );
@@ -364,7 +363,7 @@ void main() {
       });
     }
 
-    testWidgets('a change of level shows that level\'s four', (tester) async {
+    testWidgets('a change of level shows that level\'s cards', (tester) async {
       final store = _store(FakeTopics());
       await _page(tester, store, level: CefrLevel.a1);
       await frames(tester, 2400);
@@ -451,12 +450,12 @@ void main() {
           textScale: scale,
         );
         await frames(tester, 2400);
-        expect(widths(tester), hasLength(4));
+        expect(widths(tester), hasLength(topicsPerLevel['A2']!));
         expect(widths(tester), everyElement(closeTo(column, 0.01)));
       });
     }
 
-    testWidgets('all four finished, each with a full score: four checks, and '
+    testWidgets('all finished, each with a full score: a check on each, and '
         'no word about another level', (tester) async {
       final source = FakeTopics();
       for (final t in topicsAt('A1')) {
@@ -465,7 +464,7 @@ void main() {
       await _page(tester, _store(source), level: CefrLevel.a1);
       await frames(tester, 2400);
       expectOnly('A1');
-      expect(find.byType(TopicCheck), findsNWidgets(4));
+      expect(find.byType(TopicCheck), findsNWidgets(topicsPerLevel['A1']!));
       expect(find.textContaining('Weiter mit'), findsNothing);
       expect(find.textContaining('80'), findsNothing);
       expect(find.byType(TextButton), findsNothing);
@@ -676,24 +675,24 @@ void main() {
   });
 
   group('what the phone has shown', () {
-    test('for one run of the app: the checks shown add up, the peek is '
-        'marked once', () async {
+    test('for one run of the app: the checks shown add up, the first '
+        'swipe is marked once', () async {
       final marks = MemoryMarks();
       expect(marks.checksShown, isEmpty);
-      expect(marks.peeked, isFalse);
+      expect(marks.swiped, isFalse);
       await marks.showChecks(['baecker']);
       await marks.showChecks(['arzt', 'baecker']);
       expect(marks.checksShown, {'baecker', 'arzt'});
-      await marks.markPeeked();
-      await marks.markPeeked();
-      expect(marks.peeked, isTrue);
+      await marks.markSwiped();
+      await marks.markSwiped();
+      expect(marks.swiped, isTrue);
       // What it starts with is its own copy.
       final given = {'cafe'};
-      final from = MemoryMarks(checksShown: given, peeked: true);
+      final from = MemoryMarks(checksShown: given, swiped: true);
       await from.showChecks(['hallo']);
       expect(given, {'cafe'});
       expect(from.checksShown, {'cafe', 'hallo'});
-      expect(from.peeked, isTrue);
+      expect(from.swiped, isTrue);
     });
 
     test('a store over a source that keeps nothing on the phone remembers '
@@ -707,10 +706,9 @@ void main() {
     });
   });
 
-  // (Until 2026-12-18 the next step peeked in once on a learner's first
-  // topic, and the words had no "Weiter": the learner swiped on. Both went
-  // with the swipe: test/topics/training_steps_test.dart.)
-  group('"Weiter" on the words and the expressions, nothing to keep', () {
+  // (The steps follow the finger again since 2026-12-27, and "Weiter" is the
+  // sign of a swipe: test/topics/step_swipe_test.dart.)
+  group('the way on from the words and the expressions, nothing to keep', () {
     final baecker = detailOf('baecker');
     final homeoffice = detailOf('homeoffice');
 
@@ -729,19 +727,18 @@ void main() {
     List<StepMark> marks(WidgetTester tester) =>
         tester.widget<ProgressDots>(find.byType(ProgressDots)).marks;
 
-    Finder wordsWeiter() => find.descendant(
+    Finder wordsOn() => find.descendant(
       of: find.byType(WordsStepView),
-      matching: find.byType(ContinueButton),
+      matching: find.byType(SwipeSign),
     );
 
-    testWidgets('the words step has its "Weiter" again: a tap goes on', (
+    testWidgets('the words step has its sign: a tap on it goes on', (
       tester,
     ) async {
       await training(tester, baecker);
-      await frames(tester, 1200);
+      await wordsLand(tester);
       expect(find.byType(WordsStepView), findsOneWidget);
-      expect(wordsWeiter(), findsOneWidget);
-      await tester.tap(wordsWeiter());
+      await tester.tap(wordsOn().hitTestable());
       await tester.pump();
       await frames(tester, 800);
       expect(marks(tester)[1], StepMark.current);
@@ -780,15 +777,14 @@ void main() {
       await frames(tester, 1200);
       final at = homeoffice.steps.indexWhere((s) => s is ExpressionsStep);
       expect(at, 1);
-      // Lesen, the first step, goes on with its own "Weiter" once answered;
-      // a dot of the pill leads past it, on purpose.
+      // Lesen, the first step, offers its own way on once answered; a dot of
+      // the pill leads past it, on purpose.
       await tester.tap(dotOf(at));
       await tester.pump();
-      await frames(tester, 800);
+      await wordsLand(tester);
       expect(marks(tester)[at], StepMark.current);
       expect(find.byType(WordsStepView), findsOneWidget);
-      expect(wordsWeiter(), findsOneWidget);
-      await tester.tap(wordsWeiter());
+      await tester.tap(wordsOn().hitTestable());
       await tester.pump();
       await frames(tester, 800);
       expect(marks(tester)[at + 1], StepMark.current);
@@ -871,149 +867,6 @@ void main() {
       handle.dispose();
     });
   });
-
-  group('the notebook\'s word row', () {
-    final now = DateTime(2026, 12, 17, 18);
-    final seen = DateTime(2026, 12, 14, 9);
-
-    NotebookWord word({
-      WordSource source = WordSource.topic,
-      String? topicTitle = 'Im Supermarkt',
-      bool saved = false,
-      DateTime? savedAt,
-      int timesSeen = 1,
-    }) => NotebookWord(
-      id: 7,
-      lemma: 'Kasse',
-      article: 'die',
-      gloss: 'checkout',
-      source: source,
-      topicTitle: topicTitle,
-      saved: saved,
-      savedAt: savedAt,
-      timesSeen: timesSeen,
-      firstSeenAt: seen,
-      lastSeenAt: seen,
-    );
-
-    Future<void> row(
-      WidgetTester tester,
-      NotebookWord word, {
-      bool help = false,
-    }) async {
-      await show(
-        tester,
-        page(
-          Padding(
-            padding: const EdgeInsets.all(24),
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: WordRow(
-                word: word,
-                help: help,
-                now: now,
-                onOpened: (_) {},
-              ),
-            ),
-          ),
-        ),
-      );
-      // Closed: nothing of where it came from.
-      expect(find.textContaining('Thema'), findsNothing);
-      await tester.tap(find.text('Kasse'));
-      await tester.pump();
-      await frames(tester, 400);
-    }
-
-    test('the line: the topic\'s own title, or "Aus einem Thema"', () {
-      expect(WordRow.fromTopic('Im Supermarkt'), (
-        de: 'Aus dem Thema: Im Supermarkt',
-        en: 'From the topic: Im Supermarkt',
-      ));
-      expect(WordRow.fromTopic(null), (
-        de: 'Aus einem Thema',
-        en: 'From a topic',
-      ));
-    });
-
-    testWidgets('a word that came with a topic says which, and when', (
-      tester,
-    ) async {
-      await row(tester, word());
-      expect(germanDay(seen, now: now), 'vor 3 Tagen');
-      expect(
-        find.text('Aus dem Thema: Im Supermarkt · vor 3 Tagen'),
-        findsOneWidget,
-      );
-      // Once: no second line for the same topic, and no tutor named.
-      expect(find.textContaining('Aus dem Thema'), findsOneWidget);
-      expect(find.textContaining('erklärt'), findsNothing);
-      expect(find.textContaining('From the topic'), findsNothing);
-    });
-
-    testWidgets('with English help: "From the topic: Im Supermarkt" under '
-        'it', (tester) async {
-      await row(tester, word(), help: true);
-      expect(
-        find.text('Aus dem Thema: Im Supermarkt · vor 3 Tagen'),
-        findsOneWidget,
-      );
-      expect(
-        find.text('From the topic: Im Supermarkt · 3 days ago'),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('one without a title: "Aus einem Thema"', (tester) async {
-      await row(tester, word(topicTitle: null), help: true);
-      expect(find.text('Aus einem Thema · vor 3 Tagen'), findsOneWidget);
-      expect(find.text('From a topic · 3 days ago'), findsOneWidget);
-      expect(find.textContaining('Aus dem Thema'), findsNothing);
-    });
-
-    testWidgets('a saved word of a topic says both: "Gemerkt", and the '
-        'topic under it', (tester) async {
-      await row(
-        tester,
-        word(saved: true, savedAt: DateTime(2026, 12, 16, 9)),
-        help: true,
-      );
-      final kept = find.text('Gemerkt · gestern');
-      final topic = find.text('Aus dem Thema: Im Supermarkt');
-      expect(kept, findsOneWidget);
-      expect(topic, findsOneWidget);
-      expect(
-        tester.getRect(topic).top,
-        greaterThan(tester.getRect(kept).bottom - 1),
-      );
-      expect(find.text('Saved · yesterday'), findsOneWidget);
-      expect(find.text('From the topic: Im Supermarkt'), findsOneWidget);
-    });
-
-    testWidgets('a word the tutor taught that belongs to a topic says both '
-        'too; how often it came up stays last', (tester) async {
-      await row(tester, word(source: WordSource.taught, timesSeen: 3));
-      final taught = find.text('Nico hat es erklärt · vor 3 Tagen');
-      final topic = find.text('Aus dem Thema: Im Supermarkt');
-      final met = find.text('3× begegnet');
-      expect(taught, findsOneWidget);
-      expect(topic, findsOneWidget);
-      expect(
-        tester.getRect(topic).top,
-        greaterThan(tester.getRect(taught).bottom - 1),
-      );
-      expect(
-        tester.getRect(met).top,
-        greaterThan(tester.getRect(topic).bottom - 1),
-      );
-    });
-
-    testWidgets('a word with no topic says nothing of one', (tester) async {
-      await row(tester, word(source: WordSource.asked, topicTitle: null));
-      expect(find.text('Gefragt · vor 3 Tagen'), findsOneWidget);
-      expect(find.textContaining('Thema'), findsNothing);
-    });
-  });
 }
 
 /// A source that keeps what the phone has shown itself (as the phone's
@@ -1023,7 +876,7 @@ class _MarkingTopics extends FakeTopics implements LocalMarks {
   final Set<String> checksShown = {};
 
   @override
-  bool peeked = false;
+  bool swiped = false;
 
   @override
   String? goalDay;
@@ -1033,7 +886,7 @@ class _MarkingTopics extends FakeTopics implements LocalMarks {
       checksShown.addAll(ids);
 
   @override
-  Future<void> markPeeked() async => peeked = true;
+  Future<void> markSwiped() async => swiped = true;
 
   @override
   Future<void> markGoalDay(String day) async => goalDay = day;

@@ -46,12 +46,15 @@ void main() {
     await db.close();
   });
 
-  Future<ChatDesk> open() async {
+  Future<ChatDesk> open({
+    List<Duration> looks = const [Duration(minutes: 1)],
+  }) async {
     final desk = ChatDesk(
       host: () => host,
       allowed: () => allowed,
       pauses: const [Duration(milliseconds: 1)],
       busyPause: const Duration(milliseconds: 1),
+      looks: looks,
     );
     desks.add(desk);
     await desk.open();
@@ -143,6 +146,86 @@ void main() {
     await wait();
     expect(texts(desk).last, 'Na!');
     expect(backend.messages.map((m) => m.$1).toSet(), hasLength(1));
+  });
+
+  group('written without a connection', () {
+    const often = [Duration(milliseconds: 2)];
+
+    test('it goes by itself, once, when there is one again', () async {
+      final desk = await open(looks: often);
+      backend.reachable = false;
+      desk.send('Hallo!');
+      await wait();
+      await wait();
+      expect((desk.sending, desk.waits), (Sending.failed, true));
+      expect(backend.messages, hasLength(2)); // (it only looks, meanwhile)
+      backend.reachable = true;
+      await wait();
+      expect((desk.sending, desk.waits), (Sending.going, false));
+      backend.answers('Hallo!', 'Na!');
+      await wait();
+      expect(texts(desk).last, 'Na!');
+      expect((desk.sending, desk.unsent), (Sending.no, null));
+      await wait();
+      expect(backend.messages, hasLength(3));
+      expect(backend.messages.map((m) => m.$1).toSet(), hasLength(1));
+    });
+
+    test('the page opens again without one: it waits there, too', () async {
+      final first = await open();
+      backend.reachable = false;
+      first.send('Hallo!');
+      await wait();
+      close(first);
+      final second = await open(looks: often);
+      expect((second.sending, second.waits), (Sending.failed, true));
+      backend.reachable = true;
+      await wait();
+      expect(second.sending, Sending.going);
+    });
+
+    test('taken back, or without a yes, it stays here', () async {
+      final desk = await open(looks: often);
+      backend.reachable = false;
+      desk.send('Hallo!');
+      await wait();
+      expect(desk.takeBack(), 'Hallo!');
+      desk.send('Hallo Nico!');
+      await wait();
+      final before = backend.messages.length;
+      allowed = false;
+      backend.reachable = true;
+      await wait();
+      expect(backend.messages, hasLength(before));
+      expect((desk.sending, desk.waits), (Sending.failed, false));
+      expect(desk.unsent!.text, 'Hallo Nico!');
+    });
+
+    test('ten minutes later the learner decides', () async {
+      final desk = await open(looks: often);
+      backend.reachable = false;
+      desk.send('Hallo!');
+      await wait();
+      final before = backend.messages.length;
+      host.now = now.add(const Duration(minutes: 11));
+      await wait();
+      expect((desk.sending, desk.waits), (Sending.failed, false));
+      backend.reachable = true;
+      await wait();
+      expect(backend.messages, hasLength(before));
+      desk.again();
+      await wait();
+      expect(backend.messages, hasLength(before + 1));
+    });
+
+    test('one the backend refuses is not tried again', () async {
+      final desk = await open(looks: often);
+      backend.refusals.add(422);
+      desk.send('Hallo!');
+      await wait();
+      expect((desk.sending, desk.waits), (Sending.failed, false));
+      expect(backend.messages, hasLength(1));
+    });
   });
 
   test('a line that breaks off gets the same answer again', () async {

@@ -329,6 +329,7 @@ class CallRecord {
 class MissionResult {
   const MissionResult({
     required this.used,
+    this.usedAt = const [],
     required this.turns,
     required this.seconds,
     required this.done,
@@ -343,6 +344,11 @@ class MissionResult {
           for (final u in used)
             if (u is String) u,
       ],
+      usedAt: [
+        if (used is List)
+          for (final u in used)
+            if (u is int) u,
+      ],
       turns: (json['turns'] as num?)?.toInt() ?? 0,
       seconds: (json['seconds'] as num?)?.toInt() ?? 0,
       done: json['done'] == true,
@@ -350,6 +356,17 @@ class MissionResult {
   }
 
   final List<String> used;
+
+  /// The same after a feature's own conversation, whose words the backend
+  /// doesn't keep: their places among [CallRequest.phrases], from 0.
+  final List<int> usedAt;
   final int turns, seconds;
   final bool done;
+
+  /// What worked, in words; [phrases] are those of the call.
+  List<String> worked(List<({String de, String en})> phrases) => [
+    ...used,
+    for (final at in usedAt)
+      if (at >= 0 && at < phrases.length) phrases[at].de,
+  ];
 }

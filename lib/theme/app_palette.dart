@@ -50,7 +50,7 @@ abstract final class AppPalette {
   // Notebook (NOTEBOOK_HANDOFF.md §3.6). Article chips in a soft palette,
   // the usual der/die/das blue, red, green with
   // red never used: der mist blue, die apricot, das sage. A soft fill, dark
-  // ink, an edge of the same hue. "Wird besser": honey.
+  // ink, an edge of the same hue.
   static const lightArticleDer = Color(0xFF97C1DB);
   static const lightOnArticleDer = Color(0xFF0D2636);
   static const lightArticleDerEdge = Color(0xFF3A6E92);
@@ -60,9 +60,6 @@ abstract final class AppPalette {
   static const lightArticleDas = Color(0xFF95CAAF);
   static const lightOnArticleDas = Color(0xFF0B2B1C);
   static const lightArticleDasEdge = Color(0xFF3B7759);
-  static const lightImproving = Color(0xFF94650F);
-  static const lightImprovingContainer = Color(0xFFF6E3BF);
-  static const lightOnImprovingContainer = Color(0xFF3A2700);
 
   // ---------- Dark ----------
   static const darkPrimary = Color(0xFFB7C0FF);
@@ -107,7 +104,4 @@ abstract final class AppPalette {
   static const darkArticleDas = Color(0xFF204C39);
   static const darkOnArticleDas = Color(0xFFD8F1E4);
   static const darkArticleDasEdge = Color(0xFF95CAAF);
-  static const darkImproving = Color(0xFFE6B875);
-  static const darkImprovingContainer = Color(0xFF4A3A12);
-  static const darkOnImprovingContainer = Color(0xFFF8E7C4);
 }

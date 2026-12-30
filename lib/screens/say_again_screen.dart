@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 
 import '../course/probe_audio.dart';
 import '../course/say_again.dart';
-import '../course/unit_sound.dart';
 import '../live/mic_check.dart';
 import '../live/voice_clip.dart';
 import '../theme/app_tokens.dart';
@@ -23,9 +22,11 @@ import 'probe_screen.dart';
 
 /// "Noch einmal sagen", right after a call: up to three of the learner's own
 /// sentences, as they are right. The tutor says one (their voice, their face
-/// speaking it; the phone's voice where there is no clip), the learner says
-/// it, and then hears both, one after the other. "Passt" goes on. About a
-/// minute.
+/// speaking it), the learner says it, and then hears both, one after the other.
+/// "Passt" goes on. About a minute.
+///
+/// A sentence whose clip the phone can't play is left out; where it can play
+/// none of them, the page leaves again before anything of it has shown.
 ///
 /// It looks and works as Probe does (`ProbeScreen`): the sentence on a card,
 /// the orb as the microphone, one quiet line under it. Nothing checks the
@@ -107,9 +108,11 @@ class _SayAgainScreenState extends State<SayAgainScreen>
   final _micLevel = ValueNotifier<double>(0);
   final _ear = TakeEar();
 
-  /// The tutor's clips by the sentence's place in the round: loaded before
-  /// the mic ever opens (loading sets the sound for the whole app on iOS).
-  final _clips = <int, VoiceClip>{};
+  /// The round's sentences the phone can play, and the tutor's clip of each:
+  /// loaded before the mic ever opens (loading sets the sound for the whole app
+  /// on iOS).
+  final _sentences = <RoundSentence>[];
+  final _clips = <VoiceClip>[];
 
   _Step _step = _Step.tutor;
   int _index = 0;
@@ -140,7 +143,6 @@ class _SayAgainScreenState extends State<SayAgainScreen>
     duration: AppMotion.enter,
   );
 
-  List<RoundSentence> get _sentences => widget.round.sentences;
   RoundSentence get _sentence => _sentences[_index];
 
   @override
@@ -150,25 +152,26 @@ class _SayAgainScreenState extends State<SayAgainScreen>
   }
 
   Future<void> _prepare() async {
-    // (After the page's first build, also when there is no clip to load.)
+    // (After the page's first build, whatever there is to load.)
     await Future<void>.value();
     if (!mounted) return;
     final make = widget.voice ?? SentenceClip.new;
-    for (final (i, sentence) in _sentences.indexed) {
-      final sound = sentence.sound;
-      if (sound == null) continue;
-      final clip = make('say_again_$i', sound, _nico.lipSync);
+    for (final (i, sentence) in widget.round.sentences.indexed) {
+      final clip = make('say_again_$i', sentence.sound, _nico.lipSync);
       final loaded = await clip.load();
       if (!mounted) {
         unawaited(clip.dispose());
         return;
       }
       if (loaded) {
-        _clips[i] = clip;
+        _sentences.add(sentence);
+        _clips.add(clip);
       } else {
         unawaited(clip.dispose());
       }
     }
+    if (_leaving) return;
+    if (_sentences.isEmpty) return _leave();
     setState(() => _ready = true);
     unawaited(_shown.animateTo(1, duration: context.motion(AppMotion.enter)));
     final turn = ++_turn;
@@ -197,15 +200,9 @@ class _SayAgainScreenState extends State<SayAgainScreen>
     });
   }
 
-  /// The sentence once: on the tutor's face where its clip is there, else in
-  /// the phone's voice.
+  /// The sentence once, on the tutor's face.
   Future<void> _speak() async {
-    final clip = _clips[_index];
-    if (clip == null) {
-      await UnitSound.current.say(_sentence.sentence);
-      return;
-    }
-    final length = _sentence.sound!.length;
+    final length = _sentence.sound.length;
     final done = _saying = Completer<void>();
     void end() {
       if (!done.isCompleted) done.complete();
@@ -215,7 +212,7 @@ class _SayAgainScreenState extends State<SayAgainScreen>
     // (Its end cue ends it, and so does a stop, [_quiet]; the timer only if
     // the player stalls.)
     final stall = Timer(length + const Duration(seconds: 2), end);
-    await clip.play(cues: [ClipCue(length, end)]);
+    await _clips[_index].play(cues: [ClipCue(length, end)]);
     await done.future;
     stall.cancel();
     if (!identical(_saying, done)) return;
@@ -253,10 +250,10 @@ class _SayAgainScreenState extends State<SayAgainScreen>
     _saying = null;
     if (saying != null && !saying.isCompleted) saying.complete();
     if (mounted && _talking) setState(() => _talking = false);
-    for (final clip in _clips.values) {
+    // (A copy: left while they load, there may be more by the next one.)
+    for (final clip in [..._clips]) {
       await clip.stop();
     }
-    await UnitSound.current.stop();
     await _player.stop();
   }
 
@@ -393,8 +390,7 @@ class _SayAgainScreenState extends State<SayAgainScreen>
     // Nothing recorded stays, and the tutor's clips go too.
     unawaited(_recorder.discard());
     unawaited(_player.dispose());
-    if (_clips.isEmpty) unawaited(UnitSound.current.stop());
-    for (final clip in _clips.values) {
+    for (final clip in _clips) {
       unawaited(clip.dispose());
     }
     _gestures.close();

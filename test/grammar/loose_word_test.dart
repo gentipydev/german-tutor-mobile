@@ -381,23 +381,20 @@ void main() {
     test('right after which word', () {
       expect(
         whyOf(fahren, 'Er soll fahren morgen nicht.'),
-        '„fahren“ steht hier direkt nach „soll“.',
+        '„fahren“ steht bei dir direkt nach „soll“.',
       );
       expect(
         fahren!.placeAt(2).why!.en,
-        '“fahren” comes right after “soll” here.',
+        'You have “fahren” right after “soll”.',
       );
     });
 
     test('at the beginning', () {
       expect(
         whyOf(fahren, 'Fahren er soll morgen nicht.'),
-        '„fahren“ steht hier am Anfang.',
+        '„fahren“ steht bei dir am Anfang.',
       );
-      expect(
-        fahren!.placeAt(0).why!.en,
-        '“fahren” stands at the beginning here.',
-      );
+      expect(fahren!.placeAt(0).why!.en, 'You have “fahren” at the beginning.');
     });
 
     test('at the end; but only of the whole sentence', () {
@@ -407,16 +404,16 @@ void main() {
       ], rule: _verbSecond);
       expect(
         whyOf(spielen, 'Heute wir im Garten spielen.'),
-        '„spielen“ steht hier am Ende.',
+        '„spielen“ steht bei dir am Ende.',
       );
-      expect(spielen!.places.last.why!.en, '“spielen” stands at the end here.');
+      expect(spielen!.places.last.why!.en, 'You have “spielen” at the end.');
       final bin = ask('Weil ich heute krank bin, bleibe ich im Bett.', [
         'Weil=0',
         'bin=Ende',
       ], rule: _verbFinal);
       expect(
         whyOf(bin, 'Weil ich heute bin krank, bleibe ich im Bett.'),
-        '„bin“ steht hier direkt nach „heute“.',
+        '„bin“ steht bei dir direkt nach „heute“.',
       );
     });
   });

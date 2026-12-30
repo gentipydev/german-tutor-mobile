@@ -9,6 +9,7 @@ import 'package:german_tutor_mobile/live/text_cues.dart';
 import 'package:german_tutor_mobile/live/viseme_estimator.dart';
 import 'package:german_tutor_mobile/live/voice_analyzer.dart';
 import 'package:german_tutor_mobile/widgets/tutor_character.dart';
+import 'package:german_tutor_mobile/widgets/tutor_mouth.dart';
 
 /// Reads a PCM16 WAV's mono samples and rate (stdlib only).
 (List<double>, int) readWav(String path) {
@@ -269,6 +270,13 @@ void main() {
       d.gestures.where((g) => g != TutorGesture.flare).listen(played.add);
     });
 
+    /// The same with the moods that grin switched on.
+    void withGrins() {
+      d.dispose();
+      d = ExpressionDirector(clock: () => now, grins: true);
+      d.gestures.where((g) => g != TutorGesture.flare).listen(played.add);
+    }
+
     tearDown(() => d.dispose());
 
     test('phases: listening → thinking → speaking → idle', () async {
@@ -291,7 +299,64 @@ void main() {
       expect(d.phase, ConversationPhase.idle);
     });
 
+    test('he never grins, whatever is said and however lively', () async {
+      final seen = <TutorMood>{};
+      d.addListener(() => seen.add(d.mood));
+      for (final said in [
+        'Hallo Marta!',
+        'Super, genau!',
+        'Perfekt!',
+        'Haha, lustig!',
+        'Tschüss, bis bald!',
+      ]) {
+        final cue = TextCues.tutor(said)!;
+        expect(FlexMouth.grins, contains(cue.mood), reason: said);
+        d.setTutorSpeaking(true);
+        d.tutorCue(cue);
+        d.prosody(ProsodyCue.excited);
+        advance(const Duration(seconds: 3));
+        expect(d.mood, TutorMood.neutral, reason: '$said, while he speaks');
+        d.setTutorSpeaking(false);
+        advance(const Duration(seconds: 3));
+      }
+      d.setStudentSpeaking(true);
+      d.studentCue(TextCues.student('Danke, super!')!);
+      advance(const Duration(seconds: 3));
+      expect(d.mood, TutorMood.attentive, reason: 'he goes on listening');
+      d.lessonEvent(LessonEvent.complete);
+      advance(const Duration(seconds: 5));
+      expect(seen.intersection(FlexMouth.grins), isEmpty);
+    });
+
+    test('praise keeps its nod, and ends the mood before it', () async {
+      d.setTutorSpeaking(true);
+      d.tutorCue(const TextCue(TutorMood.explaining, reason: 'bedeutet'));
+      advance(const Duration(milliseconds: 2500));
+      expect(d.mood, TutorMood.explaining);
+      final cue = TextCues.tutor('Genau!')!;
+      d.tutorCue(cue);
+      d.tutorGesture(cue.gesture!, cue.reason);
+      advance(const Duration(milliseconds: 500));
+      await Future<void>.delayed(Duration.zero);
+      expect(d.mood, TutorMood.neutral);
+      expect(played, [TutorGesture.nod]);
+    });
+
+    test('moods without a grin are as they were', () {
+      d.setTutorSpeaking(true);
+      for (final (said, mood) in [
+        ('Sehr gut gemacht!', TutorMood.proud),
+        ('Kein Problem.', TutorMood.reassuring),
+        ('Probier es noch einmal.', TutorMood.encouraging),
+      ]) {
+        d.tutorCue(TextCues.tutor(said)!);
+        advance(const Duration(milliseconds: 2500));
+        expect(d.mood, mood, reason: said);
+      }
+    });
+
     test('mood changes at most every 2 s', () {
+      withGrins();
       final changes = <(Duration, TutorMood)>[];
       d.addListener(() {
         final last = changes.isEmpty ? TutorMood.neutral : changes.last.$2;
@@ -320,6 +385,7 @@ void main() {
     });
 
     test('lesson events beat text, text beats audio', () {
+      withGrins();
       d.setTutorSpeaking(true);
       advance(const Duration(seconds: 3));
       d.prosody(ProsodyCue.excited);
@@ -365,7 +431,7 @@ void main() {
       d.lessonEvent(LessonEvent.complete);
       await Future<void>.delayed(Duration.zero);
       expect(played.length, 2);
-      expect(d.mood, TutorMood.delighted, reason: 'held moods still show');
+      expect(d.mood, TutorMood.proud, reason: 'held moods still show');
     });
 
     test('listening nods in the learner\'s pauses', () async {

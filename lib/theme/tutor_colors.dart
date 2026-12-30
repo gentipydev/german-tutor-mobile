@@ -33,9 +33,6 @@ class TutorColors extends ThemeExtension<TutorColors> {
     required this.articleDas,
     required this.onArticleDas,
     required this.articleDasEdge,
-    required this.improving,
-    required this.improvingContainer,
-    required this.onImprovingContainer,
   });
 
   final Color correction;
@@ -73,9 +70,6 @@ class TutorColors extends ThemeExtension<TutorColors> {
         'die' => (fill: articleDie, ink: onArticleDie, edge: articleDieEdge),
         _ => (fill: articleDas, ink: onArticleDas, edge: articleDasEdge),
       };
-
-  /// The notebook's "Wird besser" (getting better): its dots, and its card.
-  final Color improving, improvingContainer, onImprovingContainer;
 
   /// Orb tokens point at existing roles, so the orb always matches the theme.
   factory TutorColors.from(ColorScheme scheme) {
@@ -148,13 +142,6 @@ class TutorColors extends ThemeExtension<TutorColors> {
       articleDasEdge: light
           ? AppPalette.lightArticleDasEdge
           : AppPalette.darkArticleDasEdge,
-      improving: light ? AppPalette.lightImproving : AppPalette.darkImproving,
-      improvingContainer: light
-          ? AppPalette.lightImprovingContainer
-          : AppPalette.darkImprovingContainer,
-      onImprovingContainer: light
-          ? AppPalette.lightOnImprovingContainer
-          : AppPalette.darkOnImprovingContainer,
     );
   }
 
@@ -186,9 +173,6 @@ class TutorColors extends ThemeExtension<TutorColors> {
     Color? articleDas,
     Color? onArticleDas,
     Color? articleDasEdge,
-    Color? improving,
-    Color? improvingContainer,
-    Color? onImprovingContainer,
   }) {
     return TutorColors(
       correction: correction ?? this.correction,
@@ -218,9 +202,6 @@ class TutorColors extends ThemeExtension<TutorColors> {
       articleDas: articleDas ?? this.articleDas,
       onArticleDas: onArticleDas ?? this.onArticleDas,
       articleDasEdge: articleDasEdge ?? this.articleDasEdge,
-      improving: improving ?? this.improving,
-      improvingContainer: improvingContainer ?? this.improvingContainer,
-      onImprovingContainer: onImprovingContainer ?? this.onImprovingContainer,
     );
   }
 
@@ -259,9 +240,6 @@ class TutorColors extends ThemeExtension<TutorColors> {
       articleDas: l(articleDas, other.articleDas),
       onArticleDas: l(onArticleDas, other.onArticleDas),
       articleDasEdge: l(articleDasEdge, other.articleDasEdge),
-      improving: l(improving, other.improving),
-      improvingContainer: l(improvingContainer, other.improvingContainer),
-      onImprovingContainer: l(onImprovingContainer, other.onImprovingContainer),
     );
   }
 }

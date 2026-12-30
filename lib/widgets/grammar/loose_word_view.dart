@@ -4,17 +4,18 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../grammar/loose_word.dart';
-import '../../grammar/scene.dart';
 import '../../review/review_scheduler.dart' show Recall;
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../../topics/topic_models.dart' show RuleReason;
+import '../exercise/answer_pill.dart';
 import '../exercise/exercise_metrics.dart';
 import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
 import '../exercise/in_hand.dart';
-import '../exercise/said_sentence.dart';
-import '../exercise/turning_word.dart';
+import '../exercise/shows_once.dart';
+import '../exercise/verdict.dart';
+import '../placement/answer_card.dart' show CardLook;
 import '../rise.dart';
 import '../spoken_language.dart';
 import '../topics/step_cues.dart';
@@ -28,18 +29,20 @@ import 'word_rail.dart';
 /// "Satzbahn" (2026-12-23): a sentence stands on a thin rail, and one of its
 /// words is loose ([LooseWord]). The learner puts it where it belongs.
 ///
-/// Dragged over the sentence, the nearest gap opens, as wide as the tile; let
-/// go there or thrown at it, the word is in. Tapped, it shows its places as
-/// small docks on the rail. The capital letter and the full stop go with the
-/// place.
+/// The word lies among the answers, on a pill like every other one (2026-12-28;
+/// it had been a tile of its own, in plain letters, close under the paper).
+/// Dragged over the sentence, the nearest gap opens, as wide as the pill will be
+/// there; let go there or thrown at it, the word is in. Tapped, it shows its
+/// places as small docks on the rail. The capital letter and the full stop go
+/// with the place.
 ///
 /// Where the sentence was another one before, that stands there first. Then the
 /// new word drops into it and knocks the other one loose.
 ///
-/// Right: the tile becomes a word of the sentence, and its tag comes in under
-/// the rail. Wrong: one line says where the word stands; then it is lifted,
-/// carried and set down. Where people say it so, too, it only goes on to its
-/// place.
+/// Right: the pill becomes a word of the sentence, still bold, and its tag comes
+/// in under the rail. Wrong: one line says where the word stands; then it is
+/// lifted, carried and set down. Where people say it so, too, it only goes on to
+/// its place.
 class LooseWordView extends StatefulWidget {
   const LooseWordView({
     super.key,
@@ -71,11 +74,10 @@ class LooseWordView extends StatefulWidget {
   /// drop, and the others close up.
   static const knocks = Duration(milliseconds: 150);
 
-  /// The sign begins this long after the tile began to become a word.
+  /// At the right place it is seen in sage this long before it begins to become a
+  /// word; and this long after that the sign begins.
+  static const sage = Duration(milliseconds: 120);
   static const signs = Duration(milliseconds: 200);
-
-  /// The tile's middle is this far under the paper, where there is the room.
-  static const home = 76.0;
 
   @override
   State<LooseWordView> createState() => _LooseWordViewState();
@@ -85,25 +87,17 @@ class _LooseWordViewState extends State<LooseWordView>
     with TickerProviderStateMixin, StepTimers {
   // ---- What moves --------------------------------------------------------------
 
-  /// The loose word's tile, in the page's room; and the others on their rail.
+  /// The loose word's pill, in the page's room; and the others on their rail.
   late final _tile = TileBody(this);
   late final _row = SprungRow(this);
 
   /// The rail comes in; the new word drops into the old sentence.
   late final _comes = AnimationController(vsync: this, duration: _in);
-  late final _drops = AnimationController(
-    vsync: this,
-    duration: ExerciseTiming.way,
-    value: _loose ? 1 : 0,
-  );
+  late final AnimationController _drops;
 
-  /// How much of a tile the loose word is, and how far it is the one that opens
+  /// How much of a pill the loose word is, and how far it is the one that opens
   /// the sentence.
-  late final _solid = AnimationController(
-    vsync: this,
-    duration: AppMotion.standard,
-    value: _loose ? 1 : 0,
-  );
+  late final AnimationController _solid;
   late final _heads = AnimationController(
     vsync: this,
     duration: AppMotion.quick,
@@ -120,7 +114,7 @@ class _LooseWordViewState extends State<LooseWordView>
   final _scroll = ScrollController();
 
   static const _in = AppMotion.enter;
-  static final _carries = StageTiming.change * StageTiming.landed;
+  static final _carries = ExerciseTiming.mends * StageTiming.landed;
 
   // ---- What is known -----------------------------------------------------------
 
@@ -128,26 +122,29 @@ class _LooseWordViewState extends State<LooseWordView>
   late bool _loose = widget.ask.before == null || widget.cues.entered;
   bool _begun = false;
 
-  /// What it said there, while its letters turn into those of its new form.
+  /// It has just come out of the line there, or is on its way into it: as large as
+  /// the sentence's words. And what it said, if that was another form.
+  bool _inLine = false;
   String? _was;
 
   /// The spot that is open for it, or that it is in; whether its places show as
-  /// docks.
+  /// docks. [_shown]: that is because it shows itself what can be done with it.
   int? _open;
-  bool _docks = false;
+  bool _docks = false, _shown = false;
 
   /// It is in the learner's hand; where it was picked up; whether it has been
   /// carried at all.
   bool _held = false, _carried = false;
   Offset _heldAt = Offset.zero;
 
-  /// The answer, and why it is wrong; [_told]: that is said by now.
+  /// The answer, and why it is wrong; [_told]: that is said by now. [_asked]: the
+  /// learner knew a place for it.
   Recall? _answer;
   RuleReason? _why;
-  bool _told = false;
+  bool _told = false, _asked = false;
 
-  /// It stands on the paper now, by itself [_from] one spot to another; and it
-  /// is a word of the sentence.
+  /// It has its seat in the sentence, and is judged; by itself it goes from one
+  /// spot ([_mendsFrom]) to another; and then it is a word of the sentence.
   bool _seated = false, _joined = false, _sage = false, _ruled = false;
   int? _mendsFrom;
 
@@ -155,20 +152,40 @@ class _LooseWordViewState extends State<LooseWordView>
   (PageRoom, TextScaler)? _laidFor;
   late PageZones _zones;
   late WordRail _rail;
+  late PillRows _rows;
   late Rect _home;
   late Magnet _magnet;
 
-  /// How far the paper was scrolled when the tile set off to it.
+  /// How far the paper was scrolled when the pill set off to it.
   double _from = 0;
-
-  /// What can be heard of it once it is answered; null: nothing.
-  late final String? _says = SaidSentence.of(widget.ask.sentence);
-  SpeakerRoom _speaker = SentenceSpeaker.none;
 
   String get _meaning => widget.help ? widget.ask.en : '';
 
   @override
   bool get stepActive => widget.cues.active;
+
+  @override
+  void initState() {
+    super.initState();
+    // (Made now, not when they are first asked for: what they begin with is whether
+    // the word is loose yet. Nothing looks at the pill before it is, and it came as
+    // a whole one, in one frame.)
+    final from = _loose ? 1.0 : 0.0;
+    _drops = AnimationController(
+      vsync: this,
+      duration: ExerciseTiming.way,
+      value: from,
+    );
+    _solid =
+        AnimationController(
+          vsync: this,
+          duration: AppMotion.standard,
+          value: from,
+        )..addStatusListener((status) {
+          // (Its pill is gone.)
+          if (status == AnimationStatus.dismissed && _joined) setState(() {});
+        });
+  }
 
   @override
   void didChangeDependencies() {
@@ -179,14 +196,14 @@ class _LooseWordViewState extends State<LooseWordView>
   @override
   void didUpdateWidget(LooseWordView old) {
     super.didUpdateWidget(old);
+    _begin();
     if (widget.cues.active && !old.cues.active) {
-      _begin();
       resumeTimers();
     }
   }
 
   void _begin() {
-    if (_begun || !widget.cues.active) return;
+    if (_begun || !widget.cues.comes) return;
     _begun = true;
     if (!_loose) {
       after(
@@ -235,33 +252,29 @@ class _LooseWordViewState extends State<LooseWordView>
     final text = context.text, ask = widget.ask;
     final inner =
         room.width - 2 * (ExerciseMetrics.side + ExerciseMetrics.inset);
-    double paperOf(WordRail rail) {
-      _speaker = SentenceSpeaker.roomOn(
-        speaks: _says != null,
-        meaning: _meaning,
-        last: rail.finished(rail.right).words.last.rect.right,
-        width: inner,
-      );
-      final meaning = Meaning.heightOf(
-        _meaning,
-        text: text,
-        scaler: scaler,
-        width: inner,
-        beside: _speaker.beside,
-      );
-      return (SentencePaper.top +
-              rail.height +
-              _speaker.under +
-              meaning +
-              SentencePaper.bottom)
-          .ceilToDouble();
-    }
+    final meaning = Meaning.heightOf(
+      _meaning,
+      text: text,
+      scaler: scaler,
+      width: inner,
+    );
+    double paperOf(WordRail rail) =>
+        (SentencePaper.top + rail.height + meaning + SentencePaper.bottom)
+            .ceilToDouble();
+    PillRows pillOf(WordRail rail) => PillRows.of(
+      [ask.word],
+      text: text,
+      scaler: scaler,
+      width: room.width - 2 * ExerciseMetrics.side,
+      most: double.infinity,
+      largest: rail.size,
+    );
 
-    // (With the tile under it: both are what the learner touches.)
+    // (With the pill under it: both are what the learner touches.)
     double all(WordRail rail) =>
         paperOf(rail) +
         ExerciseMetrics.between +
-        rail.tile.height +
+        pillOf(rail).height +
         ExerciseMetrics.last;
     WordRail railIn(
       List<double> sizes, [
@@ -269,19 +282,22 @@ class _LooseWordViewState extends State<LooseWordView>
     ]) => WordRail.of(
       ask,
       style: (size) => ExerciseMetrics.givenStyle(text, size),
+      bold: (size) => ExerciseMetrics.answerStyle(text, size),
       tags: text.labelMedium!.copyWith(height: 1.2),
       scaler: scaler,
       width: inner,
       sizes: sizes,
+      larger: ExerciseMetrics.larger(scaler, tall: room.tall),
       tall: tall,
-      most: room.height,
+      most: room.free,
     );
     _rail = railIn(ExerciseMetrics.sentence);
     // (With large text on a small phone it is rather smaller than out of sight.)
     if (ExerciseMetrics.belowLeast(scaler) case final small
-        when room.last && small.isNotEmpty && all(_rail) > room.height) {
+        when room.last && small.isNotEmpty && all(_rail) > room.free) {
       _rail = railIn(small, all);
     }
+    _rows = pillOf(_rail);
     double tall(RuleReason? why) => PageReason.heightOf(
       show: ask.show,
       why: why,
@@ -293,8 +309,7 @@ class _LooseWordViewState extends State<LooseWordView>
     _zones = PageZones.of(
       room,
       paper: paperOf(_rail),
-      answers: _rail.tile.height,
-      middle: PageZones.inReach,
+      answers: _rows.height,
       whole: true,
       over: math.max(
         0,
@@ -306,15 +321,7 @@ class _LooseWordViewState extends State<LooseWordView>
           if (place.why case final why? when widget.explains) tall(why),
       ].reduce(math.max),
     );
-    final answers = _zones.answers.center;
-    _home = Rect.fromCenter(
-      center: Offset(
-        answers.dx,
-        math.min(answers.dy, _zones.paper.bottom + LooseWordView.home),
-      ),
-      width: _rail.tile.width,
-      height: _rail.tile.height,
-    );
+    _home = _rows.pills.single.shift(_zones.answers.topLeft);
     _magnet = Magnet(_rail.places, rest: _home.center - _wordsAt);
     _put();
     return _zones;
@@ -341,7 +348,7 @@ class _LooseWordViewState extends State<LooseWordView>
     if (!_loose) return _oldLefts;
     final gap = switch (_open) {
       final open? when _joined => _rail.bareAt(_rail.spots[open].place),
-      _ => _rail.tile.width,
+      _ => _rail.seated.width,
     };
     return _rail.lay(open: _open, gap: gap, docks: _docks).lefts;
   }
@@ -359,7 +366,7 @@ class _LooseWordViewState extends State<LooseWordView>
   double get _offset => _scroll.hasClients ? _scroll.offset : 0;
 
   /// Where the sentence begins in the room, on a paper that isn't scrolled; and
-  /// something of it, as the paper was scrolled when the tile set off.
+  /// something of it, as the paper was scrolled when the pill set off.
   Offset get _wordsAt => _zones.paper.topLeft + _origin;
   Rect _inRoom(Rect rect) => rect.shift(_wordsAt - Offset(0, _from));
 
@@ -395,9 +402,8 @@ class _LooseWordViewState extends State<LooseWordView>
     );
     setState(() {
       _loose = true;
-      _was = context.reduceMotion || word.text == widget.ask.word
-          ? null
-          : word.text;
+      _inLine = !context.reduceMotion;
+      _was = context.reduceMotion ? null : word.text;
     });
     _run(_drops);
     if (context.reduceMotion) {
@@ -420,6 +426,10 @@ class _LooseWordViewState extends State<LooseWordView>
       ),
     );
     after(LooseWordView.knocks, () {
+      setState(() {
+        _was = null;
+        _inLine = _answer != null;
+      });
       if (!_held && _answer == null) _tile.go(_home);
       _slide();
       _run(_comes);
@@ -446,6 +456,7 @@ class _LooseWordViewState extends State<LooseWordView>
     // (A finger that only taps opens nothing.)
     if (!_carried && way.distance < InHand.slop) return;
     _carried = true;
+    KnownGestures.current.add(Gesture.loose);
     final paper = _wordsAt - Offset(0, _offset);
     var open = _magnet.nearest(_tile.at - paper, now: _open);
     // (From below the window it finds no place that isn't in sight.)
@@ -506,6 +517,24 @@ class _LooseWordViewState extends State<LooseWordView>
     _slide();
   }
 
+  /// It rises half way to its sentence, and all of its places there show.
+  void _rises() {
+    setState(() => _docks = _shown = true);
+    final to = _home.shift(
+      Offset(0, (_zones.paper.center.dy - _home.center.dy) * _half),
+    );
+    context.reduceMotion ? _tile.stand(to) : _tile.go(to);
+    _slide();
+  }
+
+  static const _half = 0.4;
+
+  void _settles() {
+    setState(() => _docks = _shown = false);
+    if (_answer != null) return;
+    _held ? _slide() : _goHome();
+  }
+
   // ---- The answer --------------------------------------------------------------
 
   /// It goes to the spot [s], from the hand with its [speed]; null: "Weiß
@@ -517,7 +546,9 @@ class _LooseWordViewState extends State<LooseWordView>
     _from = _offset;
     setState(() {
       _held = _docks = false;
+      _inLine = true;
       _answer = answer;
+      _asked = s != null;
       _why = widget.explains ? place?.why : null;
       _open = s ?? _rail.right;
     });
@@ -557,10 +588,10 @@ class _LooseWordViewState extends State<LooseWordView>
       case Recall.knew:
         InHand.right();
         if (!context.reduceMotion) unawaited(_ring.forward(from: 0));
-        _join();
+        after(context.motion(LooseWordView.sage), _join);
       case Recall.nearly || Recall.notYet:
         after(
-          _told ? ExerciseTiming.readsWhy : ExerciseTiming.seesWrong,
+          ExerciseTiming.beforeMending(context, ExerciseTiming.seesWrong),
           _mend,
         );
     }
@@ -592,12 +623,13 @@ class _LooseWordViewState extends State<LooseWordView>
       _rail.seatAt(_open!).center,
       StageTiming.along(t),
     )!;
-    _tile.follow(
-      _wordsAt - Offset(0, _from + _rail.lift * StageTiming.up(t)) + at,
-    );
+    _tile.follow(_wordsAt - Offset(0, _from + _rail.lift * _up) + at);
   }
 
-  /// The tile becomes a word of the sentence, and its sign shows itself.
+  /// How high it is lifted on that way (0–1).
+  double get _up => StageTiming.up(_mends.value * StageTiming.landed);
+
+  /// The pill becomes a word of the sentence, and its sign shows itself.
   void _join() {
     setState(() => _joined = true);
     final bare = _inRoom(_rail.bareRectAt(_open!));
@@ -611,13 +643,7 @@ class _LooseWordViewState extends State<LooseWordView>
     if (!_sage) return;
     goOnAfter(
       context.motion(LooseWordView.signs) +
-          switch (widget.ask.show) {
-            RuleShow(:final de, :final en) => TopicTiming.reading(
-              de,
-              widget.help ? en : '',
-            ),
-            null => TopicTiming.onAfterRight,
-          },
+          TopicTiming.readingOf(widget.ask.show, help: widget.help),
       widget.cues.onNext,
     );
   }
@@ -636,8 +662,15 @@ class _LooseWordViewState extends State<LooseWordView>
       scroll: _scroll,
       carrying: _held || _answer != null && !_seated,
       onStay: stay,
+      shows: GestureShow(
+        Gesture.loose,
+        ready: widget.cues.active && _loose && !_inLine && _answer == null,
+        steps: [_rises],
+        ends: _settles,
+      ),
       paper: _paper,
       over: _over,
+      verdict: _seated ? Verdict.of(_answer!) : null,
       reason: PageReason.says(ask.show, _why)
           ? PageReason(
               shown: _ruled,
@@ -647,11 +680,6 @@ class _LooseWordViewState extends State<LooseWordView>
               why: _why,
             )
           : null,
-      said: SaidSentence.maybe(
-        _says,
-        stands: _ruled,
-        active: widget.cues.active,
-      ),
       foot: PageFoot(
         step: _answer == null ? FootStep.unsure : FootStep.next,
         onUnsure: () {
@@ -681,11 +709,9 @@ class _LooseWordViewState extends State<LooseWordView>
           drops: _drops,
           heads: _heads,
           loose: _loose,
-          tile: _seated ? _tile : null,
+          tile: _joined ? _tile : null,
           place: _open == null ? null : _rail.spots[_open!].place,
           at: Offset(0, _from) - _wordsAt,
-          solid: _solid,
-          up: _mends,
           sign: _sign,
           ruled: _ruled,
           ink: RailInk(_rail.measure, StageColors.of(context)),
@@ -694,7 +720,6 @@ class _LooseWordViewState extends State<LooseWordView>
     );
     return PagePaper(
       height: zones.paper.height,
-      sage: _sage,
       ring: _ring,
       child: Listener(
         behavior: HitTestBehavior.translucent,
@@ -714,15 +739,7 @@ class _LooseWordViewState extends State<LooseWordView>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    SizedBox(
-                      height: _rail.height,
-                      child: Heard(
-                        _rail.finished(_answer == null ? _rail.right : _open!),
-                        says: _says,
-                        show: widget.ask.show,
-                        child: sentence,
-                      ),
-                    ),
+                    SizedBox(height: _rail.height, child: sentence),
                     // (Of the new sentence: not under the old one.)
                     if (_meaning.isNotEmpty)
                       ExcludeSemantics(
@@ -730,13 +747,14 @@ class _LooseWordViewState extends State<LooseWordView>
                         child: AnimatedOpacity(
                           opacity: _loose ? 1 : 0,
                           duration: context.motion(ExerciseTiming.words),
-                          child: Meaning(_meaning, beside: _speaker.beside),
+                          child: Meaning(_meaning),
                         ),
                       ),
                   ],
                 ),
               ),
-              if (_answer == null)
+              // (As it is answered they leave, and only then are they gone.)
+              if (!_seated)
                 for (final MapEntry(key: place, value: at)
                     in _rail.docks.entries)
                   Positioned.fromRect(
@@ -763,35 +781,101 @@ class _LooseWordViewState extends State<LooseWordView>
     );
   }
 
-  /// The loose word's tile, as long as it isn't on the paper.
+  /// How the loose word looks, like every other pill: taken in, it is the
+  /// learner's own; at a wrong place it only stands there; and where the page
+  /// takes it itself, it is what was right.
+  CardLook get _look => switch (_answer) {
+    null => _docks ? CardLook.chosen : CardLook.offered,
+    _ when _asked && !_seated => CardLook.chosen,
+    Recall.knew => CardLook.right,
+    _ when _asked && _mendsFrom == null => CardLook.idle,
+    _ => CardLook.reveal,
+  };
+
+  /// The loose word's pill, until it is a word of the sentence.
   List<Widget> _over(BuildContext context, PageZones zones) {
-    if (!_loose || _seated) return const [];
-    final tile = _LooseTile(
-      word: widget.ask.word,
-      was: _was,
-      onTurned: () => setState(() => _was = null),
-      held: _held,
-      picked: _docks,
-      solid: _solid,
-      heads: _heads,
-      ink: RailInk(_rail.measure, StageColors.of(context)),
-      hand: InFinger(onTake: _take, onMove: _carry, onLet: _let),
-      onTap: _answer == null ? _tap : null,
+    if (!_loose || _joined && _solid.isDismissed) return const [];
+    final ask = widget.ask, answered = _answer != null;
+    final size = _inLine ? _rail.size : _rows.size;
+    final pill = ExcludeSemantics(
+      // (It is read with its sentence then.)
+      excluding: answered,
+      child: MergeSemantics(
+        child: Semantics(
+          selected: _docks,
+          child: ListenableBuilder(
+            listenable: _mends,
+            builder: (context, _) => AnswerPill(
+              text: _was ?? ask.word,
+              style: ExerciseMetrics.answerStyle(context.text, size),
+              look: _look,
+              move: context.motion(ExerciseTiming.takeIn),
+              onTap: answered ? null : _tap,
+              hand: InFinger(onTake: _take, onMove: _carry, onLet: _let),
+              held: _held || _shown || _mends.isAnimating && _up > 0.5,
+              drawn: (ink) =>
+                  LooseLetters(_was ?? ask.word, heads: _heads, ink: ink),
+            ),
+          ),
+        ),
+      ),
     );
     return [
       CarriedTile(
         key: const ValueKey('loose'),
         body: _tile,
-        scroll: _answer == null ? null : _scroll,
+        scroll: answered ? _scroll : null,
         from: _from,
-        child: widget.ask.before != null
-            ? tile
-            : Rise(
-                progress: _comes.drive(CurveTween(curve: AppMotion.settle)),
-                rise: AppMotion.enterRise,
-                fromScale: AppMotion.enterScale,
-                child: tile,
+        window: answered && zones.scrolls
+            ? Offset.zero & Size(zones.room.width, zones.answeredEnd)
+            : null,
+        goal: answered && !_seated
+            ? _inRoom(_rail.seatAt(_open!)).topLeft
+            : null,
+        child: Stack(
+          fit: StackFit.expand,
+          clipBehavior: Clip.none,
+          children: [
+            FadeTransition(
+              opacity: _solid,
+              child: RepaintBoundary(
+                child: ask.before != null
+                    ? pill
+                    : Rise(
+                        progress: _comes.drive(
+                          CurveTween(curve: AppMotion.settle),
+                        ),
+                        rise: AppMotion.enterRise,
+                        fromScale: AppMotion.enterScale,
+                        child: pill,
+                      ),
               ),
+            ),
+            // (As it stood in the old sentence.)
+            if (_was case final was?)
+              IgnorePointer(
+                child: FadeTransition(
+                  opacity: ReverseAnimation(_solid),
+                  child: Center(
+                    child: OverflowBox(
+                      maxWidth: double.infinity,
+                      maxHeight: double.infinity,
+                      child: ExcludeSemantics(
+                        child: Text(
+                          was,
+                          maxLines: 1,
+                          softWrap: false,
+                          style: _rail.measure.style.copyWith(
+                            color: context.colors.onSurface,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     ];
   }
@@ -856,98 +940,4 @@ class _Dock extends StatelessWidget {
       ),
     );
   }
-}
-
-/// The loose word on its tile: to be carried, or tapped.
-class _LooseTile extends StatelessWidget {
-  const _LooseTile({
-    required this.word,
-    required this.was,
-    required this.onTurned,
-    required this.held,
-    required this.picked,
-    required this.solid,
-    required this.heads,
-    required this.ink,
-    required this.hand,
-    required this.onTap,
-  });
-
-  final String word;
-
-  /// What it said in the old sentence, while its letters turn; null: they
-  /// don't.
-  final String? was;
-  final VoidCallback onTurned;
-
-  /// It is in the learner's hand; or was tapped, and its places show.
-  final bool held, picked;
-  final Animation<double> solid, heads;
-  final RailInk ink;
-  final InFinger hand;
-
-  /// Null: it takes no taps, and can't be carried.
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    button: true,
-    enabled: onTap != null,
-    selected: picked,
-    attributedLabel: german(word),
-    onTap: onTap,
-    excludeSemantics: true,
-    child: Grip(
-      hand: hand,
-      onTap: onTap,
-      child: RepaintBoundary(
-        child: AnimatedScale(
-          scale: held ? InHand.lift : 1,
-          duration: context.motion(AppMotion.quick),
-          curve: Curves.easeOutCubic,
-          child: TweenAnimationBuilder(
-            tween: Tween(end: held ? 1.0 : 0.0),
-            duration: context.motion(AppMotion.quick),
-            builder: (context, up, child) => TweenAnimationBuilder(
-              tween: Tween(end: picked ? 1.0 : 0.0),
-              duration: context.motion(AppMotion.standard),
-              child: child,
-              builder: (context, picked, child) => CustomPaint(
-                painter: LooseTilePainter(
-                  word: was == null ? word : null,
-                  solid: solid,
-                  heads: heads,
-                  up: up,
-                  picked: picked,
-                  ink: ink,
-                ),
-                child: child,
-              ),
-            ),
-            child: switch (was) {
-              // (Letters roll on the tile, never past it.)
-              final was? => ClipRRect(
-                borderRadius: const BorderRadius.all(Radii.full),
-                child: Center(
-                  child: OverflowBox(
-                    maxWidth: double.infinity,
-                    maxHeight: double.infinity,
-                    child: TurningWord(
-                      from: was,
-                      to: word,
-                      style: ink.measure.style,
-                      ink: ink.colors.ink,
-                      onTurned: onTurned,
-                    ),
-                  ),
-                ),
-              ),
-              null => const SizedBox.expand(),
-            },
-          ),
-        ),
-      ),
-    ),
-  );
 }

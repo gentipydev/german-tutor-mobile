@@ -15,7 +15,8 @@ import '../exercise/exercise_metrics.dart';
 import '../exercise/exercise_page.dart';
 import '../exercise/exercise_parts.dart';
 import '../exercise/in_hand.dart';
-import '../exercise/said_sentence.dart';
+import '../exercise/shows_once.dart';
+import '../exercise/verdict.dart';
 import '../placement/answer_card.dart' show CardLook;
 import '../spoken_language.dart';
 import '../topics/step_cues.dart';
@@ -184,12 +185,16 @@ class _WordPartsViewState extends State<WordPartsView>
   /// The tile that was tapped and could go to two places: they show.
   _Tile? _picked;
 
+  /// They show themselves what can be done with them.
+  bool _shown = false;
+
   /// The one that moved last lies over the others.
   _Tile? _last;
   Timer? _slip;
 
-  /// Something wrong was tried, and why the last one is wrong.
-  bool _missed = false;
+  /// Something wrong was tried; why a wrong one is wrong was said; and why the last
+  /// one is.
+  bool _missed = false, _told = false;
   RuleReason? _why;
 
   /// How it went; null: it is open. [_helped]: after "Weiß nicht".
@@ -212,10 +217,6 @@ class _WordPartsViewState extends State<WordPartsView>
   Offset _siteAt = Offset.zero;
   Rect _gap = Rect.zero;
 
-  /// What can be heard of it once it is answered; null: nothing.
-  late final String? _says = SaidSentence.of(widget.ask.full);
-  SpeakerRoom _speaker = SentenceSpeaker.none;
-
   String get _meaning => widget.help ? ask.en : '';
 
   /// All of its parts are in.
@@ -233,14 +234,14 @@ class _WordPartsViewState extends State<WordPartsView>
   @override
   void didUpdateWidget(WordPartsView old) {
     super.didUpdateWidget(old);
+    _begin();
     if (widget.cues.active && !old.cues.active) {
-      _begin();
       resumeTimers();
     }
   }
 
   void _begin() {
-    if (_begun || !widget.cues.active) return;
+    if (_begun || !widget.cues.comes) return;
     _begun = true;
     if (widget.cues.stands) {
       _dealt.value = 1;
@@ -286,23 +287,15 @@ class _WordPartsViewState extends State<WordPartsView>
       scaler: scaler,
       width: inner,
       sizes: sizes,
+      larger: ExerciseMetrics.larger(scaler, tall: room.tall),
       hangs: hangsUnder(ask.show),
     );
-    double paperOf(ExerciseFlow flow) {
-      _speaker = SentenceSpeaker.roomOn(
-        speaks: _says != null,
-        meaning: _meaning,
-        last: flow.layout([ask.word]).runs.last.rect.right,
-        width: inner,
-      );
-      return SentencePaper.heightOf(
-        flow,
-        meaning: _meaning,
-        text: text,
-        scaler: scaler,
-        speaker: _speaker,
-      );
-    }
+    double paperOf(ExerciseFlow flow) => SentencePaper.heightOf(
+      flow,
+      meaning: _meaning,
+      text: text,
+      scaler: scaler,
+    );
 
     PillRows rowsBy(ExerciseFlow flow) => PillRows.of(
       [for (final tile in _tiles) tile.part.text],
@@ -311,7 +304,7 @@ class _WordPartsViewState extends State<WordPartsView>
       width: width,
       largest: flow.size,
       least: WordPartsView.leastTile,
-      most: room.height / 2,
+      most: room.free / 2,
     );
     WordSite siteIn(double most, ExerciseFlow flow) => WordSite.of(
       ask,
@@ -332,11 +325,11 @@ class _WordPartsViewState extends State<WordPartsView>
       // (With large text on a small phone it is rather smaller than out of
       // sight.)
       for (final size in ExerciseMetrics.belowLeast(scaler)) {
-        if (besides(_flow) + siteIn(0, _flow).height <= room.height) break;
+        if (besides(_flow) + siteIn(0, _flow).height <= room.free) break;
         _flow = flowIn([size]);
       }
     }
-    final paper = paperOf(_flow), free = room.height - besides(_flow);
+    final paper = paperOf(_flow), free = room.free - besides(_flow);
     _rows = rowsBy(_flow);
     // (The gap is as wide as its word from the start: nothing in the sentence
     // moves as that comes.)
@@ -363,8 +356,8 @@ class _WordPartsViewState extends State<WordPartsView>
     final reason = [
       for (final why in [null, ...whys]) tall(why, ask.show),
     ].reduce(math.max);
-    final under = told == 0 ? 0.0 : ExerciseMetrics.under + told;
-    final kept = free - room.lead - under;
+    final under = PageZones.said(room.verdict, told);
+    final kept = room.height - room.lead - besides(_flow) - under;
     final keeps = kept >= siteIn(WordPartsView.large, _flow).height;
     _site = siteIn(keeps ? kept : free, _flow);
     _zones = PageZones.of(
@@ -383,7 +376,10 @@ class _WordPartsViewState extends State<WordPartsView>
     }
     // The word stands in the middle of what is left over the tiles, near enough
     // for a thumb.
-    final from = math.min(_zones.answers.top, _zones.paper.bottom + under);
+    final from = math.min(
+      _zones.answers.top,
+      math.max(_zones.sheet.bottom, _zones.paper.bottom + under),
+    );
     final spare = first - from - _site.height;
     _siteAt = Offset(
       _zones.answers.left,
@@ -430,6 +426,12 @@ class _WordPartsViewState extends State<WordPartsView>
           if (!tile.used) ...{?tile.at, ..._placesOf(tile)},
     },
     near: {
+      // (Each as wide as the widest that could go there: none of them is meant.)
+      if (_shown)
+        for (final tile in [
+          ..._tiles,
+        ]..sort((a, b) => a.home.width.compareTo(b.home.width)))
+          for (final place in _placesOf(tile)) place: tile.part.text,
       if (_picked case final tile?)
         for (final place in _placesOf(tile)) place: tile.part.text,
       for (final tile in _tiles) ?tile.at: tile.part.text,
@@ -483,8 +485,12 @@ class _WordPartsViewState extends State<WordPartsView>
 
   // ---- In the hand -------------------------------------------------------------
 
+  /// [tile] can be taken and tapped: at home, on its way there, and right where it
+  /// is wrong, as long as there is somewhere else for it.
   bool _can(_Tile tile) =>
-      _answer == null && tile.at == null && _placesOf(tile).isNotEmpty;
+      _answer == null &&
+      (tile.at == null || tile.docked && tile.strays) &&
+      _placesOf(tile).isNotEmpty;
 
   void _take(_Tile tile) {
     InHand.felt();
@@ -532,6 +538,7 @@ class _WordPartsViewState extends State<WordPartsView>
     // (A finger that only taps opens nothing.)
     if (!_carried && way.distance < InHand.slop) return;
     _carried = true;
+    KnownGestures.current.add(Gesture.parts);
     final now = _near == null ? -1 : _drawing.indexOf(_near!);
     final at = _magnet!.nearest(tile.body.at, now: now < 0 ? null : now);
     final near = at == null ? null : _drawing[at];
@@ -597,6 +604,31 @@ class _WordPartsViewState extends State<WordPartsView>
     _slide();
   }
 
+  /// They rise towards the word, one after the other, and every place that is open
+  /// there expects them.
+  void _rises() {
+    setState(() => _shown = true);
+    _slide();
+    for (final tile in _tiles) {
+      after(context.motion(ExerciseTiming.showsNext * tile.index), () {
+        if (!_shown || identical(tile, _held) || !_can(tile)) return;
+        final to = tile.home.shift(const Offset(0, -ExerciseMetrics.shows));
+        context.reduceMotion ? tile.body.stand(to) : tile.body.go(to);
+      });
+    }
+  }
+
+  void _settles() {
+    setState(() => _shown = false);
+    for (final tile in _tiles) {
+      if (tile.used || tile.at != null || identical(tile, _held)) continue;
+      context.reduceMotion
+          ? tile.body.stand(tile.home)
+          : tile.body.go(tile.home);
+    }
+    _slide();
+  }
+
   // ---- A part goes to its place ------------------------------------------------
 
   /// [tile] goes to [place], from the hand with its [speed].
@@ -649,20 +681,20 @@ class _WordPartsViewState extends State<WordPartsView>
     setState(() {
       _missed = tile.missed = true;
       _why = widget.explains ? ask.whyNot(tile.part, _on) : null;
+      _told |= _why != null;
     });
-    final why = _why;
-    if (why == null || !_zones.scrolls) return;
+    if (!_zones.scrolls) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final top = _zones.paper.bottom + ExerciseMetrics.under;
-      final height = PageReason.heightOf(
-        why: why,
+      final why = PageReason.heightOf(
+        why: _why,
         help: widget.help,
         text: context.text,
         scaler: MediaQuery.textScalerOf(context),
         width: _flow.width,
       );
-      _bring(top, top + height);
+      final top = _zones.paper.bottom, verdict = _laidFor!.$1.verdict;
+      _bring(top, top + PageZones.said(verdict, why));
     });
   }
 
@@ -725,7 +757,11 @@ class _WordPartsViewState extends State<WordPartsView>
   void _help() {
     if (_answer != null) return;
     if (_held case final held?) _home(held);
-    _clear();
+    // (Whatever is wrong, also what is still on its way there: it may belong elsewhere,
+    // and is fetched for that.)
+    for (final tile in _tiles) {
+      if (!tile.used && tile.strays) _back(tile);
+    }
     setState(() {
       _helped = true;
       _picked = null;
@@ -773,13 +809,10 @@ class _WordPartsViewState extends State<WordPartsView>
     _run(_sign);
     if (_answer != Recall.knew) return;
     if (!context.reduceMotion) unawaited(_ring.forward(from: 0));
-    goOnAfter(switch (ask.show) {
-      RuleShow(:final de, :final en) => TopicTiming.reading(
-        de,
-        widget.help ? en : '',
-      ),
-      null => TopicTiming.onAfterRight,
-    }, widget.cues.onNext);
+    goOnAfter(
+      TopicTiming.readingOf(ask.show, help: widget.help),
+      widget.cues.onNext,
+    );
   }
 
   /// Where it goes, seen from the site.
@@ -814,12 +847,27 @@ class _WordPartsViewState extends State<WordPartsView>
     scroll: _scroll,
     carrying: _held != null,
     onStay: stay,
+    shows: GestureShow(
+      Gesture.parts,
+      ready: widget.cues.active && _answer == null,
+      steps: [_rises],
+      ends: _settles,
+    ),
     paper: _paper,
     over: _over,
+    verdict: _missed || _leaves && _answer == Recall.notYet
+        ? Verdict.missed
+        : _landed
+        ? Verdict.right
+        : null,
     tells: _missed,
-    reason: PageReason.says(ask.show, _why)
+    // (The rule gets its room as the word leaves for the sentence. Till then that
+    // stands right under what is said, and the sheet mustn't run behind it.)
+    reason: _told || _leaves && PageReason.says(ask.show, _why)
         ? AnimatedSwitcher(
             duration: context.motion(ExerciseTiming.words),
+            reverseDuration: context.motion(ExerciseTiming.leaves),
+            switchInCurve: Appears.after,
             layoutBuilder: (now, before) => Stack(
               alignment: Alignment.topLeft,
               children: [...before, ?now],
@@ -828,17 +876,13 @@ class _WordPartsViewState extends State<WordPartsView>
               key: ValueKey(_why?.de),
               shown: _landed,
               told: _why != null,
+              alone: !_leaves,
               help: widget.help,
               show: ask.show,
               why: _why,
             ),
           )
         : null,
-    said: SaidSentence.maybe(
-      _says,
-      stands: _landed,
-      active: widget.cues.active,
-    ),
     foot: PageFoot(
       step: _answer == null ? FootStep.unsure : FootStep.next,
       onUnsure: _help,
@@ -862,21 +906,7 @@ class _WordPartsViewState extends State<WordPartsView>
       empty: [!_landed],
       move: context.motion(ExerciseTiming.way),
       meaning: _meaning,
-      speaker: _speaker,
-      sign: signed == null
-          ? null
-          : AnimatedBuilder(
-              animation: _sign,
-              builder: (context, _) => CustomPaint(
-                painter: StagePainter(
-                  pose: signed.poseAt(_sign.value),
-                  measure: _flow.plain,
-                  colors: StageColors.of(context),
-                  tag: context.text.labelMedium!.copyWith(height: 1.2),
-                  words: false,
-                ),
-              ),
-            ),
+      sign: signed == null ? null : SentenceSign(signed, t: _sign),
       pill: _landed
           ? AnswerPill(
               text: ask.word,
@@ -886,24 +916,7 @@ class _WordPartsViewState extends State<WordPartsView>
               onTap: null,
             )
           : null,
-      over: _landed
-          ? Stack(
-              fit: StackFit.expand,
-              clipBehavior: Clip.none,
-              children: [
-                if (signed != null && signed.underlined.isNotEmpty)
-                  CustomPaint(
-                    painter: CardUnderlinePainter(
-                      sentence: signed,
-                      t: _sign,
-                      color: context.colors.primary,
-                    ),
-                  ),
-                if (_says case final says?)
-                  SaidMark.on(_flow, fills, says, show: ask.show),
-              ],
-            )
-          : null,
+      over: signed == null ? null : SignedLetters(signed, t: _sign),
     );
   }
 
@@ -960,6 +973,7 @@ class _WordPartsViewState extends State<WordPartsView>
                 colors: StageColors.of(context),
                 tile: _lookOf(context, CardLook.chosen).ink,
                 look: _lookOf(context, _pill),
+                gaps: LookEdge.broken(_pill) ? 1 : 0,
               ),
             ),
           ),
@@ -1020,9 +1034,7 @@ class _WordPartsViewState extends State<WordPartsView>
             excluding: gone,
             child: AnimatedOpacity(
               opacity: gone ? 0 : 1,
-              duration: context.motion(
-                tile.used ? AppMotion.quick : TopicTiming.away,
-              ),
+              duration: context.motion(ExerciseTiming.leaves),
               child: RepaintBoundary(
                 child: MergeSemantics(
                   child: Semantics(
@@ -1044,7 +1056,7 @@ class _WordPartsViewState extends State<WordPartsView>
                         onMove: (way) => _carry(tile, way),
                         onLet: (speed) => _let(tile, speed),
                       ),
-                      held: identical(tile, _held),
+                      held: identical(tile, _held) || _shown && can,
                       // (Once it is in, its letters are the word's.)
                       drawn: tile.used
                           ? (_) => const SizedBox.shrink()

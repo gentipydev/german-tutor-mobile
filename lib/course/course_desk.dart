@@ -20,7 +20,8 @@ import 'today.dart';
 
 /// What the learner did on the course's pages, for the tutor's silent
 /// reaction when they come back to the menu (3.9): a nod for a station (or
-/// the day's review), the encouraging look for a unit, proud for a level.
+/// the day's review), the encouraging look for a unit, proud for a level (its
+/// core, and once more for all of its units).
 enum MenuMoment { nod, encouraging, proud }
 
 /// The course as it stands for one learner now: what the gate and its pages
@@ -185,30 +186,33 @@ class CourseDesk {
           );
   }
 
-  /// The core rules of the level, those whose cards are on the phone.
-  List<CoreRule> get _coreRules => [
+  /// The core rules of the level that go with [asked], those whose cards are on
+  /// the phone: a rule taught in a unit beyond the core is asked with its unit.
+  List<CoreRule> _coreRules(List<Topic> asked) => [
     if (_beginner)
       for (final step in GrammarPath.current.coreOf(
         TopicLevel.ofLearner(level),
       ))
-        if (GrammarSet.current[step.pattern] case final card?)
-          (card: card, topicId: step.unit),
+        if (asked.any((unit) => unit.id == step.unit))
+          if (GrammarSet.current[step.pattern] case final card?)
+            (card: card, topicId: step.unit),
   ];
 
-  /// A draw of the level's check; empty while its units aren't all on the
-  /// phone.
+  /// A draw of the level's check ([LevelCheck.askedOf] its units); empty while
+  /// the units it asks aren't all on the phone.
   List<CheckItem> checkItems(math.Random random) {
+    final asked = LevelCheck.askedOf(units);
     final all = [
-      for (final topic in units)
+      for (final topic in asked)
         if (topics.stepsOf(topic.id) case final detail?)
           (topic: topic, detail: detail),
     ];
-    return all.length < units.length
+    return all.length < asked.length
         ? const []
         : LevelCheck.draw(
             all,
             random,
-            rules: _coreRules,
+            rules: _coreRules(asked),
             level: TopicLevel.ofLearner(level),
           );
   }
@@ -280,22 +284,24 @@ class CourseDesk {
     for (final topic in units) topic.id: {...topic.done},
   };
 
-  /// What came new since [before] ([doneNow] as it was): the level's last
-  /// unit, a unit, a station; null: nothing.
+  /// What came new since [before] ([doneNow] as it was): the last unit of the
+  /// level's core, or of all its units; a unit; a station; null: nothing.
   MenuMoment? momentSince(Map<String, Set<Station>> before) {
-    var station = false, unit = false;
-    var levelWasDone = true, levelIsDone = units.isNotEmpty;
-    for (final topic in units) {
-      final was = before[topic.id];
-      if (was == null) return null; // another level's units: nothing to say
-      final wasDone = topic.stations.every(was.contains);
-      levelWasDone = levelWasDone && wasDone;
-      levelIsDone = levelIsDone && topic.finished;
-      if (topic.finished && !wasDone) unit = true;
-      if (topic.done.difference(was).isNotEmpty) station = true;
+    final units = this.units;
+    // (Another level's units: nothing to say.)
+    if (units.any((topic) => !before.containsKey(topic.id))) return null;
+    bool wasDone(Topic topic) =>
+        topic.stations.every(before[topic.id]!.contains);
+    bool justDone(Iterable<Topic> some) =>
+        some.every((topic) => topic.finished) && !some.every(wasDone);
+    if (justDone(units.where(LevelCheck.isCore)) || justDone(units)) {
+      return MenuMoment.proud;
     }
-    if (levelIsDone && !levelWasDone) return MenuMoment.proud;
-    if (unit) return MenuMoment.encouraging;
-    return station ? MenuMoment.nod : null;
+    if (units.any((topic) => justDone([topic]))) return MenuMoment.encouraging;
+    return units.any(
+          (topic) => topic.done.difference(before[topic.id]!).isNotEmpty,
+        )
+        ? MenuMoment.nod
+        : null;
   }
 }

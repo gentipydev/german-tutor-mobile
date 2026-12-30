@@ -27,6 +27,10 @@ abstract interface class GrammarLearner {
   /// What they have practised of the rule, wherever they met it.
   RulePractice practiceOf(String pattern);
 
+  /// When they last answered something of the rule, right or wrong, wherever
+  /// it was; null: never.
+  DateTime? lastPractised(String pattern);
+
   /// They answered an exercise that tests the rule outside its card: in a
   /// unit, in the review.
   void practisedRule(String pattern, {required bool right});

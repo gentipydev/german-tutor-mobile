@@ -23,7 +23,6 @@ import '../course/level_check.dart';
 import '../course/personal_order.dart';
 import '../course/practice_time.dart';
 import '../course/today.dart';
-import '../course/unit_sound.dart';
 import '../course/course_switches.dart';
 import '../cheatsheet/cheat_sheet_setup.dart';
 import '../cheatsheet/level_cheat_sheet.dart';
@@ -844,8 +843,7 @@ class _AuthGateState extends State<AuthGate> {
           ),
           null => null,
         };
-    if (source == null) return null;
-    return SayAgainDesk(source, phoneSpeaks: () => UnitSound.current.canSay);
+    return source == null ? null : SayAgainDesk(source);
   }
 
   Future<SayAgainRound?> _roundOf(
@@ -1456,6 +1454,7 @@ class _AuthGateState extends State<AuthGate> {
         level: _level,
         learner: state,
         openAt: pattern,
+        clock: widget.hooks.clock,
         fromCard: fromCard,
         onClose: close,
       ),
@@ -1533,7 +1532,7 @@ class _AuthGateState extends State<AuthGate> {
     );
   }
 
-  /// The Stufen-Check under the level's units, once it is open.
+  /// The Stufen-Check under the level's core units, once it is open.
   WidgetBuilder? _checkCard(String user) {
     final level = _level;
     final standing = _deskFor(user).check;
@@ -2050,6 +2049,10 @@ class _AuthGateState extends State<AuthGate> {
               presence: _nico,
               round: round,
               help: _level == CefrLevel.a0 || _level == CefrLevel.a1,
+              voice: switch (widget.hooks.voice) {
+                final make? => (name, _, lipSync) => make(name, lipSync),
+                null => null,
+              },
               recorder: widget.hooks.takes,
               player: widget.hooks.takePlayer,
               onPractised: (ord) => _sentencePractised(round.talk, ord),

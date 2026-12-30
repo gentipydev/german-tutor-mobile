@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/live/call_help.dart';
+import 'package:german_tutor_mobile/live/call_turn.dart';
 import 'package:german_tutor_mobile/live/expression_director.dart';
 import 'package:german_tutor_mobile/live/gpt_live_client.dart';
 import 'package:german_tutor_mobile/live/live_tutor_session.dart';
@@ -186,6 +187,64 @@ void main() {
     expect(call.asked.last, {'want': 'words', 'id': 2});
   });
 
+  group('what the tutor last asked stands on the sheet, which covers it', () {
+    test('the question, not what came with it', () async {
+      await ready();
+      call
+        ..turn = CallTurn.tutor
+        ..show(tutor: 'Sehr schön. Und wer isst');
+      expect(help.question, isEmpty); // (the question is on its way)
+      call.show(tutor: 'Sehr schön. Und wer isst deinen Kuchen?');
+      expect(help.question, 'Und wer isst deinen Kuchen?');
+      call.show(
+        tutor: 'Sehr schön. Und wer isst deinen Kuchen? Dein Sohn oder',
+      );
+      expect(help.question, 'Und wer isst deinen Kuchen?');
+      call.show(
+        tutor: 'Sehr schön. Und wer isst deinen Kuchen? Dein Sohn oder du?',
+      );
+      expect(help.question, 'Dein Sohn oder du?');
+      call.show(tutor: 'Kommst du um 17.30 Uhr? „Wann?“ fragt nach der Zeit.');
+      expect(help.question, 'Kommst du um 17.30 Uhr?');
+    });
+
+    test('without a question the last sentence', () async {
+      await ready();
+      expect(help.question, 'Hallo Ana!');
+      call
+        ..turn = CallTurn.tutor
+        ..show(tutor: 'Kein Problem. Sag einfach ein Wort: „Tisch“.');
+      expect(help.question, isEmpty);
+      call
+        ..turn = CallTurn.learner
+        ..show();
+      expect(help.question, 'Sag einfach ein Wort: „Tisch“.');
+    });
+
+    test('it goes with their next turn, and stays while they say an answer '
+        'for the learner', () async {
+      await ready();
+      call.show(tutor: 'Was kochst du gern?');
+      help.ask();
+      await call.says(someHelp(1));
+      help
+        ..more()
+        ..say();
+      call.show(tutor: 'Am Wochenende koche ich gern.');
+      expect(help.question, 'Was kochst du gern?');
+      call.show(student: 'Am Wochenende koche ich gern.');
+      expect(help.question, 'Was kochst du gern?');
+      call
+        ..turn = CallTurn.tutor
+        ..show(tutor: 'Super, und');
+      expect(help.question, isEmpty);
+      call.show(tutor: 'Super, und mit wem?');
+      expect(help.question, 'Super, und mit wem?');
+      call.show(status: LiveStatus.offline, tutor: '');
+      expect(help.question, isEmpty);
+    });
+  });
+
   test('slower holds for this call, and can be taken back', () async {
     await ready();
     help
@@ -248,6 +307,9 @@ class HelpCall extends LiveTutorSession {
 
   final asked = <Map<String, Object?>>[];
   final _said = StreamController<LiveOwn>.broadcast();
+
+  @override
+  CallTurn turn = CallTurn.learner;
 
   @override
   Stream<LiveOwn> get own => _said.stream;

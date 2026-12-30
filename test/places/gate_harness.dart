@@ -41,15 +41,21 @@ import '../data/fake_backend.dart';
 ///     await app.fromMenu('Spaziergang');
 ///
 /// The feature's routes: `backend.also['GET /v1/me/walks'] = (request) => …`.
+/// [env]: more lines of the `.env`.
 Future<GateApp> openApp(
   WidgetTester tester, {
   required List<Place> places,
   Set<String> on = const {},
   String level = 'A1',
   FakeBackend? backend,
+  List<String> env = const [],
 }) async {
   dotenv.loadFromString(
-    envString: 'ONBOARDING_ALWAYS=false\nPLACEMENT_ALWAYS=false',
+    envString: [
+      'ONBOARDING_ALWAYS=false',
+      'PLACEMENT_ALWAYS=false',
+      ...env,
+    ].join('\n'),
   );
   addTearDown(dotenv.clean);
   const recorder = MethodChannel('com.llfbandit.record/messages');

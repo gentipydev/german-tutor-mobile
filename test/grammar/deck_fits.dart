@@ -22,7 +22,7 @@ Iterable<SortWordPainter> sortPainters(WidgetTester tester) => tester
 /// Each of [decks] (a sort into two columns) on a small phone at large text:
 /// from the first card to the last one, all of what is asked is in sight over
 /// the columns, and large enough to read; every third time one is wrong; and in
-/// the end the columns hold them all.
+/// the end the columns hold them all, and the rule is in sight over them.
 Future<void> everyDeckFits(
   WidgetTester tester,
   Iterable<SortStep> decks, {
@@ -80,6 +80,7 @@ Future<void> everyDeckFits(
     final foot = tester.getRect(find.byType(PageFoot));
     expect(column(0).bottom, lessThanOrEqualTo(foot.top), reason: why);
     expect(find.text('Weiter').hitTestable(), findsOneWidget, reason: why);
+    await ruleComesInSight(tester, reason: why);
   }
   await tester.pumpWidget(const SizedBox());
   await frames(tester, 200);

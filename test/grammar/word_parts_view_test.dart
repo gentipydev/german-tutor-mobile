@@ -1,14 +1,18 @@
 // The page of "Wortbau" (2026-12-23): parts that are carried, thrown or tapped to
 // their places in a word; how each is judged as it docks; and how the finished
 // word goes into its sentence. What is seen, felt and heard of that.
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/grammar/word_parts.dart';
+import 'package:german_tutor_mobile/lab/exercise_kinds.dart' show RoundFrame;
 import 'package:german_tutor_mobile/review/review_scheduler.dart' show Recall;
 import 'package:german_tutor_mobile/widgets/exercise/answer_pill.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_page.dart';
 import 'package:german_tutor_mobile/widgets/exercise/exercise_parts.dart';
+import 'package:german_tutor_mobile/widgets/exercise/verdict.dart';
 import 'package:german_tutor_mobile/widgets/grammar/site_painter.dart';
 import 'package:german_tutor_mobile/widgets/grammar/stage/answered_sentence.dart';
 import 'package:german_tutor_mobile/widgets/grammar/word_parts_view.dart';
@@ -20,7 +24,7 @@ import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
 import '../exercise/finger.dart';
 import '../topics/topic_harness.dart';
 import 'word_ask.dart';
-import 'word_parts_fits.dart' show placeOf, tileOf;
+import 'word_parts_fits.dart' show expectWordClear, placeOf, tileOf;
 
 /// Two dots and "er" belong on it; "s" and "e" don't.
 final _buch = wordOf(
@@ -78,23 +82,23 @@ Future<Log> open(
   double scale = 1,
   Size size = const Size(390, 844),
   int waits = 1300,
+  bool round = false,
 }) async {
   final log = Log();
+  final view = WordPartsView(
+    ask: ask,
+    seed: 0,
+    help: help,
+    explains: explains,
+    cues: StepCues.alone(onNext: () => log.nexts++),
+    onAnswer: log.answers.add,
+  );
   await show(
     tester,
     Builder(
       builder: (context) => MediaQuery(
         data: MediaQuery.of(context).copyWith(accessibleNavigation: reader),
-        child: page(
-          WordPartsView(
-            ask: ask,
-            seed: 0,
-            help: help,
-            explains: explains,
-            cues: StepCues.alone(onNext: () => log.nexts++),
-            onAnswer: log.answers.add,
-          ),
-        ),
+        child: round ? RoundFrame(child: view) : page(view),
       ),
     ),
     reduceMotion: reduceMotion,
@@ -417,6 +421,39 @@ void main() {
       expect(pill(tester, _kind, 's').look, CardLook.dimmed);
     });
 
+    testWidgets(
+      'that has another reason: the one has left before the other can '
+      'be read',
+      (tester) async {
+        await open(tester, _kauf);
+        double seen(String reason) {
+          final all = find.textContaining(reason);
+          if (all.evaluate().isEmpty) return 0;
+          final fades = find.ancestor(
+            of: all,
+            matching: find.byType(FadeTransition),
+          );
+          return tester
+              .widgetList<FadeTransition>(fades)
+              .fold(1, (seen, one) => seen * one.opacity.value);
+        }
+
+        await tester.tap(tileOf(_kauf, 'en'));
+        await frames(tester, 1500);
+        expect(seen('Das Partizip endet'), closeTo(1, 0.01));
+        await tester.tap(tileOf(_kauf, 'ge'));
+        await tester.pump();
+        await tester.tap(placeOf(PartPlace.front));
+        for (var t = 0; t < 1500; t += 16) {
+          await tester.pump(const Duration(milliseconds: 16));
+          final both = [seen('Das Partizip endet'), seen('nicht am Anfang')];
+          expect(both.reduce(math.min), lessThan(0.15), reason: '$t ms: $both');
+        }
+        expect(seen('nicht am Anfang'), closeTo(1, 0.01));
+        await close(tester);
+      },
+    );
+
     testWidgets('has no reason from B1 on', (tester) async {
       await open(tester, _kind, explains: false);
       await tap(tester, _kind, 'en');
@@ -440,6 +477,50 @@ void main() {
       await tap(tester, _kauf, 't');
       await frames(tester, 600);
       expect(log.answers, [Recall.notYet]);
+      await close(tester);
+    });
+
+    testWidgets('can be taken from right where it is wrong, or tapped there: '
+        'nobody waits until it is home', (tester) async {
+      Future<void> goesWrong() async {
+        await open(tester, _kauf);
+        await tap(tester, _kauf, 'ge');
+        await tester.tap(placeOf(PartPlace.front));
+        while (reason(tester).why == null) {
+          await tester.pump(const Duration(milliseconds: 10));
+        }
+        await frames(tester, 300);
+        expect(
+          tester.getCenter(tileOf(_kauf, 'ge')),
+          offsetMoreOrLessEquals(
+            slot(tester, PartPlace.front).center,
+            epsilon: 1.5,
+          ),
+        );
+      }
+
+      await goesWrong();
+      final from = tester.getCenter(tileOf(_kauf, 'ge'));
+      final finger = await tester.startGesture(from);
+      await move(tester, finger, const Offset(0, 60));
+      expect(pill(tester, _kauf, 'ge').held, isTrue);
+      // (It would have gone home by now.)
+      await frames(tester, 600);
+      expect(
+        tester.getCenter(tileOf(_kauf, 'ge')),
+        isAt(from + const Offset(0, 60)),
+      );
+      final to = slot(tester, PartPlace.between).center;
+      await move(tester, finger, to - from - const Offset(0, 60));
+      await letGo(tester, finger);
+      await frames(tester, 600);
+      expect(made(tester), 'eingekauf');
+      await close(tester);
+
+      await goesWrong();
+      await tester.tap(tileOf(_kauf, 'ge'));
+      await frames(tester, 700);
+      expect(made(tester), 'eingekauf');
       await close(tester);
     });
   });
@@ -512,6 +593,27 @@ void main() {
       expect(log.answers, [Recall.notYet]);
       expect(log.nexts, 0);
     });
+
+    testWidgets(
+      'also while a part that belongs elsewhere still flies to a wrong '
+      'place',
+      (tester) async {
+        for (final ms in [40, 200, 700]) {
+          final log = await open(tester, _kauf);
+          // "ge" to the front: it belongs in the middle.
+          await tester.tap(tileOf(_kauf, 'ge'));
+          await frames(tester, 600);
+          await tester.tap(placeOf(PartPlace.front));
+          await frames(tester, ms);
+          await tester.tap(find.text('Weiß nicht'));
+          expect(log.answers, [Recall.notYet]);
+          await frames(tester, 3000);
+          expect(word, findsNothing, reason: '$ms');
+          expect(stands(tester, 'eingekauft'), CardLook.reveal, reason: '$ms');
+          await tester.pumpWidget(const SizedBox());
+        }
+      },
+    );
 
     testWidgets('needn\'t be waited for: "Weiter" is there at once', (
       tester,
@@ -689,6 +791,50 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets(
+    'the sheet goes down for a verdict and a reason, and stays clear of '
+    'the word that is being built',
+    (tester) async {
+      for (final (size, scale) in const [
+        (Size(390, 844), 1.0),
+        (Size(390, 844), 1.6),
+        (Size(320, 568), 1.0),
+        (Size(320, 568), 1.6),
+      ]) {
+        for (final (help, explains) in const [
+          (true, true),
+          (false, true),
+          (false, false),
+        ]) {
+          for (final (ask, wrong) in [
+            (_kauf, 'en'),
+            (_kind, 'en'),
+            (_buch, 'e'),
+          ]) {
+            final what = '${ask.full} $size $scale $help $explains';
+            await open(
+              tester,
+              ask,
+              help: help,
+              explains: explains,
+              scale: scale,
+              size: size,
+              round: true,
+            );
+            expectWordClear(tester, reason: what);
+            await tester.tap(tileOf(ask, wrong));
+            for (var t = 0; t < 1500; t += 32) {
+              await tester.pump(const Duration(milliseconds: 32));
+              expectWordClear(tester, reason: '$what, after $t ms');
+            }
+            expect(find.byType(VerdictLine), findsOneWidget, reason: what);
+            await close(tester);
+          }
+        }
+      }
+    },
+  );
+
   group('on a small phone at large text', () {
     const small = Size(320, 568);
 
@@ -709,8 +855,10 @@ void main() {
           await tester.pump(const Duration(milliseconds: 16));
           expect(tester.takeException(), isNull);
           final now = paper().top;
-          // (A jump would be a whole reason's height.)
-          expect((now - last).abs(), lessThan(16));
+          // (A jump would be the height of the verdict or a reason, 75 pt or
+          // more. The spring does 8 % of its way in a frame at the most, and the
+          // way is as long as those two together.)
+          expect((now - last).abs(), lessThan(20));
           last = now;
         }
       }
@@ -726,11 +874,14 @@ void main() {
       await tester.tap(placeOf(PartPlace.between));
       await goes(900);
       await tester.tap(tileOf(_kauf, 't'));
-      await goes(2600);
+      await goes(1900);
       expect(word, findsNothing);
       final stands = tester.getRect(cardOf('eingekauft').last);
       expect(stands.top, greaterThanOrEqualTo(window.top));
       expect(stands.bottom, lessThanOrEqualTo(foot.top));
+      // Then the rule does.
+      await goes(1500);
+      expectRuleInSight(tester);
       await close(tester);
     });
   });

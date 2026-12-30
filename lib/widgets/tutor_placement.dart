@@ -26,13 +26,14 @@ enum TutorPlace {
 class PortraitGeometry {
   const PortraitGeometry._(this.slot, this.barSlot);
 
-  /// The portrait in a safe area of [safe].
-  factory PortraitGeometry.of(Size safe) {
+  /// The portrait in a safe area of [safe]. [first]: there is no back button
+  /// in the bar, so gone up it is the first thing there.
+  factory PortraitGeometry.of(Size safe, {bool first = false}) {
     final d = safe.height >= tallFrom ? diameter : compactDiameter;
     return PortraitGeometry._(
       Rect.fromLTWH(Space.lg, barHeight + Space.sm, d, d),
       Rect.fromLTWH(
-        barLeft,
+        first ? Space.lg : barLeft,
         (barHeight - barDiameter) / 2,
         barDiameter,
         barDiameter,
@@ -49,17 +50,17 @@ class PortraitGeometry {
   static const compactDiameter = 72.0;
   static const tallFrom = 740.0;
 
-  /// Gone up into the bar (the settings, scrolled): this small, just right
-  /// of the back button.
+  /// Gone up into the bar (the settings and the notebook, scrolled): this
+  /// small, just right of the back button where there is one.
   static const barDiameter = 32.0;
   static const barLeft = Space.sm + OrbSize.minTapTarget + Space.xs;
 
   /// The part of the artboard ([TutorCharacter.artboard] units) the
   /// portrait shows: a circle about the face, from the forehead to under the
   /// chin, the eyes a little above its middle (about 0.36 of the way down),
-  /// as wide as the artboard allows (Emma's curls end straight at its
-  /// edges). The tutors' figures share one eye line (`TutorFigure`), so one
-  /// circle fits them all (measured on the simulator, 2026-12-15).
+  /// as wide as the artboard. The tutors' figures share one eye line
+  /// (`TutorFigure`), so one circle fits them all (measured on the simulator,
+  /// 2026-12-15).
   static const face = Rect.fromLTWH(5, 113, 390, 390);
 
   /// The portrait under the bar, at the start of the page's own things.

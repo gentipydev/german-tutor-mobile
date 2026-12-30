@@ -9,34 +9,41 @@ import 'package:flutter/services.dart';
 import '../../grammar/round_line.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
-import '../continue_button.dart';
+import '../edge_fade.dart';
 import '../exercise/exercise_metrics.dart';
 import '../exercise/exercise_parts.dart';
+import '../exercise/page_turn.dart';
 import '../exercise/set_sentence.dart';
+import '../exercise/verdict.dart';
 import '../light.dart';
 import '../notebook/notebook_parts.dart';
 import '../progress_dot.dart';
 import '../speech_bubble.dart';
 import '../spoken_language.dart';
+import '../topics/step_swipe.dart';
 import '../topics/topic_card.dart';
 import 'practice_ring.dart';
+import 'showcase_foot.dart';
 import 'stage/stage_change.dart';
 import 'stage/stage_painter.dart';
 
-/// The end of a round of a rule (2026-12-23): "Geübt" in the ring of how much
-/// of the rule is practised, and under it the round's dots, opened again into
-/// the sentences that went into them. What was missed has an edge and says that
-/// it comes back. A sentence that is tapped opens with its rule: the line draws
-/// itself again, and why stands under it.
+/// The end of a round of a rule (2026-12-23), to be taken in at one glance: what
+/// was practised, what comes back, and how it goes on (2026-12-28).
 ///
-/// Only the sentences scroll; the way on stays under the thumb.
+/// "Geübt" stands under the rule's title, and the round's dots open again into the
+/// sentences that went into them. What was missed has the sign it had on its page
+/// ([VerdictSign]) and says that it comes back. Where the dots were, the ring shows
+/// how much of the rule is practised by now. A sentence that is tapped opens with
+/// its rule: the line draws itself again, and why stands under it.
+///
+/// Only the sentences scroll; how the rule is asked next time stands over the way
+/// on, and that stays where every page of the round had it.
 class RoundEnd extends StatefulWidget {
   const RoundEnd({
     super.key,
     required this.lines,
     required this.missed,
     required this.help,
-    required this.opens,
     required this.dots,
     this.shares,
     this.says,
@@ -54,10 +61,8 @@ class RoundEnd extends StatefulWidget {
   /// English under the German (A0–A1).
   final bool help;
 
-  /// The last paper is in its dot: the dots open.
-  final bool opens;
-
-  /// Where they are, as the screen has them, and how full each is.
+  /// Where the round's dots are, as the screen has them, and how full each is. (From
+  /// now on they are drawn here.)
   final List<({Rect place, double full})> dots;
 
   /// How much of the rule was practised before the round, and is now; null: the
@@ -71,32 +76,36 @@ class RoundEnd extends StatefulWidget {
   final VoidCallback onDone, onAgain;
 
   static const practised = 'Geübt', practisedEn = 'Practised';
-  static const yours = 'Deine Sätze', yoursEn = 'Your sentences';
   static const again = 'Kommt bald wieder.', againEn = 'Comes back soon.';
 
-  /// Between two dots that open; each takes as long as a paper that folds.
+  /// Between two dots that open; and how long each takes.
   static const step = Duration(milliseconds: 70);
-  static const open = ExerciseTiming.fold;
+  static const open = Duration(milliseconds: 460);
 
-  static Duration openingOf(int count) => open + step * math.max(0, count - 1);
+  /// The first of [count] dots opens this long after the last page has begun to go: as
+  /// soon as that has given way, and never so early that the last dot would open
+  /// before the last sentence is in it.
+  static Duration leadOf(int count) {
+    const least = Duration(milliseconds: 100);
+    final last = TurningPages.folds - step * (count - 1);
+    return last > least ? last : least;
+  }
+
+  /// The last of them begins to open.
+  static Duration lastOf(int count) => leadOf(count) + step * (count - 1);
 
   @override
   State<RoundEnd> createState() => _RoundEndState();
 }
 
-class _RoundEndState extends State<RoundEnd> with TickerProviderStateMixin {
+class _RoundEndState extends State<RoundEnd>
+    with SingleTickerProviderStateMixin {
+  /// The dots open; and where they were the ring grows, with its check.
   late final _opening = AnimationController(
     vsync: this,
-    duration: RoundEnd.openingOf(widget.lines.length),
-  )..addStatusListener((_) => setState(() {}));
-  late final _check = AnimationController(
-    vsync: this,
-    duration: TopicCheck.draw,
+    duration: RoundEnd.lastOf(widget.lines.length) + TopicCheck.draw,
   );
   final _scroll = ScrollController();
-
-  /// How much of the list is out of sight, over its window and under it.
-  final _hidden = ValueNotifier<(double, double)>((0, 0));
   bool _begun = false;
 
   /// The sentences that are open. (Each until it is tapped again: nothing
@@ -109,29 +118,23 @@ class _RoundEndState extends State<RoundEnd> with TickerProviderStateMixin {
     _begin();
   }
 
-  @override
-  void didUpdateWidget(RoundEnd old) {
-    super.didUpdateWidget(old);
-    _begin();
-  }
-
   void _begin() {
-    if (_begun || !widget.opens && !context.reduceMotion) return;
+    if (_begun) return;
     _begun = true;
     if (context.reduceMotion) {
-      _opening.value = _check.value = 1;
-    } else {
-      unawaited(_opening.forward());
-      unawaited(_check.forward());
+      _opening.value = 1;
+      return;
     }
+    // (Beside the page that goes, once this one is built.)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_opening.forward());
+    });
   }
 
   @override
   void dispose() {
     _opening.dispose();
-    _check.dispose();
     _scroll.dispose();
-    _hidden.dispose();
     super.dispose();
   }
 
@@ -140,101 +143,145 @@ class _RoundEndState extends State<RoundEnd> with TickerProviderStateMixin {
     setState(() => _shows.remove(i) || _shows.add(i));
   }
 
-  /// The time of the [i]th dot that opens.
-  Animation<double> _of(int i) {
-    final all = _opening.duration!.inMicroseconds;
-    final from = (RoundEnd.step * i).inMicroseconds / all;
+  /// So much of the opening, from a moment on.
+  Animation<double> _part(
+    Duration from,
+    Duration takes, [
+    Curve curve = Curves.linear,
+  ]) {
+    double at(Duration moment) =>
+        math.min(1, moment.inMicroseconds / _opening.duration!.inMicroseconds);
     return _opening.drive(
-      CurveTween(
-        curve: Interval(
-          from,
-          math.min(1, from + RoundEnd.open.inMicroseconds / all),
-        ),
-      ),
+      CurveTween(curve: Interval(at(from), at(from + takes), curve: curve)),
     );
   }
 
-  /// What isn't a sentence comes in as they open, and can be touched once it is
-  /// in sight.
-  Widget _comes(Widget child) => AnimatedBuilder(
-    animation: _opening,
-    builder: (context, child) =>
-        IgnorePointer(ignoring: _opening.value < 0.25, child: child),
-    child: FadeTransition(
-      opacity: _opening.drive(
-        CurveTween(curve: const Interval(0, 0.5, curve: Curves.easeOut)),
+  /// The time of each dot that opens.
+  late final _dots = [
+    for (final (i, _) in widget.lines.indexed)
+      _part(
+        RoundEnd.leadOf(widget.lines.length) + RoundEnd.step * i,
+        RoundEnd.open,
       ),
-      child: child,
-    ),
+  ];
+
+  /// The ring comes in as the last of them leaves its place.
+  late final _ringComes = _part(
+    RoundEnd.lastOf(widget.lines.length),
+    AppMotion.enter,
+    Curves.easeOut,
+  );
+  late final _check = _part(
+    RoundEnd.lastOf(widget.lines.length),
+    TopicCheck.draw,
+  );
+
+  /// What else there is comes in as they open, and can be touched once it is in
+  /// sight.
+  late final _rest = _part(
+    RoundEnd.leadOf(widget.lines.length),
+    AppMotion.enter,
+    Curves.easeOut,
+  );
+  Widget _comes(Widget child) => AnimatedBuilder(
+    animation: _rest,
+    builder: (context, child) =>
+        IgnorePointer(ignoring: _rest.value < 1, child: child),
+    child: FadeTransition(opacity: _rest, child: child),
   );
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      // (With large text on a small phone what is said about the rule goes
-      // along with the sentences, so that there is still room for them.)
       final said = _said(context);
       final tight =
           said != null &&
           constraints.maxHeight - _restOf(context, constraints.maxWidth) <
               constraints.maxHeight * _sentences;
       return Column(
+        // (From below, as the sentences: on their way they pass behind what stands
+        // over them.)
+        verticalDirection: VerticalDirection.up,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _comes(_top(context)),
-          Expanded(child: _list(context, tight ? said : null)),
           _comes(_foot(context, tight ? null : said)),
+          Expanded(
+            child: EdgeFade(child: _sentencesOf(context, tight ? said : null)),
+          ),
+          _top(context),
         ],
       );
     },
   );
 
-  /// The sentences have at least this much of the page.
+  /// The sentences have at least this much of the page: with large text on a small
+  /// phone what is said about the rule goes along with them.
   static const _sentences = 0.48;
   static const _ring = 44.0;
 
   /// How tall the rest is, with what is said at the foot.
   double _restOf(BuildContext context, double width) {
     final scaler = MediaQuery.textScalerOf(context);
-    final text = context.text;
-    double tall(String s, TextStyle? style, double width) =>
-        ExerciseMetrics.heightOf(s, style, scaler: scaler, width: width);
-    final inner = width - 2 * Space.lg;
+    final text = context.text, inner = width - 2 * Space.lg;
+    double tall(String s, TextStyle? style) =>
+        ExerciseMetrics.heightOf(s, style, scaler: scaler, width: inner);
     final (de, en) = widget.says!;
-    return math.max(
-          _ring,
-          tall(RoundEnd.practised, text.titleLarge, inner) +
-              (widget.help
-                  ? tall(RoundEnd.practisedEn, text.bodySmall, inner)
-                  : 0),
+    return tall(RoundEnd.practised, text.titleLarge) +
+        Space.xs +
+        Space.sm +
+        tall(de, text.bodyMedium) +
+        (widget.help ? tall(en, text.bodySmall) : 0) +
+        Space.md +
+        FootWithLink.heightOf(
+          context,
+          wide: StepOn.widthOf(context, widget.doneText),
+          link: widget.againText,
+          width: inner,
         ) +
-        tall(de, text.bodyMedium, inner) +
-        (widget.help ? tall(en, text.bodySmall, inner) : 0) +
-        2 * ContinueButton.height +
-        Space.xl;
+        Space.md;
   }
 
   Widget _top(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.xs),
     child: Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        _mark(context),
-        const SizedBox(width: Space.md),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Semantics(
-                liveRegion: true,
-                child: GermanText(
-                  RoundEnd.practised,
-                  style: context.text.titleLarge?.copyWith(
-                    color: context.colors.onSurface,
+          child: _comes(
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                spacing: Space.sm,
+                children: [
+                  Semantics(
+                    liveRegion: true,
+                    child: GermanText(
+                      RoundEnd.practised,
+                      style: context.text.titleLarge?.copyWith(
+                        color: context.colors.onSurface,
+                      ),
+                    ),
                   ),
-                ),
+                  if (widget.help) const HelpLine(RoundEnd.practisedEn),
+                ],
               ),
-              if (widget.help) const HelpLine(RoundEnd.practisedEn),
-            ],
+            ),
+          ),
+        ),
+        const SizedBox(width: Space.md),
+        // (Up beside the title, where the dots were.)
+        SizedBox(
+          width: _ring,
+          height: 0,
+          child: OverflowBox(
+            alignment: Alignment.bottomCenter,
+            minHeight: _ring,
+            maxHeight: _ring,
+            child: FadeTransition(opacity: _ringComes, child: _mark(context)),
           ),
         ),
       ],
@@ -267,52 +314,8 @@ class _RoundEndState extends State<RoundEnd> with TickerProviderStateMixin {
     };
   }
 
-  /// The list, fading out at the edges it goes on behind.
-  Widget _list(BuildContext context, Widget? said) =>
-      NotificationListener<Notification>(
-        onNotification: (now) {
-          final metrics = switch (now) {
-            ScrollMetricsNotification(:final metrics) ||
-            ScrollUpdateNotification(:final metrics) => metrics,
-            _ => null,
-          };
-          if (metrics != null) {
-            _hidden.value = (metrics.extentBefore, metrics.extentAfter);
-          }
-          return false;
-        },
-        child: ValueListenableBuilder(
-          valueListenable: _hidden,
-          builder: (context, hidden, child) => ShaderMask(
-            shaderCallback: (bounds) {
-              final (before, after) = hidden;
-              final fade = math.min(0.5, _fade / bounds.height);
-              Color edge(double beyond) =>
-                  Color.fromRGBO(0, 0, 0, 1 - math.min(1, beyond / _fade));
-              return LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  edge(before),
-                  const Color(0xFF000000),
-                  const Color(0xFF000000),
-                  edge(after),
-                ],
-                stops: [0, fade, 1 - fade, 1],
-              ).createShader(bounds);
-            },
-            blendMode: BlendMode.dstIn,
-            child: child,
-          ),
-          child: _sentencesOf(context, said),
-        ),
-      );
-
-  static const _fade = 24.0;
-
   Widget _sentencesOf(BuildContext context, Widget? said) => ClipRect(
-    // (Until they are open the sentences come from over it.)
-    clipper: _ListClip(open: _opening.isCompleted),
+    clipper: _ListClip(_dots.lastOrNull ?? kAlwaysCompleteAnimation),
     child: RawScrollbar(
       controller: _scroll,
       thickness: 3,
@@ -322,17 +325,16 @@ class _RoundEndState extends State<RoundEnd> with TickerProviderStateMixin {
       child: SingleChildScrollView(
         controller: _scroll,
         clipBehavior: Clip.none,
-        padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.md),
+        padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
         child: Column(
+          verticalDirection: VerticalDirection.up,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _comes(
-              SectionHeading(
-                RoundEnd.yours,
-                help: widget.help ? RoundEnd.yoursEn : null,
-              ),
-            ),
-            for (final (i, line) in widget.lines.indexed)
+            if (said != null) ...[
+              _comes(said),
+              const SizedBox(height: Space.md),
+            ],
+            for (final (i, line) in widget.lines.indexed.toList().reversed)
               Padding(
                 padding: const EdgeInsets.only(top: Space.sm),
                 child: _LineCard(
@@ -340,16 +342,12 @@ class _RoundEndState extends State<RoundEnd> with TickerProviderStateMixin {
                   line: line,
                   missed: widget.missed.contains(i),
                   help: widget.help,
-                  opens: _of(i),
+                  opens: _dots[i],
                   dot: widget.dots[i],
                   shows: _shows.contains(i),
                   onTap: () => _tap(i),
                 ),
               ),
-            if (said != null) ...[
-              const SizedBox(height: Space.md),
-              _comes(said),
-            ],
           ],
         ),
       ),
@@ -373,7 +371,7 @@ class _RoundEndState extends State<RoundEnd> with TickerProviderStateMixin {
   };
 
   Widget _foot(BuildContext context, Widget? said) => Padding(
-    padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, Space.sm),
+    padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, Space.md),
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -382,32 +380,31 @@ class _RoundEndState extends State<RoundEnd> with TickerProviderStateMixin {
             padding: const EdgeInsets.only(bottom: Space.md),
             child: said,
           ),
-        ContinueButton(onPressed: widget.onDone, text: widget.doneText),
-        TextButton(
-          onPressed: widget.onAgain,
-          child: Semantics(
-            attributedLabel: german(widget.againText),
-            excludeSemantics: true,
-            child: Text(widget.againText),
-          ),
+        FootWithLink(
+          pinned: true,
+          button: StepOn(onNext: widget.onDone, text: widget.doneText),
+          wide: StepOn.widthOf(context, widget.doneText),
+          link: FootLink(widget.againText, onTap: widget.onAgain),
         ),
       ],
     ),
   );
 }
 
-/// The list's window, open to the top until all of it is there.
+/// The list's window, open to the top until all of it is there: the sentences come
+/// from over it.
 class _ListClip extends CustomClipper<Rect> {
-  const _ListClip({required this.open});
+  const _ListClip(this.last) : super(reclip: last);
 
-  final bool open;
+  /// The last of them opens.
+  final Animation<double> last;
 
   @override
   Rect getClip(Size size) =>
-      Rect.fromLTRB(0, open ? 0 : -1000, size.width, size.height);
+      Rect.fromLTRB(0, last.value < 1 ? -1000 : 0, size.width, size.height);
 
   @override
-  bool shouldReclip(_ListClip old) => old.open != open;
+  bool shouldReclip(_ListClip old) => old.last != last;
 }
 
 /// One sentence of the round on its own small paper.
@@ -439,8 +436,14 @@ class _LineCard extends StatefulWidget {
 }
 
 class _LineCardState extends State<_LineCard> with TickerProviderStateMixin {
-  static const _padding = EdgeInsets.fromLTRB(Space.md, 10, Space.md, 10);
+  static const _padding = EdgeInsets.symmetric(
+    horizontal: Space.md,
+    vertical: Space.sm,
+  );
   static const _chevron = 22.0;
+
+  /// The size of the sign that it comes back.
+  static const _loop = 16.0;
 
   /// It opens with what its rule shows and says; and its sign draws itself.
   late final _more = AnimationController(vsync: this, duration: AppMotion.enter)
@@ -542,55 +545,58 @@ class _LineCardState extends State<_LineCard> with TickerProviderStateMixin {
             context.colors.primary.withValues(alpha: _down ? 0.06 : 0),
             SpeechBubble.fillFor(context.colors),
           ),
-          edge: widget.missed
-              ? context.colors.primary.withValues(alpha: 0.8)
-              : null,
           shadows: SpeechBubble.shadowsFor(context.colors),
         ),
         child: IgnorePointer(ignoring: widget.opens.value < 0.5, child: child),
       ),
       child: FadeTransition(
+        // (Its words, once the paper is as good as in its place.)
         opacity: widget.opens.drive(
-          CurveTween(curve: const Interval(0.45, 0.9, curve: Curves.easeOut)),
+          CurveTween(curve: const Interval(0.6, 1, curve: Curves.easeInOut)),
         ),
-        child: Padding(
-          padding: _padding,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Semantics(
-                container: true,
-                button: opens,
-                expanded: opens ? widget.shows : null,
-                onTap: opens ? widget.onTap : null,
-                attributedLabel: _spoken(),
-                excludeSemantics: true,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: LayoutBuilder(
-                        builder: (context, constraints) =>
-                            _head(context, constraints.maxWidth),
-                      ),
-                    ),
-                    if (opens)
-                      Padding(
-                        padding: const EdgeInsets.only(left: Space.sm),
-                        child: RotationTransition(
-                          turns: _grows.drive(Tween(begin: 0, end: 0.5)),
-                          child: Icon(
-                            Icons.expand_more_rounded,
-                            size: _chevron,
-                            color: context.colors.onSurfaceVariant,
-                          ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: ExerciseMetrics.touch),
+          child: Padding(
+            padding: _padding,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  container: true,
+                  button: opens,
+                  expanded: opens ? widget.shows : null,
+                  onTap: opens ? widget.onTap : null,
+                  attributedLabel: _spoken(),
+                  excludeSemantics: true,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: LayoutBuilder(
+                          builder: (context, constraints) =>
+                              _head(context, constraints.maxWidth),
                         ),
                       ),
-                  ],
+                      if (opens)
+                        Padding(
+                          padding: const EdgeInsets.only(left: Space.sm),
+                          child: RotationTransition(
+                            turns: _grows.drive(Tween(begin: 0, end: 0.5)),
+                            child: Icon(
+                              Icons.expand_more_rounded,
+                              size: _chevron,
+                              color: context.colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              if (opens) _rest(context),
-            ],
+                if (opens) _rest(context),
+              ],
+            ),
           ),
         ),
       ),
@@ -618,6 +624,9 @@ class _LineCardState extends State<_LineCard> with TickerProviderStateMixin {
     final line = widget.line;
     var said = german(line.text);
     if (widget.help && line.en.isNotEmpty) said += english(' ${line.en}');
+    if (line.words.isNotEmpty && !widget.shows) {
+      said += german(' ${line.words}');
+    }
     if (widget.missed) {
       said += german(' ${RoundEnd.again}');
       if (widget.help) said += english(' ${RoundEnd.againEn}');
@@ -634,23 +643,65 @@ class _LineCardState extends State<_LineCard> with TickerProviderStateMixin {
         if (line.table.isEmpty) _sentence(context, width) else _TableName(line),
         if (widget.help && line.en.isNotEmpty)
           line.table.isEmpty ? Meaning(line.en) : HelpLine(line.en),
+        if (line.words.isNotEmpty) _words(context),
         if (widget.missed)
           Padding(
             padding: const EdgeInsets.only(top: Space.xs),
-            child: Wrap(
-              spacing: Space.sm,
-              crossAxisAlignment: WrapCrossAlignment.end,
-              children: [
-                GermanText(
-                  RoundEnd.again,
-                  style: context.text.labelMedium?.copyWith(
-                    color: context.colors.primary,
-                  ),
-                ),
-                if (widget.help) const HelpLine(RoundEnd.againEn),
-              ],
+            child: _comesBack(context),
+          ),
+      ],
+    );
+  }
+
+  /// Which words were sorted, until the table opens and says where each belongs.
+  Widget _words(BuildContext context) {
+    final shut = ReverseAnimation(_grows);
+    return SizeTransition(
+      sizeFactor: shut,
+      alignment: Alignment.topLeft,
+      child: FadeTransition(
+        opacity: shut,
+        child: Padding(
+          padding: const EdgeInsets.only(top: Space.xs),
+          child: Text(
+            widget.line.words,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: context.text.bodySmall?.copyWith(
+              color: context.colors.onSurfaceVariant,
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  /// It comes back: with the sign it had on its page.
+  Widget _comesBack(BuildContext context) {
+    final ink = Verdict.missed.ink(context.tutorColors);
+    return Wrap(
+      spacing: Space.sm,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        SizedBox.square(
+          dimension: MediaQuery.textScalerOf(context).scale(_loop),
+          child: AnimatedBuilder(
+            animation: widget.opens,
+            builder: (context, _) => CustomPaint(
+              painter: VerdictSign(
+                Verdict.missed,
+                t: ((widget.opens.value - 0.6) / 0.4).clamp(0.0, 1.0),
+                ink: ink,
+                paper: SpeechBubble.fillFor(context.colors),
+              ),
+            ),
+          ),
+        ),
+        GermanText(
+          RoundEnd.again,
+          style: context.text.labelMedium?.copyWith(color: ink),
+        ),
+        if (widget.help) const HelpLine(RoundEnd.againEn),
       ],
     );
   }
@@ -754,6 +805,8 @@ class _TableLines extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = ExerciseMetrics.reasonStyle(context.text);
+    // (Sentences stand under each other: there a column has to be told from the next.)
+    final apart = lines.any((line) => line.holds.contains('\n'));
     return Table(
       defaultVerticalAlignment: lines.any((line) => line.article != null)
           ? TableCellVerticalAlignment.middle
@@ -784,9 +837,14 @@ class _TableLines extends StatelessWidget {
                   ),
                 },
               ),
-              GermanText(
-                line.holds,
-                style: style.copyWith(color: context.colors.onSurface),
+              Padding(
+                padding: EdgeInsets.only(
+                  bottom: apart && line != lines.last ? Space.sm : 0,
+                ),
+                child: GermanText(
+                  line.holds,
+                  style: style.copyWith(color: context.colors.onSurface),
+                ),
               ),
             ],
           ),
@@ -803,7 +861,6 @@ class _OpeningPaper extends CustomPainter {
     required this.from,
     required this.dot,
     required this.paper,
-    required this.edge,
     required this.shadows,
   }) : super(repaint: opens);
 
@@ -813,7 +870,6 @@ class _OpeningPaper extends CustomPainter {
   /// Its dot, seen from the card.
   final Rect Function() from;
   final Color dot, paper;
-  final Color? edge;
   final List<BoxShadow> shadows;
 
   static const _radius = 16.0;
@@ -840,23 +896,9 @@ class _OpeningPaper extends CustomPainter {
       shape,
       Paint()..color = Color.lerp(dot, paper, math.min(1, way * 1.6))!,
     );
-    if (edge case final edge?) {
-      canvas.drawRRect(
-        shape.deflate(Hairline.state / 2),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = Hairline.state
-          ..color = edge.withValues(
-            alpha: edge.a * ((way - 0.7) / 0.3).clamp(0.0, 1.0),
-          ),
-      );
-    }
   }
 
   @override
   bool shouldRepaint(_OpeningPaper old) =>
-      old.begun != begun ||
-      old.dot != dot ||
-      old.paper != paper ||
-      old.edge != edge;
+      old.begun != begun || old.dot != dot || old.paper != paper;
 }

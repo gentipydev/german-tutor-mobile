@@ -265,6 +265,18 @@ class CheatSheetPlan {
     ];
   }
 
+  /// The same plan once the conversation is under way: without the sentence
+  /// to open it with.
+  CheatSheetPlan get underWay => CheatSheetPlan(
+    items: [
+      for (final item in items)
+        if (item is! FirstLineItem) item,
+    ],
+    english: english,
+    first: first,
+    own: own,
+  );
+
   /// The same plan with [items] before everything else: a unit's three
   /// phrases in its Sprechzeit.
   CheatSheetPlan withFirst(List<CheatSheetItem> items) => CheatSheetPlan(

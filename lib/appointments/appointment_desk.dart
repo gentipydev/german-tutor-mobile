@@ -215,9 +215,15 @@ class AppointmentDesk extends ChangeNotifier {
     });
     await _keep();
     _tell();
-    if (!made.overBy(now)) await alerts.ask();
-    await _setAlert();
+    // (Not waited for: the page shows the sentences, and the phone's own
+    // question comes in front of them.)
+    unawaited(_notify(ask: !made.overBy(now)));
     return how;
+  }
+
+  Future<void> _notify({required bool ask}) async {
+    if (ask) await alerts.ask();
+    await _setAlert();
   }
 
   /// Before the rehearsal of [a]: the backend gets what only this phone has

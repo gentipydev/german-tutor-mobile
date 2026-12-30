@@ -9,7 +9,9 @@ import '../auth/auth_service.dart';
 import '../config/env.dart';
 import '../widgets/tutor_character.dart';
 import 'audio_route.dart';
+import 'call_reporter.dart';
 import 'call_request.dart';
+import 'call_turn.dart';
 import 'expression_director.dart';
 import 'gpt_live_client.dart';
 import 'mic_gate.dart';
@@ -119,7 +121,10 @@ class LiveTutorSession extends ChangeNotifier {
     @visibleForTesting this.quietMost = const Duration(seconds: 4),
     @visibleForTesting this.micQuietMost = const Duration(seconds: 3),
     @visibleForTesting this.tryFor = const Duration(seconds: 5),
-  }) : _visemes = VisemeEstimator(vowels: vowels),
+    @visibleForTesting Stopwatch Function() stopwatch = Stopwatch.new,
+  }) : _loopClock = stopwatch(),
+       _report = CallReporter(stopwatch()),
+       _visemes = VisemeEstimator(vowels: vowels),
        _accessToken = accessToken ?? AuthService.instance.accessToken,
        _makeClient = client ?? GptLiveClient.new,
        _makePlayback = playback ?? (() => VoicePlayback(sampleRate: _rate));
@@ -279,6 +284,8 @@ class LiveTutorSession extends ChangeNotifier {
   /// His voice under this is silence: GPT-Live's has a little noise.
   static const _audible = 0.003;
 
+  static bool _isVoice(VoiceFrame f) => f.level > 0 && f.rms > _audible;
+
   /// How late he may be heard at most, once he has paused. What a stutter of
   /// the network held up comes all at once, and the player alone would keep
   /// him that late for the rest of the call.
@@ -305,8 +312,31 @@ class LiveTutorSession extends ChangeNotifier {
   /// Why the last start failed, while [status] is [LiveStatus.error]; null
   /// otherwise. The details are only in the debug log, never on the page.
   LiveProblem? problem;
+
+  /// What each of them says in their turn, or said in their last one: whole,
+  /// only ever added to, until the first word of a new turn of theirs.
   String tutorCaption = '';
   String studentCaption = '';
+
+  /// Whether the newest of these words are the learner's.
+  bool learnerSaidLast = false;
+
+  /// How often the learner has taken the word in this call.
+  int learnerLines = 0;
+
+  final _turns = CallTurns();
+
+  /// Whose turn it is, for the page. Never the learner's once the backend is
+  /// ending the call: nobody hears them any more.
+  CallTurn get turn => switch (_turns.now) {
+    CallTurn.learner when _ending => CallTurn.thinking,
+    final turn => turn,
+  };
+
+  /// It is the learner's turn, and they have said nothing for a while: the
+  /// page tells them that they may.
+  bool get learnerWaits => _turns.waiting;
+
   bool muted = false;
   bool _muteUsed = false;
   num usageSeconds = 0;
@@ -339,20 +369,43 @@ class LiveTutorSession extends ChangeNotifier {
   bool _earlyCueSent = false;
 
   Timer? _loop;
-  final _loopClock = Stopwatch();
+
+  /// The loop's clock (tests: one that jumps).
+  final Stopwatch _loopClock;
   Duration _lastLoop = Duration.zero;
   Duration _lastStudentText = const Duration(days: -1);
+  Duration _lastTutorText = const Duration(days: -1); // when it was shown
   Duration _studentQuietSince = Duration.zero;
 
   final _vad = MicVad();
   double _micRaw = 0;
   final _gate = MicGate();
   bool _dropOutput = false;
+
+  /// After a tap: for how many samples nothing of what he was saying has come,
+  /// no sound and no word. Null: no tap has stopped him.
+  int? _quietSinceTap;
   bool _hisPause = false;
   int? _micOddByte;
   int? _outOddByte;
   bool _wasSpeaking = false;
+
+  /// His next words begin a new turn: the learner has said something, or
+  /// stopped him.
   bool _newTutorTurn = true;
+
+  /// The learner's next words begin a new turn: he was heard since their last
+  /// ones ([_heardSince]), and they have spoken up again. (Without that they
+  /// are the last ones of the turn before, which can come once he has begun to
+  /// answer.)
+  bool _newStudentTurn = true;
+  bool _heardSince = false;
+
+  /// When the microphone last held the learner's voice, by the loop's clock.
+  /// Their [_vad] alone can't say whether they speak now: while his voice is
+  /// in the microphone it hears nothing, and stays as it was.
+  Duration _learnerHeardAt = const Duration(days: -1);
+  static const _learnerPauses = Duration(milliseconds: 550);
   bool _disposed = false;
 
   // Timing log (LIVE_TIMING_LOG): when his text arrives, and when each
@@ -393,8 +446,15 @@ class LiveTutorSession extends ChangeNotifier {
     endedBy = null;
     refused = null;
     _ending = reconnecting = false;
+    // (Off, it was for the last call: nobody would think of it now.)
+    muted = _muteUsed = false;
     timeLeft.value = 1;
     tutorCaption = studentCaption = '';
+    learnerSaidLast = _heardSince = false;
+    learnerLines = 0;
+    _newTutorTurn = _newStudentTurn = true;
+    _turns.reset();
+    _report.begins();
     notifyListeners();
     try {
       await _gone;
@@ -407,6 +467,7 @@ class LiveTutorSession extends ChangeNotifier {
         );
         return;
       }
+      _report.step('microphone');
       try {
         await _beforeConnect?.call();
       } catch (e) {
@@ -421,9 +482,11 @@ class LiveTutorSession extends ChangeNotifier {
         );
         return;
       }
+      _report.step('signIn');
       final playback = _playback = _makePlayback();
       await (_settingUp = playback.init());
       if (call != _call) return;
+      _report.step('player');
       _resetTimeline();
       _timingLog = Env.liveTimingLog;
 
@@ -444,6 +507,7 @@ class LiveTutorSession extends ChangeNotifier {
       _events = client.events.listen(_onEvent);
       await client.connect();
       if (call != _call) return;
+      _report.step('server');
       _startTimer = Timer(tutorWithin, () {
         if (call != _call || status != LiveStatus.connecting) return;
         _fail(LiveProblem.unreachable, 'the tutor never came on the line');
@@ -453,6 +517,7 @@ class LiveTutorSession extends ChangeNotifier {
       // session (default-to-speaker) is the one in force.
       await _micOn();
       if (call != _call) return;
+      _report.step('micOpen');
       unawaited(_askRoute());
       _routeTimer = Timer.periodic(
         const Duration(seconds: 1),
@@ -461,7 +526,11 @@ class LiveTutorSession extends ChangeNotifier {
       _loopClock
         ..reset()
         ..start();
-      _lastLoop = _micAt = Duration.zero;
+      _lastLoop = _micAt = _studentQuietSince = Duration.zero;
+      // (By the last call's clock, these would be in the future.)
+      _lastStudentText = _lastTutorText = _learnerHeardAt = const Duration(
+        days: -1,
+      );
       _loop = Timer.periodic(const Duration(milliseconds: 16), (_) => _tick());
     } catch (e) {
       if (call != _call) return; // ended meanwhile
@@ -553,6 +622,7 @@ class LiveTutorSession extends ChangeNotifier {
   Future<void> _teardown() {
     _call++;
     _started();
+    _report.ends();
     _left = false;
     _loop?.cancel();
     _loop = null;
@@ -651,6 +721,7 @@ class LiveTutorSession extends ChangeNotifier {
       unawaited(stop());
       return;
     }
+    _report.left();
     _left = reconnecting = true;
     _returns++;
     client!.letGo();
@@ -665,6 +736,7 @@ class LiveTutorSession extends ChangeNotifier {
   void back() {
     if (!_left || _leftTooLong()) return;
     _left = reconnecting = false;
+    _report.back();
     unawaited(_comeBack());
     unawaited(_micAgain());
   }
@@ -687,6 +759,7 @@ class LiveTutorSession extends ChangeNotifier {
     final mine = ++_returns;
     bool still() => identical(_client, client) && mine == _returns;
     _cutOff();
+    _report.stopped('line');
     notifyListeners();
     while (client.quietFor < client.waits && timeLeft.value > 0) {
       try {
@@ -733,16 +806,30 @@ class LiveTutorSession extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Stop him talking now (tap on the orb while he speaks).
+  /// Stop him talking now: a tap on the orb in his turn, also in a pause of
+  /// his. What he says next is something new.
   Future<void> interrupt() async {
-    if (!tutorSpeaking) return;
+    if (!tutorSpeaking && turn != CallTurn.tutor) return;
     if (_timingLog) _timeFlush('tap');
-    _dropOutput = true;
+    _dropOutput = _newTutorTurn = true;
+    _quietSinceTap = 0;
     await _playback?.flush();
     _afterFlush();
+    _report.stopped('tap');
     _client?.interrupt();
-    // Accept his audio again shortly; by then he has stopped.
-    Timer(const Duration(milliseconds: 1200), () => _dropOutput = false);
+  }
+
+  /// A tap stops him here at once, but GPT-Live may go on: once for 2.5 s,
+  /// with a pause of 0.9 s in it. So what comes is still the same, until
+  /// nothing has come for [_talksOn] (in an hour of calls he paused for that
+  /// long six times), or the learner has spoken ([_onVad]).
+  void _restAfterTap(int samples, {required bool silent}) {
+    final quiet = _quietSinceTap;
+    if (quiet == null) return;
+    _quietSinceTap = silent ? quiet + samples : 0;
+    if (!silent || _ms(quiet + samples) < _talksOn.inMilliseconds) return;
+    _dropOutput = false;
+    _quietSinceTap = null;
   }
 
   void lessonEvent(LessonEvent e) => director.lessonEvent(e);
@@ -753,11 +840,16 @@ class LiveTutorSession extends ChangeNotifier {
     switch (e) {
       case LiveStarted():
         _started();
+        _report.step('tutor');
+        _turns.begins();
         status = LiveStatus.live;
         notifyListeners();
       case LiveAudio(:final pcm):
         if (_dropOutput) {
-          _droppedSamples += pcm.length ~/ 2;
+          final samples = pcm.length ~/ 2, silent = _loudness(pcm) <= _audible;
+          _droppedSamples += samples;
+          if (_report.on && !silent) _report.dropped(_ms(samples));
+          _restAfterTap(samples, silent: silent);
           return;
         }
         final playback = _playback;
@@ -773,12 +865,15 @@ class LiveTutorSession extends ChangeNotifier {
         playback.add(even);
       case LiveTutorText(:final delta, :final startMs, :final endMs):
         if (_timingLog) _timeText(delta, startMs, endMs);
-        if (_dropOutput) return;
+        if (_dropOutput) {
+          _restAfterTap(0, silent: false);
+          return;
+        }
         _onTutorText(delta);
       case LiveStudentText(:final delta):
         _onStudentText(delta);
       case LiveDelegation():
-        break;
+        _turns.looksUp();
       case LiveUsage(:final seconds):
         if (seconds != null) usageSeconds = seconds;
         notifyListeners();
@@ -788,6 +883,8 @@ class LiveTutorSession extends ChangeNotifier {
         debugPrint('LiveTutorSession: the backend says: $code: $message');
       case LiveWord():
         _words.add(e);
+      case LiveOwn(type: 'call.watch'):
+        _report.watch(_sendReport);
       case LiveOwn():
         _own.add(e);
       case LiveLimits():
@@ -861,13 +958,19 @@ class LiveTutorSession extends ChangeNotifier {
   }
 
   void _onTutorText(String delta) {
+    _turns.tutorSaid(delta);
     _at(() {
-      if (_newTutorTurn) {
-        // First words of a new answer: his previous turn's caption goes.
-        tutorCaption = '';
-        _newTutorTurn = false;
+      final now = _loopClock.elapsed;
+      // First words of a new answer: his previous turn's caption goes.
+      if (_newTutorTurn && now - _lastTutorText > _talksOn) tutorCaption = '';
+      _newTutorTurn = false;
+      _lastTutorText = now;
+      tutorCaption = _withWords(tutorCaption, delta);
+      if (!_brokenOff.hasMatch(tutorCaption)) {
+        _heardSince = true;
+        studentCaption = _withClosedQuote(studentCaption);
       }
-      tutorCaption = _trimCaption(tutorCaption + delta);
+      learnerSaidLast = false;
       notifyListeners();
     });
     final done = _tutorText.add(delta);
@@ -898,8 +1001,17 @@ class LiveTutorSession extends ChangeNotifier {
   }
 
   void _onStudentText(String delta) {
-    _lastStudentText = _loopClock.elapsed;
-    studentCaption = _trimCaption(studentCaption + delta);
+    final now = _loopClock.elapsed;
+    final since = now - _lastStudentText;
+    // (A voice too soft for the [_vad]: words after a while are new ones.)
+    final anew = _newStudentTurn || (_heardSince && since > _wordsLate);
+    if (anew && since > _talksOn) studentCaption = '';
+    _newStudentTurn = _heardSince = false;
+    _lastStudentText = now;
+    final first = studentCaption.isEmpty;
+    studentCaption = _withWords(studentCaption, delta);
+    if (first && studentCaption.isNotEmpty) learnerLines++;
+    if (_turns.learnerSaid()) learnerSaidLast = _newTutorTurn = true;
     notifyListeners();
     for (final sentence in _studentText.add(delta)) {
       final cue = TextCues.student(sentence);
@@ -907,13 +1019,47 @@ class LiveTutorSession extends ChangeNotifier {
     }
   }
 
-  static String _trimCaption(String s) {
-    const max = 160;
-    final t = s.trimLeft();
-    if (t.length <= max) return t;
-    final cut = t.indexOf(' ', t.length - max);
-    return '…${t.substring(cut < 0 ? t.length - max : cut)}';
+  /// The learner's last words come within a second of being said, now and
+  /// then once he has begun to answer. What comes this long after them is new.
+  static const _wordsLate = Duration(milliseconds: 2500);
+
+  /// What follows somebody's last words this soon still belongs to them,
+  /// whoever has said something in between: nobody has answered by then. It is
+  /// the rest of a sentence, of a word ("Tsch", "üss"), or a full stop.
+  static const _talksOn = Duration(seconds: 1);
+
+  /// A word or two of his, and no sentence ("Sehr gut,"): he broke off,
+  /// because the learner wasn't done. Theirs goes on.
+  static final _brokenOff = RegExp(r'^[^\s.!?…]+( [^\s.!?…]+)?$');
+
+  /// A turn is kept whole. Only somebody who talks for minutes without a stop
+  /// loses the beginning, a good part of it at once: the lines that are left
+  /// break anew each time.
+  static const _captionMost = 1500, _captionKept = 1000;
+
+  /// [caption] and its next [words]. Each word brings the space before it, now
+  /// and then two; and a turn can begin with the sign that ended the last one.
+  static String _withWords(String caption, String words) {
+    var text = '$caption$words'.replaceAll(_spaces, ' ');
+    if (caption.isEmpty) text = text.replaceFirst(_noBeginning, '');
+    if (text.length <= _captionMost) return text;
+    final from = text.length - _captionKept;
+    final cut = text.indexOf(' ', from);
+    return '…${text.substring(cut < 0 ? from : cut)}';
   }
+
+  static final _spaces = RegExp(r'\s+');
+  static final _noBeginning = RegExp(r'^[\s.,;:!?…]+');
+
+  /// OpenAI's words of a learner often end inside a quotation („süß): the
+  /// other mark never comes. It goes before the sentence's own sign.
+  static String _withClosedQuote(String caption) {
+    final open = _openQuote.firstMatch(caption);
+    if (open == null) return caption;
+    return '${caption.substring(0, open.start)}${open[1]}“${open[2]}';
+  }
+
+  static final _openQuote = RegExp(r'(„[^“”"]*[^“”".,!?…\s])([.,!?…\s]*)$');
 
   // ---- Learner mic ----------------------------------------------------
 
@@ -969,6 +1115,12 @@ class LiveTutorSession extends ChangeNotifier {
     // The face and the orb follow only what is surely the learner.
     final theirs = piece == MicPiece.open || piece == MicPiece.bargeIn;
     final vadChanged = theirs && _vad.add(rms, dt);
+    if (theirs && rms > _vad.threshold) _learnerHeardAt = _micAt;
+    _report.mic(
+      ms: dt.inMilliseconds,
+      speaks: theirs && rms > _vad.threshold,
+      leftOut: piece == MicPiece.silence && _gate.maybeLearner,
+    );
     _micRaw = theirs ? _vad.level : 0;
     if (vadChanged) _onVad();
 
@@ -984,9 +1136,9 @@ class LiveTutorSession extends ChangeNotifier {
       _timing(_vad.speaking ? 'learner speaking' : 'learner quiet');
     }
     if (_vad.speaking) {
-      studentCaption = '';
-      _newTutorTurn = true;
-      notifyListeners();
+      // (Their caption stays until the new words are here: a pause within a
+      // sentence is not the end of it.)
+      if (_heardSince) _newStudentTurn = true;
     } else {
       _studentQuietSince = _loopClock.elapsed;
       _gate.learnerStopped();
@@ -1002,6 +1154,7 @@ class LiveTutorSession extends ChangeNotifier {
     // (the mic is no longer gated) and yields. Late audio from the old turn
     // is dropped until the learner stops.
     _dropOutput = true;
+    _quietSinceTap = null;
     // A short noise can be loud enough for that, and never was the learner:
     // then nobody stops talking either.
     Timer(_noise, () {
@@ -1011,6 +1164,7 @@ class LiveTutorSession extends ChangeNotifier {
     });
     await _playback?.flush();
     _afterFlush();
+    _report.stopped('talked over');
   }
 
   static const _noise = Duration(milliseconds: 600);
@@ -1018,13 +1172,15 @@ class LiveTutorSession extends ChangeNotifier {
   void _afterFlush() {
     final p = _playback;
     if (p == null) return;
-    // What was still to come was never heard, and he has stopped talking.
-    _nextFrame = _heardTo = p.received ~/ _frameSamples;
+    // What was still to come was never heard, and he has stopped talking. (A
+    // frame that has begun has his voice in it: the next one counts.)
+    _nextFrame = _heardTo = (p.received / _frameSamples).ceil();
     _lastAudibleFrame = -1000000;
     // Timing log: his answer is over; the next sound starts a new one.
     _answerStart = null;
     _lastSoundFrame = -1000000;
-    _cues.removeWhere((c) => c.$1 > p.received);
+    _cues.clear();
+    _turns.stopped();
     _tutorText.flush();
     _earlyCueSent = false;
     _visemes.reset();
@@ -1074,6 +1230,7 @@ class LiveTutorSession extends ChangeNotifier {
         !_left &&
         status == LiveStatus.live &&
         !_ending) {
+      _report.add('microphone');
       unawaited(_micAgain());
     }
 
@@ -1092,6 +1249,7 @@ class LiveTutorSession extends ChangeNotifier {
         lipSync.lead.inMicroseconds ~/ VoiceAnalyzer.frame.inMicroseconds;
     final available = _frameBase + _frames.length;
     var latest = VoiceFrame.silent;
+    final audibleBefore = _lastAudibleFrame;
     while (_nextFrame <= target && _nextFrame < available) {
       final i = _nextFrame - _frameBase;
       if (i >= 0) {
@@ -1101,7 +1259,7 @@ class LiveTutorSession extends ChangeNotifier {
           math.min(_frames.length, i + 1 + 6),
         );
         _visemes.next(f, ahead);
-        if (f.level > 0 && f.rms > _audible) _lastAudibleFrame = _nextFrame;
+        if (_isVoice(f)) _lastAudibleFrame = _nextFrame;
         final cue = _prosody.add(f);
         if (cue != null) director.prosody(cue);
         latest = f;
@@ -1159,12 +1317,67 @@ class LiveTutorSession extends ChangeNotifier {
 
     director.tick();
 
+    // Whose turn it is. (Where the network keeps the rest of a word, he
+    // hasn't paused.)
+    final midWord = !reconnecting && _lastAudibleFrame == available - 1;
+    final changed = _turns.tick(
+      now,
+      heard: _lastAudibleFrame != audibleBefore || midWord,
+      soon: _frames.skip(math.max(0, _nextFrame - _frameBase)).any(_isVoice),
+      speaks: _vad.speaking && !muted && now - _learnerHeardAt < _learnerPauses,
+      open: !muted && !reconnecting,
+    );
+    if (learnerWaits && studentCaption.isNotEmpty) {
+      // Their last turn's words make way for the page's.
+      studentCaption = '';
+      _newStudentTurn = true;
+    }
+    if (changed) notifyListeners();
+    if (_report.on) _tellReport(p, pos, midWord);
+
     // Forget heard frames, keeping a little history for the echo estimate.
     final drop = _nextFrame - _frameBase - 100;
     if (drop > 500) {
       _frames.removeRange(0, drop);
       _frameBase += drop;
     }
+  }
+
+  // ---- For a backend that watches the call ([CallReporter]) ------------
+
+  final CallReporter _report;
+
+  bool _sendReport(Map<String, Object?> page) {
+    final client = _client;
+    if (client == null || !client.isOpen || reconnecting) return false;
+    client.sendOwn('call.log', page);
+    return true;
+  }
+
+  /// The voice is played up to [pos], and what the page shows with it.
+  void _tellReport(VoicePlayback p, int pos, bool midWord) {
+    final frame = pos ~/ _frameSamples - _frameBase;
+    _report
+      ..tick(
+        position: pos,
+        sound:
+            frame >= 0 &&
+            frame < _frames.length &&
+            _frames[frame].rms > _audible,
+        midWord: midWord,
+        behind: _ms(p.backlog),
+        mouth: lipSync.viseme.name,
+        turn: learnerWaits ? 'learnerWaits' : turn.name,
+        muted: muted,
+        headphones: _gate.headphones,
+      )
+      ..page(
+        mood: director.mood.name,
+        why: director.reason,
+        gesture: director.lastGesture,
+        tutorCaption: tutorCaption,
+        learnerCaption: studentCaption,
+      );
   }
 
   // ---- Timing log (LIVE_TIMING_LOG) ------------------------------------

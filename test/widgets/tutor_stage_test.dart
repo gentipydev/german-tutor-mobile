@@ -121,6 +121,44 @@ void main() {
     }
   });
 
+  testWidgets('what is said in a call has the same room under him whatever '
+      'the band holds, and takes none from him', (tester) async {
+    tester.view.physicalSize = const Size(440, 956) * 3;
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    const words = Key('words'), offer = Key('offer');
+    final place = AnimationController(vsync: tester);
+    addTearDown(place.dispose);
+    Future<void> show({required double band, bool said = true}) =>
+        tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: TutorStage(
+              place: place,
+              nico: const SizedBox.expand(key: _face),
+              band: SizedBox(key: _band, height: band, width: 100),
+              underFigure: const SizedBox.expand(key: offer),
+              captions: said ? const SizedBox.expand(key: words) : null,
+              captionsEnd: 201,
+            ),
+          ),
+        );
+
+    await show(band: 176, said: false);
+    final him = tester.getRect(find.byKey(_face));
+    final figure = tester.getRect(find.byKey(offer)).top;
+    await show(band: 176);
+    final room = tester.getRect(find.byKey(words));
+    expect(tester.getRect(find.byKey(_face)), him);
+    // From under his figure down to so far above the bottom.
+    expect(room.top, figure);
+    expect(room.bottom, 956 - 201);
+    expect(room.width, 440);
+    await show(band: 100);
+    expect(tester.getRect(find.byKey(words)), room);
+    expect(tester.getRect(find.byKey(_face)), him);
+  });
+
   testWidgets('a rising band leaves Nico exactly where he is, and reaches up '
       'to just under his figure, never over it', (tester) async {
     await _stage(tester, band: 40);

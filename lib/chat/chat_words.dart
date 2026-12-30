@@ -35,6 +35,10 @@ abstract final class ChatWords {
 
   // ---- What didn't work
   static const Both failed = (de: 'Nicht gesendet.', en: 'Not sent.');
+  static const Both waits = (
+    de: 'Noch nicht gesendet. Sprechi versucht es weiter.',
+    en: 'Not sent yet. Sprechi keeps trying.',
+  );
   static const Both noAnswer = (
     de: 'Es kam keine Antwort.',
     en: 'No answer came.',

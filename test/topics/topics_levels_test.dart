@@ -14,7 +14,7 @@ import 'fake_topics.dart';
 import 'topic_harness.dart';
 
 /// The topics page's levels. Since the polish of 2026-12-17 it shows the
-/// learner's own level alone (its four cards): another level is a change of
+/// learner's own level alone (its own cards): another level is a change of
 /// level, in the settings. A finished topic has its check, no score; a
 /// preparation's Fertig takes its topic to a call.
 ///
@@ -62,9 +62,10 @@ void main() {
       if (t['level'] == level) t['title_de'] as String,
   ];
 
-  /// The page shows [level]'s four cards and no other level's.
+  /// The page shows [level]'s cards, all of them, and no other level's.
   void expectOnly(String level) {
-    expect(find.byType(TopicCard), findsNWidgets(4));
+    expect(titlesAt(level), hasLength(topicsPerLevel[level]!));
+    expect(find.byType(TopicCard), findsNWidgets(topicsPerLevel[level]!));
     for (final other in LevelTopics.levels) {
       for (final title in titlesAt(other)) {
         expect(
@@ -78,7 +79,7 @@ void main() {
 
   // (Was: 'their own level first, then "Andere Stufen" with the next one
   // up'.)
-  testWidgets('their own level alone: its four cards under its name, nothing '
+  testWidgets('their own level alone: its cards under its name, nothing '
       'of another level, no "Andere Stufen"', (tester) async {
     await open(tester, level: CefrLevel.a2);
     final own = tester.getRect(find.text(TopicsScreen.ownLevel(TopicLevel.a2)));
@@ -97,7 +98,7 @@ void main() {
 
   // (Was: 'a level picked in "Andere Stufen" shows its four'. Another level
   // is a change of the learner's level now.)
-  testWidgets('a change of level shows that level\'s four', (tester) async {
+  testWidgets('a change of level shows that level\'s cards', (tester) async {
     final store = await open(tester, level: CefrLevel.a2);
     expectOnly('A2');
     await open(tester, level: CefrLevel.b2, store: store);
@@ -107,7 +108,7 @@ void main() {
   });
 
   // (Was: 'C1+ is C1; C2 comes next'.)
-  testWidgets('C1+ is C1: its four', (tester) async {
+  testWidgets('C1+ is C1: its cards', (tester) async {
     await open(tester, level: CefrLevel.c1);
     expect(find.text(TopicsScreen.ownLevel(TopicLevel.c1)), findsOneWidget);
     expectOnly('C1');
@@ -123,8 +124,8 @@ void main() {
   // (Was: 'all four of theirs at 80 % or more: a quiet line suggests the
   // next level, and leads there', and 'one below 80 %: no line'. There is
   // no such line any more, whatever the results.)
-  testWidgets('all four of theirs finished, each at 80 % or more: four '
-      'checks, and no word about the next level', (tester) async {
+  testWidgets('all of theirs finished, each at 80 % or more: a check on '
+      'each, and no word about the next level', (tester) async {
     final a1 = [
       for (final t in LevelTopics.all)
         if (t['level'] == 'A1') t['id'] as String,
@@ -138,7 +139,7 @@ void main() {
       },
     );
     expectOnly('A1');
-    expect(find.byType(TopicCheck), findsNWidgets(4));
+    expect(find.byType(TopicCheck), findsNWidgets(topicsPerLevel['A1']!));
     expect(find.textContaining('80'), findsNothing);
     expect(find.textContaining('Weiter mit'), findsNothing);
     expect(find.byType(TextButton), findsNothing);

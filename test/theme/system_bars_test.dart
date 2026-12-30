@@ -12,7 +12,7 @@ import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/screens/grammar_screen.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/theme/system_bars.dart';
-import 'package:german_tutor_mobile/widgets/grammar/rules/rule_group_card.dart';
+import 'package:german_tutor_mobile/widgets/grammar/rules/rule_rows.dart';
 import 'package:german_tutor_mobile/widgets/tutor_stage.dart';
 
 import '../grammar/fake_grammar.dart';
@@ -155,7 +155,7 @@ void main() {
       final position = tester.state<ScrollableState>(list).position;
       position.jumpTo(position.maxScrollExtent);
       await tester.pump(const Duration(milliseconds: 50));
-      final last = tester.getRect(find.byType(RuleGroupCard).last);
+      final last = tester.getRect(find.byType(GroupRow).last);
       expect(last.bottom, lessThanOrEqualTo(fade.top));
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 9));

@@ -157,6 +157,7 @@ void main() {
   test('deleted, all of it goes, the notification too', () async {
     final d = await loaded();
     await save(d);
+    await pumpEventQueue();
     expect(alerts.pending, isNotNull);
     expect(await d.delete(d.coming.first), isTrue);
     expect(d.all, isEmpty);
@@ -193,6 +194,7 @@ void main() {
       host.level = CefrLevel.a1;
       final d = await loaded();
       await save(d, place: 'arzt', matter: 'Rücken');
+      await pumpEventQueue();
       expect(alerts.asked, 1);
       final set = alerts.pending!;
       expect(set.at.toLocal(), DateTime(2026, 12, 28, 10, 30));
@@ -296,6 +298,7 @@ void main() {
     test('the notification asks about the call and names no office', () async {
       final d = await loaded();
       await letter(d);
+      await pumpEventQueue();
       final set = alerts.pending!;
       expect(set.at.toLocal(), DateTime(2026, 12, 29, 18));
       expect(set.body, startsWith('Wie war der Anruf?'));

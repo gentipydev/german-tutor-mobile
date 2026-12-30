@@ -174,7 +174,7 @@ void main() {
           expect(Pieces.ofStep(step).scored, step.questions > 0);
         }
       }
-      expect(steps, 281);
+      expect(steps, 561);
     });
   });
 

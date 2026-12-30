@@ -75,7 +75,7 @@ void main() {
         findsNWidgets(switch (far) {
           _Far.fresh => 0,
           _Far.midway => 1,
-          _Far.done => 4,
+          _Far.done => units.length,
         }),
       );
       if (large) {
