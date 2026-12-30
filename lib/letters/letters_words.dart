@@ -38,7 +38,7 @@ abstract final class LetterWords {
   };
   static const Both more = (de: 'Mehr Briefe', en: 'More letters');
   static const Both begin = (de: 'Anfangen', en: 'Begin');
-  static const Both mine = (de: 'Geschriebene Briefe', en: 'Written letters');
+  static const Both mine = (de: 'Deine Briefe', en: 'Your letters');
   static String to(String name) => 'An $name';
   static const Both beingMarked = (de: 'wird bewertet', en: 'being marked');
   static const Both unmarked = (de: 'nicht bewertet', en: 'not marked');
@@ -243,8 +243,8 @@ abstract final class LetterWords {
     ),
   };
   static const Both task = (
-    de: 'Die vier Punkte der Aufgabe',
-    en: "The task's four points",
+    de: 'Was im Brief stehen soll',
+    en: 'What the letter should say',
   );
   static Both done(PointDone done) => switch (done) {
     PointDone.clear => (de: 'klar', en: 'clear'),
@@ -253,12 +253,12 @@ abstract final class LetterWords {
   };
   static const Both text = (de: 'Der Brief', en: 'The letter');
   static const Both tap = (
-    de: 'Ein Tipp auf die Farbe zeigt, wie es richtig ist.',
-    en: 'A tap on the colour shows how it is right.',
+    de: 'Tippe auf die Farbe: Dann siehst du, wie es richtig ist.',
+    en: 'Tap on the colour to see how it should be.',
   );
   static const Both noMistakes = (
-    de: 'Keine sicheren Fehler gefunden.',
-    en: 'No certain mistakes found.',
+    de: 'Keine Fehler gefunden.',
+    en: 'No mistakes found.',
   );
   static const Both forgotten = (
     de: 'Der Text ist nicht mehr gespeichert.',
