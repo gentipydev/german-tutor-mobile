@@ -981,14 +981,15 @@ class _AuthGateState extends State<AuthGate> {
 
   // ---- The course (A0–A2) -----------------------------------------------------
 
+  CourseSwitches get _switches =>
+      widget.hooks.course ?? _learners.courseSwitches;
+
   /// Whether the signed-in learner gets the course: the backend's switch
   /// for their level. Off while either isn't known: the app as it was.
-  bool get _course =>
-      (widget.hooks.course ?? _learners.courseSwitches).courseFor(_level);
+  bool get _course => _switches.courseFor(_level);
 
   /// Whether the learner's live calls have limits: the backend's switch.
-  bool get _limits =>
-      (widget.hooks.course ?? _learners.courseSwitches).limitsFor(_level);
+  bool get _limits => _switches.limitsFor(_level);
 
   /// The learner's live minutes, when their calls are limited.
   LiveAllowance? get _allowance => _limits ? _learners.allowance : null;
@@ -2008,6 +2009,7 @@ class _AuthGateState extends State<AuthGate> {
             key: ValueKey('settings-${_tutor.id}'),
             presence: _nico,
             store: _settingsStore!,
+            course: _switches,
             cheatSheet: _cheatSheetFor(_settingsStore!.ownerId),
             cheatSheetSource: const LevelCheatSheet(),
             reminder: _reminder,

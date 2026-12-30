@@ -6,10 +6,12 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../course/allowance.dart';
+import '../course/course_switches.dart';
 import '../course/minutes_reminder.dart';
 import '../course/tutor_calls.dart';
 import '../cheatsheet/cheat_sheet_setup.dart';
 import '../learner/learner_profile.dart';
+import '../level/level_change.dart';
 import '../places/place.dart';
 import '../settings/learner_settings.dart';
 import '../settings/settings_store.dart';
@@ -75,6 +77,7 @@ class SettingsScreen extends StatefulWidget {
     this.onSwitchTutor,
     this.onSignOut,
     this.onDeleteAccount,
+    this.course = CourseSwitches.none,
     this.cheatSheet,
     this.cheatSheetSource,
     this.reminder,
@@ -84,6 +87,9 @@ class SettingsScreen extends StatefulWidget {
 
   final TutorPresence presence;
   final SettingsStore store;
+
+  /// Who has the course: another level may bring it, or end it.
+  final CourseSwitches course;
 
   /// What the device keeps about the learner's Spickzettel in a call, for
   /// "Spickzettel im Gespräch", and where its default by level comes from
@@ -289,6 +295,10 @@ class _SettingsScreenState extends State<SettingsScreen>
   String? _openRow;
   Timer? _closeWait, _revealWait;
 
+  /// The level they have touched in its row: under it stands what it would
+  /// change ([LevelOption]). Null: none.
+  CefrLevel? _askedLevel;
+
   /// What the learner touches, to look at: each setting's row, and the
   /// buttons.
   final _keys = <String, GlobalKey>{};
@@ -380,6 +390,7 @@ class _SettingsScreenState extends State<SettingsScreen>
       _closeWait?.cancel();
       _revealWait?.cancel();
       _openRow = null;
+      _askedLevel = null;
       unawaited(widget.store.show());
     }
   }
@@ -450,7 +461,10 @@ class _SettingsScreenState extends State<SettingsScreen>
     final opening = _openRow != where;
     setState(() {
       _openRow = opening ? where : null;
-      if (opening) _deleteFailed = false;
+      if (opening) {
+        _deleteFailed = false;
+        _askedLevel = null;
+      }
     });
     if (opening) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _reveal(where));
@@ -470,23 +484,28 @@ class _SettingsScreenState extends State<SettingsScreen>
   /// of its choices; a row taller than the list brings its name to the top.
   /// Either way with a little room ([_revealRoom]), so its card's edge shows.
   /// Measured a moment after it's open ([_revealAfter]), at its full height.
-  void _reveal(String where) {
+  /// [part]: the same for what has opened inside of the row; it also comes
+  /// down again if it stands too high (what closed over it moved it up).
+  void _reveal(String where, {BuildContext? part}) {
     _revealWait?.cancel();
     if (!mounted) return;
     final after = context.reduceMotion
         ? Duration.zero
         : SettingRow.openTime + _revealAfter;
     _revealWait = Timer(after, () {
-      final row = _key(where).currentContext;
-      if (!mounted || _leaving || _openRow != where || row == null) return;
+      final row = part ?? _key(where).currentContext;
+      if (!mounted || _leaving || _openRow != where) return;
+      if (row == null || !row.mounted) return;
       final box = row.findRenderObject();
       if (box is! RenderBox || !box.hasSize || !_scroll.hasClients) return;
       final viewport = RenderAbstractViewport.maybeOf(box);
       if (viewport == null) return;
       final position = _scroll.position;
+      final top = viewport.getOffsetToReveal(box, 0).offset - _revealRoom;
       final double target;
-      if (box.size.height + 2 * _revealRoom > position.viewportDimension) {
-        target = viewport.getOffsetToReveal(box, 0).offset - _revealRoom;
+      if (box.size.height + 2 * _revealRoom > position.viewportDimension ||
+          (part != null && position.pixels > top)) {
+        target = top;
       } else {
         final end = viewport.getOffsetToReveal(box, 1).offset + _revealRoom;
         // Already in view: nothing moves.
@@ -533,6 +552,32 @@ class _SettingsScreenState extends State<SettingsScreen>
         ((value as int?) ?? 0) > ((before as int?) ?? 0)) {
       _setMoment(TutorMood.encouraging, _encourageHold);
     }
+  }
+
+  /// A tap on a level, which stands at [option]. Another one than theirs is
+  /// only asked about: what it changes opens under it, and nothing has
+  /// changed yet. Their own closes the row, and whoever has none has nothing
+  /// to compare.
+  void _touchLevel(CefrLevel level, BuildContext option) {
+    if (_busy) return;
+    final now = _store.settings?.level;
+    if (now == null || now == level) {
+      _set(Setting.level, level.wire, 'level');
+      return;
+    }
+    setState(() => _askedLevel = level);
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _reveal('level', part: option),
+    );
+  }
+
+  /// The question under a level is answered: it closes, and with a yes their
+  /// level is the one it was about.
+  void _answerLevel({CefrLevel? yes}) {
+    if (_busy) return;
+    unawaited(HapticFeedback.selectionClick());
+    setState(() => _askedLevel = null);
+    if (yes != null) _set(Setting.level, yes.wire, 'level');
   }
 
   /// Interests: several can be picked, so their row stays open.
@@ -1067,19 +1112,18 @@ class _SettingsScreenState extends State<SettingsScreen>
     );
   }
 
+  bool _sheetByDefault(CefrLevel level) =>
+      widget.cheatSheetSource?.onByDefault(
+        CheatSheetLearner(level: level, tutorName: _tutor.name),
+      ) ??
+      true;
+
   /// "Spickzettel im Gespräch": on or off in a call, or as the learner's
   /// level has it ("Automatisch · an" up to B1). Kept on the device; a
   /// choice stays, whatever the level.
   SettingRow _cheatSheet(CheatSheetPrefs prefs, LearnerSettings settings) {
     final help = settings.help;
-    final byDefault =
-        widget.cheatSheetSource?.onByDefault(
-          CheatSheetLearner(
-            level: settings.level ?? CefrLevel.a1,
-            tutorName: _tutor.name,
-          ),
-        ) ??
-        true;
+    final byDefault = _sheetByDefault(settings.level ?? CefrLevel.a1);
     final now = prefs.choice;
     final automatic = SettingsScreen.automaticLabel(
       _inline(byDefault ? SettingsScreen.on : SettingsScreen.off),
@@ -1415,11 +1459,21 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   /// Their level: the one row that changes what the whole app shows (the
-  /// topics of that level, the help lines, how the tutor speaks). Set by
-  /// hand at any time; nothing is lost by moving up or back.
+  /// topics of that level, the help lines, how the tutor speaks). So a tap
+  /// says first what would change ([_touchLevel]), and a second one does it.
+  /// Set by hand at any time; nothing is lost by moving up or back.
   SettingRow _level(LearnerSettings settings) {
     final help = settings.help;
     final now = settings.level;
+    final prefs = widget.cheatSheet;
+    LevelChange changeTo(CefrLevel level) => LevelChange.of(
+      settings,
+      level,
+      course: widget.course,
+      sheetAt: prefs == null
+          ? null
+          : (at) => prefs.isOn(byDefault: _sheetByDefault(at)),
+    );
     return _row(
       'level',
       label: SettingsScreen.levelLabel,
@@ -1428,11 +1482,17 @@ class _SettingsScreenState extends State<SettingsScreen>
       valueHelp: help && now != null ? SettingsScreen.levelEn(now) : null,
       choices: _options([
         for (final level in CefrLevel.values)
-          SettingOption(
-            text: level.label,
+          LevelOption(
+            level: level,
             hint: help ? SettingsScreen.levelEn(level) : null,
             selected: now == level,
-            onPressed: () => _set(Setting.level, level.wire, 'level'),
+            onTouch: (option) => _touchLevel(level, option),
+            change: level == _askedLevel && now != null && now != level
+                ? changeTo(level)
+                : null,
+            tutor: _tutor.name,
+            onSwitch: () => _answerLevel(yes: level),
+            onStay: _answerLevel,
           ),
       ]),
     );

@@ -4,9 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
+import '../../learner/learner_profile.dart';
+import '../../level/level_change.dart';
+import '../../level/level_lines.dart';
+import '../../level/level_words.dart';
 import '../../theme/app_tokens.dart';
 import '../../theme/theme_context.dart';
 import '../answer_chip.dart';
+import '../hint_button.dart';
 import '../notebook/notebook_parts.dart';
 import '../spoken_language.dart';
 
@@ -504,6 +509,10 @@ class _Pressable extends StatefulWidget {
   final bool haptic;
   final Widget child;
 
+  static Color tintOf(ColorScheme scheme) => scheme.primary.withValues(
+    alpha: scheme.brightness == Brightness.dark ? 0.12 : 0.07,
+  );
+
   @override
   State<_Pressable> createState() => _PressableState();
 }
@@ -518,10 +527,7 @@ class _PressableState extends State<_Pressable> {
   @override
   Widget build(BuildContext context) {
     final onTap = widget.onTap;
-    final scheme = context.colors;
-    final tint = scheme.primary.withValues(
-      alpha: scheme.brightness == Brightness.dark ? 0.12 : 0.07,
-    );
+    final tint = _Pressable.tintOf(context.colors);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       excludeFromSemantics: true,
@@ -681,6 +687,122 @@ class SettingsUnsavedLine extends StatelessWidget {
           )
         : const SizedBox(key: ValueKey('saved'), width: double.infinity),
   );
+}
+
+/// A level in its open row. Once it is touched, what it would change for
+/// this learner stands under it, with the two ways on ([change]; null: it
+/// isn't asked about): only the first button changes anything. The two stay
+/// on one soft tint, as if still pressed, and screen readers hear the
+/// question come.
+class LevelOption extends StatelessWidget {
+  const LevelOption({
+    super.key,
+    required this.level,
+    required this.hint,
+    required this.selected,
+    required this.onTouch,
+    required this.change,
+    required this.tutor,
+    required this.onSwitch,
+    required this.onStay,
+  });
+
+  final CefrLevel level;
+
+  /// What the level means, in English, for A0–A1; null: none.
+  final String? hint;
+  final bool selected;
+
+  /// A tap on the level, with where all of this stands.
+  final ValueChanged<BuildContext> onTouch;
+  final LevelChange? change;
+
+  /// The name of the learner's tutor.
+  final String tutor;
+  final VoidCallback onSwitch, onStay;
+
+  @override
+  Widget build(BuildContext context) {
+    final change = this.change;
+    final tint = _Pressable.tintOf(context.colors);
+    return AnimatedContainer(
+      duration: context.motion(AppMotion.standard),
+      curve: AppMotion.curve,
+      color: change == null ? tint.withValues(alpha: 0) : tint,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SettingOption(
+            text: level.label,
+            hint: hint,
+            selected: selected,
+            onPressed: () => onTouch(context),
+          ),
+          _Reveal(
+            shown: change != null,
+            child: change == null
+                ? const SizedBox.shrink()
+                : _question(context, change),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _question(BuildContext context, LevelChange change) {
+    final colors = context.colors;
+    final title = LevelWords.title(change);
+    const inset = SettingOption.indent;
+    Widget button(Both words, Color color, VoidCallback onPressed) =>
+        TextButton(
+          onPressed: onPressed,
+          style: TextButton.styleFrom(
+            foregroundColor: color,
+            minimumSize: const Size(0, HintButton.minHeight),
+            padding: const EdgeInsets.symmetric(
+              horizontal: inset,
+              vertical: Space.sm,
+            ),
+          ),
+          child: _TwoLines(words.de, words.en),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          container: true,
+          liveRegion: true,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(
+              inset,
+              Space.xs,
+              Space.md,
+              Space.xs,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                GermanText(title.de, style: context.text.titleMedium),
+                HelpLine(title.en),
+                const SizedBox(height: Space.sm),
+                LevelLines(LevelWords.lines(change, tutor)),
+              ],
+            ),
+          ),
+        ),
+        Wrap(
+          children: [
+            button(LevelWords.switchTo(change.to), colors.primary, onSwitch),
+            button(
+              LevelWords.stayAt(change.from),
+              colors.onSurfaceVariant,
+              onStay,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 }
 
 /// "Konto löschen", the last thing on the page. A tap opens, under it, what

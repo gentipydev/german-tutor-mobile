@@ -2,26 +2,34 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:german_tutor_mobile/cheatsheet/cheat_sheet_prefs.dart';
+import 'package:german_tutor_mobile/cheatsheet/level_cheat_sheet.dart';
+import 'package:german_tutor_mobile/course/course_switches.dart';
 import 'package:german_tutor_mobile/learner/learner_patch.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
+import 'package:german_tutor_mobile/level/level_words.dart';
 import 'package:german_tutor_mobile/screens/settings_screen.dart';
 import 'package:german_tutor_mobile/settings/learner_settings.dart';
 import 'package:german_tutor_mobile/settings/settings_store.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
+import 'package:german_tutor_mobile/tutors/tutor.dart';
+import 'package:german_tutor_mobile/tutors/tutors.dart';
 import 'package:german_tutor_mobile/widgets/notebook/notebook_parts.dart';
 import 'package:german_tutor_mobile/widgets/settings/settings_parts.dart';
 import 'package:german_tutor_mobile/widgets/tutor_character.dart';
 import 'package:german_tutor_mobile/widgets/tutor_presence.dart';
 
+import 'cheat_sheet_harness.dart';
+
 /// The backend's `/v1/me` as the settings see it: one learner, whose level
 /// can be set, and whose `automatic` follows it as the backend resolves it.
 class _Backend implements SettingsSource {
-  _Backend({String? level = 'A1'})
+  _Backend({String? level = 'A1', Map<String, dynamic> preferences = const {}})
     : _me = {
         'level': level,
         'topics': <String>[],
         'daily_goal_minutes': null,
-        'preferences': <String, dynamic>{},
+        'preferences': preferences,
       };
 
   Map<String, dynamic> _me;
@@ -35,6 +43,9 @@ class _Backend implements SettingsSource {
   final patches = <Map<String, Object?>>[];
 
   String? get level => _me['level'] as String?;
+
+  /// Changed on another phone.
+  set level(String? level) => _me = {..._me, 'level': level};
 
   Map<String, dynamic> get _json => {
     ..._me,
@@ -61,28 +72,37 @@ class _Page {
   final TutorPresence presence;
   final SettingsStore store;
   final _Backend backend;
+  int closed = 0;
 }
 
 Future<_Page> _open(
   WidgetTester tester, {
   _Backend? backend,
+  Size size = const Size(390, 844),
   double textScale = 1,
   bool reduceMotion = false,
+  Tutor? tutor,
+  Brightness brightness = Brightness.light,
+  CourseSwitches course = const CourseSwitches(levels: {'A0', 'A1', 'A2'}),
+  CheatSheetPrefs? cheatSheet,
 }) async {
-  tester.view.physicalSize = const Size(390, 844) * 3;
+  tester.view.physicalSize = size * 3;
   tester.view.devicePixelRatio = 3;
   tester.view.padding = const FakeViewPadding(top: 47 * 3, bottom: 34 * 3);
   addTearDown(tester.view.reset);
   final source = backend ?? _Backend();
-  final presence = TutorPresence()..handedOverMood = TutorMood.attentive;
+  final presence = TutorPresence(tutor: tutor ?? Tutors.nico)
+    ..handedOverMood = TutorMood.attentive;
   final store = SettingsStore(source, ownerId: 'mia');
+  final page = _Page(presence, store, source);
   addTearDown(() {
     store.dispose();
     presence.dispose();
   });
   await tester.pumpWidget(
     MaterialApp(
-      theme: AppTheme.light,
+      debugShowCheckedModeBanner: false,
+      theme: brightness == Brightness.light ? AppTheme.light : AppTheme.dark,
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(
           textScaler: TextScaler.linear(textScale),
@@ -93,7 +113,10 @@ Future<_Page> _open(
       home: SettingsScreen(
         presence: presence,
         store: store,
-        onClose: () {},
+        course: course,
+        cheatSheet: cheatSheet,
+        cheatSheetSource: const LevelCheatSheet(),
+        onClose: () => page.closed++,
         onSwitchTutor: () => true,
         onSignOut: () async {},
       ),
@@ -103,7 +126,7 @@ Future<_Page> _open(
   for (var t = 0; t < 1400; t += 50) {
     await tester.pump(const Duration(milliseconds: 50));
   }
-  return _Page(presence, store, source);
+  return page;
 }
 
 const _label = SettingsScreen.levelLabel;
@@ -155,13 +178,46 @@ List<SettingOption> _options(WidgetTester tester) => tester
     )
     .toList();
 
-/// [level] picked in the level row (opened first), and the save answered.
-Future<void> _pick(WidgetTester tester, CefrLevel level) async {
+/// A tap on [level] in the level row (opened first). Nothing more: another
+/// one than theirs is only asked about.
+Future<void> _touch(WidgetTester tester, CefrLevel level) async {
   await _openRow(tester);
   await _scrollTo(tester, _option(level));
   await tester.tap(_option(level));
   await tester.pump();
   await _settles(tester);
+}
+
+/// The question's two buttons.
+Finder _switchTo(CefrLevel level) => _button(LevelWords.switchTo(level).de);
+Finder _stayAt(CefrLevel level) => _button(LevelWords.stayAt(level).de);
+Finder _button(String words) => find.widgetWithText(TextButton, words);
+
+/// [level] picked in the level row: touched, and the question under it
+/// answered with yes; the save answered.
+Future<void> _pick(WidgetTester tester, CefrLevel level) async {
+  await _touch(tester, level);
+  await tester.tap(_switchTo(level));
+  await tester.pump();
+  await _settles(tester);
+}
+
+/// What the open question says, its title first; empty: none is open.
+List<String> _asked(WidgetTester tester) => [
+  for (final text in tester.widgetList<GermanText>(
+    find.descendant(
+      of: find.byWidgetPredicate((w) => w is LevelOption && w.change != null),
+      matching: find.byType(GermanText),
+    ),
+  ))
+    text.text,
+];
+
+/// Whether all of [finder] shows between the bar and the lower edge.
+void _expectInView(WidgetTester tester, Finder finder) {
+  final list = tester.getRect(_list), box = tester.getRect(finder);
+  expect(box.top, greaterThanOrEqualTo(list.top - 0.5), reason: '$finder');
+  expect(box.bottom, lessThanOrEqualTo(list.bottom + 0.5), reason: '$finder');
 }
 
 /// The English help lines on the page.
@@ -172,7 +228,8 @@ List<String> _helps(WidgetTester tester) => [
 
 /// The level row (the course, 2026-12-17): under "Ziele", first; it shows
 /// the learner's level, lists the six, and saves a pick as `{'level': …}`;
-/// the page's English help follows the level.
+/// the page's English help follows the level. A pick takes two taps
+/// (2026-12-30): the first one says what would change.
 void main() {
   testWidgets('under "Ziele", the first row: "Stufe", saying the learner\'s '
       'level', (tester) async {
@@ -290,10 +347,10 @@ void main() {
         .gestures!
         .listen(gestures.add);
     addTearDown(sub.cancel);
-    await _openRow(tester);
-    expect(gestures, isEmpty, reason: 'opening changes nothing');
-    await _scrollTo(tester, _option(CefrLevel.a2));
-    await tester.tap(_option(CefrLevel.a2));
+    await _touch(tester, CefrLevel.a2);
+    expect(gestures, isEmpty, reason: 'the first tap changes nothing');
+    expect(page.backend.patches, isEmpty);
+    await tester.tap(_switchTo(CefrLevel.a2));
     await tester.pump();
     // At once, before the backend has answered.
     expect(gestures, [TutorGesture.nod]);
@@ -331,9 +388,10 @@ void main() {
         .gestures!
         .listen(gestures.add);
     addTearDown(sub.cancel);
-    await _pick(tester, CefrLevel.a1);
+    await _touch(tester, CefrLevel.a1);
     expect(page.backend.patches, isEmpty);
     expect(gestures, isEmpty);
+    expect(_asked(tester), isEmpty);
     expect(_rowOf(tester).open, isFalse);
     expect(_rowOf(tester).value, CefrLevel.a1.label);
     await tester.pump(const Duration(seconds: 4));
@@ -346,12 +404,12 @@ void main() {
     expect(_helps(tester), contains('Goals'));
     expect(_rowOf(tester, 'Sprechtempo').value, 'Automatisch · langsam');
     page.backend.hold = Completer<void>();
-    await _openRow(tester);
-    await _scrollTo(tester, _option(CefrLevel.b1));
-    await tester.tap(_option(CefrLevel.b1));
+    await _touch(tester, CefrLevel.b1);
+    await tester.tap(_switchTo(CefrLevel.b1));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
-    // Before the backend has answered: no English left on the page.
+    // Before the backend has answered: no English left on the page, once
+    // the question is gone.
+    await _settles(tester);
     expect(_helps(tester), isEmpty);
     expect(page.store.settings!.help, isFalse);
     page.backend.hold!.complete();
@@ -438,7 +496,8 @@ void main() {
     expect(_rowOf(tester).valueHelp, isNull);
     await _openRow(tester);
     expect(_options(tester).where((o) => o.selected), isEmpty);
-    await _pick(tester, CefrLevel.a1);
+    // One tap: there is nothing to compare it with.
+    await _touch(tester, CefrLevel.a1);
     expect(page.backend.patches, [
       {'level': 'A1'},
     ]);
@@ -490,6 +549,315 @@ void main() {
       expect(tester.takeException(), isNull, reason: level.code);
     }
     await tester.pump(const Duration(seconds: 4));
+  });
+
+  group('what another level changes, before it does', () {
+    testWidgets('a tap opens it under that level, both buttons in view; '
+        'nothing has changed yet', (tester) async {
+      final page = await _open(tester);
+      await _touch(tester, CefrLevel.a2);
+      expect(_asked(tester), [
+        'Von A1 zu A2',
+        'Die englischen Zeilen unter dem Deutschen verschwinden.',
+        'Unter „Themen“ stehen dann die Themen für A2.',
+        'Nico spricht etwas schneller.',
+        'Nico korrigiert öfter.',
+        'Alles Gelernte bleibt gespeichert. Zurück geht es jederzeit.',
+        'Zu A2 wechseln',
+        'Bei A1 bleiben',
+      ]);
+      // Right under the level it is about, and above the next one.
+      Rect at(Finder finder) => tester.getRect(finder);
+      expect(
+        at(find.text('Von A1 zu A2')).top,
+        greaterThanOrEqualTo(at(_option(CefrLevel.a2)).bottom),
+      );
+      expect(
+        at(_stayAt(CefrLevel.a1)).bottom,
+        lessThanOrEqualTo(at(_option(CefrLevel.b1)).top),
+      );
+      _expectInView(tester, _option(CefrLevel.a2));
+      _expectInView(tester, _switchTo(CefrLevel.a2));
+      _expectInView(tester, _stayAt(CefrLevel.a1));
+      // Theirs is still the one they had.
+      expect(
+        _options(tester).singleWhere((o) => o.selected).text,
+        CefrLevel.a1.label,
+      );
+      expect(page.store.settings!.level, CefrLevel.a1);
+      expect(page.backend.patches, isEmpty);
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('its English shows at every level', (tester) async {
+      await _open(tester, backend: _Backend(level: 'B2'));
+      expect(_helps(tester), isEmpty);
+      await _touch(tester, CefrLevel.b1);
+      expect(_helps(tester), [
+        'From B2 to B1',
+        '“Themen” then shows the topics for B1.',
+        'Nico speaks more slowly.',
+        'Nico corrects less often.',
+        'Everything learned is saved. You can go back at any time.',
+        'Switch to B1',
+        'Stay at B2',
+      ]);
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('a third level takes it over; "Bei A1 bleiben" closes it, and '
+        'the row stays open', (tester) async {
+      final page = await _open(tester);
+      await _touch(tester, CefrLevel.b2);
+      expect(_asked(tester).first, 'Von A1 zu B2');
+      await _touch(tester, CefrLevel.a0);
+      expect(_asked(tester).first, 'Von A1 zu A0');
+      expect(_switchTo(CefrLevel.b2), findsNothing);
+      _expectInView(tester, _option(CefrLevel.a0));
+      _expectInView(tester, _stayAt(CefrLevel.a1));
+      await tester.tap(_stayAt(CefrLevel.a1));
+      await tester.pump();
+      await _settles(tester);
+      expect(_asked(tester), isEmpty);
+      expect(_rowOf(tester).open, isTrue);
+      expect(page.backend.patches, isEmpty);
+      expect(page.store.settings!.level, CefrLevel.a1);
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('from a level far down to one above it: the question comes '
+        'into view again', (tester) async {
+      // (What closes over it moves it up, out of the list on a small phone.)
+      await _open(tester, size: const Size(375, 667), textScale: 1.3);
+      await _touch(tester, CefrLevel.a0);
+      final position = tester.state<ScrollableState>(_list).position;
+      double top() => tester.getRect(_option(CefrLevel.a2)).top;
+      position.jumpTo(position.pixels + top() - tester.getRect(_list).top - 20);
+      await tester.pump();
+      expect(top(), closeTo(tester.getRect(_list).top + 20, 1));
+      await tester.tap(_option(CefrLevel.a2));
+      await tester.pump();
+      await _settles(tester);
+      _expectInView(tester, _option(CefrLevel.a2));
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('their own level, the row closed, or the page left: nothing '
+        'has changed, and nothing is asked next time', (tester) async {
+      final page = await _open(tester);
+      await _touch(tester, CefrLevel.a2);
+      await _touch(tester, CefrLevel.a1);
+      expect(_rowOf(tester).open, isFalse);
+      await _openRow(tester);
+      expect(_asked(tester), isEmpty);
+
+      await _touch(tester, CefrLevel.a2);
+      final name = find.descendant(
+        of: _row(_label),
+        matching: find.text(_label),
+      );
+      await _scrollTo(tester, name);
+      // Closed and opened again before it has gone: no trouble either.
+      await tester.tap(name);
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.tap(name);
+      await tester.pump();
+      await _settles(tester);
+      expect(tester.takeException(), isNull);
+      expect(_rowOf(tester).open, isTrue);
+      expect(_asked(tester), isEmpty);
+
+      await _touch(tester, CefrLevel.b1);
+      expect(_asked(tester), isNotEmpty);
+      await tester.tap(find.byTooltip('Zurück'));
+      await _settles(tester);
+      expect(page.closed, 1);
+      expect(page.backend.patches, isEmpty);
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('two quick taps on "Zu A2 wechseln" save it once', (
+      tester,
+    ) async {
+      final page = await _open(tester);
+      await _touch(tester, CefrLevel.a2);
+      await tester.tap(_switchTo(CefrLevel.a2));
+      await tester.pump(const Duration(milliseconds: 20));
+      await tester.tap(_switchTo(CefrLevel.a2), warnIfMissed: false);
+      await _settles(tester);
+      expect(page.backend.patches, [
+        {'level': 'A2'},
+      ]);
+      expect(_rowOf(tester).open, isFalse);
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('changed on another phone meanwhile: it speaks of the level '
+        'they have, and goes once it is the one asked about', (tester) async {
+      final page = await _open(tester);
+      await _touch(tester, CefrLevel.b1);
+      expect(_asked(tester).first, 'Von A1 zu B1');
+      page.backend.level = 'A2';
+      await page.store.show();
+      await tester.pump();
+      await _settles(tester);
+      expect(_asked(tester).first, 'Von A2 zu B1');
+      expect(_stayAt(CefrLevel.a2), findsOneWidget);
+      page.backend.level = 'B1';
+      await page.store.show();
+      await tester.pump();
+      await _settles(tester);
+      expect(_asked(tester), isEmpty);
+      expect(page.backend.patches, isEmpty);
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('it says only what changes for them: their own choices stay, '
+        'the course and the Spickzettel are theirs', (tester) async {
+      final prefs = CheatSheetPrefs(ownerId: 'mia', store: MemoryStore());
+      addTearDown(prefs.dispose);
+      await _open(
+        tester,
+        backend: _Backend(
+          level: 'B1',
+          preferences: {'speaking_pace': 'slow', 'corrections': 'light'},
+        ),
+        tutor: Tutors.emma,
+        cheatSheet: prefs,
+      );
+      await _touch(tester, CefrLevel.b2);
+      expect(_asked(tester).sublist(1, 3), [
+        'Unter „Themen“ stehen dann die Themen für B2.',
+        'Der Spickzettel im Gespräch ist dann aus.',
+      ]);
+      await prefs.choose(true);
+      await tester.pump();
+      expect(_asked(tester)[2], LevelWords.kept.de);
+      await _touch(tester, CefrLevel.a2);
+      expect(_asked(tester).sublist(1, 4), [
+        'Dazu kommt der Kurs mit „Heute“ und „Grammatik“.',
+        'Unter „Themen“ stehen dann die Themen für A2.',
+        'Emma erklärt weniger auf Deutsch.',
+      ]);
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('a screen reader hears it as it opens, and each button says '
+        'its level', (tester) async {
+      final handle = tester.ensureSemantics();
+      await _open(tester);
+      await _touch(tester, CefrLevel.a2);
+      final said = tester.getSemantics(find.text('Von A1 zu A2'));
+      expect(said.flagsCollection.isLiveRegion, isTrue);
+      expect(said.label, startsWith('Von A1 zu A2\nFrom A1 to A2\n'));
+      expect(said.label, contains('Zurück geht es jederzeit.'));
+      expect(
+        find.bySemanticsLabel('Zu A2 wechseln\nSwitch to A2'),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel('Bei A1 bleiben\nStay at A1'),
+        findsOneWidget,
+      );
+      handle.dispose();
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('with reduce motion it is there at once, in view', (
+      tester,
+    ) async {
+      await _open(tester, reduceMotion: true);
+      await _openRow(tester);
+      await tester.tap(_option(CefrLevel.a2));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1));
+      await tester.pump();
+      expect(_asked(tester).first, 'Von A1 zu A2');
+      _expectInView(tester, _stayAt(CefrLevel.a1));
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    for (final textScale in [1.0, 1.3, 2.0]) {
+      testWidgets('a small phone, text ×$textScale: nothing is cut off', (
+        tester,
+      ) async {
+        await _open(tester, size: const Size(320, 568), textScale: textScale);
+        for (final level in [CefrLevel.a2, CefrLevel.c1]) {
+          await _touch(tester, level);
+          expect(tester.takeException(), isNull);
+          for (final button in [_switchTo(level), _stayAt(CefrLevel.a1)]) {
+            await _scrollTo(tester, button);
+            expect(tester.takeException(), isNull);
+            _expectInView(tester, button);
+          }
+        }
+        await tester.pump(const Duration(seconds: 4));
+      });
+    }
+
+    for (final (tutor, name, brightness, size, look, textScale, from, to) in [
+      (
+        Tutors.nico,
+        'light',
+        Brightness.light,
+        const Size(390, 844),
+        'phone',
+        1.0,
+        'A1',
+        CefrLevel.a2,
+      ),
+      (
+        Tutors.nico,
+        'dark',
+        Brightness.dark,
+        const Size(390, 844),
+        'phone',
+        1.0,
+        'A2',
+        CefrLevel.b1,
+      ),
+      (
+        Tutors.emma,
+        'light',
+        Brightness.light,
+        const Size(375, 667),
+        'small',
+        1.0,
+        'B2',
+        CefrLevel.b1,
+      ),
+      (
+        Tutors.emma,
+        'dark',
+        Brightness.dark,
+        const Size(375, 667),
+        'small_large_text',
+        2.0,
+        'A2',
+        CefrLevel.a1,
+      ),
+    ]) {
+      testWidgets('golden: ${tutor.id}, $name, $look, $from to ${to.code}', (
+        tester,
+      ) async {
+        await _open(
+          tester,
+          backend: _Backend(level: from),
+          tutor: tutor,
+          brightness: brightness,
+          size: size,
+          textScale: textScale,
+        );
+        await _touch(tester, to);
+        await tester.pump(const Duration(seconds: 4));
+        await expectLater(
+          find.byType(SettingsScreen),
+          matchesGoldenFile(
+            'goldens/settings_level_${tutor.id}_${name}_$look.png',
+          ),
+        );
+      });
+    }
   });
 
   group('the settings as values', () {
