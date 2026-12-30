@@ -95,13 +95,23 @@ abstract final class AppointmentWords {
         'Without internet these are general sentences. Your own come once '
         "you're online again.",
   );
+  // (True of him; but a rehearsal is a conversation, and the learner finds it
+  // in the notebook like any other. So both are said.)
   static Both noReason(String tutor) => (
-    de: '$tutor merkt sich den Tag und den Ort, nicht den Grund.',
-    en: '$tutor remembers the day and the place, not the reason.',
+    de:
+        '$tutor merkt sich den Tag und den Ort, nicht den Grund. Was ihr beim '
+        'Üben sprecht, steht danach im Notizbuch.',
+    en:
+        '$tutor remembers the day and the place, not the reason. What you say '
+        'while practising is in the notebook afterwards.',
   );
   static Both noLetter(String tutor) => (
-    de: '$tutor merkt sich nur den Tag, nicht, was im Brief steht.',
-    en: '$tutor remembers only the day, not what the letter says.',
+    de:
+        '$tutor merkt sich nur den Tag, nicht, was im Brief steht. Was ihr '
+        'beim Üben sprecht, steht danach im Notizbuch.',
+    en:
+        '$tutor remembers only the day, not what the letter says. What you say '
+        'while practising is in the notebook afterwards.',
   );
   static const practise = 'Jetzt üben';
   static const Both goodToKnow = (de: 'Gut zu wissen', en: 'Good to know');

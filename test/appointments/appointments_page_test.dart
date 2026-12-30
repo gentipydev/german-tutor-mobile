@@ -217,6 +217,8 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Rücken');
     await tap(tester, 'Weiter');
     expect(find.textContaining('nicht den Grund'), findsOneWidget);
+    // (He won't have it; but a rehearsal is a conversation like any other.)
+    expect(find.textContaining('danach im Notizbuch'), findsOneWidget);
     await tap(tester, 'Jetzt üben');
     // (Its wording came along, so the sentences stay.)
     expect(backend.puts, hasLength(2));
