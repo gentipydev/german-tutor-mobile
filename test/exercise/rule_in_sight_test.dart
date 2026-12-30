@@ -15,6 +15,7 @@ import 'package:german_tutor_mobile/widgets/grammar/task_views.dart';
 import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
 
 import '../course/course_harness.dart' show answer;
+import '../elsewhere.dart' show madeHere;
 import '../topics/topic_harness.dart';
 import 'exercise_kinds.dart';
 
@@ -42,6 +43,21 @@ Finder _window(WidgetTester tester) => find
 bool _leftBehind(WidgetTester tester) =>
     tester.getRect(find.byType(PagePaper)).top + SentencePaper.top <
     tester.getRect(_window(tester)).top;
+
+/// The page has gone on to its end: there is nothing more to see further down.
+bool _atItsEnd(WidgetTester tester) =>
+    tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: _window(tester),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position
+        .extentAfter <
+    0.5;
 
 void main() {
   for (final kind in kinds) {
@@ -112,7 +128,13 @@ void main() {
         await tester.tap(find.text(SayTaskView.show).hitTestable());
         await frames(tester, 6000);
         expectSentenceInSight(tester);
-        final both = size.height > 600;
+        // (On the smallest phone with the usual text one point decides whether both
+        // have room, and letters aren't equally high on every machine: elsewhere than
+        // on the Mac it is read off the page, 2026-12-30.)
+        final both = _atItsEnd(tester);
+        if (madeHere || scale > 1 || size.height > 600) {
+          expect(both, size.height > 600);
+        }
         if (both) expectRuleInSight(tester);
         expect(wayOn(), findsNothing);
         await tester.tap(find.text('Richtig').hitTestable());
