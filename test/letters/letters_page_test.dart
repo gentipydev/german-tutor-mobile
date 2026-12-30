@@ -445,6 +445,21 @@ void main() {
     expect(LetterWords.means(0).de, contains('nicht auf Deutsch'));
   });
 
+  test('near a limit it says so: the points are an estimate', () {
+    String says(int points) => LetterWords.means(points.toDouble()).de;
+    for (final points in [7, 8, 15, 16]) {
+      expect(says(points), contains('Das ist knapp'), reason: '$points');
+    }
+    for (final points in [13, 14]) {
+      expect(says(points), contains('Es fehlt nicht viel'), reason: '$points');
+    }
+    for (final points in [6, 9, 12, 17, 20]) {
+      expect(says(points), isNot(matches(RegExp('knapp|fehlt'))));
+    }
+    // (Below A2 in writing no speaking helps: said before it happens, too.)
+    expect([says(6), says(7)], everyElement(contains('kein B1')));
+  });
+
   testWidgets('a letter of the list without a connection: said, and once', (
     tester,
   ) async {

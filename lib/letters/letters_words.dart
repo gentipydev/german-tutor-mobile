@@ -195,15 +195,35 @@ abstract final class LetterWords {
   static Both sum(int points, int most) =>
       (de: '$points von $most Punkten', en: '$points of $most points');
 
-  /// What the exam makes of such a sum: its rule, not what the learner is.
+  /// What the exam makes of such a sum: its rule, not what the learner is. Near
+  /// a limit it says so: the points are an estimate, and one or two more or
+  /// fewer would be another level.
   static Both means(double points) => switch (points) {
-    >= 15 => (
+    >= 17 => (
       de: 'In der Prüfung ist das Schreiben ab 15 Punkten B1.',
       en: 'In the exam, writing is B1 from 15 points on.',
     ),
-    >= 7 => (
+    >= 15 => (
+      de: 'In der Prüfung ist das Schreiben ab 15 Punkten B1. Das ist knapp.',
+      en: 'In the exam, writing is B1 from 15 points on. This is close.',
+    ),
+    >= 13 => (
+      de:
+          'In der Prüfung ist das Schreiben ab 15 Punkten B1. Es fehlt nicht '
+          'viel.',
+      en: 'In the exam, writing is B1 from 15 points on. Not much is missing.',
+    ),
+    >= 9 => (
       de: 'In der Prüfung ist das Schreiben ab 7 Punkten A2, ab 15 Punkten B1.',
       en: 'In the exam, writing is A2 from 7 points on, and B1 from 15.',
+    ),
+    >= 7 => (
+      de:
+          'In der Prüfung ist das Schreiben ab 7 Punkten A2. Das ist knapp: '
+          'Mit weniger gibt es kein B1, auch wenn das Sprechen gut ist.',
+      en:
+          'In the exam, writing is A2 from 7 points on. This is close: with '
+          'fewer there is no B1, even if the speaking is good.',
     ),
     > 0 => (
       de:
