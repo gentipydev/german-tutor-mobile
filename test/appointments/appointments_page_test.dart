@@ -480,6 +480,29 @@ void main() {
       expect(find.text(letter), findsNothing);
     });
 
+    testWidgets('on a small phone "Weiter" stays above the keyboard', (
+      tester,
+    ) async {
+      host.level = CefrLevel.a1; // (with the English, which takes room)
+      await show(tester, page(), size: const Size(375, 667));
+      tester.view.padding = const FakeViewPadding(top: 20 * 3);
+      await tap(tester, letter);
+      await tap(tester, 'Eine Zahlung');
+      await tap(tester, 'Morgen');
+      await tap(tester, 'Weiter');
+      await tester.tap(find.byType(TextField));
+      tester.view.viewInsets = const FakeViewPadding(bottom: 304 * 3);
+      await settle(tester);
+      expect(tester.getRect(find.text('Weiter')).bottom, lessThan(667 - 304));
+      final focus = FocusManager.instance.primaryFocus!;
+      expect(focus.context, isNotNull);
+      expect(find.byType(TextField).hitTestable(), findsOneWidget);
+      // (The keyboard's own key closes it: a few words need no second line.)
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await settle(tester);
+      expect(focus.hasFocus, isFalse);
+    });
+
     testWidgets('large text on a small phone stays in its place', (
       tester,
     ) async {
