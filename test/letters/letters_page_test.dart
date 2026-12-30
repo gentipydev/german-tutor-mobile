@@ -8,8 +8,10 @@ import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/letters/letters_page.dart';
 import 'package:german_tutor_mobile/letters/letters_place.dart';
 import 'package:german_tutor_mobile/letters/letters_words.dart';
+import 'package:german_tutor_mobile/theme/app_theme.dart';
 
 import '../places/fake_host.dart';
+import '../widgets/how_visible.dart';
 import 'letters_harness.dart';
 
 /// The exam letter's page, alone. (Without the phone's store: the desk's and
@@ -69,6 +71,21 @@ void main() {
     await begin(tester);
     expect(find.text(LetterWords.choose.de), findsOneWidget);
     expect(find.text('Noch 30 Minuten'), findsOneWidget);
+    await leave(tester);
+  });
+
+  testWidgets('one page after the other', (tester) async {
+    await tester.pumpWidget(MaterialApp(theme: AppTheme.light, home: page()));
+    await settle(tester);
+    await tester.tap(find.text(LetterWords.begin.de));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text(ChatWords.agree.de));
+    await tester.pump();
+    await expectOneAfterTheOther(
+      tester,
+      before: LetterWords.begin.de,
+      after: LetterWords.choose.de,
+    );
     await leave(tester);
   });
 

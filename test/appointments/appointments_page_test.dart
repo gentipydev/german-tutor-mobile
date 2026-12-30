@@ -7,10 +7,12 @@ import 'package:german_tutor_mobile/appointments/appointments_words.dart';
 import 'package:german_tutor_mobile/course/minutes_reminder.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/live/call_request.dart';
+import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/widgets/notebook/notebook_parts.dart';
 
 import '../course/fake_sound.dart';
 import '../places/fake_host.dart';
+import '../widgets/how_visible.dart';
 import 'appointments_harness.dart';
 
 /// The phone's question whether the app may notify, open until [answer].
@@ -74,6 +76,18 @@ void main() {
     'scene': both('Du bist in der Bank.', 'You are at the bank.'),
     'phrases': [account, slower, unwell],
   };
+
+  testWidgets('one page after the other', (tester) async {
+    await tester.pumpWidget(MaterialApp(theme: AppTheme.light, home: page()));
+    await settle(tester);
+    await tester.tap(find.text(AppointmentWords.gotLetter.de));
+    await tester.pump();
+    await expectOneAfterTheOther(
+      tester,
+      before: AppointmentWords.when.de,
+      after: AppointmentWords.whichLetter.de,
+    );
+  });
 
   testWidgets('the day first, then the place, then what it is about', (
     tester,

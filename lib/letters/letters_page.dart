@@ -15,6 +15,7 @@ import '../widgets/course/course_page.dart';
 import '../widgets/hint_button.dart';
 import '../widgets/hub/hub_drawings.dart';
 import '../widgets/notebook/notebook_parts.dart';
+import '../widgets/one_after_other.dart';
 import '../widgets/spoken_language.dart';
 import 'letter_desk.dart';
 import 'letter_models.dart';
@@ -205,14 +206,7 @@ class _LettersPageState extends State<LettersPage> with WidgetsBindingObserver {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
-            child: AnimatedSwitcher(
-              duration: context.motion(AppMotion.standard),
-              switchInCurve: AppMotion.curveEnter,
-              switchOutCurve: AppMotion.curve,
-              layoutBuilder: (now, before) => Stack(
-                alignment: Alignment.topCenter,
-                children: [...before, ?now],
-              ),
+            child: OneAfterOther(
               child: KeyedSubtree(
                 key: ValueKey((view, _desk.shown?.id)),
                 child: view == _View.writing

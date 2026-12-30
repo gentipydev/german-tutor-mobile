@@ -13,6 +13,7 @@ import '../widgets/answer_chip.dart';
 import '../widgets/continue_button.dart';
 import '../widgets/course/course_page.dart';
 import '../widgets/notebook/notebook_parts.dart';
+import '../widgets/one_after_other.dart';
 import '../widgets/spoken_language.dart';
 import 'appointment.dart';
 import 'appointment_desk.dart';
@@ -291,14 +292,7 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
     fromCard: _host.fromCard,
     toEdge: true,
     closeLabel: AppointmentWords.close,
-    child: AnimatedSwitcher(
-      duration: context.motion(AppMotion.standard),
-      switchInCurve: AppMotion.curveEnter,
-      switchOutCurve: AppMotion.curve,
-      layoutBuilder: (current, previous) => Stack(
-        alignment: Alignment.topCenter,
-        children: [...previous, ?current],
-      ),
+    child: OneAfterOther(
       child: SingleChildScrollView(
         key: ValueKey(_step),
         padding: EdgeInsets.fromLTRB(
