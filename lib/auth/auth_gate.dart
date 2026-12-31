@@ -2191,6 +2191,10 @@ class _AuthGateState extends State<AuthGate> {
               _host()?.open(play, item: item);
               return true;
             },
+            guideOf: (play) => switch ((_placeOf(play), _host())) {
+              (final place?, final host?) => place.guide(host),
+              _ => null,
+            },
             titleOf: (topic) => _topicsStore?.topicOf(topic)?.titleDe ?? topic,
             help: _level == CefrLevel.a0 || _level == CefrLevel.a1,
             cheatSheet: switch (session?.user.id) {

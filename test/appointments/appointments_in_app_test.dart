@@ -5,10 +5,13 @@ import 'package:german_tutor_mobile/appointments/appointments_place.dart';
 import 'package:german_tutor_mobile/course/minutes_reminder.dart';
 import 'package:german_tutor_mobile/facts/facts_place.dart';
 import 'package:german_tutor_mobile/live/call_request.dart';
+import 'package:german_tutor_mobile/live/gpt_live_client.dart';
+import 'package:german_tutor_mobile/live/live_tutor_session.dart';
 import 'package:german_tutor_mobile/places/place.dart';
 import 'package:german_tutor_mobile/places/places.dart';
 import 'package:german_tutor_mobile/screens/live_tutor_screen.dart';
 import 'package:german_tutor_mobile/widgets/hub/today_card.dart';
+import 'package:http/http.dart' as http;
 
 import '../data/fake_backend.dart';
 import '../places/gate_harness.dart';
@@ -139,6 +142,94 @@ void main() {
     );
     expect(app.calls.single, isA<CallRequest>());
     await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('the backend has lost it: sent again, the rehearsal begins all '
+      'the same; and what worked is on its page afterwards', (tester) async {
+    final mia = (AppointmentsBackend()..rounds = true).situations;
+    final server = backend();
+    final kept =
+        (server.also['GET /v1/appointments']!(
+                  http.Request('GET', Uri()),
+                )!['appointments']
+                as List)
+            .single;
+    server
+      ..also['GET /v1/appointments/situations'] = ((_) => mia)
+      ..also['PUT /v1/appointments/a1'] = ((_) => kept as Map<String, dynamic>)
+      ..also['GET /v1/me/calls/c1'] = ((_) => {
+        'id': 'c1',
+        'mode': 'mission',
+        'end_reason': 'idle',
+        'mission': {
+          'appointment': 'a1',
+          'round': 2,
+          'used': [1],
+          'done': true,
+          'turns': 6,
+          'seconds': 90,
+        },
+        'recap_de': 'Du hast einen Termin geübt.',
+        'recap_en': 'You practised an appointment.',
+      });
+    final read = tester.ensureSemantics();
+    final app = await openApp(
+      tester,
+      places: mine,
+      backend: server,
+      on: {'appointments', 'facts'},
+    );
+    await app.fromMenu('Termin üben');
+    await app.settle();
+    final second = find.bySemanticsLabel(RegExp('^2 · Normal'));
+    await tester.ensureVisible(second);
+    await app.frames(300);
+    await tester.tap(second);
+    await app.frames(300);
+    await tester.ensureVisible(find.text('Jetzt üben'));
+    await app.frames(300);
+    await tester.tap(find.text('Jetzt üben'));
+    await app.settle();
+    await app.frames(3000);
+    expect(app.calls.single?.round, 2);
+    int sent() =>
+        server.writes.where((w) => w == 'PUT /v1/appointments/a1').length;
+    expect(sent(), 0);
+
+    app.talk
+      ..becomes(LiveStatus.connecting)
+      ..becomes(
+        LiveStatus.offline,
+        refused: const LiveRefused(LiveRefused.play, null),
+      );
+    await app.settle();
+    expect(sent(), 1);
+    expect(app.calls, hasLength(2));
+    expect(
+      (app.calls.last?.play, app.calls.last?.item, app.calls.last?.round),
+      ('appointments', 'a1', 2),
+    );
+
+    app.talk
+      ..becomes(LiveStatus.connecting)
+      ..becomes(
+        LiveStatus.live,
+        limits: const LiveLimits(sessionId: 'c1', mode: 'mission'),
+      );
+    await app.frames(300);
+    app.talk.becomes(LiveStatus.offline, endedBy: 'idle');
+    await app.settle();
+    await app.frames(3000);
+    await tester.tap(find.text('Zu deinen Sätzen'));
+    await app.settle();
+    expect(find.byType(AppointmentsPage), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Hat geklappt')), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp('^2 · Normal · geschafft')),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(seconds: 15));
+    read.dispose();
   });
 
   testWidgets('the day before, Heute has it first and opens it', (

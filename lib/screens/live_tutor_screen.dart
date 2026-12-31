@@ -19,11 +19,12 @@ import '../live/call_lines.dart';
 import '../live/call_request.dart';
 import '../live/call_turn.dart';
 import '../live/expression_director.dart';
-import '../live/gpt_live_client.dart' show LiveTutorCall;
+import '../live/gpt_live_client.dart' show LiveOwn, LiveRefused, LiveTutorCall;
 import '../live/live_tutor_session.dart';
 import '../live/mic_access.dart';
 import '../notebook/notebook_models.dart';
 import '../places/place.dart';
+import '../places/play_guide.dart';
 import '../theme/app_tokens.dart';
 import '../theme/theme_context.dart';
 import '../tutors/tutor.dart';
@@ -172,6 +173,7 @@ class LiveTutorScreen extends StatefulWidget {
     this.onCallEnded,
     this.onBackToTopics,
     this.onBackToPlay,
+    this.guideOf,
     this.titleOf,
     this.minutes,
     this.reminder,
@@ -274,6 +276,9 @@ class LiveTutorScreen extends StatefulWidget {
   /// ([CallRequest.play]): that feature's page, at what was played. False if
   /// it couldn't open.
   final bool Function(String play, String? item)? onBackToPlay;
+
+  /// What that feature brings to such a conversation; null: nothing.
+  final PlayGuide? Function(String play)? guideOf;
 
   /// Runs before each conversation connects (`LiveTutorSession`), e.g. to
   /// finish saving the onboarding answers it's personalised from.
@@ -637,6 +642,20 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   CallRecord? _record;
   ConversationDetail? _talk;
 
+  /// What the feature it belongs to brings to it, and what the backend has sent
+  /// for it (`call.scene`).
+  PlayGuide? _guide;
+  Map<String, dynamic>? _scene;
+  late final StreamSubscription<LiveOwn> _own;
+
+  /// The backend refused it because it hadn't got what it was about: that is on
+  /// its way there ([_sending]), and the call starts once more by itself, but
+  /// only once ([_sent]).
+  bool _sending = false, _sent = false;
+
+  /// The conversation as the page shows it: still connecting while [_sending].
+  LiveStatus get _status => _sending ? LiveStatus.connecting : _session.status;
+
   /// The conversation that starts once the learner lets their voice go to
   /// OpenAI; non-null: the card asks them ([VoiceConsentCard]).
   VoidCallback? _afterYes;
@@ -723,10 +742,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// stands on the sheet, above what [_plan] holds.
   late final _help = CallHelp(_session);
 
-  bool get _inviting =>
-      !_exiting &&
-      (_session.status == LiveStatus.offline ||
-          _session.status == LiveStatus.error);
+  bool get _inviting => !_exiting && _pagesOffered;
 
   /// The learner leaving the app, and coming back: the call hears of both.
   /// (Not of a message or a question of the system's over it. And back means
@@ -752,6 +768,9 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     if (widget.calls != null) _session.onTutorCall = _onTutorCall;
     _director.addListener(_onDirector);
     _session.addListener(_onSession);
+    _own = _session.own.listen((e) {
+      if (e.type == 'call.scene' && mounted) setState(() => _scene = e.data);
+    });
     _help.addListener(_onHelp);
     _lifecycle = AppLifecycleListener(
       onHide: _session.leave,
@@ -941,6 +960,10 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   void _callEnded({required bool began}) {
     final limits = _session.limits;
     final refused = _session.refused;
+    if (refused?.reason == LiveRefused.play) {
+      unawaited(_sendAgain());
+      return;
+    }
     // The last words rest a while, then the minutes show again.
     _restTimer?.cancel();
     if (_minutes != null) {
@@ -962,14 +985,55 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     final mission = limits?.mode == 'mission';
     if (!mission && reason == LiveTutorSession.dropped) return;
     final ending = reason == null ? null : CallEndings.onCard(reason);
+    // (An older backend starts an ordinary conversation when it doesn't have
+    // what was asked for: that isn't the feature's.)
+    final played = mission && _asked?.play != null ? _asked : null;
     _recapFor = (
       id: id,
       topic: topic,
       mission: mission,
       ending: ending,
-      played: _asked?.play == null ? null : _asked,
+      played: played,
     );
+    if (played != null) _guide?.ended(played, id);
     unawaited(mission ? _readRecap(id) : _readTalk(id));
+  }
+
+  /// The backend hasn't got what the call was to be about: no other conversation
+  /// starts in its place. It is sent there again, and the call tried once more;
+  /// then the page says so.
+  Future<void> _sendAgain() async {
+    final asked = _asked, guide = _guide, call = _calls;
+    if (asked == null || guide == null) {
+      return _couldNotStart(LiveProblem.unreachable);
+    }
+    CallRequest? again;
+    if (!_sent) {
+      _sending = true;
+      again = await guide.sendAgain(asked);
+      // (Hung up meanwhile, or gone.)
+      if (!mounted || !_sending || call != _calls) return;
+    }
+    if (again == null) {
+      setState(() {
+        _sending = false;
+        _endLine = (guide.notThere.de, guide.notThere.en);
+      });
+      _syncInviting();
+      return;
+    }
+    _session.request = again;
+    _start(again: true);
+  }
+
+  /// The learner ends the call, or one that is still on its way.
+  void _hangUp() {
+    if (_sending) {
+      setState(() => _sending = false);
+      _syncInviting();
+    } else {
+      unawaited(_session.stop());
+    }
   }
 
   /// How the Sprechzeit went: asked a few times while the backend writes
@@ -1777,7 +1841,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
 
   /// What the page itself says in a call, where the learner's words stand.
   CallLine? get _callLine {
-    switch (_session.status) {
+    switch (_status) {
       case LiveStatus.offline || LiveStatus.error:
         return null;
       case LiveStatus.connecting:
@@ -1938,7 +2002,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     if (_exiting || _checkingMic) return;
     // The gift never stands in the way: a tap ends it and starts the call.
     if (_giftWords != null || _giftDue) _endGift(cut: true);
-    switch (_session.status) {
+    switch (_status) {
       case LiveStatus.offline || LiveStatus.error:
         _clearFailure();
         _ifVoiceAllowed(() {
@@ -2021,8 +2085,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// Whether the topics', the notebook's and the settings' buttons show: no
   /// conversation running or starting.
   bool get _pagesOffered =>
-      _session.status == LiveStatus.offline ||
-      _session.status == LiveStatus.error;
+      _status == LiveStatus.offline || _status == LiveStatus.error;
 
   /// The last conversation's words fade, and the line under the orb with
   /// them. False if the page went away meanwhile.
@@ -2088,7 +2151,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
 
   /// Starts the conversation, and reads what its Spickzettel holds (for
   /// the topic it is about, which the start takes).
-  void _start() {
+  void _start({bool again = false}) {
     _giftTimer?.cancel();
     _fillDue = false;
     _lit.value = 1;
@@ -2104,6 +2167,13 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     _next = null;
     if (_recapFor != null) _closeRecap();
     _asked = _session.request;
+    _guide = switch (_asked?.play) {
+      final play? => widget.guideOf?.call(play),
+      null => null,
+    };
+    _scene = null;
+    _sent = again;
+    _sending = false;
     unawaited(_readSheet(_asked ?? const CallRequest()));
     _session.start();
   }
@@ -2146,6 +2216,10 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
             plan = plan.withOwn(mine);
           }
         }
+      } else if (request.play != null) {
+        // (Its feature's things show all the same, with the level's English.)
+        final level = await setup.source.sheetFor(learner);
+        plan = CheatSheetPlan(items: const [], english: level.english);
       }
     } catch (e) {
       debugPrint('LiveTutorScreen: the Spickzettel: $e');
@@ -2154,11 +2228,23 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     setState(() => _plan = plan);
   }
 
-  /// Whether the Spickzettel is offered: a call runs, and it is on for this
-  /// learner with something to hold, or the call has help ([_help]).
+  /// What the Spickzettel shows in this call. A feature's own conversation puts
+  /// its things first, whether the Spickzettel is on or not; the level's first
+  /// sentence, a hello to the tutor, has no place in it.
+  CheatSheetPlan? get _held {
+    final asked = _asked;
+    final first = asked == null ? null : _guide?.sheet(asked, _scene);
+    if (first != null && first.isNotEmpty) {
+      return (_plan ?? _noPlan).underWay.withFirst(first);
+    }
+    return _underWay ? _plan?.underWay : _plan;
+  }
+
+  /// Whether the Spickzettel is offered: a call runs, and there is something for
+  /// it to hold, or the call has help ([_help]).
   bool get _sheetOffered =>
       _session.status == LiveStatus.live &&
-      (_help.offered || (_plan?.sheet.isNotEmpty ?? false));
+      (_help.offered || (_held?.sheet.isNotEmpty ?? false));
 
   /// The conversation is under way: nobody needs a first sentence any more.
   /// (Looked at as the sheet opens: no tile goes while it is read.)
@@ -2501,7 +2587,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     _grow.value = 0;
   }
 
-  OrbState get _orb => switch (_session.status) {
+  OrbState get _orb => switch (_status) {
     // Quiet once the minutes are used up: it asks for nothing.
     LiveStatus.offline ||
     LiveStatus.error => _usedUp ? OrbState.resting : OrbState.inviting,
@@ -2516,7 +2602,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   };
 
   /// What a screen reader says for the orb in a call; null: none runs.
-  CallLine? get _orbSays => switch (_session.status) {
+  CallLine? get _orbSays => switch (_status) {
     LiveStatus.offline || LiveStatus.error => null,
     LiveStatus.connecting => CallLine.coming(_tutor.name),
     LiveStatus.live when _session.reconnecting => CallLine.again,
@@ -2532,11 +2618,15 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// captions over it.
   double get _orbGlow => _inviting && _captionsShow ? OrbLight.besideWords : 1;
 
-  /// What stands under the orb while no call runs, in German and English: how
-  /// the last one ended, or the offered Sprechzeit; null: nothing, as in a
-  /// call. (What is left of the minutes is the offer's, under the tutor, since
-  /// 2026-12-18.)
-  (String, String)? get _idleLine {
+  /// What stands under the orb, in German and English. In a call, whom the
+  /// learner plays, if anybody. While none runs, how the last one ended, or the
+  /// offered Sprechzeit. Null: nothing. (What is left of the minutes is the
+  /// offer's, under the tutor, since 2026-12-18.)
+  (String, String?)? get _underLine {
+    if (_session.status == LiveStatus.live) {
+      final line = _guide?.line(_scene);
+      return line == null ? null : (line, null);
+    }
     if (!_pagesOffered || _wordsGone) return null;
     if (_endLine case final line?) return line;
     if (_session.request?.title case final title? when !_usedUp) {
@@ -2647,6 +2737,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     _lifecycle.dispose();
     _session.removeListener(_onSession);
     _director.removeListener(_onDirector);
+    unawaited(_own.cancel());
     _help.dispose();
     _session.dispose();
     _director.dispose();
@@ -2790,7 +2881,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
                           child: ExcludeSemantics(
                             excluding: _inHub,
                             child: _UnderOrb(
-                              line: _idleLine,
+                              line: _underLine,
                               help: widget.help,
                               fading: _wordsFading,
                               child: _underOrb,
@@ -2814,7 +2905,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
                         _pagesOffered
                             ? null
                             : CallButton.end(
-                                onPressed: () => unawaited(_session.stop()),
+                                onPressed: _hangUp,
                                 help: widget.help,
                               ),
                       ),
@@ -2847,7 +2938,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
         } else if (_sheet) {
           setState(() => _sheet = false);
         } else if (!_pagesOffered) {
-          unawaited(_session.stop());
+          _hangUp();
         } else {
           _closeHub();
         }
@@ -2885,7 +2976,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
           if (_sheet && _sheetOffered)
             Positioned.fill(
               child: CheatSheet(
-                plan: (_underWay ? _plan?.underWay : _plan) ?? _noPlan,
+                plan: _held ?? _noPlan,
                 live: _help.offered ? _help : null,
                 tutor: _tutor.name,
                 top: _faceEnd(),
@@ -3230,8 +3321,8 @@ class _UnderOrb extends StatelessWidget {
     required this.child,
   });
 
-  /// In German and English; the English only with [help] (A0–A1).
-  final (String, String)? line;
+  /// In German and, for some, English; the English only with [help] (A0–A1).
+  final (String, String?)? line;
   final bool help;
 
   /// The page's words are on their way out.
@@ -3331,7 +3422,8 @@ class _UnderOrb extends StatelessWidget {
             color: context.colors.onSurfaceVariant,
           ),
         ),
-        if (help) HelpLine(line.$2, textAlign: TextAlign.center),
+        if (line.$2 case final en? when help)
+          HelpLine(en, textAlign: TextAlign.center),
       ],
     );
   }

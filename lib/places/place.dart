@@ -9,6 +9,7 @@ import '../learner/learner_profile.dart';
 import '../live/call_request.dart';
 import '../tutors/tutor.dart';
 import '../widgets/hub/hub_drawings.dart';
+import 'play_guide.dart';
 
 /// A page of a feature's own, and where it can be reached from: the menu,
 /// Heute, the settings, another page. The gate shows it; the feature brings
@@ -34,6 +35,10 @@ abstract class Place {
   /// Its section in the settings (a `SettingsSection`); null: none. [rows]
   /// says which of its rows is open.
   Widget? settings(PlaceHost host, SettingsRows rows) => null;
+
+  /// What it brings to the conversations it has a script for
+  /// ([CallRequest.play] with its [id]); null: it has none.
+  PlayGuide? guide(PlaceHost host) => null;
 
   /// The page itself, in a `CoursePageFrame` as the course's own pages are.
   /// [item]: what it opens at (an appointment's id); null: its beginning.
