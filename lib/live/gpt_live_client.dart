@@ -88,11 +88,16 @@ class LiveCallEnd extends LiveEvent {
   final String reason;
 }
 
-/// `call.refused` (the backend's own): the day's live minutes are used up;
-/// the call didn't start, and nothing was billed.
+/// `call.refused` (the backend's own): the learner's live minutes are used up, or
+/// it doesn't have what the call was to be about ([play]). The call didn't start,
+/// and nothing was billed.
 class LiveRefused extends LiveEvent {
   const LiveRefused(this.reason, this.allowance);
   final String reason;
+
+  /// The [reason] of the second kind, only said to an app that knows it
+  /// (`?can=no_play`).
+  static const play = 'play';
   final LiveAllowance? allowance;
 }
 
@@ -189,7 +194,10 @@ class GptLiveClient {
       'topic': ?request?.topic,
       if (request?.topic != null && request!.mission) 'mode': 'mission',
       'play': ?request?.play,
-      if (request?.play != null) 'item': ?request?.item,
+      if (request?.play != null) ...{
+        'item': ?request?.item,
+        'round': ?request?.round?.toString(),
+      },
       if (can.isNotEmpty) 'can': (can.toList()..sort()).join(','),
     };
     return asked.isEmpty
