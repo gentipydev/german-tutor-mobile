@@ -1,5 +1,6 @@
 import '../learner/learner_profile.dart';
 import 'level_change.dart';
+import 'level_offer.dart';
 
 /// One thing on the screen, in German, with its English.
 typedef Both = ({String de, String en});
@@ -30,6 +31,54 @@ abstract final class LevelWords {
       (de: 'Zu ${level.code} wechseln', en: 'Switch to ${level.code}');
   static Both stayAt(CefrLevel level) =>
       (de: 'Bei ${level.code} bleiben', en: 'Stay at ${level.code}');
+
+  /// The card that suggests another level: what it asks, and why.
+  static Both asks(LevelOffer offer) {
+    final to = offer.to.code;
+    return switch (offer.kind) {
+      LevelStep.up => (de: 'Wie wäre es mit $to?', en: 'How about $to?'),
+      LevelStep.down => (de: 'Erst noch einmal $to?', en: '$to first?'),
+      LevelStep.back => (de: 'Zurück zu $to?', en: 'Back to $to?'),
+    };
+  }
+
+  static Both why(LevelOffer offer) {
+    final now = offer.level.code, to = offer.to.code;
+    return switch (offer.kind) {
+      LevelStep.up => (
+        de: 'Die letzten Gespräche klangen schon nach $to.',
+        en: 'The last conversations already sounded like $to.',
+      ),
+      LevelStep.down => (
+        de:
+            'Die letzten Gespräche auf $now waren noch anstrengend. '
+            'Mit $to wird es leichter.',
+        en:
+            'The last conversations at $now were still hard work. '
+            '$to will be easier.',
+      ),
+      LevelStep.back => (
+        de:
+            '$now ist gerade noch schwer. Das ist normal, '
+            'und $now läuft nicht weg.',
+        en:
+            '$now is still hard right now. That is normal, '
+            "and $now isn't going anywhere.",
+      ),
+    };
+  }
+
+  /// Its two answers.
+  static Both yes(LevelOffer offer) {
+    final to = offer.to.code;
+    return switch (offer.kind) {
+      LevelStep.up => (de: '$to ausprobieren', en: 'Try $to'),
+      LevelStep.down => switchTo(offer.to),
+      LevelStep.back => (de: 'Zurück zu $to', en: 'Back to $to'),
+    };
+  }
+
+  static Both no(LevelOffer offer) => stayAt(offer.level);
 
   static Both _line(LevelEffect effect, LevelChange change, String tutor) =>
       switch (effect) {

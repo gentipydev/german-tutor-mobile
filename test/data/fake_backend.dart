@@ -78,9 +78,29 @@ class FakeBackend {
   /// of them it has. Null: a backend from before them, which says nothing.
   Set<String>? features;
 
+  /// Another level it suggests ([levelOfferJson]), to an app that asks for
+  /// `level` while that is on: with the start-up call and by itself. Gone once
+  /// it is answered, or the level is another one.
+  Map<String, dynamic>? levelOffer;
+
+  static Map<String, dynamic> levelOfferJson(
+    String kind,
+    String level,
+    String to, {
+    int noes = 0,
+  }) => {
+    'kind': kind,
+    'level': level,
+    'to': to,
+    'name': '$kind-$level-$to-1767139200-$noes',
+  };
+
   /// A feature's own answers, asked before every other: by method and path
   /// ("GET /v1/me/appointments"), the JSON it answers; null: a 404.
   final also = <String, Map<String, dynamic>? Function(http.Request request)>{};
+
+  /// Paths that can't be read now (503).
+  final broken = <String>{};
 
   /// The step kinds every app knows.
   static const classic = {
@@ -216,6 +236,7 @@ class FakeBackend {
       return http.Response('', 204);
     }
     if (gone.contains(user)) return http.Response('{"detail": "x"}', 401);
+    if (broken.contains(path)) return http.Response('{"detail": "x"}', 503);
     if (also['$method $path'] case final answer?) {
       if (method != 'GET') writes.add('$method $path');
       return switch (answer(request)) {
@@ -288,7 +309,11 @@ class FakeBackend {
               for (final name in query['can']!.split(','))
                 if (on.contains(name)) name,
             ],
+          if ((query['can'] ?? '').split(',').contains('level') && _levelOn)
+            'level_offer': ?levelOffer,
         };
+      case '/v1/me/level-offer':
+        return _levelOn ? {'offer': levelOffer} : null;
       case '/v1/me':
         return profile(user);
       case '/v1/me/allowance':
@@ -361,6 +386,8 @@ class FakeBackend {
     return null;
   }
 
+  bool get _levelOn => features?.contains('level') ?? false;
+
   Map<String, dynamic>? _write(
     String user,
     String method,
@@ -369,6 +396,19 @@ class FakeBackend {
     String? edited,
   ) {
     if (method == 'PATCH' && path == '/v1/me') {
+      final said = switch (body['preferences']) {
+        {'level_offer': final Map<String, dynamic> said} => said,
+        _ => null,
+      };
+      if (said != null || body['level_source'] == 'tutor') {
+        // (A backend from before it refuses what it doesn't know.)
+        if (!_levelOn || said == null) return {'refused': true};
+        if (said['offer'] != levelOffer?['name']) {
+          // What it answers is gone: all stays as it is.
+          return profile(user);
+        }
+      }
+      if (said != null || body.containsKey('level')) levelOffer = null;
       final at =
           (edited == null ? null : DateTime.tryParse(edited)) ??
           DateTime.now().toUtc();

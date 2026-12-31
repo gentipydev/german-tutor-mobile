@@ -8,6 +8,7 @@ import '../course/course_switches.dart';
 import '../course/minutes_marks.dart';
 import '../course/tutor_calls.dart';
 import '../learner/learner_patch.dart';
+import '../level/level_offer.dart';
 import 'api_client.dart';
 import 'app_data.dart';
 import 'doc_store.dart';
@@ -41,6 +42,7 @@ class LearnerRepository {
   static const mePath = '/v1/me';
   static const bootstrapPath = '/v1/bootstrap';
   static const allowancePath = '/v1/me/allowance';
+  static const levelOfferPath = '/v1/me/level-offer';
   static String callPath(String id) => '/v1/me/calls/$id';
 
   /// How long the start-up call and a read of the profile may take.
@@ -159,6 +161,42 @@ class LearnerRepository {
     return allowance(user);
   }
 
+  /// The level the backend suggested last, and to whom: only what it has said
+  /// in this run, never one from the phone's copy (the learner may have
+  /// answered it on another phone since).
+  (String, LevelOffer)? _suggested;
+
+  void _suggest(String user, Object? json) =>
+      _suggested = switch (LevelOffer.fromJson(json)) {
+        final offer? => (user, offer),
+        null => null,
+      };
+
+  /// Another level, suggested to [user], as long as it stands: they are still at
+  /// the level it speaks of, and haven't answered it.
+  LevelOffer? levelOffer(String user) => switch (_suggested) {
+    (final whose, final offer)
+        when whose == user && offer.standsFor(peek(user)) =>
+      offer,
+    _ => null,
+  };
+
+  /// Asks for it again (after a conversation's review). Never throws.
+  Future<void> refreshLevelOffer(String user) async {
+    if (!features(user).contains('level')) return;
+    try {
+      final answer = await _data.api.get(
+        levelOfferPath,
+        timeout: timeout,
+        guard: () => _data.currentUser() == user && _data.owner == user,
+      );
+      _suggest(user, answer.json?['offer']);
+      _changed();
+    } catch (e) {
+      debugPrint('LearnerRepository: no suggested level read: $e');
+    }
+  }
+
   /// One of [user]'s calls (the recap card after a Sprechzeit); null if the
   /// backend can't say (yet). Never throws.
   Future<CallRecord?> call(String user, String id) async {
@@ -226,6 +264,7 @@ class LearnerRepository {
         }
         _data.noteManifest(json['content']);
       }
+      _suggest(user, docs.peek(bootstrapKey)?.json['level_offer']);
     } on ApiException catch (e) {
       if (e.kind != ApiFailure.notFound) rethrow;
       // An older backend, without the start-up call: the profile alone.

@@ -16,6 +16,7 @@ import 'package:german_tutor_mobile/course/minutes_reminder.dart';
 import 'package:german_tutor_mobile/course/say_again.dart';
 import 'package:german_tutor_mobile/course/sprechzeit.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
+import 'package:german_tutor_mobile/level/level_desk.dart';
 import 'package:german_tutor_mobile/live/call_request.dart';
 import 'package:german_tutor_mobile/live/call_turn.dart';
 import 'package:german_tutor_mobile/live/expression_director.dart';
@@ -276,6 +277,7 @@ Future<TutorPage> openTutorPage(
   bool menuOnOpen = false,
   bool voiceAllowed = true,
   VoidCallback? onTopicTaken,
+  LevelDesk? levels,
 }) async {
   final who = tutor ?? Tutors.nico;
   final prefs = CheatSheetPrefs(ownerId: 'mia', store: store ?? MemoryStore());
@@ -363,6 +365,7 @@ Future<TutorPage> openTutorPage(
         reminder: reminder,
         onWriting: onWriting,
         menuOnOpen: menuOnOpen,
+        level: levels,
         lineVoice: (asset, lipSync, {track}) {
           page.lines.add(asset);
           return SilentVoice(asset, lipSync, track: track);

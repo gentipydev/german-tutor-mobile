@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 /// App settings from `.env`, read once at startup with flutter_dotenv.
@@ -72,6 +73,18 @@ abstract final class Env {
   /// [alwaysPlacement], every start runs the whole first-time flow.
   static bool get alwaysSignIn =>
       dotenv.getBool('SIGN_IN_ALWAYS', fallback: false);
+
+  /// Suggest another level on the tutor page at every start, to look at that
+  /// card and try it out without the conversations that lead to it
+  /// (`LEVEL_OFFER`): `up`, `down` or `back`, the next level that way, or one
+  /// of your choice behind it (`up B1`). A yes sets the level, as the settings
+  /// do. Empty: only what the backend suggests, and always so in a release.
+  static String get levelOffer =>
+      levelOfferOf(dotenv.get('LEVEL_OFFER', fallback: ''));
+
+  @visibleForTesting
+  static String levelOfferOf(String wish, {bool debug = kDebugMode}) =>
+      debug ? wish : '';
 
   /// Fixtures in place of the backend's notebook, for working on the
   /// notebook screen without one (`NOTEBOOK_DEMO`): `true` or `b1` (a B1

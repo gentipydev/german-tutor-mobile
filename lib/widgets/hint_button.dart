@@ -16,12 +16,16 @@ class HintButton extends StatelessWidget {
     this.hint,
     this.primary = false,
     this.icon,
+    this.inset = Space.lg,
   });
 
   final String text;
   final String? hint;
   final bool primary;
   final IconData? icon;
+
+  /// The room beside the words: less, where two long ones share a row.
+  final double inset;
   final VoidCallback onPressed;
 
   static const minHeight = 48.0;
@@ -58,10 +62,7 @@ class HintButton extends StatelessWidget {
       excludeSemantics: true,
       child: label,
     );
-    const padding = EdgeInsets.symmetric(
-      horizontal: Space.lg,
-      vertical: Space.sm,
-    );
+    final padding = EdgeInsets.symmetric(horizontal: inset, vertical: Space.sm);
     if (primary) {
       return FilledButton(
         onPressed: onPressed,
