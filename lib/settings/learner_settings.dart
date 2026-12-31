@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import '../learner/learner_patch.dart';
 import '../learner/learner_profile.dart';
 import '../learner/voice_consent.dart';
 
@@ -255,24 +256,33 @@ class LearnerSettings {
     this.level,
     Map<Setting, Object?> values = const {},
     Map<Setting, String> automatic = const {},
+    List<String> styles = const [],
   }) : values = Map.unmodifiable(values),
-       automatic = Map.unmodifiable(automatic);
+       automatic = Map.unmodifiable(automatic),
+       styles = List.unmodifiable(styles);
 
   /// A `/v1/me` answer, read leniently: what's missing or odd is left out.
   factory LearnerSettings.fromJson(Map<String, dynamic> json) {
-    final auto = json['automatic'];
+    final preferences = json['preferences'];
+    final styles = preferences is Map ? preferences['learning_styles'] : null;
     return LearnerSettings(
       level: CefrLevel.fromWire(json['level']),
       values: {for (final s in Setting.values) s: s.readFrom(json)},
-      automatic: {
-        if (auto is Map)
-          for (final s in Setting.values)
-            if (s.preference case final key?)
-              if (auto[key] case final String wire when wire.isNotEmpty)
-                s: wire,
-      },
+      automatic: _automaticIn(json['automatic']),
+      styles: [
+        if (styles is List)
+          for (final style in styles)
+            if (style is String) style,
+      ],
     );
   }
+
+  static Map<Setting, String> _automaticIn(Object? auto) => {
+    if (auto is Map)
+      for (final s in Setting.values)
+        if (s.preference case final key?)
+          if (auto[key] case final String wire when wire.isNotEmpty) s: wire,
+  };
 
   /// Their level, for the English help (A0 and A1); null if unknown.
   final CefrLevel? level;
@@ -283,6 +293,19 @@ class LearnerSettings {
   /// What each preference means on automatic now, as a wire value; one the
   /// backend didn't say is missing.
   final Map<Setting, String> automatic;
+
+  /// How they like to learn (a [LearningStyle]'s wire each). No row of the
+  /// page's, but what is automatic goes by it, too.
+  final List<String> styles;
+
+  /// [automatic] as it would be at [level], everything else as it is.
+  Map<Setting, String> automaticAt(CefrLevel level) => _automaticIn(
+    LearnerPatch.automaticFor({
+      'level': level.wire,
+      'native_language': values[Setting.nativeLanguage],
+      'preferences': {'learning_styles': styles},
+    }),
+  );
 
   /// The English help lines show: A0 and A1, as in the notebook.
   bool get help => level == CefrLevel.a0 || level == CefrLevel.a1;
@@ -306,6 +329,7 @@ class LearnerSettings {
         : level,
     values: {...values, setting: value},
     automatic: automatic,
+    styles: styles,
   );
 
   /// The same, with the level and the automatic values from [other].
@@ -313,6 +337,7 @@ class LearnerSettings {
     level: other.level ?? level,
     values: values,
     automatic: other.automatic.isEmpty ? automatic : other.automatic,
+    styles: other.styles,
   );
 
   @override
@@ -320,11 +345,13 @@ class LearnerSettings {
       other is LearnerSettings &&
       other.level == level &&
       mapEquals(other.automatic, automatic) &&
+      listEquals(other.styles, styles) &&
       Setting.values.every((s) => sameValue(other[s], this[s]));
 
   @override
   int get hashCode => Object.hash(
     level,
+    Object.hashAll(styles),
     Object.hashAll(automatic.entries.map((e) => Object.hash(e.key, e.value))),
     Object.hashAll(
       Setting.values.map(

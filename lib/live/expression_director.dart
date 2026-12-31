@@ -363,8 +363,8 @@ class ExpressionDirector extends ChangeNotifier {
   /// The learner is leaving (signing out): one calm nod, a "bis bald".
   void farewell() => _requestGesture(TutorGesture.nod, 'farewell');
 
-  /// The learner comes back to the menu with a station done: one calm nod,
-  /// without a word.
+  /// The learner comes back to the menu with a station done, or takes a step
+  /// up: one calm nod, without a word.
   void acknowledge() => _requestGesture(TutorGesture.nod, 'station done');
 
   /// A gesture a recorded line asks for on one of its words (the tutor

@@ -21,10 +21,13 @@ import 'package:german_tutor_mobile/live/mic_access.dart';
 import 'package:german_tutor_mobile/live/voice_clip.dart';
 import 'package:german_tutor_mobile/places/place.dart';
 import 'package:german_tutor_mobile/places/places.dart';
+import 'package:german_tutor_mobile/screens/greetings.dart';
+import 'package:german_tutor_mobile/screens/settings_screen.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/widgets/hub/hub_button.dart';
 import 'package:german_tutor_mobile/widgets/hub/hub_card.dart';
 import 'package:german_tutor_mobile/widgets/hub/hub_view.dart';
+import 'package:german_tutor_mobile/widgets/sign_in_button.dart';
 import 'package:german_tutor_mobile/widgets/tutor_lip_sync.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
@@ -164,6 +167,29 @@ class GateApp {
   bool get menuOpen =>
       find.byTooltip(HubButton.closeLabel).evaluate().isNotEmpty;
 
+  /// Mia signs out in the settings, and [user] signs in on her phone.
+  Future<void> handOver(String user) async {
+    await fromMenu('Einstellungen');
+    final out = find.text(SettingsScreen.signOut);
+    await tester.scrollUntilVisible(
+      out,
+      100,
+      scrollable: find
+          .byWidgetPredicate(
+            (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+          )
+          .last,
+    );
+    await tester.pump();
+    await tester.tap(out);
+    await settle();
+    (auth as _Auth).next = user;
+    await frames(8000); // the page's own greeting
+    await tester.tap(find.byType(SignInButton).first);
+    await settle();
+    await frames(Welcome.end + 1000);
+  }
+
   /// What the menu has, by title, in order.
   List<String> get menu => [
     for (final entry in tester.widget<HubView>(find.byType(HubView)).entries)
@@ -225,24 +251,35 @@ class FakeTalk extends LiveTutorSession {
 class _Auth implements GateAuth {
   final _changes = StreamController<AuthState>.broadcast();
 
-  @override
-  Session? session = Session(
-    accessToken: 'token-mia',
+  static Session _of(String user) => Session(
+    accessToken: 'token-$user',
     tokenType: 'bearer',
-    user: const User(
-      id: 'mia',
-      appMetadata: {},
-      userMetadata: {},
+    user: User(
+      id: user,
+      appMetadata: const {},
+      userMetadata: const {},
       aud: 'authenticated',
       createdAt: '2026-12-09T00:00:00Z',
     ),
   );
 
   @override
+  Session? session = _of('mia');
+
+  /// Who signs in next; null: nobody can.
+  String? next;
+
+  @override
   Stream<AuthState> get changes => _changes.stream;
 
   @override
-  Future<bool> signIn(SignInProvider provider) async => false;
+  Future<bool> signIn(SignInProvider provider) async {
+    final user = next;
+    if (user == null) return false;
+    session = _of(user);
+    _changes.add(AuthState(AuthChangeEvent.signedIn, session));
+    return true;
+  }
 
   @override
   Future<void> signOut({bool forGood = false}) async {

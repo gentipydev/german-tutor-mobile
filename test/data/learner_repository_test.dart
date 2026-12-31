@@ -154,6 +154,154 @@ void main() {
     });
   });
 
+  group('another level, suggested', () {
+    setUp(() {
+      backend
+        ..features = {'level'}
+        ..levelOffer = FakeBackend.levelOfferJson('up', 'A1', 'A2');
+      backend.profile('mia')['level'] = 'A1';
+    });
+
+    test('comes with the start-up call, also when nothing else has changed, '
+        'but never from the phone\'s copy alone', () async {
+      for (var i = 0; i < 2; i++) {
+        final learners = start(can: {'level'});
+        expect(learners.levelOffer, isNull);
+        await learners.me();
+        expect(learners.levelOffer!.to, CefrLevel.a2);
+      }
+      expect(backend.calls, ['GET /v1/bootstrap', 'GET /v1/bootstrap']);
+      // Another phone may have answered it since.
+      backend.reachable = false;
+      final offline = start(can: {'level'});
+      await offline.status();
+      expect(offline.keptMe!['level'], 'A1');
+      expect(offline.levelOffer, isNull);
+    });
+
+    test('a yes: the level at once, and one change for both', () async {
+      final learners = start(can: {'level'});
+      await learners.me();
+      final offer = learners.levelOffer!;
+      final saved = learners.answerLevel(offer, taken: true);
+      await saved;
+      expect(learners.keptMe!['level'], 'A2');
+      expect(learners.levelOffer, isNull);
+      await settled();
+      expect(backend.writes, ['PATCH /v1/me']);
+      expect(backend.me['mia']!['level'], 'A2');
+      final next = start(can: {'level'});
+      await next.me();
+      expect(next.levelOffer, isNull);
+    });
+
+    test('a no offline: gone at once, on the next start too, though the '
+        'backend doesn\'t know yet', () async {
+      final learners = start(can: {'level'});
+      await learners.me();
+      final offer = learners.levelOffer!;
+      backend.reachable = false;
+      await learners.answerLevel(offer, taken: false);
+      expect(learners.keptMe!['level'], 'A1');
+      expect(learners.levelOffer, isNull);
+      backend
+        ..reachable = true
+        ..hold = Completer<void>();
+      final next = start(can: {'level'});
+      final read = next.me();
+      backend.hold!.complete();
+      await read;
+      expect(next.levelOffer, isNull);
+      await settled();
+      final said = backend.me['mia']!['preferences'] as Map;
+      expect((said['level_offer'] as Map)['taken'], isFalse);
+      expect(backend.me['mia']!['level'], 'A1');
+    });
+
+    test(
+      'refused: the learner stays where they were, and nothing is thrown',
+      () async {
+        final learners = start(can: {'level'});
+        await learners.me();
+        final offer = learners.levelOffer!;
+        backend.features = {};
+        await learners.answerLevel(offer, taken: true);
+        await settled();
+        expect(learners.keptMe!['level'], 'A1');
+        expect(backend.me['mia']!['level'], 'A1');
+      },
+    );
+
+    test('asked for again, it is what the backend says then; one that can\'t '
+        'be asked changes nothing', () async {
+      final learners = start(can: {'level'});
+      await learners.me();
+      backend.reachable = false;
+      await learners.refreshLevelOffer();
+      expect(learners.levelOffer!.to, CefrLevel.a2);
+      backend
+        ..reachable = true
+        ..levelOffer = FakeBackend.levelOfferJson('down', 'A1', 'A0');
+      await learners.refreshLevelOffer();
+      expect(learners.levelOffer!.to, CefrLevel.a0);
+      backend.levelOffer = null;
+      await learners.refreshLevelOffer();
+      expect(learners.levelOffer, isNull);
+    });
+
+    test('it goes with the level it speaks of, and while nobody is signed '
+        'in', () async {
+      final learners = start(can: {'level'});
+      await learners.me();
+      session = null;
+      expect(learners.levelOffer, isNull);
+      await learners.refreshLevelOffer();
+      session = 'mia';
+      expect(learners.levelOffer, isNotNull);
+      await learners.saveSetting({'level': 'B1'});
+      expect(learners.levelOffer, isNull);
+    });
+
+    test(
+      'it is never another learner\'s, not even at the same level',
+      () async {
+        final data = memoryAppData(
+          can: {'level'},
+          api: backend.api(token: () => session),
+          currentUser: () => session,
+          database: db,
+        );
+        await data.claim('mia');
+        await data.learners.refresh('mia');
+        expect(data.learners.levelOffer('mia'), isNotNull);
+        session = 'ben';
+        backend.profile('ben', level: 'A1');
+        // (Read without the start-up call, which would say what is theirs.)
+        backend.also['GET /v1/bootstrap'] = (_) => null;
+        await data.claim('ben');
+        await data.learners.refresh('ben');
+        expect(data.learners.peek('ben')!['level'], 'A1');
+        expect(data.learners.levelOffer('ben'), isNull);
+      },
+    );
+
+    test(
+      'off, or from an app without it: none, and none is asked for',
+      () async {
+        final without = start();
+        await without.me();
+        await without.refreshLevelOffer();
+        expect(without.levelOffer, isNull);
+        backend.features = {};
+        final off = start(can: {'level'});
+        await off.me();
+        await off.refreshLevelOffer();
+        expect(off.levelOffer, isNull);
+        expect(backend.calls, everyElement('GET /v1/bootstrap'));
+      },
+    );
+  });
+
   test(
     'a learner known to be onboarded is answered at once at launch',
     () async {

@@ -10,6 +10,7 @@ import '../course/tutor_calls.dart';
 import '../course/course_switches.dart';
 import '../data/api_client.dart';
 import '../data/learner_repository.dart';
+import '../level/level_offer.dart';
 import '../placement/placement_record.dart';
 import '../settings/learner_settings.dart';
 import '../settings/settings_store.dart';
@@ -198,6 +199,31 @@ class LearnerApi implements SettingsSource, KeptSettings {
   /// now, saved as the course's (`level_source`), not as set by hand.
   Future<void> saveCourseLevel(CefrLevel level) =>
       _change({'level': level.wire, 'level_source': 'course'});
+
+  /// Another level the backend suggests, as long as it stands; null: none.
+  LevelOffer? get levelOffer {
+    final user = _user;
+    return user == null ? null : data!.levelOffer(user);
+  }
+
+  /// Asks the backend for it again (after a conversation's review); never
+  /// throws.
+  Future<void> refreshLevelOffer() async {
+    final user = _user;
+    if (user != null) await data!.refreshLevelOffer(user);
+  }
+
+  /// What the learner said to [offer]: kept on the phone and sent as every
+  /// change is. Never throws: refused, all stays as it was.
+  Future<void> answerLevel(LevelOffer offer, {required bool taken}) async {
+    final said = offer.answer(taken: taken);
+    if (said == null) return;
+    try {
+      await _change(said);
+    } catch (e) {
+      debugPrint('LearnerApi: the answer to a suggested level: $e');
+    }
+  }
 
   /// The settings page's settings, and what each preference means on
   /// automatic for the learner now.
