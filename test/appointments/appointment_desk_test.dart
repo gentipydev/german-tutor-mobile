@@ -2,12 +2,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/appointments/appointment.dart';
 import 'package:german_tutor_mobile/appointments/appointment_desk.dart';
 import 'package:german_tutor_mobile/appointments/appointments_place.dart';
+import 'package:german_tutor_mobile/appointments/practised.dart';
+import 'package:german_tutor_mobile/course/allowance.dart';
 import 'package:german_tutor_mobile/course/minutes_reminder.dart';
 import 'package:german_tutor_mobile/course/notice_rule.dart';
 import 'package:german_tutor_mobile/data/db/app_database.dart';
 import 'package:german_tutor_mobile/data/doc_store.dart';
 import 'package:german_tutor_mobile/data/outbox.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
+import 'package:german_tutor_mobile/live/call_request.dart';
 import 'package:german_tutor_mobile/places/place.dart';
 
 import '../places/fake_host.dart';
@@ -273,6 +276,334 @@ void main() {
       final over = await offer(DateTime(2026, 12, 23, 9));
       expect(over!.line.de, 'Wie war der Termin?');
       expect(await offer(DateTime(2026, 12, 23, 9), asked: true), isNull);
+    });
+
+    test('the next one comes before the question about the last', () async {
+      Map<String, dynamic> of(String id, DateTime at) => Appointment.here(
+        id: id,
+        place: OfficePlace.fromJson(AppointmentsBackend.places.first),
+        at: at,
+        dayOnly: false,
+      ).toJson();
+      Future<TodayOffer?> of2(DateTime next) async {
+        await docs.write(AppointmentDesk.mineKey, {
+          'appointments': [
+            of('before', DateTime(2026, 12, 22, 9)),
+            of('last', DateTime(2026, 12, 23, 9)),
+            of('next', next),
+          ],
+        });
+        return place.today(host);
+      }
+
+      final today = await of2(DateTime(2026, 12, 24, 15));
+      expect((today!.item, today.turn), ('next', TodayTurn.first));
+      expect(today.line.de, startsWith('Heute'));
+      final tomorrow = await of2(DateTime(2026, 12, 25, 9));
+      expect((tomorrow!.item, tomorrow.turn), ('next', TodayTurn.first));
+      // Not today and not tomorrow: he asks about the last one.
+      final later = await of2(DateTime(2026, 12, 26, 9));
+      expect((later!.item, later.turn), ('last', TodayTurn.turn));
+    });
+  });
+
+  group('the reasons a place has a scene for', () {
+    const lost = 'Ich habe meine Karte verloren.';
+    setUp(() => backend.rounds = true);
+
+    test('picked, one has its own sentences and facts, also without a '
+        'connection', () async {
+      final d = await loaded();
+      backend.reachable = false;
+      expect(await save(d, matter: lost), Saved.later);
+      final here = d.coming.first;
+      expect(here.phrases.first.de, lost);
+      expect((here.personal, here.reason), (true, 'karte_verloren'));
+      final bank = d.placeOf('bank')!;
+      expect(bank.factsOf(here.reason).single.source, '§ 675l BGB');
+      // Words of their own have the place's until the backend has written some.
+      expect(bank.offered('Konto'), isNull);
+      expect(bank.factsOf(null).single.source, '§ 34 ZKG');
+      expect(bank.factsOf('general').single.source, '§ 34 ZKG');
+      // The next run has it, too, and the backend gets the same.
+      expect(desk().coming.first.reason, 'karte_verloren');
+      backend.reachable = true;
+      outbox.bringForward();
+      while ((await outbox.waiting('mia')).isNotEmpty) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      await d.load();
+      expect(backend.puts.last['matter'], lost);
+      final there = d.coming.first;
+      expect((there.waiting, there.reason), (false, 'karte_verloren'));
+      expect(there.phrases, here.phrases);
+    });
+
+    test('where it is private, the phone sends the reason with the wording, '
+        'and in no address', () async {
+      final d = await loaded();
+      await save(d, place: 'arzt', matter: 'Ich habe Schmerzen.');
+      final a = d.coming.first;
+      expect((a.personal, a.kept, a.reason), (true, false, 'schmerzen'));
+      expect(d.placeOf('arzt')!.private, isTrue);
+      expect(d.placeOf('bank')!.private, isFalse);
+      await d.bring(a);
+      expect((backend.puts.last['wording'] as Map)['reason'], 'schmerzen');
+      for (final r in backend.requests) {
+        expect('${r.url}', isNot(contains('schmerzen')));
+      }
+    });
+
+    test('a backend from before has none, and no rounds', () async {
+      backend.rounds = false;
+      final d = await loaded();
+      expect(d.rounds, 0);
+      expect(d.placeOf('bank')!.reasons, isEmpty);
+      await save(d, matter: lost);
+      final a = d.coming.first;
+      expect((a.reason, a.toJson().containsKey('reason')), (null, false));
+      expect(d.placeOf('bank')!.factsOf(a.reason).single.source, '§ 34 ZKG');
+      // Once it has them, so has the app; they stay without a connection.
+      backend.rounds = true;
+      await d.load();
+      expect(d.rounds, 3);
+      backend.reachable = false;
+      expect(desk().rounds, 3);
+      await d.load();
+      expect(d.rounds, 3);
+    });
+  });
+
+  group('the backend has lost it', () {
+    setUp(() => backend.rounds = true);
+
+    test('all of it is sent again, what is private too', () async {
+      final d = await loaded();
+      await save(d, place: 'arzt', matter: 'Ich habe Schmerzen.');
+      final a = d.coming.first;
+      backend.appointments.clear();
+      final again = await d.sendAgain(a.id);
+      expect(again!.phrases, a.phrases);
+      expect(backend.appointments[a.id]!['reason'], 'schmerzen');
+      expect(backend.puts.last['matter'], 'Ich habe Schmerzen.');
+    });
+
+    test('one it keeps itself, too', () async {
+      final d = await loaded();
+      await save(d);
+      final a = d.coming.first;
+      expect(a.kept, isTrue);
+      backend.appointments.clear();
+      expect((await d.sendAgain(a.id))!.phrases, a.phrases);
+      expect(backend.appointments[a.id]!['phrases'], hasLength(3));
+    });
+
+    test('not sent, and one this phone does not have: nothing', () async {
+      final d = await loaded();
+      await save(d);
+      backend.reachable = false;
+      expect(await d.sendAgain(d.coming.first.id), isNull);
+      backend.reachable = true;
+      expect(await d.sendAgain('somebody-else'), isNull);
+    });
+  });
+
+  group('what has worked', () {
+    setUp(() => backend.rounds = true);
+
+    /// How a rehearsal went, as the backend answers it.
+    Map<String, dynamic> result(
+      String call, {
+      int round = 1,
+      List<int> used = const [],
+      bool done = true,
+      bool ended = true,
+    }) => {
+      'id': call,
+      'mode': 'mission',
+      'end_reason': ended ? 'idle' : null,
+      'mission': !ended
+          ? null
+          : {
+              'appointment': 'x',
+              'round': round,
+              'used': used,
+              'done': done,
+              'turns': 7,
+              'seconds': 120,
+            },
+    };
+    Future<void> rehearsed(AppointmentDesk d, String call, {int? round = 1}) {
+      final a = d.coming.first;
+      return AppointmentDesk.rehearsed(
+        host,
+        alerts,
+        CallRequest(
+          play: 'appointments',
+          item: a.id,
+          round: round,
+          phrases: a.phrases,
+        ),
+        call,
+      );
+    }
+
+    test('stays with its sentences and its rounds', () async {
+      final d = await loaded();
+      await save(d, matter: 'Ich möchte ein Konto eröffnen.');
+      var done = d.practised(d.coming.first);
+      expect([done.sentences, done.rounds], [<int>{}, <int>{}]);
+      backend.calls['c1'] = result('c1', used: [0, 2]);
+      await rehearsed(d, 'c1');
+      done = d.practised(d.coming.first);
+      expect(
+        [done.sentences, done.rounds],
+        [
+          {0, 2},
+          {1},
+        ],
+      );
+      expect(done.calls, isEmpty);
+      // The next round adds to it. One that wasn't finished has its sentences.
+      backend.calls['c2'] = result('c2', round: 2, used: [1], done: false);
+      await rehearsed(d, 'c2', round: 2);
+      done = desk().practised(d.coming.first);
+      expect(
+        [done.sentences, done.rounds],
+        [
+          {0, 1, 2},
+          {1},
+        ],
+      );
+      // Only moved: the same sentences.
+      await save(
+        d,
+        id: d.coming.first.id,
+        matter: 'Ich möchte ein Konto eröffnen.',
+        at: DateTime(2026, 12, 29, 11),
+      );
+      expect(d.practised(d.coming.first).sentences, {0, 1, 2});
+    });
+
+    test('goes with the sentences', () async {
+      final d = await loaded();
+      await save(d, matter: 'Ich möchte ein Konto eröffnen.');
+      final id = d.coming.first.id;
+      backend.calls['c1'] = result('c1', used: [0, 1, 2]);
+      await rehearsed(d, 'c1');
+      await save(d, id: id, matter: 'Ich habe meine Karte verloren.');
+      final done = d.practised(d.coming.first);
+      expect([done.sentences, done.rounds], [<int>{}, <int>{}]);
+      await d.delete(d.coming.first);
+      expect(docs.peek(AppointmentDesk.practisedKey)!.json, isEmpty);
+    });
+
+    test('a result that comes late never lands on other sentences', () async {
+      final d = await loaded();
+      await save(d, matter: 'Ich möchte ein Konto eröffnen.');
+      final id = d.coming.first.id;
+      backend.calls['old'] = result('old', ended: false);
+      await rehearsed(d, 'old');
+      await save(d, id: id, matter: 'Ich habe meine Karte verloren.');
+      backend.calls['old'] = result('old', used: [0, 1, 2]);
+      final later = await loaded();
+      expect(later.practised(later.coming.first).sentences, isEmpty);
+      // Nor when the next rehearsal has begun while it was on its way.
+      final other = const Practised(said: ['Neu.']).waitingFor('new');
+      final late = MissionResult.fromJson(result('old', used: [0])['mission']);
+      expect(other.heard('old', late), same(other));
+    });
+
+    test('a call that has only begun has no result yet', () {
+      // As the row stands from its first moment on, before anybody has spoken.
+      const begun = {'appointment': 'a1', 'round': 2, 'begun': true};
+      expect(MissionResult.fromJson(begun), isNull);
+      final record = CallRecord.fromJson({
+        'id': 'c1',
+        'mode': 'mission',
+        'mission': begun,
+      })!;
+      expect(record.ended, isFalse);
+      expect(record.mission, isNull);
+      final how = MissionResult.fromJson({
+        ...begun,
+        'used': [1],
+        'done': true,
+        'turns': 4,
+        'seconds': 80.0,
+      })!;
+      expect(
+        [how.usedAt, how.round, how.done],
+        [
+          [1],
+          2,
+          true,
+        ],
+      );
+    });
+
+    test('no more than three calls are waited for', () {
+      var all = const Practised(said: ['Eins.']);
+      for (final call in ['a', 'b', 'c', 'b', 'd']) {
+        all = all.waitingFor(call);
+      }
+      expect(all.calls, ['c', 'b', 'd']);
+      final how = MissionResult.fromJson({
+        'used': [0, 7],
+        'round': 3,
+        'done': true,
+      });
+      final kept = Practised.fromJson(all.heard('b', how).toJson())!;
+      expect(kept.calls, ['c', 'd']);
+      expect(
+        [kept.sentences, kept.rounds],
+        [
+          {0},
+          {3},
+        ],
+      );
+      expect(Practised.fromJson('something else'), isNull);
+    });
+
+    test('is asked for again while the backend writes it', () async {
+      final d = await loaded();
+      await save(d);
+      backend.calls['c1'] = result('c1', ended: false);
+      await rehearsed(d, 'c1');
+      expect(d.practised(d.coming.first).calls, ['c1']);
+      expect(d.practised(d.coming.first).rounds, isEmpty);
+      // The page, opened again, asks for it itself.
+      backend.calls['c1'] = result('c1', used: [1]);
+      final later = await loaded();
+      expect(later.practised(later.coming.first).sentences, {1});
+      expect(later.practised(later.coming.first).calls, isEmpty);
+    });
+
+    test('one the backend knows nothing of is asked for once', () async {
+      final d = await loaded();
+      await save(d);
+      await rehearsed(d, 'gone');
+      expect(d.practised(d.coming.first).calls, isEmpty);
+      // Without a connection it waits.
+      backend.reachable = false;
+      await rehearsed(d, 'c2');
+      expect(d.practised(d.coming.first).calls, ['c2']);
+    });
+
+    test('of a call that stopped in the middle there is nothing', () async {
+      final d = await loaded();
+      await save(d);
+      // (Ended by the backend's tidying up: a row without a result.)
+      backend.calls['c1'] = {
+        ...result('c1', ended: false),
+        'end_reason': 'error',
+      };
+      await rehearsed(d, 'c1');
+      final done = d.practised(d.coming.first);
+      expect(
+        [done.sentences, done.rounds, done.calls],
+        [<int>{}, <int>{}, <String>[]],
+      );
     });
   });
 

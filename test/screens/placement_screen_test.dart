@@ -361,7 +361,7 @@ void main() {
     await _for(tester, page, 6000);
     final record = page.done.isEmpty ? null : page.done.single;
     expect(record, isNull, reason: 'waits for "Los geht\'s!"');
-    tester.widget<ContinueButton>(_go).onPressed();
+    tester.widget<ContinueButton>(_go).onPressed!();
     await _for(tester, page, 2000);
     expect(page.done, hasLength(1));
     final done = page.done.single;
@@ -410,7 +410,7 @@ void main() {
       hasLength(3),
     );
     await _for(tester, page, 9000);
-    tester.widget<ContinueButton>(_go).onPressed();
+    tester.widget<ContinueButton>(_go).onPressed!();
     await _for(tester, page, 2000);
     expect(page.done.single.estimate, CefrLevel.a0);
     expect(page.said(PlacementLines.results[CefrLevel.a0]!.clip), isTrue);

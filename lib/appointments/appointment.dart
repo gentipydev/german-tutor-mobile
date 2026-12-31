@@ -28,6 +28,44 @@ class CheckedFact {
   final DateTime read;
 }
 
+List<CheckedFact> _facts(Object? json) => [
+  for (final f in (json! as List).cast<Map<String, dynamic>>())
+    CheckedFact(
+      _both(f),
+      source: f['source'] as String,
+      read: DateTime.parse(f['read'] as String),
+    ),
+];
+
+/// One of the reasons people go to a place for, with a rehearsal that is ready:
+/// nobody has to write its sentences, also without a connection.
+@immutable
+class OfficeReason {
+  const OfficeReason({
+    required this.id,
+    required this.matter,
+    required this.scene,
+    required this.phrases,
+    required this.facts,
+  });
+
+  factory OfficeReason.fromJson(Map<String, dynamic> json) => OfficeReason(
+    id: json['id'] as String,
+    matter: _both(json['matter']),
+    scene: _both(json['scene']),
+    phrases: _all(json['phrases']),
+    facts: _facts(json['facts']),
+  );
+
+  final String id;
+
+  /// What it is about, to pick.
+  final Both matter;
+  final Both scene;
+  final List<Both> phrases;
+  final List<CheckedFact> facts;
+}
+
 /// A place one has an appointment at: the Bürgeramt, the doctor. Or a kind of
 /// [letter] from an office: then the appointment is the phone call about it.
 @immutable
@@ -39,6 +77,8 @@ class OfficePlace {
     required this.facts,
     required this.scene,
     required this.phrases,
+    this.reasons = const [],
+    this.private = false,
     this.letter = false,
   });
 
@@ -46,16 +86,11 @@ class OfficePlace {
     id: json['id'] as String,
     name: _both(json['name']),
     matters: _all(json['matters']),
-    facts: [
-      for (final f in (json['facts'] as List).cast<Map<String, dynamic>>())
-        CheckedFact(
-          _both(f),
-          source: f['source'] as String,
-          read: DateTime.parse(f['read'] as String),
-        ),
-    ],
+    facts: _facts(json['facts']),
     scene: _both(json['situation']),
     phrases: _all(json['phrases']),
+    reasons: _readable(json['reasons'], OfficeReason.fromJson),
+    private: json['private'] == true,
     letter: json['letter'] == true,
   );
 
@@ -70,12 +105,29 @@ class OfficePlace {
 
   /// What it is often about, to pick from.
   final List<Both> matters;
+
+  /// For any reason there; [factsOf] has those of one.
   final List<CheckedFact> facts;
 
   /// Its own wording: there also without a connection.
   final Both scene;
   final List<Both> phrases;
+
+  /// Those of [matters] with a rehearsal of their own; none from a backend from
+  /// before them (2026-12-31).
+  final List<OfficeReason> reasons;
+
+  /// What brings people there is private: the tutor is told nothing of it.
+  final bool private;
   final bool letter;
+
+  /// The offered reason that was picked as [matter]; null: words of their own.
+  OfficeReason? offered(String matter) =>
+      reasons.where((r) => r.matter.de == matter).firstOrNull;
+
+  /// The facts for [reason] ([Appointment.reason]).
+  List<CheckedFact> factsOf(String? reason) =>
+      reasons.where((r) => r.id == reason).firstOrNull?.facts ?? facts;
 }
 
 /// The learner's own appointment, or the phone call they want to make about a
@@ -93,6 +145,7 @@ class Appointment {
     required this.kept,
     required this.scene,
     required this.phrases,
+    this.reason,
     this.letter = false,
     this.waiting = false,
   });
@@ -108,6 +161,7 @@ class Appointment {
     kept: json['kept'] as bool,
     scene: _both(json['scene']),
     phrases: _all(json['phrases']),
+    reason: json['reason'] as String?,
     letter: json['letter'] == true,
     waiting: json['waiting'] == true,
   );
@@ -117,28 +171,33 @@ class Appointment {
     ..._readable(json?['letters'], Appointment.fromJson),
   ]..sort((a, b) => a.at.compareTo(b.at));
 
-  /// As the phone made it, before the backend has it: with the place's own
-  /// wording.
+  /// As the phone made it, before the backend has it: with the wording of the
+  /// offered reason that was picked as [matter], else the place's own.
   factory Appointment.here({
     required String id,
     required OfficePlace place,
     required DateTime at,
     required bool dayOnly,
-  }) => Appointment(
-    id: id,
-    place: place.id,
-    at: at,
-    dayOnly: dayOnly,
-    // (As the backend counts it: app/appointments/models.py.)
-    overAt: at.add(Duration(hours: dayOnly ? 6 : 1)),
-    asked: false,
-    personal: false,
-    kept: false,
-    scene: place.scene,
-    phrases: place.phrases,
-    letter: place.letter,
-    waiting: true,
-  );
+    String matter = '',
+  }) {
+    final reason = place.offered(matter);
+    return Appointment(
+      id: id,
+      place: place.id,
+      at: at,
+      dayOnly: dayOnly,
+      // (As the backend counts it: app/appointments/models.py.)
+      overAt: at.add(Duration(hours: dayOnly ? 6 : 1)),
+      asked: false,
+      personal: reason != null,
+      kept: false,
+      scene: reason?.scene ?? place.scene,
+      phrases: reason?.phrases ?? place.phrases,
+      reason: reason?.id,
+      letter: place.letter,
+      waiting: true,
+    );
+  }
 
   final String id;
 
@@ -152,11 +211,16 @@ class Appointment {
   /// The tutor has asked how it was.
   final bool asked;
 
-  /// In the learner's own words; and whether the backend keeps them ([kept]:
-  /// not where the reason is private, then only this phone does).
+  /// With a wording of its own, the learner's or an offered reason's; and
+  /// whether the backend keeps it ([kept]: not where the reason is private, then
+  /// only this phone does).
   final bool personal, kept;
   final Both scene;
   final List<Both> phrases;
+
+  /// Which of the place's reasons the wording was made from
+  /// ([OfficeReason.id]); null: a backend that doesn't know them.
+  final String? reason;
   final bool letter;
 
   /// Not at the backend yet.
@@ -176,6 +240,7 @@ class Appointment {
     kept: kept,
     scene: from.scene,
     phrases: from.phrases,
+    reason: from.reason,
     letter: letter,
     waiting: waiting,
   );
@@ -191,6 +256,7 @@ class Appointment {
     'kept': kept,
     'scene': _json(scene),
     'phrases': [for (final p in phrases) _json(p)],
+    'reason': ?reason,
     'letter': letter,
     'waiting': waiting,
   };
@@ -207,6 +273,7 @@ class Appointment {
       'wording': {
         'scene': _json(scene),
         'phrases': [for (final p in phrases) _json(p)],
+        'reason': ?reason,
       },
   };
 

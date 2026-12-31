@@ -18,6 +18,33 @@ final now = DateTime(2026, 12, 24, 10);
 
 Map<String, String> both(String de, String en) => {'de': de, 'en': en};
 
+Map<String, dynamic> _fact(String de, String en, String source) => {
+  ...both(de, en),
+  'source': source,
+  'url': 'https://www.gesetze-im-internet.de/zkg/',
+  'read': '2026-12-24',
+};
+
+/// A reason people go to a place for, with its own rehearsal.
+Map<String, dynamic> _reason(
+  String id,
+  Map<String, String> matter,
+  List<Map<String, String>> phrases, {
+  required Map<String, dynamic> fact,
+}) => {
+  'id': id,
+  'matter': matter,
+  'role': both('der Berater', 'the adviser'),
+  'scene': both('Du bist da wegen: ${matter['de']}', 'You are there.'),
+  'first_words': 'Guten Tag! Was kann ich für dich tun?',
+  'phrases': [
+    for (final p in phrases) {...p, 'other': <String>[]},
+  ],
+  'questions': <Object>[],
+  'papers': <Object>[],
+  'facts': [fact],
+};
+
 Map<String, dynamic> _place(
   String id,
   String de,
@@ -31,15 +58,11 @@ Map<String, dynamic> _place(
   'role': both('der Berater', 'the adviser'),
   'matters': [both('ein Konto eröffnen', 'opening an account')],
   'facts': [
-    {
-      ...both(
-        'Ein Basiskonto darf die Bank nur in wenigen Fällen ablehnen.',
-        'A bank may refuse a basic account in a few cases only.',
-      ),
-      'source': '§ 34 ZKG',
-      'url': 'https://www.gesetze-im-internet.de/zkg/',
-      'read': '2026-12-24',
-    },
+    _fact(
+      'Ein Basiskonto darf die Bank nur in wenigen Fällen ablehnen.',
+      'A bank may refuse a basic account in a few cases only.',
+      '§ 34 ZKG',
+    ),
   ],
   'situation': both('Du hast einen Termin.', 'You have an appointment.'),
   'phrases': phrases,
@@ -54,6 +77,15 @@ final account = both(
   "I'd like to open an account.",
 );
 final unwell = both("Es geht mir nicht gut.", "I'm not well.");
+final papers = both(
+  'Welche Unterlagen brauchen Sie von mir?',
+  'Which documents do you need from me?',
+);
+final lost = both('Ich habe meine Karte verloren.', "I've lost my card.");
+final since = both(
+  'Ich habe das seit drei Tagen.',
+  "I've had it for three days.",
+);
 
 /// The backend's part of it (app/api/routes/appointments.py), with two places.
 class AppointmentsBackend {
@@ -64,6 +96,52 @@ class AppointmentsBackend {
 
   /// A date it refuses.
   bool refuses = false;
+
+  /// It has a scene for each reason and knows the three rounds of a rehearsal
+  /// (since 2026-12-31).
+  bool rounds = false;
+  static final reasons = {
+    'bank': [
+      _reason(
+        'konto_eroeffnen',
+        both('Ich möchte ein Konto eröffnen.', 'Open an account'),
+        [account, papers, slower],
+        fact: _fact(
+          'Für ein Konto brauchst du einen Ausweis.',
+          'You need an ID for an account.',
+          '§ 12 GwG',
+        ),
+      ),
+      _reason(
+        'karte_verloren',
+        both('Ich habe meine Karte verloren.', "I've lost my card"),
+        [lost, papers, slower],
+        fact: _fact(
+          'Sperr die Karte sofort.',
+          'Block the card at once.',
+          '§ 675l BGB',
+        ),
+      ),
+    ],
+    'arzt': [
+      _reason(
+        'schmerzen',
+        both('Ich habe Schmerzen.', "I'm in pain"),
+        [unwell, since, slower],
+        fact: _fact(
+          'Der Arzt sagt nichts weiter.',
+          'The doctor tells nobody.',
+          '§ 203 StGB',
+        ),
+      ),
+    ],
+  };
+
+  /// Of these places the tutor is told no reason, and nothing of it is kept.
+  static const private = {'arzt', 'brief_termin', 'brief_zahlung'};
+
+  /// How the calls went, by their ids (`/v1/me/calls/{id}`).
+  final calls = <String, Map<String, dynamic>>{};
 
   /// Until this is completed nothing is answered: a slow line, or the model at
   /// work.
@@ -112,10 +190,10 @@ class AppointmentsBackend {
     final path = request.url.path, id = request.url.pathSegments.last;
     switch ((request.method, path)) {
       case ('GET', '/v1/appointments/situations'):
-        return _json({
-          'situations': places,
-          if (hasLetters) 'letters': letters,
-        });
+        return _json(situations);
+      case ('GET', _) when path.startsWith('/v1/me/calls/'):
+        final call = calls[id];
+        return call == null ? http.Response('', 404) : _json(call);
       case ('GET', '/v1/appointments'):
         List<Object?> all(bool letter) => [
           for (final a in appointments.values)
@@ -140,6 +218,23 @@ class AppointmentsBackend {
     return http.Response('', 404);
   }
 
+  /// The answer to `GET /v1/appointments/situations`.
+  Map<String, dynamic> get situations => {
+    'situations': [for (final p in places) _asItIsNow(p)],
+    if (hasLetters) 'letters': [for (final l in letters) _asItIsNow(l)],
+    if (rounds) 'rounds': 3,
+  };
+
+  Map<String, dynamic> _asItIsNow(Map<String, dynamic> place) => !rounds
+      ? place
+      : {
+          ...place,
+          if (reasons[place['id']] case final its?)
+            'matters': [for (final r in its) r['matter']],
+          'reasons': reasons[place['id']] ?? const <Object>[],
+          'private': private.contains(place['id']),
+        };
+
   Map<String, dynamic> _made(String id, Map<String, dynamic> body) {
     final place = [
       ...places,
@@ -148,7 +243,12 @@ class AppointmentsBackend {
     final at = DateTime.parse(body['at'] as String);
     final wording = body['wording'] as Map?;
     final before = appointments[id];
-    final own = body['matter'] != null && words;
+    final offered = !rounds
+        ? null
+        : reasons[place['id']]
+              ?.where((r) => (r['matter'] as Map)['de'] == body['matter'])
+              .firstOrNull;
+    final own = offered != null || body['matter'] != null && words;
     final stays = body['matter'] == null && before?['personal'] == true;
     return {
       'id': id,
@@ -161,13 +261,16 @@ class AppointmentsBackend {
           .toIso8601String(),
       'asked': false,
       'personal': own || stays,
-      'kept':
-          (own || stays) &&
-          body['situation'] != 'arzt' &&
-          place['letter'] != true,
-      'scene': wording?['scene'] ?? place['situation'],
+      'kept': (own || stays) && !private.contains(place['id']),
+      if (rounds)
+        'reason':
+            wording?['reason'] ??
+            offered?['id'] ??
+            (stays ? before!['reason'] : 'general'),
+      'scene': wording?['scene'] ?? offered?['scene'] ?? place['situation'],
       'phrases':
           wording?['phrases'] ??
+          offered?['phrases'] ??
           (own
               ? [both('Zu mir: ${body['matter']}.', 'My own.'), slower, account]
               : stays
