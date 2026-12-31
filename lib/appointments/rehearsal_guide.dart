@@ -45,16 +45,17 @@ class RehearsalGuide extends PlayGuide {
     final name = _nameOf(scene);
     if (name == null) return null;
     final person = _person(scene)!;
-    final asked = [
-      if (person['born'] case final String day) day,
+    // (Two lines are all there is room for. The address has one of its own, or
+    // the postcode is torn from its town.)
+    return [
+      [
+        AppointmentWords.role(name),
+        if (person['born'] case final String day) day,
+      ].join(' · '),
       if (person['file'] case final String number)
         '${AppointmentWords.file.de} $number'
       else if (person['address'] case final String address)
         address,
-    ];
-    return [
-      AppointmentWords.role(name),
-      if (asked.isNotEmpty) asked.join(' · '),
     ].join('\n');
   }
 

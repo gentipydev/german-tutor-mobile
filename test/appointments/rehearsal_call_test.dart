@@ -222,7 +222,7 @@ void main() {
   group('under the orb', () {
     testWidgets('stands whom they play, while the call runs', (tester) async {
       const role =
-          'Rolle: Kim Zöllner\n14. März 1991 · Gartenweg 5, 12345 Musterstadt';
+          'Rolle: Kim Zöllner · 14. März 1991\nGartenweg 5, 12345 Musterstadt';
       final page = await rehearsing(tester, scene: _scene());
       expect(find.text(role), findsOneWidget);
       page.session
@@ -242,7 +242,7 @@ void main() {
     testWidgets('on the phone about a letter, its file number', (tester) async {
       await rehearsing(tester, scene: _scene(more: {'file': '27-418'}));
       expect(
-        find.text('Rolle: Kim Zöllner\n14. März 1991 · Aktenzeichen 27-418'),
+        find.text('Rolle: Kim Zöllner · 14. März 1991\nAktenzeichen 27-418'),
         findsOneWidget,
       );
       await openSheet(tester);
@@ -263,24 +263,42 @@ void main() {
       );
     });
 
-    testWidgets('the orb keeps its place when it comes', (tester) async {
-      final page = await openTutorPage(
+    // (The backend's longest person, on the phones most people have.)
+    for (final width in [402.0, 393.0, 375.0]) {
+      testWidgets('the orb keeps its place when it comes, $width wide', (
         tester,
-        level: CefrLevel.a1,
-        request: _rehearsal(),
-        guideOf: real,
-      );
-      await tapOrb(tester);
-      await goLive(tester, page);
-      final before = tester.getCenter(find.byType(TutorOrb));
-      page.session.tellsUs('call.scene', _scene());
-      await frames(tester, 900);
-      expect(find.textContaining('Rolle:'), findsOneWidget);
-      expect(
-        (tester.getCenter(find.byType(TutorOrb)) - before).distance,
-        lessThan(1),
-      );
-    });
+      ) async {
+        final page = await openTutorPage(
+          tester,
+          level: CefrLevel.a1,
+          request: _rehearsal(),
+          guideOf: real,
+          size: Size(width, 844),
+        );
+        await tapOrb(tester);
+        await goLive(tester, page);
+        final before = tester.getCenter(find.byType(TutorOrb));
+        const longest = {
+          'first': 'Sascha',
+          'family': 'Vogtmeyer',
+          'born': '21. November 1995',
+          'address': 'Schulstraße 8, 12345 Musterstadt',
+        };
+        page.session.tellsUs('call.scene', _scene(more: longest));
+        await frames(tester, 900);
+        expect(
+          find.text(
+            'Rolle: Sascha Vogtmeyer · 21. November 1995\n'
+            'Schulstraße 8, 12345 Musterstadt',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          (tester.getCenter(find.byType(TutorOrb)) - before).distance,
+          lessThan(1),
+        );
+      });
+    }
 
     testWidgets('large text on a small phone stays in its place', (
       tester,
