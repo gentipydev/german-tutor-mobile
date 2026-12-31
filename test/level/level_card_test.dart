@@ -356,6 +356,8 @@ void main() {
         'pleased for a moment', (tester) async {
       final levels = up();
       final page = await asked(tester, levels);
+      final gestures = <TutorGesture>[];
+      addTearDown(face(tester).gestures!.listen(gestures.add).cancel);
       await tester.tap(on('A2 ausprobieren'));
       await tester.pump();
       expect(_card, findsNothing);
@@ -370,9 +372,10 @@ void main() {
         },
       ]);
       expect(page.haptics, ['selectionClick']);
-      expect(face(tester).mood, TutorMood.proud);
+      expect(face(tester).mood, TutorMood.encouraging);
       await frames(tester, 3200);
       expect(face(tester).mood, TutorMood.neutral);
+      expect(gestures, contains(TutorGesture.nod));
       expect(orb.hitTestable(), findsOneWidget);
     });
 

@@ -1127,15 +1127,17 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     _levelCard = null;
   }
 
-  /// Their answer. A step up shows in the tutor's face; the way down is calm.
+  /// Their answer. A step up pleases the tutor, as a higher daily goal does in
+  /// the settings: a nod, and a smile that stays a moment. The way down is calm.
   void _answerLevel({required bool taken}) {
     final offer = _levelAsked?.offer;
     setState(() => _levelCard = null);
     if (offer == null) return;
     widget.level!.answer(offer, taken: taken);
     if (!taken || offer.kind != LevelStep.up || context.reduceMotion) return;
+    _director.acknowledge();
     _momentTimer?.cancel();
-    setState(() => _moment = TutorMood.proud);
+    setState(() => _moment = TutorMood.encouraging);
     _momentTimer = Timer(_momentHold, () {
       if (mounted) setState(() => _moment = null);
     });
