@@ -14,6 +14,9 @@ import '../course/tutor_calls.dart';
 import '../course/say_again.dart' show SayAgainRound;
 import '../course/sprechzeit.dart';
 import '../course/today.dart';
+import '../level/level_card.dart';
+import '../level/level_desk.dart';
+import '../level/level_offer.dart';
 import '../live/call_help.dart';
 import '../live/call_lines.dart';
 import '../live/call_request.dart';
@@ -176,6 +179,7 @@ class LiveTutorScreen extends StatefulWidget {
     this.minutes,
     this.reminder,
     this.calls,
+    this.level,
     this.tutorCall,
     this.onTutorCallTaken,
     this.lineVoice,
@@ -186,6 +190,10 @@ class LiveTutorScreen extends StatefulWidget {
   /// The next call the learner agrees on with the tutor in a conversation;
   /// null: the tutor offers none.
   final TutorCalls? calls;
+
+  /// Another level that is suggested to the learner: this page asks about it
+  /// ([LevelCard]) once nothing else is in the way. Null: never.
+  final LevelDesk? level;
 
   /// The notification of that call was tapped: the conversation starts by
   /// itself, whatever of this page shows. A new object for each tap.
@@ -707,6 +715,22 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   static const _callAgain = Duration(milliseconds: 200);
   Timer? _tutorCallTimer;
 
+  // ---- Another level, suggested --------------------------------------------------
+
+  /// The page may ask by itself: the learner has just come to the tutor. Not
+  /// any more once a conversation is to start; after one, only its closed card
+  /// asks on.
+  late bool _levelTurn;
+
+  /// What its card asks about, once it is up (under the menu it waits); null: no
+  /// card.
+  LevelOffer? _levelCard;
+  Timer? _levelTimer;
+
+  /// It comes this long after all else is at rest: whoever comes to talk has
+  /// tapped the orb by then, and new minutes have counted up.
+  static const _levelAfter = Duration(milliseconds: 1600);
+
   // ---- The Spickzettel ---------------------------------------------------------
 
   /// What the Spickzettel holds in the call that is starting or running;
@@ -789,6 +813,13 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       );
     }
     if (widget.menuOnOpen) widget.onMenuTaken?.call();
+    _levelTurn =
+        !inPortrait &&
+        !widget.menuOnOpen &&
+        !widget.startOnOpen &&
+        widget.tutorCall == null &&
+        widget.request == null;
+    widget.level?.visited();
     _decideMinutes(inPortrait: inPortrait);
     if (widget.menuOnOpen && !widget.startOnOpen && !inPortrait && _giftDue) {
       // The tutor gives the minutes first; the menu opens after.
@@ -1017,6 +1048,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
         final worth = talk.longEnough && talk.status != ReviewStatus.none;
         if (worth || _talk != null) setState(() => _talk = talk);
         if (talk.status == ReviewStatus.done && worth) {
+          widget.level?.reviewed();
           return _readRound(id, call);
         }
         if (talk.status != ReviewStatus.reviewing) return;
@@ -1047,7 +1079,69 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   };
 
   /// A card lies over the orb and the last words.
-  bool get _cardShows => _recapShows || _asksForVoice;
+  bool get _cardShows => _recapShows || _asksForVoice || _levelAsked != null;
+
+  /// The question on the card about their level; null: it isn't up, or what it
+  /// asks about doesn't stand any more.
+  LevelQuestion? get _levelAsked {
+    final card = _levelCard;
+    if (card == null || !_pagesOffered || _inHub) return null;
+    final now = widget.level?.question;
+    return now?.offer.name == card.name ? now : null;
+  }
+
+  /// Asks once nothing has moved for a while ([_levelAfter]).
+  void _syncLevel() {
+    final rests =
+        _levelTurn &&
+        _inviting &&
+        !_inHub &&
+        !_cardShows &&
+        !_giftDue &&
+        _giftWords == null &&
+        (ModalRoute.isCurrentOf(context) ?? true) &&
+        (widget.level?.mayAsk ?? false);
+    if (!rests) {
+      _levelTimer?.cancel();
+      _levelTimer = null;
+    } else {
+      _levelTimer ??= Timer(_levelAfter, _askLevel);
+    }
+  }
+
+  void _askLevel() {
+    final level = widget.level;
+    if (!mounted || level == null || !level.mayAsk) return;
+    setState(() {
+      _levelCard = level.question?.offer;
+      _levelTurn = false;
+    });
+    level.asked();
+  }
+
+  /// A conversation is to start: the question doesn't stand in its way.
+  void _dropLevel() {
+    _levelTimer?.cancel();
+    _levelTimer = null;
+    _levelTurn = false;
+    _levelCard = null;
+  }
+
+  /// Their answer. A step up pleases the tutor, as a higher daily goal does in
+  /// the settings: a nod, and a smile that stays a moment. The way down is calm.
+  void _answerLevel({required bool taken}) {
+    final offer = _levelAsked?.offer;
+    setState(() => _levelCard = null);
+    if (offer == null) return;
+    widget.level!.answer(offer, taken: taken);
+    if (!taken || offer.kind != LevelStep.up || context.reduceMotion) return;
+    _director.acknowledge();
+    _momentTimer?.cancel();
+    setState(() => _moment = TutorMood.encouraging);
+    _momentTimer = Timer(_momentHold, () {
+      if (mounted) setState(() => _moment = null);
+    });
+  }
 
   /// How tall it may be: up to his chin; higher only where a small page or
   /// large text leave too little room there.
@@ -1133,7 +1227,12 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
         ),
         _ => null,
       },
-      onClose: _closeRecap,
+      onClose: () {
+        _closeRecap();
+        _levelTurn = true;
+        // (One card after the other; what is still on its way waits its turn.)
+        _askLevel();
+      },
     );
   }
 
@@ -1548,6 +1647,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// ([LiveTutorScreen.request]). Not with one running already, nor without
   /// minutes: the page says so.
   void _takeTutorCall() {
+    _dropLevel();
     widget.onTutorCallTaken?.call();
     if (!_pagesOffered) {
       _requestTaken();
@@ -1972,6 +2072,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
   /// [start]s a conversation; one whose learner hasn't let their voice go to
   /// OpenAI yet is asked first, before the mic is.
   void _ifVoiceAllowed(VoidCallback start) {
+    _dropLevel();
     if (widget.voiceAllowed?.call() ?? true) return start();
     _menuTimer?.cancel(); // the menu would open over the question
     setState(() => _afterYes = start);
@@ -2329,6 +2430,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     _awaitGlance();
     // New minutes light up once the orb is back.
     _maybeFill();
+    _levelTurn = widget.request == null;
   }
 
   /// Any touch in the menu aims his eyes, as on the calm pages.
@@ -2636,6 +2738,7 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
     _grow.dispose();
     _startTimer?.cancel();
     _tutorCallTimer?.cancel();
+    _levelTimer?.cancel();
     _menuTimer?.cancel();
     _carryTimer?.cancel();
     _comfortTimer?.cancel();
@@ -2657,6 +2760,8 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
 
   @override
   Widget build(BuildContext context) {
+    _syncLevel();
+    final level = _levelAsked, asksLevel = level != null;
     final live = _session.status == LiveStatus.live;
     final entries = _entries;
     final drags = _hubOffered && !_overscrolling;
@@ -2839,11 +2944,14 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
       ),
     );
     return PopScope(
-      canPop: !_inHub && !_sheet && !_asksForVoice && _pagesOffered,
+      canPop:
+          !_inHub && !_sheet && !_asksForVoice && !asksLevel && _pagesOffered,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         if (_asksForVoice) {
           _voiceLater();
+        } else if (asksLevel) {
+          _answerLevel(taken: false);
         } else if (_sheet) {
           setState(() => _sheet = false);
         } else if (!_pagesOffered) {
@@ -2880,7 +2988,16 @@ class _LiveTutorScreenState extends State<LiveTutorScreen>
               ),
             )
           else if (_recapFor case final recap? when _recapShows)
-            _cardPlace(_recapCard(recap)),
+            _cardPlace(_recapCard(recap))
+          else if (level != null)
+            _cardPlace(
+              LevelCard(
+                question: level,
+                tutor: _tutor.name,
+                maxHeight: _cardHeight,
+                onAnswer: _answerLevel,
+              ),
+            ),
           // The Spickzettel, over the lower half of a running call.
           if (_sheet && _sheetOffered)
             Positioned.fill(

@@ -894,15 +894,30 @@ void main() {
         ),
       );
       await _frames(tester, 900);
-      final a2 = find.descendant(
-        of: row,
-        matching: find.byWidgetPredicate(
-          (w) => w is SettingOption && w.text == CefrLevel.a2.label,
-        ),
-      );
-      await tester.scrollUntilVisible(a2, 80, scrollable: list);
-      await tester.pump();
-      await tester.tap(a2);
+      Future<void> touch(CefrLevel level) async {
+        final option = find.descendant(
+          of: row,
+          matching: find.byWidgetPredicate(
+            (w) => w is SettingOption && w.text == level.label,
+          ),
+        );
+        await tester.scrollUntilVisible(option, 80, scrollable: list);
+        await tester.pump();
+        await tester.tap(option);
+        await _frames(tester, 900);
+      }
+
+      // Asked first. The course ends at A2: B1 says so, A2 has nothing to
+      // say about it.
+      final ends = find.textContaining('Den Kurs gibt es bisher nur bis A2.');
+      await touch(CefrLevel.b1);
+      expect(find.text('Von A1 zu B1'), findsOneWidget);
+      expect(ends, findsOneWidget);
+      await touch(CefrLevel.a2);
+      expect(find.text('Von A1 zu A2'), findsOneWidget);
+      expect(ends, findsNothing);
+      expect(learners.patches, isEmpty);
+      await tester.tap(find.text('Zu A2 wechseln'));
       await _frames(tester, 1500);
       expect(learners.patches, [
         {'level': 'A2'},

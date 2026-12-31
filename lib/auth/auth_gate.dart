@@ -32,6 +32,7 @@ import '../data/course_state_repository.dart';
 import '../grammar/grammar.dart';
 import '../learner/learner_api.dart';
 import '../learner/learner_profile.dart';
+import '../level/level_desk.dart';
 import '../live/call_request.dart';
 import '../live/expression_director.dart';
 import '../live/live_tutor_session.dart';
@@ -999,14 +1000,15 @@ class _AuthGateState extends State<AuthGate> {
 
   // ---- The course (A0–A2) -----------------------------------------------------
 
+  CourseSwitches get _switches =>
+      widget.hooks.course ?? _learners.courseSwitches;
+
   /// Whether the signed-in learner gets the course: the backend's switch
   /// for their level. Off while either isn't known: the app as it was.
-  bool get _course =>
-      (widget.hooks.course ?? _learners.courseSwitches).courseFor(_level);
+  bool get _course => _switches.courseFor(_level);
 
   /// Whether the learner's live calls have limits: the backend's switch.
-  bool get _limits =>
-      (widget.hooks.course ?? _learners.courseSwitches).limitsFor(_level);
+  bool get _limits => _switches.limitsFor(_level);
 
   /// The learner's live minutes, when their calls are limited.
   LiveAllowance? get _allowance => _limits ? _learners.allowance : null;
@@ -1435,6 +1437,31 @@ class _AuthGateState extends State<AuthGate> {
     _closePlace();
   }
 
+  /// Another level, suggested: what the tutor page may ask.
+  late final _levels = LevelDesk(
+    _learners,
+    course: () => _switches,
+    sheet: () => switch (_auth.session?.user.id) {
+      final user? => _cheatSheetFor(user),
+      null => null,
+    },
+    sheetAt: (level) => const LevelCheatSheet().onByDefault(
+      CheatSheetLearner(level: level, tutorName: _tutor.name),
+    ),
+    check: _checkNow,
+    wish: Env.levelOffer,
+  );
+
+  /// Where the learner stands with the Stufen-Check of their level; null while
+  /// the phone doesn't know what they have done.
+  CheckStanding? _checkNow() {
+    final user = _auth.session?.user.id;
+    if (!_course || user == null) return CheckStanding.closed;
+    final desk = _deskFor(user);
+    final known = desk.topics.list != null && (desk.state?.known ?? true);
+    return known ? desk.check : null;
+  }
+
   Future<void> _saveLevel(CefrLevel next) async {
     try {
       await _learners.saveCourseLevel(next);
@@ -1662,6 +1689,7 @@ class _AuthGateState extends State<AuthGate> {
   /// A call with limits ended: what is left, and the unit's
   /// Sprechzeit mark (the backend sets it), are asked again.
   void _callEnded() {
+    _levels.talkEnded();
     unawaited(
       _learners.refreshAllowance().then((_) {
         if (!mounted) return;
@@ -1864,6 +1892,7 @@ class _AuthGateState extends State<AuthGate> {
     _placement = false;
     _placementFor = null;
     _unsavedPlacement = null;
+    _levels.forget();
   }
 
   /// The phone's data becomes [user]'s: another learner's is wiped first.
@@ -2026,6 +2055,7 @@ class _AuthGateState extends State<AuthGate> {
             key: ValueKey('settings-${_tutor.id}'),
             presence: _nico,
             store: _settingsStore!,
+            course: _switches,
             cheatSheet: _cheatSheetFor(_settingsStore!.ownerId),
             cheatSheetSource: const LevelCheatSheet(),
             reminder: _reminder,
@@ -2167,6 +2197,7 @@ class _AuthGateState extends State<AuthGate> {
             minutes: user == null ? null : _minutesFor(user),
             reminder: _reminder,
             calls: _callsFor(user),
+            level: _levels,
             tutorCall: _tutorCall,
             onTutorCallTaken: () => _tutorCall = null,
             missionSheet: (topic) => switch (_topicsStore?.topicOf(topic)) {
