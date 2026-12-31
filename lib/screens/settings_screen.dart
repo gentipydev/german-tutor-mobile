@@ -26,6 +26,7 @@ import '../widgets/app_toast.dart';
 import '../widgets/exam_date.dart';
 import '../widgets/notebook/notebook_parts.dart';
 import '../widgets/rise.dart';
+import '../widgets/scroll_anchor.dart';
 import '../widgets/settings/settings_parts.dart';
 import '../widgets/spoken_language.dart';
 import '../widgets/tutor_character.dart';
@@ -266,6 +267,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   /// The list, and how far the portrait has gone up into the bar with it
   /// (0–1): over the portrait's own height of scrolling.
   final _scroll = ScrollController(keepScrollOffset: false);
+  final _anchor = ScrollAnchor();
   final _collapse = ValueNotifier<double>(0);
   double _collapseSpan = PortraitGeometry.diameter;
 
@@ -476,8 +478,38 @@ class _SettingsScreenState extends State<SettingsScreen>
   void _closeSoon(String where) {
     _closeWait?.cancel();
     _closeWait = Timer(_pickBeat, () {
-      if (mounted && _openRow == where) setState(() => _openRow = null);
+      if (!mounted || _openRow != where) return;
+      setState(() => _openRow = null);
+      _showName(where);
     });
+  }
+
+  /// The row [where] closes after a pick: if its name has gone up out of the
+  /// list (a long row, a pick far down in it), it comes back, with what it
+  /// says now.
+  void _showName(String where) {
+    final row = _key(where).currentContext?.findRenderObject();
+    final viewport = RenderAbstractViewport.maybeOf(row);
+    if (row == null || viewport == null || !_scroll.hasClients) return;
+    final top = viewport.getOffsetToReveal(row, 0).offset - _revealRoom;
+    if (_scroll.offset > top) _scrollTo(top);
+  }
+
+  void _scrollTo(double target) {
+    final position = _scroll.position;
+    final to = target.clamp(position.minScrollExtent, position.maxScrollExtent);
+    if ((to - position.pixels).abs() < 0.5) return;
+    if (context.reduceMotion) {
+      _scroll.jumpTo(to);
+    } else {
+      unawaited(
+        _scroll.animateTo(
+          to,
+          duration: AppMotion.standard,
+          curve: AppMotion.settle,
+        ),
+      );
+    }
   }
 
   /// Once the row [where] has opened: scrolled just enough to show the last
@@ -512,22 +544,7 @@ class _SettingsScreenState extends State<SettingsScreen>
         if (position.pixels >= end) return;
         target = end;
       }
-      final to = target.clamp(
-        position.minScrollExtent,
-        position.maxScrollExtent,
-      );
-      if ((to - position.pixels).abs() < 0.5) return;
-      if (context.reduceMotion) {
-        _scroll.jumpTo(to);
-      } else {
-        unawaited(
-          _scroll.animateTo(
-            to,
-            duration: AppMotion.standard,
-            curve: AppMotion.settle,
-          ),
-        );
-      }
+      _scrollTo(target);
     });
   }
 
@@ -572,12 +589,18 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   /// The question under a level is answered: it closes, and with a yes their
-  /// level is the one it was about.
-  void _answerLevel({CefrLevel? yes}) {
+  /// level is the one it was about. The page's English lines may come or go
+  /// with that; the level, which stands at [option], stays where it is.
+  void _answerLevel({CefrLevel? yes, BuildContext? option}) {
     if (_busy) return;
     unawaited(HapticFeedback.selectionClick());
     setState(() => _askedLevel = null);
-    if (yes != null) _set(Setting.level, yes.wire, 'level');
+    if (yes == null) return;
+    if (option != null) _anchor.hold(option);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _onScroll();
+    });
+    _set(Setting.level, yes.wire, 'level');
   }
 
   /// Interests: several can be picked, so their row stays open.
@@ -846,6 +869,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               child: ClipRect(
                 child: ListView(
                   controller: _scroll,
+                  physics: _anchor.physics,
                   padding: const EdgeInsets.fromLTRB(
                     Space.lg,
                     0,
@@ -1491,7 +1515,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                 ? changeTo(level)
                 : null,
             tutor: _tutor.name,
-            onSwitch: () => _answerLevel(yes: level),
+            onSwitch: (option) => _answerLevel(yes: level, option: option),
             onStay: _answerLevel,
           ),
       ]),

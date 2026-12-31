@@ -713,13 +713,13 @@ class LevelOption extends StatelessWidget {
   final String? hint;
   final bool selected;
 
-  /// A tap on the level, with where all of this stands.
-  final ValueChanged<BuildContext> onTouch;
+  /// A tap on the level, and the yes to it, with where all of this stands.
+  final ValueChanged<BuildContext> onTouch, onSwitch;
   final LevelChange? change;
 
   /// The name of the learner's tutor.
   final String tutor;
-  final VoidCallback onSwitch, onStay;
+  final VoidCallback onStay;
 
   @override
   Widget build(BuildContext context) {
@@ -792,7 +792,11 @@ class LevelOption extends StatelessWidget {
         ),
         Wrap(
           children: [
-            button(LevelWords.switchTo(change.to), colors.primary, onSwitch),
+            button(
+              LevelWords.switchTo(change.to),
+              colors.primary,
+              () => onSwitch(context),
+            ),
             button(
               LevelWords.stayAt(change.from),
               colors.onSurfaceVariant,

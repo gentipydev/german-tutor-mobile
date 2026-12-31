@@ -642,6 +642,42 @@ void main() {
       await tester.pump(const Duration(seconds: 4));
     });
 
+    for (final (from, to) in [
+      ('A1', CefrLevel.a2), // the English lines of the whole page go,
+      ('A0', CefrLevel.c1),
+      ('B1', CefrLevel.a1), // or they come
+      ('C1', CefrLevel.a0),
+      ('A2', CefrLevel.c1), // (none before, none after)
+    ]) {
+      testWidgets(
+        '$from to ${to.code}, yes: the level stays where it is on the '
+        'screen, and as the row closes its name is in view',
+        (tester) async {
+          await _open(tester, backend: _Backend(level: from));
+          await _touch(tester, to);
+          final before = tester.getRect(_option(to)).top;
+          await tester.tap(_switchTo(to));
+          await tester.pump();
+          // (In the very first frame: nothing flickers.)
+          expect(tester.getRect(_option(to)).top, closeTo(before, 1));
+          await tester.pump(const Duration(milliseconds: 100));
+          expect(tester.getRect(_option(to)).top, closeTo(before, 1));
+          await _settles(tester);
+          expect(_rowOf(tester).open, isFalse);
+          final value = find.descendant(
+            of: _row(_label),
+            matching: find.text(to.label),
+          );
+          _expectInView(
+            tester,
+            find.descendant(of: _row(_label), matching: find.text(_label)),
+          );
+          _expectInView(tester, value);
+          await tester.pump(const Duration(seconds: 4));
+        },
+      );
+    }
+
     testWidgets('their own level, the row closed, or the page left: nothing '
         'has changed, and nothing is asked next time', (tester) async {
       final page = await _open(tester);
