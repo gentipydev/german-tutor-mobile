@@ -104,7 +104,9 @@ class _SilentVoice extends VoiceClip {
 VoiceClip _voice(String asset, TutorLipSync lipSync, {VisemeTrack? track}) =>
     _SilentVoice(asset, lipSync, track: track);
 
-Session _session(String user) => Session(
+/// A session of [user], whose account is [newAccount] (made by this very
+/// sign-in) or from days before.
+Session _session(String user, {bool newAccount = false}) => Session(
   accessToken: 'token-$user',
   tokenType: 'bearer',
   user: User(
@@ -112,7 +114,10 @@ Session _session(String user) => Session(
     appMetadata: const {},
     userMetadata: const {},
     aud: 'authenticated',
-    createdAt: '2026-12-09T00:00:00Z',
+    createdAt: newAccount
+        ? '2026-12-09T13:59:59.980Z'
+        : '2026-12-05T08:00:00.000Z',
+    lastSignInAt: '2026-12-09T14:00:00.000Z',
   ),
 );
 
@@ -125,8 +130,9 @@ class _Auth implements GateAuth {
   @override
   Session? session;
 
-  /// Who the next sign-in signs in as.
+  /// Who the next sign-in signs in as, and whether that makes their account.
   String? next;
+  bool newAccount = false;
 
   final _changes = StreamController<AuthState>.broadcast();
 
@@ -135,7 +141,7 @@ class _Auth implements GateAuth {
 
   @override
   Future<bool> signIn(SignInProvider provider) async {
-    session = _session(next!);
+    session = _session(next!, newAccount: newAccount);
     _changes.add(AuthState(AuthChangeEvent.signedIn, session));
     return true;
   }
@@ -1433,6 +1439,87 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   });
 
+  group('the backend still asleep when the welcome is over', () {
+    testWidgets('who signed up before isn\'t asked again: the tutor page, and '
+        'what they told once stays', (tester) async {
+      final asleep = Completer<void>();
+      final run = await _start(
+        tester,
+        holds: {'mia': asleep},
+        levels: {'mia': 'B1'},
+      );
+      await _signInAs(tester, run, 'mia');
+      expect(find.byType(OnboardingScreen), findsNothing);
+      expect(find.byType(LiveTutorScreen), findsOneWidget);
+
+      asleep.complete(); // it wakes, and says that she has answered
+      await _frames(tester, 1000);
+      expect(find.byType(LiveTutorScreen), findsOneWidget);
+      expect(run.patches, isEmpty);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('a brand-new account is asked at once', (tester) async {
+      final asleep = Completer<void>();
+      final run = await _start(
+        tester,
+        newLearners: {'jan'},
+        holds: {'jan': asleep},
+      );
+      run.auth.newAccount = true;
+      await _signInAs(tester, run, 'jan');
+      expect(find.byType(OnboardingScreen), findsOneWidget);
+
+      asleep.complete();
+      await _frames(tester, 1000);
+      expect(find.byType(OnboardingScreen), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('who signed up before and never answered is asked the next '
+        'time', (tester) async {
+      final asleep = Completer<void>();
+      final run = await _start(
+        tester,
+        newLearners: {'jan'},
+        holds: {'jan': asleep},
+      );
+      await _signInAs(tester, run, 'jan');
+      expect(find.byType(LiveTutorScreen), findsOneWidget);
+      asleep.complete();
+      await _frames(tester, 1000);
+      run.auth.end();
+      await _frames(tester, 1000);
+      await _signInAs(tester, run, 'jan');
+      expect(find.byType(OnboardingScreen), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+    });
+  });
+
+  test('an account is new if this sign-in made it', () {
+    bool isNew(String made, String? signedIn) => AuthGate.isNewAccount(
+      User(
+        id: 'mia',
+        appMetadata: const {},
+        userMetadata: const {},
+        aud: 'authenticated',
+        createdAt: made,
+        lastSignInAt: signedIn,
+      ),
+    );
+    // As Supabase says them: 20 ms apart (Google); Facebook's way back to the
+    // app lies between them, some seconds.
+    const made = '2026-12-09T14:00:00.000000Z';
+    expect(isNew(made, '2026-12-09T14:00:00.020000Z'), isTrue);
+    expect(isNew(made, '2026-12-09T14:00:18Z'), isTrue);
+    expect(isNew(made, '2026-12-09T14:05:00Z'), isFalse);
+    expect(isNew(made, '2027-02-01T09:00:00Z'), isFalse);
+    // Not said: nobody is asked twice for that.
+    expect(isNew(made, null), isFalse);
+    expect(isNew('', '2026-12-09T14:00:00Z'), isFalse);
+    expect(AuthGate.isNewAccount(null), isFalse);
+  });
+
   group('the mic page', () {
     testWidgets('the orb without the mic: the mic page, in English too for an '
         'A0 learner (their level from the backend); back with the mic, the '
@@ -1573,6 +1660,7 @@ void main() {
     testWidgets('if the backend couldn\'t say whether it was offered: no '
         'check', (tester) async {
       final run = await _start(tester, newLearners: {'jan'}, backendDown: true);
+      run.auth.newAccount = true;
       await _signInAs(tester, run, 'jan');
       expect(find.byType(OnboardingScreen), findsOneWidget);
       await onboard(tester, 'A2 · Einfache Sätze');

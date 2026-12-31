@@ -84,7 +84,10 @@ import 'sign_in_provider.dart';
 /// "Herzlich willkommen!" ([SignInScreen.onWelcomed]), so the auth stream's
 /// "signed in" can't cut the welcome short. While he says it, the gate asks
 /// the backend whether the learner has done onboarding ([LearnerApi]); if
-/// not (or the backend can't say), onboarding comes next. A saved session
+/// not, onboarding comes next. If the backend can't say in time (it sleeps,
+/// and takes up to a minute to wake), onboarding comes only for an account
+/// made by this sign-in ([AuthGate.isNewAccount]); anyone else goes to the
+/// tutor, and is asked the next time if they never answered. A saved session
 /// waits for that answer (at most [_launchWait]) and goes to the tutor if
 /// none comes. `ONBOARDING_ALWAYS` in `.env` shows onboarding every time.
 ///
@@ -194,6 +197,18 @@ class AuthGate extends StatefulWidget {
         CefrLevel.b1,
       }.contains(level) &&
       (always || offered == false);
+
+  /// Whether [user]'s account was made by this very sign-in, so nobody can
+  /// have answered the onboarding questions with it. Both times are the auth
+  /// server's: 20 ms apart then, or the seconds Facebook takes to come back to
+  /// the app. Not said: no.
+  static bool isNewAccount(User? user) {
+    final made = DateTime.tryParse(user?.createdAt ?? '');
+    final signedIn = DateTime.tryParse(user?.lastSignInAt ?? '');
+    return made != null &&
+        signedIn != null &&
+        signedIn.difference(made) < const Duration(minutes: 1);
+  }
 
   /// Whether the notebook shows: it was opened, and what it holds is the
   /// signed-in learner's. Never another account's, whatever happened to
@@ -611,9 +626,12 @@ class _AuthGateState extends State<AuthGate> {
       } else {
         _chosen = false;
         _arrival = ChoiceArrival.opening;
-        // If the backend can't say, he asks: three quick questions do no
-        // harm.
-        _onboarding = Env.alwaysOnboard || _onboarded != true;
+        // If the backend can't say (it may still be waking up), only a
+        // brand-new account is asked. Anyone else has most likely answered
+        // before, and a second answer would replace their level (2026-12-30).
+        final answered =
+            _onboarded ?? !AuthGate.isNewAccount(_auth.session?.user);
+        _onboarding = Env.alwaysOnboard || !answered;
         _handOver = true;
       }
     });
