@@ -1,3 +1,5 @@
+import '../course/allowance.dart';
+
 /// One thing on the screen, in German, with its English for A0–A1.
 typedef Both = ({String de, String en});
 
@@ -114,7 +116,15 @@ abstract final class AppointmentWords {
         'while practising is in the notebook afterwards.',
   );
   static const practise = 'Jetzt üben';
+
+  /// A sentence that has worked in a rehearsal, for a screen reader: on the
+  /// page it is a small tick.
+  static const worked = 'Hat geklappt';
   static const Both goodToKnow = (de: 'Gut zu wissen', en: 'Good to know');
+  static const Both inGermany = (
+    de: 'Gilt für Deutschland.',
+    en: 'This is for Germany.',
+  );
   static const Both noAdvice = (
     de:
         'Zum Üben der Sprache, keine Rechtsberatung. Fragen zu deinen Rechten '
@@ -139,6 +149,90 @@ abstract final class AppointmentWords {
   static Both checked(DateTime day, String source) => (
     de: 'Geprüft am ${day.day}.${day.month}.${day.year} · $source',
     en: 'Checked on ${day.day}/${day.month}/${day.year}',
+  );
+
+  // ---- The rehearsal: its rounds, and the minutes it takes
+  static Both withTutor(String tutor) =>
+      (de: 'Mit $tutor üben', en: 'Practise with $tutor');
+
+  /// The rounds, by their numbers from 1.
+  static const List<Both> rounds = [
+    (de: 'Langsam', en: 'slowly'),
+    (de: 'Normal', en: 'normal speed'),
+    (de: 'Wie in echt', en: 'like the real thing'),
+  ];
+
+  /// A round that is done, for a screen reader: on the page it is a small tick.
+  static const done = 'geschafft';
+  static const Both madeUp = (
+    de:
+        'Du spielst eine erfundene Person. Name und Adresse stehen im Gespräch '
+        'auf dem Bildschirm.',
+    en:
+        'You play a made-up person. Their name and address are on the screen '
+        'during the call.',
+  );
+  static const Both roundTakes = (
+    de: 'Eine Runde dauert 2 bis 4 Minuten.',
+    en: 'A round takes 2 to 4 minutes.',
+  );
+
+  /// What a round takes and, where their minutes are counted, what is left of
+  /// them: [minutes], too few for a whole round with [short].
+  static Both left(MinutesPeriod period, int minutes, {bool short = false}) {
+    final (de, en) = switch (period) {
+      MinutesPeriod.day => ('Heute', 'today'),
+      MinutesPeriod.week => ('Diese Woche', 'this week'),
+    };
+    final one = minutes == 1;
+    if (short) {
+      return (
+        de:
+            '$de ${one ? 'ist' : 'sind'} noch $minutes '
+            '${one ? 'Minute' : 'Minuten'} da. Das ist etwas kurz für eine '
+            'ganze Runde.',
+        en:
+            '$minutes ${one ? 'minute is' : 'minutes are'} left $en. That is a '
+            'little short for a whole round.',
+      );
+    }
+    return (
+      de: '${roundTakes.de} $de sind noch $minutes da.',
+      en: '${roundTakes.en} $minutes are left $en.',
+    );
+  }
+
+  static Both usedUp(MinutesPeriod period) =>
+      (de: MinutesWords.usedUp(period), en: MinutesWords.usedUpEn(period));
+
+  // ---- In the rehearsal: the Spickzettel, and whom they play. (The tutor's page
+  // avoids du and Sie.)
+  static const Both theSentences = (
+    de: 'Die drei Sätze',
+    en: 'The three sentences',
+  );
+  static const Both others = (
+    de: 'Andere Worte sind auch gut.',
+    en: 'Other words are fine, too.',
+  );
+  static const Both part = (de: 'Die Rolle', en: 'Your part');
+  static const Both allMadeUp = (
+    de: 'Alles erfunden. Echte Daten braucht hier niemand.',
+    en: "All made up. You don't need your real details here.",
+  );
+  static String role(String name) => 'Rolle: $name';
+  static const Both name = (de: 'Name', en: 'Name');
+  static const Both born = (de: 'Geburtsdatum', en: 'date of birth');
+  static const Both address = (de: 'Adresse', en: 'address');
+  static const Both phone = (de: 'Telefon', en: 'phone');
+  static const Both file = (de: 'Aktenzeichen', en: 'file number');
+  static const Both child = (de: 'Kind', en: 'child');
+  static String childOf(String name, int age) => '$name, $age Jahre';
+  static const Both notThere = (
+    de:
+        'Der Termin konnte nicht geladen werden. Es wurde keine Minute '
+        'verbraucht.',
+    en: "The appointment couldn't be loaded. No minutes were used.",
   );
 
   // ---- Afterwards

@@ -2,12 +2,16 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:german_tutor_mobile/appointments/appointment_desk.dart';
 import 'package:german_tutor_mobile/appointments/appointments_place.dart';
 import 'package:german_tutor_mobile/appointments/appointments_words.dart';
+import 'package:german_tutor_mobile/course/allowance.dart';
 import 'package:german_tutor_mobile/course/minutes_reminder.dart';
 import 'package:german_tutor_mobile/learner/learner_profile.dart';
 import 'package:german_tutor_mobile/live/call_request.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
+import 'package:german_tutor_mobile/widgets/answer_chip.dart';
+import 'package:german_tutor_mobile/widgets/continue_button.dart';
 import 'package:german_tutor_mobile/widgets/notebook/notebook_parts.dart';
 
 import '../course/fake_sound.dart';
@@ -238,6 +242,256 @@ void main() {
     expect(backend.puts, hasLength(2));
     expect(backend.puts.last['wording'], isNotNull);
     expect(host.calls, hasLength(1));
+  });
+
+  group('"Mit Nico üben"', () {
+    const matter = 'Ich möchte ein Konto eröffnen.';
+    setUp(() => backend.rounds = true);
+
+    /// An appointment for [reason], made on this phone.
+    Future<void> made(
+      WidgetTester tester, {
+      String place = 'Bank',
+      String reason = matter,
+    }) async {
+      await toMatter(tester, place: place);
+      await tap(tester, reason);
+      await tap(tester, 'Weiter');
+    }
+
+    List<AnswerChip> rounds(WidgetTester tester) => [
+      ...tester.widgetList<AnswerChip>(find.byType(AnswerChip)),
+    ];
+    Finder worked() => find.bySemanticsLabel(RegExp(AppointmentWords.worked));
+    int chosen(WidgetTester tester) =>
+        int.parse(rounds(tester).singleWhere((r) => r.selected).lead!);
+    LiveAllowance minutes(
+      int left, {
+      bool limited = true,
+      MinutesPeriod period = MinutesPeriod.week,
+      int mission = 300,
+    }) => LiveAllowance(
+      limited: limited,
+      period: period,
+      totalSeconds: 600,
+      leftSeconds: left,
+      minCallSeconds: 45,
+      missionSeconds: mission,
+      freeSeconds: 600,
+      startsAt: DateTime(2026, 12, 21),
+      renewsAt: DateTime(2026, 12, 28),
+      todaySeconds: 0,
+    );
+
+    testWidgets('three rounds, the first one chosen, each at any time', (
+      tester,
+    ) async {
+      final read = tester.ensureSemantics();
+      await made(tester);
+      expect(find.text('Mit Nico üben'), findsOneWidget);
+      expect(
+        [for (final r in rounds(tester)) r.label],
+        ['1 · Langsam', '2 · Normal', '3 · Wie in echt'],
+      );
+      expect(chosen(tester), 1);
+      expect(find.textContaining('erfundene Person'), findsOneWidget);
+      await tap(tester, 'Jetzt üben');
+      expect(
+        (host.calls.last.round, host.calls.last.play),
+        (1, 'appointments'),
+      );
+      // The appointment alone says where the page opens after the call.
+      expect(host.calls.last.item, backend.appointments.keys.single);
+      await tester.pumpWidget(const SizedBox());
+      await show(tester, page());
+      await tester.tap(find.bySemanticsLabel('3 · Wie in echt'));
+      await settle(tester);
+      expect(chosen(tester), 3);
+      await tap(tester, 'Jetzt üben');
+      expect(host.calls.last.round, 3);
+      read.dispose();
+    });
+
+    testWidgets('a backend that knows none: as it was', (tester) async {
+      backend.rounds = false;
+      await toMatter(tester);
+      await tap(tester, 'ein Konto eröffnen');
+      await tap(tester, 'Weiter');
+      expect(rounds(tester), isEmpty);
+      expect(find.textContaining('erfundene Person'), findsNothing);
+      await tap(tester, 'Jetzt üben');
+      expect(host.calls.single.round, isNull);
+    });
+
+    testWidgets('what has worked has a tick, and the next round is chosen', (
+      tester,
+    ) async {
+      final read = tester.ensureSemantics();
+      final (db, docs) = (await tester.runAsync(phone))!;
+      addTearDown(db.close);
+      host = FakeHost(
+        features: {'appointments'},
+        api: backend.api(),
+        now: now,
+        docs: docs,
+      );
+      await made(tester);
+      final id = backend.appointments.keys.single;
+      expect(worked(), findsNothing);
+      await tap(tester, 'Jetzt üben');
+      Map<String, dynamic> result({bool ended = true}) => {
+        'id': 'c1',
+        'mode': 'mission',
+        'end_reason': ended ? 'idle' : null,
+        'mission': ended
+            ? {
+                'appointment': id,
+                'round': 1,
+                'used': [0, 2],
+                'done': true,
+                'turns': 6,
+                'seconds': 90,
+              }
+            : null,
+      };
+      backend.calls['c1'] = result(ended: false);
+      unawaited(
+        AppointmentDesk.rehearsed(host, alerts, host.calls.single, 'c1'),
+      );
+      await tester.pumpWidget(const SizedBox());
+      await settle(tester);
+      // Back on the page before the backend has written how it went.
+      await show(tester, page());
+      expect(chosen(tester), 1);
+      expect(worked(), findsNothing);
+      backend.calls['c1'] = result();
+      await tester.pump(const Duration(seconds: 2));
+      await settle(tester);
+      expect(worked(), findsNWidgets(2));
+      expect(chosen(tester), 2);
+      expect(rounds(tester).first.label, '1 · Langsam · geschafft');
+      // Done once, it can be chosen all the same.
+      await tester.tap(find.bySemanticsLabel('1 · Langsam · geschafft'));
+      await settle(tester);
+      expect(chosen(tester), 1);
+      // About something else, nothing has worked yet.
+      await tap(tester, 'Ändern');
+      await tap(tester, 'Weiter');
+      await tap(tester, 'Bank');
+      await tap(tester, 'Ich habe meine Karte verloren.');
+      await tap(tester, 'Weiter');
+      expect(worked(), findsNothing);
+      expect(rounds(tester).first.label, '1 · Langsam');
+      expect(chosen(tester), 1);
+      await tester.pump(const Duration(seconds: 15));
+      read.dispose();
+    });
+
+    testWidgets('under it, what a round takes and what is left', (
+      tester,
+    ) async {
+      const takes = 'Eine Runde dauert 2 bis 4 Minuten.';
+      await made(tester);
+      Future<void> says(
+        LiveAllowance? left,
+        String line, {
+        bool on = true,
+      }) async {
+        host.allowance = left;
+        await show(tester, const SizedBox());
+        await show(tester, page());
+        expect(find.text(line), findsOneWidget, reason: line);
+        final button = tester.widget<ContinueButton>(
+          find.widgetWithText(ContinueButton, 'Jetzt üben'),
+        );
+        expect(button.onPressed != null, on, reason: line);
+      }
+
+      // Not known, and not limited: nothing about the week.
+      await says(null, takes);
+      await says(minutes(0, limited: false), takes);
+      await says(minutes(370), '$takes Diese Woche sind noch 6 da.');
+      await says(minutes(240), '$takes Diese Woche sind noch 4 da.');
+      await says(
+        minutes(500, period: MinutesPeriod.day),
+        '$takes Heute sind noch 8 da.',
+      );
+      // Too few for a whole round.
+      const short = 'Das ist etwas kurz für eine ganze Runde.';
+      await says(minutes(150), 'Diese Woche sind noch 2 Minuten da. $short');
+      await says(minutes(70), 'Diese Woche ist noch 1 Minute da. $short');
+      // (A round of theirs is shorter at A0.)
+      await says(
+        minutes(200, mission: 180),
+        '$takes Diese Woche sind noch 3 da.',
+      );
+      // None left: it rests, and says when they are back.
+      await says(
+        minutes(44),
+        MinutesWords.usedUp(MinutesPeriod.week),
+        on: false,
+      );
+      expect(find.textContaining('Am Montag'), findsOneWidget);
+      final calls = host.calls.length;
+      await tester.ensureVisible(find.text('Jetzt üben'));
+      await tester.tap(find.text('Jetzt üben'), warnIfMissed: false);
+      await settle(tester);
+      expect(host.calls, hasLength(calls));
+      // Monday has come meanwhile.
+      host.now = DateTime(2026, 12, 28, 9);
+      backend.appointments.updateAll(
+        (_, a) => {
+          ...a,
+          'at': DateTime(2026, 12, 28, 15).toUtc().toIso8601String(),
+          'over_at': DateTime(2026, 12, 28, 16).toUtc().toIso8601String(),
+        },
+      );
+      await says(minutes(44), '$takes Diese Woche sind noch 10 da.');
+    });
+
+    testWidgets('a private place says what the tutor remembers, whatever was '
+        'picked', (tester) async {
+      await made(tester, place: 'Arztpraxis', reason: 'Ich habe Schmerzen.');
+      expect(find.text('Ich habe das seit drei Tagen.'), findsOneWidget);
+      expect(find.textContaining('nicht den Grund'), findsOneWidget);
+      expect(find.textContaining('danach im Notizbuch'), findsOneWidget);
+      expect(find.textContaining('§ 203 StGB'), findsOneWidget);
+    });
+
+    testWidgets('and with nothing said about the reason', (tester) async {
+      await toMatter(tester, place: 'Arztpraxis');
+      await tap(tester, 'Weiter');
+      expect(find.textContaining('nicht den Grund'), findsOneWidget);
+      expect(find.textContaining('danach im Notizbuch'), findsOneWidget);
+    });
+
+    testWidgets('elsewhere it says nothing of the kind', (tester) async {
+      await made(tester);
+      expect(find.textContaining('nicht den Grund'), findsNothing);
+      expect(find.text('Gilt für Deutschland.'), findsOneWidget);
+      // The facts are those of the reason.
+      expect(find.textContaining('§ 12 GwG'), findsOneWidget);
+      expect(find.textContaining('§ 34 ZKG'), findsNothing);
+    });
+
+    testWidgets('large text on a small phone stays in its place', (
+      tester,
+    ) async {
+      host
+        ..level = CefrLevel.a1
+        ..allowance = minutes(150);
+      const small = Size(320, 568);
+      await show(tester, page(), size: small, textScale: 1.6);
+      await tap(tester, 'Morgen');
+      await tap(tester, "Weiß ich noch nicht");
+      await tap(tester, 'Weiter');
+      await tap(tester, 'Arztpraxis');
+      await tap(tester, 'Ich habe Schmerzen.');
+      await tap(tester, 'Weiter');
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(find.text('Gilt für Deutschland.'));
+      expect(tester.takeException(), isNull);
+    });
   });
 
   testWidgets('a backend that is away: what was written is still there', (
@@ -622,6 +876,90 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Rücken');
       await tap(tester, 'Weiter');
       await picture(tester, 'appointment_ready_help_light');
+    });
+
+    /// The registration of a new home, practised once: [level], with [left]
+    /// seconds of the week.
+    Future<void> practised(
+      WidgetTester tester, {
+      required CefrLevel level,
+      required int left,
+      Brightness brightness = Brightness.light,
+    }) async {
+      backend
+        ..rounds = true
+        ..appointments['a1'] = {
+          ...over(),
+          'id': 'a1',
+          'at': DateTime(2026, 12, 25, 9, 30).toUtc().toIso8601String(),
+          'over_at': DateTime(2026, 12, 25, 10, 30).toUtc().toIso8601String(),
+          'personal': true,
+          'kept': true,
+          'reason': 'konto_eroeffnen',
+          'phrases': [account, papers, slower],
+        };
+      final (db, docs) = (await tester.runAsync(() async {
+        final (db, docs) = await phone();
+        await docs.write(AppointmentDesk.practisedKey, {
+          'a1': {
+            'said': [account['de'], papers['de'], slower['de']],
+            'sentences': [0, 1],
+            'rounds': [1],
+            'calls': <String>[],
+          },
+        });
+        return (db, docs);
+      }))!;
+      addTearDown(db.close);
+      host = FakeHost(
+        features: {'appointments'},
+        api: backend.api(),
+        now: now,
+        level: level,
+        docs: docs,
+        allowance: LiveAllowance(
+          limited: true,
+          period: MinutesPeriod.week,
+          totalSeconds: 600,
+          leftSeconds: left,
+          minCallSeconds: 45,
+          missionSeconds: 240,
+          freeSeconds: 600,
+          startsAt: DateTime(2026, 12, 21),
+          renewsAt: DateTime(2026, 12, 28),
+          todaySeconds: 0,
+        ),
+      );
+      await show(tester, page(), brightness: brightness);
+      // (The store answers in real time.)
+      for (var i = 0; i < 5; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await settle(tester);
+      }
+    }
+
+    testWidgets('the rounds, one of them done, in the light', (tester) async {
+      await practised(tester, level: CefrLevel.a2, left: 370);
+      await picture(tester, 'appointment_rounds_light');
+    });
+
+    testWidgets('the rounds with help', (tester) async {
+      await practised(tester, level: CefrLevel.a1, left: 130);
+      await tester.ensureVisible(find.text('Gilt für Deutschland.'));
+      await settle(tester);
+      await picture(tester, 'appointment_rounds_help_light');
+    });
+
+    testWidgets('no minutes left, in the dark', (tester) async {
+      await practised(
+        tester,
+        level: CefrLevel.b1,
+        left: 20,
+        brightness: Brightness.dark,
+      );
+      await picture(tester, 'appointment_rounds_used_up_dark');
     });
 
     testWidgets('afterwards', (tester) async {

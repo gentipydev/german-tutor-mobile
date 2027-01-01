@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import '../course/allowance.dart';
 import '../course/minutes_reminder.dart';
 import '../live/call_request.dart';
 import '../places/place.dart';
@@ -18,6 +20,7 @@ import '../widgets/spoken_language.dart';
 import 'appointment.dart';
 import 'appointment_desk.dart';
 import 'appointments_words.dart';
+import 'practised.dart';
 
 /// "Termin üben": the learner's own appointment. First its day, then where,
 /// then in a few words what it is about; then three sentences for it, the
@@ -62,6 +65,9 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
 
   /// The one that is shown, of an appointment and a call about a letter.
   late String? _shown = widget.item;
+
+  /// The round they picked for it; null: the next one.
+  int? _round;
 
   final _matter = TextEditingController();
 
@@ -243,7 +249,7 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
       switch (how) {
         case Saved.yes || Saved.later:
           _step = _Step.appointment;
-          _changing = null;
+          _changing = _round = null;
           _shown = [
             for (final a in _desk.coming)
               if (a.letter == _letter) a.id,
@@ -258,7 +264,8 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
     });
   }
 
-  Future<void> _practise(Appointment a) async {
+  /// [round]: null with a backend that knows none.
+  Future<void> _practise(Appointment a, int? round) async {
     if (_calling) return;
     setState(() => _calling = true);
     final played = await _desk.bring(a);
@@ -268,6 +275,7 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
       CallRequest(
         play: 'appointments',
         item: a.id,
+        round: round,
         title: AppointmentWords.call(name, letter: a.letter),
         phrases: played.phrases,
       ),
@@ -600,6 +608,7 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
               child: NotebookCard(
                 onTap: () => setState(() {
                   _shown = a.id;
+                  _round = null;
                   _deleting = false;
                   _note = null;
                 }),
@@ -646,6 +655,8 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
 
   List<Widget> _toCome(BuildContext context, Appointment a) {
     final place = _desk.placeOf(a.place);
+    final done = _desk.practised(a);
+    final facts = place?.factsOf(a.reason) ?? const [];
     return [
       if (place != null) _heading(context, _titleOf(a)),
       _Lines(_dayOf(a), help: _help, large: true),
@@ -654,10 +665,11 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
         AppointmentWords.sentences.de,
         help: _help ? AppointmentWords.sentences.en : null,
       ),
-      for (final phrase in a.phrases) _Sentence(phrase, help: _help),
-      if (a.waiting && _desk.matterOf(a.id).isNotEmpty)
-        _Lines(AppointmentWords.waiting, help: _help, quiet: true)
-      else if (a.personal && !a.kept)
+      for (final (at, phrase) in a.phrases.indexed)
+        _Sentence(phrase, help: _help, worked: done.sentences.contains(at)),
+      if (a.waiting && !a.personal && _desk.matterOf(a.id).isNotEmpty)
+        _Lines(AppointmentWords.waiting, help: _help, quiet: true),
+      if ((place?.private ?? false) || a.personal && !a.kept && !a.waiting)
         _Lines(
           a.letter
               ? AppointmentWords.noLetter(_host.tutor.name)
@@ -665,17 +677,30 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
           help: _help,
           quiet: true,
         ),
-      _on(
-        _calling ? null : () => unawaited(_practise(a)),
-        AppointmentWords.practise,
-      ),
-      if (place != null && place.facts.isNotEmpty) ...[
+      const SizedBox(height: Space.md),
+      ..._rehearsal(context, a, done),
+      if (facts.isNotEmpty) ...[
         const SizedBox(height: Space.lg),
-        SectionHeading(
-          AppointmentWords.goodToKnow.de,
-          help: _help ? AppointmentWords.goodToKnow.en : null,
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.end,
+          spacing: Space.md,
+          children: [
+            SectionHeading(
+              AppointmentWords.goodToKnow.de,
+              help: _help ? AppointmentWords.goodToKnow.en : null,
+            ),
+            Padding(
+              padding: const EdgeInsets.only(bottom: Space.xs),
+              child: _Lines(
+                AppointmentWords.inGermany,
+                help: _help,
+                quiet: true,
+              ),
+            ),
+          ],
         ),
-        for (final fact in place.facts)
+        for (final fact in facts)
           Padding(
             padding: const EdgeInsets.only(bottom: Space.sm),
             child: NotebookCard(
@@ -723,6 +748,72 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
           ],
         ),
     ];
+  }
+
+  /// The rehearsal with the tutor: which round, the way into it, and the minutes
+  /// it takes. ([a] with what has worked of it so far, [done].)
+  List<Widget> _rehearsal(BuildContext context, Appointment a, Practised done) {
+    final minutes = _host.allowance;
+    final usedUp = minutes != null && minutes.usedUpAt(_host.now);
+    final rounds = [for (var n = 1; n <= _desk.rounds; n++) n];
+    final next = rounds.where((n) => !done.rounds.contains(n)).firstOrNull;
+    final chosen = _round ?? next ?? rounds.lastOrNull;
+    final name = AppointmentWords.withTutor(_host.tutor.name);
+    return [
+      SectionHeading(name.de, help: _help ? name.en : null),
+      if (rounds.isNotEmpty) ...[
+        Wrap(
+          children: [
+            for (final n in rounds)
+              AnswerChip(
+                lead: '$n',
+                text: AppointmentWords.rounds[n - 1].de,
+                hint: _help ? AppointmentWords.rounds[n - 1].en : null,
+                ticked: done.rounds.contains(n) ? AppointmentWords.done : null,
+                selected: n == chosen,
+                exclusive: true,
+                onPressed: () => setState(() => _round = n),
+              ),
+          ],
+        ),
+        const SizedBox(height: Space.sm),
+        _Lines(AppointmentWords.madeUp, help: _help, quiet: true),
+      ],
+      _calling || !usedUp
+          ? _on(
+              _calling ? null : () => unawaited(_practise(a, chosen)),
+              AppointmentWords.practise,
+            )
+          : const Padding(
+              padding: EdgeInsets.only(top: Space.lg),
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: ContinueButton(
+                  text: AppointmentWords.practise,
+                  onPressed: null,
+                ),
+              ),
+            ),
+      const SizedBox(height: Space.sm),
+      _Lines(_minutesLine(minutes), help: _help, quiet: true),
+    ];
+  }
+
+  /// A whole round, at the most (the learner's level may give it less).
+  static const _wholeRound = 4 * 60;
+
+  /// What a round takes, and what is left of their minutes where these are
+  /// counted.
+  Both _minutesLine(LiveAllowance? minutes) {
+    if (minutes == null || !minutes.limited) return AppointmentWords.roundTakes;
+    final now = _host.now;
+    if (minutes.usedUpAt(now)) return AppointmentWords.usedUp(minutes.period);
+    return AppointmentWords.left(
+      minutes.period,
+      minutes.minutesLeftAt(now),
+      short:
+          minutes.leftAt(now) < math.min(_wholeRound, minutes.missionSeconds),
+    );
   }
 
   Widget _quiet(Both text, VoidCallback onPressed) => TextButton(
@@ -775,16 +866,34 @@ class _Lines extends StatelessWidget {
 }
 
 /// One of the three sentences, to read (the phone's voice said it until
-/// 2026-12-28).
+/// 2026-12-28). A small tick stays on it once it has [worked] in a rehearsal.
 class _Sentence extends StatelessWidget {
-  const _Sentence(this.phrase, {required this.help});
+  const _Sentence(this.phrase, {required this.help, required this.worked});
 
   final Both phrase;
-  final bool help;
+  final bool help, worked;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: Space.sm),
-    child: NotebookCard(child: _Lines(phrase, help: help, large: true)),
+    child: NotebookCard(
+      child: Row(
+        children: [
+          Expanded(child: _Lines(phrase, help: help, large: true)),
+          if (worked)
+            Padding(
+              padding: const EdgeInsets.only(left: Space.sm),
+              child: Semantics(
+                attributedLabel: german(AppointmentWords.worked),
+                child: Icon(
+                  Icons.check_rounded,
+                  size: 18,
+                  color: context.tutorColors.success,
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
   );
 }

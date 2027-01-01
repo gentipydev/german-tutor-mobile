@@ -333,25 +333,28 @@ class MissionResult {
     required this.turns,
     required this.seconds,
     required this.done,
+    this.round,
   });
 
+  /// Null too for a call that has only begun: the backend writes at once what it
+  /// is, and how it went when it is over.
   static MissionResult? fromJson(Object? json) {
     if (json is! Map) return null;
     final used = json['used'];
+    if (used is! List) return null;
     return MissionResult(
       used: [
-        if (used is List)
-          for (final u in used)
-            if (u is String) u,
+        for (final u in used)
+          if (u is String) u,
       ],
       usedAt: [
-        if (used is List)
-          for (final u in used)
-            if (u is int) u,
+        for (final u in used)
+          if (u is int) u,
       ],
       turns: (json['turns'] as num?)?.toInt() ?? 0,
       seconds: (json['seconds'] as num?)?.toInt() ?? 0,
       done: json['done'] == true,
+      round: (json['round'] as num?)?.toInt(),
     );
   }
 
@@ -362,6 +365,9 @@ class MissionResult {
   final List<int> usedAt;
   final int turns, seconds;
   final bool done;
+
+  /// Which of its rounds a rehearsal was; null: it has none.
+  final int? round;
 
   /// What worked, in words; [phrases] are those of the call.
   List<String> worked(List<({String de, String en})> phrases) => [

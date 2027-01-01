@@ -37,6 +37,12 @@ void main() {
       ...featuresWithoutPage,
       ...LiveTutorSession.shows,
     });
+    // What the app understands in a call is no feature to be switched on: the
+    // start doesn't ask for it.
+    expect(
+      featuresOf(places).intersection(LiveTutorSession.understands),
+      isEmpty,
+    );
   });
 
   test('an empty place shows nothing anywhere', () {

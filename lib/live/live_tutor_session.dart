@@ -186,6 +186,11 @@ class LiveTutorSession extends ChangeNotifier {
   /// feature adds its name once its part of the page is there.
   static const shows = {'help'}; // CallHelp
 
+  /// What it understands besides, which is no feature the backend could switch on:
+  /// whom the learner plays (`call.scene`), and that a call can't begin because
+  /// the backend doesn't have what it is about ([LiveRefused.play]).
+  static const understands = {'scene', 'no_play'};
+
   /// Hears of the next call the learner and the tutor agree on; null: the
   /// app can't set one, and the tutor offers none.
   void Function(LiveTutorCall call)? onTutorCall;
@@ -212,8 +217,9 @@ class LiveTutorSession extends ChangeNotifier {
   static const _longStart = Duration(seconds: 6);
   Timer? _longTimer, _startTimer;
 
-  /// The day's live minutes were used up: the backend didn't start the
-  /// call ([LiveRefused]); null otherwise. With what it said is left.
+  /// The backend didn't start the call ([LiveRefused]): the live minutes were
+  /// used up, with what it said is left, or it didn't have what the call was to be
+  /// about. Null otherwise.
   LiveRefused? refused;
 
   /// The share of the call's time still left, 1 to 0, for the fine ring
@@ -500,7 +506,7 @@ class LiveTutorSession extends ChangeNotifier {
       client.uri = GptLiveClient.withRequest(
         client.uri,
         asked,
-        can: {...shows, if (onTutorCall != null) 'call'},
+        can: {...shows, ...understands, if (onTutorCall != null) 'call'},
       );
       if (onTutorCall != null) client.uri = GptLiveClient.withCalls(client.uri);
       _client = client;

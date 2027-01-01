@@ -47,6 +47,7 @@ class CheatSheetTile extends StatefulWidget {
     PatternItem() => ('Muster', 'Pattern'),
     StartersItem() => ('Satzanfänge', 'Sentence starters'),
     ExpressionItem() => ('Redemittel', null),
+    SentencesItem(:final name) || PartItem(:final name) => (name.de, name.en),
   };
 
   @override
@@ -142,13 +143,32 @@ class _CheatSheetTileState extends State<CheatSheetTile>
     mainAxisSize: MainAxisSize.min,
     children: [
       GermanText(said.de, style: _main),
-      if (said.en case final en?)
+      if (said.en case final en? when _english != SheetEnglish.never)
         Semantics(
           attributedLabel: english(en),
           excludeSemantics: true,
           child: Text(en, style: _quiet.copyWith(fontSize: 14)),
         ),
     ],
+  );
+
+  /// Something they are asked for, and what it is, as a form has them.
+  Widget _fact(String fact, Said what) => SizedBox(
+    width: double.infinity,
+    child: Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: Space.md,
+      children: [
+        GermanText(fact, style: _strong),
+        Text(
+          _english.onFront && what.en != what.de
+              ? '${what.de} · ${what.en}'
+              : what.de,
+          style: _quiet,
+        ),
+      ],
+    ),
   );
 
   /// On a back: what a German line means, in the accent's ink, as the
@@ -214,6 +234,12 @@ class _CheatSheetTileState extends State<CheatSheetTile>
       ExpressionItem(:final expression) => [
         GermanText(expression.de, style: _strong),
       ],
+      SentencesItem(:final lines) => _spaced([
+        for (final line in lines) _said(line, style: _strong),
+      ]),
+      PartItem(:final facts) => _spaced([
+        for (final (fact, what) in facts) _fact(fact, what),
+      ]),
     };
   }
 
@@ -259,6 +285,11 @@ class _CheatSheetTileState extends State<CheatSheetTile>
         for (final starter in starters) _meaning(starter),
       ]),
       ExpressionItem(:final example) => [GermanText(example.de, style: _main)],
+      SentencesItem(:final lines, :final back) =>
+        _english == SheetEnglish.onTap
+            ? _spaced([for (final line in lines) _meaning(line)])
+            : [_pair(back)],
+      PartItem(:final back) => [_pair(back)],
     };
   }
 

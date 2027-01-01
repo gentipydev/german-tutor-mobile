@@ -1,13 +1,17 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
+import '../course/allowance.dart';
 import '../course/minutes_reminder.dart';
 import '../course/notice_rule.dart';
 import '../data/api_client.dart';
+import '../live/call_request.dart';
 import '../places/place.dart';
 import 'appointment.dart';
 import 'appointments_words.dart';
+import 'practised.dart';
 
 /// How saving an appointment went.
 enum Saved {
@@ -35,6 +39,7 @@ enum Saved {
 class AppointmentDesk extends ChangeNotifier {
   AppointmentDesk({required this.host, required this.alerts}) {
     places = OfficePlace.listFrom(_kept(placesKey));
+    rounds = _roundsIn(_kept(placesKey));
     final now = host().now;
     all = [
       for (final a in Appointment.listFrom(_kept(mineKey)))
@@ -49,6 +54,7 @@ class AppointmentDesk extends ChangeNotifier {
   static const mineKey = 'appointments.mine';
   static const placesKey = 'appointments.places';
   static const mattersKey = 'appointments.matters';
+  static const practisedKey = 'appointments.practised';
   static const _path = '/v1/appointments';
 
   /// How long after its day the backend knows of one, and so this phone.
@@ -58,17 +64,34 @@ class AppointmentDesk extends ChangeNotifier {
   static const _writing = Duration(seconds: 20);
   static const _bringing = Duration(seconds: 6);
 
+  /// The backend writes how a call went a moment after its end: asked again after
+  /// each of these.
+  static const _hearing = [
+    Duration(seconds: 2),
+    Duration(seconds: 3),
+    Duration(seconds: 8),
+  ];
+
   /// The places and the kinds of letters.
   late List<OfficePlace> places;
 
   /// The earliest first.
   late List<Appointment> all;
 
+  /// How many rounds a rehearsal has; 0: this backend knows none.
+  late int rounds;
+
   /// The places couldn't be read, and none are kept.
   bool failed = false;
   bool _gone = false;
+  Timer? _hears;
 
   Map<String, dynamic>? _kept(String key) => host().docs?.peek(key)?.json;
+
+  static int _roundsIn(Map<String, dynamic>? json) => switch (json?['rounds']) {
+    final int n => math.min(n, AppointmentWords.rounds.length),
+    _ => 0,
+  };
 
   OfficePlace? placeOf(String id) =>
       places.where((p) => p.id == id).firstOrNull;
@@ -87,8 +110,77 @@ class AppointmentDesk extends ChangeNotifier {
   /// What they wrote about [id]; empty: nothing.
   String matterOf(String id) => _kept(mattersKey)?[id] as String? ?? '';
 
+  /// What has worked so far with the sentences [a] has now.
+  Practised practised(Appointment a) => _practised(a.id, a.phrases);
+
+  Practised _practised(String id, List<Both> phrases) {
+    final said = [for (final p in phrases) p.de];
+    final kept = Practised.fromJson(_kept(practisedKey)?[id]);
+    return kept != null && listEquals(kept.said, said)
+        ? kept
+        : Practised(said: said);
+  }
+
   Future<void> load() async {
-    await Future.wait([_loadPlaces(), _loadMine()]);
+    await Future.wait([_loadPlaces(), _loadMine(), _hear()]);
+  }
+
+  /// The rehearsal [request] is over, and the page isn't there: how it went is
+  /// asked for, so that it is on the page when that opens again. [call]: its id.
+  static Future<void> rehearsed(
+    PlaceHost host,
+    AppointmentAlerts alerts,
+    CallRequest request,
+    String call,
+  ) async {
+    final id = request.item;
+    if (id == null) return;
+    final desk = AppointmentDesk(host: () => host, alerts: alerts);
+    await desk._keepPractised(
+      id,
+      desk._practised(id, request.phrases).waitingFor(call),
+    );
+    await desk._hear();
+  }
+
+  /// How the rehearsals went that the phone hasn't heard of yet.
+  Future<void> _hear([int asked = 0]) async {
+    final h = host();
+    var still = false;
+    for (final id in [...?_kept(practisedKey)?.keys]) {
+      final calls = Practised.fromJson(_kept(practisedKey)?[id])?.calls;
+      for (final call in calls ?? const <String>[]) {
+        MissionResult? result;
+        try {
+          final answer = await h.api.get('/v1/me/calls/$call', guard: h.guard);
+          final record = CallRecord.fromJson(answer.json);
+          if (record != null && !record.ended) {
+            still = true;
+            continue;
+          }
+          result = record?.mission;
+        } on ApiException catch (e) {
+          if (e.kind != ApiFailure.notFound) {
+            still = true;
+            continue;
+          }
+        }
+        if (Practised.fromJson(_kept(practisedKey)?[id]) case final now?) {
+          await _keepPractised(id, now.heard(call, result));
+        }
+      }
+    }
+    _tell();
+    if (still && asked < _hearing.length && !_gone) {
+      _hears = Timer(_hearing[asked], () => unawaited(_hear(asked + 1)));
+    }
+  }
+
+  Future<void> _keepPractised(String id, Practised practised) async {
+    await host().docs?.write(practisedKey, {
+      ...?_kept(practisedKey),
+      id: practised.toJson(),
+    });
   }
 
   /// One was deleted elsewhere (the settings' list of what the tutor knows):
@@ -114,6 +206,7 @@ class AppointmentDesk extends ChangeNotifier {
       final read = OfficePlace.listFrom(json);
       if (read.isEmpty) return;
       places = read;
+      rounds = _roundsIn(json);
       failed = false;
       await h.docs?.write(placesKey, json, etag: answer.etag);
     } on ApiException {
@@ -165,6 +258,7 @@ class AppointmentDesk extends ChangeNotifier {
       place: place,
       at: at,
       dayOnly: dayOnly,
+      matter: matter,
     );
     final before = _here(draft.id);
     final same =
@@ -236,10 +330,19 @@ class AppointmentDesk extends ChangeNotifier {
   }
 
   /// Before the rehearsal of [a]: the backend gets what only this phone has
-  /// (its wording, or all of it). The conversation begins without it, too,
-  /// with the place's own sentences. What comes back: [a] as it is rehearsed.
-  Future<Appointment> bring(Appointment a) async {
-    if (!a.waiting && (!a.personal || a.kept)) return a;
+  /// (its wording, or all of it). What comes back: [a] as it is rehearsed.
+  Future<Appointment> bring(Appointment a) async =>
+      a.waiting || (a.personal && !a.kept) ? await _send(a) ?? a : a;
+
+  /// The backend hasn't got the appointment [id], and refused its rehearsal: it
+  /// is sent there again, whole. Null: it couldn't be.
+  Future<Appointment?> sendAgain(String id) async => switch (_here(id)) {
+    final here? => await _send(here),
+    null => null,
+  };
+
+  /// [a] with its wording and what it is about, as this phone has them.
+  Future<Appointment?> _send(Appointment a) async {
     final h = host();
     final matter = matterOf(a.id);
     try {
@@ -259,8 +362,8 @@ class AppointmentDesk extends ChangeNotifier {
       _tell();
       return made;
     } on ApiException catch (e) {
-      debugPrint('Appointments: rehearsed as it is: ${e.kind.name}');
-      return a;
+      debugPrint('Appointments: not sent: ${e.kind.name}');
+      return null;
     }
   }
 
@@ -298,20 +401,19 @@ class AppointmentDesk extends ChangeNotifier {
   }
 
   /// Kept on the phone: the appointments there are, and what was written about
-  /// these alone.
+  /// these alone, and practised for them.
   Future<void> _keep() async {
     final docs = host().docs;
     if (docs == null) return;
     await docs.write(mineKey, {
       'appointments': [for (final a in all) a.toJson()],
     });
-    final matters = _kept(mattersKey);
-    if (matters == null) return;
-    final theirs = {
-      for (final a in all)
-        if (matters[a.id] case final String matter) a.id: matter,
-    };
-    if (theirs.length != matters.length) await docs.write(mattersKey, theirs);
+    for (final key in [mattersKey, practisedKey]) {
+      final kept = _kept(key);
+      if (kept == null) continue;
+      final theirs = {for (final a in all) a.id: ?kept[a.id]};
+      if (theirs.length != kept.length) await docs.write(key, theirs);
+    }
   }
 
   /// One notification asks how it was, after the first appointment he hasn't
@@ -339,6 +441,7 @@ class AppointmentDesk extends ChangeNotifier {
   @override
   void dispose() {
     _gone = true;
+    _hears?.cancel();
     super.dispose();
   }
 }

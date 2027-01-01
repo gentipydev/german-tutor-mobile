@@ -25,6 +25,7 @@ import 'package:german_tutor_mobile/live/live_tutor_session.dart';
 import 'package:german_tutor_mobile/live/mic_access.dart';
 import 'package:german_tutor_mobile/live/voice_clip.dart';
 import 'package:german_tutor_mobile/notebook/notebook_models.dart';
+import 'package:german_tutor_mobile/places/play_guide.dart';
 import 'package:german_tutor_mobile/screens/live_tutor_screen.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/tutors/tutor.dart';
@@ -271,6 +272,7 @@ Future<TutorPage> openTutorPage(
   VoidCallback? onCallEnded,
   bool Function()? onBackToTopics,
   bool Function(String play, String? item)? onBackToPlay,
+  PlayGuide? Function(String play)? guideOf,
   MinutesMemory? minutes,
   ReminderDesk? reminder,
   VoidCallback? onWriting,
@@ -361,6 +363,7 @@ Future<TutorPage> openTutorPage(
         onCallEnded: onCallEnded,
         onBackToTopics: onBackToTopics,
         onBackToPlay: onBackToPlay,
+        guideOf: guideOf,
         minutes: minutes,
         reminder: reminder,
         onWriting: onWriting,

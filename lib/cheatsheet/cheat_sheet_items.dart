@@ -215,6 +215,50 @@ final class ExpressionItem extends CheatSheetItem {
   List<String> get german => [expression.de, example.de];
 }
 
+/// The sentences a conversation is about (a rehearsal's three), under a name of
+/// their own.
+final class SentencesItem extends CheatSheetItem {
+  const SentencesItem({
+    required this.name,
+    required this.lines,
+    required this.back,
+  });
+
+  final Said name;
+  final List<Said> lines;
+  final Said back;
+
+  @override
+  String get id => 'sentences';
+
+  @override
+  SheetMark get mark => SheetMark.phrase;
+
+  @override
+  List<String> get german => [for (final l in lines) l.de];
+}
+
+/// Whom the learner plays in a rehearsal: what they are asked for there, each
+/// thing with what it is ("0171 39200 12", "Telefon").
+final class PartItem extends CheatSheetItem {
+  const PartItem({required this.name, required this.facts, required this.back});
+
+  final Said name;
+  final List<(String, Said)> facts;
+  final Said back;
+
+  @override
+  String get id => 'part';
+
+  @override
+  SheetMark get mark => SheetMark.word;
+
+  @override
+  List<String> get german => [
+    for (final (fact, what) in facts) '${what.de}: $fact',
+  ];
+}
+
 /// What the Spickzettel holds for a learner in a call, and how its English
 /// shows (`CheatSheetSource.sheetFor`).
 @immutable

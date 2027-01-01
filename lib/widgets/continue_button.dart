@@ -16,7 +16,8 @@ class ContinueButton extends StatelessWidget {
     this.text = 'Weiter',
   });
 
-  final VoidCallback onPressed;
+  /// Null: it rests, and nothing can be done now.
+  final VoidCallback? onPressed;
 
   /// What it says (German).
   final String text;
@@ -27,9 +28,12 @@ class ContinueButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return FilledButton(
-      onPressed: () {
-        HapticFeedback.lightImpact();
-        onPressed();
+      onPressed: switch (onPressed) {
+        final on? => () {
+          HapticFeedback.lightImpact();
+          on();
+        },
+        null => null,
       },
       style: FilledButton.styleFrom(
         backgroundColor: context.colors.primaryContainer,

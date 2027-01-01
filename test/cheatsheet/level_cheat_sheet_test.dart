@@ -435,6 +435,8 @@ List<String> _english(CheatSheetItem item) {
     PatternItem() => [item.rule, item.example],
     StartersItem() => item.starters,
     ExpressionItem() => [item.expression, item.example],
+    SentencesItem() => [item.name, ...item.lines, item.back],
+    PartItem() => [item.name, for (final (_, what) in item.facts) what],
   };
   return [for (final s in said) ?s.en];
 }

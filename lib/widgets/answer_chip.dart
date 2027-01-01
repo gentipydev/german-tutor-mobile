@@ -37,6 +37,7 @@ class AnswerChip extends StatefulWidget {
     required this.onPressed,
     this.lead,
     this.hint,
+    this.ticked,
     this.exclusive = false,
     this.locale,
   });
@@ -50,6 +51,10 @@ class AnswerChip extends StatefulWidget {
 
   /// The same in English, under it; null: none.
   final String? hint;
+
+  /// A small tick after its words: this one has been done. What a screen reader
+  /// says for it, in German; null: none.
+  final String? ticked;
 
   /// Said first, in bold (a level's code, "A0"), then " · " and [text].
   final String? lead;
@@ -118,7 +123,7 @@ class AnswerChip extends StatefulWidget {
     );
   }
 
-  String get label => lead == null ? text : '$lead · $text';
+  String get label => [?lead, text, ?ticked].join(' · ');
 
   @override
   State<AnswerChip> createState() => _AnswerChipState();
@@ -299,6 +304,15 @@ class _AnswerChipState extends State<AnswerChip>
                           ),
                         ),
                       ),
+                      if (widget.ticked != null)
+                        Padding(
+                          padding: const EdgeInsets.only(left: Space.xs),
+                          child: Icon(
+                            Icons.check_rounded,
+                            size: 15,
+                            color: context.tutorColors.success,
+                          ),
+                        ),
                     ],
                   ),
                 ),

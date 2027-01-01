@@ -9,6 +9,7 @@ class CallRequest {
     this.mission = false,
     this.play,
     this.item,
+    this.round,
     this.title,
     this.phrases = const [],
   });
@@ -24,6 +25,10 @@ class CallRequest {
   /// the feature that has it, by its name, and which one of its.
   final String? play, item;
 
+  /// Which of its rounds, where a [play] has some (`&round=2`). Beside [item],
+  /// which also says where its page opens after the call.
+  final int? round;
+
   /// What it is, under the tutor until it starts; in English for A0–A1.
   final ({String de, String en})? title;
 
@@ -38,14 +43,23 @@ class CallRequest {
       other.mission == mission &&
       other.play == play &&
       other.item == item &&
+      other.round == round &&
       other.title == title &&
       listEquals(other.phrases, phrases);
 
   @override
-  int get hashCode =>
-      Object.hash(topic, mission, play, item, title, Object.hashAll(phrases));
+  int get hashCode => Object.hash(
+    topic,
+    mission,
+    play,
+    item,
+    round,
+    title,
+    Object.hashAll(phrases),
+  );
 
   @override
   String toString() =>
-      'CallRequest(topic: $topic, mission: $mission, play: $play, item: $item)';
+      'CallRequest(topic: $topic, mission: $mission, play: $play, '
+      'item: $item, round: $round)';
 }

@@ -93,7 +93,8 @@ void main() {
           '"resets_at":"2026-12-18T00:00:00Z"}}',
         )
         ..debugReceive('{"type":"call.end","reason":"idle"}')
-        ..debugReceive('{"type":"call.refused","reason":"allowance"}');
+        ..debugReceive('{"type":"call.refused","reason":"allowance"}')
+        ..debugReceive('{"type":"call.refused","reason":"play"}');
       await Future<void>.delayed(Duration.zero);
       final limits = got[0] as LiveLimits;
       expect(limits.sessionId, 'c1');
@@ -101,7 +102,10 @@ void main() {
       expect(limits.limitSeconds, 240);
       expect(limits.allowance!.leftSeconds, 600);
       expect((got[1] as LiveCallEnd).reason, 'idle');
+      expect((got[2] as LiveRefused).reason, isNot(LiveRefused.play));
       expect((got[2] as LiveRefused).allowance, isNull);
+      expect((got[3] as LiveRefused).reason, LiveRefused.play);
+      expect((got[3] as LiveRefused).allowance, isNull);
       await sub.cancel();
     });
 
@@ -138,6 +142,15 @@ void main() {
         'tutor': 'emma',
         'play': 'exam',
         'item': 'dtz.1',
+      });
+      // Which round, beside which one: only for something that is played.
+      expect(
+        asked(const CallRequest(play: 'appointments', item: '7', round: 2)),
+        {'tutor': 'emma', 'play': 'appointments', 'item': '7', 'round': '2'},
+      );
+      expect(asked(const CallRequest(topic: 'baecker', round: 2)), {
+        'tutor': 'emma',
+        'topic': 'baecker',
       });
       expect(asked(null, {'help', 'call'}), {
         'tutor': 'emma',
@@ -182,7 +195,11 @@ void main() {
       expect(client.uri.queryParameters['mode'], 'mission');
       expect(s.request, isNull);
       // (Nothing here sets the tutor's next call.)
-      expect(can(client), {...LiveTutorSession.shows});
+      expect(can(client), {
+        ...LiveTutorSession.shows,
+        ...LiveTutorSession.understands,
+      });
+      expect(can(client), containsAll(['scene', 'no_play']));
       expect(can(client), isNot(contains('call')));
       await s.stop();
       s
@@ -192,7 +209,11 @@ void main() {
       await s.start();
       expect(next.uri.queryParameters, containsPair('play', 'appointments'));
       expect(next.uri.queryParameters, containsPair('item', '7'));
-      expect(can(next), {...LiveTutorSession.shows, 'call'});
+      expect(can(next), {
+        ...LiveTutorSession.shows,
+        ...LiveTutorSession.understands,
+        'call',
+      });
       expect(next.uri.queryParameters, containsPair('can_call', '1'));
       expect(next.uri.queryParameters, isNot(contains('mode')));
       await s.stop();
@@ -231,6 +252,19 @@ void main() {
         s.dispose();
       },
     );
+
+    test('nor does one whose appointment the backend doesn\'t have', () async {
+      final s = session();
+      await s.start();
+      client
+        ..emit(const LiveRefused(LiveRefused.play, null))
+        ..emit(const LiveClosed('refused'));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(s.status, LiveStatus.offline);
+      expect(s.problem, isNull);
+      expect(s.refused!.reason, LiveRefused.play);
+      s.dispose();
+    });
 
     test('a refused call says nothing went wrong', () async {
       final s = session();

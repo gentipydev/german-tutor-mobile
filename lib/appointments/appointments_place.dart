@@ -2,11 +2,13 @@ import 'package:flutter/widgets.dart';
 
 import '../course/minutes_reminder.dart';
 import '../places/place.dart';
+import '../places/play_guide.dart';
 import '../widgets/hub/hub_drawings.dart';
 import 'appointment.dart';
 import 'appointment_desk.dart';
 import 'appointments_page.dart';
 import 'appointments_words.dart';
+import 'rehearsal_guide.dart';
 
 /// The learner's own appointment in the app: its card in the menu, its line
 /// in Heute the day before and on the day, and its page.
@@ -31,48 +33,53 @@ class AppointmentsPlace extends Place {
           drawing: HubDrawing.calendar,
         );
 
+  /// The one of today or tomorrow, else the question how the last one was.
   @override
   TodayOffer? today(PlaceHost host) {
-    final kept = host.docs?.peek(AppointmentDesk.mineKey)?.json;
     final now = host.now;
-    for (final a in Appointment.listFrom(kept)) {
-      if (a.overBy(now)) {
-        if (a.asked) continue;
+    final all = Appointment.listFrom(
+      host.docs?.peek(AppointmentDesk.mineKey)?.json,
+    );
+    if (all.where((a) => !a.overBy(now)).firstOrNull case final next?) {
+      final days = _daysTo(next.at, now);
+      if (days <= 1) {
         return TodayOffer(
-          line: a.letter
-              ? AppointmentWords.howWasTheCall
-              : AppointmentWords.howWasIt,
-          turn: TodayTurn.turn,
-          item: a.id,
+          line: switch ((next.letter, days)) {
+            (false, 1) => AppointmentWords.tomorrow,
+            (false, _) => AppointmentWords.today,
+            (true, 1) => AppointmentWords.callTomorrow,
+            (true, _) => AppointmentWords.callToday,
+          },
+          turn: TodayTurn.first,
+          item: next.id,
         );
       }
-      final at = a.at.toLocal(), here = now.toLocal();
-      final days = DateTime.utc(
-        at.year,
-        at.month,
-        at.day,
-      ).difference(DateTime.utc(here.year, here.month, here.day)).inDays;
-      if (days > 1) return null;
+    }
+    if (all.where((a) => a.overBy(now) && !a.asked).lastOrNull
+        case final last?) {
       return TodayOffer(
-        line: switch ((a.letter, days)) {
-          (false, 1) => AppointmentWords.tomorrow,
-          (false, _) => AppointmentWords.today,
-          (true, 1) => AppointmentWords.callTomorrow,
-          (true, _) => AppointmentWords.callToday,
-        },
-        turn: TodayTurn.first,
-        item: a.id,
+        line: last.letter
+            ? AppointmentWords.howWasTheCall
+            : AppointmentWords.howWasIt,
+        turn: TodayTurn.turn,
+        item: last.id,
       );
     }
     return null;
   }
 
+  static int _daysTo(DateTime at, DateTime now) {
+    DateTime day(DateTime t) =>
+        DateTime.utc(t.toLocal().year, t.toLocal().month, t.toLocal().day);
+    return day(at).difference(day(now)).inDays;
+  }
+
+  AppointmentAlerts _alerts() => alerts?.call() ?? PhoneAppointmentAlerts();
+
+  @override
+  PlayGuide guide(PlaceHost host) => RehearsalGuide(host, _alerts);
+
   @override
   Widget page(PlaceHost host, {String? item, required VoidCallback close}) =>
-      AppointmentsPage(
-        host: host,
-        item: item,
-        close: close,
-        alerts: alerts?.call() ?? PhoneAppointmentAlerts(),
-      );
+      AppointmentsPage(host: host, item: item, close: close, alerts: _alerts());
 }

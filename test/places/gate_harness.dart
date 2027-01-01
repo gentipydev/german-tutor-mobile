@@ -15,6 +15,7 @@ import 'package:german_tutor_mobile/data/db/app_database.dart';
 import 'package:german_tutor_mobile/learner/voice_consent.dart';
 import 'package:german_tutor_mobile/live/call_request.dart';
 import 'package:german_tutor_mobile/live/expression_director.dart';
+import 'package:german_tutor_mobile/live/gpt_live_client.dart';
 import 'package:german_tutor_mobile/live/live_tutor_session.dart';
 import 'package:german_tutor_mobile/live/mic_access.dart';
 import 'package:german_tutor_mobile/live/voice_clip.dart';
@@ -111,7 +112,7 @@ Future<GateApp> openApp(
           callAlerts: alerts,
           appointmentAlerts: appointmentAlerts,
           tutorSession: (lipSync, director) =>
-              FakeTalk._(lipSync, director, app.calls),
+              app.talk = FakeTalk._(lipSync, director, app.calls),
         ),
       ),
     ),
@@ -133,6 +134,9 @@ class GateApp {
 
   /// What each conversation that was started was asked to be.
   final calls = <CallRequest?>[];
+
+  /// The tutor page's conversation.
+  late FakeTalk talk;
 
   /// Time passes: the database and the backend answer in real time, the pages
   /// move on the test's clock.
@@ -211,7 +215,8 @@ class GateApp {
   }
 }
 
-/// The conversation: only that it was started, and as what.
+/// The conversation: only that it was started, and as what. How it goes on, a
+/// test says with [becomes].
 class FakeTalk extends LiveTutorSession {
   FakeTalk._(TutorLipSync lipSync, ExpressionDirector director, this._calls)
     : super(
@@ -226,6 +231,20 @@ class FakeTalk extends LiveTutorSession {
   Future<void> start() async {
     _calls.add(request);
     request = null;
+  }
+
+  void becomes(
+    LiveStatus status, {
+    LiveRefused? refused,
+    LiveLimits? limits,
+    String? endedBy,
+  }) {
+    this
+      ..status = status
+      ..refused = refused
+      ..limits = limits ?? this.limits
+      ..endedBy = endedBy;
+    notifyListeners();
   }
 }
 
