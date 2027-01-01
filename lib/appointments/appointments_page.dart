@@ -23,6 +23,7 @@ import 'appointment.dart';
 import 'appointment_desk.dart';
 import 'appointment_parts.dart';
 import 'appointments_words.dart';
+import 'papers.dart';
 import 'practised.dart';
 import 'say_aloud.dart';
 
@@ -569,14 +570,6 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
   ];
 
   List<Widget> _whatIsIt(BuildContext context) {
-    final color = context.colors.primary;
-    OutlineInputBorder edge(double alpha) => OutlineInputBorder(
-      borderRadius: const BorderRadius.all(Radii.md),
-      borderSide: BorderSide(
-        color: color.withValues(alpha: alpha),
-        width: Hairline.state,
-      ),
-    );
     return [
       _heading(context, AppointmentWords.matter),
       Wrap(
@@ -597,12 +590,7 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
           minLines: 2,
           maxLines: 5,
           maxLength: 300,
-          buildCounter: (
-            _, {
-            required currentLength,
-            required isFocused,
-            maxLength,
-          }) => null,
+          buildCounter: noCounter,
           textCapitalization: TextCapitalization.sentences,
           // (A few words: the return key closes the keyboard, and until then
           // the page keeps what follows, up to "Weiter", in view above it.)
@@ -612,19 +600,11 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
           style: context.text.bodyLarge?.copyWith(
             color: context.colors.onSurface,
           ),
-          decoration: InputDecoration(
-            filled: true,
-            fillColor: color.withValues(alpha: 0.06),
-            hintText: _help
+          decoration: fieldLook(
+            context,
+            hint: _help
                 ? AppointmentWords.matterHint.en
                 : AppointmentWords.matterHint.de,
-            hintMaxLines: 2,
-            hintStyle: context.text.bodyMedium?.copyWith(
-              color: context.colors.onSurfaceVariant,
-            ),
-            border: edge(0.3),
-            enabledBorder: edge(0.3),
-            focusedBorder: edge(1),
           ),
         ),
       ),
@@ -771,6 +751,8 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
           when questions.isNotEmpty)
         ..._asked(context, questions),
       const SizedBox(height: Space.md),
+      ..._takesAlong(a, place?.of(a.reason)),
+      const SizedBox(height: Space.md),
       ..._rehearsal(context, a, done),
       if (facts.isNotEmpty) ...[
         const SizedBox(height: Space.lg),
@@ -865,6 +847,34 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
       AppointmentWords.answer,
     ),
   ];
+
+  /// The checked papers of its reason and their own entries, to tick off.
+  List<Widget> _takesAlong(Appointment a, OfficeReason? reason) {
+    final listed = reason?.papers ?? const [], ask = reason?.askFirst;
+    final title = a.letter
+        ? AppointmentWords.papersCall
+        : AppointmentWords.papers;
+    return [
+      SectionHeading(title.de, help: _help ? title.en : null),
+      PapersList(
+        key: ValueKey('papers ${a.id}'),
+        listed: listed,
+        papers: _desk.papersOf(a.id),
+        help: _help,
+        onChanged: (papers) => unawaited(_desk.keepPapers(a.id, papers)),
+      ),
+      for (final line in [
+        if (listed.isNotEmpty || ask != null) AppointmentWords.letterCounts,
+        ?ask?.text,
+      ])
+        Padding(
+          padding: const EdgeInsets.only(bottom: Space.xs),
+          child: BothLines(line, help: _help, quiet: true),
+        ),
+      if (listed.isNotEmpty)
+        BothLines(whereFrom(listed), help: false, quiet: true),
+    ];
+  }
 
   /// The rehearsal with the tutor: which round, the way into it, and the minutes
   /// it takes. ([a] with what has worked of it so far, [done].)

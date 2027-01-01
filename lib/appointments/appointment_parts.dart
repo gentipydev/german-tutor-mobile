@@ -59,18 +59,67 @@ class QuietButton extends StatelessWidget {
     super.key,
     required this.help,
     required this.onPressed,
+    this.icon,
   });
 
   final Both text;
   final bool help;
   final VoidCallback? onPressed;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) => TextButton(
     onPressed: onPressed,
-    child: BothLines(text, help: help, inherit: true),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (icon != null) ...[
+          Icon(icon, size: 20),
+          const SizedBox(width: Space.xs),
+        ],
+        Flexible(child: BothLines(text, help: help, inherit: true)),
+      ],
+    ),
   );
 }
+
+/// Where all of [facts] were read, and the earliest day of it.
+Both whereFrom(List<CheckedFact> facts) => AppointmentWords.checked(
+  facts.map((f) => f.read).reduce((a, b) => a.isBefore(b) ? a : b),
+  {for (final fact in facts) fact.source}.join(', '),
+);
+
+/// How the page's text fields look.
+InputDecoration fieldLook(BuildContext context, {required String hint}) {
+  final color = context.colors.primary;
+  OutlineInputBorder edge(double alpha) => OutlineInputBorder(
+    borderRadius: const BorderRadius.all(Radii.md),
+    borderSide: BorderSide(
+      color: color.withValues(alpha: alpha),
+      width: Hairline.state,
+    ),
+  );
+  return InputDecoration(
+    filled: true,
+    fillColor: color.withValues(alpha: 0.06),
+    hintText: hint,
+    hintMaxLines: 2,
+    hintStyle: context.text.bodyMedium?.copyWith(
+      color: context.colors.onSurfaceVariant,
+    ),
+    border: edge(0.3),
+    enabledBorder: edge(0.3),
+    focusedBorder: edge(1),
+  );
+}
+
+/// A field with a longest length that says nothing of it.
+Widget? noCounter(
+  BuildContext context, {
+  required int currentLength,
+  required int? maxLength,
+  required bool isFocused,
+}) => null;
 
 /// One sentence to read, with its speaker where it is recorded (the phone's own
 /// voice said it until 2026-12-28). A small tick stays on one of the learner's

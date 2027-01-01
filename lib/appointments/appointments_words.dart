@@ -180,6 +180,31 @@ abstract final class AppointmentWords {
     en: 'Back to the phone call',
   );
 
+  // ---- "Das nehme ich mit"
+  static const Both papers = (
+    de: 'Das nehme ich mit',
+    en: "What I'll take along",
+  );
+  static const Both papersCall = (
+    de: 'Das lege ich bereit',
+    en: "What I'll have ready",
+  );
+  static const Both letterCounts = (
+    de: 'Was in deinem Schreiben steht, zählt.',
+    en: 'What your letter says is what counts.',
+  );
+  static const Both addPaper = (de: 'Etwas ergänzen', en: 'Add something');
+  static const Both addHint = (
+    de: 'Zum Beispiel: Lesebrille',
+    en: 'For example: reading glasses',
+  );
+  static const Both addNow = (de: 'Hinzufügen', en: 'Add');
+  static const Both onlyHere = (
+    de: 'Das bleibt auf deinem Handy.',
+    en: 'This stays on your phone.',
+  );
+  static String remove(String paper) => '$paper entfernen';
+
   /// Where they are, for a screen reader: on the page it is a row of dots.
   static String nth(int n, int of, {required bool question}) =>
       '${question ? 'Frage' : 'Satz'} $n von $of';

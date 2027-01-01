@@ -288,16 +288,26 @@ class AppointmentsBackend {
         };
 
   Map<String, dynamic> _made(String id, Map<String, dynamic> body) {
-    final place = [
-      ...places,
-      ...letters,
-    ].firstWhere((p) => p['id'] == body['situation']);
+    final place =
+        [
+          ...(all?['situations'] ?? places) as List,
+          ...(all?['letters'] ?? letters) as List,
+        ].cast<Map<String, dynamic>>().firstWhere(
+          (p) => p['id'] == body['situation'],
+        );
+    final rounds = this.rounds || all != null;
+    final isPrivate = all == null
+        ? private.contains(place['id'])
+        : place['private'] == true;
+    final its = all == null
+        ? reasons[place['id']]
+        : (place['reasons'] as List).cast<Map<String, dynamic>>();
     final at = DateTime.parse(body['at'] as String);
     final wording = body['wording'] as Map?;
     final before = appointments[id];
     final offered = !rounds
         ? null
-        : reasons[place['id']]
+        : its
               ?.where((r) => (r['matter'] as Map)['de'] == body['matter'])
               .firstOrNull;
     final own = offered != null || body['matter'] != null && words;
@@ -313,7 +323,7 @@ class AppointmentsBackend {
           .toIso8601String(),
       'asked': false,
       'personal': own || stays,
-      'kept': (own || stays) && !private.contains(place['id']),
+      'kept': (own || stays) && !isPrivate,
       if (rounds)
         'reason':
             wording?['reason'] ??

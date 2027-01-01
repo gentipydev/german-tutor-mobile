@@ -11,6 +11,7 @@ import '../live/call_request.dart';
 import '../places/place.dart';
 import 'appointment.dart';
 import 'appointments_words.dart';
+import 'papers.dart';
 import 'practised.dart';
 
 /// How saving an appointment went.
@@ -35,7 +36,8 @@ enum Saved {
 /// What the learner wrote about an appointment is kept here alone, under
 /// [mattersKey]: the backend words the rehearsal with it and forgets it. Where
 /// the wording itself is private (the doctor), it is only on this phone, too:
-/// [bring] sends it along again before a rehearsal.
+/// [bring] sends it along again before a rehearsal. What they take along
+/// ([papersOf]) never leaves the phone.
 class AppointmentDesk extends ChangeNotifier {
   AppointmentDesk({required this.host, required this.alerts}) {
     places = OfficePlace.listFrom(_kept(placesKey));
@@ -55,6 +57,7 @@ class AppointmentDesk extends ChangeNotifier {
   static const placesKey = 'appointments.places';
   static const mattersKey = 'appointments.matters';
   static const practisedKey = 'appointments.practised';
+  static const papersKey = 'appointments.papers';
   static const _path = '/v1/appointments';
 
   /// How long after its day the backend knows of one, and so this phone.
@@ -109,6 +112,20 @@ class AppointmentDesk extends ChangeNotifier {
 
   /// What they wrote about [id]; empty: nothing.
   String matterOf(String id) => _kept(mattersKey)?[id] as String? ?? '';
+
+  /// What they take along to [id].
+  Papers papersOf(String id) =>
+      _papers[id] ??= Papers.fromJson(_kept(papersKey)?[id]);
+  final _papers = <String, Papers>{};
+
+  Future<void> keepPapers(String id, Papers papers) async {
+    _papers[id] = papers;
+    _tell();
+    await host().docs?.write(papersKey, {
+      ...?_kept(papersKey),
+      id: papers.toJson(),
+    });
+  }
 
   /// What has worked so far with the sentences [a] has now.
   Practised practised(Appointment a) => _practised(a.id, a.phrases);
@@ -401,14 +418,14 @@ class AppointmentDesk extends ChangeNotifier {
   }
 
   /// Kept on the phone: the appointments there are, and what was written about
-  /// these alone, and practised for them.
+  /// these alone, and practised and laid ready for them.
   Future<void> _keep() async {
     final docs = host().docs;
     if (docs == null) return;
     await docs.write(mineKey, {
       'appointments': [for (final a in all) a.toJson()],
     });
-    for (final key in [mattersKey, practisedKey]) {
+    for (final key in [mattersKey, practisedKey, papersKey]) {
       final kept = _kept(key);
       if (kept == null) continue;
       final theirs = {for (final a in all) a.id: ?kept[a.id]};
