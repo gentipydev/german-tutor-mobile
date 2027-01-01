@@ -91,6 +91,7 @@ class PersonalOrder {
     'reparatur': {'relocation', 'daily_life'},
     'urlaub': {'travel', 'nature'},
     'einladung': {'family', 'daily_life'},
+    'wohnen': {'relocation', 'daily_life'},
   };
 
   /// Whether an exam (or a target with a date) is close: within 8 weeks.

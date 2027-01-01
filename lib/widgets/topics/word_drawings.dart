@@ -43,7 +43,8 @@ abstract final class WordDrawings {
   /// chocolate), Entschuldigung (excuse me, or an apology), bestellen (food,
   /// or a parcel), schwer (heavy, or difficult), Größe (a size, or a height),
   /// umtauschen (a jumper, or money), eng (tight, or narrow), Stock (a floor,
-  /// or a stick).
+  /// or a stick), Kündigung (of a flat, or of a job), Übergabe (of a flat, or of
+  /// a parcel), Schaden (a crack, or a loss), streichen (a wall, or a word).
   static const _ofWord = {
     'Abend': 'evening',
     'Abfahrt': 'departure',
@@ -77,6 +78,7 @@ abstract final class WordDrawings {
     'Ei': 'egg',
     'Eimer': 'bucket',
     'Einladung': 'invitation',
+    'einziehen': 'move_in',
     'Euro': 'euro',
     'Fahrkarte': 'ticket',
     'Fahrrad': 'bicycle',
@@ -101,6 +103,7 @@ abstract final class WordDrawings {
     'Handy': 'phone',
     'Haus': 'house',
     'Hausmeister': 'caretaker',
+    'Hausverwaltung': 'property_office',
     'Heft': 'exercise_book',
     'Heizung': 'radiator',
     'heißen': 'say_name',
@@ -116,6 +119,7 @@ abstract final class WordDrawings {
     'Kasse': 'till',
     'Kassenbon': 'receipt',
     'kaufen': 'basket',
+    'Kaution': 'deposit',
     'Kerze': 'candle',
     'Kino': 'cinema',
     'Kirche': 'church',
@@ -135,6 +139,7 @@ abstract final class WordDrawings {
     'Meer': 'sea',
     'Miete': 'rent',
     'mieten': 'key',
+    'Mietvertrag': 'lease',
     'Milch': 'milk',
     'mitbringen': 'bring_along',
     'Mittag': 'midday',
@@ -145,6 +150,7 @@ abstract final class WordDrawings {
     'Nachmittag': 'afternoon',
     'Nacht': 'moon',
     'Name': 'name_tag',
+    'Nebenkosten': 'extra_costs',
     'null': 'zero',
     'Nummer': 'phone_number',
     'Park': 'park',
@@ -187,6 +193,7 @@ abstract final class WordDrawings {
     'Uhr': 'clock',
     'Umkleidekabine': 'changing_room',
     'umsteigen': 'change_trains',
+    'unterschreiben': 'sign',
     'Urlaub': 'holiday',
     'Vater': 'father',
     'Verspätung': 'delay',
