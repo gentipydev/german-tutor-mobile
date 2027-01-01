@@ -126,6 +126,63 @@ abstract final class AppointmentWords {
   /// A sentence that has worked in a rehearsal, for a screen reader: on the
   /// page it is a small tick.
   static const worked = 'Hat geklappt';
+  static const Both sentencesAloud = (
+    de: 'Sätze laut üben',
+    en: 'Practise them aloud',
+  );
+
+  // ---- "Das wirst du gefragt", and practising it without the tutor
+  static const Both asked = (
+    de: 'Das wirst du gefragt',
+    en: 'What they will ask you',
+  );
+
+  /// Under the first ones: how many more there are.
+  static Both more(int questions) => switch (questions) {
+    <= 0 => (de: 'Ohne Live-Minuten.', en: 'Without live minutes.'),
+    1 => (
+      de: 'Noch eine Frage, ohne Live-Minuten.',
+      en: 'One more question, without live minutes.',
+    ),
+    _ => (
+      de: 'Noch $questions Fragen, ohne Live-Minuten.',
+      en: '$questions more questions, without live minutes.',
+    ),
+  };
+  static const answer = 'Antworten üben';
+  static const Both canAnswer = (
+    de: 'So kann man antworten',
+    en: 'How you can answer',
+  );
+  static const Both showAnswers = (
+    de: 'Antworten zeigen',
+    en: 'Show the answers',
+  );
+  static const Both showText = (de: 'Text zeigen', en: 'Show the text');
+  static const Both slower = (de: 'Langsamer', en: 'More slowly');
+  static const Both yourTake = (de: 'Deine Aufnahme', en: 'Your recording');
+  static const hearTake = 'Deine Aufnahme anhören';
+  static const Both noMic = (
+    de: 'Ohne Mikrofon: Antworte laut und vergleiche.',
+    en: 'No microphone: answer aloud and compare.',
+  );
+  static const Both noMicSentence = (
+    de: 'Ohne Mikrofon: Lies den Satz laut.',
+    en: 'No microphone: read the sentence aloud.',
+  );
+
+  static const Both backToIt = (
+    de: 'Zurück zum Termin',
+    en: 'Back to the appointment',
+  );
+  static const Both backToCall = (
+    de: 'Zurück zum Anruf',
+    en: 'Back to the phone call',
+  );
+
+  /// Where they are, for a screen reader: on the page it is a row of dots.
+  static String nth(int n, int of, {required bool question}) =>
+      '${question ? 'Frage' : 'Satz'} $n von $of';
   static const Both goodToKnow = (de: 'Gut zu wissen', en: 'Good to know');
   static const Both inGermany = (
     de: 'Gilt für Deutschland.',
