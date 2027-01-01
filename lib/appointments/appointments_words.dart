@@ -115,6 +115,12 @@ abstract final class AppointmentWords {
         '$tutor remembers only the day, not what the letter says. What you say '
         'while practising is in the notebook afterwards.',
   );
+
+  /// The line to show at a counter, for a backend from before it sent one.
+  static const Both show = (
+    de: 'Ich lerne Deutsch. Bitte sprechen Sie langsam.',
+    en: "I'm learning German. Please speak slowly.",
+  );
   static const practise = 'Jetzt üben';
 
   /// A sentence that has worked in a rehearsal, for a screen reader: on the

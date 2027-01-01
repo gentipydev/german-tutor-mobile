@@ -5,6 +5,7 @@ import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:german_tutor_mobile/appointments/appointment_sound.dart';
 import 'package:german_tutor_mobile/data/api_client.dart';
 import 'package:german_tutor_mobile/data/db/app_database.dart';
 import 'package:german_tutor_mobile/data/doc_store.dart';
@@ -284,6 +285,17 @@ class AppointmentsBackend {
     200,
     headers: {'content-type': 'application/json; charset=utf-8'},
   );
+}
+
+/// The sentences with these [names] are recorded in this test, a second and a half
+/// each ([useSound] plays them).
+void recorded(Iterable<String> names) {
+  final before = AppointmentClips.current;
+  addTearDown(() => AppointmentClips.current = before);
+  AppointmentClips.current = AppointmentClips({
+    for (final name in names)
+      name: AppointmentClip(name, const Duration(milliseconds: 1500)),
+  });
 }
 
 /// The phone's own store, Mia's.

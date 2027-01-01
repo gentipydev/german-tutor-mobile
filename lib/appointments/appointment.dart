@@ -18,52 +18,163 @@ extension SameInBoth on Both {
   bool get same => de == en;
 }
 
+/// A sentence that is said, and what its recording is called
+/// (`AppointmentClips`); null: it can't have one.
+@immutable
+class Said {
+  const Said(this.text, {this.sound});
+
+  Said.fromJson(Map<String, dynamic> json)
+    : this(_both(json), sound: json['sound'] as String?);
+
+  static List<Said> listFrom(Object? json) => [
+    for (final s in json! as List) Said.fromJson(s as Map<String, dynamic>),
+  ];
+
+  final Both text;
+  final String? sound;
+
+  Map<String, Object?> toJson() => {..._json(text), 'sound': ?sound};
+}
+
+/// A question people there ask, with two good answers to it: a short one and a
+/// full one.
+@immutable
+class OfficeQuestion {
+  const OfficeQuestion(this.said, {this.answers = const []});
+
+  factory OfficeQuestion.fromJson(Map<String, dynamic> json) => OfficeQuestion(
+    Said.fromJson(json),
+    answers: [
+      for (final key in const ['short', 'full'])
+        if (json[key] case final answer?) _both(answer),
+    ],
+  );
+
+  final Said said;
+  final List<Both> answers;
+}
+
 /// A fact about such an appointment, read on a day at its official source.
 @immutable
 class CheckedFact {
   const CheckedFact(this.text, {required this.source, required this.read});
+
+  CheckedFact.fromJson(Map<String, dynamic> json)
+    : this(
+        _both(json),
+        source: json['source'] as String,
+        read: DateTime.parse(json['read'] as String),
+      );
 
   final Both text;
   final String source;
   final DateTime read;
 }
 
-List<CheckedFact> _facts(Object? json) => [
-  for (final f in (json! as List).cast<Map<String, dynamic>>())
-    CheckedFact(
-      _both(f),
-      source: f['source'] as String,
-      read: DateTime.parse(f['read'] as String),
-    ),
-];
+/// A number worth having there: 112 at the doctor's.
+@immutable
+class OfficeNumber {
+  const OfficeNumber(this.number, {required this.dial, required this.what});
+
+  factory OfficeNumber.fromJson(Map<String, dynamic> json) => OfficeNumber(
+    json['number'] as String,
+    dial: json['dial'] as String,
+    what: CheckedFact.fromJson(json),
+  );
+
+  /// As it is written ("116 116"), and as it is dialled.
+  final String number, dial;
+  final CheckedFact what;
+}
 
 /// One of the reasons people go to a place for, with a rehearsal that is ready:
-/// nobody has to write its sentences, also without a connection.
+/// nobody has to write its sentences, also without a connection. Or what is true
+/// of any other reason there ([OfficePlace.general]).
 @immutable
 class OfficeReason {
   const OfficeReason({
     required this.id,
     required this.matter,
     required this.scene,
-    required this.phrases,
+    required this.said,
     required this.facts,
+    this.questions = const [],
+    this.papers = const [],
+    this.askFirst,
+    this.numbers = const [],
   });
 
   factory OfficeReason.fromJson(Map<String, dynamic> json) => OfficeReason(
     id: json['id'] as String,
-    matter: _both(json['matter']),
+    matter: switch (json['matter']) {
+      null => null,
+      final matter => _both(matter),
+    },
     scene: _both(json['scene']),
-    phrases: _all(json['phrases']),
-    facts: _facts(json['facts']),
+    said: Said.listFrom(json['phrases']),
+    facts: _readable(json['facts'], CheckedFact.fromJson),
+    questions: _readable(json['questions'], OfficeQuestion.fromJson),
+    papers: _readable(json['papers'], CheckedFact.fromJson),
+    askFirst: _readable([?json['ask_first']], CheckedFact.fromJson).firstOrNull,
+    numbers: _readable(json['numbers'], OfficeNumber.fromJson),
   );
 
   final String id;
 
-  /// What it is about, to pick.
-  final Both matter;
+  /// What it is about, to pick; null: any other reason.
+  final Both? matter;
   final Both scene;
-  final List<Both> phrases;
+
+  /// The three sentences.
+  final List<Said> said;
   final List<CheckedFact> facts;
+  final List<OfficeQuestion> questions;
+
+  /// What one brings along, or has ready for a call.
+  final List<CheckedFact> papers;
+
+  /// That it isn't the same everywhere, and to ask before; null: nothing to ask.
+  final CheckedFact? askFirst;
+  final List<OfficeNumber> numbers;
+}
+
+/// What helps on the day itself, wherever it is.
+@immutable
+class DayWords {
+  const DayWords({
+    required this.show,
+    this.notUnderstood = const [],
+    this.notUnderstoodPhone = const [],
+    this.phoneHello,
+  });
+
+  /// As the backend's answer has it; the app's own line alone for one from
+  /// before the day's words.
+  factory DayWords.from(Map<String, dynamic>? json) {
+    final day = json?['day'];
+    Said? one(Object? said) => _readable([said], Said.fromJson).firstOrNull;
+    return day is! Map
+        ? const DayWords(show: Said(AppointmentWords.show))
+        : DayWords(
+            show: one(day['show']) ?? const Said(AppointmentWords.show),
+            notUnderstood: _readable(day['not_understood'], Said.fromJson),
+            notUnderstoodPhone: _readable(
+              day['not_understood_phone'],
+              Said.fromJson,
+            ),
+            phoneHello: one(day['phone_hello']),
+          );
+  }
+
+  /// The line to show at a counter, or to say on the phone.
+  final Said show;
+
+  /// What to say when one doesn't understand, there and on the phone.
+  final List<Said> notUnderstood, notUnderstoodPhone;
+
+  /// What one says first on the phone.
+  final Said? phoneHello;
 }
 
 /// A place one has an appointment at: the Bürgeramt, the doctor. Or a kind of
@@ -76,8 +187,10 @@ class OfficePlace {
     required this.matters,
     required this.facts,
     required this.scene,
-    required this.phrases,
+    required this.said,
+    this.otherNames = const [],
     this.reasons = const [],
+    this.general,
     this.private = false,
     this.letter = false,
   });
@@ -86,10 +199,15 @@ class OfficePlace {
     id: json['id'] as String,
     name: _both(json['name']),
     matters: _all(json['matters']),
-    facts: _facts(json['facts']),
+    facts: _readable(json['facts'], CheckedFact.fromJson),
     scene: _both(json['situation']),
-    phrases: _all(json['phrases']),
+    said: Said.listFrom(json['phrases']),
+    otherNames: [
+      if (json['other_names'] case final List<Object?> names)
+        ...names.whereType<String>(),
+    ],
     reasons: _readable(json['reasons'], OfficeReason.fromJson),
+    general: _readable([?json['general']], OfficeReason.fromJson).firstOrNull,
     private: json['private'] == true,
     letter: json['letter'] == true,
   );
@@ -103,6 +221,9 @@ class OfficePlace {
   final String id;
   final Both name;
 
+  /// What the same office is called elsewhere: "Bürgerbüro".
+  final List<String> otherNames;
+
   /// What it is often about, to pick from.
   final List<Both> matters;
 
@@ -111,11 +232,14 @@ class OfficePlace {
 
   /// Its own wording: there also without a connection.
   final Both scene;
-  final List<Both> phrases;
+  final List<Said> said;
 
   /// Those of [matters] with a rehearsal of their own; none from a backend from
   /// before them (2026-12-31).
   final List<OfficeReason> reasons;
+
+  /// What fits any other reason there.
+  final OfficeReason? general;
 
   /// What brings people there is private: the tutor is told nothing of it.
   final bool private;
@@ -123,11 +247,14 @@ class OfficePlace {
 
   /// The offered reason that was picked as [matter]; null: words of their own.
   OfficeReason? offered(String matter) =>
-      reasons.where((r) => r.matter.de == matter).firstOrNull;
+      reasons.where((r) => r.matter?.de == matter).firstOrNull;
 
-  /// The facts for [reason] ([Appointment.reason]).
-  List<CheckedFact> factsOf(String? reason) =>
-      reasons.where((r) => r.id == reason).firstOrNull?.facts ?? facts;
+  /// What there is for [reason] ([Appointment.reason]): its questions, its papers.
+  OfficeReason? of(String? reason) =>
+      reasons.where((r) => r.id == reason).firstOrNull ?? general;
+
+  /// The facts for [reason].
+  List<CheckedFact> factsOf(String? reason) => of(reason)?.facts ?? facts;
 }
 
 /// The learner's own appointment, or the phone call they want to make about a
@@ -144,7 +271,7 @@ class Appointment {
     required this.personal,
     required this.kept,
     required this.scene,
-    required this.phrases,
+    required this.said,
     this.reason,
     this.letter = false,
     this.waiting = false,
@@ -160,7 +287,7 @@ class Appointment {
     personal: json['personal'] as bool,
     kept: json['kept'] as bool,
     scene: _both(json['scene']),
-    phrases: _all(json['phrases']),
+    said: Said.listFrom(json['phrases']),
     reason: json['reason'] as String?,
     letter: json['letter'] == true,
     waiting: json['waiting'] == true,
@@ -192,7 +319,7 @@ class Appointment {
       personal: reason != null,
       kept: false,
       scene: reason?.scene ?? place.scene,
-      phrases: reason?.phrases ?? place.phrases,
+      said: reason?.said ?? place.said,
       reason: reason?.id,
       letter: place.letter,
       waiting: true,
@@ -216,7 +343,10 @@ class Appointment {
   /// only this phone does).
   final bool personal, kept;
   final Both scene;
-  final List<Both> phrases;
+
+  /// The three sentences, with their recordings' names.
+  final List<Said> said;
+  List<Both> get phrases => [for (final s in said) s.text];
 
   /// Which of the place's reasons the wording was made from
   /// ([OfficeReason.id]); null: a backend that doesn't know them.
@@ -239,7 +369,7 @@ class Appointment {
     personal: from.personal,
     kept: kept,
     scene: from.scene,
-    phrases: from.phrases,
+    said: from.said,
     reason: from.reason,
     letter: letter,
     waiting: waiting,
@@ -255,7 +385,7 @@ class Appointment {
     'personal': personal,
     'kept': kept,
     'scene': _json(scene),
-    'phrases': [for (final p in phrases) _json(p)],
+    'phrases': [for (final s in said) s.toJson()],
     'reason': ?reason,
     'letter': letter,
     'waiting': waiting,
