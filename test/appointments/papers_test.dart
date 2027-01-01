@@ -165,6 +165,24 @@ void main() {
       expect(find.text('Geprüft am 30.12.2026 · $from'), findsOne);
     });
 
+    testWidgets('a screen reader can tick them', (tester) async {
+      final read = tester.ensureSemantics();
+      await open(tester);
+      Matcher row({required bool ticked}) => isSemantics(
+        label: _passport,
+        hasCheckedState: true,
+        isChecked: ticked,
+        hasEnabledState: true,
+        isEnabled: true,
+        hasTapAction: true,
+      );
+      final paper = find.bySemanticsLabel(_passport);
+      expect(tester.getSemantics(paper), row(ticked: false));
+      await tap(tester, _passport);
+      expect(tester.getSemantics(paper), row(ticked: true));
+      read.dispose();
+    });
+
     testWidgets('a tick stays on the phone, and can be taken away', (
       tester,
     ) async {

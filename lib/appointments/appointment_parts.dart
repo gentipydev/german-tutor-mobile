@@ -106,6 +106,8 @@ class TickRow extends StatelessWidget {
       Expanded(
         child: MergeSemantics(
           child: Semantics(
+            // (Without this iOS calls it dimmed.)
+            enabled: true,
             checked: ticked,
             child: InkWell(
               onTap: onTap,
