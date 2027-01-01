@@ -374,6 +374,32 @@ abstract final class AppointmentWords {
   static const channel = 'Nach einem Termin';
   static const channelLine = 'Wenn dein Tutor fragt, wie dein Termin war.';
 
+  /// The reminder on the evening before, and its row on the page.
+  static String evening({required bool help, bool letter = false}) {
+    final Both says = letter
+        ? (
+            de: 'Morgen ist dein Anruf. Noch einmal üben?',
+            en: 'Your phone call is tomorrow. Practise once more?',
+          )
+        : (
+            de: 'Morgen hast du einen Termin. Noch einmal üben?',
+            en: 'You have an appointment tomorrow. Practise once more?',
+          );
+    return help ? '${says.de}\n${says.en}' : says.de;
+  }
+
+  static const channelBefore = 'Vor einem Termin';
+  static const channelBeforeLine =
+      'Am Abend vorher, wenn du einen Termin oder einen Anruf hast.';
+  static const Both reminder = (
+    de: 'Erinnerung am Abend vorher um 18\u00a0Uhr',
+    en: 'Reminder the evening before at 6 pm',
+  );
+  static const Both remindersOff = (
+    de: '${MinutesWords.remindOff}. ${MinutesWords.remindOffHow}',
+    en: 'Notifications are off. ${MinutesWords.remindOffHowEn}',
+  );
+
   // ---- Days
   static const _days = [
     ('Montag', 'Monday'),

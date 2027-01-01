@@ -83,6 +83,74 @@ class QuietButton extends StatelessWidget {
   );
 }
 
+/// Something to tick, over the whole width of a card; with [onRemove] it can be
+/// taken away.
+class TickRow extends StatelessWidget {
+  const TickRow(
+    this.text, {
+    super.key,
+    required this.help,
+    required this.ticked,
+    required this.onTap,
+    this.onRemove,
+  });
+
+  final Both text;
+  final bool help, ticked;
+  final VoidCallback onTap;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: MergeSemantics(
+          child: Semantics(
+            checked: ticked,
+            child: InkWell(
+              onTap: onTap,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: Space.md,
+                    vertical: Space.sm,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        ticked
+                            ? Icons.check_circle_rounded
+                            : Icons.circle_outlined,
+                        size: 22,
+                        color: ticked
+                            ? context.tutorColors.success
+                            : context.colors.outline,
+                      ),
+                      const SizedBox(width: Space.md),
+                      Expanded(child: BothLines(text, help: help)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+      if (onRemove != null)
+        IconButton(
+          tooltip: AppointmentWords.remove(text.de),
+          onPressed: onRemove,
+          icon: Icon(
+            Icons.close_rounded,
+            size: 18,
+            color: context.colors.onSurfaceVariant,
+          ),
+        ),
+    ],
+  );
+}
+
 /// Where all of [facts] were read, and the earliest day of it.
 Both whereFrom(List<CheckedFact> facts) => AppointmentWords.checked(
   facts.map((f) => f.read).reduce((a, b) => a.isBefore(b) ? a : b),

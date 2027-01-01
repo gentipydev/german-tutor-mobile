@@ -128,17 +128,17 @@ class _PapersListState extends State<PapersList> {
             child: Column(
               children: [
                 for (final paper in widget.listed)
-                  _Row(
+                  TickRow(
                     paper.text,
                     help: widget.help,
-                    ready: papers.ready.contains(paper.text.de),
+                    ticked: papers.ready.contains(paper.text.de),
                     onTap: () => _change(papers.tick(paper.text.de)),
                   ),
                 for (final (at, paper) in papers.own.indexed)
-                  _Row(
+                  TickRow(
                     (de: paper.text, en: paper.text),
                     help: false,
-                    ready: paper.ready,
+                    ticked: paper.ready,
                     onTap: () => _change(papers.tickOwn(at)),
                     onRemove: widget.mayAdd
                         ? () => _change(papers.without(at))
@@ -193,70 +193,4 @@ class _PapersListState extends State<PapersList> {
       ],
     );
   }
-}
-
-/// A paper with its tick; one of their own can be taken away ([onRemove]).
-class _Row extends StatelessWidget {
-  const _Row(
-    this.text, {
-    required this.help,
-    required this.ready,
-    required this.onTap,
-    this.onRemove,
-  });
-
-  final Both text;
-  final bool help, ready;
-  final VoidCallback onTap;
-  final VoidCallback? onRemove;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Expanded(
-        child: MergeSemantics(
-          child: Semantics(
-            checked: ready,
-            child: InkWell(
-              onTap: onTap,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: Space.md,
-                    vertical: Space.sm,
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        ready
-                            ? Icons.check_circle_rounded
-                            : Icons.circle_outlined,
-                        size: 22,
-                        color: ready
-                            ? context.tutorColors.success
-                            : context.colors.outline,
-                      ),
-                      const SizedBox(width: Space.md),
-                      Expanded(child: BothLines(text, help: help)),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-      if (onRemove != null)
-        IconButton(
-          tooltip: AppointmentWords.remove(text.de),
-          onPressed: onRemove,
-          icon: Icon(
-            Icons.close_rounded,
-            size: 18,
-            color: context.colors.onSurfaceVariant,
-          ),
-        ),
-    ],
-  );
 }

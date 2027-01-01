@@ -102,6 +102,9 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
   List<Aloud> _aloud = const [];
   int _aloudAt = 0;
 
+  /// Back from the phone's settings, the app may notify now.
+  late final AppLifecycleListener _returns;
+
   PlaceHost get _host => widget.host;
   bool get _help => _host.help;
   bool get _any => _desk.coming.isNotEmpty || _desk.over != null;
@@ -110,10 +113,14 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
   void initState() {
     super.initState();
     unawaited(_desk.load());
+    _returns = AppLifecycleListener(
+      onResume: () => unawaited(_desk.setAlerts()),
+    );
   }
 
   @override
   void dispose() {
+    _returns.dispose();
     _desk
       ..removeListener(_changed)
       ..dispose();
@@ -795,6 +802,7 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
           ),
         BothLines(AppointmentWords.noAdvice, help: _help, quiet: true),
       ],
+      if (_desk.remindsAt(a) != null) ..._reminder(a),
       const SizedBox(height: Space.lg),
       if (_deleting) ...[
         BothLines(
@@ -873,6 +881,39 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
         ),
       if (listed.isNotEmpty)
         BothLines(whereFrom(listed), help: false, quiet: true),
+    ];
+  }
+
+  /// The reminder on the evening before, to switch off for this one; and that it
+  /// can't come, while the phone lets the app say nothing.
+  List<Widget> _reminder(Appointment a) {
+    final wanted = _desk.wantsReminder(a), may = _desk.mayNotify;
+    return [
+      const SizedBox(height: Space.lg),
+      NotebookCard(
+        padding: const EdgeInsets.symmetric(vertical: Space.xs),
+        child: TickRow(
+          AppointmentWords.reminder,
+          help: _help,
+          ticked: wanted && may,
+          onTap: () {
+            unawaited(HapticFeedback.selectionClick());
+            unawaited(_desk.setReminder(a, on: !(wanted && may)));
+          },
+        ),
+      ),
+      if (!may)
+        Padding(
+          padding: const EdgeInsets.only(top: Space.xs),
+          child: Semantics(
+            liveRegion: true,
+            child: BothLines(
+              AppointmentWords.remindersOff,
+              help: _help,
+              quiet: true,
+            ),
+          ),
+        ),
     ];
   }
 

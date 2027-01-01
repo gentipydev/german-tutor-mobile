@@ -252,6 +252,118 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   });
 
+  group('the reminder of the evening before', () {
+    Future<GateApp> start(WidgetTester tester, {FakeBackend? server}) =>
+        openApp(
+          tester,
+          places: mine,
+          backend: server ?? backend(),
+          on: {'appointments', 'facts'},
+          appointmentAlerts: alerts,
+        );
+    final page = find.byType(AppointmentsPage);
+
+    testWidgets('is set by the page, and taken back when the feature is '
+        'switched off', (tester) async {
+      final server = backend();
+      final app = await start(tester, server: server);
+      await app.fromMenu('Termin üben');
+      await app.settle();
+      // (Tomorrow at ten; it is two in the afternoon.)
+      expect(alerts.evenings.single.at, DateTime(2026, 12, 17, 18));
+      server.features = {'facts'};
+      await app.refresh();
+      expect(alerts.evenings, isEmpty);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('a tap opens the page over the tutor, and begins no talk', (
+      tester,
+    ) async {
+      final app = await start(tester);
+      alerts.tapped.add('a1');
+      await app.settle();
+      expect(page, findsOneWidget);
+      expect(find.text('Jetzt üben'), findsOneWidget);
+      expect(app.calls, isEmpty);
+      await close(app);
+      expect(page, findsNothing);
+      expect(find.byType(LiveTutorScreen), findsOneWidget);
+      expect(app.calls, isEmpty);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('it opened the app: the page comes after the start', (
+      tester,
+    ) async {
+      alerts.opened = 'a1';
+      final app = await start(tester);
+      await app.settle();
+      expect(page, findsOneWidget);
+      expect(app.calls, isEmpty);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('a running conversation goes on under it', (tester) async {
+      final app = await start(tester);
+      app.talk
+        ..becomes(LiveStatus.connecting)
+        ..becomes(
+          LiveStatus.live,
+          limits: const LiveLimits(sessionId: 'c1', mode: 'free'),
+        );
+      await app.frames(500);
+      alerts.tapped.add('a1');
+      await app.settle();
+      expect(page, findsOneWidget);
+      expect(app.talk.status, LiveStatus.live);
+      app.talk.becomes(LiveStatus.offline, endedBy: 'idle');
+      await app.settle();
+      await tester.pump(const Duration(seconds: 15));
+    });
+
+    testWidgets('switched off, a tap opens nothing', (tester) async {
+      final app = await openApp(
+        tester,
+        places: mine,
+        backend: backend(),
+        on: {'facts'},
+        appointmentAlerts: alerts,
+      );
+      alerts.tapped.add('a1');
+      await app.settle();
+      expect(page, findsNothing);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('set anew when the app comes back', (tester) async {
+      final app = await start(tester);
+      await app.fromMenu('Termin üben');
+      await app.settle();
+      await close(app);
+      expect(page, findsNothing);
+      alerts.evenings = const [];
+      tester.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await app.settle();
+      expect(alerts.evenings, hasLength(1));
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('goes with the learner', (tester) async {
+      final app = await start(tester);
+      await app.fromMenu('Termin üben');
+      await app.settle();
+      await close(app);
+      expect(alerts.evenings, hasLength(1));
+      await app.handOver('tom');
+      expect(alerts.evenings, isEmpty);
+      expect(alerts.pending, isNull);
+      await tester.pump(const Duration(seconds: 3));
+    });
+  });
+
   testWidgets('"Was Nico weiß" stands in the settings and shows the fact', (
     tester,
   ) async {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../course/minutes_reminder.dart';
@@ -15,8 +17,7 @@ import 'rehearsal_guide.dart';
 class AppointmentsPlace extends Place {
   const AppointmentsPlace({this.alerts});
 
-  /// The notification that asks how it was (tests: a stand-in); null: the
-  /// phone's.
+  /// The notifications about them (tests: a stand-in); null: the phone's.
   final AppointmentAlerts Function()? alerts;
 
   @override
@@ -75,6 +76,10 @@ class AppointmentsPlace extends Place {
   }
 
   AppointmentAlerts _alerts() => alerts?.call() ?? PhoneAppointmentAlerts();
+
+  @override
+  void appIsBack(PlaceHost host) =>
+      unawaited(AppointmentDesk.appIsBack(host, _alerts()));
 
   @override
   PlayGuide guide(PlaceHost host) => RehearsalGuide(host, _alerts);

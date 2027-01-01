@@ -36,6 +36,11 @@ abstract class Place {
   /// says which of its rows is open.
   Widget? settings(PlaceHost host, SettingsRows rows) => null;
 
+  /// The app is there (again) with what the phone keeps of this learner: at its
+  /// start, and when it comes back to the front. For what a place has set on the
+  /// phone for later: the phone's clock may be another one now.
+  void appIsBack(PlaceHost host) {}
+
   /// What it brings to the conversations it has a script for
   /// ([CallRequest.play] with its [id]); null: it has none.
   PlayGuide? guide(PlaceHost host) => null;

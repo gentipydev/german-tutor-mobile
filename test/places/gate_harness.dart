@@ -47,7 +47,7 @@ import '../data/fake_backend.dart';
 /// The feature's routes: `backend.also['GET /v1/me/walks'] = (request) => …`.
 /// [env]: more lines of the `.env`.
 /// [appointmentAlerts]: what the gate takes back when a learner goes, or their
-/// appointments are switched off.
+/// appointments are switched off; and whose taps it answers.
 Future<GateApp> openApp(
   WidgetTester tester, {
   required List<Place> places,
