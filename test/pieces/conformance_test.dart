@@ -17,6 +17,7 @@ import 'package:german_tutor_mobile/topics/topic_models.dart';
 import 'package:german_tutor_mobile/widgets/ambient_backdrop.dart';
 import 'package:json_schema/json_schema.dart';
 
+import '../course/b1_course.dart';
 import '../course/fake_sound.dart';
 import '../grammar/fake_grammar.dart';
 import '../topics/topic_harness.dart';
@@ -68,9 +69,13 @@ void main() {
       type.name: JsonSchema.create(type.schema),
   };
 
+  // (The phone has every unit's recordings and cards, B1's made-up one's too.)
   setUp(() {
-    useSound();
-    GrammarSet.current = fixtureGrammar();
+    useSound(clips: b1Clips());
+    GrammarSet.current = GrammarSet('the phone\'s', [
+      ...fixtureGrammar().cards,
+      b1Grammar()[b1Rule]!,
+    ]);
     addTearDown(() => GrammarSet.current = GrammarSet.none);
   });
 
