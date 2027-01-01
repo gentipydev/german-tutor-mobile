@@ -7,9 +7,13 @@
 //
 // Exercises that wait without a card (since 2026-12-23: more of them for a card
 // that is live) are opened and answered as a learner would meet them, on a
-// small phone at large text.
-import 'dart:convert';
+// small phone at large text. So are a waiting card's own; its practice after A2
+// is in delivery_b1_test.dart.
+//
+// A whole unit that waits (since 2027-01-01) is gone through from its first page
+// to "Fertig", with its recordings, as if there were some, and without.
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,80 +27,37 @@ import 'package:german_tutor_mobile/grammar/rule_task.dart';
 import 'package:german_tutor_mobile/grammar/scene.dart';
 import 'package:german_tutor_mobile/grammar/why_wrong.dart';
 import 'package:german_tutor_mobile/topics/topic_models.dart';
+import 'package:german_tutor_mobile/topics/topic_store.dart';
 import 'package:german_tutor_mobile/widgets/continue_button.dart';
 import 'package:german_tutor_mobile/widgets/grammar/grammar_card_view.dart';
 import 'package:german_tutor_mobile/widgets/grammar/place/place_scene.dart';
 import 'package:german_tutor_mobile/widgets/grammar/place_play_view.dart';
+import 'package:german_tutor_mobile/widgets/topics/finish_view.dart';
 import 'package:german_tutor_mobile/widgets/topics/single_step.dart';
 import 'package:german_tutor_mobile/widgets/topics/step_cues.dart';
+import 'package:german_tutor_mobile/widgets/topics/topic_drawing.dart';
+import 'package:german_tutor_mobile/widgets/topics/training_view.dart';
+import 'package:german_tutor_mobile/widgets/topics/word_drawings.dart';
 
 import '../course/course_harness.dart';
 import '../course/fake_sound.dart';
+import '../topics/fake_topics.dart';
 import '../topics/topic_harness.dart';
 import 'delivery.dart' show answerAtOnce;
+import 'drafts.dart';
 import 'fake_grammar.dart';
 
-final _folder = Directory(
-  Platform.environment['DRAFTS'] ?? '../german-tutor-backend/content/drafts',
-);
-final _cards = Directory('${_folder.path}/grammar');
-
-/// A draft's card as the set `grammar.v2` would hold it.
-GrammarCard card(File file, List<PracticeItem> practice) {
-  final raw = jsonDecode(file.readAsStringSync()) as Json;
-  List<Json> of(String role) => [
-    for (final p in (raw['pieces'] as List).cast<Json>())
-      if (p['role'] == role)
-        {
-          ...p['data'] as Json,
-          'id': p['id'],
-          'type': p['type'],
-          'v': p['v'],
-          'rev': 1,
-        },
-  ];
-  return GrammarCard.maybe({
-    'key': raw['pattern_key'],
-    'level': 'A1',
-    'title_de': 'x',
-    'rule_de': raw['rule_de'],
-    'rule_en': raw['rule_en'],
-    'scene': of('scene').single,
-    'examples': of('example'),
-    'exercises': of('exercise'),
-  })!.practising(practice);
-}
-
 void main() {
-  final skipped = !_folder.existsSync()
+  final skipped = !draftsFolder.existsSync()
       ? 'the backend repo\'s checkout isn\'t beside this one'
-      : !_cards.existsSync()
+      : !draftCards.existsSync()
       ? 'no card waits for approval'
       : false;
-  final files = skipped == false
-      ? (_cards.listSync().whereType<File>().toList()
-          ..sort((a, b) => a.path.compareTo(b.path)))
-      : const <File>[];
 
-  for (final file in files) {
-    final key = file.uri.pathSegments.last.replaceFirst('.json', '');
-    final practice = [
-      for (final line in File(
-        '${_folder.path}/practice/$key.jsonl',
-      ).readAsLinesSync())
-        if (jsonDecode(line) case final Json json)
-          PracticeItem.maybe({
-            ...json['data'] as Json,
-            'id': json['external_id'],
-            'type': json['type'],
-            'v': json['v'],
-            'rev': 1,
-            'level': json['level'],
-          })!,
-    ];
+  for (final key in draftRules()) {
+    final its = draftCard(key), practice = its.practice;
 
     test('$key: read whole, with every sign', () {
-      final its = card(file, practice);
       expect(its.scene!.frames.length, inInclusiveRange(4, 6));
       expect(
         its.scene!.frames.every(
@@ -118,8 +79,22 @@ void main() {
           ChangeStep(:final to) => to.show,
           _ => null,
         };
-        expect(signed == null, step is SortStep, reason: '$key $step');
+        expect(
+          signed == null,
+          step is SortStep || step is EndingsStep,
+          reason: '$key $step',
+        );
       }
+    });
+
+    testWidgets('$key: its own exercises open and are answered on a small '
+        'phone at large text, right and wrong', (tester) async {
+      useSound(sound: FakeUnitSound(canSay: true));
+      for (final (n, step) in its.exercises.indexed) {
+        await _opens(tester, step, rule: key, name: '$key $n', seed: n);
+      }
+      await tester.pumpWidget(const SizedBox());
+      await frames(tester, 200);
     });
 
     test('$key: asked in every way, right and wrong told apart', () {
@@ -209,13 +184,13 @@ void main() {
 
   // ---- Exercises alone: more of them for a card that is live --------------------
 
-  final practice = Directory('${_folder.path}/practice');
+  final practice = Directory('${draftsFolder.path}/practice');
   final alone = <File>[
-    if (_folder.existsSync() && practice.existsSync())
+    if (draftsFolder.existsSync() && practice.existsSync())
       for (final file in practice.listSync().whereType<File>())
         if (file.path.endsWith('.jsonl') &&
             !File(
-              '${_cards.path}/'
+              '${draftCards.path}/'
               '${file.uri.pathSegments.last.replaceFirst('.jsonl', '.json')}',
             ).existsSync())
           file,
@@ -223,18 +198,7 @@ void main() {
 
   for (final file in alone) {
     final key = file.uri.pathSegments.last.replaceFirst('.jsonl', '');
-    List<PracticeItem> items() => [
-      for (final line in file.readAsLinesSync())
-        if (jsonDecode(line) case final Json json)
-          PracticeItem.maybe({
-            ...json['data'] as Json,
-            'id': json['external_id'],
-            'type': json['type'],
-            'v': json['v'],
-            'rev': 1,
-            'level': json['level'],
-          })!,
-    ];
+    List<PracticeItem> items() => draftPractice(key);
 
     test('$key: its exercises alone are for a card that is live, and read '
         'whole', () {
@@ -275,32 +239,7 @@ void main() {
       useSound(sound: FakeUnitSound(canSay: true));
       for (final (n, item) in items().indexed) {
         final step = item.step!;
-        for (final wrong in [false, true]) {
-          final answers = <bool>[];
-          await show(
-            tester,
-            page(
-              SingleStepView(
-                key: ValueKey('${item.info.id} $wrong'),
-                step: step,
-                help: false,
-                seed: n,
-                rule: key,
-                cues: StepCues.alone(),
-                onAnswer: answers.add,
-              ),
-            ),
-            textScale: 1.6,
-            size: const Size(320, 568),
-            reduceMotion: true,
-          );
-          await tester.pump();
-          expect(tester.takeException(), isNull, reason: item.info.id);
-          await answerAtOnce(tester, step, wrong: wrong);
-          expect(tester.takeException(), isNull, reason: item.info.id);
-          expect(answers, [!wrong], reason: item.info.id);
-          expect(find.byType(ContinueButton).hitTestable(), findsOneWidget);
-        }
+        await _opens(tester, step, rule: key, name: item.info.id, seed: n);
         if (step is! PlaceStep) continue;
         for (final (size, scale) in const [
           (Size(320, 568), 1.6),
@@ -372,8 +311,118 @@ void main() {
     });
   }
 
+  // ---- Whole units --------------------------------------------------------------
+
+  for (final id in draftUnits()) {
+    final json = draftUnit(id);
+
+    test('$id: every drawing it names is in the app', () {
+      expect(TopicDrawings.knows(json['drawing'] as String), isTrue);
+      final words = TopicDetail.fromJson({
+        ...json,
+        'help': false,
+        'saved': <String>[],
+      }).steps.whereType<WordsStep>().single.words;
+      for (final word in words) {
+        expect(WordDrawings.knows(word.drawing), isTrue, reason: word.de);
+      }
+    });
+
+    for (final sound in [true, false]) {
+      testWidgets('$id: from its first page to Fertig, '
+          '${sound ? 'with' : 'without'} recordings', (tester) async {
+        useSound(
+          clips: sound
+              ? FakeUnitClips(texts: clipTextsOf([json]))
+              : FakeUnitClips(texts: const {}),
+        );
+        GrammarSet.current = GrammarSet('with the drafts', [
+          ...fixtureStages().cards,
+          for (final rule in draftRules()) draftCard(rule),
+        ]);
+        addTearDown(() => GrammarSet.current = GrammarSet.none);
+        final source = FakeTopics()..sent.insert(0, json);
+        final store = TopicStore(source, ownerId: 'mia')
+          ..setCourse(true, notify: false);
+        addTearDown(store.dispose);
+        await store.load();
+        final detail = TopicDetail.fromJson({
+          ...json,
+          'help': false,
+          'saved': <String>[],
+        });
+        expect(
+          detail.steps.where(
+            (s) => s is ListenStep || s is HearPickStep || s is HearBuildStep,
+          ),
+          hasLength(sound ? 4 : 0),
+        );
+        await show(
+          tester,
+          page(
+            TrainingView(
+              detail: detail,
+              store: store,
+              course: true,
+              random: math.Random(1),
+              onClose: () {},
+            ),
+          ),
+        );
+        await frames(tester, 1200);
+        for (final (i, step) in detail.steps.indexed) {
+          expect(pageOf(tester), i, reason: '$id: $i (${step.runtimeType})');
+          if (step is ListenStep) await frames(tester, 90000);
+          await answer(tester, step);
+          await onFrom(tester, i);
+        }
+        expect(onFertig(tester), isTrue);
+        final fertig = tester.widget<FinishView>(find.byType(FinishView));
+        expect(fertig.correct, fertig.total);
+        expect(source.finished.single.$1, id);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
   // (None may be waiting: then the folder still says how to add one.)
   test('the drafts are read from their folder', () {
-    expect(File('${_folder.path}/README.md').existsSync(), isTrue);
+    expect(File('${draftsFolder.path}/README.md').existsSync(), isTrue);
   }, skip: skipped == 'no card waits for approval' ? false : skipped);
+}
+
+/// [step] on a small phone at large text, answered right and then wrongly.
+Future<void> _opens(
+  WidgetTester tester,
+  TopicStep step, {
+  required String rule,
+  required String name,
+  required int seed,
+}) async {
+  for (final wrong in [false, true]) {
+    final answers = <bool>[];
+    await show(
+      tester,
+      page(
+        SingleStepView(
+          key: ValueKey('$name $wrong'),
+          step: step,
+          help: false,
+          seed: seed,
+          rule: rule,
+          cues: StepCues.alone(),
+          onAnswer: answers.add,
+        ),
+      ),
+      textScale: 1.6,
+      size: const Size(320, 568),
+      reduceMotion: true,
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull, reason: name);
+    await answerAtOnce(tester, step, wrong: wrong);
+    expect(tester.takeException(), isNull, reason: name);
+    expect(answers, [!wrong], reason: name);
+    expect(find.byType(ContinueButton).hitTestable(), findsOneWidget);
+  }
 }

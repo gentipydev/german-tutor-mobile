@@ -144,7 +144,9 @@ class AskedWord {
     final head = show.split(':').first;
     if (show.contains(':') && _verb.hasMatch(head)) return head;
     if (show.startsWith('Der Infinitiv')) return answer;
-    if (rule != 'tense.participle' && !show.startsWith('Das Partizip')) {
+    if (rule != 'tense.participle' &&
+        !rule.startsWith('passive.') &&
+        !show.startsWith('Das Partizip')) {
       final present =
           rule != 'conjugation.imperative' &&
           (rule.startsWith('conjugation.') || rule.startsWith('tense.'));

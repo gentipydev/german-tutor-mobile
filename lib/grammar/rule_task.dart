@@ -407,6 +407,13 @@ class RuleTask {
         return 'mich, dich, sich …';
       case 'connector.adverb':
         return 'deshalb, trotzdem';
+      case 'relative.pronoun':
+        return '$_articles …';
+      case 'case.genitive_preposition':
+        // ("der Unfall: wegen des Unfalls")
+        return const {'wegen', 'trotz'}.contains(answer.toLowerCase())
+            ? 'wegen, trotz'
+            : RegExp(r'^(?:der|die|das) \S+(?=:)').firstMatch(reason)?.group(0);
       case 'phrase.es_gibt':
         return answer.toLowerCase() == 'gibt'
             ? 'geben'
@@ -446,6 +453,8 @@ class RuleTask {
     if (rule.startsWith('conjugation.') || rule.startsWith('tense.')) {
       return named ? head : Verbs.infinitiveOf(options, of: answer);
     }
+    // ("… muss abgeholt ___.": that it is "werden" is what is asked.)
+    if (rule.startsWith('passive.')) return named ? head : null;
     if (rule.startsWith('case.') || rule.startsWith('article.')) {
       if (Prepositions.has(answer)) return null;
       final row = Pronouns.rowOf(answer, options);

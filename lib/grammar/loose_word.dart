@@ -87,6 +87,8 @@ class LooseWord {
     };
     final words = SentenceReading.of(text);
     if (loose == null || words.all.length <= least) return null;
+    // ("Kennst du das Lied, läuft das gerade?": that is two questions, and right.)
+    if (rule == 'relative.pronoun' && words.all.last.endsWith('?')) return null;
     final order = _Order(words, show, loose.at);
     if (!order.isClear) return null;
     return LooseWord._cut(
@@ -311,9 +313,9 @@ class LooseWord {
     'mittags', 'mittwochs', 'montags', 'morgens', 'nachts', 'natürlich', //
     'nichts', 'nie', 'niemals', 'noch', 'normalerweise', 'nun', 'nur', 'ob', //
     'oben', 'oft', 'plötzlich', 'rechts', 'samstags', 'schon', 'sehr', //
-    'selten', 'so', 'sonntags', 'sonst', 'später', 'trotzdem', 'übermorgen', //
-    'unten', 'viel', 'vielleicht', 'vormittags', 'weil', 'wenig', 'wenn', //
-    'wieso', 'zuerst', 'zuletzt', 'zusammen',
+    'selten', 'so', 'sonntags', 'sonst', 'später', 'trotz', 'trotzdem', //
+    'übermorgen', 'unten', 'viel', 'vielleicht', 'vormittags', 'wegen', //
+    'weil', 'wenig', 'wenn', 'wieso', 'zuerst', 'zuletzt', 'zusammen',
   };
 
   // ---- Before --------------------------------------------------------------------
@@ -408,8 +410,13 @@ class _Order {
     final asks = words.all.last.contains('?');
     // "Helfen kannst du mir?"
     if (place == 0 && _verb == 0 && asks) return Recall.nearly;
-    // "Bier trinken kann man hier.", but not "Ich trinken kann hier Bier."
-    if (place == _verb && _verb > 0 && !asks && !_beginsWithWho) {
+    // "Bier trinken kann man hier.", but not "Ich trinken kann hier Bier.", nor
+    // "Hier werden darf nicht geraucht."
+    if (place == _verb &&
+        _verb > 0 &&
+        !asks &&
+        !_beginsWithWho &&
+        !words.isOneOf(at, const {'werden'})) {
       return Recall.nearly;
     }
     return Recall.notYet;

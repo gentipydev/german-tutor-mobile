@@ -79,6 +79,17 @@ class DecidingWord {
       'reflexive.pronoun' => (line.itself(), _belongs(lit)),
       'pronoun.subject' => (line.stoodFor(), _belongs(lit)),
       'adjective.ending' || 'article.dieser' => (line.phrase(), _belongs(lit)),
+      'relative.pronoun' => (
+        line.itsNoun(),
+        ('Wofür steht hier „$lit“?', 'What does “$lit” stand for here?'),
+      ),
+      'case.genitive_preposition' => (
+        {line.by},
+        (
+          'Welches Wort braucht hier den Genitiv?',
+          'Which word asks for the genitive here?',
+        ),
+      ),
       'preposition.verb' => (
         line.verb(),
         ('Zu welchem Verb gehört „$lit“?', 'Which verb does “$lit” belong to?'),
@@ -363,6 +374,10 @@ class _Line {
   }
 
   // ---- Phrases -----------------------------------------------------------------
+
+  /// The noun a relative clause is about, with what belongs to it: "einen |
+  /// Bruder", der …
+  Set<int> itsNoun() => words.phraseAround(by);
 
   /// The other words of the phrase the lit one stands in: "das | neue | Auto".
   /// Null behind a preposition: that decides about its ending as well.

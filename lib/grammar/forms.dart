@@ -350,6 +350,42 @@ abstract final class Nouns {
     return noun == 'Deutsch' || noun.endsWith('isch') ? Gender.das : null;
   }
 
+  /// Whether "die" [noun] is certain to be several: a noun that is known, with a
+  /// plural's ending or dots ("Schuhe", "Bücher", "Gärten"), or one that has no
+  /// singular. ("Den Studenten" may be one.)
+  static bool isSeveral(String noun) {
+    bool known(String one) =>
+        _byWord.containsKey(one) || _byWord.containsKey(undotted(one));
+    return _onlySeveral.contains(noun) ||
+        !_byWord.containsKey(noun) &&
+            !_ownWords.contains(noun) &&
+            !_alsoOne.contains(noun) &&
+            [
+              for (final ending in const ['', 'e', 'er', 'n', 'en', 's'])
+                if (noun.endsWith(ending))
+                  noun.substring(0, noun.length - ending.length),
+            ].any(known);
+  }
+
+  /// Nouns of their own that only look like a plural ("die Schranke": a barrier,
+  /// no cupboards).
+  static const _alsoOne = {
+    'Buche', 'Halse', 'Lände', 'Passe', 'Plane', 'Schranke', 'Türe', //
+  };
+  static const _onlySeveral = {
+    'Eltern', 'Ferien', 'Geschwister', 'Großeltern', 'Kosten', 'Leute', //
+    'Möbel', 'Nebenkosten',
+  };
+
+  /// "Schaden" of "Schäden".
+  static String undotted(String word) => word
+      .replaceAll('ä', 'a')
+      .replaceAll('ö', 'o')
+      .replaceAll('ü', 'u')
+      .replaceAll('Ä', 'A')
+      .replaceAll('Ö', 'O')
+      .replaceAll('Ü', 'U');
+
   /// The nouns with two plurals: "Worte" and "Wörter".
   static const _twoPlurals = {
     'Album', 'Balkon', 'Ballon', 'Band', 'Bank', 'Bau', 'Block', 'Bogen', //

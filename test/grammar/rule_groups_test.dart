@@ -16,7 +16,15 @@ void main() {
   test('the page has an entry for every live rule, and for no other', () {
     final live = {for (final card in cards) card.key};
     expect(live, hasLength(42));
-    expect(RuleGroup.known.toSet(), live);
+    // (Four of B1 wait for approval, with the unit "Wohnen".)
+    const waiting = {
+      'relative.pronoun',
+      'passive.werden',
+      'passive.modal',
+      'case.genitive_preposition',
+    };
+    expect(live.intersection(waiting), isEmpty);
+    expect(RuleGroup.known.toSet(), {...live, ...waiting});
     for (final rule in live) {
       expect(RuleExample.knows(rule), isTrue, reason: rule);
     }

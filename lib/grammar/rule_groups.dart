@@ -63,6 +63,7 @@ enum RuleGroup {
     'conjugation.': verbs,
     'separable.': verbs,
     'reflexive.': verbs,
+    'passive.': verbs,
     'tense.': tenses,
     'gender.': nouns,
     'plural.': nouns,
@@ -73,12 +74,14 @@ enum RuleGroup {
     'case.': cases,
     'word_order.': order,
     'connector.': order,
+    'relative.': order,
     'question.': order,
   };
 }
 
 /// Each live rule's group, the state of its scene that is its example, and its
-/// short name in German and English ([RuleGroup.insideDe]).
+/// short name in German and English ([RuleGroup.insideDe]). (And of the four of
+/// B1 that wait for approval, 2027-01-01.)
 const _table = <String, (RuleGroup, int, String, String)>{
   'conjugation.sein_haben': (
     RuleGroup.verbs,
@@ -106,6 +109,13 @@ const _table = <String, (RuleGroup, int, String, String)>{
     0,
     'reflexive Verben',
     'reflexive verbs',
+  ),
+  'passive.werden': (RuleGroup.verbs, 1, 'Passiv', 'passive'),
+  'passive.modal': (
+    RuleGroup.verbs,
+    1,
+    'Passiv mit Modalverb',
+    'passive with a modal verb',
   ),
   'tense.war_hatte': (RuleGroup.tenses, 1, 'war und hatte', 'was and had'),
   'tense.perfekt_auxiliary': (
@@ -189,6 +199,12 @@ const _table = <String, (RuleGroup, int, String, String)>{
     'Verben mit Präposition',
     'verbs with a preposition',
   ),
+  'case.genitive_preposition': (
+    RuleGroup.cases,
+    0,
+    'Genitiv nach wegen und trotz',
+    'genitive after wegen and trotz',
+  ),
   'question.word': (RuleGroup.order, 1, 'Fragewörter', 'question words'),
   'word_order.question': (RuleGroup.order, 1, 'Fragen', 'questions'),
   'word_order.second_verb_end': (
@@ -198,12 +214,7 @@ const _table = <String, (RuleGroup, int, String, String)>{
     'two verbs',
   ),
   'word_order.verb_second': (RuleGroup.order, 1, 'Aussagesätze', 'statements'),
-  'connector.main': (
-    RuleGroup.order,
-    0,
-    'Sätze verbinden',
-    'linking words',
-  ),
+  'connector.main': (RuleGroup.order, 0, 'Sätze verbinden', 'linking words'),
   'negation.nicht_position': (
     RuleGroup.order,
     1,
@@ -222,6 +233,7 @@ const _table = <String, (RuleGroup, int, String, String)>{
     'deshalb und trotzdem',
     'deshalb and trotzdem',
   ),
+  'relative.pronoun': (RuleGroup.order, 1, 'Relativsätze', 'relative clauses'),
   'word_choice.other': (
     RuleGroup.words,
     1,

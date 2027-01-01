@@ -282,7 +282,8 @@ class _Tiles {
 
   String get _answer => gap.options.first;
   Iterable<String> get _others => gap.options.skip(1);
-  bool get _participle => rule == 'tense.participle';
+  bool get _participle =>
+      rule == 'tense.participle' || rule.startsWith('passive.');
 
   /// Null: such a word isn't built, or too few parts are certain to be wrong.
   List<PartTile>? get all {
@@ -392,7 +393,7 @@ class _Tiles {
             ? own.substring(0, own.length - 1)
             : 'e',
       ],
-      'tense.participle' => [e ? 'n' : 'en', 't'],
+      _ when _participle => [e ? 'n' : 'en', 't'],
       'tense.modal_past' => const ['te', 'ten', 'tet'],
       'conjugation.imperative' => const ['e', 'st'],
       'conjugation.ending' => [

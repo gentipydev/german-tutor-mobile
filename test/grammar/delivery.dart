@@ -9,7 +9,8 @@
 // It reads the content repo's checkout beside this one (or DELIVERY, a
 // folder), and is skipped where there is none. A test file per level, so they
 // can run side by side: delivery_a0_test.dart, delivery_a1_test.dart,
-// delivery_a2_test.dart.
+// delivery_a2_test.dart; delivery_b1_test.dart, whose rules are all our own, and
+// wait with their cards in the backend's drafts until they are approved.
 import 'dart:convert';
 import 'dart:io';
 
@@ -39,6 +40,7 @@ import '../course/fake_sound.dart';
 import '../topics/topic_harness.dart';
 import 'deciding_word_fits.dart';
 import 'deck_fits.dart';
+import 'drafts.dart';
 import 'fake_grammar.dart';
 import 'loose_word_fits.dart';
 import 'word_parts_fits.dart';
@@ -47,25 +49,40 @@ final Directory _folder = Directory(
   Platform.environment['DELIVERY'] ??
       '../german-tutor-content/delivery/grammar',
 );
-final Object skipped = _folder.existsSync()
+final Object _skipped = _folder.existsSync()
     ? false
     : 'the content repo\'s checkout isn\'t beside this one';
+
+/// Why the tests over the delivery are skipped; false: they aren't.
+Object get skipped => _skipped;
 
 /// Our own practice, a file to a rule; there only where the backend's checkout
 /// is beside this one.
 final Directory _own = Directory('../german-tutor-backend/content/practice');
 
+/// Whether the delivery has exercises for [level]. (For B1 all are our own.)
+bool _delivered(TopicLevel level) => level.index <= TopicLevel.a2.index;
+
 /// The exercises for [level], the delivery's and our own, by their rule: as the
-/// backend serves them in the set `grammar.v2`.
+/// backend serves them in the set `grammar.v2`. After A2 with those whose card
+/// waits for approval.
 Map<String, List<PracticeItem>> practiceAt(TopicLevel level) {
   final out = <String, List<PracticeItem>>{};
+  if (!_delivered(level)) {
+    for (final rule in draftRules()) {
+      for (final item in draftPractice(rule)) {
+        if (item.level == level) (out[rule] ??= []).add(item);
+      }
+    }
+  }
   final own = [
     if (_own.existsSync())
       for (final file in _own.listSync().whereType<File>())
         if (file.path.endsWith('.jsonl')) file,
   ]..sort((a, b) => a.path.compareTo(b.path));
   for (final line in [
-    ...File('${_folder.path}/grammar-${level.code}.jsonl').readAsLinesSync(),
+    if (_delivered(level))
+      ...File('${_folder.path}/grammar-${level.code}.jsonl').readAsLinesSync(),
     for (final file in own) ...file.readAsLinesSync(),
   ]) {
     final json = jsonDecode(line) as Json;
@@ -106,13 +123,25 @@ void _inside(WidgetTester tester, String why) {
 }
 
 void deliveryTests(TopicLevel level) {
-  final cards = fixtureStages();
-  final help = level != TopicLevel.a2;
+  final live = fixtureStages();
+  final cards = {
+    for (final card in live.cards) card.key: card,
+    if (!_delivered(level))
+      for (final rule in draftRules()) rule: draftCard(rule),
+  };
+  final help = level.index < TopicLevel.a2.index;
+  // (Of four rules there aren't as many of everything as of thirty.)
+  final few = !_delivered(level);
+  final skipped = few
+      ? practiceAt(level).isEmpty
+            ? 'the backend repo\'s checkout isn\'t beside this one'
+            : false
+      : _skipped;
 
   test('every exercise parses, with its sign, for a rule that has a card', () {
     final all = practiceAt(level);
     for (final MapEntry(key: rule, value: items) in all.entries) {
-      expect(cards.has(rule), isTrue, reason: rule);
+      expect(cards, contains(rule));
       expect(items.length, greaterThanOrEqualTo(12), reason: rule);
       expect({for (final i in items) i.mark}, hasLength(items.length));
       for (final item in items) {
@@ -268,9 +297,9 @@ void deliveryTests(TopicLevel level) {
         }
       }
     }
-    expect(n, greaterThan(150));
+    expect(n, greaterThan(few ? 60 : 150));
     expect(said, greaterThan(20));
-    expect(waited, greaterThan(10));
+    expect(waited, greaterThan(few ? 0 : 10));
     await tester.pumpWidget(const SizedBox());
     await frames(tester, 200);
   }, skip: skipped != false);
@@ -293,7 +322,16 @@ void deliveryTests(TopicLevel level) {
         for (final item in items) ?LooseWord.of(item.step!, rule: rule),
     ];
     // (A0 has few sentences that are long enough.)
-    expect(asks.length, greaterThan(level == TopicLevel.a0 ? 2 : 50));
+    expect(
+      asks.length,
+      greaterThan(
+        level == TopicLevel.a0
+            ? 2
+            : few
+            ? 20
+            : 50,
+      ),
+    );
     await everyLooseWordFits(tester, asks, help: help);
   }, skip: skipped != false);
 
@@ -304,7 +342,7 @@ void deliveryTests(TopicLevel level) {
       for (final MapEntry(key: rule, value: items) in practiceAt(level).entries)
         for (final item in items) ?WordParts.of(item.step!, rule: rule),
     ];
-    expect(asks.length, greaterThan(20));
+    expect(asks.length, greaterThan(few ? 2 : 20));
     await everyWordFits(tester, asks, help: help);
   }, skip: skipped != false);
 
@@ -317,7 +355,7 @@ void deliveryTests(TopicLevel level) {
           if (item.step case final SortStep sort when sort.columns.length == 2)
             sort,
     ];
-    expect(decks.length, greaterThan(5));
+    expect(decks.length, greaterThan(few ? 2 : 5));
     await everyDeckFits(tester, decks, help: help);
   }, skip: skipped != false);
 
@@ -329,7 +367,7 @@ void deliveryTests(TopicLevel level) {
         for (final item in items)
           if (item.step case final SortStep sort) sort,
     ];
-    expect(sorts.length, greaterThan(5));
+    expect(sorts.length, greaterThan(few ? 2 : 5));
     await everyWordKeepsApart(tester, sorts);
   }, skip: skipped != false);
 
@@ -356,6 +394,7 @@ void deliveryTests(TopicLevel level) {
                 card: card.practising(items),
                 help: help,
                 level: level,
+                course: true,
                 seed: rule.length,
                 learner: who,
                 cues: StepCues.alone(onNext: () => log.add('next')),
@@ -380,10 +419,13 @@ void deliveryTests(TopicLevel level) {
         }
         // Each new way is met in some rule's round: a line to the word that
         // decides at every stage; a word to place or to build from the second
-        // stage on, at the levels that have such sentences.
+        // stage on, at the levels that have such sentences. (Of a few rules a
+        // round may have no place left for the one.)
         expect(ways, contains(AskWay.why));
         if (stage != RuleStage.choose) {
-          expect(ways, contains(AskWay.parts));
+          if (!few || stage == RuleStage.build) {
+            expect(ways, contains(AskWay.parts));
+          }
           if (level != TopicLevel.a0) expect(ways, contains(AskWay.rail));
         }
       },

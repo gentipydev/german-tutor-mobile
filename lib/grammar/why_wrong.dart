@@ -59,6 +59,9 @@ abstract final class WhyWrong {
       'phrase.polite_request' => _polite(asked),
       'phrase.es_gibt' => _thereIs(asked),
       'time.clock_date' => _clock(asked) ?? _place(asked),
+      'relative.pronoun' => _relative(asked),
+      'case.genitive_preposition' => _genitive(asked),
+      _ when rule.startsWith('passive.') => _passive(asked, show),
       _ when rule.startsWith('conjugation.') || rule.startsWith('tense.') =>
         _verb(asked),
       _ => _preposition(asked) ?? _determiner(asked) ?? _pronoun(asked),
@@ -103,6 +106,9 @@ abstract final class WhyWrong {
         for (var i = 0; i < a.length; i++)
           if (!_same(a[i], b[i])) i,
       ];
+      if (rule == 'case.genitive_preposition') {
+        if (_phrase(a, b, other, show) case final reason?) return reason;
+      }
       if (other case [final at]) {
         return word(
           rule: rule,
@@ -936,6 +942,268 @@ abstract final class WhyWrong {
     };
   }
 
+  // ---- After A2 ----------------------------------------------------------------------
+
+  /// der, die, das, den at the beginning of a relative clause ("der Film, ___ ich
+  /// meine"): the noun before it says der, die or das, its own clause the case.
+  static RuleReason? _relative(AskedWord a) {
+    final answer = a.answer.toLowerCase(), chosen = a.chosen.toLowerCase();
+    switch (chosen) {
+      case 'dem' || 'denen':
+        return _isCase(chosen, const [Case.dative]);
+      case 'dass':
+        return (
+          de: '„dass“ steht nach Verben wie „wissen“: Ich weiß, dass …',
+          en: '“dass” comes after verbs like wissen: Ich weiß, dass …',
+        );
+      case 'er' || 'ihn' || 'sie' || 'es':
+        return (
+          de: 'Mit „$chosen“ beginnt kein Relativsatz.',
+          en: 'A relative clause doesn’t begin with “$chosen”.',
+        );
+    }
+    const forms = {'der', 'die', 'das', 'den'};
+    if (!forms.contains(answer) || !forms.contains(chosen)) return null;
+    final parts = a.sentence.split('___');
+    if (parts.length != 2) return null;
+    // ("den Mann, der …": the one is the other in another case.)
+    if (answer == 'der' && chosen == 'den') {
+      return (
+        de: '„den“ ist Akkusativ. Hier fragt man: Wer oder was?',
+        en: '“den” is accusative. Here the question is: who or what?',
+      );
+    }
+    if (answer == 'den' && chosen == 'der') {
+      final next = sentenceWords(parts.last).map(bareWord).firstOrNull;
+      const who = {'ich', 'du', 'er', 'sie', 'es', 'wir', 'ihr', 'man'};
+      return who.contains(next)
+          ? (
+              de: '„der“ ist Nominativ. Das Subjekt ist hier „$next“.',
+              en: '“der” is nominative. The subject here is “$next”.',
+            )
+          : (
+              de: '„der“ ist Nominativ. Hier fragt man: Wen oder was?',
+              en: '“der” is nominative. Here the question is: whom or what?',
+            );
+    }
+    // The noun right before it: "jemanden, der …" has none.
+    final before = [for (final w in sentenceWords(parts.first)) bareWord(w)];
+    if (before.length < 2) return null;
+    final noun = before.last;
+    if (!RegExp(r'^[A-ZÄÖÜ]').hasMatch(noun)) return null;
+    final gender = switch (answer) {
+      'das' => Gender.das,
+      'der' || 'den' => Gender.der,
+      _ when Nouns.isSeveral(noun) => Gender.plural,
+      _ =>
+        // ("die …in" is a woman: no plural ends so.)
+        Nouns.genderOf(noun) ?? (noun.endsWith('in') ? Gender.die : null),
+    };
+    // (Where its own gender is another one, the clause is about another word.)
+    final own = Nouns.genderOf(noun);
+    if (gender == null ||
+        gender != Gender.plural && own != null && own != gender) {
+      return null;
+    }
+    return gender == Gender.plural ? _isPlural(noun) : _isWord(noun, gender);
+  }
+
+  /// "„Schuhe“ ist Plural: die Schuhe."
+  static RuleReason _isPlural(String noun) => (
+    de: '„$noun“ ist Plural: die $noun.',
+    en: '“$noun” is plural: die $noun.',
+  );
+
+  /// "Das Fenster wird repariert.", "Die Miete muss bezahlt werden.": a form of
+  /// "werden", the participle, or the modal verb before both. ([show]'s first word
+  /// is the verb in second place.)
+  static RuleReason? _passive(AskedWord a, RuleShow? show) {
+    final answer = a.answer.toLowerCase(), chosen = a.chosen.toLowerCase();
+    final first = show?.words.firstOrNull?.bare;
+    final form = Verbs.known(answer), other = Verbs.known(chosen);
+    // "werden", at the end after a modal verb.
+    if (answer == 'werden' &&
+        first != null &&
+        first.toLowerCase() != answer &&
+        Verbs.known(first) != null) {
+      if (chosen == 'worden') {
+        final before = sentenceWords(a.sentence.split('___').first).lastOrNull;
+        return before == null
+            ? null
+            : (
+                de: '„worden“ steht im Perfekt: Es ist $before worden.',
+                en: '“worden” is for the perfect: Es ist $before worden.',
+              );
+      }
+      return other?.verb == 'werden' ||
+              const {'wurde', 'wurden', 'würde', 'würden'}.contains(chosen)
+          ? (
+              de: 'Nach „$first“ steht am Ende der Infinitiv: werden.',
+              en: 'After “$first” the infinitive is at the end: werden.',
+            )
+          : null;
+    }
+    if (form != null) {
+      if (other == null) return null;
+      if (other.verb == form.verb) {
+        return other.tense == form.tense
+            ? _isPerson(chosen, other.persons, not: form.persons)
+            : null;
+      }
+      // "Der Aufzug hat repariert."
+      final done = show?.words.lastOrNull?.bare;
+      if (form.verb != 'werden' ||
+          other.verb != 'haben' ||
+          other.tense != Tense.present ||
+          done == null) {
+        return null;
+      }
+      final who = other.persons.contains(Person.er) ? 'Er' : 'Sie';
+      return (
+        de: 'Mit „$chosen“ ist es Aktiv: $who $chosen es $done.',
+        en: 'With “$chosen” it is active: $who $chosen es $done.',
+      );
+    }
+    final verb = a.infinitive;
+    if (verb == null || chosen == verb) return _participle(a);
+    for (final prefix in const ['be', 'ver', 'er', 'ent', 'zer']) {
+      // "geantwortet" is of "antworten".
+      if (verb.startsWith(prefix) &&
+          chosen == 'ge${answer.substring(prefix.length)}') {
+        return (
+          de:
+              '„$chosen“ kommt von „${verb.substring(prefix.length)}“. '
+              'Hier passt „$verb“.',
+          en:
+              '“$chosen” comes from ${verb.substring(prefix.length)}. '
+              'Here it is $verb.',
+        );
+      }
+    }
+    // (What somebody writes may be the participle of another verb.)
+    final begins = verb.substring(0, 2);
+    return !a.typed || chosen.replaceFirst('ge', '').startsWith(begins)
+        ? _participle(a)
+        : null;
+  }
+
+  /// "wegen des Regens", "trotz der Kälte": the article, the noun's own -s, or
+  /// the word before both. The reason names the noun in its plain form.
+  static RuleReason? _genitive(AskedWord a) {
+    final answer = a.answer.toLowerCase(), chosen = a.chosen.toLowerCase();
+    if (answer == 'wegen' || answer == 'trotz') {
+      return switch (chosen) {
+        'trotz' => (
+          de: '„trotz“ sagt: Das erwartet man nicht.',
+          en: '“trotz” says it isn’t what you’d expect.',
+        ),
+        'wegen' => (
+          de: '„wegen“ nennt den Grund.',
+          en: '“wegen” names the reason.',
+        ),
+        'weil' || 'obwohl' => (
+          de: 'Nach „$chosen“ kommt ein ganzer Satz.',
+          en: 'After “$chosen” comes a whole clause.',
+        ),
+        'deshalb' || 'deswegen' || 'trotzdem' => (
+          de: 'Nach „$chosen“ kommt gleich das Verb.',
+          en: 'The verb comes right after “$chosen”.',
+        ),
+        _ => null,
+      };
+    }
+    final plain = _plainNoun.firstMatch(a.show);
+    final noun = plain?.group(2);
+    if (answer == 'des' || answer == 'der') {
+      // (Of die-words the noun in the sentence is its plain form, and so is
+      // the plural.)
+      final many =
+          answer == 'der' && a.noun != null && Nouns.isSeveral(a.noun!);
+      final gender = switch (plain?.group(1)) {
+        _ when many => Gender.plural,
+        'der' => Gender.der,
+        'das' => Gender.das,
+        'die' => Gender.die,
+        _ => null,
+      };
+      final name = answer == 'der' ? a.noun ?? noun : noun;
+      return switch (chosen) {
+        'dem' => _isCase('dem', const [Case.dative]),
+        'den' when gender == Gender.der => _isCase('den', const [
+          Case.accusative,
+        ]),
+        'der' when gender == Gender.der && name != null => _isCase(
+          'der $name',
+          const [Case.nominative],
+        ),
+        'die' when answer == 'der' && name != null => _isCase(
+          'die $name',
+          const [Case.nominative, Case.accusative],
+        ),
+        'das' when gender == Gender.das && name != null => _isCase(
+          'das $name',
+          const [Case.nominative, Case.accusative],
+        ),
+        'des' => (
+          de: '„des“ gehört zu der- und das-Wörtern.',
+          en: '“des” goes with der and das words.',
+        ),
+        'der' || 'die' || 'das'
+            when name != null && gender != null && gender != Gender.plural =>
+          _isWord(name, gender),
+        'das' when many => _isPlural(a.noun!),
+        _ => null,
+      };
+    }
+    // The noun: "des Schadens".
+    if (noun == null || !a.answer.startsWith(RegExp('[A-ZÄÖÜ]'))) return null;
+    if (a.chosen == noun) {
+      return (
+        de: 'Bei dir fehlt das -s: des ${a.answer}.',
+        en: 'You left out the -s: des ${a.answer}.',
+      );
+    }
+    if (a.chosen == '${noun}n') {
+      return (
+        de: '„${a.chosen}“ ist Dativ im Plural.',
+        en: '“${a.chosen}” is the dative of the plural.',
+      );
+    }
+    return Nouns.undotted(a.chosen) == noun ? _isPlural(a.chosen) : null;
+  }
+
+  /// "der Regen: wegen des Regens"
+  static final _plainNoun = RegExp(r'^(der|die|das) ([A-ZÄÖÜ][a-zäöüß]+):');
+
+  /// "Trotz den Regen …": article and noun in another case. ("Trotz dem Regen" is
+  /// said, and written in places: nobody is told that it is wrong.)
+  static RuleReason? _phrase(
+    List<String> right,
+    List<String> chosen,
+    List<int> other,
+    RuleShow? show,
+  ) {
+    if (other case [final at, final next] when next == at + 1) {
+      final plain = _plainNoun.firstMatch(show?.de ?? '');
+      if (plain == null || chosen[next] != plain.group(2)) return null;
+      final article = plain.group(1)!, its = chosen[at].toLowerCase();
+      return switch ((article, its)) {
+        ('der', 'den') => _isCase('den ${chosen[next]}', const [
+          Case.accusative,
+        ]),
+        ('der', 'der') => _isCase('der ${chosen[next]}', const [
+          Case.nominative,
+        ]),
+        ('das', 'das') => _isCase('das ${chosen[next]}', const [
+          Case.nominative,
+          Case.accusative,
+        ]),
+        _ => null,
+      };
+    }
+    return null;
+  }
+
   // ---- Word order --------------------------------------------------------------------
 
   /// Where [word] stands in [words]; -1: it doesn't.
@@ -978,7 +1246,14 @@ abstract final class WhyWrong {
       final at = chosen.lastIndexWhere((w) => _same(w, end.bare));
       return _stillAfter(chosen, at, then: right.length - 1 - from);
     }
-    final second = tagged('2'), first = tagged('1'), joins = tagged('0');
+    // (Of a passive the verb that opens the bracket: "wird", "muss".)
+    final passive = rule.startsWith('passive.') && show.sign == RuleSign.bracket
+        ? show.words.first.bare
+        : null;
+    final twoBefore =
+        passive != null && _find(chosen, passive) > _find(right, passive);
+    final second = tagged('2') ?? (twoBefore ? passive : null);
+    final first = tagged('1'), joins = tagged('0');
     if (second != null) {
       final at = _find(chosen, second);
       if (at < 0) return null;
