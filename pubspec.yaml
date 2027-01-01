@@ -122,6 +122,10 @@ flutter:
     - assets/audio/units/emma/bahnhof/
     - assets/audio/units/emma/wohnung/
     - assets/audio/units/emma/telefon/
+    # What the pages of "Termin üben" say, in the tutors' voices
+    # (german-tutor-backend/scripts/record_appointments.py), and the index of it
+    # (AppointmentClips): empty until it is recorded.
+    - assets/audio/appointments/
 
   # Bundled, never fetched at runtime (static instances from Google Fonts, OFL).
   # Family names must match AppFonts in lib/theme/app_text_theme.dart.

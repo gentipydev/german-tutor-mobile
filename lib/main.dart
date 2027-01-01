@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:marionette_flutter/marionette_flutter.dart';
 import 'package:rive/rive.dart';
 
+import 'appointments/appointment_sound.dart';
 import 'auth/auth_gate.dart';
 import 'auth/auth_service.dart';
 import 'backend/backend_wake.dart';
@@ -48,6 +49,7 @@ Future<void> main() async {
   // The units' recordings this app has (a small index per tutor): the
   // course's pages ask it as they're built.
   UnitClips.current = await BundledUnitClips.load();
+  AppointmentClips.current = await AppointmentClips.load();
   // What plays them, and the phone's German voice for the grammar exercises'
   // finished sentences (found in the background).
   final sound = AppUnitSound();

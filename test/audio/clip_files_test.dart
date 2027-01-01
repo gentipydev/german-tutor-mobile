@@ -9,11 +9,13 @@
 // Android emulator. `python3 tools/audio/build_clips.py --check` says
 // whether each clip is still the one its master makes.
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:german_tutor_mobile/appointments/appointment_sound.dart';
 import 'package:german_tutor_mobile/live/clip_frames.dart';
 import 'package:german_tutor_mobile/live/voice_analyzer.dart';
 import 'package:german_tutor_mobile/live/voice_clip.dart';
@@ -48,11 +50,21 @@ final _played = <String>{
   ...AudioLipSyncPlayer.defaultClips,
   for (final tutor in _unitVoices)
     for (final key in recordedClipTexts().keys) 'audio/units/$tutor/$key.m4a',
+  for (final clip in _ofAppointments.values) clip.asset,
 };
 
-/// A unit's word (`audio/units/<tutor>/<topic>/w_*.m4a`): only heard, never
-/// spoken by a face, so it ships without frames (2026-12-17).
+/// What "Termin üben" says, as its index lists it. Which sentences those are, the
+/// backend knows: a recording is called after its sentence
+/// (german-tutor-backend/app/appointments/sound.py).
+final _ofAppointments = AppointmentClips.parse(
+  jsonDecode(File(AppointmentClips.index).readAsStringSync()),
+);
+
+/// A unit's word (`audio/units/<tutor>/<topic>/w_*.m4a`) and what "Termin üben"
+/// says: only heard, never spoken by a face, so they ship without frames
+/// (2026-12-17).
 bool _onlyHeard(String clip) =>
+    clip.startsWith('audio/appointments/') ||
     clip.startsWith('audio/units/') && clip.split('/').last.startsWith('w_');
 
 List<String> _files(String dir, bool Function(String) keep) => [
@@ -119,9 +131,41 @@ void main() {
           ],
           for (final tutor in _unitVoices)
             'assets/audio/units/$tutor/index.json',
+          AppointmentClips.index,
         },
       ]..sort(),
     );
+  });
+
+  group('what "Termin üben" says', () {
+    test('has a folder of its own, which the app bundles', () async {
+      final pubspec = File('pubspec.yaml').readAsStringSync();
+      expect(pubspec, contains('\n    - assets/audio/appointments/\n'));
+      // (From the bundle, as the app reads it.)
+      final clips = await AppointmentClips.load();
+      expect(clips.count, _ofAppointments.length);
+    });
+
+    test(
+      'is as long as its masters, and no sentence is cut short or drags',
+      () {
+        for (final MapEntry(:key, :value) in _ofAppointments.entries) {
+          final (rate, samples) = _shape(value.asset);
+          final ms = value.length.inMilliseconds;
+          expect(ms, (samples * 1000 / rate).round(), reason: key);
+          expect(ms, inInclusiveRange(600, 7000), reason: key);
+          expect(key, matches(RegExp(r'^[a-z0-9]+(_[a-z0-9]+)*_[0-9a-f]{8}$')));
+        }
+      },
+    );
+
+    test('makes the app no more than 6 MB larger', () {
+      final size = Directory('assets/audio/appointments')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .fold<int>(0, (n, f) => n + f.lengthSync());
+      expect(size, lessThan(6 * 1000 * 1000));
+    });
   });
 
   test('the app bundles the clips, not the masters', () {

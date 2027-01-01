@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../course/minutes_reminder.dart';
@@ -15,47 +17,68 @@ import 'rehearsal_guide.dart';
 class AppointmentsPlace extends Place {
   const AppointmentsPlace({this.alerts});
 
-  /// The notification that asks how it was (tests: a stand-in); null: the
-  /// phone's.
+  /// The notifications about them (tests: a stand-in); null: the phone's.
   final AppointmentAlerts Function()? alerts;
 
   @override
   String get id => 'appointments';
 
-  @override
-  PlaceCard? menu(PlaceHost host) => host.level == null
-      ? null
-      : PlaceCard(
-          title: AppointmentWords.title.de,
-          titleEn: AppointmentWords.title.en,
-          line: AppointmentWords.line.de,
-          lineEn: AppointmentWords.line.en,
-          drawing: HubDrawing.calendar,
-        );
+  static List<Appointment> _all(PlaceHost host) =>
+      Appointment.listFrom(host.docs?.peek(AppointmentDesk.mineKey)?.json);
 
-  /// The one of today or tomorrow, else the question how the last one was.
+  static Appointment? _next(PlaceHost host) =>
+      _all(host).where((a) => !a.overBy(host.now)).firstOrNull;
+
+  static Both _when(Appointment a, PlaceHost host) =>
+      AppointmentWords.at(a.at, host.now, dayOnly: a.dayOnly);
+
+  /// While one is to come, its card says when. (From B1 on there is no Heute.)
+  @override
+  PlaceCard? menu(PlaceHost host) {
+    if (host.level == null) return null;
+    final line = switch (_next(host)) {
+      final next? => AppointmentWords.toCome(
+        _when(next, host),
+        letter: next.letter,
+      ),
+      null => AppointmentWords.line,
+    };
+    return PlaceCard(
+      title: AppointmentWords.title.de,
+      titleEn: AppointmentWords.title.en,
+      line: line.de,
+      lineEn: line.en,
+      drawing: HubDrawing.calendar,
+    );
+  }
+
+  /// The one of tomorrow, to practise once more, or the card for today's; else
+  /// the question how the last one was.
   @override
   TodayOffer? today(PlaceHost host) {
     final now = host.now;
-    final all = Appointment.listFrom(
-      host.docs?.peek(AppointmentDesk.mineKey)?.json,
-    );
-    if (all.where((a) => !a.overBy(now)).firstOrNull case final next?) {
-      final days = _daysTo(next.at, now);
-      if (days <= 1) {
-        return TodayOffer(
-          line: switch ((next.letter, days)) {
-            (false, 1) => AppointmentWords.tomorrow,
-            (false, _) => AppointmentWords.today,
-            (true, 1) => AppointmentWords.callTomorrow,
-            (true, _) => AppointmentWords.callToday,
-          },
-          turn: TodayTurn.first,
-          item: next.id,
-        );
+    if (_next(host) case final next?) {
+      switch (_daysTo(next.at, now)) {
+        case <= 0:
+          return TodayOffer(
+            line: AppointmentWords.onTheDay(
+              _when(next, host),
+              letter: next.letter,
+            ),
+            turn: TodayTurn.first,
+            item: AppointmentsPage.cardOf(next.id),
+          );
+        case 1:
+          return TodayOffer(
+            line: next.letter
+                ? AppointmentWords.callTomorrow
+                : AppointmentWords.tomorrow,
+            turn: TodayTurn.first,
+            item: next.id,
+          );
       }
     }
-    if (all.where((a) => a.overBy(now) && !a.asked).lastOrNull
+    if (_all(host).where((a) => a.overBy(now) && !a.asked).lastOrNull
         case final last?) {
       return TodayOffer(
         line: last.letter
@@ -75,6 +98,10 @@ class AppointmentsPlace extends Place {
   }
 
   AppointmentAlerts _alerts() => alerts?.call() ?? PhoneAppointmentAlerts();
+
+  @override
+  void appIsBack(PlaceHost host) =>
+      unawaited(AppointmentDesk.appIsBack(host, _alerts()));
 
   @override
   PlayGuide guide(PlaceHost host) => RehearsalGuide(host, _alerts);

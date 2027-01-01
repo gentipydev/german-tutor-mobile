@@ -39,6 +39,10 @@ class _Player implements AudioPlayer {
   Future<void> setReleaseMode(ReleaseMode releaseMode) async {}
 
   @override
+  Future<void> setPlaybackRate(double playbackRate) async =>
+      calls.add('rate $playbackRate');
+
+  @override
   Future<Duration?> getCurrentPosition() async => position;
 
   @override
@@ -124,6 +128,31 @@ void main() {
         await _settle();
         expect(heard, isTrue);
         expect(sound.playing.value, isNull);
+      }(),
+    );
+
+    test(
+      'plays more slowly when asked to, and the next one at its own speed',
+      () => () async {
+        final player = _Player();
+        final sound = AppUnitSound(player: () => player);
+        Future<List<String>> played({double speed = 1}) async {
+          player.calls.clear();
+          final heard = sound.play(_clip, speed: speed);
+          await _settle();
+          player.complete.add(null);
+          expect(await heard, isTrue);
+          return [
+            for (final c in player.calls)
+              if (c.startsWith('rate') || c == 'resume') c,
+          ];
+        }
+
+        // (Nobody else's sound has the player asked for anything new.)
+        expect(await played(), ['resume']);
+        expect(await played(speed: 0.75), ['rate 0.75', 'resume']);
+        expect(await played(speed: 0.75), ['resume']);
+        expect(await played(), ['rate 1.0', 'resume']);
       }(),
     );
 

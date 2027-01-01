@@ -12,23 +12,34 @@ abstract final class AppointmentWords {
     de: 'Amt, Arzt oder ein Brief: vorher einmal üben.',
     en: 'Office, doctor or a letter: practise it first.',
   );
-  static const Both today = (
-    de: 'Heute ist der Termin. Noch einmal üben?',
-    en: 'The appointment is today. Practise once more?',
-  );
   static const Both tomorrow = (
     de: 'Morgen ist der Termin. Noch einmal üben?',
     en: 'The appointment is tomorrow. Practise once more?',
   );
 
-  static const Both callToday = (
-    de: 'Heute rufst du beim Amt an. Vorher einmal üben?',
-    en: 'You phone the office today. Practise first?',
-  );
   static const Both callTomorrow = (
     de: 'Morgen rufst du beim Amt an. Vorher einmal üben?',
     en: 'You phone the office tomorrow. Practise first?',
   );
+
+  /// The card in the menu while one is to come ([at]): "Morgen, 9:30 Uhr".
+  static Both toCome(Both at, {required bool letter}) => letter
+      ? (
+          de: '${at.de}: Anruf beim Amt',
+          en: '${at.en}: phone call to the office',
+        )
+      : at;
+
+  /// Heute on the day itself: what stands on its card.
+  static Both onTheDay(Both at, {required bool letter}) => letter
+      ? (
+          de: '${at.de}: alles für den Anruf beim Amt.',
+          en: '${at.en}: everything for the phone call.',
+        )
+      : (
+          de: '${at.de}: alles für den Termin.',
+          en: '${at.en}: everything for the appointment.',
+        );
 
   // ---- Making one
   static const Both when = (
@@ -115,11 +126,99 @@ abstract final class AppointmentWords {
         '$tutor remembers only the day, not what the letter says. What you say '
         'while practising is in the notebook afterwards.',
   );
+
+  /// The line to show at a counter, for a backend from before it sent one.
+  static const Both show = (
+    de: 'Ich lerne Deutsch. Bitte sprechen Sie langsam.',
+    en: "I'm learning German. Please speak slowly.",
+  );
   static const practise = 'Jetzt üben';
 
   /// A sentence that has worked in a rehearsal, for a screen reader: on the
   /// page it is a small tick.
   static const worked = 'Hat geklappt';
+  static const Both sentencesAloud = (
+    de: 'Sätze laut üben',
+    en: 'Practise them aloud',
+  );
+
+  // ---- "Das wirst du gefragt", and practising it without the tutor
+  static const Both asked = (
+    de: 'Das wirst du gefragt',
+    en: 'What they will ask you',
+  );
+
+  /// Under the first ones: how many more there are.
+  static Both more(int questions) => switch (questions) {
+    <= 0 => (de: 'Ohne Live-Minuten.', en: 'Without live minutes.'),
+    1 => (
+      de: 'Noch eine Frage, ohne Live-Minuten.',
+      en: 'One more question, without live minutes.',
+    ),
+    _ => (
+      de: 'Noch $questions Fragen, ohne Live-Minuten.',
+      en: '$questions more questions, without live minutes.',
+    ),
+  };
+  static const answer = 'Antworten üben';
+  static const Both canAnswer = (
+    de: 'So kann man antworten',
+    en: 'How you can answer',
+  );
+  static const Both showAnswers = (
+    de: 'Antworten zeigen',
+    en: 'Show the answers',
+  );
+  static const Both showText = (de: 'Text zeigen', en: 'Show the text');
+  static const Both slower = (de: 'Langsamer', en: 'More slowly');
+  static const Both yourTake = (de: 'Deine Aufnahme', en: 'Your recording');
+  static const hearTake = 'Deine Aufnahme anhören';
+  static const Both noMic = (
+    de: 'Ohne Mikrofon: Antworte laut und vergleiche.',
+    en: 'No microphone: answer aloud and compare.',
+  );
+  static const Both noMicSentence = (
+    de: 'Ohne Mikrofon: Lies den Satz laut.',
+    en: 'No microphone: read the sentence aloud.',
+  );
+
+  static const Both backToIt = (
+    de: 'Zurück zum Termin',
+    en: 'Back to the appointment',
+  );
+  static const Both backToCall = (
+    de: 'Zurück zum Anruf',
+    en: 'Back to the phone call',
+  );
+
+  // ---- "Das nehme ich mit"
+  static const Both papers = (
+    de: 'Das nehme ich mit',
+    en: "What I'll take along",
+  );
+  static const Both papersCall = (
+    de: 'Das lege ich bereit',
+    en: "What I'll have ready",
+  );
+  static const Both letterCounts = (
+    de: 'Was in deinem Schreiben steht, zählt.',
+    en: 'What your letter says is what counts.',
+  );
+  static const Both addPaper = (de: 'Etwas ergänzen', en: 'Add something');
+  static const Both addHint = (
+    de: 'Zum Beispiel: Lesebrille',
+    en: 'For example: reading glasses',
+  );
+  static const Both addNow = (de: 'Hinzufügen', en: 'Add');
+  static const Both onlyHere = (
+    de: 'Das bleibt auf deinem Handy.',
+    en: 'This stays on your phone.',
+  );
+  static String remove(String paper) => '$paper entfernen';
+
+  /// Where they are, for a screen reader: on the page it is a row of dots.
+  static String nth(int n, int of, {required bool question}) =>
+      '${question ? 'Frage' : 'Satz'} $n von $of';
   static const Both goodToKnow = (de: 'Gut zu wissen', en: 'Good to know');
   static const Both inGermany = (
     de: 'Gilt für Deutschland.',
@@ -145,11 +244,35 @@ abstract final class AppointmentWords {
   );
   static const Both keep = (de: 'Behalten', en: 'Keep it');
 
+  /// What the same office is called elsewhere.
+  static String alsoCalled(List<String> names) => 'auch: ${names.join(', ')}';
+
   /// "Geprüft am 24.12.2026 · § 17 BMG".
   static Both checked(DateTime day, String source) => (
-    de: 'Geprüft am ${day.day}.${day.month}.${day.year} · $source',
+    // (A "§" stays with its number.)
+    de:
+        'Geprüft am ${day.day}.${day.month}.${day.year} · '
+        '${source.replaceAll('§ ', '§\u00a0')}',
     en: 'Checked on ${day.day}/${day.month}/${day.year}',
   );
+
+  // ---- The card for the day
+  static Both card({required bool letter}) => letter
+      ? (de: 'Karte für den Anruf', en: 'Card for the phone call')
+      : (de: 'Karte für den Termin', en: 'Card for the appointment');
+  static const Both cardLine = (
+    de: 'Alles für den Tag, auch ohne Internet.',
+    en: 'Everything for the day, also without internet.',
+  );
+  static const Both loudspeaker = (
+    de: 'Mach beim Anruf den Lautsprecher an. Dann kannst du hier mitlesen.',
+    en: 'Turn on the loudspeaker for the call. Then you can read along here.',
+  );
+  static const Both notUnderstood = (
+    de: 'Wenn du etwas nicht verstehst',
+    en: "If you don't understand something",
+  );
+  static const Both numbers = (de: 'Wichtige Nummern', en: 'Important numbers');
 
   // ---- The rehearsal: its rounds, and the minutes it takes
   static Both withTutor(String tutor) =>
@@ -285,6 +408,32 @@ abstract final class AppointmentWords {
 
   static const channel = 'Nach einem Termin';
   static const channelLine = 'Wenn dein Tutor fragt, wie dein Termin war.';
+
+  /// The reminder on the evening before, and its row on the page.
+  static String evening({required bool help, bool letter = false}) {
+    final Both says = letter
+        ? (
+            de: 'Morgen ist dein Anruf. Noch einmal üben?',
+            en: 'Your phone call is tomorrow. Practise once more?',
+          )
+        : (
+            de: 'Morgen hast du einen Termin. Noch einmal üben?',
+            en: 'You have an appointment tomorrow. Practise once more?',
+          );
+    return help ? '${says.de}\n${says.en}' : says.de;
+  }
+
+  static const channelBefore = 'Vor einem Termin';
+  static const channelBeforeLine =
+      'Am Abend vorher, wenn du einen Termin oder einen Anruf hast.';
+  static const Both reminder = (
+    de: 'Erinnerung am Abend vorher um 18\u00a0Uhr',
+    en: 'Reminder the evening before at 6 pm',
+  );
+  static const Both remindersOff = (
+    de: '${MinutesWords.remindOff}. ${MinutesWords.remindOffHow}',
+    en: 'Notifications are off. ${MinutesWords.remindOffHowEn}',
+  );
 
   // ---- Days
   static const _days = [

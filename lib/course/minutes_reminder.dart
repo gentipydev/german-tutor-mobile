@@ -55,8 +55,26 @@ abstract interface class Reminders {
   Future<void> cancel();
 }
 
-/// The notification that asks how an appointment was, as a reminder. [from]: a
-/// conversation from then on makes it needless (the appointment is over).
+/// A reminder on the evening before an appointment, or before the phone call
+/// about a letter ([call]). [item]: which one; a tap opens its page.
+@immutable
+class EveningReminder {
+  const EveningReminder({
+    required this.item,
+    required this.call,
+    required this.at,
+    required this.title,
+    required this.body,
+  });
+
+  final String item, title, body;
+  final bool call;
+  final DateTime at;
+}
+
+/// The notifications about an appointment. As a reminder: the one that asks how
+/// it was ([set]; [from]: a conversation from then on makes it needless, the
+/// appointment is over). And those of the evening before ([remind]).
 abstract interface class AppointmentAlerts implements Reminders {
   @override
   Future<void> set({
@@ -65,6 +83,23 @@ abstract interface class AppointmentAlerts implements Reminders {
     required String body,
     DateTime? from,
   });
+
+  /// Exactly [all] of them wait from now on: at most one for an appointment and
+  /// one for a call.
+  Future<void> remind(List<EveningReminder> all);
+
+  /// Whether the phone lets the app notify now. Asks nobody.
+  Future<bool> mayNotify();
+
+  /// A reminder of the evening before was tapped while the app runs: its item.
+  Stream<String> get opens;
+
+  /// The item of the one that opened the app; null: none did. Said once.
+  Future<String?> openedBy();
+
+  /// Takes all of them back.
+  @override
+  Future<void> cancel();
 }
 
 /// The notification of the call agreed with the tutor (`TutorCalls`): as a
@@ -97,8 +132,8 @@ class PhoneReminders implements Reminders {
   static final _plugin = FlutterLocalNotificationsPlugin();
   static Future<bool>? _ready;
 
-  /// Which notification was tapped, by its id.
-  static final _tapped = StreamController<int>.broadcast();
+  /// Which notification was tapped.
+  static final _tapped = StreamController<NotificationResponse>.broadcast();
 
   final Notice _notice;
 
@@ -108,6 +143,8 @@ class PhoneReminders implements Reminders {
     Notice.minutesBack: _minutes,
     Notice.agreedCall: PhoneCallAlerts._channel,
     Notice.appointment: PhoneAppointmentAlerts._channel,
+    Notice.appointmentTomorrow: PhoneAppointmentAlerts._before,
+    Notice.letterCallTomorrow: PhoneAppointmentAlerts._before,
     Notice.invitation: PhoneInvitation._channel,
   };
   static const _minutes = AndroidNotificationDetails(
@@ -133,9 +170,7 @@ class PhoneReminders implements Reminders {
             requestSoundPermission: false,
           ),
         ),
-        onDidReceiveNotificationResponse: (tap) {
-          if (tap.id case final id?) _tapped.add(id);
-        },
+        onDidReceiveNotificationResponse: _tapped.add,
       );
       return true;
     } catch (e) {
@@ -174,6 +209,7 @@ class PhoneReminders implements Reminders {
     required String title,
     required String body,
     DateTime? from,
+    String? item,
   }) => _inTurn(() async {
     final waiting = await _waiting();
     final before = {for (final w in waiting.values) w.notice: w.comes};
@@ -183,6 +219,7 @@ class PhoneReminders implements Reminders {
       body: body,
       wanted: at,
       from: from,
+      item: item,
     );
     final now = DateTime.now();
     final plan = NoticeRule.plan(
@@ -295,7 +332,8 @@ class PhoneReminders implements Reminders {
 }
 
 /// A notification that waits on the phone, with what its payload keeps: when it
-/// was wanted, when it comes, and from when on a conversation makes it needless.
+/// was wanted, when it comes, from when on a conversation makes it needless, and
+/// what its tap opens ([item]).
 class _Waiting {
   const _Waiting(
     this.notice, {
@@ -304,7 +342,17 @@ class _Waiting {
     required this.wanted,
     DateTime? comes,
     this.from,
+    this.item,
   }) : comes = comes ?? wanted;
+
+  /// What a tap on it opens, of its [payload]; empty where it can't be read.
+  static String itemOf(String? payload) {
+    try {
+      return (jsonDecode(payload!) as Map)['item'] as String;
+    } catch (_) {
+      return '';
+    }
+  }
 
   static _Waiting? read(PendingNotificationRequest request) {
     final notice = Notice.of(request.id);
@@ -323,6 +371,7 @@ class _Waiting {
         wanted: at('wanted')!,
         comes: at('comes'),
         from: at('from'),
+        item: json['item'] as String?,
       );
     } catch (_) {
       return null;
@@ -333,6 +382,7 @@ class _Waiting {
   final String title, body;
   final DateTime wanted, comes;
   final DateTime? from;
+  final String? item;
 
   /// When it would come if it were alone; moved to a later day and past the
   /// one it was wanted on, the day it has.
@@ -342,6 +392,7 @@ class _Waiting {
     'wanted': wanted.toUtc().toIso8601String(),
     'comes': comes.toUtc().toIso8601String(),
     'from': ?from?.toUtc().toIso8601String(),
+    'item': ?item,
   });
 }
 
@@ -370,7 +421,7 @@ class PhoneCallAlerts extends PhoneReminders implements CallAlerts {
 
   @override
   Stream<void> get taps =>
-      PhoneReminders._tapped.stream.where(_fromTheTutor.contains);
+      PhoneReminders._tapped.stream.where((t) => _fromTheTutor.contains(t.id));
 
   @override
   Future<void> talkBegins(DateTime now) => _inTurn(() async {
@@ -400,6 +451,9 @@ class PhoneCallAlerts extends PhoneReminders implements CallAlerts {
 /// The question how an appointment was: one notification, after it is over.
 /// A tap on it begins a conversation, as with the agreed call
 /// ([PhoneCallAlerts.taps]).
+///
+/// And the reminders on the evening before. A tap on one opens the page of its
+/// appointment ([opens]), and never begins a conversation.
 class PhoneAppointmentAlerts extends PhoneReminders
     implements AppointmentAlerts {
   PhoneAppointmentAlerts() : super._(Notice.appointment);
@@ -411,6 +465,93 @@ class PhoneAppointmentAlerts extends PhoneReminders
     importance: Importance.defaultImportance,
     priority: Priority.defaultPriority,
   );
+  static const _before = AndroidNotificationDetails(
+    'before_appointment',
+    AppointmentWords.channelBefore,
+    channelDescription: AppointmentWords.channelBeforeLine,
+    importance: Importance.defaultImportance,
+    priority: Priority.defaultPriority,
+  );
+
+  final _evenings = {
+    false: PhoneReminders._(Notice.appointmentTomorrow),
+    true: PhoneReminders._(Notice.letterCallTomorrow),
+  };
+
+  @override
+  Future<void> remind(List<EveningReminder> all) async {
+    for (final MapEntry(key: call, value: evening) in _evenings.entries) {
+      final one = all.where((reminder) => reminder.call == call).firstOrNull;
+      await (one == null
+          ? evening.cancel()
+          : evening.set(
+              at: one.at,
+              title: one.title,
+              body: one.body,
+              item: one.item,
+            ));
+    }
+  }
+
+  @override
+  Future<void> cancel() async {
+    await super.cancel();
+    await remind(const []);
+  }
+
+  @override
+  Future<bool> mayNotify() async {
+    if (!await _init()) return false;
+    try {
+      final ios = PhoneReminders._plugin
+          .resolvePlatformSpecificImplementation<
+            IOSFlutterLocalNotificationsPlugin
+          >();
+      if (ios != null) {
+        return (await ios.checkPermissions())?.isEnabled ?? false;
+      }
+      final android = PhoneReminders._plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
+      return await android?.areNotificationsEnabled() ?? false;
+    } catch (e) {
+      debugPrint('PhoneAppointmentAlerts: not known whether allowed: $e');
+      return false;
+    }
+  }
+
+  /// The item of [tap]; null: it was on another notification.
+  static String? _itemOf(NotificationResponse? tap) =>
+      switch (Notice.of(tap?.id)) {
+        Notice.appointmentTomorrow ||
+        Notice.letterCallTomorrow => _Waiting.itemOf(tap?.payload),
+        _ => null,
+      };
+
+  @override
+  Stream<String> get opens => PhoneReminders._tapped.stream
+      .map(_itemOf)
+      .where((item) => item != null)
+      .cast<String>();
+
+  static bool _openingTold = false;
+
+  @override
+  Future<String?> openedBy() async {
+    if (_openingTold || !await _init()) return null;
+    _openingTold = true;
+    try {
+      final how = await PhoneReminders._plugin
+          .getNotificationAppLaunchDetails();
+      return how?.didNotificationLaunchApp ?? false
+          ? _itemOf(how?.notificationResponse)
+          : null;
+    } catch (e) {
+      debugPrint('PhoneAppointmentAlerts: not known what opened the app: $e');
+      return null;
+    }
+  }
 }
 
 /// The one invitation after a long break (`Invitation`).
@@ -452,10 +593,37 @@ class MemoryReminders implements Reminders {
   Future<void> cancel() async => pending = null;
 }
 
-/// [AppointmentAlerts] for tests.
+/// [AppointmentAlerts] for tests: a tap is an event on [tapped].
 class MemoryAppointmentAlerts extends MemoryReminders
     implements AppointmentAlerts {
-  MemoryAppointmentAlerts({super.allowed});
+  MemoryAppointmentAlerts({super.allowed, this.opened});
+
+  /// The reminders of the evening before that wait.
+  List<EveningReminder> evenings = const [];
+  final tapped = StreamController<String>.broadcast();
+  String? opened;
+
+  @override
+  Future<void> remind(List<EveningReminder> all) async => evenings = all;
+
+  @override
+  Future<bool> mayNotify() async => allowed;
+
+  @override
+  Stream<String> get opens => tapped.stream;
+
+  @override
+  Future<String?> openedBy() async {
+    final was = opened;
+    opened = null;
+    return was;
+  }
+
+  @override
+  Future<void> cancel() async {
+    pending = null;
+    evenings = const [];
+  }
 }
 
 /// [CallAlerts] for tests: a tap is an event on [tapped].

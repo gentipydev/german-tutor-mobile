@@ -1,13 +1,17 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:german_tutor_mobile/appointments/appointment_sound.dart';
+import 'package:german_tutor_mobile/course/probe_audio.dart';
 import 'package:german_tutor_mobile/data/api_client.dart';
 import 'package:german_tutor_mobile/data/db/app_database.dart';
 import 'package:german_tutor_mobile/data/doc_store.dart';
+import 'package:german_tutor_mobile/live/mic_check.dart';
 import 'package:german_tutor_mobile/theme/app_theme.dart';
 import 'package:german_tutor_mobile/widgets/ambient_backdrop.dart';
 import 'package:http/http.dart' as http;
@@ -87,8 +91,54 @@ final since = both(
   "I've had it for three days.",
 );
 
+/// What the backend answers to `GET /v1/appointments/situations` since 1 January
+/// 2027, every text of it. Written anew in the backend's folder, as JSON, from
+/// `app.api.routes.appointments._all_of_them()`.
+final real = jsonDecode(
+  File('test/appointments/situations.json').readAsStringSync(),
+) as Map<String, dynamic>;
+
+/// The learner's own appointment for one of the real reasons, tomorrow at 9:30.
+Map<String, dynamic> realOne(
+  String place,
+  String reason, {
+  String id = 'a1',
+  DateTime? at,
+}) {
+  final its = [
+    ...(real['situations'] as List),
+    ...(real['letters'] as List),
+  ].cast<Map<String, dynamic>>().firstWhere((p) => p['id'] == place);
+  final one = [
+    ...(its['reasons'] as List),
+    its['general'],
+  ].cast<Map<String, dynamic>>().firstWhere((r) => r['id'] == reason);
+  final letter = its['letter'] as bool;
+  final when = at ?? DateTime(2026, 12, 25, letter ? 12 : 9, letter ? 0 : 30);
+  return {
+    'id': id,
+    'situation': place,
+    'letter': letter,
+    'at': when.toUtc().toIso8601String(),
+    'day_only': letter,
+    'over_at': when
+        .add(Duration(hours: letter ? 6 : 1))
+        .toUtc()
+        .toIso8601String(),
+    'asked': false,
+    'personal': reason != 'general',
+    'kept': its['private'] != true,
+    'reason': reason,
+    'scene': one['scene'],
+    'phrases': one['phrases'],
+  };
+}
+
 /// The backend's part of it (app/api/routes/appointments.py), with two places.
 class AppointmentsBackend {
+  /// Instead of the two places: [real].
+  Map<String, dynamic>? all;
+
   bool reachable = true;
 
   /// It has a model that words the rehearsals.
@@ -219,11 +269,13 @@ class AppointmentsBackend {
   }
 
   /// The answer to `GET /v1/appointments/situations`.
-  Map<String, dynamic> get situations => {
-    'situations': [for (final p in places) _asItIsNow(p)],
-    if (hasLetters) 'letters': [for (final l in letters) _asItIsNow(l)],
-    if (rounds) 'rounds': 3,
-  };
+  Map<String, dynamic> get situations =>
+      all ??
+      {
+        'situations': [for (final p in places) _asItIsNow(p)],
+        if (hasLetters) 'letters': [for (final l in letters) _asItIsNow(l)],
+        if (rounds) 'rounds': 3,
+      };
 
   Map<String, dynamic> _asItIsNow(Map<String, dynamic> place) => !rounds
       ? place
@@ -236,16 +288,26 @@ class AppointmentsBackend {
         };
 
   Map<String, dynamic> _made(String id, Map<String, dynamic> body) {
-    final place = [
-      ...places,
-      ...letters,
-    ].firstWhere((p) => p['id'] == body['situation']);
+    final place =
+        [
+          ...(all?['situations'] ?? places) as List,
+          ...(all?['letters'] ?? letters) as List,
+        ].cast<Map<String, dynamic>>().firstWhere(
+          (p) => p['id'] == body['situation'],
+        );
+    final rounds = this.rounds || all != null;
+    final isPrivate = all == null
+        ? private.contains(place['id'])
+        : place['private'] == true;
+    final its = all == null
+        ? reasons[place['id']]
+        : (place['reasons'] as List).cast<Map<String, dynamic>>();
     final at = DateTime.parse(body['at'] as String);
     final wording = body['wording'] as Map?;
     final before = appointments[id];
     final offered = !rounds
         ? null
-        : reasons[place['id']]
+        : its
               ?.where((r) => (r['matter'] as Map)['de'] == body['matter'])
               .firstOrNull;
     final own = offered != null || body['matter'] != null && words;
@@ -261,7 +323,7 @@ class AppointmentsBackend {
           .toIso8601String(),
       'asked': false,
       'personal': own || stays,
-      'kept': (own || stays) && !private.contains(place['id']),
+      'kept': (own || stays) && !isPrivate,
       if (rounds)
         'reason':
             wording?['reason'] ??
@@ -284,6 +346,80 @@ class AppointmentsBackend {
     200,
     headers: {'content-type': 'application/json; charset=utf-8'},
   );
+}
+
+/// The sentences with these [names] are recorded in this test, a second and a half
+/// each ([useSound] plays them).
+void recorded(Iterable<String> names) {
+  final before = AppointmentClips.current;
+  addTearDown(() => AppointmentClips.current = before);
+  AppointmentClips.current = AppointmentClips({
+    for (final name in names)
+      name: AppointmentClip(name, const Duration(milliseconds: 1500)),
+  });
+}
+
+/// A microphone that hears what the test says.
+class FakeTakes implements TakeRecorder {
+  StreamController<MicChunk>? mic;
+  final asked = <String>[];
+  bool fails = false;
+
+  /// So long it takes to open, and a take to be written.
+  Duration opens = Duration.zero, writes = Duration.zero;
+
+  @override
+  Future<Stream<MicChunk>> start() async {
+    asked.add('start');
+    if (opens > Duration.zero) await Future<void>.delayed(opens);
+    if (fails) throw StateError('no mic');
+    return (mic = StreamController<MicChunk>()).stream;
+  }
+
+  @override
+  Future<Take?> stop() async {
+    asked.add('stop');
+    unawaited(mic?.close());
+    if (writes > Duration.zero) await Future<void>.delayed(writes);
+    return (play: 'take');
+  }
+
+  @override
+  Future<void> discard() async => asked.add('discard');
+
+  /// So much speech, then a pause that ends the take.
+  void speak({int loudMs = 800, int quietMs = 1300}) {
+    for (var t = 0; t < loudMs + quietMs; t += 100) {
+      mic!.add((
+        rms: t < loudMs ? 0.2 : 0.005,
+        length: const Duration(milliseconds: 100),
+      ));
+    }
+  }
+}
+
+/// Plays a take for most of a second.
+class FakeTakePlayer implements TakePlayer {
+  final played = <String>[];
+  Completer<void>? _plays;
+
+  @override
+  Future<void> play(String path) {
+    played.add(path);
+    final done = _plays = Completer<void>();
+    Timer(const Duration(milliseconds: 900), () {
+      if (!done.isCompleted) done.complete();
+    });
+    return done.future;
+  }
+
+  @override
+  Future<void> stop() async {
+    if (_plays case final now? when !now.isCompleted) now.complete();
+  }
+
+  @override
+  Future<void> dispose() => stop();
 }
 
 /// The phone's own store, Mia's.
@@ -339,5 +475,15 @@ Future<void> show(
 Future<void> settle(WidgetTester tester) async {
   for (var i = 0; i < 6; i++) {
     await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+/// The same with the phone's own store ([phone]), which answers in real time.
+Future<void> store(WidgetTester tester) async {
+  for (var i = 0; i < 3; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await settle(tester);
   }
 }

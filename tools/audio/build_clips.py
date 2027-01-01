@@ -38,6 +38,12 @@ clips it has (UnitClips): every clip's length in ms and, for a line (l_*),
 when each word of it as shown starts (its master's <name>.words.json, which
 the recorder writes from the take's aligned word times).
 
+What the pages of "Termin üben" say (audio_masters/appointments/,
+german-tutor-backend/scripts/record_appointments.py) is only heard, too, so it
+ships without frames, in a folder of its own with an index.json of every clip's
+length (AppointmentClips). Each sentence is there once, whoever says it, and its
+name is made of the sentence; until they are recorded the index is empty.
+
 Building everything also removes clips and frames whose master is gone, and
 refuses to run while a WAV is left in assets/audio/. The output is the same
 bytes for the same master, so a rebuild changes only what changed.
@@ -87,6 +93,8 @@ CLIPS = APP / "assets" / "audio"
 RETIRED = "_retired"
 # The course's words and lines, per tutor (see above).
 UNITS = "units"
+# What "Termin üben" says (see above).
+APPOINTMENTS = "appointments"
 INDEX = "index.json"
 
 ENCODER = "aac_at"
@@ -97,11 +105,12 @@ PRIMING = 2112  # Apple's AAC encoder's start-up samples
 
 def kind_of(rel: Path) -> str | None:
     """A tutor's line ('voice', in a folder), one of the lip-sync demo's
-    words ('envelope', at the top of audio_masters/), or a unit's word, only
-    heard (None: no frames)."""
+    words ('envelope', at the top of audio_masters/), or only heard (None: no
+    frames): a unit's word, and what "Termin üben" says."""
     if len(rel.parts) == 1:
         return "envelope"
-    if rel.parts[0] == UNITS and rel.stem.startswith("w_"):
+    if rel.parts[0] == APPOINTMENTS or (
+            rel.parts[0] == UNITS and rel.stem.startswith("w_")):
         return None
     return "voice"
 
@@ -142,6 +151,24 @@ def write_index(tutor: str, into: Path) -> Path:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps({"tutor": tutor, "clips": clips}, ensure_ascii=False,
                               sort_keys=True, separators=(",", ":")) + "\n")
+    return out
+
+
+def of_appointments(master: Path) -> bool:
+    return master.resolve().relative_to(MASTERS.resolve()).parts[0] == APPOINTMENTS
+
+
+def write_appointments_index(into: Path) -> Path:
+    """Writes how long each sentence of "Termin üben" is (under [into]), from every
+    master of them; an empty index while there are none."""
+    clips = {}
+    for master in sorted((MASTERS / APPOINTMENTS).glob("*.wav")):
+        rate, samples = master_shape(master)
+        clips[master.stem] = {"ms": int(samples * 1000 / rate + 0.5)}
+    out = into / APPOINTMENTS / INDEX
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps({"clips": clips}, sort_keys=True,
+                              separators=(",", ":")) + "\n")
     return out
 
 
@@ -422,7 +449,7 @@ def masters_in(paths: list[str]) -> list[Path]:
     return [m for m in found if not retired(m)]
 
 
-def build(masters: list[Path], into: Path) -> None:
+def build(masters: list[Path], into: Path, *, everything: bool = False) -> None:
     def one(master: Path) -> tuple[str, Path, Path]:
         rel = master.resolve().relative_to(MASTERS.resolve())
         encode(master, into / rel.with_suffix(".m4a"))
@@ -433,12 +460,15 @@ def build(masters: list[Path], into: Path) -> None:
     frames(jobs)
     for tutor in sorted(unit_tutors(masters)):
         write_index(tutor, into)
+    if everything or any(map(of_appointments, masters)):
+        write_appointments_index(into)
 
 
 def outputs(root: Path) -> set[Path]:
     return {p.relative_to(root) for p in root.rglob("*")
             if p.suffix in (".m4a", ".frames")
-            or (p.name == INDEX and p.parent.parent.name == UNITS)}
+            or (p.name == INDEX and (p.parent.parent.name == UNITS
+                                     or p.parent == root / APPOINTMENTS))}
 
 
 def main() -> None:
@@ -465,10 +495,12 @@ def main() -> None:
                 for rel in (m.resolve().relative_to(MASTERS.resolve()) for m in masters)
                 for s in suffixes_of(rel)}
     expected |= {Path(UNITS) / t / INDEX for t in unit_tutors(masters)}
+    if everything or any(map(of_appointments, masters)):
+        expected.add(Path(APPOINTMENTS) / INDEX)
 
     if args.check:
         with tempfile.TemporaryDirectory() as tmp:
-            build(masters, Path(tmp))
+            build(masters, Path(tmp), everything=everything)
             differ = sorted(str(rel) for rel in expected
                             if not (CLIPS / rel).exists()
                             or not filecmp.cmp(Path(tmp) / rel, CLIPS / rel, shallow=False))
@@ -481,7 +513,7 @@ def main() -> None:
               + ("all clips up to date" if not differ and not stale else "rebuild"))
         sys.exit(1 if differ or stale else 0)
 
-    build(masters, CLIPS)
+    build(masters, CLIPS, everything=everything)
     if everything:
         for rel in sorted(outputs(CLIPS) - expected):
             (CLIPS / rel).unlink()

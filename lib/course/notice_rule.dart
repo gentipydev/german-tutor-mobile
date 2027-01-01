@@ -5,6 +5,11 @@ enum Notice {
   /// The call agreed with the tutor.
   agreedCall(1019, asked: true),
 
+  /// Tomorrow is the appointment; tomorrow is the phone call about a letter (both
+  /// can be). The page of it says when this comes, and can switch it off.
+  appointmentTomorrow(1024, asked: true),
+  letterCallTomorrow(1025, asked: true),
+
   /// How was the appointment?
   appointment(1020),
 

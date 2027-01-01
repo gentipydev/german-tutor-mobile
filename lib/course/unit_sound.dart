@@ -24,8 +24,13 @@ abstract class UnitSound {
   /// Plays [clip] from its start. Each of [cues] runs when what is heard
   /// gets to it; any left run when it ends or can't play, none after a
   /// [stop]. True once it was heard to its end; false if it was stopped (or
-  /// another sound took over) or couldn't play.
-  Future<bool> play(UnitClip clip, {List<ClipCue> cues = const []});
+  /// another sound took over) or couldn't play. [speed]: below 1 more slowly,
+  /// the voice as high as it is.
+  Future<bool> play(
+    UnitClip clip, {
+    List<ClipCue> cues = const [],
+    double speed = 1,
+  });
 
   /// Whether the phone can say German ([say]): false until it is known, and
   /// on a phone without a German voice.
@@ -53,7 +58,11 @@ class SilentUnitSound implements UnitSound {
   bool get canSay => false;
 
   @override
-  Future<bool> play(UnitClip clip, {List<ClipCue> cues = const []}) async {
+  Future<bool> play(
+    UnitClip clip, {
+    List<ClipCue> cues = const [],
+    double speed = 1,
+  }) async {
     CueSheet(cues).reach(null);
     return false;
   }
@@ -91,6 +100,9 @@ class AppUnitSound implements UnitSound {
   CueSheet? _cues;
   final _clock = Stopwatch();
   bool _polling = false;
+
+  /// What the player was last set to.
+  double _speed = 1;
 
   @override
   ValueListenable<Object?> get playing => _playing;
@@ -132,7 +144,11 @@ class AppUnitSound implements UnitSound {
   }
 
   @override
-  Future<bool> play(UnitClip clip, {List<ClipCue> cues = const []}) async {
+  Future<bool> play(
+    UnitClip clip, {
+    List<ClipCue> cues = const [],
+    double speed = 1,
+  }) async {
     final turn = _end();
     unawaited(_voice?.stop());
     final done = _done = Completer<bool>();
@@ -147,6 +163,12 @@ class AppUnitSound implements UnitSound {
       // its first 85 ms (VoiceClip.restartsAfresh).
       await player.setSource(AssetSource(clip.asset));
       if (turn != _turn) return false;
+      // (Both systems take it with the start, and stretch the time alone.)
+      if (speed != _speed) {
+        _speed = speed;
+        await player.setPlaybackRate(speed);
+        if (turn != _turn) return false;
+      }
       _complete = player.onPlayerComplete.listen((_) => _finish(turn, true));
       _clock
         ..reset()

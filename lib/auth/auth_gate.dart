@@ -484,6 +484,12 @@ class _AuthGateState extends State<AuthGate> {
   Object? _tutorCall;
   StreamSubscription<void>? _callTaps;
 
+  /// The appointment whose reminder was tapped while its page couldn't open yet
+  /// (the app's start, the onboarding): it does once the tutor page is there.
+  String? _reminded;
+  StreamSubscription<String>? _reminderTaps;
+  late final AppLifecycleListener _returns;
+
   /// Probe shows: a unit's dialogue spoken with the tutor (the course).
   ProbeScript? _probe;
 
@@ -543,6 +549,13 @@ class _AuthGateState extends State<AuthGate> {
         if (opened) _answerTutor();
       }),
     );
+    _reminderTaps = _appointmentAlerts.opens.listen(_openReminded);
+    unawaited(
+      _appointmentAlerts.openedBy().then((item) {
+        if (item != null) _openReminded(item);
+      }),
+    );
+    _returns = AppLifecycleListener(onResume: _appIsBack);
     if (_auth.session case final session?) {
       _claim(session.user.id);
     }
@@ -1038,7 +1051,7 @@ class _AuthGateState extends State<AuthGate> {
   late final CallAlerts _callAlerts =
       widget.hooks.callAlerts ?? PhoneCallAlerts();
 
-  /// The question how an appointment was goes with the learner, too.
+  /// What the phone says about their appointments goes with the learner, too.
   late final AppointmentAlerts _appointmentAlerts =
       widget.hooks.appointmentAlerts ?? PhoneAppointmentAlerts();
   final _calls = <String, TutorCalls>{};
@@ -1068,6 +1081,32 @@ class _AuthGateState extends State<AuthGate> {
       _backToTutor();
       _call = null;
       _tutorCall = Object();
+    });
+  }
+
+  /// The reminder of the appointment [item] was tapped: its page opens over the one
+  /// that shows, and never starts a conversation (one that runs goes on).
+  void _openReminded(String item) {
+    if (!mounted || _leaving || _auth.session == null) return;
+    final entering =
+        _welcoming ||
+        _switchOpen ||
+        _welcomeSwitch ||
+        _waiting ||
+        _onboarding ||
+        _placement ||
+        _mic != null;
+    _reminded = entering ? item : null;
+    if (!entering) _host()?.open('appointments', item: item);
+  }
+
+  /// The app is there (again) with what the phone keeps of this learner: the
+  /// features that are on hear of it.
+  void _appIsBack() {
+    if (!mounted || _leaving) return;
+    _saidBy<Object>((place, host) {
+      place.appIsBack(host);
+      return null;
     });
   }
 
@@ -1845,7 +1884,7 @@ class _AuthGateState extends State<AuthGate> {
     unawaited(_callAlerts.cancel());
     unawaited(_appointmentAlerts.cancel());
     unawaited(_invitation.gone());
-    _tutorCall = null;
+    _tutorCall = _reminded = null;
     try {
       await widget.data?.release();
     } catch (e) {
@@ -1903,7 +1942,7 @@ class _AuthGateState extends State<AuthGate> {
       data
           .claim(user)
           .then(
-            (_) {},
+            (_) => _appIsBack(),
             onError: (Object e) {
               debugPrint('AuthGate: the phone\'s data: $e');
             },
@@ -1915,6 +1954,8 @@ class _AuthGateState extends State<AuthGate> {
   void dispose() {
     unawaited(_sessions?.cancel());
     unawaited(_callTaps?.cancel());
+    unawaited(_reminderTaps?.cancel());
+    _returns.dispose();
     _waitTimer?.cancel();
     _learners.close();
     _notebookStore?.dispose();
@@ -2143,6 +2184,12 @@ class _AuthGateState extends State<AuthGate> {
             random: widget.hooks.topicsRandom?.call(),
           );
         } else {
+          if (_reminded case final item?) {
+            _reminded = null;
+            WidgetsBinding.instance.addPostFrameCallback(
+              (_) => _openReminded(item),
+            );
+          }
           // The course (A0–A2): Heute first in the menu, and the page opens
           // with the menu the first time after the entrance (not when a
           // conversation starts by itself).

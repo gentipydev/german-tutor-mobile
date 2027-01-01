@@ -11,6 +11,8 @@ import '../live/call_request.dart';
 import '../places/place.dart';
 import 'appointment.dart';
 import 'appointments_words.dart';
+import 'evening_before.dart';
+import 'papers.dart';
 import 'practised.dart';
 
 /// How saving an appointment went.
@@ -35,11 +37,13 @@ enum Saved {
 /// What the learner wrote about an appointment is kept here alone, under
 /// [mattersKey]: the backend words the rehearsal with it and forgets it. Where
 /// the wording itself is private (the doctor), it is only on this phone, too:
-/// [bring] sends it along again before a rehearsal.
+/// [bring] sends it along again before a rehearsal. What they take along
+/// ([papersOf]) never leaves the phone.
 class AppointmentDesk extends ChangeNotifier {
   AppointmentDesk({required this.host, required this.alerts}) {
     places = OfficePlace.listFrom(_kept(placesKey));
     rounds = _roundsIn(_kept(placesKey));
+    day = DayWords.from(_kept(placesKey));
     final now = host().now;
     all = [
       for (final a in Appointment.listFrom(_kept(mineKey)))
@@ -55,6 +59,8 @@ class AppointmentDesk extends ChangeNotifier {
   static const placesKey = 'appointments.places';
   static const mattersKey = 'appointments.matters';
   static const practisedKey = 'appointments.practised';
+  static const papersKey = 'appointments.papers';
+  static const quietKey = 'appointments.quiet';
   static const _path = '/v1/appointments';
 
   /// How long after its day the backend knows of one, and so this phone.
@@ -80,6 +86,9 @@ class AppointmentDesk extends ChangeNotifier {
 
   /// How many rounds a rehearsal has; 0: this backend knows none.
   late int rounds;
+
+  /// What helps on the day itself.
+  late DayWords day;
 
   /// The places couldn't be read, and none are kept.
   bool failed = false;
@@ -109,6 +118,73 @@ class AppointmentDesk extends ChangeNotifier {
 
   /// What they wrote about [id]; empty: nothing.
   String matterOf(String id) => _kept(mattersKey)?[id] as String? ?? '';
+
+  /// What they take along to [id].
+  Papers papersOf(String id) =>
+      _papers[id] ??= Papers.fromJson(_kept(papersKey)?[id]);
+  final _papers = <String, Papers>{};
+
+  Future<void> keepPapers(String id, Papers papers) async {
+    _papers[id] = papers;
+    _tell();
+    await host().docs?.write(papersKey, {
+      ...?_kept(papersKey),
+      id: papers.toJson(),
+    });
+  }
+
+  /// When the reminder of [a] comes; null: that evening has begun.
+  DateTime? remindsAt(Appointment a) => EveningBefore.of(a.at, now: host().now);
+
+  /// Whether it is wanted: until they switch it off, for this one alone.
+  bool wantsReminder(Appointment a) =>
+      _wanted[a.id] ?? _kept(quietKey)?[a.id] != true;
+  final _wanted = <String, bool>{};
+
+  /// Whether the phone lets the app notify: no page promises a reminder while it
+  /// doesn't.
+  bool mayNotify = true;
+
+  Future<void> setReminder(Appointment a, {required bool on}) async {
+    _wanted[a.id] = on;
+    _tell();
+    await host().docs?.write(quietKey, {
+      ...?_kept(quietKey)?..remove(a.id),
+      if (!on) a.id: true,
+    });
+    if (on && !mayNotify) await alerts.ask();
+    await _remind();
+  }
+
+  /// The reminders on the evening before, of those still to come: set anew
+  /// whenever something has changed, and by the clock the phone has now.
+  Future<void> _remind() async {
+    final h = host();
+    mayNotify = await alerts.mayNotify();
+    await alerts.remind([
+      for (final a in coming)
+        if (remindsAt(a) case final at? when wantsReminder(a))
+          EveningReminder(
+            item: a.id,
+            call: a.letter,
+            at: at,
+            title: h.tutor.name,
+            body: AppointmentWords.evening(help: h.help, letter: a.letter),
+          ),
+    ]);
+    _tell();
+  }
+
+  /// The app is there again, perhaps in another time zone, or it may notify now:
+  /// what waits on the phone is set by the clock it has now.
+  static Future<void> appIsBack(
+    PlaceHost host,
+    AppointmentAlerts alerts,
+  ) async {
+    final desk = AppointmentDesk(host: () => host, alerts: alerts);
+    if (desk.coming.isNotEmpty) await desk.setAlerts();
+    desk.dispose();
+  }
 
   /// What has worked so far with the sentences [a] has now.
   Practised practised(Appointment a) => _practised(a.id, a.phrases);
@@ -207,6 +283,7 @@ class AppointmentDesk extends ChangeNotifier {
       if (read.isEmpty) return;
       places = read;
       rounds = _roundsIn(json);
+      day = DayWords.from(json);
       failed = false;
       await h.docs?.write(placesKey, json, etag: answer.etag);
     } on ApiException {
@@ -238,7 +315,7 @@ class AppointmentDesk extends ChangeNotifier {
     } on ApiException {
       // The phone's copy stays.
     }
-    await _setAlert();
+    await setAlerts();
   }
 
   Appointment? _here(String id) => all.where((a) => a.id == id).firstOrNull;
@@ -326,7 +403,7 @@ class AppointmentDesk extends ChangeNotifier {
 
   Future<void> _notify({required bool ask}) async {
     if (ask) await alerts.ask();
-    await _setAlert();
+    await setAlerts();
   }
 
   /// Before the rehearsal of [a]: the backend gets what only this phone has
@@ -396,19 +473,19 @@ class AppointmentDesk extends ChangeNotifier {
     await h.docs?.write(mattersKey, {...?_kept(mattersKey)}..remove(a.id));
     await _keep();
     _tell();
-    await _setAlert();
+    await setAlerts();
     return true;
   }
 
   /// Kept on the phone: the appointments there are, and what was written about
-  /// these alone, and practised for them.
+  /// these alone, and practised and laid ready for them.
   Future<void> _keep() async {
     final docs = host().docs;
     if (docs == null) return;
     await docs.write(mineKey, {
       'appointments': [for (final a in all) a.toJson()],
     });
-    for (final key in [mattersKey, practisedKey]) {
+    for (final key in [mattersKey, practisedKey, papersKey, quietKey]) {
       final kept = _kept(key);
       if (kept == null) continue;
       final theirs = {for (final a in all) a.id: ?kept[a.id]};
@@ -416,9 +493,15 @@ class AppointmentDesk extends ChangeNotifier {
     }
   }
 
+  /// All of the phone's notifications about them.
+  Future<void> setAlerts() async {
+    await _askAfter();
+    await _remind();
+  }
+
   /// One notification asks how it was, after the first appointment he hasn't
   /// asked about; none when there is none.
-  Future<void> _setAlert() async {
+  Future<void> _askAfter() async {
     final h = host();
     for (final a in all) {
       if (a.asked) continue;

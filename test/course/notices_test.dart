@@ -101,6 +101,31 @@ void main() {
       );
     });
 
+    test('the evening before an appointment comes at its time, and the app\'s '
+        'own make room', () {
+      final evening = {
+        Notice.appointmentTomorrow: day(27),
+        Notice.letterCallTomorrow: day(27),
+        Notice.minutesBack: day(27, 14),
+        Notice.agreedCall: day(27, 19),
+      };
+      // All of these were asked for: each comes when a page said it would.
+      expect(plan(evening, shown: true), evening);
+      final all = plan({
+        ...evening,
+        Notice.appointment: day(27, 11),
+        Notice.trialEnds: day(27),
+        Notice.sunday: day(27),
+        Notice.invitation: day(27),
+      });
+      expect(all, {
+        ...evening,
+        Notice.appointment: day(28, 11),
+        Notice.trialEnds: day(26),
+        Notice.invitation: day(29),
+      });
+    });
+
     test('may it come today? asked by the others', () {
       final planned = {Notice.appointment: day(27)};
       bool may(Notice n, int d) =>
@@ -115,6 +140,8 @@ void main() {
     const channel = MethodChannel('dexterous.com/flutter/local_notifications');
     final waiting = <int, Map<Object?, Object?>>{};
     late DateTime noon;
+    Map<Object?, Object?>? launchedBy;
+    var mayNotify = true;
 
     setUpAll(() {
       TestWidgetsFlutterBinding.ensureInitialized();
@@ -122,6 +149,8 @@ void main() {
     });
     setUp(() {
       waiting.clear();
+      launchedBy = null;
+      mayNotify = true;
       final today = DateTime.now();
       noon = DateTime(today.year, today.month, today.day + 3, 12);
       SharedPreferencesAsyncPlatform.instance =
@@ -136,6 +165,10 @@ void main() {
               case 'cancel':
                 waiting.remove((call.arguments as Map)['id']);
                 return null;
+              case 'getNotificationAppLaunchDetails':
+                return launchedBy;
+              case 'areNotificationsEnabled':
+                return mayNotify;
               case 'pendingNotificationRequests':
                 return [
                   for (final w in waiting.values)
@@ -179,6 +212,119 @@ void main() {
         (waiting[1018]!['platformSpecifics']! as Map)['channelId'],
         'minutes_back',
       );
+    });
+
+    /// Somebody taps the notification [id] on the phone.
+    Future<void> tap(Notice notice) => TestDefaultBinaryMessengerBinding
+        .instance
+        .defaultBinaryMessenger
+        .handlePlatformMessage(
+          channel.name,
+          channel.codec.encodeMethodCall(
+            MethodCall('didReceiveNotificationResponse', {
+              'notificationId': notice.id,
+              'notificationResponseType': 0,
+              'payload': waiting[notice.id]?['payload'] ?? '',
+            }),
+          ),
+          (_) {},
+        );
+
+    EveningReminder evening({
+      bool call = false,
+      int days = 0,
+      String item = 'a1',
+    }) => EveningReminder(
+      item: item,
+      call: call,
+      at: DateTime(noon.year, noon.month, noon.day + days, 18),
+      title: 'Nico',
+      body: 'Morgen hast du einen Termin. Noch einmal üben?',
+    );
+
+    test('the evening before has ids and a channel of its own', () async {
+      final alerts = PhoneAppointmentAlerts();
+      await alerts.remind([evening(), evening(call: true, item: 'c1')]);
+      expect(waiting.keys, {1024, 1025});
+      for (final w in waiting.values) {
+        expect(
+          (w['platformSpecifics']! as Map)['channelId'],
+          'before_appointment',
+        );
+      }
+      expect(comes(Notice.appointmentTomorrow).hour, 18);
+      // Only what is asked for now stays.
+      await alerts.remind([evening(call: true, item: 'c1')]);
+      expect(waiting.keys, {1025});
+      await alerts.cancel();
+      expect(waiting, isEmpty);
+    });
+
+    test('the evening before moves what the app sends by itself, and is never '
+        'moved', () async {
+      await set(PhoneInvitation(), noon);
+      await PhoneAppointmentAlerts().remind([evening()]);
+      expect(
+        comes(Notice.appointmentTomorrow),
+        noon.add(const Duration(hours: 6)),
+      );
+      expect(
+        comes(Notice.invitation),
+        DateTime(noon.year, noon.month, noon.day + 1, 12),
+      );
+      await set(PhoneReminders(), noon);
+      expect(
+        comes(Notice.appointmentTomorrow),
+        noon.add(const Duration(hours: 6)),
+      );
+      expect(comes(Notice.minutesBack), noon);
+    });
+
+    test('a tap on the evening before opens its page and begins no talk; a tap '
+        'on the question after it does', () async {
+      final alerts = PhoneAppointmentAlerts(), calls = PhoneCallAlerts();
+      final opened = <String>[];
+      var talks = 0;
+      final subscriptions = [
+        alerts.opens.listen(opened.add),
+        calls.taps.listen((_) => talks++),
+      ];
+      await alerts.remind([evening(), evening(call: true, item: 'c1')]);
+      await set(alerts, noon);
+      await tap(Notice.appointmentTomorrow);
+      await tap(Notice.letterCallTomorrow);
+      await pumpEventQueue();
+      expect(opened, ['a1', 'c1']);
+      expect(talks, 0);
+      await tap(Notice.appointment);
+      await tap(Notice.agreedCall);
+      await pumpEventQueue();
+      expect(opened, hasLength(2));
+      expect(talks, 2);
+      for (final s in subscriptions) {
+        await s.cancel();
+      }
+    });
+
+    test('it opened the app: said once, and not as a call', () async {
+      await PhoneAppointmentAlerts().remind([evening(item: 'a7')]);
+      launchedBy = {
+        'notificationLaunchedApp': true,
+        'notificationResponse': {
+          'notificationId': Notice.appointmentTomorrow.id,
+          'notificationResponseType': 0,
+          'payload': waiting[1024]!['payload'],
+        },
+      };
+      expect(await PhoneCallAlerts().openedBy(), isFalse);
+      expect(await PhoneAppointmentAlerts().openedBy(), 'a7');
+      expect(await PhoneAppointmentAlerts().openedBy(), isNull);
+    });
+
+    test('whether the phone lets the app notify', () async {
+      expect(await PhoneAppointmentAlerts().mayNotify(), isTrue);
+      mayNotify = false;
+      expect(await PhoneAppointmentAlerts().mayNotify(), isFalse);
     });
 
     test('two set at once see each other', () async {

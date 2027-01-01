@@ -117,8 +117,10 @@ class FakeUnitSound implements UnitSound {
 
   final Duration lasts;
 
-  /// Everything played or said, in order (a [UnitClip] or the text).
+  /// Everything played or said, in order (a [UnitClip] or the text), and how
+  /// fast each clip was.
   final played = <Object>[];
+  final speeds = <double>[];
   int stops = 0;
 
   final _playing = ValueNotifier<Object?>(null);
@@ -140,9 +142,14 @@ class FakeUnitSound implements UnitSound {
   }
 
   @override
-  Future<bool> play(UnitClip clip, {List<ClipCue> cues = const []}) {
+  Future<bool> play(
+    UnitClip clip, {
+    List<ClipCue> cues = const [],
+    double speed = 1,
+  }) {
     _end(false);
     played.add(clip);
+    speeds.add(speed);
     final done = _done = Completer<bool>();
     _playing.value = clip;
     final sheet = CueSheet(cues);
@@ -154,7 +161,7 @@ class FakeUnitSound implements UnitSound {
       );
     }
     _timers.add(
-      Timer(clip.length, () {
+      Timer(clip.length * (1 / speed), () {
         sheet.reach(null);
         _end(true);
       }),
