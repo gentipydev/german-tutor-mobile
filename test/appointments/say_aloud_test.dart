@@ -334,6 +334,38 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     });
 
+    testWidgets(
+      'something else is tapped while the mic opens: it closes again',
+      (tester) async {
+        takes.opens = const Duration(milliseconds: 400);
+        await open(tester, spoken: true);
+        await practise(tester);
+        await tester.tap(orb);
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.tap(speaker);
+        await settle(tester);
+
+        expect(takes.asked, ['start', 'stop']);
+        expect(find.text('Tippen und sprechen'), findsOneWidget);
+        expect(heard(), List.filled(2, _home.questions.first.said.text.de));
+      },
+    );
+
+    testWidgets('tapped twice while the mic opens: it stays open for them', (
+      tester,
+    ) async {
+      takes.opens = const Duration(milliseconds: 400);
+      await open(tester);
+      await practise(tester);
+      await tester.tap(orb);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(orb);
+      await settle(tester);
+
+      expect(takes.asked, ['start', 'start']);
+      expect(find.text('Tippen zum Beenden'), findsOneWidget);
+    });
+
     testWidgets('left in the middle: the mic closes, and nothing is kept', (
       tester,
     ) async {

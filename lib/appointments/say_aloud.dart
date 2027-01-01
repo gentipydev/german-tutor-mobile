@@ -108,6 +108,9 @@ class _SayAloudState extends State<SayAloud>
   /// What plays or waits by itself belongs to one turn; a tap begins another.
   int _turn = 0;
 
+  /// The turn the mic was last opened for.
+  int _micTurn = 0;
+
   late final _light = AnimationController(
     vsync: this,
     duration: AppMotion.ring,
@@ -196,14 +199,19 @@ class _SayAloudState extends State<SayAloud>
   // ---- The orb: the microphone ----------------------------------------------------
 
   Future<void> _record() async {
-    final turn = ++_turn;
+    final turn = _micTurn = ++_turn;
     await _quiet();
     if (!_on(turn)) return;
     try {
       final stream = await _recorder.start();
       if (!_on(turn)) {
-        // Left meanwhile, or tapped once more: the mic isn't this turn's.
-        if (!mounted) await _recorder.discard();
+        // Left meanwhile, or something else was tapped: the mic closes again, unless
+        // a second tap on the orb has it.
+        if (!mounted) {
+          await _recorder.discard();
+        } else if (turn == _micTurn) {
+          await _recorder.stop();
+        }
         return;
       }
       unawaited(HapticFeedback.lightImpact());

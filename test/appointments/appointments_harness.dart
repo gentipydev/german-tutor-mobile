@@ -365,12 +365,13 @@ class FakeTakes implements TakeRecorder {
   final asked = <String>[];
   bool fails = false;
 
-  /// So long a take needs to be written.
-  Duration writes = Duration.zero;
+  /// So long it takes to open, and a take to be written.
+  Duration opens = Duration.zero, writes = Duration.zero;
 
   @override
   Future<Stream<MicChunk>> start() async {
     asked.add('start');
+    if (opens > Duration.zero) await Future<void>.delayed(opens);
     if (fails) throw StateError('no mic');
     return (mic = StreamController<MicChunk>()).stream;
   }
