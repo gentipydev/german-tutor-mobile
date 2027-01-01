@@ -24,9 +24,11 @@ import 'today.dart';
 /// core, and once more for all of its units).
 enum MenuMoment { nod, encouraging, proud }
 
-/// The course as it stands for one learner now: what the gate and its pages
-/// ask of it, worked out from what is on the phone (the topics, the course's
-/// state, the profile, the live minutes). It keeps nothing itself.
+/// The course as it stands for one learner who has it: what the gate and its
+/// pages ask of it, worked out from what is on the phone (the topics, the course's
+/// state, the profile, the live minutes). It keeps nothing itself. (Without the
+/// course there is no desk: whatever their level, it is one whose rules are learnt
+/// and come back in the review.)
 class CourseDesk {
   const CourseDesk({
     required this.topics,
@@ -59,11 +61,14 @@ class CourseDesk {
 
   Map<String, KeptCard> get _cards => state?.cards ?? const {};
 
-  /// Their level's units, in course order.
-  List<Topic> get units => TopicsScreen.ordered(
-    topics.list?.at(TopicLevel.ofLearner(level)) ?? const [],
-    course: true,
-  );
+  /// Their level's units, in course order (not B1's topics to discuss).
+  List<Topic> get units => [
+    for (final topic in TopicsScreen.ordered(
+      topics.list?.at(TopicLevel.ofLearner(level)) ?? const [],
+      course: true,
+    ))
+      if (topic.isUnit) topic,
+  ];
 
   /// Every unit up to their level they have begun, with its steps, as the
   /// phone has them: what a lower level taught is still reviewed.
@@ -94,24 +99,17 @@ class CourseDesk {
       words: state?.words ?? const [],
       patterns: state?.patterns ?? const [],
       rules: _rules,
-      varied: _beginner,
+      varied: true,
     ),
     cards: _cards,
     order: order,
     now: now,
   );
 
-  /// Whether they are at A0 to A2, whose rules come back in the review.
-  bool get _beginner => switch (level) {
-    final level? => level.index <= CefrLevel.a2.index,
-    null => false,
-  };
-
-  /// The rules to recall in the review (A0 to A2): those whose grammar card
+  /// The rules to recall in the review: those whose grammar card
   /// they have been through. One practised before rules came back at all has
   /// no schedule yet: at most two of these join a day.
   List<RuleCard> get _rules {
-    if (!_beginner) return const [];
     final cards = _cards;
     final scheduled = <RuleCard>[], practised = <RuleCard>[];
     var joined = 0; // rules that came into the review today
@@ -189,13 +187,10 @@ class CourseDesk {
   /// The core rules of the level that go with [asked], those whose cards are on
   /// the phone: a rule taught in a unit beyond the core is asked with its unit.
   List<CoreRule> _coreRules(List<Topic> asked) => [
-    if (_beginner)
-      for (final step in GrammarPath.current.coreOf(
-        TopicLevel.ofLearner(level),
-      ))
-        if (asked.any((unit) => unit.id == step.unit))
-          if (GrammarSet.current[step.pattern] case final card?)
-            (card: card, topicId: step.unit),
+    for (final step in GrammarPath.current.coreOf(TopicLevel.ofLearner(level)))
+      if (asked.any((unit) => unit.id == step.unit))
+        if (GrammarSet.current[step.pattern] case final card?)
+          (card: card, topicId: step.unit),
   ];
 
   /// A draw of the level's check ([LevelCheck.askedOf] its units); empty while

@@ -39,15 +39,16 @@ List<Json> topicsAt(String level) => [
 
 /// Every topic (its steps too, as the phone's copy of the content has them:
 /// the list reads each topic's stations from them), with [help], results
-/// and the stations done as asked.
+/// and the stations done as asked; or [topics], where a test sends others.
 Json listJson({
   bool help = false,
   Map<String, Json> progress = const {},
   Map<String, Set<Station>> stations = const {},
+  List<Json>? topics,
 }) => {
   'help': help,
   'topics': [
-    for (final t in _topics())
+    for (final t in topics ?? _topics())
       {
         ...t,
         'progress': progress[t['id']],
@@ -64,8 +65,9 @@ Json detailJson(
   bool help = false,
   List<String> saved = const [],
   Set<Station> stations = const {},
+  List<Json>? topics,
 }) => {
-  ..._topics().firstWhere((t) => t['id'] == id),
+  ...(topics ?? _topics()).firstWhere((t) => t['id'] == id),
   'help': help,
   'saved': saved,
   'progress': null,
@@ -89,6 +91,9 @@ class FakeTopics implements TopicSource {
 
   final bool help;
   Duration delay;
+
+  /// The topics it sends, in their order.
+  late final List<Json> sent = _topics();
   final Map<String, Json> progress = {};
   final Set<String> kept = {};
   final List<(String, int, int)> finished = [];
@@ -113,7 +118,12 @@ class FakeTopics implements TopicSource {
     listReads++;
     return _answer(
       () => TopicList.fromJson(
-        listJson(help: help, progress: progress, stations: stations),
+        listJson(
+          help: help,
+          progress: progress,
+          stations: stations,
+          topics: sent,
+        ),
       ),
       failing,
     );
@@ -131,6 +141,7 @@ class FakeTopics implements TopicSource {
             if (k.startsWith('$id/')) k.substring(id.length + 1),
         ],
         stations: stations[id] ?? const {},
+        topics: sent,
       );
       json['progress'] = progress[id];
       return TopicDetail.fromJson(json);

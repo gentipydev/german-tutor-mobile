@@ -333,8 +333,8 @@ class NotebookWordCard extends ReviewItem {
 }
 
 /// One of the learner's own patterns, from what they said: the correct
-/// form beside theirs ("Was ist richtig?"), never labelled as theirs. At A0 to
-/// A2 ([varied], 2026-12-21) it is asked another way each time: which one is
+/// form beside theirs ("Was ist richtig?"), never labelled as theirs. In the
+/// course ([varied], 2026-12-21) it is asked another way each time: which one is
 /// right, then built from its words, written, said aloud ([OwnSentence]).
 /// Where only a word's place was wrong, that word is put where it belongs
 /// instead of the sentence being built (Satzbahn, 2026-12-23).
@@ -392,7 +392,7 @@ class MistakeCard extends ReviewItem {
   };
 }
 
-/// A rule the learner has been through on its grammar card (A0 to A2,
+/// A rule the learner has been through on its grammar card (in the course,
 /// 2026-12-21): recalled days later, each time with another of its
 /// exercises at their level ([PracticeRound.one]), asked the way the rule has
 /// come to ([RuleStage]). Every second time in one of the new ways, where the
@@ -510,7 +510,7 @@ typedef ReviewUnit = ({Topic topic, TopicDetail detail});
 /// builds (once the Übungen are done), then the
 /// notebook's words, then their own patterns' examples (two newest each).
 /// Before them all the [rules] they have practised. [varied]: their own
-/// sentences are asked in more than one way (A0 to A2).
+/// sentences are asked in more than one way (in the course).
 List<ReviewItem> reviewItems({
   required List<ReviewUnit> units,
   List<NotebookReviewWord> words = const [],

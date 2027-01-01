@@ -187,9 +187,10 @@ class LiveTutorSession extends ChangeNotifier {
   static const shows = {'help'}; // CallHelp
 
   /// What it understands besides, which is no feature the backend could switch on:
-  /// whom the learner plays (`call.scene`), and that a call can't begin because
-  /// the backend doesn't have what it is about ([LiveRefused.play]).
-  static const understands = {'scene', 'no_play'};
+  /// whom the learner plays (`call.scene`), that a call can't begin because
+  /// the backend doesn't have what it is about ([LiveRefused.play]), and B1's
+  /// course with its rules, which the tutor may then speak of.
+  static const understands = {'scene', 'no_play', 'course_b1'};
 
   /// Hears of the next call the learner and the tutor agree on; null: the
   /// app can't set one, and the tutor offers none.

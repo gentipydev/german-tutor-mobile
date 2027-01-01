@@ -34,7 +34,7 @@ class SingleStepView extends StatelessWidget {
   /// The grammar rule it tests.
   final String? rule;
 
-  /// The learner is told why a wrong answer is wrong (A0 to A2).
+  /// The learner is told why a wrong answer is wrong (in the course).
   final bool explains;
 
   /// Whether this shows [step]: its type has a page of its own in the

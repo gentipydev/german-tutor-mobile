@@ -62,7 +62,7 @@ class LooseWordView extends StatefulWidget {
   /// English under the German (A0–A1).
   final bool help;
 
-  /// Where a wrong word stands is said (A0–A2).
+  /// Where a wrong word stands is said (in the course).
   final bool explains;
 
   /// So long the old sentence stands there; and in a round, where its page

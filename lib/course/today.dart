@@ -171,7 +171,7 @@ class TodayFacts {
     this.offers = const [],
   });
 
-  /// The level's units, in course order.
+  /// The level's units, in course order (no topics to discuss).
   final List<Topic> units;
   final PersonalOrder order;
   final CefrLevel? level;
@@ -210,7 +210,7 @@ abstract interface class TodaySource {
 /// The rules (3.9), in this order, each only when it is there:
 /// 1. the review, when cards are due;
 /// 2. a grammar card, when it is grammar's turn ([grammarsTurn], since
-///    2026-12-21, A0 to A2);
+///    2026-12-21);
 /// 3. the next station of the next unit of the level's core; with the core
 ///    finished, the Stufen-Check, or the next level once it is passed, and
 ///    then the next station of a unit beyond it ("Mehr Themen", 2026-12-28);
@@ -272,8 +272,7 @@ class RulesToday implements TodaySource {
   /// was done today ([warm]), or first of all when a day of practice has gone
   /// by without it. A round done today was its turn.
   static bool grammarsTurn(TodayFacts facts) {
-    final level = facts.level;
-    if (level == null || level.index > CefrLevel.a2.index) return false;
+    if (facts.level == null) return false;
     final today = TodayProgress.dayOf(facts.now);
     final last = _lastRound(facts.cards);
     if (last == today) return false;

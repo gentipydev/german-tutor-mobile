@@ -1011,7 +1011,7 @@ class _AuthGateState extends State<AuthGate> {
     return CheatSheetLearner.fromMe(me, tutorName: _tutor.name, level: _level);
   }
 
-  // ---- The course (A0–A2) -----------------------------------------------------
+  // ---- The course (A0–B1) -----------------------------------------------------
 
   CourseSwitches get _switches =>
       widget.hooks.course ?? _learners.courseSwitches;
@@ -1019,6 +1019,10 @@ class _AuthGateState extends State<AuthGate> {
   /// Whether the signed-in learner gets the course: the backend's switch
   /// for their level. Off while either isn't known: the app as it was.
   bool get _course => _switches.courseFor(_level);
+
+  /// The grammar cards they get: B1's come with its course.
+  GrammarSet get _grammar =>
+      _course ? GrammarSet.current : GrammarSet.current.outsideCourse;
 
   /// Whether the learner's live calls have limits: the backend's switch.
   bool get _limits => _switches.limitsFor(_level);
@@ -1337,7 +1341,7 @@ class _AuthGateState extends State<AuthGate> {
         }
       },
       onGrammar: (rule) {
-        if (!GrammarSet.current.isEmpty) _openOver(GrammarPlace(rule));
+        if (!_grammar.isEmpty) _openOver(GrammarPlace(rule));
       },
       onTopic: _leaveForTopic,
       onCall: _talk,
@@ -1524,7 +1528,7 @@ class _AuthGateState extends State<AuthGate> {
         cards: cards,
         help: help,
         tutor: _tutor.id,
-        grammar: GrammarSet.current,
+        grammar: _grammar,
         learner: state,
         level: _level,
         seed: _now.day,
@@ -1538,8 +1542,9 @@ class _AuthGateState extends State<AuthGate> {
         onClose: close,
       ),
       GrammarPlace(:final pattern) => GrammarScreen(
-        cards: GrammarSet.current,
+        cards: _grammar,
         level: _level,
+        course: _course,
         learner: state,
         openAt: pattern,
         clock: widget.hooks.clock,
@@ -1563,7 +1568,7 @@ class _AuthGateState extends State<AuthGate> {
           ),
           onNextLevel: _takeLevel,
           onTopic: _leaveForTopic,
-          grammar: GrammarSet.current,
+          grammar: _grammar,
           // (From one of the course's pages to another: no card grows.)
           onRule: (rule) => setState(() {
             _placeFromMenu = _handOver = false;
@@ -1611,7 +1616,7 @@ class _AuthGateState extends State<AuthGate> {
     }
 
     return NotebookCourse(
-      grammar: GrammarSet.current,
+      grammar: _grammar,
       learner: state,
       review: () => _deskFor(user).review,
       openReview: (context) =>
@@ -2190,7 +2195,7 @@ class _AuthGateState extends State<AuthGate> {
               (_) => _openReminded(item),
             );
           }
-          // The course (A0–A2): Heute first in the menu, and the page opens
+          // The course (A0–B1): Heute first in the menu, and the page opens
           // with the menu the first time after the entrance (not when a
           // conversation starts by itself).
           final user = session?.user.id;
@@ -2211,7 +2216,7 @@ class _AuthGateState extends State<AuthGate> {
             // Grammatik beside Themen, for who has the course, once the
             // cards are on the phone (where the notebook's Üben offered it
             // until 2026-12-18).
-            onGrammar: course && !GrammarSet.current.isEmpty
+            onGrammar: course && !_grammar.isEmpty
                 ? () => _openPlace(const GrammarPlace(null))
                 : null,
             places: [

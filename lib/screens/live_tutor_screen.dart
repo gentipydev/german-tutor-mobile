@@ -238,7 +238,7 @@ class LiveTutorScreen extends StatefulWidget {
   /// A topic's German title ("Beim Bäcker"), for the recap card.
   final String Function(String topic)? titleOf;
 
-  /// The course (A0–A2): the unit whose Sprechzeit is next, offered first on
+  /// The course (A0–B1): the unit whose Sprechzeit is next, offered first on
   /// the orb stage ("Sprechzeit: Beim Bäcker · 4 Min."; a tap on the orb
   /// starts it), with "Frei sprechen" as the quiet second choice. Null: the
   /// orb starts a free conversation, as always.
@@ -334,7 +334,7 @@ class LiveTutorScreen extends StatefulWidget {
   /// mic's permission, and the session asks for it.
   final bool Function()? onMicNeeded;
 
-  /// Heute (the course, A0–A2): today's plan and how the day is going, the
+  /// Heute (the course, A0–B1): today's plan and how the day is going, the
   /// menu's first card; null: no such card.
   final TodayView? today;
 
@@ -349,7 +349,7 @@ class LiveTutorScreen extends StatefulWidget {
   final MenuMoment? moment;
   final VoidCallback? onMomentTaken;
 
-  /// The page opens with its menu (the course, A0–A2, after the entrance):
+  /// The page opens with its menu (the course, A0–B1, after the entrance):
   /// once it is in, the tutor goes into their portrait and the cards come,
   /// by the menu's own motion. Not with [startOnOpen].
   final bool menuOnOpen;

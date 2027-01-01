@@ -229,21 +229,16 @@ void main() {
         if (turn.item is RuleCard) turn.item.key,
     ];
 
-    test(
-      'the rules they practised come back at A0 to A2, never above',
-      () async {
-        final kept = {
-          'rule:$rule': recalled(Recall.knew, daysAgo: 5).into(null),
-        };
-        for (final level in CefrLevel.values) {
-          expect(
-            rules(await desk(level, kept: kept)),
-            level.index <= CefrLevel.a2.index ? ['rule:$rule'] : isEmpty,
-            reason: '$level',
-          );
-        }
-      },
-    );
+    // (Whoever has a desk has the course.)
+    test('the rules they practised come back at every level with the '
+        'course', () async {
+      final kept = {'rule:$rule': recalled(Recall.knew, daysAgo: 5).into(null)};
+      for (final level in CefrLevel.values.take(4)) {
+        expect(rules(await desk(level, kept: kept)), [
+          'rule:$rule',
+        ], reason: '$level');
+      }
+    });
 
     test('answers in a unit alone don\'t bring a rule nobody has explained '
         'yet', () async {
@@ -280,8 +275,7 @@ void main() {
       },
     );
 
-    test('their own sentences are asked in several ways at A0 to A2, above it '
-        'as they were', () async {
+    test('their own sentences are asked in several ways', () async {
       final own = [
         PracticePattern(
           key: rule,
@@ -295,16 +289,12 @@ void main() {
           ],
         ),
       ];
-      for (final (level, ways) in [
-        (CefrLevel.a0, 4),
-        (CefrLevel.a2, 4),
-        (CefrLevel.b1, 1),
-      ]) {
+      for (final level in [CefrLevel.a0, CefrLevel.a2, CefrLevel.b1]) {
         final its = await desk(level, patterns: own);
         final card = its.review.turns
             .map((t) => t.item)
             .whereType<MistakeCard>();
-        expect(card.single.kinds, hasLength(ways), reason: '$level');
+        expect(card.single.kinds, hasLength(4), reason: '$level');
       }
     });
 

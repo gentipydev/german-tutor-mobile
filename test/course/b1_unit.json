@@ -1,0 +1,1230 @@
+{
+ "topics": [
+  {
+   "id": "probe_zelt",
+   "rev": 1,
+   "level": "B1",
+   "format": "training",
+   "title_de": "Das Zelt war nass",
+   "title_en": "The tent was wet",
+   "blurb_de": "Etwas zurückbringen und eine Lösung finden",
+   "blurb_en": "Bringing something back and finding a solution",
+   "drawing": "reparatur",
+   "minutes": 6,
+   "step_count": 16,
+   "questions": 20,
+   "steps": [
+    {
+     "kind": "words",
+     "words": [
+      {
+       "id": "zelt",
+       "de": "Zelt",
+       "article": "das",
+       "pos": "noun",
+       "plural": "Zelte",
+       "en": "tent",
+       "drawing": "tent",
+       "example": null
+      },
+      {
+       "id": "laden",
+       "de": "Laden",
+       "article": "der",
+       "pos": "noun",
+       "plural": "Läden",
+       "en": "shop",
+       "drawing": null,
+       "example": null
+      },
+      {
+       "id": "campingplatz",
+       "de": "Campingplatz",
+       "article": "der",
+       "pos": "noun",
+       "plural": "Campingplätze",
+       "en": "campsite",
+       "drawing": "campsite",
+       "example": null
+      },
+      {
+       "id": "regen",
+       "de": "Regen",
+       "article": "der",
+       "pos": "noun",
+       "plural": null,
+       "en": "rain",
+       "drawing": "rain",
+       "example": null
+      },
+      {
+       "id": "boden",
+       "de": "Boden",
+       "article": "der",
+       "pos": "noun",
+       "plural": "Böden",
+       "en": "floor",
+       "drawing": "floor",
+       "example": null
+      },
+      {
+       "id": "rechnung",
+       "de": "Rechnung",
+       "article": "die",
+       "pos": "noun",
+       "plural": "Rechnungen",
+       "en": "bill",
+       "drawing": "bill",
+       "example": null
+      },
+      {
+       "id": "leihen",
+       "de": "leihen",
+       "article": null,
+       "pos": "verb",
+       "plural": null,
+       "en": "to hire, to borrow",
+       "drawing": null,
+       "example": {
+        "de": "Das ist das Zelt, das ich am Freitag geliehen habe.",
+        "en": "That's the tent I hired on Friday."
+       }
+      },
+      {
+       "id": "reparieren",
+       "de": "reparieren",
+       "article": null,
+       "pos": "verb",
+       "plural": null,
+       "en": "to repair",
+       "drawing": "repair",
+       "example": {
+        "de": "Wir lassen das Zelt reparieren.",
+        "en": "We're having the tent repaired."
+       }
+      },
+      {
+       "id": "nass",
+       "de": "nass",
+       "article": null,
+       "pos": "adjective",
+       "plural": null,
+       "en": "wet",
+       "drawing": null,
+       "example": {
+        "de": "Am Morgen war der Boden nass.",
+        "en": "In the morning the floor was wet."
+       }
+      },
+      {
+       "id": "zufrieden",
+       "de": "zufrieden",
+       "article": null,
+       "pos": "adjective",
+       "plural": null,
+       "en": "satisfied",
+       "drawing": null,
+       "example": {
+        "de": "Damit bin ich zufrieden.",
+        "en": "I'm happy with that."
+       }
+      }
+     ],
+     "id": "probe_zelt.words.1",
+     "type": "words",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "listen",
+     "id": "probe_zelt.listen.1",
+     "type": "listen",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "dialogue",
+     "partner": {
+      "de": "Mitarbeiterin",
+      "en": "Shop assistant"
+     },
+     "lines": [
+      {
+       "id": "l1",
+       "who": "partner",
+       "de": "Guten Tag! Sie bringen das Zelt zurück. Hat alles geklappt?",
+       "en": "Hello! You're bringing the tent back. Did everything go well?",
+       "choices": null
+      },
+      {
+       "id": "l2",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Leider nicht. Am Morgen war der Boden nass, obwohl wir alles zugemacht hatten.",
+         "en": "Unfortunately not. In the morning the floor was wet although we had closed everything."
+        },
+        {
+         "de": "Ja, danke. Ich möchte nämlich lieber ein Fahrrad kaufen, das leichter ist.",
+         "en": "Yes, thanks. You see, I'd rather buy a bicycle that's lighter."
+        },
+        {
+         "de": "Leider nicht. Ich konnte den Film, der im Kino läuft, noch nicht sehen.",
+         "en": "Unfortunately not. I haven't been able to see the film that's on at the cinema yet."
+        }
+       ]
+      },
+      {
+       "id": "l3",
+       "who": "partner",
+       "de": "Oh, das tut mir leid. Hat es auf dem Campingplatz denn stark geregnet?",
+       "en": "Oh, I'm sorry. Did it rain hard at the campsite, then?",
+       "choices": null
+      },
+      {
+       "id": "l4",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Ja, aber ein Zelt, das man leihen kann, sollte den Regen aushalten.",
+         "en": "Yes, but a tent that you can hire should withstand the rain."
+        },
+        {
+         "de": "Ja, und deshalb nehme ich zum Frühstück immer zwei Eier.",
+         "en": "Yes, and that's why I always have two eggs for breakfast."
+        },
+        {
+         "de": "Nein, weil der Campingplatz direkt an einem See liegt.",
+         "en": "No, because the campsite is right by a lake."
+        }
+       ]
+      },
+      {
+       "id": "l5",
+       "who": "partner",
+       "de": "Da haben Sie recht. Ich sehe schon das kleine Loch, durch das das Wasser gekommen ist.",
+       "en": "You're right. I can already see the little hole the water came through.",
+       "choices": null
+      },
+      {
+       "id": "l6",
+       "who": "learner",
+       "de": "Genau das haben wir erst gesehen, als es zu spät war.",
+       "en": "That's exactly what we only saw when it was too late.",
+       "choices": null
+      },
+      {
+       "id": "l7",
+       "who": "partner",
+       "de": "Ich kann Ihnen das Geld nicht einfach zurückgeben. Dafür brauche ich die Rechnung.",
+       "en": "I can't simply give you the money back. I need the bill for that.",
+       "choices": null
+      },
+      {
+       "id": "l8",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Die Rechnung habe ich dabei. Was würden Sie denn vorschlagen?",
+         "en": "I have the bill with me. What would you suggest?"
+        },
+        {
+         "de": "Die Rechnung war sehr lecker, aber ein bisschen zu salzig.",
+         "en": "The bill was delicious but a little too salty."
+        },
+        {
+         "de": "Das Geld liegt auf der Straße, wenn man früh aufsteht.",
+         "en": "There's money lying in the street if you get up early."
+        }
+       ]
+      },
+      {
+       "id": "l9",
+       "who": "partner",
+       "de": "Sie könnten entweder die Hälfte zurückbekommen oder das Zelt noch einmal umsonst leihen.",
+       "en": "You could either get half of it back or hire the tent again for free.",
+       "choices": null
+      },
+      {
+       "id": "l10",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Dann hätte ich lieber die Hälfte zurück, weil wir bald nach Hause fahren.",
+         "en": "Then I'd rather have half of it back, because we're going home soon."
+        },
+        {
+         "de": "Dann nehme ich lieber die Suppe, weil sie warm ist.",
+         "en": "Then I'd rather have the soup because it's warm."
+        },
+        {
+         "de": "Entweder regnet es morgen, oder die Sonne scheint.",
+         "en": "Either it will rain tomorrow or the sun will shine."
+        }
+       ]
+      },
+      {
+       "id": "l11",
+       "who": "partner",
+       "de": "Gut. Das Zelt wird noch diese Woche repariert, damit das nicht wieder passiert.",
+       "en": "Good. The tent will be repaired this week so that it doesn't happen again.",
+       "choices": null
+      },
+      {
+       "id": "l12",
+       "who": "learner",
+       "de": null,
+       "en": null,
+       "choices": [
+        {
+         "de": "Damit bin ich zufrieden. Könnten Sie mir das bitte kurz aufschreiben?",
+         "en": "I'm happy with that. Could you write that down for me briefly, please?"
+        },
+        {
+         "de": "Damit fahre ich immer zur Arbeit, weil der Bus so spät kommt.",
+         "en": "I always go to work on it because the bus comes so late."
+        },
+        {
+         "de": "Diese Woche wird gekocht, was die Kinder am liebsten essen.",
+         "en": "This week we'll cook what the children like best."
+        }
+       ]
+      },
+      {
+       "id": "l13",
+       "who": "partner",
+       "de": "Natürlich. Ich schreibe es auf die Rechnung, dann haben Sie alles zusammen.",
+       "en": "Of course. I'll write it on the bill, then you have everything together.",
+       "choices": null
+      },
+      {
+       "id": "l14",
+       "who": "learner",
+       "de": "Vielen Dank. Es ist schön, wenn man über so etwas einfach reden kann.",
+       "en": "Thank you. It's nice when you can simply talk about something like that.",
+       "choices": null
+      }
+     ],
+     "id": "probe_zelt.dialogue.1",
+     "type": "dialogue",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Hier ist ein Zelt, ___ man leicht tragen kann.",
+     "options": [
+      "das",
+      "der",
+      "den"
+     ],
+     "en": "Here's a tent that's easy to carry.",
+     "note": null,
+     "skill": null,
+     "id": "probe_zelt.gap.1",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "article",
+     "noun": "Rechnung",
+     "article": "die",
+     "en": "the bill",
+     "id": "probe_zelt.article.1",
+     "type": "article",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "build",
+     "sentence": "Der Boden war nass, obwohl ___ ___ ___ ___.",
+     "tiles": [
+      "wir",
+      "alles",
+      "zugemacht",
+      "hatten"
+     ],
+     "en": "The floor was wet although we had closed everything.",
+     "note": null,
+     "skill": null,
+     "id": "probe_zelt.build.1",
+     "type": "build",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "hear_pick",
+     "line": "l3",
+     "options": [
+      "Oh, das tut mir leid. Hat es auf dem Campingplatz denn stark geregnet?",
+      "Oh, das tut mir leid. Hat es auf dem Campingplatz denn stark geschneit?",
+      "Oh, das tut mir leid. Hat es auf dem Parkplatz denn stark geregnet?"
+     ],
+     "en": "Oh, I'm sorry. Did it rain hard at the campsite, then?",
+     "id": "probe_zelt.hear_pick.1",
+     "type": "hear_pick",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "match",
+     "pairs": [
+      {
+       "de": "der Laden",
+       "en": "shop",
+       "drawing": null
+      },
+      {
+       "de": "der Boden",
+       "en": "floor",
+       "drawing": null
+      },
+      {
+       "de": "die Rechnung",
+       "en": "bill",
+       "drawing": null
+      },
+      {
+       "de": "zufrieden",
+       "en": "satisfied",
+       "drawing": null
+      }
+     ],
+     "pictures": false,
+     "id": "probe_zelt.match.1",
+     "type": "match",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Ich suche den Campingplatz, ___ an einem See liegt.",
+     "options": [
+      "der",
+      "den",
+      "das"
+     ],
+     "en": "I'm looking for the campsite that is by a lake.",
+     "note": null,
+     "skill": null,
+     "id": "probe_zelt.gap.2",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "build",
+     "sentence": "Ein Zelt, das ___ ___ ___, hält den Regen aus.",
+     "tiles": [
+      "man",
+      "leihen",
+      "kann"
+     ],
+     "en": "A tent that you can hire withstands the rain.",
+     "note": null,
+     "skill": null,
+     "id": "probe_zelt.build.2",
+     "type": "build",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "hear_build",
+     "line": "l6",
+     "sentence": "Genau das haben wir erst gesehen, ___ ___ ___ ___ ___.",
+     "tiles": [
+      "als",
+      "es",
+      "zu",
+      "spät",
+      "war"
+     ],
+     "en": "That's exactly what we only saw when it was too late.",
+     "id": "probe_zelt.hear_build.1",
+     "type": "hear_build",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Ich nehme die Hälfte, ___ wir bald nach Hause fahren.",
+     "options": [
+      "weil",
+      "deshalb",
+      "denn"
+     ],
+     "en": "I'll take half of it because we're going home soon.",
+     "note": null,
+     "skill": null,
+     "id": "probe_zelt.gap.3",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "article",
+     "noun": "Boden",
+     "article": "der",
+     "en": "the floor",
+     "id": "probe_zelt.article.2",
+     "type": "article",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "hear_pick",
+     "line": "l11",
+     "options": [
+      "Gut. Das Zelt wird noch diese Woche repariert, damit das nicht wieder passiert.",
+      "Gut. Das Zelt wird erst nächste Woche repariert, damit das nicht wieder passiert.",
+      "Gut. Das Rad wird noch diese Woche repariert, damit das nicht wieder passiert."
+     ],
+     "en": "Good. The tent will be repaired this week so that it doesn't happen again.",
+     "id": "probe_zelt.hear_pick.2",
+     "type": "hear_pick",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "gap",
+     "sentence": "Die Rechnung, ___ ich dabeihabe, ist vom Freitag.",
+     "options": [
+      "die",
+      "der",
+      "das"
+     ],
+     "en": "The bill I have with me is from Friday.",
+     "note": null,
+     "skill": null,
+     "id": "probe_zelt.gap.4",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "grammar",
+     "pattern": "relative.pronoun",
+     "id": "probe_zelt.grammar.1",
+     "type": "grammar",
+     "v": 1,
+     "rev": 1
+    }
+   ],
+   "course": {
+    "unit": 1,
+    "mission": {
+     "role": {
+      "m": "Mitarbeiter im Laden",
+      "f": "Mitarbeiterin im Laden",
+      "en": "shop assistant"
+     },
+     "situation": {
+      "de": "Du bringst ein Zelt zurück, das nicht in Ordnung war, und möchtest einen Teil vom Geld zurück.",
+      "en": "You're returning a tent that wasn't all right and would like part of the money back."
+     },
+     "phrases": [
+      {
+       "de": "Das Zelt war nass, obwohl …",
+       "en": "The tent was wet although …"
+      },
+      {
+       "de": "Was würden Sie vorschlagen?",
+       "en": "What would you suggest?"
+      },
+      {
+       "de": "Ich hätte lieber das Geld zurück.",
+       "en": "I'd rather have the money back."
+      }
+     ],
+     "opening": {
+      "m": "Wir spielen: Du bringst ein Zelt zurück, das nicht in Ordnung war. Ich arbeite im Laden.",
+      "f": "Wir spielen: Du bringst ein Zelt zurück, das nicht in Ordnung war. Ich arbeite im Laden."
+     }
+    }
+   }
+  }
+ ],
+ "cards": [
+  {
+   "key": "relative.pronoun",
+   "rev": 1,
+   "level": "B1",
+   "title_de": "Relativpronomen",
+   "rule_de": "Ein Relativsatz sagt mehr über ein Wort: das Zelt, das nass war. Das Verb steht darin am Ende.",
+   "rule_en": "A relative clause says more about a word: das Zelt, das nass war. Its verb goes to the end.",
+   "examples": [
+    {
+     "de": "Das ist der Laden, der Zelte verleiht.",
+     "en": "That's the shop that hires out tents.",
+     "motion": "move",
+     "focus": [
+      "verleiht"
+     ],
+     "from": 5,
+     "id": "grammar.relative.pronoun.grammar.example.1",
+     "type": "grammar.example",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "de": "Die Rechnung, die ich suche, ist weg.",
+     "en": "The bill I'm looking for is gone.",
+     "motion": "light",
+     "focus": [
+      "suche"
+     ],
+     "from": null,
+     "id": "grammar.relative.pronoun.grammar.example.2",
+     "type": "grammar.example",
+     "v": 1,
+     "rev": 1
+    }
+   ],
+   "exercises": [
+    {
+     "kind": "gap",
+     "sentence": "Ich kenne eine Stadt, ___ an einem See liegt.",
+     "options": [
+      "die",
+      "der",
+      "das"
+     ],
+     "en": "I know a town that is by a lake.",
+     "note": null,
+     "skill": null,
+     "id": "grammar.relative.pronoun.gap.1",
+     "type": "gap",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "build",
+     "sentence": "Das ist ein Zelt, das ___ ___ ___.",
+     "tiles": [
+      "jeder",
+      "aufbauen",
+      "kann"
+     ],
+     "en": "That's a tent that anyone can put up.",
+     "note": null,
+     "skill": null,
+     "show": {
+      "sign": "place",
+      "words": [
+       {
+        "at": 7,
+        "word": "kann",
+        "tag": "Ende"
+       }
+      ],
+      "de": "Im Relativsatz steht das Verb am Ende.",
+      "en": "In a relative clause the verb goes to the end."
+     },
+     "id": "grammar.relative.pronoun.build.1",
+     "type": "build",
+     "v": 1,
+     "rev": 1
+    },
+    {
+     "kind": "choice",
+     "prompt": "Was ist richtig?",
+     "sentence": null,
+     "options": [
+      "Ich suche einen Laden, der Zelte verleiht.",
+      "Ich suche einen Laden, der verleiht Zelte.",
+      "Ich suche einen Laden, verleiht der Zelte."
+     ],
+     "note": null,
+     "en": "I'm looking for a shop that hires out tents.",
+     "skill": null,
+     "show": {
+      "sign": "place",
+      "words": [
+       {
+        "at": 6,
+        "word": "verleiht",
+        "tag": "Ende"
+       }
+      ],
+      "de": "Im Relativsatz steht das Verb am Ende.",
+      "en": "In a relative clause the verb goes to the end."
+     },
+     "id": "grammar.relative.pronoun.choice.1",
+     "type": "choice",
+     "v": 1,
+     "rev": 1
+    }
+   ],
+   "scene": {
+    "frames": [
+     {
+      "chip": "zwei Sätze",
+      "en": "Here's the tent. It was wet.",
+      "words": [
+       {
+        "id": "h",
+        "t": "Hier"
+       },
+       {
+        "id": "i",
+        "t": "ist"
+       },
+       {
+        "id": "d",
+        "t": "das"
+       },
+       {
+        "id": "z",
+        "t": "Zelt."
+       },
+       {
+        "id": "r",
+        "t": "Es"
+       },
+       {
+        "id": "v",
+        "t": "war"
+       },
+       {
+        "id": "n",
+        "t": "nass."
+       }
+      ],
+      "show": {
+       "sign": "place",
+       "words": [
+        {
+         "at": 5,
+         "word": "war",
+         "tag": "2"
+        }
+       ],
+       "de": "Im Hauptsatz steht das Verb auf Position 2.",
+       "en": "In a main clause the verb stands in second place."
+      }
+     },
+     {
+      "chip": "ein Satz",
+      "en": "Here's the tent that was wet.",
+      "words": [
+       {
+        "id": "h",
+        "t": "Hier"
+       },
+       {
+        "id": "i",
+        "t": "ist"
+       },
+       {
+        "id": "d",
+        "t": "das"
+       },
+       {
+        "id": "z",
+        "t": "Zelt,"
+       },
+       {
+        "id": "r",
+        "t": "das"
+       },
+       {
+        "id": "n",
+        "t": "nass"
+       },
+       {
+        "id": "v",
+        "t": "war."
+       }
+      ],
+      "show": {
+       "sign": "place",
+       "words": [
+        {
+         "at": 6,
+         "word": "war",
+         "tag": "Ende"
+        }
+       ],
+       "de": "Im Relativsatz steht das Verb am Ende.",
+       "en": "In a relative clause the verb goes to the end."
+      }
+     }
+    ],
+    "id": "grammar.relative.pronoun.grammar.scene.1",
+    "type": "grammar.scene",
+    "v": 1,
+    "rev": 1
+   },
+   "practice": [
+    {
+     "sentence": "Mein Nachbar, ___ dort steht, heißt Tom.",
+     "options": [
+      "der",
+      "den",
+      "das"
+     ],
+     "en": "My neighbour, who is standing there, is called Tom.",
+     "id": "probe.relative.pronoun.1",
+     "type": "gap",
+     "v": 1,
+     "rev": 1,
+     "level": "B1"
+    },
+    {
+     "prompt": "Was ist richtig?",
+     "options": [
+      "Ich brauche ein Zelt, das nicht viel kostet.",
+      "Ich brauche ein Zelt, das nicht kostet viel.",
+      "Ich brauche ein Zelt, kostet das nicht viel."
+     ],
+     "en": "I need a tent that doesn't cost much.",
+     "show": {
+      "sign": "place",
+      "words": [
+       {
+        "at": 7,
+        "word": "kostet",
+        "tag": "Ende"
+       }
+      ],
+      "de": "Im Relativsatz steht das Verb am Ende.",
+      "en": "In a relative clause the verb goes to the end."
+     },
+     "id": "probe.relative.pronoun.10",
+     "type": "choice",
+     "v": 1,
+     "rev": 1,
+     "level": "B1"
+    },
+    {
+     "prompt": "Mach einen Satz daraus: Was geht ans Ende?",
+     "prompt_en": "Make it one sentence: what goes to the end?",
+     "from": [
+      {
+       "id": "a",
+       "t": "Ich"
+      },
+      {
+       "id": "b",
+       "t": "suche"
+      },
+      {
+       "id": "c",
+       "t": "den"
+      },
+      {
+       "id": "d",
+       "t": "Schlüssel."
+      },
+      {
+       "id": "e",
+       "t": "Ich"
+      },
+      {
+       "id": "f",
+       "t": "habe"
+      },
+      {
+       "id": "g",
+       "t": "ihn"
+      },
+      {
+       "id": "h",
+       "t": "verloren."
+      }
+     ],
+     "to": [
+      {
+       "id": "a",
+       "t": "Ich"
+      },
+      {
+       "id": "b",
+       "t": "suche"
+      },
+      {
+       "id": "c",
+       "t": "den"
+      },
+      {
+       "id": "d",
+       "t": "Schlüssel,"
+      },
+      {
+       "id": "g",
+       "t": "den"
+      },
+      {
+       "id": "e",
+       "t": "ich"
+      },
+      {
+       "id": "h",
+       "t": "verloren"
+      },
+      {
+       "id": "f",
+       "t": "habe."
+      }
+     ],
+     "tap": "f",
+     "en": "I'm looking for the key I've lost.",
+     "show": {
+      "sign": "place",
+      "words": [
+       {
+        "at": 7,
+        "word": "habe",
+        "tag": "Ende"
+       }
+      ],
+      "de": "Im Relativsatz steht das Verb am Ende.",
+      "en": "In a relative clause the verb goes to the end."
+     },
+     "id": "probe.relative.pronoun.11",
+     "type": "grammar.change",
+     "v": 1,
+     "rev": 1,
+     "level": "B1"
+    },
+    {
+     "prompt": "Mach einen Satz daraus: Was geht ans Ende?",
+     "prompt_en": "Make it one sentence: what goes to the end?",
+     "from": [
+      {
+       "id": "a",
+       "t": "Das"
+      },
+      {
+       "id": "b",
+       "t": "ist"
+      },
+      {
+       "id": "c",
+       "t": "Tom."
+      },
+      {
+       "id": "r",
+       "t": "Er"
+      },
+      {
+       "id": "v",
+       "t": "verleiht"
+      },
+      {
+       "id": "z",
+       "t": "Zelte."
+      }
+     ],
+     "to": [
+      {
+       "id": "a",
+       "t": "Das"
+      },
+      {
+       "id": "b",
+       "t": "ist"
+      },
+      {
+       "id": "c",
+       "t": "Tom,"
+      },
+      {
+       "id": "r",
+       "t": "der"
+      },
+      {
+       "id": "z",
+       "t": "Zelte"
+      },
+      {
+       "id": "v",
+       "t": "verleiht."
+      }
+     ],
+     "tap": "v",
+     "en": "That's Tom, who hires out tents.",
+     "show": {
+      "sign": "place",
+      "words": [
+       {
+        "at": 5,
+        "word": "verleiht",
+        "tag": "Ende"
+       }
+      ],
+      "de": "Im Relativsatz steht das Verb am Ende.",
+      "en": "In a relative clause the verb goes to the end."
+     },
+     "id": "probe.relative.pronoun.12",
+     "type": "grammar.change",
+     "v": 1,
+     "rev": 1,
+     "level": "B1"
+    },
+    {
+     "prompt": "der oder den?",
+     "en": "Does he do it (der), or do I do it with him (den)?",
+     "columns": [
+      {
+       "de": "der"
+      },
+      {
+       "de": "den"
+      }
+     ],
+     "items": [
+      {
+       "de": "der Mann, ___ dort steht",
+       "column": 0
+      },
+      {
+       "de": "der Bus, ___ ich nehme",
+       "column": 1
+      },
+      {
+       "de": "ein Laden, ___ offen ist",
+       "column": 0
+      },
+      {
+       "de": "ein Tee, ___ ich mag",
+       "column": 1
+      }
+     ],
+     "why": {
+      "de": "Steht danach schon ein Wort wie ich oder wir, ist es den.",
+      "en": "If a word like ich or wir follows, it is den."
+     },
+     "id": "probe.relative.pronoun.13",
+     "type": "grammar.sort",
+     "v": 1,
+     "rev": 1,
+     "level": "B1"
+    },
+    {
+     "word": "in + der, die, das",
+     "en": "in which",
+     "rows": [
+      {
+       "who": "der Laden",
+       "form": "in d[em]"
+      },
+      {
+       "who": "die Stadt",
+       "form": "in d[er]"
+      },
+      {
+       "who": "das Zelt",
+       "form": "in d[em]"
+      }
+     ],
+     "offer": [
+      "em",
+      "er",
+      "en"
+     ],
+     "why": {
+      "de": "in (wo?) steht mit Dativ: dem, der, dem.",
+      "en": "in (where?) takes the dative: dem, der, dem."
+     },
+     "id": "probe.relative.pronoun.14",
+     "type": "grammar.endings",
+     "v": 1,
+     "rev": 1,
+     "level": "B1"
+    },
+    {
+     "sentence": "Ich kenne eine Ärztin, ___ gut zuhört.",
+     "options": [
+      "die",
+      "der",
+      "das"
+     ],
+     "en": "I know a doctor who listens well.",
+     "id": "probe.relative.pronoun.2",
+     "type": "gap",
+     "v": 1,
+     "rev": 1,
+     "level": "B1"
+    },
+    {
+     "sentence": "Der Film, ___ wir gesehen haben, war lang.",
+     "options": [
+      "den",
+      "der",
+      "das"
+     ],
+     "en": "The film we saw was long.",
+     "id": "probe.relative.pronoun.3",
+     "type": "gap",
+     "v": 1,
+     "rev": 1,
+     "level": "B1"
+    },
+    {
+     "sentence": "Er fährt ein Auto, ___ sehr alt ist.",
+     "options": [
+      "das",
+      "den",
+      "der"
+     ],
+     "en": "He drives a car that is very old.",
+     "id": "probe.relative.pronoun.4",
+     "type": "gap",
+     "v": 1,
+     "rev": 1,
+     "level": "B1"
+    },
+    {
+     "sentence": "Hier wohnen Leute, ___ gern feiern.",
+     "options": [
+      "die",
+      "der",
+      "das"
+     ],
+     "en": "People who like to party live here.",
+     "id": "probe.relative.pronoun.5",
+     "type": "gap",
+     "v": 1,
+     "rev": 1,
+     "level": "B1"
+    },
+    {
+     "sentence": "Hier ist das Buch, das ___ ___ ___.",
+     "tiles": [
+      "ich",
+      "gerade",
+      "lese"
+     ],
+     "en": "Here's the book I'm reading at the moment.",
+     "show": {
+      "sign": "place",
+      "words": [
+       {
+        "at": 7,
+        "word": "lese",
+        "tag": "Ende"
+       }
+      ],
+      "de": "Im Relativsatz steht das Verb am Ende.",
+      "en": "In a relative clause the verb goes to the end."
+     },
+     "id": "probe.relative.pronoun.6",
+     "type": "build",
+     "v": 1,
+     "rev": 1,
+     "level": "B1"
+    },
+    {
+     "sentence": "Wo ist der Laden, der ___ ___ ___?",
+     "tiles": [
+      "auch",
+      "Fahrräder",
+      "verleiht"
+     ],
+     "en": "Where's the shop that hires out bicycles too?",
+     "show": {
+      "sign": "place",
+      "words": [
+       {
+        "at": 7,
+        "word": "verleiht",
+        "tag": "Ende"
+       }
+      ],
+      "de": "Im Relativsatz steht das Verb am Ende.",
+      "en": "In a relative clause the verb goes to the end."
+     },
+     "id": "probe.relative.pronoun.7",
+     "type": "build",
+     "v": 1,
+     "rev": 1,
+     "level": "B1"
+    },
+    {
+     "sentence": "Ich mag die Jacke, die ___ ___ ___.",
+     "tiles": [
+      "du",
+      "heute",
+      "trägst"
+     ],
+     "en": "I like the jacket you're wearing today.",
+     "show": {
+      "sign": "place",
+      "words": [
+       {
+        "at": 7,
+        "word": "trägst",
+        "tag": "Ende"
+       }
+      ],
+      "de": "Im Relativsatz steht das Verb am Ende.",
+      "en": "In a relative clause the verb goes to the end."
+     },
+     "id": "probe.relative.pronoun.8",
+     "type": "build",
+     "v": 1,
+     "rev": 1,
+     "level": "B1"
+    },
+    {
+     "prompt": "Was ist richtig?",
+     "options": [
+      "Wo ist der Schlüssel, den ich gesucht habe?",
+      "Wo ist der Schlüssel, den ich habe gesucht?",
+      "Wo ist der Schlüssel, habe den ich gesucht?"
+     ],
+     "en": "Where's the key I was looking for?",
+     "show": {
+      "sign": "place",
+      "words": [
+       {
+        "at": 7,
+        "word": "habe",
+        "tag": "Ende"
+       }
+      ],
+      "de": "Im Relativsatz steht das Verb am Ende.",
+      "en": "In a relative clause the verb goes to the end."
+     },
+     "id": "probe.relative.pronoun.9",
+     "type": "choice",
+     "v": 1,
+     "rev": 1,
+     "level": "B1"
+    }
+   ]
+  }
+ ],
+ "steps": [
+  {
+   "pattern": "relative.pronoun",
+   "level": "B1",
+   "unit": "probe_zelt",
+   "needs": [
+    "word_order.verb_final",
+    "case.accusative"
+   ],
+   "core": true
+  }
+ ],
+ "exercises": {
+  "probe_zelt.gap.1": "relative.pronoun",
+  "probe_zelt.article.1": "gender.noun",
+  "probe_zelt.build.1": "word_order.verb_final",
+  "probe_zelt.gap.2": "relative.pronoun",
+  "probe_zelt.build.2": "relative.pronoun",
+  "probe_zelt.gap.3": "word_order.verb_final",
+  "probe_zelt.article.2": "gender.noun",
+  "probe_zelt.gap.4": "relative.pronoun"
+ }
+}

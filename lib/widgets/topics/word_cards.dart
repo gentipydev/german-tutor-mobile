@@ -21,7 +21,7 @@ import 'word_drawings.dart';
 import 'word_field.dart';
 import 'word_sort.dart';
 
-/// What a tile and its plate show: a topic's word (A0–A2) or a key
+/// What a tile and its plate show: a unit's word (A0–B1) or a key
 /// expression (B1–C2).
 class PlateItem {
   const PlateItem({

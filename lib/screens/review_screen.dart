@@ -104,11 +104,9 @@ class _ReviewScreenState extends State<ReviewScreen>
 
   DateTime get _now => (widget.clock ?? DateTime.now)();
 
-  /// Whether the learner is at A0 to A2, where a wrong answer is told why.
-  bool get _beginner => switch (widget.level) {
-    final level? => level.index <= CefrLevel.a2.index,
-    null => false,
-  };
+  /// Whether a wrong answer is told why: at a level whose rules are learnt (the
+  /// review is there only for a learner with the course).
+  bool get _learnt => widget.level != null;
 
   @override
   void dispose() {
@@ -194,6 +192,7 @@ class _ReviewScreenState extends State<ReviewScreen>
                   final level? => TopicLevel.ofLearner(level),
                   null => null,
                 },
+                course: _learnt,
                 learner: widget.learner,
                 doneText: 'Zurück',
                 cues: StepCues(
@@ -249,7 +248,7 @@ class _ReviewScreenState extends State<ReviewScreen>
         seed: seed,
         cues: cues,
         tutor: widget.tutor,
-        explains: _beginner,
+        explains: _learnt,
         onRecall: _answered,
       ),
     };

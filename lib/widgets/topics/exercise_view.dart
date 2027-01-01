@@ -70,7 +70,7 @@ import 'word_drawings.dart';
 /// sentence ([showOf]): a thin line runs from "mit" to "dem", an ending
 /// lights, and a few words under it say why. The page goes on by itself once
 /// they can have been read; the way on is there from the moment the answer is
-/// judged. For a learner of A0 to A2 a wrong answer is told first why it is
+/// judged. For a learner with the course a wrong answer is told first why it is
 /// wrong ([explains], [WhyWrong]).
 ///
 /// Hör und bau ([HearBuildStep], the course, 2026-12-17) is a build whose
@@ -126,7 +126,7 @@ class ExerciseStepView extends StatefulWidget {
   final String? rule;
 
   /// The learner is told why a wrong answer is wrong, and shown the forms of
-  /// its word (A0 to A2).
+  /// its word (in the course).
   final bool explains;
 
   /// Over the sentence, on its paper; null: only what its step brings (a

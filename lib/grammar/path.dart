@@ -52,7 +52,7 @@ class PathStep {
 }
 
 /// What the app knows of the grammar rules beyond their cards (the content
-/// set `grammar.path`, 2026-12-21): the path through the rules of A0 to A2
+/// set `grammar.path`, 2026-12-21): the path through the course's rules
 /// ([steps], in the order they are learnt), and which rule each exercise of a
 /// unit tests ([exercises]), so that what the learner gets right or wrong
 /// there counts for the rule.
@@ -103,6 +103,13 @@ class GrammarPath {
   final Map<String, String> _station;
 
   bool get isEmpty => steps.isEmpty;
+
+  /// Whether a learner at [level] finds the rules in its order: up to A2 on any
+  /// path, after that on one that goes so far.
+  bool reaches(TopicLevel level) =>
+      !isEmpty &&
+      (level.index <= TopicLevel.a2.index ||
+          steps.any((step) => step.level.index >= level.index));
 
   /// [pattern]'s step; null: it has no place on the path.
   PathStep? operator [](String? pattern) => switch (_place[pattern]) {

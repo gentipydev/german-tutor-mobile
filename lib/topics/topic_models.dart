@@ -72,7 +72,7 @@ enum TopicLevel {
 
 /// How a topic is practised.
 enum TopicFormat {
-  /// A0–A2: its words, a dialogue, then exercises.
+  /// A0–A2, and B1's units: its words, a dialogue, then exercises.
   training,
 
   /// B1–C2, "Gespräch vorbereiten": a text, expressions, exercises, then the
@@ -444,8 +444,17 @@ class Topic {
   /// The learner's; null until they finish it once.
   final TopicProgress? progress;
 
-  /// As a unit of the course (A0–A2); null for a topic outside it.
+  /// As a unit of the course (A0–B1); null for a topic outside it.
   final TopicCourse? course;
+
+  /// Whether it is learnt as a unit: a training. A preparation is there to be
+  /// discussed; B1 has both.
+  bool get isUnit => format == TopicFormat.training;
+
+  /// Whether only a learner with its level's course sees it. Every app and every
+  /// learner had the trainings of A0 to A2 before there was a course; a unit after
+  /// A2 never was there without one.
+  bool get needsCourse => course != null && level.index > TopicLevel.a2.index;
 
   /// Its stations, in order: those its steps make up in this app.
   final List<Station> stations;

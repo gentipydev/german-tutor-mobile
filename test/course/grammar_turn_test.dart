@@ -252,21 +252,12 @@ void main() {
     });
   });
 
-  test('above A2 nothing changed: no turn, only what came up', () {
-    for (final level in [CefrLevel.b1, CefrLevel.b2, CefrLevel.c1]) {
-      TodayPlan above({bool cameUp = false}) => planOver(
-        units('A2'),
-        level: level,
-        grammar: grammar,
-        days: practised({0: 900, 1: 900, 2: 900}),
-        patterns: [
-          if (cameUp)
-            pattern('case.accusative', 'Akkusativ', [('ein', 'einen')]),
-        ],
-      );
-      expect(above().items.whereType<TodayGrammar>(), isEmpty);
-      expect(above(cameUp: true).suggestion, isA<TodayStation>());
-      expect(above(cameUp: true).items.last, isA<TodayGrammar>());
+  // (Until B1 had its course nobody above A2 had a plan: b1_unit_test.dart asks
+  // for the rule it is there.)
+  test('the same turn at every level with the course', () {
+    for (final level in ['A0', 'A1', 'A2', 'B1']) {
+      final turn = plan(level: level, days: practised({0: 150}));
+      expect(turn.suggestion, isA<TodayGrammar>(), reason: level);
     }
   });
 }

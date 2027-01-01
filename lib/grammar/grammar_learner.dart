@@ -36,7 +36,7 @@ abstract interface class GrammarLearner {
   void practisedRule(String pattern, {required bool right});
 
   /// They finished a round. [how] it went puts the rule into the review, to be
-  /// recalled days later (A0 to A2); null: it stays out of it.
+  /// recalled days later (with the course); null: it stays out of it.
   void practisedNow(String pattern, {Recall? how});
 
   /// The review asked the rule itself, with the exercise [mark]: it counts for

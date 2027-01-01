@@ -18,7 +18,7 @@ enum ProbeHelp {
   /// The whole line (A1).
   whole,
 
-  /// The line with its key words as gaps (A2).
+  /// The line with its key words as gaps (A2, B1).
   gaps,
 
   /// Only the English, the German to say from memory (a second round's

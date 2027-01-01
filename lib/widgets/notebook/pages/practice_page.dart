@@ -42,7 +42,7 @@ class PracticePage extends StatelessWidget {
   final bool help;
   final void Function(PracticePattern pattern) onPattern;
 
-  /// The course (A0–A2): today's review; null: none.
+  /// The course (A0–B1): today's review; null: none.
   final NotebookCourse? course;
 
   static const InBoth title = (de: 'Üben', en: 'Practice');

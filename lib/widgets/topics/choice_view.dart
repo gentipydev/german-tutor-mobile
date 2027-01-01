@@ -72,7 +72,7 @@ class ChoiceStepView extends StatefulWidget {
   /// The grammar rule it tests; null: it tests none.
   final String? rule;
 
-  /// The learner is told why a wrong sentence is wrong (A0 to A2).
+  /// The learner is told why a wrong sentence is wrong (in the course).
   final bool explains;
 
   static const whichEn = 'Which one is right?';

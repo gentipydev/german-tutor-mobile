@@ -58,11 +58,15 @@ class GrammarScreen extends StatefulWidget {
     this.learner,
     this.openAt,
     this.fromCard = false,
+    this.course = false,
     this.clock,
   });
 
   final GrammarSet cards;
   final CefrLevel? level;
+
+  /// The learner has their level's course (a letter's result leads here without).
+  final bool course;
   final GrammarLearner? learner;
 
   /// The pattern whose card to open; null: the page of the rules.
@@ -419,6 +423,7 @@ class _GrammarScreenState extends State<GrammarScreen>
         card: card,
         help: _help,
         level: _level,
+        course: widget.course,
         learner: widget.learner,
         seed: card.key.length + 13 * _visit,
         doneText: 'Fertig',

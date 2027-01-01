@@ -155,7 +155,7 @@ class GrammarExample {
   }
 }
 
-/// A grammar card (the course, 2026-12-17): a rule of A0 to A2 in a few
+/// A grammar card (the course, 2026-12-17): a rule of A0 to B1 in a few
 /// words, as a sentence to play with ([scene]) and with its practice (both
 /// since 2026-12-21, in the set `grammar.v2`). Two examples and three or
 /// four exercises of its own are what it always had: the examples serve the
@@ -328,10 +328,19 @@ class GrammarSet {
 
   bool get isEmpty => cards.isEmpty;
 
+  /// What of it a learner sees who doesn't have their level's course: B1's rules
+  /// come with B1's course (`Topic.needsCourse` says the same of its units).
+  late final GrammarSet outsideCourse =
+      cards.any((c) => c.level.index > TopicLevel.a2.index)
+      ? GrammarSet(version, [
+          for (final c in cards)
+            if (c.level.index <= TopicLevel.a2.index) c,
+        ])
+      : this;
+
   /// The cards a learner at [level] sees in the list: those of their own
   /// level alone (the user's choice, 2026-12-22), in the path's order. Where
-  /// the set has none for it (it ends at A2), those of the nearest level
-  /// before it.
+  /// the set has none for it, those of the nearest level before it.
   List<GrammarCard> listFor(TopicLevel level) {
     final reach = reachOf(level);
     return [
@@ -351,7 +360,7 @@ class GrammarSet {
       if (at.index <= level.index) (by[at] ??= []).add(c);
     }
     final path = GrammarPath.current;
-    if (!path.isEmpty && level.index <= TopicLevel.a2.index) {
+    if (path.reaches(level)) {
       final own = {for (final (i, c) in cards.indexed) c.key: i};
       for (final group in by.values) {
         group.sort((a, b) {

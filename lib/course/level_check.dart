@@ -45,7 +45,8 @@ typedef CoreRule = ({GrammarCard card, String topicId});
 ///
 /// A level's first [coreUnits] units are its **core** (2026-12-28). The units
 /// after them ("Mehr Themen") are extra: the check never waits for them, and
-/// asks from one only once the learner has finished it ([askedOf]).
+/// asks from one only once the learner has finished it ([askedOf]). B1's topics to
+/// discuss are no units, so nothing waits for them either.
 ///
 /// Since 2026-12-21 it asks every core rule of the level ([GrammarPath.coreOf])
 /// once, and [rest] exercises more for words and listening. To pass, 70 % is
@@ -66,9 +67,10 @@ abstract final class LevelCheck {
   /// How many units make a level's core: its first ones, by their number.
   static const coreUnits = 4;
 
-  /// Whether [unit] belongs to its level's core (a topic with no number in the
+  /// Whether [unit] belongs to its level's core (a training with no number in the
   /// course isn't one of the extra ones).
-  static bool isCore(Topic unit) => (unit.course?.unit ?? 0) <= coreUnits;
+  static bool isCore(Topic unit) =>
+      unit.isUnit && (unit.course?.unit ?? 0) <= coreUnits;
 
   /// Which of a level's [units] its check asks: the core, and those beyond it
   /// that the learner has finished.
@@ -261,6 +263,11 @@ abstract final class LevelCheck {
     final kept = cards[keyOf(level)];
     if (kept?.state['passed'] == true) return CheckStanding.passed;
     final core = units.where(isCore);
+    // (The first units of a new course come one after the other. Its check waits
+    // for all of them: nobody leaves a level after one of four.)
+    if (units.any((u) => u.needsCourse) && core.length < coreUnits) {
+      return CheckStanding.closed;
+    }
     final done = core.where((u) => u.finished).length;
     if (done < order.checkAfter(core.length)) return CheckStanding.closed;
     return kept == null ? CheckStanding.open : CheckStanding.tried;

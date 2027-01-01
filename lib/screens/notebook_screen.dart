@@ -67,7 +67,7 @@ class NotebookScreen extends StatefulWidget {
   /// Today, for "gestern"; the clock's when null.
   final DateTime? now;
 
-  /// The course in Üben (A0–A2): the review, the grammar cards. Null: neither.
+  /// The course in Üben (A0–B1): the review, the grammar cards. Null: neither.
   final NotebookCourse? course;
 
   @override

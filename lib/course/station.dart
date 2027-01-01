@@ -3,7 +3,7 @@ import '../pieces/pieces.dart';
 /// A topic's stations (the course, 2026-12-17): what a learner has done of
 /// it, apart from their score.
 ///
-/// A training (A0–A2), as a unit of the course: [words], [listen] (Hören),
+/// A training (A0–B1), as a unit of the course: [words], [listen] (Hören),
 /// [dialogue], [exercises], [grammar] (where a card fits), then [probe] (the
 /// dialogue spoken with the tutor's recordings) and [sprechzeit] (the live
 /// call). A preparation (B1–C2): [reading], [expressions], [exercises],

@@ -86,7 +86,7 @@ class PieceScene {
   /// The grammar rule the step tests.
   final String? rule;
 
-  /// The learner is told why a wrong answer is wrong (A0 to A2).
+  /// The learner is told why a wrong answer is wrong (in the course).
   final bool explains;
 }
 
@@ -154,6 +154,8 @@ abstract final class PieceViews {
         card: card,
         help: s.help,
         level: s.level,
+        // (A unit's Grammatik: only the course has one.)
+        course: true,
         cues: s.cues,
         seed: s.seed,
         learner: s.grammar,

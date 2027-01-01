@@ -101,9 +101,9 @@ class _Round {
 /// rule is practised, and the dots open into the round's sentences
 /// ([RoundEnd]). No score: the exercises count for the card alone.
 ///
-/// At A0 to A2 a rule that goes well is asked in harder and harder ways
-/// ([RuleStage]): picked, built, written, said aloud; the end of a round says
-/// what comes next time.
+/// Where the rules are learnt (A0 to A2, after that with the [course]) one that
+/// goes well is asked in harder and harder ways ([RuleStage]): picked, built,
+/// written, said aloud; the end of a round says what comes next time.
 ///
 /// Since 2026-12-23 a round has the new ways among its six, wherever its rule
 /// has an exercise for them: a line to the word that decides (Warum?), a word
@@ -127,6 +127,7 @@ class GrammarCardView extends StatefulWidget {
     required this.cues,
     required this.onDone,
     this.level,
+    this.course = false,
     this.learner,
     this.seed = 1,
     this.doneText = 'Weiter',
@@ -153,6 +154,9 @@ class GrammarCardView extends StatefulWidget {
 
   /// The level its rounds are drawn at; null: A1 with [help], else A2.
   final TopicLevel? level;
+
+  /// The learner has their level's course.
+  final bool course;
   final StepCues cues;
 
   /// The learner has answered its exercises (each time they finish).
@@ -307,7 +311,7 @@ class _GrammarCardViewState extends State<GrammarCardView>
       widget.card.practice,
       rule: widget.card.key,
       level: _level,
-      stage: _beginner ? _stage : RuleStage.choose,
+      stage: _learnt ? _stage : RuleStage.choose,
       marks: _marks,
       seed: widget.seed + 7 * _go + 101 * _marks.times,
     );
@@ -361,12 +365,12 @@ class _GrammarCardViewState extends State<GrammarCardView>
     widget.onDone();
   }
 
-  /// Whether the learner is at A0 to A2, where rules come back in the review and
-  /// a wrong answer is told why.
-  bool get _beginner => _level.index <= TopicLevel.a2.index;
+  /// Whether the rules are learnt at the learner's level: they come back in the
+  /// review, and a wrong answer is told why.
+  bool get _learnt => widget.course || _level.index <= TopicLevel.a2.index;
 
   /// How a round went, for the review; null: not one of the card's practice.
-  Recall? _outcomeOf(_Round round) => widget.card.practice.isEmpty || !_beginner
+  Recall? _outcomeOf(_Round round) => widget.card.practice.isEmpty || !_learnt
       ? null
       : PracticeRound.outcome(
           right: round.asked.length - round.missed.length,
@@ -714,7 +718,7 @@ class _GrammarCardViewState extends State<GrammarCardView>
     rule: widget.card.key,
     help: widget.help,
     seed: widget.seed + 31 * at + 7 * round.go,
-    explains: _beginner,
+    explains: _learnt,
     cues: StepCues(
       active:
           widget.cues.active && _phase == _Phase.exercises && at == round.at,
@@ -739,7 +743,7 @@ class _GrammarCardViewState extends State<GrammarCardView>
       help: widget.help,
       dots: round.lastDots,
       shares: counts ? (before: round.before, now: _share) : null,
-      says: counts && _beginner ? GrammarCardView.nextTime[_stage] : null,
+      says: counts && _learnt ? GrammarCardView.nextTime[_stage] : null,
       doneText: widget.doneText,
       onDone: widget.cues.onNext,
       againText: _againText,

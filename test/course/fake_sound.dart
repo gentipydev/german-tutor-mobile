@@ -15,8 +15,13 @@ Map<String, String> fixtureClipTexts() {
   final json = jsonDecode(
     File('test/topics/topics.json').readAsStringSync(),
   ) as Map<String, dynamic>;
+  return clipTextsOf(json['topics'] as List);
+}
+
+/// The same of [topics], as the backend sends them.
+Map<String, String> clipTextsOf(List<dynamic> topics) {
   final out = <String, String>{};
-  for (final t in json['topics'] as List) {
+  for (final t in topics) {
     final topic = t as Map<String, dynamic>;
     if (topic['course'] == null) continue;
     for (final step in topic['steps'] as List) {
@@ -77,12 +82,13 @@ class FakeUnitClips extends UnitClips {
     this.tutors = const {'emma'},
     this.without = const {},
     this.only,
-  });
+    Map<String, String>? texts,
+  }) : texts = texts ?? fixtureClipTexts();
 
   final Set<String> tutors;
   final Set<String> without;
   final Set<String>? only;
-  late final Map<String, String> texts = fixtureClipTexts();
+  final Map<String, String> texts;
 
   static const wordMs = 700, perWordMs = 250;
 

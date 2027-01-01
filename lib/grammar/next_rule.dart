@@ -3,7 +3,7 @@ import 'grammar.dart';
 import 'path.dart';
 import 'rule_practice.dart';
 
-/// Which rule a learner of A0 to A2 practises next (2026-12-21): by the path
+/// Which rule a learner with the course practises next (2026-12-21): by the path
 /// ([GrammarPath]) and by what they have practised ([practised], [practice]).
 /// Heute asks it at grammar's turn.
 class NextRule {

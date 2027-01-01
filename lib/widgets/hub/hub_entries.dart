@@ -58,7 +58,7 @@ class HubEntry {
         onOpen: onOpen,
       );
 
-  /// Grammatik (the course, A0–A2): every rule with its exercises, beside
+  /// Grammatik (the course, A0–B1): every rule with its exercises, beside
   /// Themen (2026-12-18; before, a place in the notebook's Üben).
   factory HubEntry.grammar(VoidCallback onOpen) => HubEntry(
     id: grammarId,

@@ -49,7 +49,7 @@ class RuleAskView extends StatelessWidget {
   /// The grammar rule it tests; null: none (a unit's exercise in the review).
   final String? rule;
 
-  /// The learner is told why a wrong answer is wrong (A0 to A2).
+  /// The learner is told why a wrong answer is wrong (in the course).
   final bool explains;
 
   /// Whose voice comes first where both tutors recorded something.

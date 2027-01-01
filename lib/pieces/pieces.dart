@@ -443,11 +443,14 @@ abstract final class Pieces {
       if (piece.ofCourse) piece.type,
   });
 
-  /// What this app reads beside pieces, said in the same header: that it
-  /// follows the grammar path (2026-12-21). The backend then sends the path,
-  /// the stricter "Geschafft" and how far each rule is; an app that doesn't
-  /// say so gets what it always got.
-  static const reads = ['grammar_path@1'];
+  /// What this app reads beside pieces, said in the same header; an app that
+  /// doesn't say so gets what it always got.
+  /// - `grammar_path`: it follows the grammar path (2026-12-21). The backend then
+  ///   sends the path, the stricter "Geschafft" and how far each rule is.
+  /// - `course_b1`: it knows B1's units from its discussions (2027). The backend
+  ///   then sends them, with their rules, once they are switched on; who sees them
+  ///   is `CourseSwitches.levels`.
+  static const reads = ['course_b1@1', 'grammar_path@1'];
 
   /// What `X-Pieces` says: every type version drawn and what else the app
   /// [reads], sorted, `type@v` joined by commas.

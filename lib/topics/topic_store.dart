@@ -95,7 +95,7 @@ class TopicStore extends ChangeNotifier {
   /// level; the gate says, and says again when the level changes). Without
   /// it the topics are as the app showed them before the course: their
   /// classic steps alone ([TopicDetail.outsideCourse]), no Hören, no
-  /// listening exercises.
+  /// listening exercises, and no units after A2 ([Topic.needsCourse]).
   bool get course => _course;
   bool _course = false;
   set course(bool on) => setCourse(on);
@@ -141,7 +141,10 @@ class TopicStore extends ChangeNotifier {
         help: list.help,
         topics: [
           for (final t in list.topics)
-            _course ? t.forTutor(_tutor) : t.outsideCourse(),
+            if (_course)
+              t.forTutor(_tutor)
+            else if (!t.needsCourse)
+              t.outsideCourse(),
         ],
       );
     }

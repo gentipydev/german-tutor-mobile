@@ -121,7 +121,7 @@ class PlaceStepView extends StatelessWidget {
   /// The grammar rule it tests: how the line in the answered sentence ends.
   final String? rule;
 
-  /// The learner is told why a wrong word is wrong (A0 to A2).
+  /// The learner is told why a wrong word is wrong (in the course).
   final bool explains;
 
   /// The learner answered: right at the first try or not.

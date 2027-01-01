@@ -67,7 +67,7 @@ class WordPartsView extends StatefulWidget {
   /// English under the German (A0–A1).
   final bool help;
 
-  /// Why a wrong part is wrong is said (A0–A2).
+  /// Why a wrong part is wrong is said (in the course).
   final bool explains;
 
   /// So long a wrong part sits at its place; and so long after that it is on its

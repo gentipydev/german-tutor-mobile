@@ -330,7 +330,7 @@ class PracticeExample {
   final String said, correct;
 }
 
-/// How far a pattern is from "Geschafft", at A0 to A2 (2026-12-21). It takes
+/// How far a pattern is from "Geschafft", in the course (2026-12-21). It takes
 /// both: speaking (used right on so many different days and so often, since it
 /// last slipped) and practice of its rule. (The backend decides,
 /// `app/brain/mastery.py` and `app/grammar/practice.py`; this is what the card
@@ -433,7 +433,7 @@ class PracticePattern {
   /// Newest first.
   final List<PracticeExample> examples;
 
-  /// How far it is from mastered (A0 to A2); null: not said.
+  /// How far it is from mastered (in the course); null: not said.
   final Mastery? mastery;
 
   /// The same as a share, for a ring: closed only once it is mastered.

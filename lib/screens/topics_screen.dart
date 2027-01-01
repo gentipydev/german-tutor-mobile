@@ -50,7 +50,7 @@ import '../widgets/topics/training_view.dart';
 /// there.
 ///
 /// **As the course** ([course]: the backend's switch for the learner's
-/// level, A0–A2): the level's topics are its units, in course order; each
+/// level, A0–B1): the level's topics are its units, in course order; each
 /// card shows its stations as small marks (the done ones filled), the unit
 /// to do next says "Als Nächstes", and a tap opens the training where the
 /// learner left it (any station is a dot of its pill away, 2026-12-18).
@@ -59,7 +59,9 @@ import '../widgets/topics/training_view.dart';
 /// The level's core, its first four units, comes first; under it the
 /// Stufen-Check's card once it is open ([below]); and then, under a small
 /// heading of their own ("Mehr Themen", 2026-12-28), the units beyond the core.
-/// They are extra: in any order, so none of them says "Als Nächstes".
+/// They are extra: in any order, so none of them says "Als Nächstes". B1 also
+/// has topics to discuss, which are no units: they stand last, under "Zum
+/// Diskutieren", as they are without the course.
 ///
 /// Back (the arrow, Android's back, a swipe from the left edge on iOS)
 /// closes an open training first; otherwise it leaves the page.
@@ -177,6 +179,10 @@ class TopicsScreen extends StatefulWidget {
   /// Over the units beyond the level's core.
   static const more = 'Mehr Themen';
   static const moreEn = 'More topics';
+
+  /// Over the topics to discuss, under a level's units.
+  static const talks = 'Zum Diskutieren';
+  static const talksEn = 'To discuss';
   static const noneYet = 'Für diese Stufe gibt es noch keine Themen.';
 
   /// How long the card takes to grow into the page, and to shrink back.
@@ -721,17 +727,25 @@ class _TopicsScreenState extends State<TopicsScreen>
     TopicsScreen.ordered(_store.list?.at(_own) ?? const [], course: true),
   );
 
-  /// Their own level's topics; as the course, its core and what is beyond it.
+  /// Whether [topic] shows as a unit of the course: its stations, its turn.
+  bool _asUnit(Topic topic) => widget.course && topic.isUnit;
+
+  /// Their own level's topics; as the course, its core and what is beyond it, and
+  /// then what there is to discuss. (A level with nothing else has no units yet.)
   Widget _levels(BuildContext context, TopicList list) {
     final own = TopicsScreen.ordered(list.at(_own), course: widget.course);
-    final more = [
-      if (widget.course)
+    final talks = [
+      if (own.any(_asUnit))
         for (final topic in own)
-          if (!LevelCheck.isCore(topic)) topic,
+          if (!_asUnit(topic)) topic,
+    ];
+    final more = [
+      for (final topic in own)
+        if (_asUnit(topic) && !LevelCheck.isCore(topic)) topic,
     ];
     final first = [
       for (final topic in own)
-        if (!more.contains(topic)) topic,
+        if (!more.contains(topic) && !talks.contains(topic)) topic,
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -758,18 +772,24 @@ class _TopicsScreenState extends State<TopicsScreen>
           const SizedBox(height: Space.lg),
           _in(first.length, below(context)),
         ],
-        if (more.isNotEmpty) ...[
-          const SizedBox(height: Space.xl),
-          _in(
-            first.length,
-            _SectionLabel(
-              TopicsScreen.more,
-              english: list.help ? TopicsScreen.moreEn : null,
-            ),
+        for (final (title, titleEn, topics, after) in [
+          (TopicsScreen.more, TopicsScreen.moreEn, more, first.length),
+          (
+            TopicsScreen.talks,
+            TopicsScreen.talksEn,
+            talks,
+            first.length + more.length,
           ),
-          const SizedBox(height: Space.sm),
-          _cardsOf(context, more, list.help, after: first.length),
-        ],
+        ])
+          if (topics.isNotEmpty) ...[
+            const SizedBox(height: Space.xl),
+            _in(
+              after,
+              _SectionLabel(title, english: list.help ? titleEn : null),
+            ),
+            const SizedBox(height: Space.sm),
+            _cardsOf(context, topics, list.help, after: after),
+          ],
       ],
     );
   }
@@ -812,7 +832,7 @@ class _TopicsScreenState extends State<TopicsScreen>
               ),
             ),
             check: _checkOf(topic),
-            showStations: widget.course,
+            showStations: _asUnit(topic),
             upNext: topic.id == next?.id,
             drawingKey: _drawingKey(topic.id),
             showDrawing: _open?.id != topic.id,
@@ -873,7 +893,7 @@ class _TopicsScreenState extends State<TopicsScreen>
                             topic: topic,
                             help: topic.helpWith(_store.help),
                             check: _checkOf(topic),
-                            showStations: widget.course,
+                            showStations: _asUnit(topic),
                             upNext: widget.course && topic.id == _nextUnit?.id,
                             showDrawing: false,
                             onTap: () {},
