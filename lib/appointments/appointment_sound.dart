@@ -73,18 +73,29 @@ class SayIt extends StatelessWidget {
   /// Beside a line, not under it as in an exercise.
   static const side = 40.0;
 
+  /// A tap on [said] itself does the same as one on its speaker; null where it has
+  /// no recording.
+  static VoidCallback? onTap(Said said) =>
+      switch (AppointmentClips.current.of(said)) {
+        final clip? => () => _tap(clip),
+        null => null,
+      };
+
+  static void _tap(AppointmentClip clip) {
+    final sound = UnitSound.current;
+    unawaited(sound.playing.value == clip ? sound.stop() : sound.play(clip));
+  }
+
   @override
   Widget build(BuildContext context) {
     final clip = AppointmentClips.current.of(said);
     if (clip == null) return const SizedBox.shrink();
-    final sound = UnitSound.current;
     return ValueListenableBuilder(
-      valueListenable: sound.playing,
+      valueListenable: UnitSound.current.playing,
       builder: (context, playing, _) => HearButton(
         size: side,
         playing: playing == clip,
-        onTap: () =>
-            unawaited(playing == clip ? sound.stop() : sound.play(clip)),
+        onTap: () => _tap(clip),
       ),
     );
   }

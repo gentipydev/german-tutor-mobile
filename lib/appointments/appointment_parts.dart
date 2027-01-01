@@ -207,6 +207,7 @@ class SentenceCard extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: Space.sm),
     child: NotebookCard(
+      onTap: SayIt.onTap(said),
       child: Row(
         children: [
           Expanded(child: BothLines(said.text, help: help, large: true)),

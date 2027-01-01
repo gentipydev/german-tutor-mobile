@@ -297,7 +297,8 @@ void main() {
       }
 
       final today = await of2(DateTime(2026, 12, 24, 15));
-      expect((today!.item, today.turn), ('next', TodayTurn.first));
+      // (On the day itself: its card, day_card_test.)
+      expect((today!.item, today.turn), ('next/card', TodayTurn.first));
       expect(today.line.de, startsWith('Heute'));
       final tomorrow = await of2(DateTime(2026, 12, 25, 9));
       expect((tomorrow!.item, tomorrow.turn), ('next', TodayTurn.first));
@@ -661,7 +662,7 @@ void main() {
       host.now = DateTime(2026, 12, 28, 10);
       expect(place.today(host)!.line.de, startsWith('Morgen rufst du'));
       host.now = DateTime(2026, 12, 29, 10);
-      expect(place.today(host)!.line.de, startsWith('Heute rufst du'));
+      expect(place.today(host)!.line.de, startsWith('Heute: alles für den'));
       host.now = DateTime(2026, 12, 29, 19);
       expect(place.today(host)!.line.de, 'Wie war der Anruf?');
     });

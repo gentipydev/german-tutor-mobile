@@ -12,23 +12,34 @@ abstract final class AppointmentWords {
     de: 'Amt, Arzt oder ein Brief: vorher einmal üben.',
     en: 'Office, doctor or a letter: practise it first.',
   );
-  static const Both today = (
-    de: 'Heute ist der Termin. Noch einmal üben?',
-    en: 'The appointment is today. Practise once more?',
-  );
   static const Both tomorrow = (
     de: 'Morgen ist der Termin. Noch einmal üben?',
     en: 'The appointment is tomorrow. Practise once more?',
   );
 
-  static const Both callToday = (
-    de: 'Heute rufst du beim Amt an. Vorher einmal üben?',
-    en: 'You phone the office today. Practise first?',
-  );
   static const Both callTomorrow = (
     de: 'Morgen rufst du beim Amt an. Vorher einmal üben?',
     en: 'You phone the office tomorrow. Practise first?',
   );
+
+  /// The card in the menu while one is to come ([at]): "Morgen, 9:30 Uhr".
+  static Both toCome(Both at, {required bool letter}) => letter
+      ? (
+          de: '${at.de}: Anruf beim Amt',
+          en: '${at.en}: phone call to the office',
+        )
+      : at;
+
+  /// Heute on the day itself: what stands on its card.
+  static Both onTheDay(Both at, {required bool letter}) => letter
+      ? (
+          de: '${at.de}: alles für den Anruf beim Amt.',
+          en: '${at.en}: everything for the phone call.',
+        )
+      : (
+          de: '${at.de}: alles für den Termin.',
+          en: '${at.en}: everything for the appointment.',
+        );
 
   // ---- Making one
   static const Both when = (
@@ -233,11 +244,35 @@ abstract final class AppointmentWords {
   );
   static const Both keep = (de: 'Behalten', en: 'Keep it');
 
+  /// What the same office is called elsewhere.
+  static String alsoCalled(List<String> names) => 'auch: ${names.join(', ')}';
+
   /// "Geprüft am 24.12.2026 · § 17 BMG".
   static Both checked(DateTime day, String source) => (
-    de: 'Geprüft am ${day.day}.${day.month}.${day.year} · $source',
+    // (A "§" stays with its number.)
+    de:
+        'Geprüft am ${day.day}.${day.month}.${day.year} · '
+        '${source.replaceAll('§ ', '§\u00a0')}',
     en: 'Checked on ${day.day}/${day.month}/${day.year}',
   );
+
+  // ---- The card for the day
+  static Both card({required bool letter}) => letter
+      ? (de: 'Karte für den Anruf', en: 'Card for the phone call')
+      : (de: 'Karte für den Termin', en: 'Card for the appointment');
+  static const Both cardLine = (
+    de: 'Alles für den Tag, auch ohne Internet.',
+    en: 'Everything for the day, also without internet.',
+  );
+  static const Both loudspeaker = (
+    de: 'Mach beim Anruf den Lautsprecher an. Dann kannst du hier mitlesen.',
+    en: 'Turn on the loudspeaker for the call. Then you can read along here.',
+  );
+  static const Both notUnderstood = (
+    de: 'Wenn du etwas nicht verstehst',
+    en: "If you don't understand something",
+  );
+  static const Both numbers = (de: 'Wichtige Nummern', en: 'Important numbers');
 
   // ---- The rehearsal: its rounds, and the minutes it takes
   static Both withTutor(String tutor) =>

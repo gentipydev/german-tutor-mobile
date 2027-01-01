@@ -75,16 +75,13 @@ class CheckedFact {
 /// A number worth having there: 112 at the doctor's.
 @immutable
 class OfficeNumber {
-  const OfficeNumber(this.number, {required this.dial, required this.what});
+  const OfficeNumber(this.number, {required this.what});
 
-  factory OfficeNumber.fromJson(Map<String, dynamic> json) => OfficeNumber(
-    json['number'] as String,
-    dial: json['dial'] as String,
-    what: CheckedFact.fromJson(json),
-  );
+  factory OfficeNumber.fromJson(Map<String, dynamic> json) =>
+      OfficeNumber(json['number'] as String, what: CheckedFact.fromJson(json));
 
-  /// As it is written ("116 116"), and as it is dialled.
-  final String number, dial;
+  /// As it is written: "116 116".
+  final String number;
   final CheckedFact what;
 }
 

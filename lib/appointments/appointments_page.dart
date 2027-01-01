@@ -23,14 +23,16 @@ import 'appointment.dart';
 import 'appointment_desk.dart';
 import 'appointment_parts.dart';
 import 'appointments_words.dart';
+import 'day_card.dart';
 import 'papers.dart';
 import 'practised.dart';
 import 'say_aloud.dart';
 
 /// "Termin üben": the learner's own appointment. First its day, then where,
 /// then in a few words what it is about; then three sentences for it, what they
-/// will be asked, the checked facts, and the rehearsal with the tutor. Once it is
-/// over, the page leads into the conversation in which the tutor asks how it was.
+/// will be asked, the checked facts, the rehearsal with the tutor, and the card for
+/// the day. Once it is over, the page leads into the conversation in which the tutor
+/// asks how it was.
 ///
 /// Or a letter from an office: which kind, on which day they want to phone, and
 /// what it is about. The rehearsal is that phone call, and the rest is the same.
@@ -49,8 +51,12 @@ class AppointmentsPage extends StatefulWidget {
   /// The notification that asks how it was.
   final AppointmentAlerts alerts;
 
-  /// The appointment, or the call about a letter, it opens at.
+  /// The appointment, or the call about a letter, it opens at; or its card for the
+  /// day ([cardOf]).
   final String? item;
+
+  static String cardOf(String id) => '$id$_card';
+  static const _card = '/card';
 
   @override
   State<AppointmentsPage> createState() => _AppointmentsPageState();
@@ -66,6 +72,9 @@ enum _Step {
   /// Practising aloud, without the tutor ([SayAloud]); and after the last one.
   aloud,
   aloudDone,
+
+  /// Its card for the day ([DayCard]).
+  card,
 }
 
 class _AppointmentsPageState extends State<AppointmentsPage> {
@@ -73,13 +82,18 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
     host: () => widget.host,
     alerts: widget.alerts,
   )..addListener(_changed);
-  late _Step _step = _any ? _Step.appointment : _Step.when;
+  late _Step _step = switch (widget.item) {
+    _ when !_any => _Step.when,
+    final item? when item.endsWith(AppointmentsPage._card) && _inHand != null =>
+      _Step.card,
+    _ => _Step.appointment,
+  };
 
   /// The questions are about a letter: which kind, then the day of the call.
   bool _letter = false;
 
   /// The one that is shown, of an appointment and a call about a letter.
-  late String? _shown = widget.item;
+  late String? _shown = widget.item?.replaceFirst(AppointmentsPage._card, '');
 
   /// The round they picked for it; null: the next one.
   int? _round;
@@ -133,6 +147,11 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
   void _changed() {
     if (!mounted) return;
     setState(() {
+      // (A card that is open stays, whatever the clock says.)
+      if (_step == _Step.card) {
+        if (_inHand != null) return;
+        _step = _Step.appointment;
+      }
       if (_step == _Step.when &&
           !_letter &&
           _day == null &&
@@ -184,7 +203,7 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
         setState(() => _begin(null));
       case _Step.writing:
         return true; // (some seconds, then it is there)
-      case _Step.aloud || _Step.aloudDone:
+      case _Step.aloud || _Step.aloudDone || _Step.card:
         _go(_Step.appointment);
       case _Step.when || _Step.appointment:
         return false;
@@ -332,7 +351,7 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
   Widget build(BuildContext context) => CoursePageFrame(
     onClose: widget.close,
     onBack: _back,
-    // (Practising stands over the appointment: × leads back to it.)
+    // (Practising and the card stand over the appointment: × leads back to it.)
     onCross: () => _step.index > _Step.appointment.index && _back(),
     fromCard: _host.fromCard,
     toEdge: true,
@@ -375,6 +394,7 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
                     _Step.writing => _writes(context),
                     _Step.appointment => _theirs(context),
                     _Step.aloudDone => _saidAloud(context),
+                    _Step.card => _onTheDay(context),
                     _Step.aloud => const [],
                   },
                 ],
@@ -403,7 +423,12 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
     ),
   );
 
-  Widget _heading(BuildContext context, Both text) => Padding(
+  /// [under] it: what the same office is called elsewhere.
+  Widget _heading(
+    BuildContext context,
+    Both text, {
+    List<String> under = const [],
+  }) => Padding(
     padding: const EdgeInsets.only(bottom: Space.md),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -418,7 +443,15 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
           ),
         ),
         if (_help && !text.same) HelpLine(text.en),
+        if (under.isNotEmpty) _alsoCalled(context, under),
       ],
+    ),
+  );
+
+  Widget _alsoCalled(BuildContext context, List<String> names) => GermanText(
+    AppointmentWords.alsoCalled(names),
+    style: context.text.bodySmall?.copyWith(
+      color: context.colors.onSurfaceVariant,
     ),
   );
 
@@ -638,6 +671,62 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
         coming.firstOrNull;
   }
 
+  /// The one whose card is open, for as long as it is: some wait there until the
+  /// appointment should long be over.
+  Appointment? get _inHand =>
+      _desk.all.where((a) => a.id == _shown).firstOrNull;
+
+  List<Widget> _onTheDay(BuildContext context) {
+    final a = _inHand;
+    if (a == null) return const [];
+    final place = _desk.placeOf(a.place);
+    return [
+      _heading(context, _dayOf(a)),
+      if (place != null) ...[
+        BothLines(_titleOf(a), help: _help, large: true),
+        if (place.otherNames.isNotEmpty) _alsoCalled(context, place.otherNames),
+      ],
+      const SizedBox(height: Space.md),
+      DayCard(
+        appointment: a,
+        reason: place?.of(a.reason),
+        day: _desk.day,
+        papers: _desk.papersOf(a.id),
+        help: _help,
+        onPapers: (papers) => unawaited(_desk.keepPapers(a.id, papers)),
+      ),
+    ];
+  }
+
+  bool _isToday(Appointment a) =>
+      DateUtils.isSameDay(a.at.toLocal(), _host.now);
+
+  /// The way to the card for the day.
+  Widget _toCard(Appointment a) => Padding(
+    padding: const EdgeInsets.only(top: Space.md),
+    child: Semantics(
+      button: true,
+      child: NotebookCard(
+        onTap: () => setState(() {
+          _shown = a.id;
+          _step = _Step.card;
+          _note = null;
+        }),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            BothLines(
+              AppointmentWords.card(letter: a.letter),
+              help: _help,
+              large: true,
+            ),
+            BothLines(AppointmentWords.cardLine, help: _help, quiet: true),
+          ],
+        ),
+      ),
+    ),
+  );
+
   /// After the last one: the way to the rehearsal, and back to the appointment.
   List<Widget> _saidAloud(BuildContext context) => [
     _heading(context, (de: ProbeScreen.done, en: ProbeScreen.doneEn)),
@@ -666,6 +755,8 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
         ),
         BothLines(AppointmentWords.tellHim(_host.tutor.name), help: _help),
         _on(() => _host.call(const CallRequest()), AppointmentWords.tell),
+        // (Perhaps they still wait there.)
+        if (_isToday(over)) _toCard(over),
         const SizedBox(height: Space.xl),
       ],
       if (shown != null) ..._toCome(context, shown),
@@ -728,8 +819,11 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
     final done = _desk.practised(a);
     final facts = place?.factsOf(a.reason) ?? const [];
     return [
-      if (place != null) _heading(context, _titleOf(a)),
+      if (place != null)
+        _heading(context, _titleOf(a), under: place.otherNames),
       BothLines(_dayOf(a), help: _help, large: true),
+      // (On the day itself it is what they need first.)
+      if (_isToday(a)) _toCard(a),
       const SizedBox(height: Space.lg),
       SectionHeading(
         AppointmentWords.sentences.de,
@@ -757,8 +851,14 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
       if (place?.of(a.reason)?.questions case final questions?
           when questions.isNotEmpty)
         ..._asked(context, questions),
-      const SizedBox(height: Space.md),
-      ..._takesAlong(a, place?.of(a.reason)),
+      TakesAlong(
+        key: ValueKey('papers ${a.id}'),
+        reason: place?.of(a.reason),
+        letter: a.letter,
+        papers: _desk.papersOf(a.id),
+        help: _help,
+        onChanged: (papers) => unawaited(_desk.keepPapers(a.id, papers)),
+      ),
       const SizedBox(height: Space.md),
       ..._rehearsal(context, a, done),
       if (facts.isNotEmpty) ...[
@@ -803,6 +903,7 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
         BothLines(AppointmentWords.noAdvice, help: _help, quiet: true),
       ],
       if (_desk.remindsAt(a) != null) ..._reminder(a),
+      if (!_isToday(a)) _toCard(a),
       const SizedBox(height: Space.lg),
       if (_deleting) ...[
         BothLines(
@@ -855,34 +956,6 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
       AppointmentWords.answer,
     ),
   ];
-
-  /// The checked papers of its reason and their own entries, to tick off.
-  List<Widget> _takesAlong(Appointment a, OfficeReason? reason) {
-    final listed = reason?.papers ?? const [], ask = reason?.askFirst;
-    final title = a.letter
-        ? AppointmentWords.papersCall
-        : AppointmentWords.papers;
-    return [
-      SectionHeading(title.de, help: _help ? title.en : null),
-      PapersList(
-        key: ValueKey('papers ${a.id}'),
-        listed: listed,
-        papers: _desk.papersOf(a.id),
-        help: _help,
-        onChanged: (papers) => unawaited(_desk.keepPapers(a.id, papers)),
-      ),
-      for (final line in [
-        if (listed.isNotEmpty || ask != null) AppointmentWords.letterCounts,
-        ?ask?.text,
-      ])
-        Padding(
-          padding: const EdgeInsets.only(bottom: Space.xs),
-          child: BothLines(line, help: _help, quiet: true),
-        ),
-      if (listed.isNotEmpty)
-        BothLines(whereFrom(listed), help: false, quiet: true),
-    ];
-  }
 
   /// The reminder on the evening before, to switch off for this one; and that it
   /// can't come, while the phone lets the app say nothing.

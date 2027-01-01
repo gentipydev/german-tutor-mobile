@@ -113,7 +113,7 @@ void main() {
 
     expect(find.text('Zu mir: Karte verloren.'), findsOneWidget);
     expect(find.text('Morgen'), findsOneWidget);
-    expect(find.textContaining('§ 34 ZKG'), findsOneWidget);
+    expect(find.textContaining('§\u00a034 ZKG'), findsOneWidget);
     expect(find.textContaining('keine Rechtsberatung'), findsOneWidget);
     final sent = backend.puts.single;
     expect((sent['situation'], sent['day_only']), ('bank', true));
@@ -455,7 +455,7 @@ void main() {
       expect(find.text('Ich habe das seit drei Tagen.'), findsOneWidget);
       expect(find.textContaining('nicht den Grund'), findsOneWidget);
       expect(find.textContaining('danach im Notizbuch'), findsOneWidget);
-      expect(find.textContaining('§ 203 StGB'), findsOneWidget);
+      expect(find.textContaining('§\u00a0203 StGB'), findsOneWidget);
     });
 
     testWidgets('and with nothing said about the reason', (tester) async {
@@ -470,8 +470,8 @@ void main() {
       expect(find.textContaining('nicht den Grund'), findsNothing);
       expect(find.text('Gilt für Deutschland.'), findsOneWidget);
       // The facts are those of the reason.
-      expect(find.textContaining('§ 12 GwG'), findsOneWidget);
-      expect(find.textContaining('§ 34 ZKG'), findsNothing);
+      expect(find.textContaining('§\u00a012 GwG'), findsOneWidget);
+      expect(find.textContaining('§\u00a034 ZKG'), findsNothing);
     });
 
     testWidgets('large text on a small phone stays in its place', (

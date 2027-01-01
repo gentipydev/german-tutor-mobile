@@ -90,16 +90,6 @@ void main() {
       );
     }
 
-    /// The store answers in real time.
-    Future<void> store(WidgetTester tester) async {
-      for (var i = 0; i < 3; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 20)),
-        );
-        await settle(tester);
-      }
-    }
-
     Future<void> open(
       WidgetTester tester, {
       String place = 'buergeramt',
@@ -138,9 +128,12 @@ void main() {
       await store(tester);
     }
 
-    /// What can be ticked.
-    final ticks = find.byWidgetPredicate(
-      (w) => w is Semantics && w.properties.checked != null,
+    /// What can be ticked of them. (The reminder can be, too.)
+    final ticks = find.descendant(
+      of: find.byType(PapersList),
+      matching: find.byWidgetPredicate(
+        (w) => w is Semantics && w.properties.checked != null,
+      ),
     );
     bool isTicked(WidgetTester tester, String text) => tester
         .widget<Semantics>(find.ancestor(of: find.text(text), matching: ticks))
@@ -166,7 +159,9 @@ void main() {
         ),
         findsOne,
       );
-      final from = {for (final p in reason.papers) p.source}.join(', ');
+      final from = {
+        for (final p in reason.papers) p.source.replaceAll('§ ', '§\u00a0'),
+      }.join(', ');
       expect(find.text('Geprüft am 30.12.2026 · $from'), findsOne);
     });
 

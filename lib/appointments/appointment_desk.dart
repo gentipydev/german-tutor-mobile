@@ -43,6 +43,7 @@ class AppointmentDesk extends ChangeNotifier {
   AppointmentDesk({required this.host, required this.alerts}) {
     places = OfficePlace.listFrom(_kept(placesKey));
     rounds = _roundsIn(_kept(placesKey));
+    day = DayWords.from(_kept(placesKey));
     final now = host().now;
     all = [
       for (final a in Appointment.listFrom(_kept(mineKey)))
@@ -85,6 +86,9 @@ class AppointmentDesk extends ChangeNotifier {
 
   /// How many rounds a rehearsal has; 0: this backend knows none.
   late int rounds;
+
+  /// What helps on the day itself.
+  late DayWords day;
 
   /// The places couldn't be read, and none are kept.
   bool failed = false;
@@ -279,6 +283,7 @@ class AppointmentDesk extends ChangeNotifier {
       if (read.isEmpty) return;
       places = read;
       rounds = _roundsIn(json);
+      day = DayWords.from(json);
       failed = false;
       await h.docs?.write(placesKey, json, etag: answer.etag);
     } on ApiException {

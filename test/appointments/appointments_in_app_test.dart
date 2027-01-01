@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:german_tutor_mobile/appointments/appointments_page.dart';
 import 'package:german_tutor_mobile/appointments/appointments_place.dart';
+import 'package:german_tutor_mobile/appointments/day_card.dart';
 import 'package:german_tutor_mobile/course/minutes_reminder.dart';
 import 'package:german_tutor_mobile/facts/facts_place.dart';
 import 'package:german_tutor_mobile/live/call_request.dart';
@@ -362,6 +363,35 @@ void main() {
       expect(alerts.pending, isNull);
       await tester.pump(const Duration(seconds: 3));
     });
+  });
+
+  testWidgets('on the day, Heute opens the card for it, over its page', (
+    tester,
+  ) async {
+    // (Today at four; it is two in the afternoon.)
+    final app = await openApp(
+      tester,
+      places: mine,
+      backend: backend(
+        at: DateTime(2026, 12, 17, 16).toUtc().toIso8601String(),
+      ),
+      on: {'appointments', 'facts'},
+    );
+    await app.fromMenu('Termin üben');
+    await app.settle();
+    await close(app);
+    expect(find.text('Heute, 16:00 Uhr'), findsOneWidget);
+    expect(find.text('Heute, 16:00 Uhr: alles für den Termin.'), findsOne);
+    await tester.tap(find.byType(TodayCard));
+    await app.settle();
+    expect(find.byType(DayCard), findsOneWidget);
+    await close(app);
+    expect(find.byType(DayCard), findsNothing);
+    expect(find.text('Jetzt üben'), findsOneWidget);
+    await close(app);
+    expect(find.byType(AppointmentsPage), findsNothing);
+    expect(app.calls, isEmpty);
+    await tester.pump(const Duration(seconds: 3));
   });
 
   testWidgets('"Was Nico weiß" stands in the settings and shows the fact', (

@@ -72,6 +72,63 @@ class Papers {
   };
 }
 
+/// "Das nehme ich mit", before a call "Das lege ich bereit": the list, and that the
+/// letter they have counts for more. On the card for the day ([onCard]) without what
+/// is to be read and done before; and nothing where there is nothing to tick off.
+class TakesAlong extends StatelessWidget {
+  const TakesAlong({
+    super.key,
+    required this.reason,
+    required this.letter,
+    required this.papers,
+    required this.help,
+    required this.onChanged,
+    this.onCard = false,
+  });
+
+  final OfficeReason? reason;
+  final bool letter, help, onCard;
+  final Papers papers;
+  final ValueChanged<Papers> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final listed = reason?.papers ?? const [];
+    final ask = onCard ? null : reason?.askFirst;
+    if (onCard && listed.isEmpty && papers.own.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final title = letter
+        ? AppointmentWords.papersCall
+        : AppointmentWords.papers;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: Space.md),
+        SectionHeading(title.de, help: help ? title.en : null),
+        PapersList(
+          listed: listed,
+          papers: papers,
+          help: help,
+          onChanged: onChanged,
+          mayAdd: !onCard,
+        ),
+        if (onCard) const SizedBox(height: Space.sm),
+        for (final line in [
+          if (listed.isNotEmpty || ask != null) AppointmentWords.letterCounts,
+          ?ask?.text,
+        ])
+          Padding(
+            padding: const EdgeInsets.only(bottom: Space.xs),
+            child: BothLines(line, help: help, quiet: true),
+          ),
+        if (listed.isNotEmpty && !onCard)
+          BothLines(whereFrom(listed), help: false, quiet: true),
+      ],
+    );
+  }
+}
+
 /// The checked papers and the learner's own entries, to tick off; with [mayAdd] they
 /// can add more, and take their own away again.
 class PapersList extends StatefulWidget {
