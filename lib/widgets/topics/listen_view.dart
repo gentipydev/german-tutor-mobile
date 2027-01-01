@@ -252,7 +252,8 @@ class _ListenStepViewState extends State<ListenStepView>
           }),
     ];
     final heard = await sound.play(clip, cues: cues);
-    line.said.value = line.words;
+    // (The page went while the line played: nobody reads along any more.)
+    if (mounted) line.said.value = line.words;
     return heard;
   }
 
