@@ -413,7 +413,9 @@ class RuleTask {
         // ("der Unfall: wegen des Unfalls")
         return const {'wegen', 'trotz'}.contains(answer.toLowerCase())
             ? 'wegen, trotz'
-            : RegExp(r'^(?:der|die|das) \S+(?=:)').firstMatch(reason)?.group(0);
+            : RegExp(r'^(?:der|die|das|eine?) \S+(?=:)')
+                  .firstMatch(reason)
+                  ?.group(0);
       case 'phrase.es_gibt':
         return answer.toLowerCase() == 'gibt'
             ? 'geben'

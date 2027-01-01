@@ -206,6 +206,50 @@ void main() {
       );
     });
 
+    test('a sentence with "ihn" as well, or without "den"', () {
+      const right = 'Da steht der Koffer, den ich suche.';
+      final link = sign(RuleSign.link, [(3, 'Koffer', null), (4, 'den', null)]);
+      expect(
+        whole(
+          _relative,
+          right,
+          'Da steht der Koffer, den ich ihn suche.',
+          link,
+        ),
+        '„ihn“ ist hier zu viel.',
+      );
+      // (It is no article there.)
+      expect(
+        whole(_relative, right, 'Da steht der Koffer, ich suche.', link),
+        'Bei dir fehlt „den“.',
+      );
+    });
+
+    test(
+      'written: another word of the sentence is no beginning of a clause',
+      () {
+        final end = sign(RuleSign.place, [(7, 'sucht', 'Ende')]);
+        String? written(String right, String chosen) =>
+            whole(_relative, right, chosen, end, typed: true);
+        const right = 'Da hinten steht der Koffer, den er sucht.';
+        expect(
+          written(right, 'Da hinten steht der Koffer, den sie sucht.'),
+          isNull,
+        );
+        expect(
+          written(right, 'Da hinten steht der Koffer, der er sucht.'),
+          '„der“ ist Nominativ. Das Subjekt ist hier „er“.',
+        );
+        expect(
+          written(
+            'Der Hund, der vor der Tür sitzt, ist lieb.',
+            'Der Hund, der vor die Tür sitzt, ist lieb.',
+          ),
+          isNull,
+        );
+      },
+    );
+
     test('"Wofür steht hier „den“?": the noun and what belongs to it', () {
       final ask = DecidingWord.of(subject, rule: _relative)!;
       expect(ask.asks, 'Wofür steht hier „der“?');
@@ -282,6 +326,82 @@ void main() {
           Written.unsure,
         );
       }
+    });
+
+    test('"ist" says how something is; "wird", that something happens', () {
+      const right = 'Der Zaun wird morgen gebaut.';
+      final bracket = sign(RuleSign.bracket, [
+        (2, 'wird', null),
+        (4, 'gebaut', null),
+      ]);
+      expect(
+        whole(_passive, right, 'Der Zaun ist morgen gebaut.', bracket),
+        '„ist“ sagt, wie etwas ist. Hier passiert etwas.',
+      );
+      expect(
+        whole(
+          _passive,
+          right,
+          'Der Zaun ist morgen gebaut.',
+          bracket,
+          typed: true,
+        ),
+        isNull,
+      );
+    });
+
+    test('what was the object is the subject', () {
+      const right = 'Der Zaun wird morgen gebaut.';
+      final bracket = sign(RuleSign.bracket, [
+        (2, 'wird', null),
+        (4, 'gebaut', null),
+      ]);
+      for (final typed in [false, true]) {
+        expect(
+          whole(
+            _passive,
+            right,
+            'Den Zaun wird morgen gebaut.',
+            bracket,
+            typed: typed,
+          ),
+          '„den Zaun“ ist Akkusativ. Das Subjekt ist hier „der Zaun“.',
+        );
+        // ("Dem Mann wird geholfen." is right.)
+        expect(
+          whole(
+            _passive,
+            right,
+            'Dem Zaun wird morgen gebaut.',
+            bracket,
+            typed: typed,
+          ),
+          isNull,
+        );
+      }
+    });
+
+    test('written, another word than the participle isn\'t taken for one', () {
+      const right = 'Der Zaun wird morgen gebaut.';
+      final bracket = sign(RuleSign.bracket, [
+        (2, 'wird', null),
+        (4, 'gebaut', null),
+      ]);
+      String? written(String chosen) =>
+          whole(_passive, right, chosen, bracket, typed: true);
+      for (final other in const [
+        'Der Zaun wird heute gebaut.',
+        'Der Zaun wird bald gebaut.',
+        'Ein Zaun wird morgen gebaut.',
+        'Der Zaun wird morgen repariert.',
+        'Der Schrank wird morgen gebaut.',
+      ]) {
+        expect(written(other), isNull, reason: other);
+      }
+      expect(
+        written('Der Zaun wird morgen bauen.'),
+        '„bauen“ ist der Infinitiv.',
+      );
     });
 
     test('its participle', () {
@@ -425,6 +545,27 @@ void main() {
       expect(RuleTask.of(modal, rule: _modal)!.cue, 'müssen');
     });
 
+    test('a sentence without "werden", or as somebody does it', () {
+      const right = 'Das Glas muss noch gespült werden.';
+      final bracket = sign(RuleSign.bracket, [
+        (2, 'muss', null),
+        (5, 'werden', null),
+      ]);
+      expect(
+        whole(_modal, right, 'Das Glas muss noch gespült.', bracket),
+        'Bei dir fehlt „werden“.',
+      );
+      expect(
+        whole(_modal, right, 'Das Glas muss noch spülen.', bracket),
+        '„spülen“ ist Aktiv. Im Passiv: gespült werden.',
+      );
+      // ("Das Glas muss noch trocknen." is right.)
+      expect(
+        whole(_modal, right, 'Das Glas muss noch trocknen.', bracket),
+        isNull,
+      );
+    });
+
     test('"werden" has one place, and never one before the modal verb', () {
       final ask = LooseWord.of(
         order('Hier darf nicht gespielt werden.', ['darf', 'werden']),
@@ -508,6 +649,59 @@ void main() {
       expect(RuleTask.of(snow, rule: _genitive)!.cue, 'der Schnee');
     });
 
+    test('"eines": its case, or the kind of noun another form goes with', () {
+      final storm = gap(
+        'Wegen ___ Sturms bleiben wir hier.',
+        ['eines', 'einen', 'einem'],
+        words: ['Wegen', 'eines', 'Sturms'],
+        de: 'ein Sturm: wegen eines Sturms',
+      );
+      expect(why(_genitive, storm, 'einen'), '„einen“ ist Akkusativ.');
+      expect(why(_genitive, storm, 'einem'), '„einem“ ist Dativ.');
+      expect(
+        why(_genitive, storm, 'einer', typed: true),
+        '„einer“ gehört zu die-Wörtern.',
+      );
+      expect(
+        why(_genitive, storm, 'ein', typed: true),
+        '„ein Sturm“ ist Nominativ.',
+      );
+      for (final other in ['des', 'meines', 'dieses', 'jedes']) {
+        expect(why(_genitive, storm, other, typed: true), isNull);
+      }
+      expect(RuleTask.of(storm, rule: _genitive)!.cue, 'ein Sturm');
+    });
+
+    test('a noun comes after "trotz", no whole clause', () {
+      final show = sign(RuleSign.link, [
+        (0, 'Trotz', null),
+        (1, 'de[s]', null),
+      ], 'der Schnee: trotz des Schnees');
+      for (final typed in [false, true]) {
+        expect(
+          whole(
+            _genitive,
+            'Trotz des Schnees fahren wir.',
+            'Trotz es schneit, fahren wir.',
+            show,
+            typed: typed,
+          ),
+          'Nach „trotz“ kommt ein Nomen, kein ganzer Satz.',
+        );
+        // ("Despite her.")
+        expect(
+          whole(
+            _genitive,
+            'Trotz des Schnees fahren wir.',
+            'Trotz ihr fahren wir.',
+            show,
+            typed: typed,
+          ),
+          isNull,
+        );
+      }
+    });
+
     test('the noun\'s own -s', () {
       final noun = gap(
         'Wegen des ___ bleibt der Laden zu.',
@@ -578,6 +772,22 @@ void main() {
       expect(
         whole(_genitive, right, 'Trotz des Schnee fahren wir.', show),
         'Bei dir fehlt das -s: des Schnees.',
+      );
+    });
+
+    test('"trotz der Fehler": of several it is right', () {
+      expect(
+        whole(
+          _genitive,
+          'Trotz des Fehlers ist der Test gut.',
+          'Trotz der Fehler ist der Test gut.',
+          sign(RuleSign.link, [
+            (0, 'Trotz', null),
+            (1, 'de[s]', null),
+          ], 'der Fehler: trotz des Fehlers'),
+          typed: true,
+        ),
+        isNull,
       );
     });
 

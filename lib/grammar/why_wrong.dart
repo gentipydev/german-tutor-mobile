@@ -86,6 +86,9 @@ abstract final class WhyWrong {
       return _order(b, show, right: a, rule: rule, typed: typed);
     }
     if (_joined(b, show) case final joined?) return joined;
+    if (rule == 'case.genitive_preposition') {
+      if (_noClause(b) case final reason?) return reason;
+    }
     // (Another sentence altogether, one with a word more or less: "Ich mag
     // Musik" is as right as "Ich mag die Musik".)
     if (typed && a.length != b.length) return null;
@@ -110,11 +113,16 @@ abstract final class WhyWrong {
         if (_phrase(a, b, other, show) case final reason?) return reason;
       }
       if (other case [final at]) {
+        // (A relative clause begins after its comma.)
+        final written = sentenceWords(right);
+        final words = rule == 'relative.pronoun' && written.length == a.length
+            ? written
+            : a;
         return word(
           rule: rule,
           answer: a[at],
           chosen: b[at],
-          sentence: [for (final (i, w) in a.indexed) i == at ? '___' : w]
+          sentence: [for (final (i, w) in words.indexed) i == at ? '___' : w]
               .join(' '),
           show: show,
           typed: typed,
@@ -122,12 +130,17 @@ abstract final class WhyWrong {
       }
       return null;
     }
+    if (rule == 'passive.modal') {
+      if (_active(a, b) case final reason?) return reason;
+    }
     final (longer, shorter) = a.length > b.length ? (a, b) : (b, a);
     if (longer.length != shorter.length + 1) return null;
     for (var i = 0; i < longer.length; i++) {
       if (!_sameWords([...longer]..removeAt(i), shorter)) continue;
       final word = longer[i];
-      final article = Determiner.parse(word) != null;
+      // ("…, den ich suche": it stands for a noun there.)
+      final article =
+          rule != 'relative.pronoun' && Determiner.parse(word) != null;
       return identical(longer, a)
           ? (
               de: article
@@ -948,6 +961,14 @@ abstract final class WhyWrong {
   /// meine"): the noun before it says der, die or das, its own clause the case.
   static RuleReason? _relative(AskedWord a) {
     final answer = a.answer.toLowerCase(), chosen = a.chosen.toLowerCase();
+    const forms = {'der', 'die', 'das', 'den'};
+    final parts = a.sentence.split('___');
+    // (Another word of the sentence: "…, den er sucht" for "…, den sie sucht".)
+    if (!forms.contains(answer) ||
+        parts.length != 2 ||
+        !parts.first.trimRight().endsWith(',')) {
+      return null;
+    }
     switch (chosen) {
       case 'dem' || 'denen':
         return _isCase(chosen, const [Case.dative]);
@@ -962,10 +983,7 @@ abstract final class WhyWrong {
           en: 'A relative clause doesn’t begin with “$chosen”.',
         );
     }
-    const forms = {'der', 'die', 'das', 'den'};
-    if (!forms.contains(answer) || !forms.contains(chosen)) return null;
-    final parts = a.sentence.split('___');
-    if (parts.length != 2) return null;
+    if (!forms.contains(chosen)) return null;
     // ("den Mann, der …": the one is the other in another case.)
     if (answer == 'der' && chosen == 'den') {
       return (
@@ -1021,6 +1039,7 @@ abstract final class WhyWrong {
     final answer = a.answer.toLowerCase(), chosen = a.chosen.toLowerCase();
     final first = show?.words.firstOrNull?.bare;
     final form = Verbs.known(answer), other = Verbs.known(chosen);
+    if (Determiner.parse(answer) != null) return _noSubject(a);
     // "werden", at the end after a modal verb.
     if (answer == 'werden' &&
         first != null &&
@@ -1050,6 +1069,13 @@ abstract final class WhyWrong {
             ? _isPerson(chosen, other.persons, not: form.persons)
             : null;
       }
+      // (Written, "ist repariert" and "ist repariert worden" may be meant.)
+      if (form.verb == 'werden' && other.verb == 'sein' && !a.typed) {
+        return (
+          de: '„$chosen“ sagt, wie etwas ist. Hier passiert etwas.',
+          en: '“$chosen” says how something is. Here something happens.',
+        );
+      }
       // "Der Aufzug hat repariert."
       final done = show?.words.lastOrNull?.bare;
       if (form.verb != 'werden' ||
@@ -1064,7 +1090,16 @@ abstract final class WhyWrong {
         en: 'With “$chosen” it is active: $who $chosen es $done.',
       );
     }
+    // Of the words that are left only the participle: the last one, or the one
+    // before "werden".
+    final after = [
+      for (final w in sentenceWords(a.sentence.split('___').last)) bareWord(w),
+    ].where((w) => w.isNotEmpty).toList();
+    if (after.isNotEmpty && !(after.length == 1 && after.single == 'werden')) {
+      return null;
+    }
     final verb = a.infinitive;
+    if (verb == null && a.typed) return null;
     if (verb == null || chosen == verb) return _participle(a);
     for (final prefix in const ['be', 'ver', 'er', 'ent', 'zer']) {
       // "geantwortet" is of "antworten".
@@ -1085,6 +1120,66 @@ abstract final class WhyWrong {
     return !a.typed || chosen.replaceFirst('ge', '').startsWith(begins)
         ? _participle(a)
         : null;
+  }
+
+  /// "Den Kaffee wird gebracht.": what was the object is the subject now.
+  static RuleReason? _noSubject(AskedWord a) {
+    final answer = Determiner.parse(a.answer),
+        chosen = Determiner.parse(a.chosen);
+    final noun = a.noun, its = a.chosen.toLowerCase();
+    final him = answer?.places.contains((
+      kase: Case.nominative,
+      gender: Gender.der,
+    ));
+    return noun == null ||
+            him != true ||
+            chosen?.base != answer?.base ||
+            !its.endsWith('en')
+        ? null
+        : (
+            de:
+                '„$its $noun“ ist Akkusativ. Das Subjekt ist hier '
+                '„${a.answer.toLowerCase()} $noun“.',
+            en:
+                '“$its $noun” is accusative. The subject here is '
+                '“${a.answer.toLowerCase()} $noun”.',
+          );
+  }
+
+  /// "Die Heizung muss reparieren." for "… muss repariert werden.": the verb as it
+  /// is where somebody does it.
+  static RuleReason? _active(List<String> right, List<String> chosen) {
+    final n = right.length;
+    if (n < 4 || chosen.length != n - 1 || !_same(right.last, 'werden')) {
+      return null;
+    }
+    final done = right[n - 2], verb = chosen.last;
+    final begins = verb.length < 3 ? verb : verb.substring(0, 2);
+    if (!_sameWords(right.sublist(0, n - 2), chosen.sublist(0, n - 2)) ||
+        !verb.endsWith('n') ||
+        _same(verb, done) ||
+        !done.replaceFirst(RegExp('^ge'), '').startsWith(begins)) {
+      return null;
+    }
+    return (
+      de: '„$verb“ ist Aktiv. Im Passiv: $done werden.',
+      en: '“$verb” is active. In the passive: $done werden.',
+    );
+  }
+
+  /// "Trotz wir gestritten haben, …": a whole clause after "trotz". ("trotz ihr"
+  /// may be "despite her".)
+  static RuleReason? _noClause(List<String> chosen) {
+    const who = {'ich', 'du', 'er', 'sie', 'es', 'wir', 'man'};
+    final at = chosen.indexWhere((w) => _same(w, 'trotz') || _same(w, 'wegen'));
+    if (at < 0 || at + 1 >= chosen.length || !who.contains(chosen[at + 1])) {
+      return null;
+    }
+    final word = chosen[at].toLowerCase();
+    return (
+      de: 'Nach „$word“ kommt ein Nomen, kein ganzer Satz.',
+      en: 'After “$word” comes a noun, not a whole clause.',
+    );
   }
 
   /// "wegen des Regens", "trotz der Kälte": the article, the noun's own -s, or
@@ -1114,6 +1209,31 @@ abstract final class WhyWrong {
     }
     final plain = _plainNoun.firstMatch(a.show);
     final noun = plain?.group(2);
+    // "eines Termins"
+    if (const {
+          'ein',
+          'mein',
+          'dein',
+          'sein',
+          'ihr',
+          'unser',
+        }.where((w) => answer == '${w}es').firstOrNull
+        case final word?) {
+      return switch (chosen.startsWith(word)
+          ? chosen.substring(word.length)
+          : null) {
+        'en' => _isCase(chosen, const [Case.accusative]),
+        'em' => _isCase(chosen, const [Case.dative]),
+        'e' || 'er' => (
+          de: '„$chosen“ gehört zu die-Wörtern.',
+          en: '“$chosen” goes with die words.',
+        ),
+        '' when noun != null => _isCase('$chosen $noun', const [
+          Case.nominative,
+        ]),
+        _ => null,
+      };
+    }
     if (answer == 'des' || answer == 'der') {
       // (Of die-words the noun in the sentence is its plain form, and so is
       // the plural.)
@@ -1172,8 +1292,14 @@ abstract final class WhyWrong {
     return Nouns.undotted(a.chosen) == noun ? _isPlural(a.chosen) : null;
   }
 
-  /// "der Regen: wegen des Regens"
-  static final _plainNoun = RegExp(r'^(der|die|das) ([A-ZÄÖÜ][a-zäöüß]+):');
+  /// "der Regen: wegen des Regens", "ein Termin: wegen eines Termins"
+  static final _plainNoun = RegExp(
+    r'^(der|die|das|eine?) ([A-ZÄÖÜ][a-zäöüß]+):',
+  );
+
+  /// Nouns whose plural may look the same: "trotz der Fehler" is the genitive of
+  /// several.
+  static final _maybeSeveral = RegExp(r'(er|el|en|lein)$');
 
   /// "Trotz den Regen …": article and noun in another case. ("Trotz dem Regen" is
   /// said, and written in places: nobody is told that it is wrong.)
@@ -1191,9 +1317,10 @@ abstract final class WhyWrong {
         ('der', 'den') => _isCase('den ${chosen[next]}', const [
           Case.accusative,
         ]),
-        ('der', 'der') => _isCase('der ${chosen[next]}', const [
-          Case.nominative,
-        ]),
+        ('der', 'der') when !_maybeSeveral.hasMatch(chosen[next]) => _isCase(
+          'der ${chosen[next]}',
+          const [Case.nominative],
+        ),
         ('das', 'das') => _isCase('das ${chosen[next]}', const [
           Case.nominative,
           Case.accusative,
