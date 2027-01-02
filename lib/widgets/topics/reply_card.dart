@@ -83,6 +83,23 @@ class ReplyCard extends StatefulWidget {
     return size;
   }
 
+  /// The widest word of [text] on its own: a card with less room for its words
+  /// breaks it in the middle. (Without the padding around them.)
+  static double widestWord(
+    String text, {
+    required TextTheme theme,
+    required TextScaler scaler,
+  }) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: PlacementMetrics.replyStyle(theme)),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+    )..layout();
+    final width = painter.minIntrinsicWidth.ceilToDouble();
+    painter.dispose();
+    return width;
+  }
+
   @override
   State<ReplyCard> createState() => _ReplyCardState();
 }

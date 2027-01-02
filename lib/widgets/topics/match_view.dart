@@ -56,6 +56,31 @@ class MatchStepView extends StatefulWidget {
   /// How far every other card sits in from its column's edge.
   static const loose = 10.0;
 
+  /// How wide the words of each column may be in [room], and how much smaller
+  /// they are written (1: as they are). Half of it each; but where the longest
+  /// word of one ([german], [meaning]) needs more ("Kündigungsfrist"), it takes
+  /// that from the other, and only where both are too long for the page, at
+  /// large text, the words are made smaller: none is ever broken in two.
+  static ({double german, double meaning, double scale}) columns(
+    double room, {
+    required double german,
+    required double meaning,
+  }) {
+    final half = room / 2;
+    if (german <= half && meaning <= half) {
+      return (german: half, meaning: half, scale: 1);
+    }
+    // (Cards this wide would touch where both sit in a little.)
+    final apart = room - 2 * loose;
+    if (german + meaning > apart) {
+      final scale = apart / (german + meaning);
+      return (german: german * scale, meaning: meaning * scale, scale: scale);
+    }
+    return german > meaning
+        ? (german: german, meaning: apart - german, scale: 1)
+        : (german: apart - meaning, meaning: meaning, scale: 1);
+  }
+
   /// A wrong pick: how long until the right meaning glides over.
   static const showRight = Duration(milliseconds: 900);
 
@@ -93,7 +118,15 @@ class _MatchStepViewState extends State<MatchStepView>
 
   Size? _laidFor;
   TextScaler? _scaledFor;
-  double _rowHeight = 48, _top = 0, _colWidth = 0;
+  double _rowHeight = 48, _top = 0;
+  ({double german, double meaning, double scale}) _columns = (
+    german: 0,
+    meaning: 0,
+    scale: 1,
+  );
+
+  /// What the cards' words are written at.
+  TextScaler _scaler = TextScaler.noScaling;
   Rect _unsure = Rect.zero;
 
   List<MatchPair> get _pairs => widget.step.pairs;
@@ -288,12 +321,28 @@ class _MatchStepViewState extends State<MatchStepView>
     _laidFor = size;
     _scaledFor = scaler;
     final text = context.text;
-    _colWidth = (size.width - 2 * TopicCardLayout.side - Space.md) / 2;
+    double widest(Iterable<String> words) => words
+        .map((w) => ReplyCard.widestWord(w, theme: text, scaler: scaler))
+        .reduce(math.max);
+    _columns = MatchStepView.columns(
+      size.width -
+          2 * TopicCardLayout.side -
+          Space.md -
+          2 * PlacementMetrics.replyPadding.horizontal,
+      german: widest(_pairs.map((p) => p.de)),
+      meaning: _pictures ? 0 : widest(_pairs.map((p) => p.en)),
+    );
+    final bodySize = PlacementMetrics.replyStyle(text).fontSize!;
+    _scaler = _columns.scale == 1
+        ? scaler
+        : TextScaler.linear(
+            scaler.scale(bodySize) / bodySize * _columns.scale * 0.995,
+          );
     var tallest = PlacementMetrics.tapHeight;
     for (final p in _pairs) {
-      for (final s in [p.de, if (!_pictures) p.en]) {
-        tallest = math.max(tallest, _measure(s).height);
-      }
+      tallest = math.max(tallest, _measure(p.de, left: true).height);
+      if (_pictures) continue;
+      tallest = math.max(tallest, _measure(p.en, left: false).height);
     }
     if (_pictures) tallest = math.max(tallest, ReplyCard.pictureSize.height);
     _rowHeight = tallest;
@@ -316,17 +365,22 @@ class _MatchStepViewState extends State<MatchStepView>
 
   double _rowTop(int row) => _top + row * (_rowHeight + Space.sm);
 
-  Size _measure(String text) => ReplyCard.measure(
+  /// The widest a card of a column is.
+  double _widest({required bool left}) =>
+      (left ? _columns.german : _columns.meaning) +
+      PlacementMetrics.replyPadding.horizontal;
+
+  Size _measure(String text, {required bool left}) => ReplyCard.measure(
     text,
-    maxWidth: _colWidth,
+    maxWidth: _widest(left: left),
     theme: context.text,
-    scaler: MediaQuery.textScalerOf(context),
+    scaler: _scaler,
   );
 
   Rect _rectOf(_Side side, {required bool left, required String text}) {
     final width = !left && _pictures
         ? ReplyCard.pictureSize.width
-        : math.min(_colWidth, _measure(text).width);
+        : math.min(_widest(left: left), _measure(text, left: left).width);
     final inset = side.row.isOdd ? MatchStepView.loose : 0.0;
     final x = left
         ? TopicCardLayout.side + inset
@@ -417,19 +471,22 @@ class _MatchStepViewState extends State<MatchStepView>
         progress: _in,
         index: index,
         count: count,
-        child: ReplyCard(
-          text: text,
-          // The meanings are English: read in an English voice.
-          english: !left,
-          picture: !left && _pictures ? pair.drawing : null,
-          size: rect.size,
-          look: side.look,
-          ring: !left && _ringOn == side.pair ? _ring : null,
-          onTap: !tappable
-              ? null
-              : left
-              ? () => _ask(side)
-              : () => _pick(side),
+        child: MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: _scaler),
+          child: ReplyCard(
+            text: text,
+            // The meanings are English: read in an English voice.
+            english: !left,
+            picture: !left && _pictures ? pair.drawing : null,
+            size: rect.size,
+            look: side.look,
+            ring: !left && _ringOn == side.pair ? _ring : null,
+            onTap: !tappable
+                ? null
+                : left
+                ? () => _ask(side)
+                : () => _pick(side),
+          ),
         ),
       ),
     );
