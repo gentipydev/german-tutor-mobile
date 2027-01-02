@@ -413,7 +413,7 @@ class RuleTask {
         // ("der Unfall: wegen des Unfalls")
         return const {'wegen', 'trotz'}.contains(answer.toLowerCase())
             ? 'wegen, trotz'
-            : RegExp(r'^(?:der|die|das|eine?) \S+(?=:)')
+            : RegExp(r'^(?:der|die|das|(?:[mds]?ein|ihr|unser)e?) \S+(?=:)')
                   .firstMatch(reason)
                   ?.group(0);
       case 'phrase.es_gibt':
@@ -456,7 +456,10 @@ class RuleTask {
       return named ? head : Verbs.infinitiveOf(options, of: answer);
     }
     // ("… muss abgeholt ___.": that it is "werden" is what is asked.)
-    if (rule.startsWith('passive.')) return named ? head : null;
+    // ("Die Bücher ___ …", müssen: that would be the answer itself.)
+    if (rule.startsWith('passive.')) {
+      return named && head != answer.toLowerCase() ? head : null;
+    }
     if (rule.startsWith('case.') || rule.startsWith('article.')) {
       if (Prepositions.has(answer)) return null;
       final row = Pronouns.rowOf(answer, options);

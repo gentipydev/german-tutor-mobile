@@ -86,7 +86,9 @@ class DecidingWord {
       'case.genitive_preposition' => (
         {line.by},
         (
-          'Welches Wort braucht hier den Genitiv?',
+          // ("braucht" would be said of "Regens", too: that one is the
+          // genitive.)
+          'Welches Wort verlangt hier den Genitiv?',
           'Which word asks for the genitive here?',
         ),
       ),

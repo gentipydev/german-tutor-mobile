@@ -91,6 +91,12 @@ class LooseWord {
     if (rule == 'relative.pronoun' && words.all.last.endsWith('?')) return null;
     final order = _Order(words, show, loose.at);
     if (!order.isClear) return null;
+    // ("Achtung, nass! Die Wand darf nicht berührt werden.": the word that opens
+    // the second sentence would need a capital letter in the middle of a line.)
+    if (order.from > 0 &&
+        RegExp(r'[.!?…]$').hasMatch(words.all[order.from - 1])) {
+      return null;
+    }
     return LooseWord._cut(
       words,
       loose.at,
@@ -305,7 +311,8 @@ class LooseWord {
 
   /// What else opens a sentence and is no noun.
   static const _openers = {
-    'abends', 'alle', 'alles', 'also', 'als', 'außerdem', 'bald', 'bitte', //
+    'ab', 'abends', 'alle', 'alles', 'also', 'als', 'außerdem', 'bald', //
+    'bitte',
     'da', 'daher', 'damals', 'danach', 'dann', 'darum', 'dass', 'deshalb', //
     'deswegen', 'dienstags', 'donnerstags', 'dort', 'draußen', 'eigentlich', //
     'endlich', 'etwas', 'freitags', 'früher', 'genau', 'gleich', 'hier', //

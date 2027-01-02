@@ -113,12 +113,12 @@ void main() {
     test('its first word in another case, or for a noun of another kind', () {
       expect(
         why(_relative, subject, 'den'),
-        '„den“ ist Akkusativ. Hier fragt man: Wer oder was?',
+        '„den“ steht für „ihn“. Im Relativsatz braucht man hier „er“.',
       );
       expect(why(_relative, subject, 'das'), '„Hund“ ist ein der-Wort.');
       expect(
         why(_relative, object, 'der'),
-        '„der“ ist Nominativ. Das Subjekt ist hier „wir“.',
+        '„der“ steht für „er“. Das Subjekt ist hier aber „wir“.',
       );
       // (Somebody else than a pronoun does it.)
       final noun = gap('Der Tisch, ___ Tim gesehen hat, ist weg.', [
@@ -127,7 +127,7 @@ void main() {
       ]);
       expect(
         why(_relative, noun, 'der'),
-        '„der“ ist Nominativ. Hier fragt man: Wen oder was?',
+        '„der“ steht für „er“. Im Relativsatz braucht man hier „ihn“.',
       );
       expect(
         why(
@@ -173,7 +173,7 @@ void main() {
         why(_relative, thing, 'dass', typed: true),
         '„dass“ steht nach Verben wie „wissen“: Ich weiß, dass …',
       );
-      for (final other in ['welcher', 'was', 'wer', 'dre', 'dessen']) {
+      for (final other in ['welcher', 'wer', 'dre', 'dessen']) {
         expect(why(_relative, subject, other, typed: true), isNull);
       }
       final task = RuleTask.of(subject, rule: _relative)!;
@@ -181,6 +181,31 @@ void main() {
       expect(task.judge('der', rule: _relative).how, Written.right);
       expect(task.judge('den', rule: _relative).how, Written.wrong);
       expect(task.judge('welcher', rule: _relative).how, Written.unsure);
+    });
+
+    test('"was" and "wo" for everything', () {
+      final street = gap('Die Straße, ___ er sucht, ist hier.', [
+        'die',
+        'was',
+        'wo',
+      ]);
+      for (final typed in [false, true]) {
+        expect(
+          why(_relative, street, 'was', typed: typed),
+          'Nach einem Nomen steht „der“, „die“ oder „das“, nicht „was“.',
+        );
+        expect(
+          why(_relative, street, 'wo', typed: typed),
+          '„wo“ sagt den Ort: die Stadt, wo ich wohne.',
+        );
+      }
+      // ("das Lied, was gerade läuft": many say it. Written, it isn't called
+      // wrong; and "jemanden" is no noun.)
+      final thing = gap('Ich suche ein Buch, ___ kurz ist.', ['das', 'was']);
+      expect(why(_relative, thing, 'was'), isNotNull);
+      expect(why(_relative, thing, 'was', typed: true), isNull);
+      final person = gap('Ich suche jemanden, ___ kocht.', ['der', 'was']);
+      expect(why(_relative, person, 'was'), isNull);
     });
 
     test('its verb: what still comes after it', () {
@@ -238,7 +263,7 @@ void main() {
         );
         expect(
           written(right, 'Da hinten steht der Koffer, der er sucht.'),
-          '„der“ ist Nominativ. Das Subjekt ist hier „er“.',
+          '„der“ steht für „er“. Das Subjekt ist hier aber „er“.',
         );
         expect(
           written(
@@ -295,26 +320,88 @@ void main() {
           de: '$infinitive: $de',
         );
 
-    test('another person of "werden"; "hat" is active', () {
+    // (Of "die Brücke" it was "„werden“ gehört zu wir, sie und Sie" until 2
+    // January 2027, and "Er hat es gebaut": she is "sie", too, and no "es".)
+    test('"werden" for one or for several; "hat" is active', () {
+      GapStep form(String sentence, List<String> options, String de) => gap(
+        sentence,
+        options,
+        sign: 'bracket',
+        words: [options.first, 'gebaut'],
+        de: de,
+      );
       expect(
         why(_passive, verb, 'werden'),
-        '„werden“ gehört zu wir, sie und Sie.',
+        '„werden“ ist Plural. „der Zaun“ ist Singular.',
       );
+      // (It would be "den Zaun" there.)
       expect(
         why(_passive, verb, 'hat'),
-        'Mit „hat“ ist es Aktiv: Er hat es gebaut.',
+        'Mit „hat“ ist es Aktiv: Jemand hat etwas gebaut.',
       );
+      final one = form('Die Brücke ___ gebaut.', [
+        'wird',
+        'werden',
+        'hat',
+      ], 'werden: die Brücke wird');
+      expect(
+        why(_passive, one, 'werden'),
+        '„werden“ ist Plural. „die Brücke“ ist Singular.',
+      );
+      expect(why(_passive, one, 'werdet'), '„werdet“ gehört zu ihr.');
+      expect(
+        why(_passive, one, 'hat'),
+        'Mit „hat“ ist es Aktiv: Jemand hat die Brücke gebaut.',
+      );
+      final many = form('Die Zäune ___ morgen gebaut.', [
+        'werden',
+        'wird',
+        'haben',
+      ], 'werden: die Zäune werden');
+      expect(
+        why(_passive, many, 'wird'),
+        '„wird“ ist Singular. „die Zäune“ ist Plural.',
+      );
+      expect(
+        why(_passive, many, 'haben'),
+        'Mit „haben“ ist es Aktiv: Wir haben die Zäune gebaut.',
+      );
+      // (Of a pronoun it is its person that counts.)
+      final me = form('Ich ___ oft gefragt.', [
+        'werde',
+        'wird',
+        'werden',
+      ], 'werden: ich werde');
+      expect(why(_passive, me, 'wird'), '„wird“ gehört zu er, sie und es.');
+      expect(
+        why(_passive, me, 'werden'),
+        '„werden“ gehört zu wir, sie und Sie.',
+      );
+      final bracket = sign(RuleSign.bracket, [
+        (1, 'werden', null),
+        (4, 'gebaut', null),
+      ], 'viele Häuser: „werden“. Am Ende: „gebaut“.');
+      expect(
+        whole(
+          _passive,
+          'Hier werden viele Häuser gebaut.',
+          'Hier wird viele Häuser gebaut.',
+          bracket,
+        ),
+        '„wird“ ist Singular. „viele Häuser“ ist Plural.',
+      );
+    });
+
+    test('beside the gap stands the verb, unless it is the answer itself', () {
+      expect(RuleTask.of(verb, rule: _passive)!.cue, 'werden');
       final many = gap(
         'Die Zäune ___ morgen gebaut.',
         ['werden', 'wird', 'haben'],
         sign: 'bracket',
         words: ['werden', 'gebaut'],
+        de: 'werden: die Zäune werden',
       );
-      expect(why(_passive, many, 'wird'), '„wird“ gehört zu er, sie und es.');
-      expect(
-        why(_passive, many, 'haben'),
-        'Mit „haben“ ist es Aktiv: Sie haben es gebaut.',
-      );
+      expect(RuleTask.of(many, rule: _passive)!.cue, isNull);
     });
 
     test('the past of it, or "ist", may be meant: nobody is told that it is '
@@ -431,6 +518,46 @@ void main() {
       );
       final cleaned = participle('putzen', ['geputzt', 'putzt'], 'geputzt');
       expect(why(_passive, cleaned, 'putzt'), 'Bei dir fehlt das ge-.');
+      // (A hint about "ge-" or the ending alone would lead to "gegießt",
+      // "verschieben" and "gestreichen".)
+      final watered = participle('gießen', [
+        'gegossen',
+        'gießen',
+        'gießt',
+      ], 'gegossen werden');
+      expect(
+        why(_passive, watered, 'gießt'),
+        '„gießt“ ist Präsens. Das Partizip ist unregelmäßig: gegossen.',
+      );
+      expect(
+        why(_passive, watered, 'gegießt', typed: true),
+        '„gießen“ ist unregelmäßig: gegossen.',
+      );
+      // (A slip is none of these: nobody is told that it is wrong.)
+      expect(why(_passive, watered, 'gegosen', typed: true), isNull);
+      final moved = participle('verschieben', [
+        'verschoben',
+        'verschieben',
+        'verschiebt',
+      ], 'verschoben werden');
+      expect(
+        why(_passive, moved, 'verschiebt'),
+        '„verschiebt“ ist Präsens. Das Partizip ist unregelmäßig: verschoben.',
+      );
+      final painted = participle('streichen', [
+        'gestrichen',
+        'streichen',
+        'gestreicht',
+      ], 'gestrichen');
+      expect(
+        why(_passive, painted, 'gestreicht'),
+        '„streichen“ ist unregelmäßig: gestrichen.',
+      );
+      final brought = participle('bringen', ['gebracht', 'bringt'], 'gebracht');
+      expect(
+        why(_passive, brought, 'bringt'),
+        '„bringt“ ist Präsens. Das Partizip ist unregelmäßig: gebracht.',
+      );
       // (Without a word that says which verb it is: a strong participle isn't
       // one.)
       final plain = gap(
@@ -538,11 +665,49 @@ void main() {
       );
       expect(
         why(_modal, modal, 'müssen'),
-        '„müssen“ gehört zu wir, sie und Sie.',
+        '„müssen“ ist Plural. „das Glas“ ist Singular.',
       );
       expect(why(_modal, modal, 'musst'), '„musst“ gehört zu du.');
       expect(why(_modal, modal, 'kann', typed: true), isNull);
       expect(RuleTask.of(modal, rule: _modal)!.cue, 'müssen');
+    });
+
+    test('"muss nicht" is no "darf nicht"', () {
+      final wall = gap(
+        'Achtung, nass! Die Wand ___ nicht berührt werden.',
+        ['darf', 'muss', 'dürfen'],
+        sign: 'bracket',
+        words: ['darf', 'werden'],
+        de: 'dürfen: die Wand darf',
+      );
+      for (final typed in [false, true]) {
+        expect(
+          why(_modal, wall, 'muss', typed: typed),
+          '„muss nicht“ heißt: Es ist nicht nötig.',
+        );
+      }
+      expect(
+        why(_modal, wall, 'dürfen'),
+        '„dürfen“ ist Plural. „die Wand“ ist Singular.',
+      );
+      // (Where nobody was told which verb, it may be meant.)
+      final here = gap(
+        'Hier ___ nicht geklingelt werden.',
+        ['darf', 'dürfen'],
+        sign: 'bracket',
+        words: ['darf', 'werden'],
+        de: 'Ohne Subjekt wie bei „es“: Hier darf …',
+      );
+      expect(why(_modal, here, 'muss', typed: true), isNull);
+      // (Without "nicht" it is only another verb.)
+      final may = gap(
+        'Das Glas ___ gespült werden.',
+        ['darf', 'muss'],
+        sign: 'bracket',
+        words: ['darf', 'werden'],
+        de: 'dürfen: das Glas darf',
+      );
+      expect(why(_modal, may, 'muss'), isNull);
     });
 
     test('a sentence without "werden", or as somebody does it', () {
@@ -608,7 +773,15 @@ void main() {
     ], 'die Hitze');
 
     test('an article: its case, or the kind of noun it goes with', () {
-      expect(why(_genitive, snow, 'dem'), '„dem“ ist Dativ.');
+      // ("wegen dem Schnee" is said by many, and the card shows it.)
+      expect(
+        why(_genitive, snow, 'dem'),
+        '„dem“ ist Dativ. Das -s an „Schnees“ zeigt aber den Genitiv.',
+      );
+      expect(
+        why(_genitive, ice, 'dem'),
+        '„dem“ ist Dativ. Das -s an „Eises“ zeigt aber den Genitiv.',
+      );
       expect(why(_genitive, snow, 'der'), '„der Schnee“ ist Nominativ.');
       expect(why(_genitive, snow, 'den'), '„den“ ist Akkusativ.');
       expect(why(_genitive, snow, 'die'), '„Schnee“ ist ein der-Wort.');
@@ -657,7 +830,10 @@ void main() {
         de: 'ein Sturm: wegen eines Sturms',
       );
       expect(why(_genitive, storm, 'einen'), '„einen“ ist Akkusativ.');
-      expect(why(_genitive, storm, 'einem'), '„einem“ ist Dativ.');
+      expect(
+        why(_genitive, storm, 'einem'),
+        '„einem“ ist Dativ. Das -s an „Sturms“ zeigt aber den Genitiv.',
+      );
       expect(
         why(_genitive, storm, 'einer', typed: true),
         '„einer“ gehört zu die-Wörtern.',
@@ -670,6 +846,42 @@ void main() {
         expect(why(_genitive, storm, other, typed: true), isNull);
       }
       expect(RuleTask.of(storm, rule: _genitive)!.cue, 'ein Sturm');
+    });
+
+    test('"meiner": of one die-word, or of several', () {
+      final cold = gap(
+        'Wegen ___ Allergie esse ich keine Nüsse.',
+        ['meiner', 'meine', 'meines'],
+        words: ['Wegen', 'meiner'],
+        de: 'meine Allergie: wegen meiner Allergie',
+      );
+      expect(
+        why(_genitive, cold, 'meine'),
+        '„meine Allergie“ ist Nominativ und Akkusativ.',
+      );
+      expect(
+        why(_genitive, cold, 'meines'),
+        '„meines“ gehört zu der- und das-Wörtern.',
+      );
+      expect(
+        why(_genitive, cold, 'meinem', typed: true),
+        '„meinem“ ist Dativ.',
+      );
+      for (final other in ['der', 'einer', 'deiner', 'mein', 'meinen']) {
+        expect(why(_genitive, cold, other, typed: true), isNull, reason: other);
+      }
+      expect(RuleTask.of(cold, rule: _genitive)!.cue, 'meine Allergie');
+      final shoes = gap(
+        'Trotz ___ Schuhe läuft er schnell.',
+        ['seiner', 'seine', 'seinen'],
+        words: ['Trotz', 'seiner'],
+        de: 'seine Schuhe: trotz seiner Schuhe',
+      );
+      expect(
+        why(_genitive, shoes, 'seinen'),
+        '„seinen“ ist im Plural Dativ: mit seinen Schuhen.',
+      );
+      expect(why(_genitive, shoes, 'seines', typed: true), isNull);
     });
 
     test('a noun comes after "trotz", no whole clause', () {
@@ -687,6 +899,16 @@ void main() {
             typed: typed,
           ),
           'Nach „trotz“ kommt ein Nomen, kein ganzer Satz.',
+        );
+        expect(
+          whole(
+            _genitive,
+            'Wegen des Schnees bleiben wir hier.',
+            'Wegen es schneit, bleiben wir hier.',
+            show,
+            typed: typed,
+          ),
+          'Nach „wegen“ kommt ein Nomen. Mit einem ganzen Satz: „weil“.',
         );
         // ("Despite her.")
         expect(
@@ -722,6 +944,17 @@ void main() {
         de: 'der Laden: trotz des Ladens',
       );
       expect(why(_genitive, shop, 'Läden'), '„Läden“ ist Plural: die Läden.');
+      final year = gap(
+        'Trotz des langen ___ war es schön.',
+        ['Jahres', 'Jahr', 'Jahre'],
+        words: ['Trotz', 'des', 'Jahres'],
+        de: 'das Jahr: trotz des langen Jahres',
+      );
+      expect(
+        why(_genitive, year, 'Jahr'),
+        'Bei dir fehlt das -es: des Jahres.',
+      );
+      expect(why(_genitive, year, 'Jahre'), '„Jahre“ ist Plural: die Jahre.');
       expect(RuleTask.of(noun, rule: _genitive)!.cue, 'der Umbau');
     });
 
@@ -732,6 +965,15 @@ void main() {
         words: ['Trotz', 'de[s]'],
       );
       expect(why(_genitive, word, 'Wegen'), '„wegen“ nennt den Grund.');
+      final other = gap(
+        '___ des Regens bleiben sie drinnen.',
+        ['Wegen', 'Trotz'],
+        words: ['Wegen', 'de[s]'],
+      );
+      expect(
+        why(_genitive, other, 'Trotz'),
+        'Mit „trotz“ hält uns etwas nicht auf.',
+      );
       expect(
         why(_genitive, word, 'Obwohl'),
         'Nach „obwohl“ kommt ein ganzer Satz.',
@@ -793,7 +1035,7 @@ void main() {
 
     test('which word asks for it', () {
       final ask = DecidingWord.of(snow, rule: _genitive)!;
-      expect(ask.asks, 'Welches Wort braucht hier den Genitiv?');
+      expect(ask.asks, 'Welches Wort verlangt hier den Genitiv?');
       expect(ask.asksEn, 'Which word asks for the genitive here?');
       expect(ask.right, {0});
     });
@@ -809,6 +1051,23 @@ void main() {
         'Trotz der Hitze laufen alle mit.',
       );
     });
+  });
+
+  test('a loose verb: "ab" is small, too; none where another sentence stands '
+      'before it', () {
+    final ask = LooseWord.of(
+      order('Ab Montag kann der Film gesehen werden.', ['kann', 'werden']),
+      rule: _modal,
+    )!;
+    expect(
+      ask.places.first.sentence,
+      'Werden ab Montag kann der Film gesehen.',
+    );
+    final two = order('Achtung, nass! Die Wand darf nicht berührt werden.', [
+      'darf',
+      'werden',
+    ]);
+    expect(LooseWord.of(two, rule: _modal), isNull);
   });
 
   test('a noun that is certain to be several', () {
