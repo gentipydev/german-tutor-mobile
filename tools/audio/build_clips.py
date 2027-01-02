@@ -42,7 +42,8 @@ What the pages of "Termin üben" say (audio_masters/appointments/,
 german-tutor-backend/scripts/record_appointments.py) is only heard, too, so it
 ships without frames, in a folder of its own with an index.json of every clip's
 length (AppointmentClips). Each sentence is there once, whoever says it, and its
-name is made of the sentence; until they are recorded the index is empty.
+name is made of the sentence: one that is changed has no clip until it is
+recorded again.
 
 Building everything also removes clips and frames whose master is gone, and
 refuses to run while a WAV is left in assets/audio/. The output is the same

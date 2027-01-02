@@ -2,6 +2,7 @@
 // the app, and a recording is found only by the name the backend makes of the
 // sentence itself (trap 17).
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -28,6 +29,11 @@ const _name = 'seit_wann_wohnen_sie_9b80c4c8';
 
 Said _said({String? sound = _name}) =>
     Said((de: 'Seit wann wohnen Sie dort?', en: 'Since when?'), sound: sound);
+
+/// Sentences that have no recording yet. They are whole without one: whoever
+/// changes a sentence names it here until somebody records it
+/// (german-tutor-backend/scripts/record_appointments.py).
+const _notRecorded = <String>{};
 
 void main() {
   test('the index says which sentences there are, and how long each is', () {
@@ -75,6 +81,47 @@ void main() {
       );
       expect((kept.text, kept.sound), (said.text, said.sound));
     }
+  });
+
+  group('what is recorded', () {
+    // The app's own recordings, and what the backend really sends.
+    final clips = AppointmentClips.parse(
+      jsonDecode(File(AppointmentClips.index).readAsStringSync()),
+    );
+    final places = OfficePlace.listFrom(real), day = DayWords.from(real);
+    final asked = [
+      for (final p in places)
+        for (final r in [...p.reasons, ?p.general])
+          for (final q in r.questions) q.said,
+    ];
+    final said = [
+      for (final p in places)
+        for (final r in p.reasons) ...r.said,
+      day.show,
+      ...day.notUnderstood,
+      ...day.notUnderstoodPhone,
+    ];
+    Set<String> silent(List<Said> all) => {
+      for (final s in all)
+        if (s.sound != null && !clips.containsKey(s.sound)) s.text.de,
+    };
+
+    test('every question people there ask, in each of the 36 reasons', () {
+      expect(asked, hasLength((36 + places.length) * 5));
+      expect(asked.where((s) => s.sound == null), isEmpty);
+      expect(silent(asked).difference(_notRecorded), isEmpty);
+    });
+
+    test("the sentences of every reason, and the card's for the day", () {
+      expect(said, hasLength(36 * 3 + 1 + 4 + 4));
+      expect(silent(said).difference(_notRecorded), isEmpty);
+    });
+
+    test('and nothing that no page shows any more', () {
+      final shown = {for (final s in asked.followedBy(said)) s.sound};
+      expect(clips.keys.toSet().difference(shown), isEmpty);
+      expect(silent([...asked, ...said]), _notRecorded);
+    });
   });
 
   group('the speaker', () {
